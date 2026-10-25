@@ -1,0 +1,136 @@
+//! The floor plan of a Storey: the pieces its components give at the cut plane, with the
+//! tables of the Hatch Patterns, pens and Line Types they are drawn with.
+
+use project_kernel::{
+    ProjectSnapshot, derive_cut_fills, derive_hatch_patterns, derive_line_types, derive_pens,
+};
+
+use super::source::ComponentSource;
+use super::types::{
+    SceneCutPolygon, SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
+};
+
+/// The floor plan of a Storey's components with the tables it is drawn with.
+pub(super) struct StoreyPlan {
+    pub(super) cut_polygons: Vec<SceneCutPolygon>,
+    pub(super) outlines: Vec<SceneOutline>,
+    pub(super) hatch_patterns: Vec<SceneHatchPattern>,
+    pub(super) pens: Vec<ScenePen>,
+    pub(super) lines: Vec<SceneLine>,
+    pub(super) line_types: Vec<SceneLineType>,
+}
+
+/// The CAD Attributes of a project the floor plan is drawn with, with the pens of one Pen
+/// Set.
+pub struct PlanAttributes {
+    cut_fills: Vec<project_kernel::CutFill>,
+    hatch_patterns: Vec<project_kernel::HatchPattern>,
+    pens: Vec<project_kernel::Pen>,
+    line_types: Vec<project_kernel::LineType>,
+}
+
+impl PlanAttributes {
+    /// Those of `snapshot`, with the pens of the Pen Set `pen_set_id`, of the first without
+    /// one.
+    pub(super) fn of(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> Self {
+        Self {
+            cut_fills: derive_cut_fills(snapshot),
+            hatch_patterns: derive_hatch_patterns(snapshot),
+            pens: derive_pens(snapshot, pen_set_id),
+            line_types: derive_line_types(snapshot),
+        }
+    }
+
+    /// The floor plan of `components` with the cut plane at the height `cut_z`: their
+    /// pieces in their order, and the Hatch Patterns, pens and Line Types the pieces name.
+    pub(super) fn plan(&self, components: &[&dyn ComponentSource], cut_z: f64) -> StoreyPlan {
+        let mut cut_polygons = Vec::new();
+        let mut outlines = Vec::new();
+        let mut lines = Vec::new();
+        for component in components {
+            let pieces = component.plan_pieces(cut_z, self);
+            cut_polygons.extend(pieces.cut_polygons);
+            outlines.extend(pieces.outlines);
+            lines.extend(pieces.lines);
+        }
+
+        let mut hatch_patterns: Vec<SceneHatchPattern> = Vec::new();
+        for polygon in &cut_polygons {
+            if !hatch_patterns
+                .iter()
+                .any(|pattern| pattern.id == polygon.hatch_pattern_id)
+            {
+                hatch_patterns.extend(
+                    self.hatch_pattern(&polygon.hatch_pattern_id)
+                        .map(SceneHatchPattern::from),
+                );
+            }
+        }
+        let used_pens: Vec<u32> = cut_polygons
+            .iter()
+            .flat_map(|polygon| [Some(polygon.foreground_pen), polygon.background_pen])
+            .flatten()
+            .chain(outlines.iter().map(|outline| outline.pen))
+            .chain(lines.iter().map(|line| line.pen))
+            .collect();
+        let mut pens: Vec<ScenePen> = self
+            .pens
+            .iter()
+            .filter(|pen| used_pens.contains(&pen.number()))
+            .map(|pen| ScenePen {
+                number: pen.number(),
+                color: pen.color().to_string(),
+                width: pen.width(),
+            })
+            .collect();
+        pens.sort_by_key(|pen| pen.number);
+        pens.dedup_by_key(|pen| pen.number);
+
+        let line_types = self.line_types_of(&lines);
+        StoreyPlan {
+            cut_polygons,
+            outlines,
+            hatch_patterns,
+            pens,
+            lines,
+            line_types,
+        }
+    }
+
+    /// The readable Line Type `id`, if any; `None` draws solid.
+    pub fn line_type(&self, id: Option<&str>) -> Option<&project_kernel::LineType> {
+        let id = id?;
+        self.line_types
+            .iter()
+            .find(|line_type| line_type.id() == id)
+    }
+
+    /// The Line Types `lines` name, each once, in the order of first use.
+    fn line_types_of(&self, lines: &[SceneLine]) -> Vec<SceneLineType> {
+        let mut used: Vec<&str> = Vec::new();
+        for id in lines.iter().filter_map(|line| line.line_type.as_deref()) {
+            if !used.contains(&id) {
+                used.push(id);
+            }
+        }
+        used.into_iter()
+            .filter_map(|id| self.line_type(Some(id)))
+            .map(SceneLineType::from)
+            .collect()
+    }
+
+    /// The cut fill of the Building Material `material`, if it has one with a Hatch Pattern
+    /// that exists.
+    pub fn cut_fill(&self, material: &str) -> Option<&project_kernel::CutFill> {
+        self.cut_fills
+            .iter()
+            .find(|fill| fill.material() == material)
+            .filter(|fill| self.hatch_pattern(fill.hatch_pattern()).is_some())
+    }
+
+    fn hatch_pattern(&self, id: &str) -> Option<&project_kernel::HatchPattern> {
+        self.hatch_patterns
+            .iter()
+            .find(|pattern| pattern.id() == id)
+    }
+}

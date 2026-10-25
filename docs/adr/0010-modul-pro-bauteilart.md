@@ -12,6 +12,7 @@ Gewählt, weil die Arten bisher als `match` oder `if` an je eigener Stelle in Pr
 - **Placement typisiert:** Die Koordinatenbasis (`CoordinateFrame`, `placement.rs`) und die Lage einer Öffnung in ihrer Wand (`OpeningPlacement`) werden je einmal gelesen; Verschieben, Transformieren, Stutzen und die Achse im Grundriss (`RecordEdits::plan_axis`) lesen die Basis darüber statt über eigene Zeiger-Pfade. Achse und Bogenwinkel der Wand lesen weiter die Funktionen in `numerical_interpretation.rs`.
 - **Die Reihenfolge der Prüfungen bleibt Verhalten** (`validation.rs`): je Record erst die allgemeinen Prüfungen (Schema, ID, CAD-Verweise, Art, Rolle, Storeys, Host), dann die des Moduls, dann der KI-Zugriff. Die Reihenfolge innerhalb einer Art legt ihr Modul fest.
 - **Die typisierten Wandparameter** ([ADR 0004](0004-typisierte-wandparameter-vom-kernel.md)) bleiben in `derivation.rs` und sind weiter die Schnittstelle zur Geometrie; der Cache-Key der Derived Outputs (welche Records in den Hash gehen) bleibt in `derived_outputs.rs`.
+- **In der Szene** des Orchestrators ist eine Art ein Adapter hinter `ComponentSource` (Bauteil-Quelle, [#266](https://github.com/ghostcrawler24/Formwerk/issues/266), `crates/application-orchestrator/src/scene/`): Kennung, Basis-Storey, Cache-Schlüssel, Körper und Grundriss-Stücke an der Schnitthöhe. Die Wand setzt sie um (`scene/wall.rs`); Mesh-Cache und Grundriss kennen nur die Schnittstelle.
 
 ## Tests
 

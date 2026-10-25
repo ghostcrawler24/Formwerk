@@ -63,7 +63,7 @@ impl Orchestrator {
         // While the project is still open: an open AI Change Set lapses into its log.
         self.leave_ai_project();
         self.open_project = None;
-        self.wall_meshes.clear();
+        self.mesh_cache.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
     }

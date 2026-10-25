@@ -1,32 +1,14 @@
-//! Scene of each Storey: the display meshes of its walls, one per layer, built by the
-//! [`GeometryEngine`] from the Project Kernel's typed wall parameters, the table of the
-//! Surfaces they use, a geometry hint for every wall the engine rejects, and the data of
-//! each wall the tools and the hotspots of the viewport work with (axis, thickness,
-//! reference side, connections). For the floor plan it holds the walls' cut at the cut
-//! plane and its lines by kind, with the tables of the Hatch Patterns and pens it is drawn
-//! with. For the 3D view, the scene of all Storeys holds the meshes of every Storey together.
-//! Components on a hidden Layer are left out of every scene. The meshes of components on a
-//! Layer shown as wireframe say so; the 3D view draws only their edges. Those on a locked
-//! Layer stay, their walls and meshes marked `locked` (#171). Walls and meshes carry the AI
-//! Access of their 3D Object (#225).
-//!
-//! Only changed walls are built again (ADR 0004): the meshes stay in memory under the
-//! kernel's cache key of the wall, and only a wall with a key the orchestrator does not
-//! know yet goes to the engine. `.cache/` on disk comes later.
+//! The data types of the scene as the UI gets them (`BackendClient`): the scene of a
+//! Storey and of all Storeys, its meshes, walls and Surfaces, the floor plan's cut
+//! polygons, outlines and lines with the tables of the Hatch Patterns, pens and Line Types
+//! they are drawn with, and the geometry hints.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 
-use geometry::{CUT_PLANE_HEIGHT, DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
-use project_kernel::{
-    ProjectSnapshot, WallParameters, derive_cut_fills, derive_hatch_patterns, derive_line_types,
-    derive_pens, derive_surfaces, derive_wall_parameters, objects_locked_for_ai,
-    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
-};
 use serde::{Deserialize, Serialize};
 
 use crate::AiAccess;
 use crate::ai::AiProposed;
-use crate::plan_pen_sets::PlanPenSets;
 
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
 /// use.
@@ -487,7 +469,7 @@ impl From<&WallConnections> for project_kernel::WallConnections {
 
 impl SceneWall {
     /// This wall, locked if its ID is among `locked`.
-    fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
         Self {
             locked: locked.contains(&self.entity_id),
             ..self
@@ -495,28 +477,10 @@ impl SceneWall {
     }
 
     /// This wall, locked for the AI if its ID is among `locked_for_ai` (#225).
-    fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
         Self {
             ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
             ..self
-        }
-    }
-}
-
-impl From<&WallParameters> for SceneWall {
-    fn from(wall: &WallParameters) -> Self {
-        let [[start_x, start_y, _], [end_x, end_y, _]] = wall.axis();
-        Self {
-            entity_id: wall.entity_id().to_string(),
-            axis: [[start_x, start_y], [end_x, end_y]],
-            arc_angle: wall.arc_angle(),
-            thickness: wall.thickness(),
-            height: wall.height(),
-            reference_offset: wall.reference_offset(),
-            connections: wall.connections().into(),
-            locked: false,
-            ai_access: AiAccess::Free,
-            proposed: None,
         }
     }
 }
@@ -593,7 +557,7 @@ pub struct GeometryHint {
 
 impl SceneMesh {
     /// This mesh, locked if the ID of its 3D Object is among `locked`.
-    fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
         Self {
             locked: locked.contains(&self.entity_id),
             ..self
@@ -601,451 +565,19 @@ impl SceneMesh {
     }
 
     /// This mesh, locked for the AI if the ID of its 3D Object is among `locked_for_ai`.
-    fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
         Self {
             ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
             ..self
         }
     }
 
-    /// The scene mesh of the display mesh of `wall`'s layer `layer_index`.
-    fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
-        let surface_id = wall
-            .layers()
-            .get(layer_index)
-            .and_then(|layer| layer.surface())
-            .map(str::to_string);
-        Self {
-            groups: face_groups(&mesh, wall, surface_id.as_deref()),
-            entity_id: mesh.entity_id,
-            positions: mesh.positions,
-            normals: mesh.normals,
-            indices: mesh.indices,
-            layer_index: u32::try_from(layer_index).unwrap_or(u32::MAX),
-            surface_id,
-            wireframe: false,
-            locked: false,
-            ai_access: AiAccess::Free,
-            proposed: None,
-        }
-    }
-
-    /// A copy of the mesh, kept in memory under the wall's cache key, as the scene shows it
-    /// now: wireframe if its 3D Object is one of `wireframe_objects`.
-    fn as_shown(&self, wireframe_objects: &BTreeSet<String>) -> Self {
+    /// A copy of the mesh, kept in memory under its component's cache key, as the scene
+    /// shows it now: wireframe if its 3D Object is one of `wireframe_objects`.
+    pub(super) fn as_shown(&self, wireframe_objects: &BTreeSet<String>) -> Self {
         Self {
             wireframe: wireframe_objects.contains(&self.entity_id),
             ..self.clone()
-        }
-    }
-}
-
-/// The groups of `mesh`, a layer of `wall` with the Surface `layer_surface`, each with the
-/// Surface of its side, else the layer's.
-fn face_groups(
-    mesh: &DisplayMesh,
-    wall: &WallParameters,
-    layer_surface: Option<&str>,
-) -> Vec<SceneFaceGroup> {
-    mesh.groups
-        .iter()
-        .map(|group| SceneFaceGroup {
-            name: group.name.clone(),
-            start: group.start,
-            count: group.count,
-            surface_id: wall
-                .side_surface(&group.name)
-                .or(layer_surface)
-                .map(str::to_string),
-        })
-        .collect()
-}
-
-/// The scenes of a loaded project and its geometry hints.
-pub(crate) struct ProjectScenes {
-    /// One scene per Storey, in the order of the project's Storeys.
-    pub(crate) per_storey: Vec<StoreyScene>,
-    /// The scene of all Storeys together, for the 3D view.
-    pub(crate) all_storeys: AllStoreysScene,
-    /// The walls the engine rejected, in the order of the project's 3D Objects.
-    pub(crate) geometry_hints: Vec<GeometryHint>,
-}
-
-/// The result of the engine for each wall in memory, under the wall's cache key.
-#[derive(Default)]
-pub(crate) struct WallMeshes {
-    built: HashMap<String, Result<Vec<SceneMesh>, GeometryHint>>,
-}
-
-impl WallMeshes {
-    /// The scenes and geometry hints of `snapshot`. Only walls whose Base Storey is a
-    /// Storey of the project and whose Layer is shown are built, and only those with a new cache key go to the
-    /// engine; a rejection is kept like a mesh until the wall changes. Walls that no
-    /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
-    /// with the Pen Set `pen_sets` give it (#185).
-    pub(crate) fn scenes(
-        &mut self,
-        engine: &dyn GeometryEngine,
-        snapshot: &ProjectSnapshot,
-        pen_sets: &PlanPenSets,
-    ) -> ProjectScenes {
-        let storeys = snapshot.storeys();
-        let hidden = objects_on_hidden_layers(snapshot);
-        // Corners join with every wall on a Storey; whether a hidden partner is cut against
-        // is the kernel's intersected connections (#173), not this filter.
-        let all_walls: Vec<WallParameters> = derive_wall_parameters(snapshot)
-            .into_iter()
-            .filter(|wall| {
-                storeys
-                    .iter()
-                    .any(|storey| storey.id() == wall.base_storey())
-            })
-            .collect();
-        let walls: Vec<WallParameters> = all_walls
-            .iter()
-            .filter(|wall| !hidden.contains(wall.entity_id()))
-            .cloned()
-            .collect();
-
-        let current_keys: HashSet<&str> = walls.iter().map(cache_key).collect();
-        self.built
-            .retain(|key, _| current_keys.contains(key.as_str()));
-        for wall in &walls {
-            self.built
-                .entry(cache_key(wall).to_string())
-                .or_insert_with(|| {
-                    WallBody::joined(wall, &all_walls)
-                        .display_meshes(engine)
-                        .map(|meshes| {
-                            meshes
-                                .into_iter()
-                                .enumerate()
-                                .map(|(index, mesh)| SceneMesh::of_layer(mesh, wall, index))
-                                .collect()
-                        })
-                        .map_err(|error| GeometryHint {
-                            entity_id: wall.entity_id().to_string(),
-                            message: error.to_string(),
-                        })
-                });
-        }
-
-        let built = |wall: &WallParameters| &self.built[cache_key(wall)];
-        // From the Layers as they are now, not from the cache (#171, #172).
-        let wireframe = objects_on_wireframe_layers(snapshot);
-        let locked = objects_on_locked_layers(snapshot);
-        let locked_for_ai = objects_locked_for_ai(snapshot);
-        let meshes_of = |walls: &mut dyn Iterator<Item = &WallParameters>| -> Vec<SceneMesh> {
-            walls
-                .filter_map(|wall| built(wall).as_ref().ok())
-                .flatten()
-                .map(|mesh| {
-                    mesh.as_shown(&wireframe)
-                        .with_lock(&locked)
-                        .with_ai_access(&locked_for_ai)
-                })
-                .collect()
-        };
-        let surfaces = derive_surfaces(snapshot);
-        let all_meshes = meshes_of(&mut walls.iter());
-        ProjectScenes {
-            per_storey: storeys
-                .iter()
-                .map(|storey| {
-                    let meshes = meshes_of(
-                        &mut walls
-                            .iter()
-                            .filter(|wall| wall.base_storey() == storey.id()),
-                    );
-                    let shown: Vec<&WallParameters> = walls
-                        .iter()
-                        .filter(|wall| wall.base_storey() == storey.id())
-                        .filter(|wall| built(wall).is_ok())
-                        .collect();
-                    // With the pens of the Pen Set of the Storey's floor plan (#185).
-                    let pen_set_id = pen_sets.of(snapshot, storey.id());
-                    let plan = PlanAttributes::of(snapshot, pen_set_id).plan(
-                        &shown,
-                        &all_walls,
-                        storey.elevation() + CUT_PLANE_HEIGHT,
-                    );
-                    StoreyScene {
-                        pen_set_id: pen_set_id.map(str::to_string),
-                        cut_polygons: plan.cut_polygons,
-                        outlines: plan.outlines,
-                        hatch_patterns: plan.hatch_patterns,
-                        pens: plan.pens,
-                        lines: plan.lines,
-                        line_types: plan.line_types,
-                        storey_id: storey.id().to_string(),
-                        surfaces: surfaces_of(&meshes, &surfaces),
-                        walls: walls
-                            .iter()
-                            .filter(|wall| wall.base_storey() == storey.id())
-                            .map(|wall| {
-                                SceneWall::from(wall)
-                                    .with_lock(&locked)
-                                    .with_ai_access(&locked_for_ai)
-                            })
-                            .collect(),
-                        meshes,
-                    }
-                })
-                .collect(),
-            all_storeys: AllStoreysScene {
-                surfaces: surfaces_of(&all_meshes, &surfaces),
-                meshes: all_meshes,
-            },
-            geometry_hints: walls
-                .iter()
-                .filter_map(|wall| built(wall).as_ref().err().cloned())
-                .collect(),
-        }
-    }
-
-    /// Forgets every wall, e.g. when the project is closed.
-    pub(crate) fn clear(&mut self) {
-        self.built.clear();
-    }
-}
-
-/// The floor plan of a Storey's walls with the tables it is drawn with.
-struct StoreyPlan {
-    cut_polygons: Vec<SceneCutPolygon>,
-    outlines: Vec<SceneOutline>,
-    hatch_patterns: Vec<SceneHatchPattern>,
-    pens: Vec<ScenePen>,
-    lines: Vec<SceneLine>,
-    line_types: Vec<SceneLineType>,
-}
-
-/// The CAD Attributes of a project the floor plan is drawn with, with the pens of one Pen
-/// Set.
-struct PlanAttributes {
-    cut_fills: Vec<project_kernel::CutFill>,
-    hatch_patterns: Vec<project_kernel::HatchPattern>,
-    pens: Vec<project_kernel::Pen>,
-    line_types: Vec<project_kernel::LineType>,
-}
-
-impl PlanAttributes {
-    /// Those of `snapshot`, with the pens of the Pen Set `pen_set_id`, of the first without
-    /// one.
-    fn of(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> Self {
-        Self {
-            cut_fills: derive_cut_fills(snapshot),
-            hatch_patterns: derive_hatch_patterns(snapshot),
-            pens: derive_pens(snapshot, pen_set_id),
-            line_types: derive_line_types(snapshot),
-        }
-    }
-
-    /// The floor plan of `walls`, cut at their L corners with the walls among `all_walls`,
-    /// with the cut plane at the height `cut_z`. An area whose
-    /// Building Material has no cut fill, or one with a Hatch Pattern that does not exist,
-    /// has only its outline.
-    fn plan(
-        &self,
-        walls: &[&WallParameters],
-        all_walls: &[WallParameters],
-        cut_z: f64,
-    ) -> StoreyPlan {
-        let mut cut_polygons = Vec::new();
-        let mut outlines = Vec::new();
-        let mut lines = Vec::new();
-        for wall in walls {
-            let outline = |points: Vec<[f64; 2]>, kind| SceneOutline {
-                entity_id: wall.entity_id().to_string(),
-                points,
-                pen: wall.cut_contour_pen(),
-                kind,
-            };
-            let body = WallBody::joined(wall, all_walls);
-            let contour_line_type = self.line_type(wall.cut_contour_line_type());
-            lines.extend(
-                SceneLine::of_wall(wall, &body, cut_z)
-                    .into_iter()
-                    .map(|line| line.with_contour_line_type(contour_line_type))
-                    .map(|line| line.with_layer_line(wall, self)),
-            );
-            match body.plan_cut(cut_z) {
-                Ok(PlanCut::Cut(areas)) => {
-                    for area in areas {
-                        if let Some(fill) = area
-                            .material
-                            .as_deref()
-                            .and_then(|material| self.cut_fill(material))
-                        {
-                            cut_polygons.push(SceneCutPolygon {
-                                entity_id: wall.entity_id().to_string(),
-                                layers: area
-                                    .layers
-                                    .iter()
-                                    .map(|&layer| u32::try_from(layer).unwrap_or(u32::MAX))
-                                    .collect(),
-                                points: area.polygon.clone(),
-                                hatch_pattern_id: fill.hatch_pattern().to_string(),
-                                foreground_pen: fill.foreground_pen(),
-                                background_pen: fill.background_pen(),
-                                hatch_orientation: SceneHatchOrientation::of(
-                                    wall,
-                                    area.layers.first().copied().unwrap_or(0),
-                                ),
-                            });
-                        }
-                        outlines.push(outline(area.polygon, OutlineKind::Cut));
-                    }
-                }
-                Ok(PlanCut::Below(points)) => outlines.push(outline(points, OutlineKind::View)),
-                // A wall above the plane does not appear; one with an inclined axis has no
-                // mesh either.
-                Ok(PlanCut::Above) | Err(_) => {}
-            }
-        }
-
-        let mut hatch_patterns: Vec<SceneHatchPattern> = Vec::new();
-        for polygon in &cut_polygons {
-            if !hatch_patterns
-                .iter()
-                .any(|pattern| pattern.id == polygon.hatch_pattern_id)
-            {
-                hatch_patterns.extend(
-                    self.hatch_pattern(&polygon.hatch_pattern_id)
-                        .map(SceneHatchPattern::from),
-                );
-            }
-        }
-        let used_pens: Vec<u32> = cut_polygons
-            .iter()
-            .flat_map(|polygon| [Some(polygon.foreground_pen), polygon.background_pen])
-            .flatten()
-            .chain(outlines.iter().map(|outline| outline.pen))
-            .chain(lines.iter().map(|line| line.pen))
-            .collect();
-        let mut pens: Vec<ScenePen> = self
-            .pens
-            .iter()
-            .filter(|pen| used_pens.contains(&pen.number()))
-            .map(|pen| ScenePen {
-                number: pen.number(),
-                color: pen.color().to_string(),
-                width: pen.width(),
-            })
-            .collect();
-        pens.sort_by_key(|pen| pen.number);
-        pens.dedup_by_key(|pen| pen.number);
-
-        let line_types = self.line_types_of(&lines);
-        StoreyPlan {
-            cut_polygons,
-            outlines,
-            hatch_patterns,
-            pens,
-            lines,
-            line_types,
-        }
-    }
-
-    /// The readable Line Type `id`, if any; `None` draws solid.
-    fn line_type(&self, id: Option<&str>) -> Option<&project_kernel::LineType> {
-        let id = id?;
-        self.line_types
-            .iter()
-            .find(|line_type| line_type.id() == id)
-    }
-
-    /// The Line Types `lines` name, each once, in the order of first use.
-    fn line_types_of(&self, lines: &[SceneLine]) -> Vec<SceneLineType> {
-        let mut used: Vec<&str> = Vec::new();
-        for id in lines.iter().filter_map(|line| line.line_type.as_deref()) {
-            if !used.contains(&id) {
-                used.push(id);
-            }
-        }
-        used.into_iter()
-            .filter_map(|id| self.line_type(Some(id)))
-            .map(SceneLineType::from)
-            .collect()
-    }
-
-    /// The cut fill of the Building Material `material`, if it has one with a Hatch Pattern
-    /// that exists.
-    fn cut_fill(&self, material: &str) -> Option<&project_kernel::CutFill> {
-        self.cut_fills
-            .iter()
-            .find(|fill| fill.material() == material)
-            .filter(|fill| self.hatch_pattern(fill.hatch_pattern()).is_some())
-    }
-
-    fn hatch_pattern(&self, id: &str) -> Option<&project_kernel::HatchPattern> {
-        self.hatch_patterns
-            .iter()
-            .find(|pattern| pattern.id() == id)
-    }
-}
-
-impl SceneLine {
-    /// The lines of the floor plan of `wall`, cut at its joints as `body`, with the cut
-    /// plane at the height `cut_z`, each in the wall's contour pen; none for a wall with an
-    /// inclined axis.
-    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64) -> Vec<Self> {
-        let layer = |index: usize| Some(u32::try_from(index).unwrap_or(u32::MAX));
-        body.plan_lines(cut_z)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|line| {
-                let (kind, layer) = match line.kind {
-                    PlanLineKind::Contour => (LineKind::Contour, None),
-                    PlanLineKind::Boundary { layer: index } => (LineKind::Boundary, layer(index)),
-                    PlanLineKind::End { layer: index } => (LineKind::End, layer(index)),
-                    PlanLineKind::View => (LineKind::View, None),
-                };
-                Self {
-                    entity_id: wall.entity_id().to_string(),
-                    points: line.points,
-                    pen: wall.cut_contour_pen(),
-                    kind,
-                    layer,
-                    line_type: None,
-                }
-            })
-            .collect()
-    }
-
-    /// The line with `line_type`, the wall's Line Type of the contour, if it is a contour or
-    /// view line; other lines stay as they are.
-    fn with_contour_line_type(self, line_type: Option<&project_kernel::LineType>) -> Self {
-        match self.kind {
-            LineKind::Contour | LineKind::View => Self {
-                line_type: line_type.map(|line_type| line_type.id().to_string()),
-                ..self
-            },
-            LineKind::Boundary | LineKind::End => self,
-        }
-    }
-
-    /// The line with the pen and Line Type of its layer of `wall`, if it is a boundary or an
-    /// end line (#180): those the wall's typed parameters resolve from its Assembly and its
-    /// override of the boundaries; a Line Type `attributes` cannot read draws solid. Other
-    /// lines stay as they are.
-    fn with_layer_line(self, wall: &WallParameters, attributes: &PlanAttributes) -> Self {
-        let Some(layer) = self
-            .layer
-            .and_then(|index| wall.layers().get(usize::try_from(index).ok()?))
-        else {
-            return self;
-        };
-        let (pen, line_type) = match self.kind {
-            LineKind::Boundary => (layer.boundary_pen(), layer.boundary_line_type()),
-            LineKind::End => (layer.end_pen(), layer.end_line_type()),
-            LineKind::Contour | LineKind::View => return self,
-        };
-        Self {
-            pen,
-            line_type: attributes
-                .line_type(line_type)
-                .map(|line_type| line_type.id().to_string()),
-            ..self
         }
     }
 }
@@ -1074,20 +606,6 @@ impl From<&project_kernel::LineType> for SceneLineType {
     }
 }
 
-impl SceneHatchOrientation {
-    /// Of the hatch of the cut area of `wall`'s layer `layer`, by the `hatchOrientation` of
-    /// the wall or, with an Assembly, of the layer (see the type, #195), as the kernel places it
-    /// ([`WallParameters::hatch_frame`]).
-    fn of(wall: &WallParameters, layer: usize) -> Self {
-        let frame = wall.hatch_frame(layer);
-        Self {
-            origin: frame.origin,
-            x_axis: frame.x_axis,
-            y_axis: frame.y_axis,
-        }
-    }
-}
-
 impl From<&project_kernel::HatchPattern> for SceneHatchPattern {
     fn from(pattern: &project_kernel::HatchPattern) -> Self {
         Self {
@@ -1112,30 +630,4 @@ impl From<&project_kernel::HatchPattern> for SceneHatchPattern {
             opacity: pattern.opacity(),
         }
     }
-}
-
-/// The Surfaces among `surfaces` that `meshes` and their groups name, each once, in the
-/// order of their first mesh.
-fn surfaces_of(meshes: &[SceneMesh], surfaces: &[project_kernel::Surface]) -> Vec<SceneSurface> {
-    let mut used: Vec<&str> = Vec::new();
-    let named = meshes.iter().flat_map(|mesh| {
-        mesh.surface_id.iter().chain(
-            mesh.groups
-                .iter()
-                .filter_map(|group| group.surface_id.as_ref()),
-        )
-    });
-    for surface in named.map(String::as_str) {
-        if !used.contains(&surface) {
-            used.push(surface);
-        }
-    }
-    used.iter()
-        .filter_map(|id| surfaces.iter().find(|surface| surface.id() == *id))
-        .map(SceneSurface::from)
-        .collect()
-}
-
-fn cache_key(wall: &WallParameters) -> &str {
-    wall.metadata().cache_key()
 }
