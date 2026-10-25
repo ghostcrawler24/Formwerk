@@ -1,0 +1,303 @@
+{
+  "about": "„Wände anlegen“: ein offener Zug aus zwei Wänden, an der Ecke verknüpft, und ein geschlossener Zug aus zwei Wänden (Fehler des Kernels).",
+  "folder": "waende-anlegen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "waende-anlegen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWalls",
+      "args": [
+        [
+          {
+            "baseStorey": "storey-ground",
+            "start": [
+              0.0,
+              0.0
+            ],
+            "end": [
+              4.0,
+              0.0
+            ],
+            "parameters": [
+              {
+                "key": "height",
+                "value": 2.8
+              },
+              {
+                "key": "thickness",
+                "value": 0.24
+              }
+            ]
+          },
+          {
+            "baseStorey": "storey-ground",
+            "start": [
+              4.0,
+              0.0
+            ],
+            "end": [
+              4.0,
+              3.0
+            ],
+            "parameters": [
+              {
+                "key": "height",
+                "value": 2.8
+              },
+              {
+                "key": "thickness",
+                "value": 0.24
+              }
+            ]
+          }
+        ],
+        "open"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            },
+            {
+              "entityId": "wall-002",
+              "operation": "created",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "waende-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wände anlegen",
+            "undoSteps": [
+              "Wände anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWalls",
+      "args": [
+        [
+          {
+            "baseStorey": "storey-ground",
+            "start": [
+              0.0,
+              5.0
+            ],
+            "end": [
+              4.0,
+              5.0
+            ],
+            "parameters": [
+              {
+                "key": "height",
+                "value": 2.8
+              },
+              {
+                "key": "thickness",
+                "value": 0.24
+              }
+            ]
+          },
+          {
+            "baseStorey": "storey-ground",
+            "start": [
+              4.0,
+              5.0
+            ],
+            "end": [
+              0.0,
+              5.0
+            ],
+            "parameters": [
+              {
+                "key": "height",
+                "value": 2.8
+              },
+              {
+                "key": "thickness",
+                "value": 0.24
+              }
+            ]
+          }
+        ],
+        "closed"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: a closed chain needs at least three walls, not 2"
+        }
+      }
+    }
+  ]
+}

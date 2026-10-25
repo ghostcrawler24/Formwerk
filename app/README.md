@@ -222,6 +222,13 @@ Die Zähler „n Fehler · m Warnungen“ (bei genau einer „1 Warnung“) in d
 - Den Layout-Vertrag prüfen Tests mit Testkomponenten in einer `Shell` (`tests/layout-contract.test.tsx`); was eine angemeldete Komponente zeigt, prüfen sie über `App` mit dem Mock.
 - Den Viewport prüfen Tests ohne WebGL (`tests/viewport.test.ts`): Sie geben dem Element eine Größe, weil jsdom nichts anordnet, schalten den Renderer ab und lösen Zeiger-Ereignisse aus. Was er zeigt, lesen sie und Tests über `App` mit `viewportContent`. Die Szene eines Storeys für den Mock baut `mockStoreyScene` aus Wänden (Mesh aus `mockWallMesh`, Grundriss aus `mockSceneWall`, alle in `src/backend/MockBackendClient.ts`).
 - Funktionen von Vitest werden importiert (`import { expect, test } from "vitest"`); globale Testfunktionen gibt es nicht.
+- Dass der Mock wie der Kern antwortet, prüft die Paritäts-Seam ([ADR 0001](../docs/adr/0001-teststrategie.md#paritäts-seam-der-mock-antwortet-wie-seam-b), seit M3.6, [#257](https://github.com/ghostcrawler24/Formwerk/issues/257)): `crates/application-orchestrator/tests/parity.rs` spielt Aufrufe von `BackendClient` in einem neuen Projekt und hält die Antworten als Golden Files in `tests/parity/` fest; `tests/parity.test.ts` spielt dieselben Aufrufe gegen den Mock und vergleicht. Bewusste Abweichungen des Mocks stehen dort in `KNOWN_DIFFERENCES`. Die Golden Files werden nicht von Hand bearbeitet; passen sie nicht mehr zu den Rust-Tests, schlägt der Rust-Test fehl. Neu schreiben (im Wurzelordner des Repos) und einchecken:
+
+  ```sh
+  FORMWERK_UPDATE_PARITY=1 cargo test -p application-orchestrator --test parity
+  ```
+
+  Ein neuer Fall ist ein Test in `parity.rs` mit `check_parity(ordner, beschreibung, aufrufe)`; ruft er eine Methode, die `play` in `tests/support/parity.rs` noch nicht kennt, kommt sie dort dazu.
 - Die End-to-End-Tests liegen nicht unter `tests/`, sondern unter `e2e/`, mit eigener Konfiguration (`vitest.e2e.config.ts`); `npm test` führt sie nicht aus.
 
 ## End-to-End-Test

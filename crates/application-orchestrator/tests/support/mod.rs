@@ -23,6 +23,8 @@ use version_control_git::GitVersionControl;
 mod project_fixture;
 pub use project_fixture::ProjectFixture;
 
+pub mod parity;
+
 /// An orchestrator over real Git and [`FakeEngine`] that keeps its user-local data in
 /// `user_data`.
 pub fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {

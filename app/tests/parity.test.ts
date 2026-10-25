@@ -1,0 +1,302 @@
+import { expect, test } from "vitest";
+
+import type {
+  ChangeResult,
+  ErrorMessage,
+  ProjectState,
+  Result,
+  SceneWall,
+  StoreyScene,
+} from "../src/backend/BackendClient";
+import { MockBackendClient } from "../src/backend/MockBackendClient";
+
+/*
+ * Paritäts-Seam (ADR 0001): Tests an Seam B (`crates/application-orchestrator/tests/parity.rs`)
+ * spielen Aufrufe von `BackendClient` in einem neuen Projekt und halten die Antworten als
+ * Golden Files in `tests/parity/` fest. Dieser Test spielt dieselben Aufrufe gegen den Mock und
+ * vergleicht, was beide gleich antworten müssen: Status, Meldung, Hinweis, Bericht, Change
+ * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände und die
+ * Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
+ * Geometrie), ebenso der Projektordner; Werte, die TypeScript als optional nimmt, fehlen, wenn
+ * sie der Standard sind. Zahlen gelten auf acht Nachkommastellen als gleich (Kern und Mock
+ * runden Koordinaten auf 1e-9 m, aber an verschiedenen Stellen). Neu schreiben: `app/README.md`.
+ */
+
+/** A Golden File: the calls after creating a project in `folder`, with the core's answers. */
+interface GoldenFile {
+  about: string;
+  folder: string;
+  start: unknown;
+  steps: GoldenStep[];
+}
+
+interface GoldenStep {
+  call: string;
+  args: unknown[];
+  answer: unknown;
+}
+
+const GOLDEN_FILES = import.meta.glob<GoldenFile>("./parity/*.json", {
+  eager: true,
+  import: "default",
+});
+
+/** A method of the mock the Golden Files call, with any arguments. */
+type Played = (...args: unknown[]) => Promise<Result<ChangeResult, ErrorMessage>>;
+
+/**
+ * What `backend`, a mock without any project, answers to the calls of `golden` after creating
+ * the project, in the view of the Golden Files.
+ */
+async function played(golden: GoldenFile, backend: MockBackendClient): Promise<GoldenFile> {
+  const start = answerView(await backend.createProject(`/parity/${golden.folder}`), stateView);
+  const steps: GoldenStep[] = [];
+  for (const { call, args } of golden.steps) {
+    const method = (backend as unknown as Record<string, Played>)[call].bind(backend);
+    steps.push({ call, args, answer: answerView(await method(...args), changeView) });
+  }
+  return { ...golden, start, steps };
+}
+
+/** A mock with one empty folder for the project of `golden`. */
+function mockFor(golden: GoldenFile): MockBackendClient {
+  return new MockBackendClient({ folders: { [`/parity/${golden.folder}`]: { files: [] } } });
+}
+
+/**
+ * `actual` answers like `golden`, step by step, but for the {@link KNOWN_DIFFERENCES}, which
+ * are left out of both.
+ */
+function expectParity(actual: GoldenFile, golden: GoldenFile): void {
+  const compared = (answer: unknown) => roundedTexts(KNOWN_DIFFERENCES.reduce(leftOut, answer));
+  expect(compared(actual.start), "createProject").toEqual(
+    withinTolerance(compared(golden.start)),
+  );
+  golden.steps.forEach((step, index) => {
+    expect(compared(actual.steps[index].answer), `Schritt ${index + 1}: ${step.call}`).toEqual(
+      withinTolerance(compared(step.answer)),
+    );
+  });
+}
+
+/**
+ * Where the mock knowingly answers otherwise than the core, each with why; the comparison
+ * leaves it out of both sides. A new entry belongs in the report of its ticket.
+ */
+const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
+  {
+    name: "Umriss einer an ihren Enden verknüpften Wand",
+    why:
+      "Der Kern schneidet den Grundriss einer Wand an ihren Ecken und an den T-Anschlüssen " +
+      "ihrer Enden zu (Gehrung, WallBody::joined); der Mock zeigt den Umriss ihres eigenen " +
+      "Körpers (footprint). Die Wand, an deren Körper ein T anschließt, vergleicht der Test.",
+    scene: (scene) => {
+      const joined = new Set(
+        scene.walls
+          .filter(({ connections }) =>
+            ["start", "end", "startOnBody", "endOnBody"].some(
+              (key) => (connections[key] ?? []).length > 0,
+            ),
+          )
+          .map(({ entityId }) => entityId),
+      );
+      return {
+        ...scene,
+        outlines: scene.outlines.filter(({ entityId }) => !joined.has(entityId)),
+      };
+    },
+  },
+  {
+    name: "Umriss einer Bogenwand",
+    why:
+      "Der Kern teilt jede Längsseite in ihre eigenen Sehnen (Profile::polyline); der Mock " +
+      "nimmt für beide Seiten die Stellen der äußeren (footprint), damit sein Mesh aus Vierecken " +
+      "zwischen ihnen besteht. Die Achse der Bogenwand mit ihrem Winkel vergleicht der Test.",
+    scene: (scene) => {
+      const arcs = new Set(
+        scene.walls.filter(({ arcAngle }) => arcAngle !== 0).map(({ entityId }) => entityId),
+      );
+      return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !arcs.has(entityId)) };
+    },
+  },
+];
+
+/** A scene as the Golden Files hold it, for {@link KNOWN_DIFFERENCES}. */
+interface SceneView {
+  walls: {
+    entityId: string;
+    arcAngle: number;
+    connections: Record<string, unknown[] | undefined>;
+  }[];
+  outlines: { entityId: string }[];
+}
+
+/** A difference of the mock to the core that the comparison leaves out of each scene. */
+interface KnownDifference {
+  name: string;
+  why: string;
+  scene: (scene: SceneView) => SceneView;
+}
+
+/** `answer` without the difference `difference` in any of its scenes. */
+function leftOut(answer: unknown, difference: KnownDifference): unknown {
+  if (Array.isArray(answer)) {
+    return answer.map((entry) => leftOut(entry, difference));
+  }
+  if (answer === null || typeof answer !== "object") {
+    return answer;
+  }
+  const value = Object.fromEntries(
+    Object.entries(answer).map(([key, entry]) => [key, leftOut(entry, difference)]),
+  );
+  return "walls" in value && "outlines" in value
+    ? difference.scene(value as unknown as SceneView)
+    : value;
+}
+
+for (const [path, golden] of Object.entries(GOLDEN_FILES)) {
+  test(`the mock answers like the core: ${path.replace("./parity/", "")}`, async () => {
+    expectParity(await played(golden, mockFor(golden)), golden);
+  });
+}
+
+test("a mock that offsets a wall 1 cm too far does not answer like the core", async () => {
+  class DeviatingMock extends MockBackendClient {
+    override offsetWall(wallId: string, distance: number) {
+      return super.offsetWall(wallId, distance + 0.01);
+    }
+  }
+  const golden = GOLDEN_FILES["./parity/versetzen.json"];
+  const backend = new DeviatingMock({
+    folders: { [`/parity/${golden.folder}`]: { files: [] } },
+  });
+
+  const actual = await played(golden, backend);
+
+  expect(() => expectParity(actual, golden)).toThrow(/Schritt \d+: offsetWall/);
+});
+
+/** The answer as the Golden Files hold it, with the data in the view `view`. */
+function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unknown): unknown {
+  return result.status === "ok"
+    ? { status: "ok", data: view(result.data) }
+    : { status: "error", error: { message: result.error.message } };
+}
+
+/** What the mock must answer of a change like the core. */
+function changeView({ status, report, message, notice, entries, state }: ChangeResult): unknown {
+  return {
+    status,
+    report,
+    message,
+    ...(notice === undefined || notice === null ? {} : { notice }),
+    entries,
+    state: stateView(state),
+  };
+}
+
+/**
+ * What the mock must answer of a project state like the core: everything but the folder, the
+ * meshes, the floor plan beside its outlines and the Pen Sets.
+ */
+function stateView(state: ProjectState): unknown {
+  const { name, units, storeys, diagnostics, geometryHints, undo, undoSteps, redo } = state;
+  return {
+    name,
+    units,
+    storeys,
+    diagnostics,
+    geometryHints,
+    undo,
+    undoSteps,
+    redo,
+    scenes: state.scenes.map((scene) => ({
+      storeyId: scene.storeyId,
+      walls: scene.walls.map(wallView),
+      outlines: scene.outlines.map(outlineView),
+    })),
+  };
+}
+
+/**
+ * A wall of a scene without the values TypeScript takes as optional when they are the
+ * standard: not locked, free for the AI, no T connections.
+ */
+function wallView({ locked, aiAccess, proposed, connections, ...wall }: SceneWall): unknown {
+  const { start, end, ...tees } = connections;
+  return {
+    ...wall,
+    ...(locked === true ? { locked } : {}),
+    ...(aiAccess === undefined || aiAccess === "free" ? {} : { aiAccess }),
+    ...(proposed === undefined ? {} : { proposed }),
+    connections: {
+      start,
+      end,
+      ...Object.fromEntries(Object.entries(tees).filter(([, ends]) => ends.length > 0)),
+    },
+  };
+}
+
+/** An outline of the floor plan with its corners as a ring (see {@link ring}). */
+function outlineView(outline: StoreyScene["outlines"][number]): unknown {
+  return { ...outline, points: ring(outline.points) };
+}
+
+/**
+ * `points`, the corners of a polygon, as a ring: counter-clockwise, from the corner lowest on
+ * the left (x first, then y, the same up to 1e-9), without a closing corner.
+ */
+function ring(corners: readonly [number, number][]): [number, number][] {
+  const points = [...corners];
+  const [first, last] = [points[0], points.at(-1)];
+  if (points.length > 1 && first[0] === last?.[0] && first[1] === last[1]) {
+    points.pop();
+  }
+  const area = points.reduce((sum, [ax, ay], index) => {
+    const [bx, by] = points[(index + 1) % points.length];
+    return sum + ax * by - bx * ay;
+  }, 0);
+  if (area < 0) {
+    points.reverse();
+  }
+  const lower = ([ax, ay]: [number, number], [bx, by]: [number, number]) =>
+    Math.abs(ax - bx) > 1e-9 ? ax < bx : ay < by - 1e-9;
+  const lowest = points.reduce((best, point, index) => (lower(point, points[best]) ? index : best), 0);
+  return [...points.slice(lowest), ...points.slice(0, lowest)];
+}
+
+/**
+ * `value` with every number in a text, e.g. a length in a message of the kernel, rounded to
+ * eight decimals like the numbers themselves: Rust and JavaScript may differ in the last digit
+ * (`f64::hypot` and `Math.hypot`).
+ */
+function roundedTexts(value: unknown): unknown {
+  if (typeof value === "string") {
+    return value.replace(/-?\d+\.\d{9,}/g, (number) => Number(number).toFixed(8));
+  }
+  if (Array.isArray(value)) {
+    return value.map(roundedTexts);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, roundedTexts(entry)]),
+    );
+  }
+  return value;
+}
+
+/** `value` with every number as a matcher that takes any number equal to it to eight decimals. */
+function withinTolerance(value: unknown): unknown {
+  if (typeof value === "number") {
+    return expect.closeTo(value, 8);
+  }
+  if (Array.isArray(value)) {
+    return value.map(withinTolerance);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, withinTolerance(entry)]),
+    );
+  }
+  return value;
+}

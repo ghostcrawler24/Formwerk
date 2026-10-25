@@ -431,3 +431,9 @@ _Avoid_: Dependency, Parent Link
 **Provenance Log**:
 Protokoll aller ändernden Aktionen.
 _Avoid_: Audit Log, History File
+
+## Tests
+
+**Paritäts-Seam**:
+Seam zwischen den Tests am Application Orchestrator (Seam B) und dem Mock der UI-Tests (Seam C): Tests an Seam B halten Aufrufe von `BackendClient` und die Antworten des Kerns als Golden Files fest, ein UI-Test spielt dieselben Aufrufe gegen den Mock und vergleicht. Weicht der Mock vom Kernel ab, wird sie rot; bewusste Abweichungen stehen mit Grund im Test. Siehe ADR 0001.
+_Avoid_: Snapshot-Test, Mock-Test

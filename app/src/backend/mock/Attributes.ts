@@ -71,22 +71,52 @@ export const MOCK_HATCH_ORIENTATIONS = [
   { value: "element", label: "Am Element" },
 ];
 
-/** Each kind of CAD Attribute with its ID prefix and its label in the kernel's messages. */
+/**
+ * Each kind of CAD Attribute with its ID prefix, its label in the kernel's messages and the
+ * path of its Project Record, like the kernel's table (`cad_attribute_table.rs`).
+ */
 export const MOCK_ATTRIBUTE_KINDS: readonly {
   kind: CadAttributeKind;
   prefix: string;
   label: string;
+  recordPath: string;
 }[] = [
-  { kind: "layer", prefix: "layer", label: "Layer" },
-  { kind: "penSet", prefix: "pen-set", label: "Pen Set" },
-  { kind: "hatchPattern", prefix: "hatch", label: "Hatch Pattern" },
-  { kind: "surface", prefix: "surface", label: "Surface" },
-  { kind: "buildingMaterial", prefix: "material", label: "Building Material" },
-  { kind: "assembly", prefix: "assembly", label: "Assembly" },
-  { kind: "lineType", prefix: "line-type", label: "Line Type" },
-  { kind: "criteriaSet", prefix: "criteria", label: "Criteria Set" },
-  { kind: "layerCombination", prefix: "layer-combination", label: "Layer Combination" },
+  { kind: "layer", prefix: "layer", label: "Layer", recordPath: "cad/layers.json" },
+  { kind: "penSet", prefix: "pen-set", label: "Pen Set", recordPath: "cad/pen-sets.json" },
+  {
+    kind: "hatchPattern",
+    prefix: "hatch",
+    label: "Hatch Pattern",
+    recordPath: "cad/hatch-patterns.json",
+  },
+  { kind: "surface", prefix: "surface", label: "Surface", recordPath: "cad/surfaces.json" },
+  {
+    kind: "buildingMaterial",
+    prefix: "material",
+    label: "Building Material",
+    recordPath: "cad/building-materials.json",
+  },
+  { kind: "assembly", prefix: "assembly", label: "Assembly", recordPath: "cad/assemblies.json" },
+  { kind: "lineType", prefix: "line-type", label: "Line Type", recordPath: "cad/line-types.json" },
+  {
+    kind: "criteriaSet",
+    prefix: "criteria",
+    label: "Criteria Set",
+    recordPath: "cad/criteria.json",
+  },
+  {
+    kind: "layerCombination",
+    prefix: "layer-combination",
+    label: "Layer Combination",
+    recordPath: "cad/layer-combinations.json",
+  },
 ];
+
+/** The path of the Project Record of the CAD Attributes of `kind`, e.g. `cad/layers.json`. */
+export function mockRecordPath(kind: CadAttributeKind): string {
+  const entry = MOCK_ATTRIBUTE_KINDS.find((candidate) => candidate.kind === kind);
+  return entry?.recordPath ?? `cad/${kind}.json`;
+}
 
 /**
  * The parameter list of an entry of `kind`, as the kernel describes it, with the entries of
@@ -391,6 +421,93 @@ export function withoutRowPositions(value: ParameterValue | null): ParameterValu
 }
 
 /**
+ * The kernel's error for `setting` among the parameters `list` of `owner` (e.g. „a Layer“), in
+ * its wording (`check_setting` in `object_parameters.rs`): an unknown key, no value where one is
+ * needed, or a value of the wrong kind; `null` if it fits.
+ */
+export function mockSettingProblem(
+  list: readonly ParameterDefinition[],
+  { key, value }: ParameterSetting,
+  owner: string,
+): string | null {
+  const parameter = list.find((candidate) => candidate.key === key);
+  if (parameter === undefined) {
+    return `${key} is no parameter of ${owner}`;
+  }
+  if (value === null) {
+    return parameter.optional ? null : `${key} cannot be empty`;
+  }
+  switch (parameter.kind) {
+    case "length":
+    case "angle":
+    case "number":
+      if (typeof value === "number") {
+        return null;
+      }
+      break;
+    case "integer":
+    case "pen":
+      if (typeof value === "number" && Number.isInteger(value)) {
+        return null;
+      }
+      break;
+    case "choice":
+      if (typeof value === "string") {
+        const values = parameter.options.map((option) => option.value);
+        return values.includes(value) ? null : `${key} takes one of ${values.join(", ")}`;
+      }
+      break;
+    case "cadAttribute":
+    case "storey":
+    case "text":
+    case "color":
+      if (typeof value === "string") {
+        return null;
+      }
+      break;
+    case "switch":
+      if (typeof value === "boolean") {
+        return null;
+      }
+      break;
+    case "criterionValue":
+      if (typeof value === "number" || typeof value === "string") {
+        return null;
+      }
+      break;
+    case "table":
+      if (Array.isArray(value)) {
+        const cellOwner = `${key} of ${owner}`;
+        for (const cell of value.flat()) {
+          const position = cell.value;
+          const problem =
+            cell.key !== ROW
+              ? mockSettingProblem(parameter.columns, cell, cellOwner)
+              : typeof position === "number" && position >= 0 && Number.isInteger(position)
+                ? null
+                : `${ROW} of ${cellOwner} takes the position of a row, a whole number from 0`;
+          if (problem !== null) {
+            return problem;
+          }
+        }
+        return null;
+      }
+      break;
+  }
+  const expected = {
+    length: "a number",
+    angle: "a number",
+    number: "a number",
+    integer: "a number",
+    pen: "a pen number",
+    switch: "on or off",
+    table: "a list of rows",
+    criterionValue: "a number or a text",
+  }[parameter.kind as string];
+  return `${key} takes ${expected ?? "a text"}`;
+}
+
+/**
  * The Pen Sets Formwerk supplies, like the kernel's „Standard“, „Graustufen“ and „Entwurf“
  * (#184), each with the pens 1–255 (#185); only the pens 1, 2 and 9 have their own colour,
  * width and description, the others the colour of pen 1, 0.25 mm and none.
@@ -686,7 +803,7 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
     errors.push({
       severity: "error",
       entityId,
-      recordPath: `cad/${kind}.json`,
+      recordPath: mockRecordPath(kind),
       message,
     });
   for (const entry of attributes.buildingMaterial) {
@@ -771,7 +888,7 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
 function mockUseWithErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   const errors: ProjectDiagnostic[] = [];
   const error = (kind: CadAttributeKind, entityId: string, message: string) =>
-    errors.push({ severity: "error", entityId, recordPath: `cad/${kind}.json`, message });
+    errors.push({ severity: "error", entityId, recordPath: mockRecordPath(kind), message });
   for (const { kind, label } of MOCK_ATTRIBUTE_KINDS) {
     const uses = (MOCK_USES[kind] ?? []).map(([use]) => use);
     for (const entry of uses.length === 0 ? [] : attributes[kind]) {

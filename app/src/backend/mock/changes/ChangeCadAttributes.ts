@@ -8,6 +8,7 @@ import {
   MOCK_ATTRIBUTE_KINDS,
   mockAttributeErrors,
   mockAttributeParameters,
+  mockSettingProblem,
   withoutRowPositions,
   type MockAttributeEntry,
 } from "../Attributes";
@@ -24,8 +25,8 @@ import { attributeUsages, wallAssemblyErrors } from "../WallParameters";
 /**
  * „Attribute ändern“ (#174): the edits in their order on the mock's CAD Attributes; a new
  * entry gets the next ID of its kind, never given out again. Like the kernel, deleting an
- * entry a wall uses is blocked with its text, and an unknown ID or key is an error. The
- * scenes stay as they are.
+ * entry a wall uses is blocked with its text, and an unknown ID or key and a value of the wrong
+ * kind are an error. The scenes stay as they are.
  */
 export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
   return (state, numbers) => {
@@ -44,13 +45,18 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     const counters = new Map(numbers.attributes);
     const kindOf = (id: string) =>
       MOCK_ATTRIBUTE_KINDS.find(({ kind }) => before[kind].some((entry) => entry.id === id));
-    const unknownKey = (kind: CadAttributeKind, settings: ParameterSetting[]) => {
-      const keys = mockAttributeParameters(kind).map(({ key }) => key);
+    // Like the kernel, each setting in its order: its key and the kind of its value.
+    const settingProblem = (kind: CadAttributeKind, settings: ParameterSetting[]) => {
+      const list = mockAttributeParameters(kind, before);
       const label = MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
-      const unknown = settings.find(({ key }) => !keys.includes(key));
-      return unknown === undefined
-        ? null
-        : `invalid change: ${unknown.key} is no parameter of a ${label}`;
+      const owner = `${kind === "assembly" ? "an" : "a"} ${label}`;
+      for (const setting of settings) {
+        const problem = mockSettingProblem(list, setting, owner);
+        if (problem !== null) {
+          return `invalid change: ${problem}`;
+        }
+      }
+      return null;
     };
     const withSettings = (
       values: MockAttributeEntry["values"],
@@ -62,9 +68,9 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     const deleted: string[] = [];
     for (const edit of edits) {
       if (edit.action === "create") {
-        const unknown = unknownKey(edit.kind, edit.settings);
-        if (unknown !== null) {
-          return invalid(unknown);
+        const problem = settingProblem(edit.kind, edit.settings);
+        if (problem !== null) {
+          return invalid(problem);
         }
         const prefix = MOCK_ATTRIBUTE_KINDS.find(({ kind }) => kind === edit.kind)?.prefix ?? "";
         const ids = Object.values(after).flatMap((entries) => entries.map((entry) => entry.id));
@@ -81,9 +87,9 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
         return invalid(`invalid change: ${edit.id} is no CAD Attribute of the project`);
       }
       if (edit.action === "change") {
-        const unknown = unknownKey(found.kind, edit.settings);
-        if (unknown !== null) {
-          return invalid(unknown);
+        const problem = settingProblem(found.kind, edit.settings);
+        if (problem !== null) {
+          return invalid(problem);
         }
         after[found.kind] = after[found.kind].map((entry) =>
           entry.id === edit.id

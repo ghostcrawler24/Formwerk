@@ -16,7 +16,7 @@ import type {
   Result,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
-import { MOCK_ATTRIBUTES, type MockAttributes } from "./Attributes";
+import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attributes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { derivedState } from "./Scene";
 import type { MockWallParameters } from "./WallParameters";
@@ -394,7 +394,7 @@ function mockEntities({ project, parameters, attributes }: MockProjectState): Mo
   }
   for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
     for (const entry of attributes[kind]) {
-      entities.set(entry.id, { recordPath: `cad/${kind}.json`, contents: JSON.stringify(entry) });
+      entities.set(entry.id, { recordPath: mockRecordPath(kind), contents: JSON.stringify(entry) });
     }
   }
   return entities;

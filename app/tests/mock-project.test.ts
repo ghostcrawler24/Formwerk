@@ -155,7 +155,7 @@ test("Rückgängig restores the whole state of the project, but gives out no ID 
   accepted(project.apply(ADD_WALL, "Wand anlegen", "Die Wand wurde nicht angelegt"));
   const renamed = accepted(project.apply(renameLayer, "Attribute ändern", ""));
   expect(renamed.entries).toEqual([
-    { entityId: "layer-001", operation: "updated", recordPath: "cad/layer.json" },
+    { entityId: "layer-001", operation: "updated", recordPath: "cad/layers.json" },
   ]);
 
   accepted(project.undo());
