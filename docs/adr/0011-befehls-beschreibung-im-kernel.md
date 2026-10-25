@@ -22,4 +22,4 @@ Gewählt, weil ein neuer Befehl vorher an fünf Stellen auftauchen musste, die d
 
 - Ein neuer Befehl: Variante in `ProjectChange`, Arm in `describe()` mit Titel, Fehlertext und Prüfung (`ChangeDescription::new`), bei Bedarf `.exempt()` oder `.blocked_by_new_errors()`; im Orchestrator eine Operation, die die Änderung baut und `self.apply(&change)` ruft. Der Test `crates/project-kernel/tests/change_description.rs` nummeriert die Varianten ohne Platzhalter und verlangt für jede Titel und Fehlertext.
 - Der Titel eines Eintrags im AI Change Set für „Transformieren“ ohne Kopien ist jetzt der Titel des Befehls („Drehen“, „Spiegeln“, „Erhöhen“, „Verschieben“) statt „Transformieren“, so wie der Undo Step derselben Änderung heißt.
-- Die Nummer 0010 ist für das ADR zum Modul pro Bauteilart ([#261](https://github.com/ghostcrawler24/Formwerk/issues/261)) freigehalten, das parallel entsteht.
+- Das Modul pro Bauteilart steht in [ADR 0010](0010-modul-pro-bauteilart.md); beide ergänzen sich: die Beschreibung gilt je Befehl, das Modul je Bauteilart.

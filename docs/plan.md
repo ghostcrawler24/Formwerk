@@ -101,7 +101,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | fertig | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | fertig | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
-| M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | Tickets | [#237](https://github.com/ghostcrawler24/Formwerk/issues/237) |
+| M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | fertig | [#237](https://github.com/ghostcrawler24/Formwerk/issues/237) |
 | M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
@@ -138,8 +138,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10 done
-    class M36,M37,M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36 done
+    class M37,M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -263,6 +263,7 @@ flowchart TB
 - **Nicht drin:** neues Verhalten, Gestaltung der UI (M4), Geschwindigkeit.
 - **Fertig, wenn:** Die im Spec gewählten Kandidaten sind umgebaut; Rust-Workspace, clippy, `npm test` und alle E2E-Demos sind grün; der PR zeigt für jeden Kandidaten an einer typischen Änderung (z. B. „neuer Befehl“, „neues Feld der Wand“), welche Dateien sie vorher und nachher berührt; das abschließende Code-Review hat keine harten Befunde; `GLOSSARY.md` und ADRs sind nachgeführt.
 - **Doku:** [ADR 0001](adr/0001-teststrategie.md), [ADR 0003](adr/0003-trait-und-umsetzung-in-getrennten-crates.md), `app/README.md` (Layout-Vertrag), `GLOSSARY.md`
+- **Stand 25.10.2026: fertig** (Tickets #238–#267, Spec [#237](https://github.com/ghostcrawler24/Formwerk/issues/237)); neue ADRs [0009](adr/0009-kaskade-der-stylesheets.md), [0010](adr/0010-modul-pro-bauteilart.md), [0011](adr/0011-befehls-beschreibung-im-kernel.md), Paritäts-Seam in ADR 0001; der PR zeigt je Kandidat vorher/nachher.
 
 ### M3.7 – Bedienung mit Symbolen
 
