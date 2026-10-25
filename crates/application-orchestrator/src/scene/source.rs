@@ -7,7 +7,8 @@ use geometry::GeometryEngine;
 use project_kernel::ProjectSnapshot;
 
 use super::plan::PlanAttributes;
-use super::types::{GeometryHint, SceneCutPolygon, SceneLine, SceneMesh, SceneOutline};
+use super::types::{GeometryHint, SceneCutPolygon, SceneLine, SceneMesh, SceneOutline, SceneWall};
+use super::wall::wall_sources;
 
 /// A component as the scene builds it: a 3D Object of a Component Kind with its bodies and
 /// its pieces of the floor plan.
@@ -35,6 +36,12 @@ pub trait ComponentSource {
     /// The pieces of the floor plan of the component with the cut plane at the height
     /// `cut_z`, drawn with the CAD Attributes `attributes`.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces;
+
+    /// The data the tools and the hotspots of the viewport work with, for a wall
+    /// (`StoreyScene::walls`); none for a component of any other kind.
+    fn scene_wall(&self) -> Option<SceneWall> {
+        None
+    }
 }
 
 /// The pieces of the floor plan of one component: its cut areas with a fill, its outlines
@@ -53,11 +60,19 @@ pub struct PlanPieces {
 /// The sources of the components of one kind in a snapshot.
 type SourcesOf = Box<dyn Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send>;
 
-/// The Component Kinds the orchestrator was given beside the wall, which the scene derives
-/// itself (`Orchestrator::add_component_sources`).
-#[derive(Default)]
+/// The Component Kinds of the scene: the wall, which it always knows, then those the
+/// orchestrator was given (`Orchestrator::add_component_sources`).
 pub(crate) struct ComponentSources {
     kinds: Vec<SourcesOf>,
+}
+
+impl Default for ComponentSources {
+    /// Only the wall.
+    fn default() -> Self {
+        Self {
+            kinds: vec![Box::new(wall_sources)],
+        }
+    }
 }
 
 impl ComponentSources {

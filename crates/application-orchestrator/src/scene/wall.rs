@@ -3,8 +3,10 @@
 //! 0004), as display meshes and as pieces of the floor plan, and the data of the wall the
 //! tools work with.
 
+use std::rc::Rc;
+
 use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
-use project_kernel::WallParameters;
+use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
@@ -14,40 +16,64 @@ use super::types::{
 };
 use crate::AiAccess;
 
-/// A wall of the scene, joined with the walls among `all_walls`.
-pub(super) struct WallSource<'a> {
-    wall: &'a WallParameters,
-    all_walls: &'a [WallParameters],
+/// The walls of `snapshot` on a Storey of the project as components of the scene, in the
+/// kernel's order: the kind the scene always knows (`ComponentSources`).
+pub(super) fn wall_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
+    let storeys = snapshot.storeys();
+    // Corners join with every wall on a Storey; whether a hidden partner is cut against
+    // is the kernel's intersected connections (#173), not the scene's filter of the Layers.
+    let all_walls: Rc<[WallParameters]> = derive_wall_parameters(snapshot)
+        .into_iter()
+        .filter(|wall| {
+            storeys
+                .iter()
+                .any(|storey| storey.id() == wall.base_storey())
+        })
+        .collect();
+    (0..all_walls.len())
+        .map(|index| {
+            Box::new(WallSource {
+                index,
+                all_walls: Rc::clone(&all_walls),
+            }) as Box<dyn ComponentSource>
+        })
+        .collect()
 }
 
-impl<'a> WallSource<'a> {
-    /// `wall`, cut at its L corners with the walls among `all_walls`.
-    pub(super) fn new(wall: &'a WallParameters, all_walls: &'a [WallParameters]) -> Self {
-        Self { wall, all_walls }
+/// A wall of the scene, the one at `index` of `all_walls`, joined with the others.
+struct WallSource {
+    index: usize,
+    all_walls: Rc<[WallParameters]>,
+}
+
+impl WallSource {
+    fn wall(&self) -> &WallParameters {
+        &self.all_walls[self.index]
     }
 
+    /// The wall, cut at its L corners with the walls among `all_walls`.
     fn body(&self) -> WallBody {
-        WallBody::joined(self.wall, self.all_walls)
+        WallBody::joined(self.wall(), &self.all_walls)
     }
 }
 
-impl ComponentSource for WallSource<'_> {
+impl ComponentSource for WallSource {
     fn entity_id(&self) -> &str {
-        self.wall.entity_id()
+        self.wall().entity_id()
     }
 
     fn base_storey(&self) -> &str {
-        self.wall.base_storey()
+        self.wall().base_storey()
     }
 
     /// The kernel's cache key of the wall.
     fn cache_key(&self) -> &str {
-        self.wall.metadata().cache_key()
+        self.wall().metadata().cache_key()
     }
 
     /// One display mesh per layer.
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
-        let wall = self.wall;
+        let wall = self.wall();
         self.body()
             .display_meshes(engine)
             .map(|meshes| {
@@ -67,7 +93,7 @@ impl ComponentSource for WallSource<'_> {
     /// cut plane; nothing above it. An area whose Building Material has no cut fill, or one
     /// with a Hatch Pattern that does not exist, has only its outline.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
-        let wall = self.wall;
+        let wall = self.wall();
         let mut pieces = PlanPieces::default();
         let outline = |points: Vec<[f64; 2]>, kind| SceneOutline {
             entity_id: wall.entity_id().to_string(),
@@ -119,6 +145,10 @@ impl ComponentSource for WallSource<'_> {
             Ok(PlanCut::Above) | Err(_) => {}
         }
         pieces
+    }
+
+    fn scene_wall(&self) -> Option<SceneWall> {
+        Some(self.wall().into())
     }
 }
 

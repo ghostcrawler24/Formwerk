@@ -5,17 +5,13 @@ use std::collections::{HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
-    ProjectSnapshot, WallParameters, derive_surfaces, derive_wall_parameters,
-    objects_locked_for_ai, objects_on_hidden_layers, objects_on_locked_layers,
-    objects_on_wireframe_layers,
+    ProjectSnapshot, derive_surfaces, objects_locked_for_ai, objects_on_hidden_layers,
+    objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, ComponentSources};
-use super::types::{
-    AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, SceneWall, StoreyScene,
-};
-use super::wall::WallSource;
+use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
 
 /// The scenes of a loaded project and its geometry hints.
@@ -37,8 +33,8 @@ pub(crate) struct MeshCache {
 }
 
 impl MeshCache {
-    /// The scenes and geometry hints of `snapshot`: its walls, then the components of the
-    /// kinds among `sources`. Only components whose Base Storey is a Storey of the project
+    /// The scenes and geometry hints of `snapshot`: the components of the kinds among
+    /// `sources`, the walls first. Only components whose Base Storey is a Storey of the project
     /// and whose Layer is shown are built, and only those with a new cache key go to the
     /// engine; a rejection is kept like a mesh until the component changes. Components
     /// that no longer exist or have changed leave the memory. The floor plan of each Storey
@@ -54,31 +50,12 @@ impl MeshCache {
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
         let hidden = objects_on_hidden_layers(snapshot);
-        // Corners join with every wall on a Storey; whether a hidden partner is cut against
-        // is the kernel's intersected connections (#173), not this filter.
-        let all_walls: Vec<WallParameters> = derive_wall_parameters(snapshot)
-            .into_iter()
-            .filter(|wall| on_a_storey(wall.base_storey()))
-            .collect();
-        let walls: Vec<&WallParameters> = all_walls
+        let all = sources.of(snapshot);
+        let components: Vec<&dyn ComponentSource> = all
             .iter()
-            .filter(|wall| !hidden.contains(wall.entity_id()))
-            .collect();
-        let wall_sources: Vec<WallSource> = walls
-            .iter()
-            .map(|wall| WallSource::new(wall, &all_walls))
-            .collect();
-        let others = sources.of(snapshot);
-        let components: Vec<&dyn ComponentSource> = wall_sources
-            .iter()
-            .map(|wall| wall as &dyn ComponentSource)
-            .chain(
-                others
-                    .iter()
-                    .map(Box::as_ref)
-                    .filter(|component| on_a_storey(component.base_storey()))
-                    .filter(|component| !hidden.contains(component.entity_id())),
-            )
+            .map(Box::as_ref)
+            .filter(|component| on_a_storey(component.base_storey()))
+            .filter(|component| !hidden.contains(component.entity_id()))
             .collect();
 
         let current_keys: HashSet<&str> = components
@@ -125,6 +102,11 @@ impl MeshCache {
                 .map(|storey| {
                     let of_storey = on_storey(storey.id());
                     let meshes = meshes_of(&of_storey);
+                    let walls = of_storey
+                        .iter()
+                        .filter_map(|component| component.scene_wall())
+                        .map(|wall| wall.with_lock(&locked).with_ai_access(&locked_for_ai))
+                        .collect();
                     let shown: Vec<&dyn ComponentSource> = of_storey
                         .into_iter()
                         .filter(|component| built(*component).is_ok())
@@ -143,15 +125,7 @@ impl MeshCache {
                         line_types: plan.line_types,
                         storey_id: storey.id().to_string(),
                         surfaces: surfaces_of(&meshes, &surfaces),
-                        walls: walls
-                            .iter()
-                            .filter(|wall| wall.base_storey() == storey.id())
-                            .map(|wall| {
-                                SceneWall::from(*wall)
-                                    .with_lock(&locked)
-                                    .with_ai_access(&locked_for_ai)
-                            })
-                            .collect(),
+                        walls,
                         meshes,
                     }
                 })
