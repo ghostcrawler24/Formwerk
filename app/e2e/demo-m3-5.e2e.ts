@@ -31,7 +31,7 @@ import { type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseFromMenu, chooseRightTab, commandButton, menuButton, methodButton, panelSwitch, segmentButton, titleBar } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHistory, expectWallCount, movePointer, selectAt, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHistory, expectWallCount, movePointer, selectAt, wallRecord, floorPlan, segmentPalette } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-5";
@@ -324,20 +324,12 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
   passed = true;
 });
 
-/** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
-function floorPlan(): ChainablePromiseElement {
-  return browser().$(`[role="img"][aria-label="${PLAN_TITLE}"]`);
-}
-
 /** The panel „Suchen & Auswählen“. */
 function findSelect(): ChainablePromiseElement {
   return browser().$(".find-select");
 }
 
 /** The palette „Segment“ of the Polywand, and its entry `name`. */
-function segmentPalette(): ChainablePromiseElement {
-  return browser().$('[role="toolbar"][aria-label="Segment"]');
-}
 function segmentEntry(name: string): ChainablePromiseElement {
   return segmentButton(browser(), name);
 }

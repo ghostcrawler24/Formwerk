@@ -33,9 +33,8 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
  * The {@link ModelViewport} as a React component: fills its parent, shows `scene` in the
  * display mode `displayMode` with the components in `highlighted` highlighted and the
  * pointer `pointerStyle` of the floor plan over it (#276), and reports clicks and double
- * clicks. When it is
- * mounted it shows the whole scene; a later scene keeps the camera where it is. It draws
- * where the browser has WebGL 2 and otherwise only reports.
+ * clicks. When it is mounted it shows the whole scene; a later scene keeps the camera where
+ * it is. It draws where the browser has WebGL 2 and otherwise only reports.
  */
 export function ModelViewportView({
   label,

@@ -1,8 +1,6 @@
 import { placeOf, type Action } from "./contract";
-import { symbolOf } from "./icons";
-import { shortcutInTitle } from "./keyShortcuts";
 import { useActions } from "./LayoutContractProvider";
-import { SymbolButton } from "./SymbolButton";
+import { actionSymbolProps, SymbolButton } from "./SymbolButton";
 import "./Toolbar.css";
 
 /**
@@ -12,7 +10,8 @@ import "./Toolbar.css";
  * with every action placed there (the input aids: snapping, grid, user origin). Each action
  * is a symbol button, with `title` as the tooltip, `label` as the accessible name and
  * `pressed` as `aria-pressed`; a double click runs `doubleRun`. An action without a symbol
- * is an error ({@link symbolOf}). A place without actions has no toolbar; without both there is nothing.
+ * is an error ({@link symbolOf}). A place without actions has no toolbar; without both there
+ * is nothing.
  */
 export function Toolbar() {
   const actions = useActions();
@@ -37,18 +36,7 @@ function ActionBar({ label, actions }: { label: string; actions: readonly Action
   return (
     <div className="shell-toolbar" role="toolbar" aria-label={label} aria-orientation="vertical">
       {actions.map((action) => (
-        <SymbolButton
-          key={action.id}
-          className="shell-tool"
-          icon={symbolOf(action)}
-          name={action.label}
-          shortcut={shortcutInTitle(action.title)}
-          title={action.title}
-          pressed={action.pressed}
-          disabled={action.disabled}
-          onClick={action.run}
-          onDoubleClick={action.doubleRun}
-        />
+        <SymbolButton key={action.id} {...actionSymbolProps(action)} className="shell-tool" />
       ))}
     </div>
   );

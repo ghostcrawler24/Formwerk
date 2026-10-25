@@ -1,9 +1,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 
 import type { Action, ActionItem } from "./contract";
-import { symbolOf } from "./icons";
-import { shortcutInTitle } from "./keyShortcuts";
-import { SymbolButton } from "./SymbolButton";
+import { actionSymbolProps, SymbolButton } from "./SymbolButton";
 import { useDismiss } from "./useDismiss";
 import "./ActionButton.css";
 import "./TopbarMenu.css";
@@ -20,18 +18,7 @@ import "./TopbarMenu.css";
  */
 export function ActionButton({ action }: { action: Action }) {
   const button = (
-    <SymbolButton
-      className="btn shell-command"
-      icon={symbolOf(action)}
-      name={action.label}
-      shortcut={shortcutInTitle(action.title)}
-      title={action.title}
-      size={16}
-      pressed={action.pressed}
-      disabled={action.disabled}
-      onClick={action.run}
-      onDoubleClick={action.doubleRun}
-    />
+    <SymbolButton {...actionSymbolProps(action)} className="btn shell-command" size={16} />
   );
   if (action.items === undefined) {
     return button;

@@ -2,11 +2,6 @@
 const KEYS_IN_TITLE =
   /\(((?:(?:Strg|Shift|Alt)\+)*(?:[A-Z0-9]|F\d{1,2}|Entf|Pos1|Esc|Enter|Backspace))\)$/;
 
-/** How the UI writes a key as text, from how the code writes it (`Ctrl`, e.g. `KeyCombination`). */
-const TEXT_KEYS: Readonly<Record<string, string>> = {
-  Ctrl: "Strg",
-};
-
 /** How the UI writes a key, as `aria-keyshortcuts` (WAI-ARIA) writes it. */
 const ARIA_KEYS: Readonly<Record<string, string>> = {
   Ctrl: "Control",
@@ -29,7 +24,7 @@ function rewrite(shortcut: string, keys: Readonly<Record<string, string>>): stri
  * The one place that turns a shortcut into the text of a tooltip.
  */
 export function shortcutText(shortcut: string): string {
-  return rewrite(shortcut, TEXT_KEYS);
+  return shortcut.replace(/Ctrl/g, "Strg");
 }
 
 /**
@@ -47,4 +42,9 @@ export function ariaKeyShortcuts(shortcut: string | null | undefined): string | 
  */
 export function shortcutInTitle(title: string | undefined): string | undefined {
   return title?.match(KEYS_IN_TITLE)?.[1];
+}
+
+/** `aria-keyshortcuts` for the shortcut at the end of `title` (see {@link shortcutInTitle}). */
+export function ariaKeyShortcutsInTitle(title: string | undefined): string | undefined {
+  return ariaKeyShortcuts(shortcutInTitle(title));
 }

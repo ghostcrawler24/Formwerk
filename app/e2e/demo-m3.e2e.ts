@@ -37,7 +37,7 @@ type AnyElement = ChainablePromiseElement | WebdriverIO.Element;
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
 import { panelSwitch, titleBar, toolButton } from "./shellButtons";
-import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, expectHint, expectHistory, projectState, readRecord, tabTitles, typeOver, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, expectHint, expectHistory, projectState, readRecord, tabTitles, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3";
@@ -266,11 +266,6 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
 
   passed = true;
 });
-
-/** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
-function floorPlan(): ChainablePromiseElement {
-  return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
 
 /** The open dialog titled `title`, once its fields are there. */
 async function openDialog(title: string): Promise<WebdriverIO.Element> {

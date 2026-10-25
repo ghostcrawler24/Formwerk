@@ -135,10 +135,14 @@ export interface WallMethodRule {
 /** No walls yet. */
 const NONE: PlannedWalls = { walls: [], chain: "unchained" };
 
-/** The symbols of the arcs, shared by the arc methods and the Segmentarten of the same name. */
-const ARC_TANGENTIAL_ICON: ActionIcon = "arc-tangential";
-const ARC_THREE_POINTS_ICON: ActionIcon = "arc-three-points";
-const ARC_CENTRE_ICON: ActionIcon = "arc-centre-radius";
+type ArcSegment = "arcTangential" | "arcThreePoints" | "arcCentre";
+
+/** The symbols of the arcs, one table for the arc methods and the Segmentarten of the same name. */
+const ARC_ICONS: Readonly<Record<ArcSegment, ActionIcon>> = {
+  arcTangential: "arc-tangential",
+  arcThreePoints: "arc-three-points",
+  arcCentre: "arc-centre-radius",
+};
 
 /** The methods, in the order of the palette and the infobox; the first one is the start. */
 export const WALL_METHODS: readonly WallMethodRule[] = [
@@ -226,7 +230,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "arcCentre",
     label: "Bogen: Mitte und Radius",
-    icon: ARC_CENTRE_ICON,
+    icon: ARC_ICONS.arcCentre,
     points: 3,
     first: "Mittelpunkt",
     steps: ["Anfangspunkt", "Endpunkt"],
@@ -251,7 +255,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "arcThreePoints",
     label: "Bogen: drei Punkte",
-    icon: ARC_THREE_POINTS_ICON,
+    icon: ARC_ICONS.arcThreePoints,
     points: 3,
     steps: ["Punkt auf dem Bogen", "Endpunkt"],
     // The arc from the start through the second point to the end; a second point on the
@@ -278,7 +282,7 @@ export const WALL_METHODS: readonly WallMethodRule[] = [
   {
     value: "arcTangential",
     label: "Bogen: tangential",
-    icon: ARC_TANGENTIAL_ICON,
+    icon: ARC_ICONS.arcTangential,
     points: 2,
     first: "Anfangspunkt an einem Wandende",
     refusesStart: (point) =>
@@ -316,7 +320,10 @@ export interface WallSegmentRule {
   readonly label: string;
   /** The key that chooses it while the palette is open. */
   readonly shortcut: KeyCombination;
-  /** Its symbol in the palette, which shows no text (#272); a must, so a Segmentart without one does not compile. */
+  /**
+   * Its symbol in the palette, which shows no text (#272); a must, so a Segmentart without one
+   * does not compile.
+   */
   readonly icon: ActionIcon;
   /**
    * What the hint asks for at each point of the piece after the last point of the chain, the
@@ -365,7 +372,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcTangential",
     label: "Bogen: tangential",
     shortcut: "T",
-    icon: ARC_TANGENTIAL_ICON,
+    icon: ARC_ICONS.arcTangential,
     steps: ["Endpunkt des Bogens"],
     // Without a direction to go on in, or straight back, the piece is straight.
     wall: (start, [end], onward) =>
@@ -375,7 +382,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcThreePoints",
     label: "Bogen: drei Punkte",
     shortcut: "D",
-    icon: ARC_THREE_POINTS_ICON,
+    icon: ARC_ICONS.arcThreePoints,
     steps: ["Punkt auf dem Bogen", "Endpunkt des Bogens"],
     // A point on the arc on the line through the ends makes the piece straight (arc angle 0).
     wall: (start, [through, end]) => ({
@@ -397,7 +404,7 @@ export const WALL_SEGMENTS: readonly WallSegmentRule[] = [
     value: "arcCentre",
     label: "Bogen: Mitte und Radius",
     shortcut: "R",
-    icon: ARC_CENTRE_ICON,
+    icon: ARC_ICONS.arcCentre,
     steps: ["Mittelpunkt", "Endpunkt des Bogens"],
     // The radius from the start, the end in the direction of the pointer round the centre; a
     // centre on the start makes the piece straight.

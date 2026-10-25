@@ -5,7 +5,8 @@
  * Palette of a selected wall show symbols without text, each with its name, and its shortcut
  * if it has one, in the tooltip → the editor „Aufbauten“ with the Assembly „Außenwand
  * verputzt“ of four layers has no horizontal scroll bar, with the first and with the last
- * layer chosen → no other editor of the menu „Attribute“ has one either → an open dialog has
+ * layer chosen, and a choice with preview folded out in its group „Schicht 4“ lies completely
+ * in the window → no other editor of the menu „Attribute“ has one either → an open dialog has
  * a corner radius of 5 px → above the tab 3D the system cursor is hidden and the pointer
  * layer draws the crosshair through the pointer in black, after „Mauszeiger“ in the
  * Arbeitsumgebung the arrow in black.
@@ -30,7 +31,7 @@ import { type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseFromMenu, methodButton, methodGroup, segmentButton, titleBar } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectWallCount, selectAt } from "./support";
+import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectWallCount, selectAt, floorPlan, segmentPalette } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-7";
@@ -62,8 +63,7 @@ const OTHER_EDITORS = [
   "Layer-Kombinationen",
 ];
 
-/** The title of the tab of the floor plan, and of the 3D view. */
-const PLAN_TITLE = "Grundriss Erdgeschoss";
+/** The title of the 3D view. */
 const THREE_D_TITLE = "3D";
 
 let temporary = "";
@@ -185,6 +185,47 @@ test("the demo of M3.7: the palettes, the methods and the toolbars show symbols 
     await closeEditor();
   });
 
+  await step("a choice with preview folded out in the group „Schicht 4“ lies completely in the window", async () => {
+    const dialog = await openEditor("Aufbauten");
+    await dialog.$(`[role="option"]*=${ASSEMBLY}`).click();
+    await dialog.$('button[aria-label="Schicht 4 wählen"]').click();
+    const group = dialog.$('[role="group"][aria-label="Schicht 4"]');
+    await group.waitForDisplayed();
+    const openers = await group.$$('button[aria-haspopup="listbox"]');
+    expect(openers.length, "choices with preview in the group").toBeGreaterThan(0);
+    const size = await windowSize();
+    for (const opener of openers) {
+      const name = await opener.getAttribute("aria-label");
+      await opener.click();
+      const list = group.$('[role="listbox"]');
+      await list.waitForDisplayed();
+      const inside = await browser().execute(
+        (selector) => {
+          const element = document.querySelector(selector)!;
+          const rect = element.getBoundingClientRect();
+          const bottom = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2);
+          return {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            // Not cut off by the dialog: what is at its lower edge is the list itself.
+            reachable: bottom !== null && element.contains(bottom),
+          };
+        },
+        `dialog[open] [role="group"][aria-label="Schicht 4"] [role="listbox"]`,
+      );
+      expect(inside.left, `${name}: left edge`).toBeGreaterThanOrEqual(0);
+      expect(inside.top, `${name}: top edge`).toBeGreaterThanOrEqual(0);
+      expect(inside.right, `${name}: right edge`).toBeLessThanOrEqual(size.width);
+      expect(inside.bottom, `${name}: lower edge`).toBeLessThanOrEqual(size.height);
+      expect(inside.reachable, `${name}: not cut off`).toBe(true);
+      await browser().keys("Escape");
+      await list.waitForExist({ reverse: true });
+    }
+    await closeEditor();
+  });
+
   await step("every other editor of the menu „Attribute“ has no horizontal scroll bar either", async () => {
     for (const editor of OTHER_EDITORS) {
       await openEditor(editor);
@@ -236,20 +277,12 @@ test("the demo of M3.7: the palettes, the methods and the toolbars show symbols 
   passed = true;
 });
 
-/** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
-function floorPlan(): ChainablePromiseElement {
-  return browser().$(`[role="img"][aria-label="${PLAN_TITLE}"]`);
-}
-
 /** The 3D view of the tab 3D. */
 function threeD(): ChainablePromiseElement {
   return browser().$(`[role="img"][aria-label="${THREE_D_TITLE}"]`);
 }
 
-/** The palette „Segment“ of a Polywand, and the Pet Palette of a selected wall. */
-function segmentPalette(): ChainablePromiseElement {
-  return browser().$('[role="toolbar"][aria-label="Segment"]');
-}
+/** The Pet Palette of a selected wall. */
 function petPalette(): ChainablePromiseElement {
   return browser().$('[role="toolbar"][aria-label="Pet Palette"]');
 }

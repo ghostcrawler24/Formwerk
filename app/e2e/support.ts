@@ -51,6 +51,16 @@ export function browser(): WebdriverIO.Browser {
   return app.browser;
 }
 
+/** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
+export function floorPlan(): ChainablePromiseElement {
+  return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
+}
+
+/** The palette „Segment“ of a Polywand. */
+export function segmentPalette(): ChainablePromiseElement {
+  return browser().$('[role="toolbar"][aria-label="Segment"]');
+}
+
 /** The titles of the tabs in the middle, from left to right. */
 export async function tabTitles(): Promise<string[]> {
   return browser().$$("button.shell-tab").map((tab) => tab.getText());

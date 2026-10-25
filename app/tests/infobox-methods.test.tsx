@@ -3,6 +3,8 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { useInfobox } from "../src/layout/contract";
+import { Shell } from "../src/layout/Shell";
 import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -100,3 +102,41 @@ test("a click on „Rechteck“ chooses the method, and the next rectangle is ma
 
 // Dass ein Auswahlfeld ohne Symbole (Layer) eine Liste bleibt, prüft active-layer.test.tsx
 // (`combobox` „Layer“ neben der Gruppe „Methode“).
+
+/** A component that offers one choice field with `options` to the infobox. */
+function ChoiceProbe({ options }: { options: { value: string; label: string; icon?: "straight" }[] }) {
+  useInfobox([{ kind: "choice", id: "probe", label: "Art", value: "a", options, onChoose: () => {} }]);
+  return null;
+}
+
+test("a choice field of which only some options have a symbol stays a list with the names of all options", () => {
+  const options = [
+    { value: "a", label: "Mit Symbol", icon: "straight" as const },
+    { value: "b", label: "Ohne Symbol" },
+  ];
+  render(
+    <Shell registrations={[{ id: "probe", title: "Probe", place: "left", component: <ChoiceProbe options={options} /> }]} />,
+  );
+
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  expect(within(infobox).queryByRole("group", { name: "Art" })).not.toBeInTheDocument();
+  const list = within(infobox).getByRole("combobox", { name: "Art" });
+  expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Mit Symbol",
+    "Ohne Symbol",
+  ]);
+});
+
+test("a choice field of which every option has a symbol is a group of symbol buttons", () => {
+  const options = [
+    { value: "a", label: "Eins", icon: "straight" as const },
+    { value: "b", label: "Zwei", icon: "straight" as const },
+  ];
+  render(
+    <Shell registrations={[{ id: "probe", title: "Probe", place: "left", component: <ChoiceProbe options={options} /> }]} />,
+  );
+
+  const group = within(screen.getByRole("banner")).getByRole("group", { name: "Art" });
+  expect(within(group).getByRole("button", { name: "Eins" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(group).getByRole("button", { name: "Zwei" })).toHaveAttribute("aria-pressed", "false");
+});

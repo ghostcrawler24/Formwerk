@@ -8,11 +8,12 @@ import "./SegmentPalette.css";
 /**
  * The palette „Segment“ of a Polywand at `at` in px from the top left corner of its plan,
  * at its first point (#202): a row of the Segmentarten (see {@link WALL_SEGMENTS}), each
- * as a symbol (its name and shortcut in the tooltip), the one `chosen` pressed (`aria-pressed`). A click on an
- * entry, or its shortcut while the palette is open, chooses it for the next piece; the
- * shortcuts of the palette come before every other use of the same keys (see
- * {@link useShortcuts}). Like the Pet Palette it catches no click beside its entries and
- * takes no focus, so the pointer, the snap and the next point go on in the plan below it.
+ * as a symbol (its name and shortcut in the tooltip), the one `chosen` pressed
+ * (`aria-pressed`). A click on an entry, or its shortcut while the palette is open, chooses
+ * it for the next piece; the shortcuts of the palette come before every other use of the
+ * same keys (see {@link useShortcuts}). Like the Pet Palette it catches no click beside its
+ * entries and takes no focus, so the pointer, the snap and the next point go on in the plan
+ * below it.
  *
  * It stands 12 px above and left of `at`, away from where the next point is clicked; where
  * the plan has no room for it there, right of and below `at`, and with room on neither side

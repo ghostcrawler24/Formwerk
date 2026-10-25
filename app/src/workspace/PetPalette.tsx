@@ -28,11 +28,12 @@ export interface PetPaletteEntry {
  * The Pet Palette at `at` in px from the top left corner of the plan, beside the click that
  * opened it, like in ArchiCAD: a row of the actions on the hotspot clicked (see
  * {@link PetPaletteEntry}), each only a symbol with its name and its shortcut in the tooltip
- * (#271), the one on highlighted (`aria-pressed`), one not possible greyed out with the reason in its title. A click on an
- * entry, or its shortcut while the palette is open, switches to it; the shortcuts of the
- * palette come before every other use of the same keys (see {@link useShortcuts}). The
- * palette catches no click beside its entries and takes no focus, so the pointer, the snap
- * and the next click of the action go on in the plan below it.
+ * (#271), the one on highlighted (`aria-pressed`), one not possible greyed out with the
+ * reason in its title. A click on an entry, or its shortcut while the palette is open,
+ * switches to it; the shortcuts of the palette come before every other use of the same keys
+ * (see {@link useShortcuts}). The palette catches no click beside its entries and takes no
+ * focus, so the pointer, the snap and the next click of the action go on in the plan below
+ * it.
  */
 export function PetPalette({
   entries,

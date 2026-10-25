@@ -32,7 +32,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseRightTab, panelSwitch, toolButton } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectWallCount, movePointer, readRecord, selectAt, typeOver, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectWallCount, movePointer, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-3";
@@ -396,11 +396,6 @@ test("the demo of M3.3: a wall turned by 90° with Strg+E, copied three times 3 
 
   passed = true;
 });
-
-/** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
-function floorPlan(): ChainablePromiseElement {
-  return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
 
 /** Clicks `offset` px from the middle of `plan` with Shift held. */
 async function shiftClick(plan: WebdriverIO.Element, offset: { x: number; y: number }): Promise<void> {

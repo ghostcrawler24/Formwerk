@@ -1,8 +1,8 @@
 import type { MouseEvent } from "react";
 
-import type { ActionIcon } from "./contract";
-import { Icon } from "./icons";
-import { ariaKeyShortcuts, shortcutText } from "./keyShortcuts";
+import type { Action, ActionIcon } from "./contract";
+import { Icon, symbolOf } from "./icons";
+import { ariaKeyShortcuts, shortcutInTitle, shortcutText } from "./keyShortcuts";
 
 /** The props of a {@link SymbolButton}. */
 export interface SymbolButtonProps {
@@ -48,6 +48,25 @@ export function symbolTooltip(
   return shortcut === undefined || shortcut === null
     ? name
     : `${name} (${shortcutText(shortcut)})`;
+}
+
+/**
+ * The props of a {@link SymbolButton} for the command `action`: its symbol (see {@link symbolOf}),
+ * `label` as the name, the key at the end of `title` as the shortcut, `title` as the tooltip.
+ * The one place that makes a symbol button of an {@link Action}; the frame (`className`, `size`)
+ * is up to the caller.
+ */
+export function actionSymbolProps(action: Action): SymbolButtonProps {
+  return {
+    icon: symbolOf(action),
+    name: action.label,
+    shortcut: shortcutInTitle(action.title),
+    title: action.title,
+    pressed: action.pressed,
+    disabled: action.disabled,
+    onClick: action.run,
+    onDoubleClick: action.doubleRun,
+  };
 }
 
 /**
