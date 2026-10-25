@@ -1,4 +1,5 @@
-import { ariaKeyShortcuts, shortcutText } from "../layout/keyShortcuts";
+import type { ActionIcon } from "../layout/contract";
+import { SymbolButton } from "../layout/SymbolButton";
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import "./PetPalette.css";
 
@@ -6,6 +7,8 @@ import "./PetPalette.css";
 export interface PetPaletteEntry {
   /** Its name, e.g. „Verschieben“. */
   readonly name: string;
+  /** Its symbol, which is all the palette shows of it; name and shortcut stand in its tooltip. */
+  readonly icon: ActionIcon;
   /** The key combination that starts it, e.g. `"Ctrl+E"`; `null` without one. */
   readonly shortcut: KeyCombination | null;
   /** Whether the action is possible on the hotspot with the selection. */
@@ -24,8 +27,8 @@ export interface PetPaletteEntry {
 /**
  * The Pet Palette at `at` in px from the top left corner of the plan, beside the click that
  * opened it, like in ArchiCAD: a row of the actions on the hotspot clicked (see
- * {@link PetPaletteEntry}), each with its name and its shortcut, the one on highlighted
- * (`aria-pressed`), one not possible greyed out with the reason in its title. A click on an
+ * {@link PetPaletteEntry}), each only a symbol with its name and its shortcut in the tooltip
+ * (#271), the one on highlighted (`aria-pressed`), one not possible greyed out with the reason in its title. A click on an
  * entry, or its shortcut while the palette is open, switches to it; the shortcuts of the
  * palette come before every other use of the same keys (see {@link useShortcuts}). The
  * palette catches no click beside its entries and takes no focus, so the pointer, the snap
@@ -54,36 +57,20 @@ export function PetPalette({
       style={at === null ? undefined : { left: `${at.left}px`, top: `${at.top}px` }}
     >
       {entries.map((entry) => (
-        <button
+        <SymbolButton
           key={entry.name}
-          type="button"
-          className="pet-palette-entry"
-          aria-label={entry.name}
-          aria-pressed={entry.active}
-          aria-disabled={entry.possible ? undefined : "true"}
-          aria-keyshortcuts={ariaKeyShortcuts(entry.shortcut)}
-          title={entryTitle(entry)}
+          icon={entry.icon}
+          name={entry.name}
+          shortcut={entry.shortcut}
+          pressed={entry.active}
+          impossible={entry.possible ? null : (entry.reason ?? "nicht möglich")}
+          size={16}
           // A click on an entry leaves the focus where it is, e.g. for typing a distance.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => entry.possible && entry.choose()}
-        >
-          {entry.name}
-          {entry.shortcut !== null && (
-            <kbd className="pet-palette-shortcut">{shortcutText(entry.shortcut)}</kbd>
-          )}
-        </button>
+          keepFocus
+          className="pet-palette-entry"
+          onClick={entry.choose}
+        />
       ))}
     </div>
   );
-}
-
-/**
- * The title of `entry`: its name with its shortcut, e.g. „Drehen (Strg+E)“, or, if not
- * possible, with the reason, e.g. „Versetzen: Nur eine Wand auf einmal lässt sich versetzen.“.
- */
-function entryTitle(entry: PetPaletteEntry): string {
-  if (!entry.possible) {
-    return `${entry.name}: ${entry.reason ?? "nicht möglich"}`;
-  }
-  return entry.shortcut === null ? entry.name : `${entry.name} (${shortcutText(entry.shortcut)})`;
 }

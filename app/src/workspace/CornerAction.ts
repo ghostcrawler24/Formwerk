@@ -22,6 +22,7 @@ import { useUnits } from "./Units";
 export const CORNER_ACTION: EditActionDescription = {
   id: "corner",
   name: "Ecke verschieben",
+  icon: "corner",
   shortcut: null,
   hotspots: ["endpoint"],
   use: useCornerAction,

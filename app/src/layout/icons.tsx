@@ -125,4 +125,24 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   validation: <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 9l2.3 2.3L12.2 7" strokeLinejoin="round" />,
   // A grid of swatches (Oberflächen-Katalog).
   "surface-catalog": <path d="M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z" />,
+
+  // The Edit Actions of the Pet Palette (#271).
+  // A wall end with a dot at its corner and an arrow to the new place (Ecke verschieben).
+  corner: <path d="M3 15V6h6M3 15h9M12 4.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM13.5 10l2 2-2 2" />,
+  // A wall line cut in two by a gap with a tick (Wand teilen).
+  "split-wall": <path d="M2.5 9h4.5M11 9h4.5M9 4v3M9 11v3M7 7l-1-1M11 11l1 1" />,
+  // A four-way arrow (Verschieben).
+  move: <path d="M9 2.5v13M2.5 9h13M7 4.5l2-2 2 2M7 13.5l2 2 2-2M4.5 7l-2 2 2 2M13.5 7l2 2-2 2" />,
+  // A circular arrow around a point (Drehen).
+  rotate: <path d="M14.5 9A5.5 5.5 0 1 1 9 3.5c1.6 0 3 .7 4 1.7M13.5 2.5v3h-3M9 8a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" />,
+  // Two triangles either side of a dashed axis (Spiegeln).
+  mirror: <path d="M9 2.5v13M7 5L2.5 14H7zM11 5l4.5 9H11z" strokeLinejoin="round" />,
+  // A wall on a base with an arrow upwards (Erhöhen).
+  raise: <path d="M3 15.5h12M5 12.5h8M9 10V2.5M6 5.5l3-3 3 3" />,
+  // Two parallel lines with a small arrow across (Versetzen).
+  offset: <path d="M2.5 6.5h13M2.5 11.5h13M9 3v3.5M9 11.5V15M7.5 13.5L9 15l1.5-1.5" />,
+  // A row of three equal squares (Multiplizieren).
+  multiply: <path d="M2 6.5h3.5v5H2zM7.3 6.5h3.5v5H7.3zM12.5 6.5H16v5h-3.5z" strokeLinejoin="round" />,
+  // A straight line bent into an arc (Kante krümmen).
+  curve: <path d="M2.5 14C5 4 13 4 15.5 14M2.5 14h13" strokeDasharray="1.5 1.5" />,
 };

@@ -25,6 +25,7 @@ import { directionDegrees, directionText, parseNumber, useUnits } from "./Units"
 export const ROTATE_ACTION: EditActionDescription = {
   id: "rotate",
   name: "Drehen",
+  icon: "rotate",
   shortcut: "Ctrl+E",
   hotspots: ["body"],
   multiply: "rotate",

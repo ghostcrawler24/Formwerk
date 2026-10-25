@@ -9,6 +9,7 @@ import type { EditActionContext, EditActionDescription, EditActionInstance } fro
 export const REFERENCE_SIDE_ACTION: EditActionDescription = {
   id: "reference-side",
   name: "Bezugsseite",
+  icon: "reference-side",
   shortcut: null,
   hotspots: [],
   contextMenu: true,
@@ -43,7 +44,7 @@ function useReferenceSideAction({
   const switchSides = useChangeAction({
     action: {
       id: "reference-side",
-      icon: "reference-side",
+      icon: REFERENCE_SIDE_ACTION.icon,
       label: "Bezugsseite",
       title: "Bezugsseite: links, Mitte, rechts",
     },

@@ -33,6 +33,7 @@ import { angleText, lengthWithSymbol, useUnits } from "./Units";
 export const CURVE_ACTION: EditActionDescription = {
   id: "curve",
   name: "Kante krümmen",
+  icon: "curve",
   shortcut: null,
   hotspots: ["referenceLine"],
   use: useCurveAction,

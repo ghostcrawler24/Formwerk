@@ -294,7 +294,17 @@ export type ActionIcon =
   | "panel"
   | "layers"
   | "validation"
-  | "surface-catalog";
+  | "surface-catalog"
+  // The Edit Actions of the Pet Palette (#271).
+  | "corner"
+  | "split-wall"
+  | "move"
+  | "rotate"
+  | "mirror"
+  | "raise"
+  | "offset"
+  | "multiply"
+  | "curve";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

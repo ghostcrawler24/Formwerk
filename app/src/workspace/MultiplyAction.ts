@@ -14,6 +14,7 @@ import { useMultiplyDialog } from "./MultiplyDialog";
 export const MULTIPLY_ACTION: EditActionDescription = {
   id: "multiply",
   name: "Multiplizieren",
+  icon: "multiply",
   shortcut: "Ctrl+U",
   hotspots: ["body"],
   use: useMultiplyAction,

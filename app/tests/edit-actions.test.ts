@@ -85,6 +85,7 @@ test("a new Edit Action is one entry of the list: the Pet Palette and the contex
   const probe: EditActionDescription = {
     id: "probe",
     name: "Probe",
+    icon: "move",
     shortcut: null,
     hotspots: ["body"],
     contextMenu: true,
