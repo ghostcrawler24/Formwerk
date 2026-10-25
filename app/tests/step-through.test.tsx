@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Durchschalten mit Tab (#159): liegen unter dem Zeiger mehrere Bauteile, hebt Tab wie in
@@ -12,6 +13,9 @@ import { findToolButton, toolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -39,12 +43,12 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /**
- * Screen positions in the plan: on the bodies of wall-001 and wall-002 at once, about 7 px
+ * Points (in metres) in the plan: on the bodies of wall-001 and wall-002 at once, about 7 px
  * from both axes, so off the reference lines; on wall-003 alone; beside every wall.
  */
-const ON_BOTH = { clientX: 400, clientY: 514.5 };
-const ON_WALL_003 = { clientX: 400, clientY: 84 };
-const BESIDE = { clientX: 400, clientY: 300 };
+const ON_BOTH = { x: 2, y: 0.052 };
+const ON_WALL_003 = { x: 2, y: 2.958 };
+const BESIDE = { x: 2, y: 1.5 };
 
 /** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss once its tools listen. */
 async function openPlan(): Promise<HTMLElement> {
@@ -55,8 +59,8 @@ async function openPlan(): Promise<HTMLElement> {
   return plan;
 }
 
-function moveTo(plan: HTMLElement, position: { clientX: number; clientY: number }) {
-  fireEvent.pointerMove(plan, { ...position, pointerId: 1 });
+function moveTo(plan: HTMLElement, position: Metres) {
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, position, PLAN_CENTRE), pointerId: 1 });
 }
 
 function tab() {
@@ -90,7 +94,7 @@ test("Tab highlights the next wall under the pointer, round and round, and a cli
   tab();
   expect(stepped(plan)).toEqual(["wall-002"]);
 
-  fireEvent.click(plan, ON_BOTH);
+  fireEvent.click(plan, clientPoint(plan, ON_BOTH, PLAN_CENTRE));
 
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   expect(stepped(plan)).toEqual([]);
@@ -100,11 +104,11 @@ test("Tab highlights the next wall under the pointer, round and round, and a cli
 test("without Tab a click selects the topmost wall; with Shift it adds the highlighted one to the selection (#159)", async () => {
   const plan = await openPlan();
   moveTo(plan, ON_BOTH);
-  fireEvent.click(plan, ON_BOTH);
+  fireEvent.click(plan, clientPoint(plan, ON_BOTH, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 
   tab();
-  fireEvent.click(plan, { ...ON_BOTH, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, ON_BOTH, PLAN_CENTRE), shiftKey: true });
 
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
 });
@@ -112,12 +116,12 @@ test("without Tab a click selects the topmost wall; with Shift it adds the highl
 test("a click on a highlighted wall that is selected selects it alone and starts no move (#159)", async () => {
   const plan = await openPlan();
   moveTo(plan, ON_BOTH);
-  fireEvent.click(plan, ON_BOTH);
+  fireEvent.click(plan, clientPoint(plan, ON_BOTH, PLAN_CENTRE));
   tab();
   tab();
   expect(stepped(plan)).toEqual(["wall-001"]);
 
-  fireEvent.click(plan, ON_BOTH);
+  fireEvent.click(plan, clientPoint(plan, ON_BOTH, PLAN_CENTRE));
 
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(hint()).not.toContain("Zielpunkt");
@@ -148,7 +152,7 @@ test("moving onto other walls ends the highlight; Tab on a single wall highlight
 test("Escape takes back the highlight first and keeps the selection; the next Escape clears the selection (#159)", async () => {
   const plan = await openPlan();
   moveTo(plan, ON_BOTH);
-  fireEvent.click(plan, ON_BOTH);
+  fireEvent.click(plan, clientPoint(plan, ON_BOTH, PLAN_CENTRE));
   tab();
   expect(stepped(plan)).toEqual(["wall-002"]);
 

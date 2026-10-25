@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Der Benutzerursprung (#118): eine Aktion macht den nächsten Klick, mit Fang, zum
@@ -13,6 +14,9 @@ import { findToolButton, snapButton, toolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -45,11 +49,11 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** (2.025, 0.025), 5.7 px from the corner (2, 0) where wall-001 and wall-002 meet. */
-const NEAR_CORNER = { clientX: 404, clientY: 296 };
+const NEAR_CORNER = { x: 2.025, y: 0.025 };
 /** Exactly on the corner (2, 0). */
-const ON_CORNER = { clientX: 400, clientY: 300 };
+const ON_CORNER = { x: 2, y: 0 };
 /** (3, 0.5): 1 m right of the corner and 0.5 m above it, far from every wall. */
-const RIGHT_OF_CORNER = { clientX: 560, clientY: 220 };
+const RIGHT_OF_CORNER = { x: 3, y: 0.5 };
 
 /** Queries within the topbar. */
 function topbar() {
@@ -91,19 +95,20 @@ function watchBackend(backend: MockBackendClient): () => string[] {
 }
 
 /** Sets the user origin with a click at `at`. */
-function setUserOrigin(plan: HTMLElement, at: { clientX: number; clientY: number }): void {
+function setUserOrigin(plan: HTMLElement, at: Metres): void {
+  const point = clientPoint(plan, at, PLAN_CENTRE);
   fireEvent.click(snapButton("Benutzerursprung setzen"));
-  fireEvent.pointerMove(plan, { ...at, pointerId: 1 });
-  fireEvent.click(plan, at);
+  fireEvent.pointerMove(plan, { ...point, pointerId: 1 });
+  fireEvent.click(plan, point);
 }
 
 test("set beside a wall corner, the user origin snaps onto it, and the status bar shows the pointer from there", async () => {
   const plan = await openPlan(musterhausBackend());
 
   setUserOrigin(plan, NEAR_CORNER);
-  fireEvent.pointerMove(plan, { ...ON_CORNER, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, ON_CORNER, PLAN_CENTRE), pointerId: 1 });
   expect(coordinates()).toBe("x 0.00 m · y 0.00 m");
-  fireEvent.pointerMove(plan, { ...RIGHT_OF_CORNER, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, RIGHT_OF_CORNER, PLAN_CENTRE), pointerId: 1 });
   expect(coordinates()).toBe("x 1.00 m · y 0.50 m");
 });
 
@@ -118,7 +123,7 @@ test("the user origin shows as its own preview shape at the corner; „zurückse
   fireEvent.click(snapButton("Benutzerursprung zurücksetzen"));
   expect(shapesOf(plan, "userOrigin")).toEqual([]);
   expect(snapButton("Benutzerursprung zurücksetzen")).toBeDisabled();
-  fireEvent.pointerMove(plan, { ...RIGHT_OF_CORNER, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, RIGHT_OF_CORNER, PLAN_CENTRE), pointerId: 1 });
   expect(coordinates()).toBe("x 3.00 m · y 0.50 m");
 });
 
@@ -128,7 +133,7 @@ test("setting and resetting the user origin update the coordinates in the status
   setUserOrigin(plan, ON_CORNER);
   expect(coordinates()).toBe("x 0.00 m · y 0.00 m");
 
-  fireEvent.pointerMove(plan, { ...RIGHT_OF_CORNER, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, RIGHT_OF_CORNER, PLAN_CENTRE), pointerId: 1 });
   expect(coordinates()).toBe("x 1.00 m · y 0.50 m");
   fireEvent.click(snapButton("Benutzerursprung zurücksetzen"));
   expect(coordinates()).toBe("x 3.00 m · y 0.50 m");
@@ -142,11 +147,11 @@ test("Escape after „Benutzerursprung setzen“ cancels it: the next click sets
   expect(setAction()).toHaveAttribute("aria-pressed", "true");
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(setAction()).toHaveAttribute("aria-pressed", "false");
-  fireEvent.pointerMove(plan, { ...NEAR_CORNER, pointerId: 1 });
-  fireEvent.click(plan, NEAR_CORNER);
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, NEAR_CORNER, PLAN_CENTRE), pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, NEAR_CORNER, PLAN_CENTRE));
 
   expect(shapesOf(plan, "userOrigin")).toEqual([]);
-  fireEvent.pointerMove(plan, { ...RIGHT_OF_CORNER, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, RIGHT_OF_CORNER, PLAN_CENTRE), pointerId: 1 });
   expect(coordinates()).toBe("x 3.00 m · y 0.50 m");
 });
 
@@ -158,7 +163,7 @@ test("the pointer of the wall tool snaps onto the user origin, with its own mark
 
   fireEvent.click(toolButton("Wand"));
   // (3.025, 0.525), 5.7 px from the user origin (3, 0.5).
-  const nearUserOrigin = { clientX: 564, clientY: 216 };
+  const nearUserOrigin = clientPoint(plan, { x: 3.025, y: 0.525 }, PLAN_CENTRE);
   fireEvent.pointerMove(plan, { ...nearUserOrigin, pointerId: 1 });
   expect(shapesOf(plan, "snapMarker")).toEqual([
     {
@@ -170,7 +175,7 @@ test("the pointer of the wall tool snaps onto the user origin, with its own mark
   ]);
   fireEvent.click(plan, nearUserOrigin);
   // (3, 1.5), straight above.
-  fireEvent.click(plan, { clientX: 560, clientY: 60 });
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: 1.5 }, PLAN_CENTRE));
 
   await waitFor(() =>
     expect(createWall).toHaveBeenCalledExactlyOnceWith(
@@ -188,8 +193,8 @@ test("setting and resetting the user origin calls nothing of the backend, and R�
   const plan = await openPlan(backend);
   // A wall from (3, 0.5) to (3, 1.5), far from the others.
   fireEvent.click(toolButton("Wand"));
-  fireEvent.click(plan, RIGHT_OF_CORNER);
-  fireEvent.click(plan, { clientX: 560, clientY: 60 });
+  fireEvent.click(plan, clientPoint(plan, RIGHT_OF_CORNER, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: 1.5 }, PLAN_CENTRE));
   const undo = () => topbar().getByRole("button", { name: "Rückgängig" });
   await waitFor(() => expect(undo()).toHaveAttribute("title", "Rückgängig: Wand anlegen (Strg+Z)"));
 

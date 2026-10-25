@@ -5,12 +5,16 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 // „Teilen“ (#154): the selection is split at a line from two clicks, from the Pet Palette on
 // the reference line or from the command; a single click on the reference line of a selected
 // wall splits it there.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of its walls, (2, 0.25). */
+const PLAN_CENTRE = { x: 2, y: 0.25 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -43,16 +47,16 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** (1, 0.0375) on the body of wall-001. */
-const ON_BODY = { clientX: 240, clientY: 334 };
+const ON_BODY = { x: 1, y: 0.0375 };
 /** (3.875, 0.3125) on the body of wall-002. */
-const ON_WALL_002 = { clientX: 700, clientY: 290 };
+const ON_WALL_002 = { x: 3.875, y: 0.3125 };
 /** (2.5, 0), exactly on the reference line of wall-001. */
-const ON_LINE = { clientX: 480, clientY: 340 };
+const ON_LINE = { x: 2.5, y: 0 };
 /** (2.9, 0.5), beside every wall. */
-const BESIDE = { clientX: 544, clientY: 260 };
+const BESIDE = { x: 2.9, y: 0.5 };
 /** (3, −0.5) and (4.4, 0.8): the line through them crosses wall-001 and wall-002. */
-const FIRST = { clientX: 560, clientY: 420 };
-const SECOND = { clientX: 784, clientY: 212 };
+const FIRST = { x: 3, y: -0.5 };
+const SECOND = { x: 4.4, y: 0.8 };
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -83,13 +87,13 @@ test("„Teilen“ from the Pet Palette on the reference line takes the click as
   const splitObjects = vi.spyOn(backend, "splitObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_BODY);
-  fireEvent.click(plan, ON_LINE);
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_LINE, PLAN_CENTRE));
 
   const palette = screen.getByRole("toolbar", { name: "Pet Palette" });
   fireEvent.click(within(palette).getByRole("button", { name: "Teilen" }));
   expect(statusbar).toHaveTextContent("Zweiten Punkt der Teilungslinie klicken, Escape bricht ab.");
-  fireEvent.click(plan, BESIDE);
+  fireEvent.click(plan, clientPoint(plan, BESIDE, PLAN_CENTRE));
 
   expect(splitObjects).toHaveBeenCalledExactlyOnceWith(
     ["wall-001"],
@@ -134,15 +138,15 @@ test("the command „Teilen“ splits every selected wall the line from two clic
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   await actionWhen("Teilen", false);
-  fireEvent.click(plan, ON_BODY);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
 
   fireEvent.click(await actionWhen("Teilen", true));
   expect(statusbar).toHaveTextContent(
     "Ersten Punkt der Teilungslinie klicken oder auf die Bezugslinie einer ausgewählten Wand, Escape bricht ab.",
   );
-  fireEvent.click(plan, FIRST);
-  fireEvent.pointerMove(plan, { ...SECOND, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, FIRST, PLAN_CENTRE));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, SECOND, PLAN_CENTRE), pointerId: 1 });
 
   const preview = viewportContent(plan)?.preview ?? [];
   expect(preview).toContainEqual(
@@ -150,7 +154,7 @@ test("the command „Teilen“ splits every selected wall the line from two clic
   );
   // Both walls, each in two parts.
   expect(preview.filter((shape) => shape.kind === "polygon")).toHaveLength(4);
-  fireEvent.click(plan, SECOND);
+  fireEvent.click(plan, clientPoint(plan, SECOND, PLAN_CENTRE));
 
   expect(splitObjects).toHaveBeenCalledExactlyOnceWith(
     ["wall-001", "wall-002"],
@@ -168,12 +172,12 @@ test("from the first point of the line, length and angle to the pointer stand in
   const splitObjects = vi.spyOn(backend, "splitObjects");
   const plan = await openPlan(backend);
   const live = within(screen.getByRole("contentinfo")).getByLabelText("Länge und Winkel");
-  fireEvent.click(plan, ON_BODY);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   fireEvent.click(await actionWhen("Teilen", true));
-  fireEvent.click(plan, FIRST);
+  fireEvent.click(plan, clientPoint(plan, FIRST, PLAN_CENTRE));
 
-  fireEvent.pointerMove(plan, { ...SECOND, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, SECOND, PLAN_CENTRE), pointerId: 1 });
   // From (3, −0.5) to (4.4, 0.8).
   expect(live).toHaveTextContent("1.91 m · 42.9°");
 
@@ -203,12 +207,12 @@ test("from the first point of the line, length and angle to the pointer stand in
 test("after „Teilen“ the walls split and their new parts are selected (US 132)", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_BODY);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   fireEvent.click(await actionWhen("Teilen", true));
 
-  fireEvent.click(plan, FIRST);
-  fireEvent.click(plan, SECOND);
+  fireEvent.click(plan, clientPoint(plan, FIRST, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, SECOND, PLAN_CENTRE));
 
   await waitFor(() =>
     expect([...(viewportContent(plan)?.highlightedIds ?? [])].sort()).toEqual([
@@ -220,11 +224,11 @@ test("after „Teilen“ the walls split and their new parts are selected (US 13
   );
 
   // A single click on the reference line at (1.5, 0): the wall and its new part.
-  fireEvent.click(plan, BESIDE);
-  fireEvent.click(plan, ON_BODY);
+  fireEvent.click(plan, clientPoint(plan, BESIDE, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   fireEvent.click(await actionWhen("Teilen", true));
-  fireEvent.click(plan, { clientX: 320, clientY: 340 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1.5, y: 0 }, PLAN_CENTRE));
   await waitFor(() =>
     expect([...(viewportContent(plan)?.highlightedIds ?? [])].sort()).toEqual([
       "wall-001",
@@ -237,10 +241,10 @@ test("with the command, a single click on the reference line of a selected wall 
   const backend = musterhausBackend();
   const splitObjects = vi.spyOn(backend, "splitObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_BODY);
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
   fireEvent.click(await actionWhen("Teilen", true));
 
-  fireEvent.click(plan, ON_LINE);
+  fireEvent.click(plan, clientPoint(plan, ON_LINE, PLAN_CENTRE));
 
   expect(splitObjects).toHaveBeenCalledExactlyOnceWith(
     ["wall-001"],
@@ -256,9 +260,9 @@ test("Escape cancels „Teilen“ and keeps the selection; a line that crosses n
   const backend = musterhausBackend();
   const splitObjects = vi.spyOn(backend, "splitObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_BODY);
+  fireEvent.click(plan, clientPoint(plan, ON_BODY, PLAN_CENTRE));
   fireEvent.click(await actionWhen("Teilen", true));
-  fireEvent.click(plan, FIRST);
+  fireEvent.click(plan, clientPoint(plan, FIRST, PLAN_CENTRE));
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(viewportContent(plan)?.preview).toEqual([]);
@@ -268,8 +272,8 @@ test("Escape cancels „Teilen“ and keeps the selection; a line that crosses n
 
   // From (2.9, 0.5) to (1.5, 0.5): parallel to wall-001, above it.
   fireEvent.click(await actionWhen("Teilen", true));
-  fireEvent.click(plan, BESIDE);
-  fireEvent.click(plan, { clientX: 320, clientY: 260 });
+  fireEvent.click(plan, clientPoint(plan, BESIDE, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, { x: 1.5, y: 0.5 }, PLAN_CENTRE));
 
   expect(splitObjects).toHaveBeenCalledOnce();
   expect(await screen.findByRole("alert")).toHaveTextContent(

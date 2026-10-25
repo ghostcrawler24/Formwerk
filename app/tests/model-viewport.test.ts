@@ -12,6 +12,7 @@ import {
   type ModelViewportOptions,
 } from "../src/viewport";
 
+// The 3D view has no floor plan: its pointer positions are pixels of the view, no metres.
 const opened: { viewport: ModelViewport; host: HTMLElement }[] = [];
 
 afterEach(() => {

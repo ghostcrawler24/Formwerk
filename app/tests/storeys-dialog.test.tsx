@@ -11,8 +11,12 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { centerTabs, selectedCenterTab, toolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of wall-001, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -446,7 +450,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
   await openMusterhaus(backend);
   const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
   // A selected wall, which Entf in the floor plan would delete.
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 0 }, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   const dialog = openStoreysAgain();
   const calls = spyOnEveryMethod(backend);

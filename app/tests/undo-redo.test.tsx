@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -58,8 +59,8 @@ async function actionWhen(label: string, enabled: boolean): Promise<HTMLElement>
  */
 async function drawWall(plan: HTMLElement): Promise<void> {
   fireEvent.keyDown(document.body, { key: "w" });
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
   await actionWhen("Rückgängig", true);
 }
@@ -138,7 +139,7 @@ test("Strg+Z drops the first point of a wall being drawn", async () => {
   await drawWall(plan);
 
   // The first point of a second wall at (0, 2).
-  fireEvent.click(plan, { clientX: 400, clientY: 200 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 2 }));
   expect(viewportContent(plan)?.preview).toEqual([
     { kind: "line", start: { x: 0, y: 2 }, end: { x: 0, y: 2 } },
   ]);
@@ -147,7 +148,7 @@ test("Strg+Z drops the first point of a wall being drawn", async () => {
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
   expect(viewportContent(plan)?.preview).toEqual([]);
   // The next click is a first point again, not the end of the wall from (0, 2).
-  fireEvent.click(plan, { clientX: 500, clientY: 200 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 2 }));
   expect(createWall).toHaveBeenCalledOnce();
 });
 

@@ -5,8 +5,12 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -32,15 +36,15 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** On the body of wall-002, 5 px beside its reference line. */
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_002 = { x: 3, y: -0.03125 };
 /** (4, 0), the end of wall-002. */
-const END_OF_WALL_002 = { clientX: 720, clientY: 300 };
+const END_OF_WALL_002 = { x: 4, y: 0 };
 /** (4, 1), away from every wall: straight above the end of wall-002. */
-const ABOVE_END = { clientX: 720, clientY: 140 };
+const ABOVE_END = { x: 4, y: 1 };
 /** (3, 0), the middle of wall-002. */
-const MIDDLE_OF_WALL_002 = { clientX: 560, clientY: 300 };
+const MIDDLE_OF_WALL_002 = { x: 3, y: 0 };
 /** (2.5, 1.5), away from every wall. */
-const FREE = { clientX: 480, clientY: 60 };
+const FREE = { x: 2.5, y: 1.5 };
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -68,15 +72,15 @@ test("Strg+E rotates the selection: centre, start direction and target direction
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   pressCtrlE();
   expect(statusbar).toHaveTextContent("Drehzentrum klicken, Escape bricht ab.");
-  fireEvent.click(plan, END_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Startrichtung klicken, Escape bricht ab.");
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zielrichtung klicken, Escape bricht ab.");
-  fireEvent.pointerMove(plan, { ...MIDDLE_OF_WALL_002, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, MIDDLE_OF_WALL_002, PLAN_CENTRE), pointerId: 1 });
   const preview = viewportContent(plan)?.preview ?? [];
   expect(preview).toContainEqual({
     kind: "outlines",
@@ -88,7 +92,7 @@ test("Strg+E rotates the selection: centre, start direction and target direction
   expect(preview).toContainEqual({ kind: "line", start: { x: 4, y: 0 }, end: { x: 3, y: 0 } });
   expect(preview).toContainEqual({ kind: "label", point: { x: 3, y: 0 }, text: "90.0°" });
   expect(statusbar).toHaveTextContent("90.0°");
-  fireEvent.click(plan, MIDDLE_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, MIDDLE_OF_WALL_002, PLAN_CENTRE));
 
   expect(transformObjects).toHaveBeenCalledExactlyOnceWith(rotation(["wall-002"], [4, 0], 90));
   expect(viewportContent(plan)?.preview).toEqual([]);
@@ -113,9 +117,9 @@ test("the Pet Palette on the body offers „Drehen“ with Strg+E; choosing it m
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   // The click on the body snaps to the middle of wall-002, (3, 0).
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   const open = palette();
   if (open === null) {
     throw new Error("no Pet Palette is open");
@@ -127,8 +131,8 @@ test("the Pet Palette on the body offers „Drehen“ with Strg+E; choosing it m
   expect(entry).toHaveAttribute("aria-pressed", "true");
   expect(statusbar).toHaveTextContent("Startrichtung klicken, Escape bricht ab.");
   // Start towards (3, 1), target towards (2, 0), the start of wall-002: a quarter turn.
-  fireEvent.click(plan, { clientX: 560, clientY: 140 });
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 3, y: 1 }, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 0 }, PLAN_CENTRE));
 
   expect(transformObjects).toHaveBeenCalledExactlyOnceWith(rotation(["wall-002"], [3, 0], 90));
   expect(palette()).toBeNull();
@@ -138,8 +142,8 @@ test("Strg+E with the Pet Palette open switches to „Drehen“ from the same cl
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken");
 
   pressCtrlE();
@@ -155,11 +159,11 @@ test("the angle typed in the tracker counts from the start direction, and Enter 
   const backend = musterhausBackend();
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   pressCtrlE();
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.click(plan, ABOVE_END);
-  fireEvent.pointerMove(plan, { ...FREE, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, FREE, PLAN_CENTRE), pointerId: 1 });
 
   fireEvent.keyDown(document.body, { key: "4" });
   const angle = screen.getByRole("textbox", { name: "Winkel" });
@@ -177,14 +181,14 @@ test("with Shift the angle snaps onto the angle list from the start direction", 
   const backend = musterhausBackend();
   const transformObjects = vi.spyOn(backend, "transformObjects");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   pressCtrlE();
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
 
   // (2.5, 1.5) lies 135° from +x, 45° from the start direction straight up; (2.4, 1.3)
   // lies about 51° from it and snaps back onto 45°.
-  fireEvent.click(plan, { clientX: 464, clientY: 92, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 2.4, y: 1.3 }, PLAN_CENTRE), shiftKey: true });
 
   expect(transformObjects).toHaveBeenCalledExactlyOnceWith(rotation(["wall-002"], [4, 0], 45));
 });
@@ -198,16 +202,16 @@ test("a target in the start direction rotates nothing; Escape, Rückgängig and 
   pressCtrlE();
   expect(statusbar).not.toHaveTextContent("Drehzentrum klicken");
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   pressCtrlE();
-  fireEvent.click(plan, END_OF_WALL_002);
-  fireEvent.click(plan, ABOVE_END);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ABOVE_END, PLAN_CENTRE));
   // (4, 2): the same direction as the start.
-  fireEvent.click(plan, { clientX: 720, clientY: -20 });
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 2 }, PLAN_CENTRE));
   expect(statusbar).not.toHaveTextContent("Zielrichtung klicken");
 
   pressCtrlE();
-  fireEvent.click(plan, END_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(statusbar).not.toHaveTextContent("Startrichtung klicken");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
@@ -226,9 +230,9 @@ test("switching to another tab cancels a begun rotation", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   pressCtrlE();
-  fireEvent.click(plan, END_OF_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, END_OF_WALL_002, PLAN_CENTRE));
 
   // F3 to the 3D view and F2 back to the floor plan, whose tools start anew.
   fireEvent.keyDown(document.body, { key: "F3" });

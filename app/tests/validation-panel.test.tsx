@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { findToolButton, showOtherPanels } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -143,8 +144,8 @@ test("a new project state after a change replaces the list and the counters", as
 
   // A wall from (0, 0) to (4, 0) with the wall tool.
   fireEvent.click(await findToolButton("Wand"));
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
 
   await waitFor(() => expect(counters()).toBe("0 Fehler · 2 Warnungen"));
   expect(createWall).toHaveBeenCalledOnce();

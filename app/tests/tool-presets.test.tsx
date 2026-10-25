@@ -9,6 +9,7 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -54,8 +55,8 @@ async function presetsDialog(): Promise<HTMLElement> {
 
 /** Draws a wall from (0, 0) to (4, 0) with the wall tool, which is on. */
 function drawWall(plan: HTMLElement): void {
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
 }
 
 test("a double click on „Wand“ switches the tool on and opens its presets; OK saves the changed values, no Undo Step, and new walls take them", async () => {

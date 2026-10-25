@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 /*
  * Der Sonderfang Teilung und Abstand (#122): über „Sonderfang“ in der Fang-Palette wählt man
@@ -42,8 +43,8 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 /**
  * In the empty plan at 50 px per metre, the point (x, y) lies at (400 + 50·x, 300 − 50·y) px.
  */
-function at(x: number, y: number, extra: { altKey?: boolean } = {}) {
-  return { clientX: 400 + 50 * x, clientY: 300 - 50 * y, pointerId: 1, ...extra };
+function at(plan: HTMLElement, x: number, y: number, extra: { altKey?: boolean } = {}) {
+  return { ...clientPoint(plan, { x, y }), pointerId: 1, ...extra };
 }
 
 /** Draws a wall with the wall tool from `start` to `end`, free points in the empty plan. */
@@ -53,8 +54,8 @@ async function drawWall(
   end: [number, number],
   count: number,
 ): Promise<void> {
-  fireEvent.click(plan, at(...start));
-  fireEvent.click(plan, at(...end));
+  fireEvent.click(plan, at(plan, ...start));
+  fireEvent.click(plan, at(plan, ...end));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toHaveLength(count));
 }
 
@@ -103,13 +104,13 @@ test("„Teilung 3“ over a 6 m wall near 2 m: the new wall starts 2 m from its
   );
 
   // 5 px right of and 3 px below 2 m, far from the middle (3, 0).
-  fireEvent.pointerMove(plan, { ...at(2, 0), clientX: 505, clientY: 303 });
+  fireEvent.pointerMove(plan, at(plan, 2.1, -0.06));
   expect(markers(plan)).toEqual([
     { kind: "snapMarker", snap: "division", point: { x: 2, y: 0 }, text: "Teilung 1/3" },
   ]);
   expect(plan).toHaveTextContent("Teilung 1/3");
-  fireEvent.click(plan, { clientX: 505, clientY: 303 });
-  fireEvent.click(plan, at(2, 3));
+  fireEvent.click(plan, clientPoint(plan, { x: 2.1, y: -0.06 }));
+  fireEvent.click(plan, at(plan, 2, 3));
 
   await waitFor(() =>
     expect(createWall).toHaveBeenLastCalledWith(
@@ -128,17 +129,17 @@ test("„Abstand 1,2“ over a 5 m wall: the points 1.2 m from both ends snap; a
   await drawWall(plan, [0, 0], [5, 0], 1);
 
   await chooseSpecialSnap("Abstand", "1,2");
-  fireEvent.pointerMove(plan, { ...at(1.2, 0), clientX: 464, clientY: 303 });
+  fireEvent.pointerMove(plan, at(plan, 1.28, -0.06));
   expect(markers(plan)).toEqual([
     { kind: "snapMarker", snap: "distance", point: { x: 1.2, y: 0 }, text: "Abstand 1.20 m" },
   ]);
-  fireEvent.pointerMove(plan, { ...at(3.8, 0), clientX: 586, clientY: 296 });
+  fireEvent.pointerMove(plan, at(plan, 3.72, 0.08));
   expect(markers(plan)).toEqual([
     { kind: "snapMarker", snap: "distance", point: { x: 3.8, y: 0 }, text: "Abstand 1.20 m" },
   ]);
 
   await chooseSpecialSnap("Abstand", "6");
-  fireEvent.pointerMove(plan, { ...at(1.2, 0), clientX: 464, clientY: 303 });
+  fireEvent.pointerMove(plan, at(plan, 1.28, -0.06));
   expect(markers(plan)).toEqual([
     expect.objectContaining({ snap: "referenceLine", point: { x: 1.28, y: 0 } }),
   ]);
@@ -160,10 +161,8 @@ test("„Teilung 3“ on an arc wall divides the length of the arc", async () =>
   await chooseSpecialSnap("Teilung", "3");
   fireEvent.click(toolButton("Wand"));
   // The plan shows all: the footprint from (−0.12, 0) to (4.12, 2.12) fills it around (2, 1.06).
-  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
   const pixel = (x: number, y: number) => ({
-    clientX: 400 + scale * (x - 2),
-    clientY: 300 - scale * (y - 1.06),
+    ...clientPoint(plan, { x, y }, { x: 2, y: 1.06 }),
     pointerId: 1,
   });
   fireEvent.pointerMove(plan, pixel(1.05, Math.sqrt(3) - 0.02));
@@ -227,17 +226,17 @@ test("the special snap stays chosen over several walls until it is chosen off; A
   expect(watched).toHaveBeenCalledTimes(2);
 
   // On both walls the thirds snap.
-  fireEvent.pointerMove(plan, { ...at(4, 2), clientX: 603, clientY: 203 });
+  fireEvent.pointerMove(plan, at(plan, 4.06, 1.94));
   expect(markers(plan)).toEqual([
     { kind: "snapMarker", snap: "division", point: { x: 4, y: 2 }, text: "Teilung 2/3" },
   ]);
-  fireEvent.pointerMove(plan, { ...at(4, 0), clientX: 603, clientY: 303 });
+  fireEvent.pointerMove(plan, at(plan, 4.06, -0.06));
   expect(markers(plan)).toEqual([
     { kind: "snapMarker", snap: "division", point: { x: 4, y: 0 }, text: "Teilung 2/3" },
   ]);
 
   // Alt lifts every snap to points, the special snap too.
-  fireEvent.pointerMove(plan, { ...at(4, 0), clientX: 603, clientY: 303, altKey: true });
+  fireEvent.pointerMove(plan, at(plan, 4.06, -0.06, { altKey: true }));
   expect(markers(plan)).toEqual([]);
 
   // Chosen off, the pointer snaps onto the reference line again.
@@ -246,7 +245,7 @@ test("the special snap stays chosen over several walls until it is chosen off; A
     "aria-pressed",
     "false",
   );
-  fireEvent.pointerMove(plan, { ...at(4, 0), clientX: 603, clientY: 303 });
+  fireEvent.pointerMove(plan, at(plan, 4.06, -0.06));
   expect(markers(plan)).toEqual([
     expect.objectContaining({ snap: "referenceLine", point: { x: 4.06, y: 0 } }),
   ]);

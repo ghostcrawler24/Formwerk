@@ -6,6 +6,7 @@ import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Alle gleichen auswählen (#142): das Rechtsklick-Menü an einem Bauteil wählt mit
@@ -15,6 +16,9 @@ import { findToolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -50,7 +54,7 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-const ON_WALL_001 = { clientX: 400, clientY: 528 };
+const ON_WALL_001 = { x: 2, y: -0.039 };
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -69,8 +73,8 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 }
 
 /** Right-clicks `position` in `plan` and chooses the entry `label` of the menu. */
-async function choose(plan: HTMLElement, position: typeof ON_WALL_001, label: string) {
-  fireEvent.contextMenu(plan, { button: 2, ...position });
+async function choose(plan: HTMLElement, position: Metres, label: string) {
+  fireEvent.contextMenu(plan, { button: 2, ...clientPoint(plan, position, PLAN_CENTRE) });
   const menu = await screen.findByRole("menu");
   fireEvent.click(within(menu).getByRole("menuitem", { name: label }));
 }
@@ -78,7 +82,7 @@ async function choose(plan: HTMLElement, position: typeof ON_WALL_001, label: st
 test("the context menu of a component offers „Alle gleichen auswählen“ with the same type, Assembly and Layer", async () => {
   const plan = await openPlan(musterhausBackend());
 
-  fireEvent.contextMenu(plan, { button: 2, ...ON_WALL_001 });
+  fireEvent.contextMenu(plan, { button: 2, ...clientPoint(plan, ON_WALL_001, PLAN_CENTRE) });
 
   const menu = await screen.findByRole("menu");
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([

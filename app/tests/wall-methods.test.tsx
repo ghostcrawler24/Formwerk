@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MOCK_EMPTY_PLAN, MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 // Konstruktionsmethoden of the wall tool (#141): Einzeln, Polywand and Rechteck, chosen in
 // the infobox field „Methode“ (#201: there is no palette at the pointer).
@@ -45,14 +46,9 @@ async function openWallTool(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
-/** The point (x, y) of the plan on the screen. */
-function at(x: number, y: number): { clientX: number; clientY: number } {
-  return { clientX: 400 + 50 * x, clientY: 300 - 50 * y };
-}
-
 /** Clicks the point (x, y) of `plan`. */
 function click(plan: HTMLElement, x: number, y: number): void {
-  fireEvent.click(plan, at(x, y));
+  fireEvent.click(plan, clientPoint(plan, { x, y }));
 }
 
 /**
@@ -60,7 +56,7 @@ function click(plan: HTMLElement, x: number, y: number): void {
  * releases, and the browser sends the click (#200).
  */
 function userClick(plan: HTMLElement, x: number, y: number): void {
-  const pointer = { ...at(x, y), pointerId: 1, button: 0 };
+  const pointer = { ...clientPoint(plan, { x, y }), pointerId: 1, button: 0 };
   fireEvent.pointerMove(plan, pointer);
   fireEvent.pointerDown(plan, { ...pointer, buttons: 1 });
   fireEvent.pointerUp(plan, pointer);
@@ -164,7 +160,7 @@ test("„Polywand“ draws point by point and ends with Enter: the walls go as o
 
   click(plan, 0, 0);
   click(plan, 4, 0);
-  fireEvent.pointerMove(plan, { ...at(4, 3), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4, y: 3 }), pointerId: 1 });
   // The wall set and the next one up to the pointer.
   expect(lines(plan)).toEqual([
     { kind: "line", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
@@ -200,7 +196,7 @@ test("a double click ends the Polywand at its point; a click on the first point 
   click(plan, 3, 0);
   click(plan, 3, 2);
   click(plan, 3, 2);
-  fireEvent.dblClick(plan, at(3, 2));
+  fireEvent.dblClick(plan, clientPoint(plan, { x: 3, y: 2 }));
 
   await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
   expect(createWalls).toHaveBeenLastCalledWith(
@@ -212,7 +208,7 @@ test("a double click ends the Polywand at its point; a click on the first point 
   click(plan, -5, 0);
   click(plan, -1, 0);
   click(plan, -1, 2);
-  fireEvent.click(plan, { clientX: 400 - 50 * 5 + 4, clientY: 300 - 3 });
+  fireEvent.click(plan, clientPoint(plan, { x: -4.92, y: 0.06 }));
 
   await waitFor(() => expect(createWalls).toHaveBeenCalledTimes(2));
   expect(createWalls).toHaveBeenLastCalledWith(
@@ -231,7 +227,7 @@ test("in the Polywand Backspace takes back the last point and Escape the whole c
   click(plan, 4, 0);
   click(plan, 4, 3);
   fireEvent.keyDown(document.body, { key: "Backspace" });
-  fireEvent.pointerMove(plan, { ...at(2, 2), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: 2 }), pointerId: 1 });
   expect(lines(plan)).toEqual([
     { kind: "line", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
     { kind: "line", start: { x: 4, y: 0 }, end: { x: 2, y: 2 } },
@@ -257,11 +253,11 @@ test("the Polywand connects its start and its end to the wall ends they snap to,
   await chooseMethod("Polywand");
 
   // 5 px beside the end (0, 4), then 3 m typed along +x, then the start (0, 0).
-  fireEvent.click(plan, { clientX: 405, clientY: 100 });
-  fireEvent.pointerMove(plan, { ...at(2, 4), pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0.1, y: 4 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2, y: 4 }), pointerId: 1 });
   fireEvent.keyDown(document.body, { key: "3" });
   fireEvent.keyDown(await screen.findByRole("textbox", { name: "Länge" }), { key: "Enter" });
-  fireEvent.click(plan, { clientX: 404, clientY: 303 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0.08, y: -0.06 }));
   fireEvent.keyDown(document.body, { key: "Enter" });
 
   await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
@@ -284,7 +280,7 @@ test("„Rechteck“ makes four walls from two opposite corners, connected all r
   await chooseMethod("Rechteck");
 
   click(plan, 0, 0);
-  fireEvent.pointerMove(plan, { ...at(5, 4), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 5, y: 4 }), pointerId: 1 });
   expect(lines(plan)).toEqual([
     { kind: "line", start: { x: 0, y: 0 }, end: { x: 5, y: 0 } },
     { kind: "line", start: { x: 5, y: 0 }, end: { x: 5, y: 4 } },
@@ -367,12 +363,12 @@ test("choosing another method in the infobox while a chain is being drawn drops 
 
   click(plan, 0, 0);
   click(plan, 4, 0);
-  fireEvent.pointerMove(plan, { ...at(4, 3), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4, y: 3 }), pointerId: 1 });
   expect(lines(plan)).toHaveLength(2);
 
   await chooseMethod("Rechteck");
   expect(await methodField()).toHaveDisplayValue("Rechteck");
-  fireEvent.pointerMove(plan, { ...at(5, 5), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 5, y: 5 }), pointerId: 1 });
   expect(lines(plan)).toEqual([]);
   expect(statusbar()).toHaveTextContent("Anfangspunkt klicken.");
   fireEvent.keyDown(document.body, { key: "Enter" });
@@ -395,7 +391,7 @@ test("„Gedrehtes Rechteck“ takes a side from two clicks and its depth from a
   // The side from (0, −2) to (3, 2), 5 m long, askew to the axes of the plan.
   click(plan, 0, -2);
   expect(statusbar()).toHaveTextContent("Endpunkt der Seite klicken, Escape bricht ab.");
-  fireEvent.pointerMove(plan, { ...at(3, 2), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 3, y: 2 }), pointerId: 1 });
   expect(lines(plan)).toEqual([{ kind: "line", start: { x: 0, y: -2 }, end: { x: 3, y: 2 } }]);
   click(plan, 3, 2);
   expect(statusbar()).toHaveTextContent("Tiefe klicken, Escape bricht ab.");
@@ -403,7 +399,7 @@ test("„Gedrehtes Rechteck“ takes a side from two clicks and its depth from a
 
   // The pointer 2.5 m to the left of the side and 1 m along it beyond its end: only the
   // distance from the side counts, the rectangle does not slide along it.
-  fireEvent.pointerMove(plan, { ...at(1.6, 4.3), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1.6, y: 4.3 }), pointerId: 1 });
   expect(lines(plan)).toEqual([
     { kind: "line", start: { x: 0, y: -2 }, end: { x: 3, y: 2 } },
     { kind: "line", start: { x: 3, y: 2 }, end: { x: 1, y: 3.5 } },
@@ -456,7 +452,7 @@ test("the depth of the „Gedrehtes Rechteck“ shows at right angles to the sid
 
   // The pointer 1 m to the right of the side and 1 m along it beyond its end, 1.41 m from
   // the end of the side: the depth is 1 m, at right angles to the side (323.1°).
-  fireEvent.pointerMove(plan, { ...at(4.4, 2.2), pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4.4, y: 2.2 }), pointerId: 1 });
   expect(
     (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "label"),
   ).toEqual([{ kind: "label", point: { x: 3.8, y: 1.4 }, text: "1.00 m · 323.1°" }]);
@@ -496,7 +492,7 @@ test("the depth of the „Gedrehtes Rechteck“ snaps like every point: to a wal
   // rectangle is 3 m deep, its corners connected among themselves only.
   click(plan, 0, 0);
   click(plan, 4, 0);
-  fireEvent.click(plan, { clientX: 650, clientY: 155 });
+  fireEvent.click(plan, clientPoint(plan, { x: 5, y: 2.9 }));
 
   await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
   expect(createWalls).toHaveBeenCalledWith(

@@ -5,8 +5,12 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -33,9 +37,9 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /** (3.25, 0.1), on the body of wall-002, away from its ends, its middle and its reference line. */
-const ON_WALL_002 = { clientX: 600, clientY: 284 };
+const ON_WALL_002 = { x: 3.25, y: 0.1 };
 /** (3.25, −0.51875), to the millimetre (3.25, −0.519), away from every wall. */
-const TARGET = { clientX: 600, clientY: 383 };
+const TARGET = { x: 3.25, y: -0.51875 };
 
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -53,8 +57,8 @@ function paletteEntry(name: string): HTMLElement {
 
 /** Selects wall-002 and chooses „Versetzen“ in the Pet Palette of a click on its body. */
 function startOffset(plan: HTMLElement): void {
-  fireEvent.click(plan, ON_WALL_002);
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   fireEvent.click(paletteEntry("Versetzen"));
 }
 
@@ -72,7 +76,7 @@ test("„Versetzen“ from the Pet Palette of the body offsets the wall across i
   startOffset(plan);
   expect(paletteEntry("Versetzen")).toHaveAttribute("aria-pressed", "true");
   expect(statusbar).toHaveTextContent("Neue Lage klicken oder Abstand tippen, Escape bricht ab.");
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   // From y = 0.1 to y = −0.519: 0.619 m to the right of wall-002, which runs along +x.
   const polygon = viewportContent(plan)?.preview.find((shape) => shape.kind === "polygon");
   expect(polygon).toEqual({
@@ -85,7 +89,7 @@ test("„Versetzen“ from the Pet Palette of the body offsets the wall across i
     ],
   });
   expect(statusbar).toHaveTextContent("-0.62 m");
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   expect(offsetWall).toHaveBeenCalledExactlyOnceWith("wall-002", -0.619);
   expect(moveObjects).not.toHaveBeenCalled();
@@ -108,13 +112,13 @@ test("Escape cancels without a change, and a typed distance offsets the wall tha
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
   startOffset(plan);
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(statusbar).not.toHaveTextContent("Escape bricht ab.");
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   fireEvent.click(paletteEntry("Versetzen"));
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   fireEvent.keyDown(plan, { key: "1" });
   const length = screen.getByRole("textbox", { name: "Länge" });
   fireEvent.change(length, { target: { value: "0,1" } });
@@ -127,10 +131,10 @@ test("Escape cancels without a change, and a typed distance offsets the wall tha
 
 test("with two walls selected, „Versetzen“ is greyed out with the reason in its title", async () => {
   const plan = await openPlan(musterhausBackend());
-  fireEvent.click(plan, { clientX: 240, clientY: 284 });
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: 0.1 }, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   expect(paletteEntry("Versetzen")).toHaveAttribute("aria-disabled", "true");
   expect(paletteEntry("Versetzen")).toHaveAttribute(
@@ -162,13 +166,13 @@ test("the preview shows the neighbours that follow at the corners, as the kernel
   });
   const plan = await openPlan(backend);
   // (1, 0.0375) on the body of wall-001; the reference point snaps onto its reference line.
-  const onBody = { clientX: 240, clientY: 334 };
+  const onBody = clientPoint(plan, { x: 1, y: -0.2125 }, PLAN_CENTRE);
   fireEvent.click(plan, onBody);
   fireEvent.click(plan, onBody);
   fireEvent.click(paletteEntry("Versetzen"));
 
   // To (1, −0.3): 0.3 m to the right of wall-001.
-  fireEvent.pointerMove(plan, { clientX: 240, clientY: 388, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1, y: -0.55 }, PLAN_CENTRE), pointerId: 1 });
 
   const polygons = (viewportContent(plan)?.preview ?? []).flatMap((shape) =>
     shape.kind === "polygon" ? [shape.points] : [],

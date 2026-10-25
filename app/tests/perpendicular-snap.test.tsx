@@ -14,6 +14,7 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Fang „Lot“ (#120): mit Ausgangspunkt fängt der Fußpunkt vom Ausgangspunkt auf die
@@ -76,8 +77,8 @@ function markers(plan: HTMLElement): PreviewShape[] {
 async function planWithWall(backend: MockBackendClient): Promise<HTMLElement> {
   const plan = await openPlan(backend);
   fireEvent.click(await wallTool());
-  fireEvent.click(plan, { clientX: 400, clientY: 300 });
-  fireEvent.click(plan, { clientX: 600, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]),
   );
@@ -90,8 +91,8 @@ test("from a first point beside a wall, with the pointer near the foot of the pe
   const plan = await planWithWall(backend);
 
   // From (1, 2) to 3 px right of and 4 px below the foot (1, 0) on wall-001.
-  fireEvent.click(plan, { clientX: 450, clientY: 200 });
-  fireEvent.pointerMove(plan, { clientX: 453, clientY: 304, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: 2 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1.06, y: -0.08 }), pointerId: 1 });
   expect(markers(plan)).toEqual([
     {
       kind: "snapMarker",
@@ -102,7 +103,7 @@ test("from a first point beside a wall, with the pointer near the foot of the pe
   ]);
   expect(plan).toHaveTextContent("Lot");
 
-  fireEvent.click(plan, { clientX: 453, clientY: 304 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1.06, y: -0.08 }));
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
       start: [1, 2],
@@ -116,8 +117,8 @@ test("with the foot of the perpendicular beyond the end of the wall, nothing sna
   const plan = await planWithWall(wallsBackend());
 
   // From (5, 2) to 3 px right of and 4 px below (5, 0), on the line of wall-001 beyond its end (4, 0).
-  fireEvent.click(plan, { clientX: 650, clientY: 200 });
-  fireEvent.pointerMove(plan, { clientX: 653, clientY: 304, pointerId: 1 });
+  fireEvent.click(plan, clientPoint(plan, { x: 5, y: 2 }));
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 5.06, y: -0.08 }), pointerId: 1 });
   expect(markers(plan)).toEqual([]);
 });
 
@@ -134,19 +135,16 @@ test("onto an arc wall, the foot of the perpendicular lies on the arc on the lin
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
   // The plan shows all: the footprint from (−0.12, 0) to (4.12, 2.12) fills it around (2, 1.06).
-  const scale = viewportContent(plan)?.pixelsPerMetre ?? 0;
-  const at = (x: number, y: number) => ({
-    clientX: 400 + scale * (x - 2),
-    clientY: 300 - scale * (y - 1.06),
-  });
+  const at = (point: Metres) => clientPoint(plan, point, { x: 2, y: 1.06 });
   // From (4, 2): the line to the centre (2, 0) meets the arc at (2 + √2, √2).
   const foot = { x: 2 + Math.SQRT2, y: Math.SQRT2 };
   fireEvent.click(await wallTool());
-  fireEvent.click(plan, at(4, 2));
-  // 3 px right of and 4 px above the foot, i.e. beside the arc and along it.
+  fireEvent.click(plan, at({ x: 4, y: 2 }));
+  // 3 px right of and 4 px above the foot, i.e. beside the arc and along it: a distance in
+  // pixels, not in metres, because the snap radius is one.
   const near = {
-    clientX: at(foot.x, foot.y).clientX + 3,
-    clientY: at(foot.x, foot.y).clientY - 4,
+    clientX: at(foot).clientX + 3,
+    clientY: at(foot).clientY - 4,
   };
   fireEvent.pointerMove(plan, { ...near, pointerId: 1 });
   expect(markers(plan)).toEqual([
@@ -177,7 +175,7 @@ test("without a first point, or with Alt held, nothing snaps onto the foot of th
   const plan = await planWithWall(backend);
 
   // Without a first point, 3 px right of and 4 px below (1, 0): only the reference line.
-  fireEvent.pointerMove(plan, { clientX: 453, clientY: 304, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 1.06, y: -0.08 }), pointerId: 1 });
   expect(markers(plan)).toEqual([
     {
       kind: "snapMarker",
@@ -188,15 +186,14 @@ test("without a first point, or with Alt held, nothing snaps onto the foot of th
   ]);
 
   // From (1, 2) with Alt: no snap at all, the wall ends at the pointer.
-  fireEvent.click(plan, { clientX: 450, clientY: 200 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: 2 }));
   fireEvent.pointerMove(plan, {
-    clientX: 453,
-    clientY: 304,
+    ...clientPoint(plan, { x: 1.06, y: -0.08 }),
     pointerId: 1,
     altKey: true,
   });
   expect(markers(plan)).toEqual([]);
-  fireEvent.click(plan, { clientX: 453, clientY: 304, altKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, { x: 1.06, y: -0.08 }), altKey: true });
   expect(createWall).toHaveBeenLastCalledWith(
     expect.objectContaining({
       start: [1, 2],

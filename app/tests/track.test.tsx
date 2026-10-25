@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Temporäre Hilfslinien (#123): verweilt der Zeiger 500 ms auf einem Fangpunkt, merkt sich
@@ -38,11 +39,6 @@ function emptyBackend(): MockBackendClient {
   });
 }
 
-/** The client coordinates of the project point (x, y). */
-function at(x: number, y: number): { clientX: number; clientY: number } {
-  return { clientX: 400 + 50 * x, clientY: 300 - 50 * y };
-}
-
 function topbar() {
   return within(screen.getByRole("banner"));
 }
@@ -59,26 +55,26 @@ async function openPlan(backend = emptyBackend()): Promise<HTMLElement> {
     name: "Grundriss Erdgeschoss",
   });
   fireEvent.click(await findToolButton("Wand"));
-  fireEvent.click(plan, at(0, 0));
-  fireEvent.click(plan, at(4, 0));
+  fireEvent.click(plan, clientPoint(plan, { x: 0, y: 0 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 4, y: 0 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  fireEvent.click(plan, at(-2, 3));
-  fireEvent.click(plan, at(-2, 5));
+  fireEvent.click(plan, clientPoint(plan, { x: -2, y: 3 }));
+  fireEvent.click(plan, clientPoint(plan, { x: -2, y: 5 }));
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toHaveLength(2));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   return plan;
 }
 
 /** Moves the pointer to `point` and lets it rest there for `ms` milliseconds. */
-function dwell(plan: HTMLElement, point: { clientX: number; clientY: number }, ms = 500): void {
-  fireEvent.pointerMove(plan, { ...point, pointerId: 1 });
+function dwell(plan: HTMLElement, point: Metres, ms = 500): void {
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, point), pointerId: 1 });
   act(() => {
     vi.advanceTimersByTime(ms);
   });
 }
 
-function move(plan: HTMLElement, point: { clientX: number; clientY: number }, alt = false): void {
-  fireEvent.pointerMove(plan, { ...point, pointerId: 1, altKey: alt });
+function move(plan: HTMLElement, point: Metres, alt = false): void {
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, point), pointerId: 1, altKey: alt });
 }
 
 /** The guide lines (Hilfslinien) of the preview of `plan`. */
@@ -91,21 +87,21 @@ function markers(plan: HTMLElement): PreviewShape[] {
 }
 
 /** Near the end (4, 0) of wall-001, beyond the wall: it snaps onto the end. */
-const NEAR_END = { clientX: 602, clientY: 298 };
+const NEAR_END = { x: 4.04, y: 0.04 };
 /** Near the start (−2, 3) of wall-002, below the wall. */
-const NEAR_TOP = { clientX: 301, clientY: 151 };
+const NEAR_TOP = { x: -1.98, y: 2.98 };
 /** Near the start (0, 0) of wall-001, beyond the wall. */
-const NEAR_START = { clientX: 399, clientY: 301 };
+const NEAR_START = { x: -0.02, y: -0.02 };
 
 test("after 500 ms on a wall end, the pointer beside it at the same height snaps onto the horizontal track line, shown as a guide line", async () => {
   const backend = emptyBackend();
   const createWall = vi.spyOn(backend, "createWall");
   const plan = await openPlan(backend);
-  fireEvent.click(plan, at(6, -3));
+  fireEvent.click(plan, clientPoint(plan, { x: 6, y: -3 }));
 
   dwell(plan, NEAR_END);
   // 1 m right of the end and 5 px above its height.
-  move(plan, { clientX: 650, clientY: 295 });
+  move(plan, { x: 5, y: 0.1 });
   expect(guides(plan)).toEqual([
     {
       kind: "guideLine",
@@ -115,7 +111,7 @@ test("after 500 ms on a wall end, the pointer beside it at the same height snaps
     },
   ]);
 
-  fireEvent.click(plan, { clientX: 650, clientY: 295 });
+  fireEvent.click(plan, clientPoint(plan, { x: 5, y: 0.1 }));
   vi.useRealTimers();
   await waitFor(() =>
     expect(createWall).toHaveBeenLastCalledWith(
@@ -132,11 +128,11 @@ test("under 500 ms on a wall end, no point is kept and no track line snaps", asy
   const plan = await openPlan();
 
   dwell(plan, NEAR_END, 400);
-  move(plan, { clientX: 650, clientY: 250 });
+  move(plan, { x: 5, y: 1 });
   act(() => {
     vi.advanceTimersByTime(500);
   });
-  move(plan, { clientX: 650, clientY: 295 });
+  move(plan, { x: 5, y: 0.1 });
   expect(guides(plan)).toEqual([]);
   expect(markers(plan)).toEqual([]);
 });
@@ -147,7 +143,7 @@ test("near the crossing of the track lines of two kept points, the point snaps i
   dwell(plan, NEAR_END);
   dwell(plan, NEAR_TOP);
   // (4.1, 3.1): near where 90° from (4, 0) and 0° from (−2, 3) cross.
-  move(plan, { clientX: 605, clientY: 145 });
+  move(plan, { x: 4.1, y: 3.1 });
   expect(markers(plan)).toEqual([
     {
       kind: "snapMarker",
@@ -178,7 +174,7 @@ test("a third kept point pushes out the first", async () => {
   dwell(plan, NEAR_END);
   dwell(plan, NEAR_TOP);
   // (4.1, 2): beside the vertical track line of (4, 0).
-  move(plan, { clientX: 605, clientY: 200 });
+  move(plan, { x: 4.1, y: 2 });
   expect(guides(plan)).toEqual([
     {
       kind: "guideLine",
@@ -189,10 +185,10 @@ test("a third kept point pushes out the first", async () => {
   ]);
 
   dwell(plan, NEAR_START);
-  move(plan, { clientX: 605, clientY: 200 });
+  move(plan, { x: 4.1, y: 2 });
   expect(guides(plan)).toEqual([]);
   // The track lines of the other two still snap.
-  move(plan, { clientX: 405, clientY: 175 });
+  move(plan, { x: 0.1, y: 2.5 });
   expect(guides(plan)).toEqual([
     {
       kind: "guideLine",
@@ -201,7 +197,7 @@ test("a third kept point pushes out the first", async () => {
       text: "90° von Endpunkt",
     },
   ]);
-  move(plan, { clientX: 500, clientY: 152 });
+  move(plan, { x: 2, y: 2.96 });
   expect(guides(plan)).toEqual([
     {
       kind: "guideLine",
@@ -216,8 +212,8 @@ test("once the pointer went over a straight wall, its extension and the perpendi
   const plan = await openPlan();
 
   // Over the body of wall-001, on its reference line.
-  move(plan, { clientX: 450, clientY: 297 });
-  move(plan, { clientX: 700, clientY: 295 });
+  move(plan, { x: 1, y: 0.06 });
+  move(plan, { x: 6, y: 0.1 });
   expect(guides(plan)).toEqual([
     {
       kind: "guideLine",
@@ -226,7 +222,7 @@ test("once the pointer went over a straight wall, its extension and the perpendi
       text: "Verlängerung",
     },
   ]);
-  move(plan, { clientX: 605, clientY: 200 });
+  move(plan, { x: 4.1, y: 2 });
   expect(guides(plan)).toEqual([
     {
       kind: "guideLine",
@@ -239,7 +235,7 @@ test("once the pointer went over a straight wall, its extension and the perpendi
 
 test("Escape first clears the kept points, then goes on in its order; „Benutzerursprung setzen“ is cancelled before", async () => {
   const plan = await openPlan();
-  fireEvent.click(plan, at(6, -3));
+  fireEvent.click(plan, clientPoint(plan, { x: 6, y: -3 }));
 
   dwell(plan, NEAR_END);
   fireEvent.click(snapButton("Benutzerursprung setzen"));
@@ -248,12 +244,12 @@ test("Escape first clears the kept points, then goes on in its order; „Benutze
     "aria-pressed",
     "false",
   );
-  move(plan, { clientX: 650, clientY: 295 });
+  move(plan, { x: 5, y: 0.1 });
   expect(guides(plan)).toHaveLength(1);
 
   // The kept point goes; the first point of the wall stays.
   fireEvent.keyDown(document.body, { key: "Escape" });
-  move(plan, { clientX: 650, clientY: 295 });
+  move(plan, { x: 5, y: 0.1 });
   expect(guides(plan)).toEqual([]);
   const lines = () =>
     (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "line");
@@ -267,7 +263,7 @@ test("Escape first clears the kept points, then goes on in its order; „Benutze
 test("Escape ends the measurement at once, also after resting on a snap point, and clears the track with it (US 141)", async () => {
   const plan = await openPlan();
   fireEvent.click(toolButton("Messen"));
-  fireEvent.click(plan, at(6, -3));
+  fireEvent.click(plan, clientPoint(plan, { x: 6, y: -3 }));
   const lines = () =>
     (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "line");
 
@@ -277,7 +273,7 @@ test("Escape ends the measurement at once, also after resting on a snap point, a
 
   expect(lines()).toEqual([]);
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Messen: Anfangspunkt klicken.");
-  move(plan, { clientX: 650, clientY: 295 });
+  move(plan, { x: 5, y: 0.1 });
   expect(guides(plan)).toEqual([]);
   expect(toolButton("Messen")).toHaveAttribute("aria-pressed", "true");
   fireEvent.keyDown(document.body, { key: "Escape" });
@@ -288,7 +284,7 @@ test("with Alt, no track line snaps", async () => {
   const plan = await openPlan();
 
   dwell(plan, NEAR_END);
-  move(plan, { clientX: 650, clientY: 295 }, true);
+  move(plan, { x: 5, y: 0.1 }, true);
   expect(guides(plan)).toEqual([]);
   expect(markers(plan)).toEqual([]);
 });
@@ -297,11 +293,11 @@ test("a finished wall clears the kept points", async () => {
   const plan = await openPlan();
 
   dwell(plan, NEAR_END);
-  fireEvent.click(plan, at(6, -3));
-  fireEvent.click(plan, at(8, -3));
+  fireEvent.click(plan, clientPoint(plan, { x: 6, y: -3 }));
+  fireEvent.click(plan, clientPoint(plan, { x: 8, y: -3 }));
   vi.useRealTimers();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toHaveLength(3));
-  move(plan, { clientX: 650, clientY: 295 });
+  move(plan, { x: 5, y: 0.1 });
   expect(guides(plan)).toEqual([]);
 });
 
@@ -309,7 +305,7 @@ test("switching the tab to 3D and back clears the kept points", async () => {
   const plan = await openPlan();
 
   dwell(plan, NEAR_END);
-  move(plan, { clientX: 650, clientY: 295 });
+  move(plan, { x: 5, y: 0.1 });
   expect(guides(plan)).toEqual([expect.objectContaining({ text: "0° von Endpunkt" })]);
 
   vi.useRealTimers();
@@ -318,7 +314,7 @@ test("switching the tab to 3D and back clears the kept points", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
   const again = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   fireEvent.click(await findToolButton("Wand"));
-  move(again, { clientX: 650, clientY: 295 });
+  move(again, { x: 5, y: 0.1 });
   expect(guides(again)).toEqual([]);
   expect(markers(again)).toEqual([]);
 });
@@ -327,10 +323,10 @@ test("track lines go out from the user origin too", async () => {
   const plan = await openPlan();
 
   fireEvent.click(snapButton("Benutzerursprung setzen"));
-  move(plan, at(6, 2));
-  fireEvent.click(plan, at(6, 2));
+  move(plan, { x: 6, y: 2 });
+  fireEvent.click(plan, clientPoint(plan, { x: 6, y: 2 }));
   // (6.1, 3): beside the vertical line through (6, 2).
-  move(plan, { clientX: 705, clientY: 150 });
+  move(plan, { x: 6.1, y: 3 });
   expect(guides(plan)).toEqual([
     {
       kind: "guideLine",

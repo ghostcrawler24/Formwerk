@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 /*
  * Der Zeiger im Grundriss (#198): der Grundriss blendet den Systemzeiger aus und zeichnet
@@ -13,6 +14,9 @@ import { findToolButton, toolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -45,8 +49,8 @@ async function openPlan(backend = musterhausBackend()): Promise<HTMLElement> {
   return plan;
 }
 
-function move(plan: HTMLElement, clientX: number, clientY: number): void {
-  fireEvent.pointerMove(plan, { clientX, clientY, pointerId: 1 });
+function move(plan: HTMLElement, point: Metres): void {
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, point, PLAN_CENTRE), pointerId: 1 });
 }
 
 function pointerOf(plan: HTMLElement) {
@@ -74,7 +78,7 @@ test("over the plan the pointer is a black crosshair at the pointer and the syst
   const plan = await openPlan();
   expect(pointerOf(plan)).toBeNull();
 
-  move(plan, 240, 200);
+  move(plan, { x: 1, y: 0.625 });
   expect(pointerOf(plan)).toMatchObject({ kind: "crosshair", colour: "#000000" });
   expect(pointerOf(plan)?.point?.x).toBeCloseTo(1, 6);
   expect(pointerOf(plan)?.point?.y).toBeCloseTo(0.625, 6);
@@ -83,10 +87,10 @@ test("over the plan the pointer is a black crosshair at the pointer and the syst
 
 test("over a selected wall the pointer stays black", async () => {
   const plan = await openPlan();
-  fireEvent.click(plan, { clientX: 240, clientY: 300 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: 0 }, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 
-  move(plan, 240, 300);
+  move(plan, { x: 1, y: 0 });
   expect(pointerOf(plan)).toMatchObject({ kind: "crosshair", colour: "#000000" });
 });
 
@@ -95,7 +99,7 @@ test("the crosshair sits on the snapped point, not on the raw pointer", async ()
   fireEvent.click(toolButton("Wand"));
 
   // 3 px beside the start (0, 0) of wall-001: the end point catches it.
-  move(plan, 83, 303);
+  move(plan, { x: 0.01875, y: -0.01875 });
   const point = pointerOf(plan)?.point;
   expect(point?.x).toBeCloseTo(0, 6);
   expect(point?.y).toBeCloseTo(0, 6);
@@ -104,7 +108,7 @@ test("the crosshair sits on the snapped point, not on the raw pointer", async ()
 test("the working environment switches between crosshair and arrow at once and calls nothing at the backend", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
-  move(plan, 240, 200);
+  move(plan, { x: 1, y: 0.625 });
   const spies = Object.getOwnPropertyNames(MockBackendClient.prototype)
     .filter((name) => name !== "constructor")
     .map((name) => vi.spyOn(backend, name as keyof MockBackendClient));
@@ -120,7 +124,7 @@ test("the working environment switches between crosshair and arrow at once and c
 
 test("with Space held the pointer is the hand, and it is none once the pointer leaves the plan", async () => {
   const plan = await openPlan();
-  move(plan, 240, 200);
+  move(plan, { x: 1, y: 0.625 });
 
   fireEvent.keyDown(window, { key: " " });
   expect(pointerOf(plan)).toMatchObject({ kind: "pan" });

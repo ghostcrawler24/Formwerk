@@ -5,8 +5,12 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of wall-001 and wall-002, (2, 0). */
+const PLAN_CENTRE = { x: 2, y: 0 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -33,18 +37,18 @@ function musterhausBackend(): MockBackendClient {
 }
 
 /**
- * Screen positions in the plan of {@link musterhausBackend}: on the bodies, 5 px beside the
+ * Points (in metres) in the plan of {@link musterhausBackend}: on the bodies, 5 px beside the
  * axes, so off the reference lines, where a click would set a new point.
  */
-const ON_WALL_001 = { clientX: 240, clientY: 305 };
-const ON_WALL_002 = { clientX: 560, clientY: 305 };
+const ON_WALL_001 = { x: 1, y: -0.03125 };
+const ON_WALL_002 = { x: 3, y: -0.03125 };
 /**
  * (2.50625, 0.1) on the body of wall-002, away from its ends and 16 px from its reference
  * line, beyond the snap radius; to the millimetre (2.506, 0.1).
  */
-const REFERENCE = { clientX: 481, clientY: 284 };
+const REFERENCE = { x: 2.50625, y: 0.1 };
 /** (3.03125, −0.51875), to the millimetre (3.031, −0.519). */
-const TARGET = { clientX: 565, clientY: 383 };
+const TARGET = { x: 3.03125, y: -0.51875 };
 /** From {@link REFERENCE} to {@link TARGET}, both to the millimetre. */
 const OFFSET = { x: 0.525, y: -0.619 };
 
@@ -68,8 +72,8 @@ function action(label: string): Promise<HTMLElement> {
 
 /** Selects both walls. */
 function selectBoth(plan: HTMLElement): void {
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
 }
 
 /** The Pet Palette beside the click on a hotspot, if open (#143). */
@@ -78,8 +82,8 @@ function palette(): HTMLElement | null {
 }
 
 /** Starts a move with a click at `at` on the selection, at once, with the Pet Palette beside it. */
-function startMove(plan: HTMLElement, at = REFERENCE): void {
-  fireEvent.click(plan, at);
+function startMove(plan: HTMLElement, at: Metres = REFERENCE): void {
+  fireEvent.click(plan, clientPoint(plan, at, PLAN_CENTRE));
 }
 
 test("a click on the body of a selected wall starts the move directly, the Pet Palette beside it, and the target click moves the selection by the rounded offset; a click on a wall not selected selects it", async () => {
@@ -88,19 +92,19 @@ test("a click on the body of a selected wall starts the move directly, the Pet P
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
 
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
 
-  fireEvent.click(plan, REFERENCE);
+  fireEvent.click(plan, clientPoint(plan, REFERENCE, PLAN_CENTRE));
   expect(palette()).not.toBeNull();
   expect(screen.queryByRole("menuitem")).toBeNull();
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-002"], [OFFSET.x, OFFSET.y]);
   expect(palette()).toBeNull();
@@ -115,7 +119,7 @@ test("a click on the selection and one more click move the selection by the offs
 
   startMove(plan);
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   expect(viewportContent(plan)?.preview).toEqual([
     { kind: "line", start: { x: 2.506, y: 0.1 }, end: { x: 3.031, y: -0.519 } },
     { kind: "outlines", entityIds: ["wall-001", "wall-002"], offset: OFFSET },
@@ -123,7 +127,7 @@ test("a click on the selection and one more click move the selection by the offs
     { kind: "label", point: { x: 3.031, y: -0.519 }, text: "0.81 m · 310.3°" },
   ]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(
     ["wall-001", "wall-002"],
@@ -178,12 +182,12 @@ test("a click on the long edge opposite the reference line moves the wall like i
   const changeObjectParameters = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   // (2.50625, −0.10625), 2 px inside the right long edge; to the millimetre (2.506, −0.106).
-  fireEvent.click(plan, { clientX: 481, clientY: 317 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2.50625, y: -0.10625 }, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-001"], [0.525, -0.413]);
   expect(changeObjectParameters).not.toHaveBeenCalled();
@@ -195,14 +199,14 @@ test("a click just outside the long edge opposite the reference line, on the edg
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
   // (2.50625, −0.13125), 1.8 px outside the right long edge; to the millimetre
   // (2.506, −0.131).
-  fireEvent.click(plan, { clientX: 481, clientY: 321 });
+  fireEvent.click(plan, clientPoint(plan, { x: 2.50625, y: -0.13125 }, PLAN_CENTRE));
   expect(statusbar).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   expect(moveObjects).toHaveBeenCalledExactlyOnceWith(["wall-001"], [0.525, -0.388]);
 });
@@ -217,9 +221,9 @@ test("there is neither G nor an action „Verschieben“ any more", async () => 
   expect(within(screen.getByRole("banner")).queryByRole("button", { name: "Verschieben" })).toBeNull();
   fireEvent.keyDown(document.body, { key: "g" });
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   fireEvent.keyDown(document.body, { key: "Escape" });
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
 
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(moveObjects).not.toHaveBeenCalled();
@@ -233,7 +237,7 @@ test("Escape cancels a begun move and keeps the selection; the next Escape clear
   selectBoth(plan);
 
   startMove(plan);
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
@@ -241,7 +245,7 @@ test("Escape cancels a begun move and keeps the selection; the next Escape clear
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
 
   // Without a move, a click selects again.
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
@@ -256,7 +260,7 @@ test("Q, the action „Auswahl“ and W cancel a begun move; Q and „Auswahl“
   selectBoth(plan);
 
   startMove(plan);
-  fireEvent.pointerMove(plan, { ...TARGET, pointerId: 1 });
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, TARGET, PLAN_CENTRE), pointerId: 1 });
   fireEvent.keyDown(document.body, { key: "q" });
   expect(viewportContent(plan)?.preview).toEqual([]);
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
@@ -287,7 +291,7 @@ test("Strg+Z cancels a begun move", async () => {
   await waitFor(() => expect(viewportContent(plan)?.preview).toEqual([]));
   expect(statusbar).not.toHaveTextContent("Zielpunkt klicken");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
   expect(moveObjects).not.toHaveBeenCalled();
 });
 
@@ -314,16 +318,16 @@ test("a move the kernel blocks and an error of the backend show their message as
       status: "error",
       error: { message: "invalid change: wall-001 is no 3D Object of the project" },
     });
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
 
   startMove(plan, ON_WALL_001);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Die Bauteile wurden nicht verschoben: wall wall-001 placement.axis is invalid.",
   );
 
   startMove(plan, ON_WALL_001);
-  fireEvent.click(plan, TARGET);
+  fireEvent.click(plan, clientPoint(plan, TARGET, PLAN_CENTRE));
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
       "invalid change: wall-001 is no 3D Object of the project",

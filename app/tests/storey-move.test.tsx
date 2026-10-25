@@ -11,8 +11,12 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { findToolButton } from "./shellButtons";
+import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -78,9 +82,9 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 
 /** Selects both walls of the Erdgeschoss with a rectangle around the plan. */
 function selectAll(plan: HTMLElement): void {
-  fireEvent.pointerDown(plan, { button: 0, clientX: 5, clientY: 5 });
-  fireEvent.pointerMove(plan, { buttons: 1, clientX: 795, clientY: 595 });
-  fireEvent.pointerUp(plan, { button: 0, clientX: 795, clientY: 595 });
+  fireEvent.pointerDown(plan, { button: 0, ...clientPoint(plan, { x: -0.66625, y: 3.49125 }, PLAN_CENTRE) });
+  fireEvent.pointerMove(plan, { buttons: 1, ...clientPoint(plan, { x: 4.66625, y: -0.49125 }, PLAN_CENTRE) });
+  fireEvent.pointerUp(plan, { button: 0, ...clientPoint(plan, { x: 4.66625, y: -0.49125 }, PLAN_CENTRE) });
 }
 
 /** Waits until the action `label` is enabled, or greyed out with `enabled` false. */

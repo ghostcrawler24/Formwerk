@@ -131,7 +131,8 @@ test("in 3D a click selects a wall, shown highlighted with its ID in the hint te
   const view = await screen.findByRole("img", { name: "3D" });
 
   // The camera looks at the middle of both walls, which stand one above the other, into the
-  // gap between them; 30 px below lies wall-001.
+  // gap between them; 30 px below lies wall-001. These are pixels of the 3D view, no points of
+  // the floor plan, so they are no metres.
   fireEvent.click(view, { clientX: 400, clientY: 330 });
 
   expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001"]);

@@ -14,8 +14,12 @@ import {
 import { viewportContent } from "../src/viewport";
 import { Workspace } from "../src/workspace/Workspace";
 import { findToolButton } from "./shellButtons";
+import { type Metres, clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE = { x: 2, y: 1.5 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -57,27 +61,27 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** Screen positions in the plan of {@link musterhaus} with both walls. */
-const ON_WALL_001 = { clientX: 400, clientY: 522 };
-const ON_WALL_002 = { clientX: 400, clientY: 78 };
-const BETWEEN_THE_WALLS = { clientX: 400, clientY: 300 };
+/** Points (in metres) in the plan of {@link musterhaus} with both walls. */
+const ON_WALL_001 = { x: 2, y: 0.0015 };
+const ON_WALL_002 = { x: 2, y: 2.9985 };
+const BETWEEN_THE_WALLS = { x: 2, y: 1.5 };
 /** Rectangles from corner to corner, 200 × 80 px, across the middle of one wall each. */
 const ACROSS_WALL_001 = [
-  { clientX: 300, clientY: 480 },
-  { clientX: 500, clientY: 560 },
+  { x: 1.325, y: 0.285 },
+  { x: 2.675, y: -0.255 },
 ] as const;
 const ACROSS_WALL_002 = [
-  { clientX: 300, clientY: 40 },
-  { clientX: 500, clientY: 120 },
+  { x: 1.325, y: 3.255 },
+  { x: 2.675, y: 2.715 },
 ] as const;
 /** Rectangles from corner to corner, 640 × 80 px, around the whole of one wall each. */
 const AROUND_WALL_001 = [
-  { clientX: 80, clientY: 480 },
-  { clientX: 720, clientY: 560 },
+  { x: -0.16, y: 0.285 },
+  { x: 4.16, y: -0.255 },
 ] as const;
 const AROUND_WALL_002 = [
-  { clientX: 80, clientY: 40 },
-  { clientX: 720, clientY: 120 },
+  { x: -0.16, y: 3.255 },
+  { x: 4.16, y: 2.715 },
 ] as const;
 
 /**
@@ -97,11 +101,11 @@ test("a click on a wall selects just this wall: the plan shows it highlighted an
   const plan = await openPlan(musterhausBackend());
   const statusbar = screen.getByRole("contentinfo");
 
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(statusbar).toHaveTextContent("wall-001");
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   expect(statusbar).toHaveTextContent("wall-002");
   expect(statusbar).not.toHaveTextContent("wall-001");
@@ -113,12 +117,12 @@ test("a click beside every wall and Escape clear the selection, and selecting ca
   const statusbar = screen.getByRole("contentinfo");
   const called = watchBackend(backend);
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, BETWEEN_THE_WALLS);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, BETWEEN_THE_WALLS, PLAN_CENTRE));
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");
 
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");
@@ -130,21 +134,21 @@ test("Shift+click adds a wall to the selection and takes it out again; with seve
   const plan = await openPlan(musterhausBackend());
   const statusbar = screen.getByRole("contentinfo");
 
-  fireEvent.click(plan, ON_WALL_001);
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
 
   // Shift+click beside every wall leaves the selection as it is.
-  fireEvent.click(plan, { ...BETWEEN_THE_WALLS, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, BETWEEN_THE_WALLS, PLAN_CENTRE), shiftKey: true });
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
 
-  fireEvent.click(plan, { ...ON_WALL_001, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_001, PLAN_CENTRE), shiftKey: true });
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   expect(statusbar).toHaveTextContent("wall-002");
   expect(statusbar).not.toHaveTextContent("ausgewählt");
 
-  fireEvent.click(plan, { ...ON_WALL_002, shiftKey: true });
+  fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");
 });
@@ -155,7 +159,7 @@ test("a rectangle selects the walls it touches instead of the selection, with Sh
   const statusbar = screen.getByRole("contentinfo");
   const called = watchBackend(backend);
 
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
   drag(plan, ...ACROSS_WALL_002);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
   expect(statusbar).toHaveTextContent("wall-002");
@@ -165,7 +169,7 @@ test("a rectangle selects the walls it touches instead of the selection, with Sh
   expect(statusbar).toHaveTextContent("2 Bauteile ausgewählt");
 
   // A rectangle between the walls touches none: nothing is selected.
-  drag(plan, { clientX: 300, clientY: 250 }, { clientX: 500, clientY: 350 });
+  drag(plan, { x: 1.325, y: 1.8375 }, { x: 2.675, y: 1.1625 });
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");
 
@@ -185,7 +189,7 @@ test("with the Auswahlmethode „vollständig enthalten“ a rectangle selects o
   expect(await selectionMethodField()).toHaveDisplayValue("vollständig enthalten");
 
   // Across the middle of wall-001 it only touches it: nothing is selected.
-  fireEvent.click(plan, ON_WALL_002);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
   drag(plan, ...ACROSS_WALL_001);
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
 
@@ -211,34 +215,34 @@ test("while dragging, the plan previews the rectangle, dashed with „berührt�
   const plan = screen.getByRole("img", { name: "Grundriss Obergeschoss" });
 
   // From (1, −1) over (2, 2) to (3, 4).
-  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, clientX: 450, clientY: 350 });
-  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, clientX: 500, clientY: 200 });
+  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 1, y: -1 }) });
+  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 2, y: 2 }) });
   expect(viewportContent(plan)?.preview).toEqual([
     { kind: "rectangle", corners: [near(1, -1), near(2, 2)], dashed: true },
   ]);
-  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, clientX: 550, clientY: 100 });
+  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 3, y: 4 }) });
   expect(viewportContent(plan)?.preview).toEqual([
     { kind: "rectangle", corners: [near(1, -1), near(3, 4)], dashed: true },
   ]);
-  fireEvent.pointerUp(plan, { button: 0, buttons: 0, pointerId: 1, clientX: 550, clientY: 100 });
-  fireEvent.click(plan, { button: 0, clientX: 550, clientY: 100 });
+  fireEvent.pointerUp(plan, { button: 0, buttons: 0, pointerId: 1, ...clientPoint(plan, { x: 3, y: 4 }) });
+  fireEvent.click(plan, { button: 0, ...clientPoint(plan, { x: 3, y: 4 }) });
   expect(viewportContent(plan)?.preview).toEqual([]);
 
   // A drag the browser cancels takes its rectangle with it.
-  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, clientX: 450, clientY: 350 });
-  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, clientX: 500, clientY: 200 });
+  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 1, y: -1 }) });
+  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 2, y: 2 }) });
   expect(viewportContent(plan)?.preview).toHaveLength(1);
-  fireEvent.pointerCancel(plan, { pointerId: 1, clientX: 500, clientY: 200 });
+  fireEvent.pointerCancel(plan, { pointerId: 1, ...clientPoint(plan, { x: 2, y: 2 }) });
   expect(viewportContent(plan)?.preview).toEqual([]);
 
   // The method holds for every floor plan: chosen here, the rectangle is solid.
   fireEvent.change(await selectionMethodField(), { target: { value: "contained" } });
-  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, clientX: 450, clientY: 350 });
-  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, clientX: 500, clientY: 200 });
+  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 1, y: -1 }) });
+  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 2, y: 2 }) });
   expect(viewportContent(plan)?.preview).toEqual([
     { kind: "rectangle", corners: [near(1, -1), near(2, 2)], dashed: false },
   ]);
-  fireEvent.pointerCancel(plan, { pointerId: 1, clientX: 500, clientY: 200 });
+  fireEvent.pointerCancel(plan, { pointerId: 1, ...clientPoint(plan, { x: 2, y: 2 }) });
 });
 
 test("Q switches to „Auswahl“ and W to „Wand“, but not in an input field, in a dialog or with Ctrl; Escape at „Wand“ without a wall begun goes back to „Auswahl“", async () => {
@@ -278,14 +282,14 @@ test("switching to another tab and switching on „Wand“ clear the selection",
   const plan = await openPlan(musterhausBackend());
   const statusbar = screen.getByRole("contentinfo");
 
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
   const again = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(viewportContent(again)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");
 
-  fireEvent.click(again, ON_WALL_002);
+  fireEvent.click(again, clientPoint(again, ON_WALL_002, PLAN_CENTRE));
   expect(viewportContent(again)?.highlightedIds).toEqual(["wall-002"]);
   fireEvent.keyDown(document.body, { key: "w" });
   expect(viewportContent(again)?.highlightedIds).toEqual([]);
@@ -306,7 +310,7 @@ test("after a change of the project only the IDs still in the scene stay selecte
   const { rerender } = render(workspace(musterhaus()));
   const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
   const statusbar = screen.getByRole("contentinfo");
-  fireEvent.click(plan, ON_WALL_001);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
 
   // A new wall-003 leaves the selection as it is.
   const wall003 = mockWallMesh("wall-003", { x: 0, y: 6 }, { x: 4, y: 6 });
@@ -345,23 +349,22 @@ async function selectionMethodField(): Promise<HTMLSelectElement> {
   })) as HTMLSelectElement;
 }
 
-/** A point on the screen, as pointer events give it. */
-type ScreenPoint = { readonly clientX: number; readonly clientY: number };
-
 /**
  * Drags in `plan` with the primary button from `from` to `to`, as the browser reports it:
  * press, move, release and then the click.
  */
 function drag(
   plan: HTMLElement,
-  from: ScreenPoint,
-  to: ScreenPoint,
+  from: Metres,
+  to: Metres,
   keys: { shiftKey?: boolean } = {},
 ): void {
-  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, ...from, ...keys });
-  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...to, ...keys });
-  fireEvent.pointerUp(plan, { button: 0, buttons: 0, pointerId: 1, ...to, ...keys });
-  fireEvent.click(plan, { button: 0, ...to, ...keys });
+  const down = clientPoint(plan, from, PLAN_CENTRE);
+  const up = clientPoint(plan, to, PLAN_CENTRE);
+  fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, ...down, ...keys });
+  fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...up, ...keys });
+  fireEvent.pointerUp(plan, { button: 0, buttons: 0, pointerId: 1, ...up, ...keys });
+  fireEvent.click(plan, { button: 0, ...up, ...keys });
 }
 
 /** The project point (x, y), up to rounding. */
