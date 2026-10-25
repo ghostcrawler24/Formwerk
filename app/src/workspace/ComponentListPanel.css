@@ -53,7 +53,7 @@
 
 .component-list-row[aria-pressed="true"] {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 /* Schloss der Bauteil-Liste (#225): sperrt das Bauteil nur für die KI, rechts neben der Zeile. */

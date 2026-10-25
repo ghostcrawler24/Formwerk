@@ -50,7 +50,7 @@
 
 .layer-combination[aria-selected="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .layer-combination:focus-visible {

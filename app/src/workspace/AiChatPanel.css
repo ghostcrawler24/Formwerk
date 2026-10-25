@@ -29,7 +29,7 @@
 .ai-chat-from-user {
   align-self: flex-end;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .ai-chat-from-ai {
@@ -98,7 +98,7 @@ button.ai-ref-link:hover {
 }
 
 .ai-chat-from-user .ai-ref-unknown {
-  background: #ffffff;
+  background: var(--on-accent);
 }
 
 .ai-chat-suggestions {
@@ -123,7 +123,7 @@ button.ai-ref-link:hover {
 
 .ai-chat-suggestion[aria-selected="true"] {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .ai-chat-suggestion-token {
@@ -153,7 +153,7 @@ button.ai-ref-link:hover {
 
 .ai-chat-experimental {
   margin: 0;
-  color: #b7791f;
+  color: var(--warning);
 }
 
 .ai-chat-from-account {

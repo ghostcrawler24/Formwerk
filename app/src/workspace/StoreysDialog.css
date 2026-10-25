@@ -58,7 +58,7 @@
 
 .storeys-row[aria-selected="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .storeys-row:focus-visible {

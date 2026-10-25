@@ -26,7 +26,7 @@
 }
 
 .ai-change-warning {
-  color: #b7791f;
+  color: var(--warning);
 }
 
 /* Offene Vorschläge der KI (Approval Mode, #223): Liste mit Annehmen/Ablehnen je Eintrag. */

@@ -12,7 +12,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
   background: var(--panel);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  box-shadow: 0 4px 12px var(--shadow);
   transform: translate(calc(-100% - 12px), calc(-100% - 12px));
   pointer-events: none;
 }

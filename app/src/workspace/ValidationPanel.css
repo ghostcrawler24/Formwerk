@@ -52,7 +52,7 @@
 }
 
 .validation-table tbody tr + tr td {
-  border-top: 1px solid rgba(0, 0, 0, 0.03);
+  border-top: 1px solid var(--line-faint);
 }
 
 .validation-error .validation-level {

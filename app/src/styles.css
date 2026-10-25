@@ -16,6 +16,18 @@
   --accent-dim: #8ab8f0;
   --ok: #34c759;
   --danger: #ff3b30;
+  /* Text and chips on the accent colour, e.g. a selected row or the user's chat line. */
+  --on-accent: #ffffff;
+  /* The close button of the window under the pointer, like Windows. */
+  --close-hover: #e81123;
+  /* A warning that blocks nothing, e.g. of an AI Change Set. */
+  --warning: #b7791f;
+  /* A field with an invalid value. */
+  --invalid: #d9534f;
+  /* The shadow of what floats above the window: menus, palettes, toasts. */
+  --shadow: rgb(0 0 0 / 12%);
+  /* The faint line between the rows of a list. */
+  --line-faint: rgb(0 0 0 / 3%);
   /* The light and the shade on the sphere of a preview (a gradient in an SVG cannot hold a class). */
   --preview-light: #ffffff;
   --preview-shade: #000000;

@@ -11,7 +11,7 @@
   border: 1px solid var(--accent-dim);
   border-radius: var(--radius-s);
   background: var(--panel);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 14px var(--shadow);
   color: var(--text);
   font-size: 12px;
   overflow-wrap: anywhere;

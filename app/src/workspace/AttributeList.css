@@ -19,7 +19,7 @@
 
 .attribute-item[aria-selected="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .attribute-name {

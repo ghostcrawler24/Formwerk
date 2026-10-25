@@ -111,5 +111,5 @@
 }
 
 .parameter-field .field-input[aria-invalid="true"] {
-  border-color: var(--err, #d9534f);
+  border-color: var(--invalid);
 }

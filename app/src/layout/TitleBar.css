@@ -74,8 +74,8 @@
 }
 
 .titlebar-window-button.titlebar-close:hover {
-  background: #e81123;
-  color: #fff;
+  background: var(--close-hover);
+  color: var(--on-accent);
 }
 
 .titlebar-window-button:focus-visible {
