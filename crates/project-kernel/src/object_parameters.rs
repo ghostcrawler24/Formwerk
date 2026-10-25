@@ -14,6 +14,7 @@
 use serde_json::{Map, Value};
 
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
+use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::derivation::{DEFAULT_CUT_CONTOUR_PEN, ReferenceSide, WallLayer, wall_layers};
 use crate::general_material::general_material;
@@ -359,7 +360,15 @@ const FULL_CIRCLE: f64 = 360.0;
 /// The parameter list of the Main Node of the tool `tool`, by the type of its components,
 /// e.g. `wall`; `None` for a tool without one.
 pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    (tool == "wall").then(wall_parameter_list)
+    kind_parameter_list(&ComponentKind::from_record_text(tool))
+}
+
+/// The parameter list of the 3D Objects of the kind `kind`; `None` for a kind without one.
+fn kind_parameter_list(kind: &ComponentKind) -> Option<Vec<ParameterDefinition>> {
+    match kind {
+        ComponentKind::Wall => Some(wall_parameter_list()),
+        _ => None,
+    }
 }
 
 /// The parameters of the wall, in the order of the dialog, with the group „Oberflächen“
@@ -652,7 +661,7 @@ fn component<'s>(
     let object = snapshot.first_object(entity_id).ok_or_else(|| {
         ProjectKernelError::invalid_change(format!("{entity_id} is no 3D Object of the project"))
     })?;
-    let list = parameter_list(object.object_type()).ok_or_else(|| {
+    let list = kind_parameter_list(object.kind()).ok_or_else(|| {
         ProjectKernelError::invalid_change(format!("{entity_id} has no parameter list"))
     })?;
     let json = snapshot

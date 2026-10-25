@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
+use crate::component_kind::ComponentKind;
 use crate::connection::{WallEndRef, on_reference_line, wall_connections};
 use crate::derivation::{WallLayer, wall_layers};
 use crate::hatch_orientation::validate_wall_hatch_orientation;
@@ -34,15 +35,6 @@ const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
 const WALL_BASE_TOLERANCE: f64 = 1e-9;
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
-const MVP_OBJECT_TYPES: &[&str] = &[
-    "wall",
-    "slab",
-    "column",
-    "beam",
-    "window",
-    "door",
-    "genericObject",
-];
 const OBJECT_ROLES: &[&str] = &["block", "subblock"];
 /// How far apart in plan two connected wall ends may lie (metres).
 pub(crate) const CONNECTION_TOLERANCE: f64 = 1e-9;
@@ -555,7 +547,7 @@ fn validate_object_type(
         return;
     };
 
-    if !MVP_OBJECT_TYPES.contains(&object_type) {
+    if !ComponentKind::from_record_text(object_type).is_known() {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!("object type {object_type} is not part of the MVP object type set"),
@@ -596,13 +588,15 @@ fn validate_role_compatibility(
         return;
     };
 
-    if !MVP_OBJECT_TYPES.contains(&object_type) || !OBJECT_ROLES.contains(&role) {
+    let kind = ComponentKind::from_record_text(object_type);
+    if !kind.is_known() || !OBJECT_ROLES.contains(&role) {
         return;
     }
 
-    let expected_role = match object_type {
-        "window" | "door" => "subblock",
-        _ => "block",
+    let expected_role = if kind.is_hosted_opening() {
+        "subblock"
+    } else {
+        "block"
     };
 
     if role != expected_role {
@@ -696,9 +690,13 @@ fn validate_hosted_opening_placement(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    let Some(object_type @ ("window" | "door")) = string_field(json, "type") else {
+    let Some(object_type) = string_field(json, "type") else {
         return;
     };
+    let kind = ComponentKind::from_record_text(object_type);
+    if !kind.is_hosted_opening() {
+        return;
+    }
     if string_field(json, "role") != Some("subblock") {
         return;
     }
@@ -714,7 +712,7 @@ fn validate_hosted_opening_placement(
         return;
     }
 
-    if host.object_type() != "wall" {
+    if host.kind() != &ComponentKind::Wall {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!(
@@ -803,9 +801,9 @@ fn validate_hosted_opening_placement(
     let Some(wall_height) = host_json.and_then(|host| resolved_wall_height(snapshot, host)) else {
         return;
     };
-    let vertical_offset_field = match object_type {
-        "window" => "sillHeight",
-        "door" => "thresholdHeight",
+    let vertical_offset_field = match kind {
+        ComponentKind::Window => "sillHeight",
+        ComponentKind::Door => "thresholdHeight",
         _ => unreachable!("opening type was matched before validation"),
     };
     let Some(vertical_offset) = json
@@ -833,7 +831,7 @@ fn validate_generic_object_parameters(
     asset_ids: &BTreeSet<&str>,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "type") != Some("genericObject") {
+    if ComponentKind::of_record(json) != ComponentKind::GenericObject {
         return;
     }
 
@@ -887,9 +885,15 @@ fn validate_wall_slab_thickness(
     json: &Value,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    let Some(object_type @ ("wall" | "slab")) = string_field(json, "type") else {
+    let Some(object_type) = string_field(json, "type") else {
         return;
     };
+    if !matches!(
+        ComponentKind::from_record_text(object_type),
+        ComponentKind::Wall | ComponentKind::Slab
+    ) {
+        return;
+    }
     let id = string_field(json, "id").unwrap_or("<unknown>");
     let parameters = json.get("parameters");
     let thickness = parameters.and_then(|parameters| parameters.get("thickness"));
@@ -937,7 +941,7 @@ fn validate_wall_axis_and_height(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "type") != Some("wall") {
+    if ComponentKind::of_record(json) != ComponentKind::Wall {
         return;
     }
     let id = string_field(json, "id").unwrap_or("<unknown>");
@@ -1051,7 +1055,7 @@ fn validate_wall_reference_side(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "type") != Some("wall") {
+    if ComponentKind::of_record(json) != ComponentKind::Wall {
         return;
     }
     let id = string_field(json, "id").unwrap_or("<unknown>");
@@ -1137,7 +1141,7 @@ fn validate_wall_inclination(
     json: &Value,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "type") != Some("wall") {
+    if ComponentKind::of_record(json) != ComponentKind::Wall {
         return;
     }
     let Some(inclination) = json
@@ -1180,7 +1184,7 @@ fn validate_wall_connections(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "type") != Some("wall") {
+    if ComponentKind::of_record(json) != ComponentKind::Wall {
         return;
     }
     let id = string_field(json, "id").unwrap_or("<unknown>");
@@ -1294,7 +1298,7 @@ fn validate_wall_connections(
 fn wall_json<'a>(snapshot: &'a ProjectSnapshot, wall_id: &str) -> Option<&'a Value> {
     snapshot
         .last_object(wall_id)
-        .filter(|object| object.object_type() == "wall")
+        .filter(|object| object.kind() == &ComponentKind::Wall)
         .and_then(|object| snapshot.record(object.record_path()))
         .and_then(ProjectRecord::json)
 }

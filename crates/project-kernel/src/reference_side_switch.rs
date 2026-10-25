@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::axis_arc::AxisArc;
+use crate::component_kind::ComponentKind;
 use crate::connection::{RecordEdits, WallEndRef};
 use crate::derivation::ReferenceSide;
 use crate::numerical_interpretation::{json_number, round_coordinate};
@@ -88,7 +89,7 @@ pub(crate) fn move_reference_lines(
         let Some(wall) = walls.iter().find(|wall| wall.entity_id() == id) else {
             return Err(ProjectKernelError::invalid_change(
                 match snapshot.first_object(id) {
-                    Some(object) if object.object_type() == "wall" => {
+                    Some(object) if object.kind() == &ComponentKind::Wall => {
                         format!("wall {id} has no readable axis, thickness and Reference Side")
                     }
                     Some(_) => format!("{id} is no wall and has no Reference Side"),

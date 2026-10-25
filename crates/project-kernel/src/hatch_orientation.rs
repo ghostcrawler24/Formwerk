@@ -10,6 +10,7 @@
 use serde_json::Value;
 
 use crate::ProjectRecord;
+use crate::component_kind::ComponentKind;
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 
@@ -116,7 +117,7 @@ pub(crate) fn validate_wall_hatch_orientation(
     json: &Value,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "type") != Some("wall") {
+    if ComponentKind::of_record(json) != ComponentKind::Wall {
         return;
     }
     let Some(orientation) = json

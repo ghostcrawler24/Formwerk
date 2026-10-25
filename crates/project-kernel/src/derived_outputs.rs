@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, assembly_layers, cad_attribute,
     cad_derivation_input, faces_across_axis, number_array2_field, storey_derivation_input,
@@ -227,14 +228,14 @@ fn derive_object_bounding_box(
     object: &Object3d,
     json: &Value,
 ) -> Option<BoundingBox> {
-    match object.object_type() {
-        "wall" => wall_bounding_box(snapshot, json),
-        "slab" => slab_bounding_box(snapshot, json),
-        "genericObject" => generic_object_bounding_box(json),
-        "window" | "door" => hosted_opening_bounding_box(snapshot, json),
-        "column" => column_bounding_box(json),
-        "beam" => beam_bounding_box(json),
-        _ => None,
+    match object.kind() {
+        ComponentKind::Wall => wall_bounding_box(snapshot, json),
+        ComponentKind::Slab => slab_bounding_box(snapshot, json),
+        ComponentKind::GenericObject => generic_object_bounding_box(json),
+        ComponentKind::Window | ComponentKind::Door => hosted_opening_bounding_box(snapshot, json),
+        ComponentKind::Column => column_bounding_box(json),
+        ComponentKind::Beam => beam_bounding_box(json),
+        ComponentKind::Other(_) => None,
     }
 }
 
@@ -246,17 +247,19 @@ fn derive_object_quantities(
     let mut quantities = BTreeMap::new();
     quantities.insert("count".to_string(), 1.0);
 
-    match object.object_type() {
-        "wall" => add_wall_quantities(snapshot, json, &mut quantities),
-        "slab" => add_slab_quantities(snapshot, json, &mut quantities),
-        "genericObject" => add_generic_object_quantities(json, &mut quantities),
-        "window" | "door" => add_opening_quantities(json, &mut quantities),
-        "column" => add_column_quantities(json, &mut quantities),
-        "beam" => add_beam_quantities(json, &mut quantities),
-        _ => {}
+    match object.kind() {
+        ComponentKind::Wall => add_wall_quantities(snapshot, json, &mut quantities),
+        ComponentKind::Slab => add_slab_quantities(snapshot, json, &mut quantities),
+        ComponentKind::GenericObject => add_generic_object_quantities(json, &mut quantities),
+        ComponentKind::Window | ComponentKind::Door => {
+            add_opening_quantities(json, &mut quantities)
+        }
+        ComponentKind::Column => add_column_quantities(json, &mut quantities),
+        ComponentKind::Beam => add_beam_quantities(json, &mut quantities),
+        ComponentKind::Other(_) => {}
     }
 
-    if object.object_type() == "window" || object.object_type() == "door" {
+    if object.kind().is_hosted_opening() {
         if let Some(host_ref) = object_host_reference(json) {
             if let Some(host) = snapshot.index().entity(host_ref) {
                 quantities.insert(
@@ -600,7 +603,7 @@ fn object_derivation_input(snapshot: &ProjectSnapshot, object: &Object3d) -> Str
         input.push_str(record.text());
         if let Some(json) = record.json() {
             input.push_str(&cad_derivation_input(snapshot, json));
-            if object.object_type() == "wall" {
+            if object.kind() == &ComponentKind::Wall {
                 input.push_str(&storey_derivation_input(snapshot, json));
             }
         }

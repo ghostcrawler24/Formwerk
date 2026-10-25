@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::round_coordinate;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
 use crate::{ChangedRecord, format_project_record_path};
@@ -401,7 +402,7 @@ impl Asset {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Object3d {
     id: String,
-    object_type: String,
+    kind: ComponentKind,
     role: String,
     name: Option<String>,
     record_path: PathBuf,
@@ -415,8 +416,15 @@ impl Object3d {
         &self.id
     }
 
+    /// The text of the field `type` of its record, for messages; rules ask
+    /// [`Object3d::kind`].
     pub fn object_type(&self) -> &str {
-        &self.object_type
+        self.kind.record_text()
+    }
+
+    /// The Component Kind, read from the field `type` of its record when the project loaded.
+    pub fn kind(&self) -> &ComponentKind {
+        &self.kind
     }
 
     pub fn role(&self) -> &str {
@@ -1120,7 +1128,7 @@ fn parse_objects(records: &[ProjectRecord]) -> Vec<Object3d> {
             let json = record.json.as_ref()?;
             Some(Object3d {
                 id: string_field(json, "id")?.to_string(),
-                object_type: string_field(json, "type").unwrap_or("").to_string(),
+                kind: ComponentKind::of_record(json),
                 role: string_field(json, "role").unwrap_or("").to_string(),
                 name: string_field(json, "name").map(str::to_string),
                 record_path: record.relative_path.clone(),
@@ -1271,7 +1279,7 @@ pub(crate) fn object_host_reference(json: &Value) -> Option<&str> {
 }
 
 fn asset_references(json: &Value) -> Vec<String> {
-    if string_field(json, "type") != Some("genericObject") {
+    if ComponentKind::of_record(json) != ComponentKind::GenericObject {
         return Vec::new();
     }
 

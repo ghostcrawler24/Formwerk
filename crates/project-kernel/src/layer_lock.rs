@@ -16,6 +16,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::change_application::ProjectChange;
+use crate::component_kind::ComponentKind;
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{CadAttribute, CadAttributeKind, ChangeEntry, ProjectSnapshot};
@@ -124,10 +125,5 @@ fn without_connections(object: &Value) -> Value {
 
 /// What the message calls the 3D Object `object`, e.g. „Die Wand“.
 pub(crate) fn article_and_type(object: &Value) -> &'static str {
-    match string_field(object, "type") {
-        Some("wall") => "Die Wand",
-        Some("window") => "Das Fenster",
-        Some("door") => "Die Tür",
-        _ => "Das Bauteil",
-    }
+    ComponentKind::of_record(object).display_name_with_article()
 }

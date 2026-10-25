@@ -20,6 +20,7 @@
 
 use serde_json::Value;
 
+use crate::component_kind::ComponentKind;
 use crate::connection::{RecordEdits, WallEnd, WallEndRef, on_reference_line};
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
@@ -200,7 +201,7 @@ fn crossings(
     snapshot
         .objects()
         .iter()
-        .filter(|object| object.object_type() == "wall" && object.id() != wall_id)
+        .filter(|object| object.kind() == &ComponentKind::Wall && object.id() != wall_id)
         .filter_map(|object| {
             let json = record_of(object.id())?;
             let straight = wall_arc_angle(json) == Some(0.0);

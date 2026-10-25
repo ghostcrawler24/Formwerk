@@ -1,0 +1,106 @@
+//! Component Kind (Bauteilart) of a 3D Object: what its record names in the field `type`,
+//! e.g. `wall`. The kernel reads the text once, when it loads the project or looks at a
+//! record, and asks the kind from then on; only this module knows the texts (#260).
+//!
+//! The kind also knows what messages call it („Die Wand“) and the Layer its objects go on
+//! by default. An unknown kind keeps its text: validation reports it as before, every other
+//! rule treats it like a kind it has nothing for.
+
+use serde_json::Value;
+
+use crate::representation::string_field;
+
+/// The kind of a 3D Object; the known ones are the MVP object type set.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ComponentKind {
+    /// Wand (`wall`).
+    Wall,
+    /// Decke (`slab`).
+    Slab,
+    /// Stütze (`column`).
+    Column,
+    /// Unterzug (`beam`).
+    Beam,
+    /// Fenster (`window`), a Subblock of a wall.
+    Window,
+    /// Tür (`door`), a Subblock of a wall.
+    Door,
+    /// Freeform (`genericObject`).
+    GenericObject,
+    /// Any other text, also an empty one for a record without `type`.
+    Other(String),
+}
+
+impl ComponentKind {
+    /// The kind the field `type` of a record names, e.g. [`ComponentKind::Wall`] for `wall`.
+    pub fn from_record_text(text: &str) -> Self {
+        match text {
+            "wall" => Self::Wall,
+            "slab" => Self::Slab,
+            "column" => Self::Column,
+            "beam" => Self::Beam,
+            "window" => Self::Window,
+            "door" => Self::Door,
+            "genericObject" => Self::GenericObject,
+            other => Self::Other(other.to_string()),
+        }
+    }
+
+    /// The kind of the 3D Object record `json`, by its field `type`; a record without one is
+    /// of the kind with the empty text.
+    pub(crate) fn of_record(json: &Value) -> Self {
+        Self::from_record_text(string_field(json, "type").unwrap_or(""))
+    }
+
+    /// The text of the field `type` for this kind, e.g. `wall`.
+    pub fn record_text(&self) -> &str {
+        match self {
+            Self::Wall => "wall",
+            Self::Slab => "slab",
+            Self::Column => "column",
+            Self::Beam => "beam",
+            Self::Window => "window",
+            Self::Door => "door",
+            Self::GenericObject => "genericObject",
+            Self::Other(text) => text,
+        }
+    }
+
+    /// Whether the kind is one of the MVP object type set, so not [`ComponentKind::Other`].
+    pub fn is_known(&self) -> bool {
+        !matches!(self, Self::Other(_))
+    }
+
+    /// Whether the kind is an opening hosted by a wall: a window or a door.
+    pub fn is_hosted_opening(&self) -> bool {
+        matches!(self, Self::Window | Self::Door)
+    }
+
+    /// What the UI and the chat call an object of this kind, e.g. „Wand“; „Bauteil“ for a
+    /// kind without a name of its own yet.
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::Wall => "Wand",
+            Self::Window => "Fenster",
+            Self::Door => "Tür",
+            _ => "Bauteil",
+        }
+    }
+
+    /// [`ComponentKind::display_name`] with its article, for the start of a message, e.g.
+    /// „Die Wand“.
+    pub fn display_name_with_article(&self) -> &'static str {
+        match self {
+            Self::Wall => "Die Wand",
+            Self::Window => "Das Fenster",
+            Self::Door => "Die Tür",
+            _ => "Das Bauteil",
+        }
+    }
+
+    /// Name of the Layer an object of this kind goes on when it has none: „Wand“, the one
+    /// Layer of the standard set, for every kind so far.
+    pub fn default_layer_name(&self) -> &'static str {
+        "Wand"
+    }
+}

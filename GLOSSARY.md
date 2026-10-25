@@ -45,6 +45,10 @@ _Avoid_: Copy, Hotlink
 Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
+**Component Kind (Bauteilart)**:
+Art eines 3D Object (Wand, Decke, Stütze, Unterzug, Fenster, Tür, Freeform), aus dem Feld `type` seines Project Record beim Laden gelesen. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet.
+_Avoid_: Object Type, Typ
+
 **Block**:
 3D Object, das allein steht, z. B. eine Wand.
 _Avoid_: Host Object

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
+use crate::component_kind::ComponentKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::hatch_orientation::{HatchFrame, HatchOrientation, layer_hatch_orientation};
 use crate::intersection_group::{intersected_connections, layer_derivation_input};
@@ -31,7 +32,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
     snapshot
         .objects()
         .iter()
-        .filter(|object| object.object_type() == "wall")
+        .filter(|object| object.kind() == &ComponentKind::Wall)
         .filter_map(|object| {
             let record = snapshot.record(object.record_path())?;
             let json = record.json()?;

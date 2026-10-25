@@ -605,13 +605,7 @@ fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     };
     for snapshot in snapshots {
         if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
-            let kind = match object.object_type() {
-                "wall" => "Wand",
-                "window" => "Fenster",
-                "door" => "Tür",
-                _ => "Bauteil",
-            };
-            return named(kind, object.name());
+            return named(object.kind().display_name(), object.name());
         }
         if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
             return named("Geschoss", Some(storey.name()));

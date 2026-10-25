@@ -10,6 +10,7 @@ mod cad_validation;
 mod change_application;
 mod change_summary;
 mod component_copies;
+mod component_kind;
 mod component_list;
 mod connection;
 mod corner_join;
@@ -67,6 +68,7 @@ pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
 };
+pub use component_kind::ComponentKind;
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;

@@ -10,6 +10,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
@@ -208,9 +209,6 @@ impl LayerKind {
     }
 }
 
-/// Name of the Layer that „Wand anlegen“ and the completion of an old project use.
-pub(crate) const WALL_LAYER_NAME: &str = "Wand";
-
 /// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
@@ -231,7 +229,9 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     ] = &hatches;
     let [concrete, masonry, insulation, plaster, timber] = &materials;
 
-    let layers = vec![json!({ "id": layer, "name": WALL_LAYER_NAME, "visible": true })];
+    let layers = vec![
+        json!({ "id": layer, "name": ComponentKind::Wall.default_layer_name(), "visible": true }),
+    ];
 
     let solid = |id: &str, name: &str, pen: u32| {
         json!({
@@ -416,7 +416,7 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
             .filter(|entry| entry.kind() == CadAttributeKind::Layer)
     };
     layers()
-        .find(|layer| layer.name() == WALL_LAYER_NAME)
+        .find(|layer| layer.name() == ComponentKind::Wall.default_layer_name())
         .or_else(|| layers().next())
         .map(|layer| layer.id().to_string())
 }

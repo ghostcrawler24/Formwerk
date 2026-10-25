@@ -5,6 +5,7 @@
 use serde::Serialize;
 
 use crate::cad_attributes::wall_layer;
+use crate::component_kind::ComponentKind;
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::write_new_wall;
@@ -104,7 +105,7 @@ fn new_wall_record(
         record_schema_version: RECORD_SCHEMA_VERSION,
         record_type: "wall",
         role: "block",
-        name: "Wand",
+        name: ComponentKind::Wall.display_name(),
         layer_ref: wall_layer(snapshot),
         references: WallReferencesJson {
             base_storey: &wall.base_storey,
