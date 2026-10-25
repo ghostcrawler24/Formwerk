@@ -30,6 +30,7 @@ function useMultiplyAction({
   selection,
   before,
   startRow,
+  multiplyActions,
 }: EditActionContext): EditActionInstance {
   const openDialog = useMultiplyDialog();
   const latestStartRow = useRef(startRow);
@@ -41,6 +42,7 @@ function useMultiplyAction({
     before();
     openDialog({
       start: (multiplication) => latestStartRow.current(multiplication, entityIds, from),
+      actions: multiplyActions,
     });
   };
   return doneAtOnce((from) => open(from?.pointer ?? null));

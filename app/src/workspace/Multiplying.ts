@@ -25,6 +25,22 @@ export type MultiplyAction = "move" | "rotate" | "mirror" | "raise";
  */
 export type MultiplyMethod = "spacing" | "distribute" | "fill";
 
+/** An action of the dialog „Multiplizieren“ with its label, the name of its Edit Action. */
+export interface MultiplyActionChoice {
+  readonly value: MultiplyAction;
+  readonly label: string;
+}
+
+/** The methods of the dialog „Multiplizieren“ with their labels, in its order. */
+export const MULTIPLY_METHODS: readonly {
+  readonly value: MultiplyMethod;
+  readonly label: string;
+}[] = [
+  { value: "spacing", label: "Abstand" },
+  { value: "distribute", label: "Verteilen" },
+  { value: "fill", label: "Füllen" },
+];
+
 /**
  * The values of the dialog „Multiplizieren“ as chosen and typed, which it keeps for the
  * session (`MULTIPLY_SETTINGS` in `MultiplyDialog.tsx`): the action, the method, the number of copies („Anzahl“) and, for

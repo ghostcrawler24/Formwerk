@@ -28,7 +28,7 @@ import type { InputAids } from "./InputAids";
 import { MIRROR_ACTION } from "./MirrorAction";
 import { MOVE_ACTION } from "./MoveAction";
 import { MULTIPLY_ACTION } from "./MultiplyAction";
-import type { MultiplyAction, MultiplyMethod, StartRow } from "./Multiplying";
+import type { MultiplyAction, MultiplyActionChoice, StartRow } from "./Multiplying";
 import { OFFSET_ACTION } from "./OffsetAction";
 import type { PetPaletteEntry } from "./PetPalette";
 import { RAISE_ACTION } from "./RaiseAction";
@@ -144,6 +144,8 @@ export interface EditActionContext {
   readonly before: () => void;
   /** Starts the row of „Multiplizieren“ in the Edit Action of its action. */
   readonly startRow: StartRow;
+  /** The actions of the dialog „Multiplizieren“, {@link MULTIPLY_ACTIONS}. */
+  readonly multiplyActions: readonly MultiplyActionChoice[];
   /** The Storeys of the project, e.g. for the popup „Auf Geschoss“. */
   readonly storeys: readonly ProjectStorey[];
   /**
@@ -205,24 +207,13 @@ export function contextMenuActions(
 
 /**
  * The actions of the dialog „Multiplizieren“ with their labels, in its order: the Edit Actions
- * that multiply (see {@link EditActionDescription.multiply}), with their names.
+ * that multiply (see {@link EditActionDescription.multiply}), with their names. They reach
+ * the dialog through {@link EditActionContext.multiplyActions}, so that it does not import
+ * this list, which imports „Multiplizieren“ and with it the dialog.
  */
-export const MULTIPLY_ACTIONS: readonly {
-  readonly value: MultiplyAction;
-  readonly label: string;
-}[] = EDIT_ACTIONS.flatMap((action) =>
+export const MULTIPLY_ACTIONS: readonly MultiplyActionChoice[] = EDIT_ACTIONS.flatMap((action) =>
   action.multiply === undefined ? [] : [{ value: action.multiply, label: action.name }],
 );
-
-/** The methods of the dialog „Multiplizieren“ with their labels, in its order. */
-export const MULTIPLY_METHODS: readonly {
-  readonly value: MultiplyMethod;
-  readonly label: string;
-}[] = [
-  { value: "spacing", label: "Abstand" },
-  { value: "distribute", label: "Verteilen" },
-  { value: "fill", label: "Füllen" },
-];
 
 /**
  * The order in which {@link useEditActions} calls the `use` of each: that of
@@ -288,7 +279,7 @@ export function useEditActions({
   startable,
   storeys,
   onChanged,
-}: Omit<EditActionContext, "before" | "startRow">): EditActions {
+}: Omit<EditActionContext, "before" | "startRow" | "multiplyActions">): EditActions {
   const [palette, setPalette] = useState<OpenPalette | null>(null);
 
   // The instances in the order of the list, whatever the order of the calls.
@@ -305,6 +296,7 @@ export function useEditActions({
       instances[
         EDIT_ACTIONS.findIndex((action) => action.multiply === multiplication.action)
       ]?.multiply?.(multiplication, entityIds, from),
+    multiplyActions: MULTIPLY_ACTIONS,
     storeys,
     onChanged,
   };

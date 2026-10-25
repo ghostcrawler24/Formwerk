@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from "react";
 
 import { useDialogFor, useLayoutContract } from "../layout/contract";
-import { MULTIPLY_ACTIONS, MULTIPLY_METHODS } from "./EditActions";
 import {
   checkedMultiplication,
   DEFAULT_MULTIPLY_SETTINGS,
+  MULTIPLY_METHODS,
   usesCount,
   usesSpacing,
   type Multiplication,
   type MultiplyAction,
+  type MultiplyActionChoice,
   type MultiplyMethod,
   type MultiplySettings,
 } from "./Multiplying";
@@ -19,9 +20,13 @@ import "./MultiplyDialog.css";
 /** The id of the dialog „Multiplizieren“ with the layout contract. */
 export const MULTIPLY_DIALOG = "multiply";
 
-/** What OK in the dialog „Multiplizieren“ starts: the row in the floor plan that opened it. */
+/**
+ * What OK in the dialog „Multiplizieren“ starts: the row in the floor plan that opened it;
+ * and the actions it offers (`MULTIPLY_ACTIONS` in `EditActions.ts`).
+ */
 export interface MultiplyTarget {
   readonly start: (multiplication: Multiplication) => void;
+  readonly actions: readonly MultiplyActionChoice[];
 }
 
 /** The values of the dialog „Multiplizieren“ for the session, for every floor plan. */
@@ -87,7 +92,7 @@ export function MultiplyDialog({
     <form className="dialog-form multiply-form" onSubmit={confirm}>
       <fieldset className="parameter-group">
         <legend>Aktion</legend>
-        {MULTIPLY_ACTIONS.map(({ value, label }) => (
+        {target.actions.map(({ value, label }) => (
           <label key={value} className="parameter-choice">
             <input
               type="radio"
