@@ -6,22 +6,23 @@ import {
   axisPoint,
   facesAcrossAxis,
   lineCrossing,
-  PARALLEL_SINE,
   pointBeside,
   roundCoordinate,
   wallLength,
   type PlanAxis,
 } from "../plan/WallPlan";
+import {
+  PLANE_TOLERANCE,
+  SNAP_TOLERANCE,
+  cross,
+  distance,
+  distanceFromLine,
+  type DirectedLine,
+} from "../plan/Plane";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import { gridCrossingNear, gridLineCrossing, gridLineNear } from "./GridSnap";
 import { DEFAULT_INPUT_AIDS, fromUserOrigin, type InputAids } from "./InputAids";
 import { pointToMillimetres, roundToMillimetres } from "./Millimetres";
-import {
-  ON_LINE_METRES,
-  distanceBetween,
-  distanceFromLine,
-  type DirectedLine,
-} from "./PlanVector";
 import { specialSnapText, type SpecialSnap } from "./SpecialSnap";
 import type { Track } from "./Track";
 import { DEFAULT_UNITS, directionDegrees, directionText, lengthWithSymbol } from "./Units";
@@ -87,7 +88,7 @@ function nearestWithin<T>(
 
 /** The distance from `point` to (`x`, `y`). */
 function distanceTo(point: ProjectPoint, [x, y]: readonly [number, number]): number {
-  return Math.hypot(x - point.x, y - point.y);
+  return distance({ x, y }, point);
 }
 
 /**
@@ -103,7 +104,7 @@ interface SnapTarget {
 
 /**
  * Of `candidates`, the one whose point (`at`) is nearest to the point of `target`, within its
- * radius and, with Shift, on its line (within {@link ON_LINE_METRES}); `null` if there is
+ * radius and, with Shift, on its line (within {@link SNAP_TOLERANCE}); `null` if there is
  * none. Of two equally near, the first wins.
  */
 function nearestTo<T>(
@@ -114,7 +115,7 @@ function nearestTo<T>(
   const { point, radius, line } = target;
   return nearestWithin(candidates, radius, (candidate) => {
     const [x, y] = at(candidate);
-    return line !== null && distanceFromLine(line, { x, y }) > ON_LINE_METRES
+    return line !== null && distanceFromLine(line, { x, y }) > SNAP_TOLERANCE
       ? null
       : distanceTo(point, [x, y]);
   });
@@ -317,13 +318,13 @@ function snapToTangent(
       return [];
     }
     const { centre } = arc;
-    const distance = distanceBetween(origin, centre);
-    if (!(distance > arc.radius)) {
+    const toCentre = distance(origin, centre);
+    if (!(toCentre > arc.radius)) {
       return [];
     }
     // Seen from the centre, the points of contact lie acos(r/d) to either side of the origin.
     const towards = Math.atan2(origin.y - centre.y, origin.x - centre.x);
-    const aside = Math.acos(arc.radius / distance);
+    const aside = Math.acos(arc.radius / toCentre);
     return [towards - aside, towards + aside].flatMap((angle) => {
       const touch: [number, number] = [
         centre.x + arc.radius * Math.cos(angle),
@@ -618,8 +619,7 @@ function trackLines(
         .slice(0, index)
         .some(
           (earlier) =>
-            Math.abs(earlier.direction.x * direction.y - earlier.direction.y * direction.x) <
-            PARALLEL_SINE,
+            Math.abs(cross(earlier.direction, direction)) < PLANE_TOLERANCE,
         ),
   );
   const sources = [
@@ -1011,7 +1011,7 @@ export function snapRadiusAt(
  * {@link snapToAngle}); the preview shows a guide line along it through the point, with that
  * hint text. The pointer is then projected onto the direction, its distance to the
  * millimetre, and only points on the direction snap: the same kinds in the same order, a
- * snap point only if it lies on the direction (within {@link ON_LINE_METRES}) and within the
+ * snap point only if it lies on the direction (within {@link SNAP_TOLERANCE}) and within the
  * snap radius of the projected pointer, a line (reference line, edge, track line, grid line)
  * where it crosses the direction (see {@link crossReferenceLine}, {@link crossEdge}). Beside
  * every one, the point is the projected pointer. Shift and Alt together give the direction

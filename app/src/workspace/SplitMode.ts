@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { COLLINEAR_TOLERANCE, axisLength, footprint, onLineOfAxis } from "../plan/WallPlan";
+import { PLANE_TOLERANCE, distance as distanceBetween } from "../plan/Plane";
+import { axisLength, footprint, onLineOfAxis } from "../plan/WallPlan";
 import { REFERENCE_LINE_PIXELS, type PreviewShape, type ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { HotspotOf } from "./HotspotActions";
@@ -86,7 +87,7 @@ export function useSplitMode({
     }
     const [[startX, startY]] = wall.axis;
     const distance = roundToMillimetres(
-      Math.hypot(hotspot.point.x - startX, hotspot.point.y - startY),
+      distanceBetween(hotspot.point, { x: startX, y: startY }),
     );
     setPoint({ wall, distance });
     setTarget({ point: alongAxis(wall, distance), connections: [] });
@@ -120,7 +121,7 @@ export function useSplitMode({
     // On the line of the axis there is no new corner, so nothing to split: within the strip
     // in which a click hits the reference line, e.g. a click back on the new point, whose
     // millimetres lie beside the line of a sloped wall.
-    const strip = Math.max(REFERENCE_LINE_PIXELS / event.pixelsPerMetre, COLLINEAR_TOLERANCE);
+    const strip = Math.max(REFERENCE_LINE_PIXELS / event.pixelsPerMetre, PLANE_TOLERANCE);
     if (!onLineOfAxis(point.wall.axis, [to.point.x, to.point.y], strip)) {
       void splitWall(point, to);
     }

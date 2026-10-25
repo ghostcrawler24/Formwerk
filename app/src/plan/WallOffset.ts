@@ -7,6 +7,7 @@
  * plan and the mock of the backend both use it; change them together with the kernel.
  */
 
+import { SNAP_TOLERANCE } from "./Plane";
 import {
   axisArc,
   axisPoint,
@@ -29,9 +30,6 @@ export type OffsetWall = PlanWall & {
     Record<WallEnd, readonly { readonly wallId: string; readonly end: WallEnd }[]>
   >;
 };
-
-/** How near the new end of an arc wall must lie to the line of a radial neighbour, in metres. */
-const RADIAL_TOLERANCE = 1e-6;
 
 /**
  * The new axes of the walls that change when `wall` of `walls` goes `distance` metres to its
@@ -67,7 +65,7 @@ export function offsetAxes(
       const corner =
         arc === null
           ? roundedPoint(lineCrossing(axis, other.axis))
-          : onLineOfAxis(other.axis, point, RADIAL_TOLERANCE)
+          : onLineOfAxis(other.axis, point, SNAP_TOLERANCE)
             ? ([point[0], point[1]] as [number, number])
             : null;
       if (corner === null) {

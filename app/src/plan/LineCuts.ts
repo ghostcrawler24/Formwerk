@@ -1,3 +1,4 @@
+import { PLANE_TOLERANCE, circleLineCrossings, lineCrossing } from "./Plane";
 import {
   alongAndAcross,
   axisArc,
@@ -7,14 +8,6 @@ import {
   wallLength,
   type PlanLine,
 } from "./WallPlan";
-
-/**
- * Within this, in metres, a cut lies on an end of the reference line or on another cut and
- * counts as none, and the parallel sine of a straight axis, as in the Project Kernel
- * (`CONNECTION_TOLERANCE` and `PARALLEL_SINE` in `crates/project-kernel/src/split_objects.rs`);
- * change both together.
- */
-const CUT_TOLERANCE = 1e-9;
 
 /**
  * Where the infinite line through `from` and `to` crosses the reference line of `wall`
@@ -28,6 +21,10 @@ export function lineCuts(
   from: readonly [number, number],
   to: readonly [number, number],
 ): number[] {
+  const [start, stop] = [
+    { x: from[0], y: from[1] },
+    { x: to[0], y: to[1] },
+  ];
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const length = Math.hypot(dx, dy);
   if (!(length > 0)) {
@@ -39,34 +36,28 @@ export function lineCuts(
   let alongs: number[];
   if (arc === null) {
     const [[startX, startY], [endX, endY]] = wall.axis;
-    const axisLong = axisLength(wall.axis);
-    const direction = [(endX - startX) / axisLong, (endY - startY) / axisLong];
-    const sine = unit[0] * direction[1] - unit[1] * direction[0];
-    const offset = [from[0] - startX, from[1] - startY];
-    alongs =
-      Math.abs(sine) <= CUT_TOLERANCE ? [] : [(unit[0] * offset[1] - unit[1] * offset[0]) / sine];
+    const crossing = lineCrossing(
+      [start, stop],
+      [
+        { x: startX, y: startY },
+        { x: endX, y: endY },
+      ],
+    );
+    alongs = crossing === null ? [] : [crossing.alongOther * axisLength(wall.axis)];
   } else {
-    const toCentre = [arc.centre.x - from[0], arc.centre.y - from[1]];
-    const foot = toCentre[0] * unit[0] + toCentre[1] * unit[1];
-    const beside = unit[0] * toCentre[1] - unit[1] * toCentre[0];
-    const halfChordSquared = arc.radius * arc.radius - beside * beside;
-    alongs =
-      halfChordSquared > 0
-        ? [foot - Math.sqrt(halfChordSquared), foot + Math.sqrt(halfChordSquared)]
-            .map(
-              (at) =>
-                alongAndAcross(wall, { x: from[0] + at * unit[0], y: from[1] + at * unit[1] })
-                  .along,
-            )
-            .filter((along) => along > 0 && along < wallLong)
-            .sort((a, b) => a - b)
-        : [];
+    alongs = circleLineCrossings(arc, start, stop)
+      .map(
+        (at) =>
+          alongAndAcross(wall, { x: from[0] + at * unit[0], y: from[1] + at * unit[1] }).along,
+      )
+      .filter((along) => along > 0 && along < wallLong)
+      .sort((a, b) => a - b);
   }
   const cuts: number[] = [];
   for (const along of alongs) {
-    const inside = rounded(along) > CUT_TOLERANCE && rounded(wallLong - along) > CUT_TOLERANCE;
+    const inside = rounded(along) > PLANE_TOLERANCE && rounded(wallLong - along) > PLANE_TOLERANCE;
     const last = cuts.at(-1);
-    if (inside && (last === undefined || rounded(along - last) > CUT_TOLERANCE)) {
+    if (inside && (last === undefined || rounded(along - last) > PLANE_TOLERANCE)) {
       cuts.push(along);
     }
   }

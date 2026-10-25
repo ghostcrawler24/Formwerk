@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { SceneMesh, SceneWall } from "../backend/BackendClient";
+import {
+  AREA_TOLERANCE,
+  PLANE_TOLERANCE,
+  distance,
+  onSegment,
+  orientation,
+  samePoint,
+} from "../plan/Plane";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportDrag, ViewportPointer } from "../viewport";
 import { drawingAid, snapRadiusAt } from "./DrawingAid";
@@ -126,8 +134,7 @@ export function useMarqueeTool({
       return null;
     }
     const radius = snapRadiusAt(aids.environment, event.pixelsPerMetre);
-    const distance = Math.hypot(event.point.x - first.x, event.point.y - first.y);
-    return distance <= radius ? first : null;
+    return distance(event.point, first) <= radius ? first : null;
   };
 
   const onPointer = (event: ViewportPointer) => {
@@ -284,9 +291,6 @@ function edgesOf(points: readonly ProjectPoint[]): [ProjectPoint, ProjectPoint][
   return points.map((point, index) => [point, points[(index + 1) % points.length]]);
 }
 
-/** Below this, a cross product in m² counts as zero: the points lie on one line. */
-const COLLINEAR = 1e-12;
-
 /** Whether `point` lies in the closed outline through `outline` or on its edge. */
 function liesIn(point: ProjectPoint, outline: readonly ProjectPoint[]): boolean {
   let inside = false;
@@ -304,31 +308,15 @@ function liesIn(point: ProjectPoint, outline: readonly ProjectPoint[]): boolean 
   return inside;
 }
 
-/** The cross product of `b − a` and `c − a`: positive if `c` lies left of the way to `b`. */
-function cross(a: ProjectPoint, b: ProjectPoint, c: ProjectPoint): number {
-  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-/** Whether `point` lies on the segment from `a` to `b`. */
-function onSegment(point: ProjectPoint, a: ProjectPoint, b: ProjectPoint): boolean {
-  return (
-    Math.abs(cross(a, b, point)) <= COLLINEAR &&
-    point.x >= Math.min(a.x, b.x) - 1e-9 &&
-    point.x <= Math.max(a.x, b.x) + 1e-9 &&
-    point.y >= Math.min(a.y, b.y) - 1e-9 &&
-    point.y <= Math.max(a.y, b.y) + 1e-9
-  );
-}
-
 /** Whether the segments from `a` to `b` and from `c` to `d` cross or touch. */
 function meet(a: ProjectPoint, b: ProjectPoint, c: ProjectPoint, d: ProjectPoint): boolean {
-  const abc = cross(a, b, c);
-  const abd = cross(a, b, d);
-  const cda = cross(c, d, a);
-  const cdb = cross(c, d, b);
+  const abc = orientation(a, b, c);
+  const abd = orientation(a, b, d);
+  const cda = orientation(c, d, a);
+  const cdb = orientation(c, d, b);
   if (
-    ((abc > COLLINEAR && abd < -COLLINEAR) || (abc < -COLLINEAR && abd > COLLINEAR)) &&
-    ((cda > COLLINEAR && cdb < -COLLINEAR) || (cda < -COLLINEAR && cdb > COLLINEAR))
+    ((abc > AREA_TOLERANCE && abd < -AREA_TOLERANCE) || (abc < -AREA_TOLERANCE && abd > AREA_TOLERANCE)) &&
+    ((cda > AREA_TOLERANCE && cdb < -AREA_TOLERANCE) || (cda < -AREA_TOLERANCE && cdb > AREA_TOLERANCE))
   ) {
     return true;
   }
@@ -342,10 +330,5 @@ function rectangle(a: ProjectPoint, b: ProjectPoint): ProjectPoint[] {
 
 /** Whether the rectangle from `a` to `b` is more than a line. */
 function hasArea(a: ProjectPoint, b: ProjectPoint): boolean {
-  return Math.abs(a.x - b.x) > 1e-9 && Math.abs(a.y - b.y) > 1e-9;
-}
-
-/** Whether `a` and `b` are the same point, to the millimetre the points are rounded to. */
-function samePoint(a: ProjectPoint, b: ProjectPoint): boolean {
-  return Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9;
+  return Math.abs(a.x - b.x) > PLANE_TOLERANCE && Math.abs(a.y - b.y) > PLANE_TOLERANCE;
 }

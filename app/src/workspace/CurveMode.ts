@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import {
-  COLLINEAR_TOLERANCE,
   arcAngleThrough,
   axisArc,
   axisLength,
@@ -15,6 +14,7 @@ import {
   type ProjectPoint,
   type ViewportPointer,
 } from "../viewport";
+import { PLANE_TOLERANCE } from "../plan/Plane";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid } from "./DrawingAid";
 import type { HotspotOf } from "./HotspotActions";
@@ -98,7 +98,7 @@ export function useCurveMode({
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   // The strip of the reference line on the screen, in metres at the last pointer.
-  const [strip, setStrip] = useState(COLLINEAR_TOLERANCE);
+  const [strip, setStrip] = useState(PLANE_TOLERANCE);
   const active = bent !== null;
 
   const cancel = () => {
@@ -140,7 +140,7 @@ export function useCurveMode({
     aids,
     onEnter: (typed) => {
       if (wall !== null) {
-        finish(wall, typed.point.point, COLLINEAR_TOLERANCE);
+        finish(wall, typed.point.point, PLANE_TOLERANCE);
       }
     },
   });
@@ -151,7 +151,7 @@ export function useCurveMode({
       return;
     }
     const aid = drawingAid({ pointer: event, walls, origin: bent.from, aids, units });
-    const within = Math.max(REFERENCE_LINE_PIXELS / event.pixelsPerMetre, COLLINEAR_TOLERANCE);
+    const within = Math.max(REFERENCE_LINE_PIXELS / event.pixelsPerMetre, PLANE_TOLERANCE);
     if (event.kind === "move") {
       setPointer(aid.point.point);
       setAidPreview(aid.preview);
@@ -167,7 +167,7 @@ export function useCurveMode({
     (): Bend | null =>
       wall === null || target === null
         ? null
-        : bendThrough(wall, target, typed === null ? strip : COLLINEAR_TOLERANCE),
+        : bendThrough(wall, target, typed === null ? strip : PLANE_TOLERANCE),
     [wall, target, typed, strip],
   );
 
@@ -232,7 +232,7 @@ function bendThrough(wall: SceneWall, point: ProjectPoint, strip: number): Bend 
     const through: [number, number] = [point.x, point.y];
     return { through, arcAngle: arcAngleThrough(wall.axis, through) };
   }
-  if (along > COLLINEAR_TOLERANCE && along < length - COLLINEAR_TOLERANCE) {
+  if (along > PLANE_TOLERANCE && along < length - PLANE_TOLERANCE) {
     return { through: [startX + along * ux, startY + along * uy], arcAngle: 0 };
   }
   return null;

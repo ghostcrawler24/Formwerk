@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { ProjectUnits, SceneWall } from "../backend/BackendClient";
 import { useInfobox, useLayoutContract } from "../layout/contract";
+import { distance } from "../plan/Plane";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, SnapKind, ViewportPointer } from "../viewport";
 import {
@@ -405,7 +406,7 @@ function chainValues(chain: readonly ProjectPoint[]): ChainValues {
   chain.forEach((point, index) => {
     if (index > 0) {
       const before = chain[index - 1];
-      sum += Math.hypot(point.x - before.x, point.y - before.y);
+      sum += distance(point, before);
     }
     const next = chain[(index + 1) % chain.length];
     twice += point.x * next.y - next.x * point.y;

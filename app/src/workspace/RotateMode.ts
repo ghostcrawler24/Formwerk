@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { distance } from "../plan/Plane";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
@@ -281,7 +282,7 @@ export function useRotateMode({
     if (angle !== null) {
       // The target arm as long as the pointer is from the centre, in the direction of the angle.
       const end = pointer ?? phase.start;
-      const radius = Math.hypot(end.x - phase.centre.x, end.y - phase.centre.y);
+      const radius = distance(end, phase.centre);
       const radians = ((directionOf(phase.centre, phase.start) + angle) * Math.PI) / 180;
       const arm =
         typedAngle === null
@@ -348,7 +349,7 @@ function targetOf(
   const { centre } = phase;
   const from = directionOf(centre, phase.start);
   if (event.shift) {
-    const radius = Math.hypot(event.point.x - centre.x, event.point.y - centre.y);
+    const radius = distance(event.point, centre);
     if (radius === 0) {
       return { point: centre, preview: [], angle: null };
     }

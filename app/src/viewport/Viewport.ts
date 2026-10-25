@@ -50,6 +50,7 @@ import {
   WebGLRenderer,
 } from "three";
 
+import { distance as distanceBetween } from "../plan/Plane";
 import {
   WALL_ENDS,
   alongAndAcross,
@@ -1124,7 +1125,7 @@ export class Viewport {
     for (const wall of this.#shownWalls()) {
       for (const end of WALL_ENDS) {
         const [x, y] = axisPoint(wall.axis, end);
-        const distance = Math.hypot(point.x - x, point.y - y);
+        const distance = distanceBetween(point, { x, y });
         if (distance <= radius) {
           endpoints.push([distance, { kind: "endpoint", entityId: wall.entityId, end }]);
         }
@@ -1687,7 +1688,7 @@ export class Viewport {
     // Farther from the point than any corner of the view.
     const reach =
       Math.hypot(this.#width, this.#height) / this.#pixelsPerMetre +
-      Math.hypot(point.x - this.#centre.x, point.y - this.#centre.y);
+      distanceBetween(point, this.#centre);
     const geometry = new BufferGeometry().setFromPoints([
       new Vector3(point.x - direction.x * reach, point.y - direction.y * reach, 0),
       new Vector3(point.x + direction.x * reach, point.y + direction.y * reach, 0),
@@ -1725,7 +1726,7 @@ export class Viewport {
    */
   #drawDimension(dimension: PreviewDimension): void {
     const { start, end } = dimension;
-    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    const length = distanceBetween(start, end);
     // The direction of the line; any for a line of no length.
     const [alongX, alongY] =
       length === 0 ? [1, 0] : [(end.x - start.x) / length, (end.y - start.y) / length];

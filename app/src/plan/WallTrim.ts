@@ -8,17 +8,14 @@
  * with the kernel.
  */
 
+import { PLANE_TOLERANCE, lineCrossing } from "./Plane";
 import {
   axisArc,
   axisLength,
-  PARALLEL_SINE,
   roundCoordinate,
   type PlanAxis,
   type PlanWall,
 } from "./WallPlan";
-
-/** Like `CONNECTION_TOLERANCE` of the kernel, in metres. */
-const TOLERANCE = 1e-9;
 
 /** A wall of the scene that can trim or be trimmed. */
 export type TrimmableWall = PlanWall & { readonly entityId: string };
@@ -79,25 +76,31 @@ function crossings(wall: TrimmableWall, walls: readonly TrimmableWall[]): TrimCu
   const [[startX, startY], [endX, endY]] = wall.axis;
   const length = axisLength(wall.axis);
   const own = [endX - startX, endY - startY] as const;
-  const cross = (u: readonly number[], v: readonly number[]) => u[0] * v[1] - u[1] * v[0];
   const found: { along: number; wallId: string }[] = [];
   for (const other of walls) {
     if (other.entityId === wall.entityId || axisArc(other) !== null) {
       continue;
     }
     const [[ax, ay], [bx, by]] = other.axis;
-    const direction = [bx - ax, by - ay];
     const otherLength = axisLength(other.axis as PlanAxis);
-    const denominator = cross(own, direction);
-    if (Math.abs(denominator) <= PARALLEL_SINE * length * otherLength) {
+    const crossing = lineCrossing(
+      [
+        { x: startX, y: startY },
+        { x: endX, y: endY },
+      ],
+      [
+        { x: ax, y: ay },
+        { x: bx, y: by },
+      ],
+    );
+    if (crossing === null) {
       continue;
     }
-    const offset = [ax - startX, ay - startY];
-    const along = roundCoordinate((cross(offset, direction) / denominator) * length);
-    const share = cross(offset, own) / denominator;
-    const tolerance = TOLERANCE / otherLength;
+    const along = roundCoordinate(crossing.along * length);
+    const share = crossing.alongOther;
+    const tolerance = PLANE_TOLERANCE / otherLength;
     const onOther = share >= -tolerance && share <= 1 + tolerance;
-    if (onOther && along > TOLERANCE && roundCoordinate(length - along) > TOLERANCE) {
+    if (onOther && along > PLANE_TOLERANCE && roundCoordinate(length - along) > PLANE_TOLERANCE) {
       found.push({ along, wallId: other.entityId });
     }
   }
@@ -105,7 +108,7 @@ function crossings(wall: TrimmableWall, walls: readonly TrimmableWall[]): TrimCu
   const cuts: TrimCut[] = [];
   for (const { along, wallId } of found) {
     const last = cuts.at(-1);
-    if (last !== undefined && Math.abs(last.along - along) <= TOLERANCE) {
+    if (last !== undefined && Math.abs(last.along - along) <= PLANE_TOLERANCE) {
       cuts[cuts.length - 1] = { ...last, wallIds: [...last.wallIds, wallId] };
       continue;
     }

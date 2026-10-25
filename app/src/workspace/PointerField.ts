@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { ProjectUnits, SceneWall } from "../backend/BackendClient";
+import { distance } from "../plan/Plane";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
 import { drawingAid, type DrawingAid, type TrackerValues } from "./DrawingAid";
@@ -319,7 +320,7 @@ function pointOf(
       y: dy === undefined ? base.y : origin.y + dy,
     };
   }
-  const distance = length ?? Math.hypot(base.x - origin.x, base.y - origin.y);
+  const reach = length ?? distance(base, origin);
   const radians =
     angle === undefined
       ? base.x === origin.x && base.y === origin.y
@@ -327,8 +328,8 @@ function pointOf(
         : Math.atan2(base.y - origin.y, base.x - origin.x)
       : ((angle + angleFrom) * Math.PI) / 180;
   return {
-    x: origin.x + distance * Math.cos(radians),
-    y: origin.y + distance * Math.sin(radians),
+    x: origin.x + reach * Math.cos(radians),
+    y: origin.y + reach * Math.sin(radians),
   };
 }
 

@@ -11,6 +11,7 @@ import type {
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
@@ -385,8 +386,7 @@ export function useWallTool({
       return null;
     }
     const radius = snapRadiusAt(aids.environment, event.pixelsPerMetre);
-    const distance = Math.hypot(event.point.x - first.point.x, event.point.y - first.point.y);
-    return distance <= radius ? first : null;
+    return distance(event.point, first.point) <= radius ? first : null;
   };
 
   /**
@@ -601,11 +601,6 @@ function newWall(
       ...(end.bodies?.length ? { endOnBody: [...end.bodies] } : {}),
     },
   };
-}
-
-/** Whether `a` and `b` are the same point, to the millimetre the points are rounded to. */
-function samePoint(a: ProjectPoint, b: ProjectPoint): boolean {
-  return Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9;
 }
 
 /**

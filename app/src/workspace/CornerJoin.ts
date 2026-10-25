@@ -53,7 +53,7 @@ export function intersectionRefusal(
   if (pair.length !== 2 || first === undefined || second === undefined) {
     return "Schnittpunkt braucht genau zwei ausgewählte Wände.";
   }
-  // Parallel by the kernel's sine (see `PARALLEL_SINE`), so that „Schnittpunkt“ is greyed out
+  // Parallel by the kernel's sine (see `PLANE_TOLERANCE`), so that „Schnittpunkt“ is greyed out
   // exactly where the kernel would refuse it.
   if (lineCrossing(first.axis, second.axis) === null) {
     return "Die beiden Wände sind parallel und haben keinen Schnittpunkt.";

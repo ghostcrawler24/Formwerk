@@ -8,11 +8,21 @@
  * `BackendClient` is a {@link PlanWall}.
  */
 
+import {
+  PLANE_TOLERANCE,
+  distance,
+  lineCrossing as planeCrossing,
+  type Point,
+} from "./Plane";
+
+/**
+ * The old name of {@link PLANE_TOLERANCE}, only for the mock of the backend until it moves to
+ * the 2D arithmetic of `Plane.ts` (#256).
+ */
+export const COLLINEAR_TOLERANCE = PLANE_TOLERANCE;
+
 /** A point in plan in project coordinates, in metres; x points right, y up. */
-export interface PlanPoint {
-  readonly x: number;
-  readonly y: number;
-}
+export type PlanPoint = Point;
 
 /** One end of a wall's axis: its first or its last point. */
 export type WallEnd = "start" | "end";
@@ -58,29 +68,21 @@ export function roundedPoint(point: readonly [number, number] | null): [number, 
 }
 
 /**
- * Parallel within this sine of the angle between two lines, as in the Project Kernel
- * (`PARALLEL_SINE` in `crates/project-kernel/src/corner_join.rs`): for the intersection snap,
- * „Messen“ between two walls, „Schnittpunkt“, „Anpassen“, „Versetzen“ and „Stutzen“.
- */
-export const PARALLEL_SINE = 1e-9;
-
-/**
  * Where the straight lines through the points of `a` and of `b`, e.g. the axes of two walls,
  * extended without end, cross, as [x, y]; `null` for lines parallel within
- * {@link PARALLEL_SINE} or an axis of length zero. Where the kernel puts a corner there, it
+ * {@link PLANE_TOLERANCE} or an axis of length zero. Where the kernel puts a corner there, it
  * rounds it (see {@link roundedPoint}).
  */
 export function lineCrossing(a: PlanAxis, b: PlanAxis): [number, number] | null {
-  const [[ax, ay], [aEndX, aEndY]] = a;
-  const [[bx, by], [bEndX, bEndY]] = b;
-  const [adx, ady] = [aEndX - ax, aEndY - ay];
-  const [bdx, bdy] = [bEndX - bx, bEndY - by];
-  const cross = adx * bdy - ady * bdx;
-  if (Math.abs(cross) <= PARALLEL_SINE * Math.hypot(adx, ady) * Math.hypot(bdx, bdy)) {
-    return null;
-  }
-  const share = ((bx - ax) * bdy - (by - ay) * bdx) / cross;
-  return [ax + share * adx, ay + share * ady];
+  const crossing = planeCrossing(axisPoints(a), axisPoints(b));
+  return crossing === null ? null : [crossing.point.x, crossing.point.y];
+}
+
+function axisPoints(axis: PlanAxis): [Point, Point] {
+  return [
+    { x: axis[0][0], y: axis[0][1] },
+    { x: axis[1][0], y: axis[1][1] },
+  ];
 }
 
 /** The index of the point of `end` in an axis: 0 for the start, 1 for the end. */
@@ -105,26 +107,19 @@ export function facesAcrossAxis(
 
 /** The length of `axis` in plan, in metres. */
 export function axisLength(axis: PlanAxis): number {
-  const [[startX, startY], [endX, endY]] = axis;
-  return Math.hypot(endX - startX, endY - startY);
+  const [start, end] = axisPoints(axis);
+  return distance(start, end);
 }
 
 /**
- * A point closer than this to the line through an axis, in metres, lies on it, as in the
- * Project Kernel (`COLLINEAR_TOLERANCE` in `crates/project-kernel/src/wall_split.rs`): a new
- * point of the wall there makes no new corner, so „Wand teilen“ is no change; change both
- * together.
- */
-export const COLLINEAR_TOLERANCE = 1e-9;
-
-/**
  * Whether `point` lies on the line through `axis`, beyond its ends as well, within
- * `tolerance` metres; by default {@link COLLINEAR_TOLERANCE}, the rule of the Project Kernel.
+ * `tolerance` metres; by default {@link PLANE_TOLERANCE}, the rule of the Project Kernel: a
+ * new point of the wall there makes no new corner, so „Wand teilen“ is no change.
  */
 export function onLineOfAxis(
   axis: PlanAxis,
   point: readonly [number, number],
-  tolerance = COLLINEAR_TOLERANCE,
+  tolerance = PLANE_TOLERANCE,
 ): boolean {
   const [[startX, startY], [endX, endY]] = axis;
   const across =
