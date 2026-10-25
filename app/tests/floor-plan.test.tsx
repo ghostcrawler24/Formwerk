@@ -118,8 +118,6 @@ test("the pale Storey below cannot be selected, by click or rectangle, nor snapp
   // jsdom lays nothing out: the plan gets 800 × 600 px. The Obergeschoss is empty, so it
   // shows the project origin in its middle at 50 px per metre: the point (x, y) lies at
   // (400 + 50·x, 300 − 50·y) px; wall-002 below on y = 1 at y = 250 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   const backend = threeStoreysBackend();
   const createWall = vi.spyOn(backend, "createWall");
   await openMusterhaus(backend);
@@ -152,8 +150,6 @@ test("the pale Storey below cannot be selected, by click or rectangle, nor snapp
 
 test("after a new wall in the Storey below, the plan above shows it pale", async () => {
   // jsdom lays nothing out: the plan gets 800 × 600 px, so that it takes clicks.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   await openMusterhaus(threeStoreysBackend());
 
   const ground = await showPlan("Grundriss Erdgeschoss");
@@ -178,8 +174,6 @@ function verticalSpacings(lines: readonly ViewportGridLine[]): Set<number> {
 
 test("the status bar shows the zoom of the plan in percent of the paper size at 1:100 and 96 px per inch; it and the construction grid follow the zoom, and the zoom goes when the plan closes (#87, #193)", async () => {
   // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   // Two walls of 4 m, 3 m apart, 0.24 m thick: 4 m × 3.24 m fill 80 % of the height, at
   // 148.1 px per metre; a metre on paper at 1:100 is 37.8 px at 96 px per inch, so 392 %.
   await openMusterhaus(

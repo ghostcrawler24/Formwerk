@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
@@ -16,12 +16,6 @@ import { findToolButton } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 const KEY = "sk-ant-geheim-0123-abcd";
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();

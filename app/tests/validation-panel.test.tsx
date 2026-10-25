@@ -101,8 +101,6 @@ test("without diagnostics the panel „Prüfung“ says so and the counters stan
 test("a new project state after a change replaces the list and the counters", async () => {
   // jsdom lays nothing out: the plan gets 800 × 600 px, with the project origin in its
   // middle at 50 px per metre.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   const before: ProjectState = {
     ...mockProject(FOLDER, "Musterhaus"),
     diagnostics: [

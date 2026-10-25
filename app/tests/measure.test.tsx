@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import {
@@ -22,13 +22,9 @@ const FOLDER = "C:\\Projekte\\Musterhaus";
 /** What the status bar and the dimension line show for the measurement from (0, 0) to (3, 4). */
 const FIVE_METRES = "5.00 m · 53.1° · Δx 3.00 · Δy 4.00";
 
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px. The project has no walls, so the
-  // plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
-  // at (400 + 50·x, 300 − 50·y) px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
+// The project has no walls, so the
+// plan shows the project origin in its middle at 50 px per metre: the point (x, y) lies
+// at (400 + 50·x, 300 − 50·y) px.
 
 afterEach(() => {
   vi.restoreAllMocks();

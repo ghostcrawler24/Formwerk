@@ -1,7 +1,9 @@
 // Runs before every test file (see `test.setupFiles` in vite.config.ts).
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
+
+import { VIEWPORT_SIZE } from "./viewportSize";
 
 // `waitFor` and `findBy…` give up after 1 s by default. A test that waits for a render
 // after a backend answer then fails while the machine is busy (e.g. with a cargo build
@@ -29,3 +31,11 @@ if (typeof HTMLDialogElement.prototype.showModal !== "function") {
     }
   };
 }
+
+// jsdom lays nothing out: every element, so also the viewport of the plan, gets 800 × 600 px.
+// Set here for all tests, not by each file; the files that restore their mocks after a test
+// get it again before the next.
+beforeEach(() => {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(VIEWPORT_SIZE.width);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(VIEWPORT_SIZE.height);
+});

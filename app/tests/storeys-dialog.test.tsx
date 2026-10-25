@@ -429,8 +429,6 @@ test("the name of a new row has the focus and is selected, so typing renames it 
 test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace and W are typing: none reaches the floor plan or the backend", async () => {
   // jsdom lays nothing out: the plan gets 800 × 600 px and shows wall-001 from (0, 0) to
   // (4, 0) in its middle, so the wall lies at (400, 300) px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   const project = musterhaus({ upper: true });
   const backend = backendWith({
     ...project,

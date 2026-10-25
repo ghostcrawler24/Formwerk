@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { AiPriceList, AiUsage } from "../src/backend/BackendClient";
@@ -47,12 +47,6 @@ const PRICES: AiPriceList = {
     { model: "claude-haiku-5-5", name: "Claude Haiku 5.5", input: 0.1, output: 0.5, changed: false },
   ],
 };
-
-beforeEach(() => {
-  // jsdom lays nothing out: the plan gets 800 × 600 px.
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();

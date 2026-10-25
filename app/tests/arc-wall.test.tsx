@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
@@ -31,8 +31,6 @@ afterEach(() => {
 
 function openViewport(onPick = vi.fn()): { viewport: Viewport; host: HTMLElement } {
   const host = document.createElement("div");
-  Object.defineProperty(host, "clientWidth", { value: 800 });
-  Object.defineProperty(host, "clientHeight", { value: 600 });
   document.body.append(host);
   const viewport = new Viewport(host, { onPick, renderer: "none" });
   opened.push({ viewport, host });
@@ -106,11 +104,6 @@ function musterhaus(): ProjectState {
   ];
   return project;
 }
-
-beforeEach(() => {
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-});
 
 test("the arc angle is set in the settings dialog and the wall in the plan bends", async () => {
   const backend = new MockBackendClient({
