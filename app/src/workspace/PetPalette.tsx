@@ -1,3 +1,4 @@
+import { ariaKeyShortcuts, shortcutText } from "../layout/keyShortcuts";
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import "./PetPalette.css";
 
@@ -60,7 +61,7 @@ export function PetPalette({
           aria-label={entry.name}
           aria-pressed={entry.active}
           aria-disabled={entry.possible ? undefined : "true"}
-          aria-keyshortcuts={entry.shortcut === null ? undefined : ariaShortcut(entry.shortcut)}
+          aria-keyshortcuts={ariaKeyShortcuts(entry.shortcut)}
           title={entryTitle(entry)}
           // A click on an entry leaves the focus where it is, e.g. for typing a distance.
           onMouseDown={(event) => event.preventDefault()}
@@ -85,14 +86,4 @@ function entryTitle(entry: PetPaletteEntry): string {
     return `${entry.name}: ${entry.reason ?? "nicht möglich"}`;
   }
   return entry.shortcut === null ? entry.name : `${entry.name} (${shortcutText(entry.shortcut)})`;
-}
-
-/** `shortcut` as the UI writes it, e.g. „Strg+E“ for `"Ctrl+E"`. */
-function shortcutText(shortcut: KeyCombination): string {
-  return shortcut.replace(/^Ctrl\+/, "Strg+");
-}
-
-/** `shortcut` as `aria-keyshortcuts` writes it, e.g. „Control+E“ for `"Ctrl+E"`. */
-function ariaShortcut(shortcut: KeyCombination): string {
-  return shortcut.replace(/^Ctrl\+/, "Control+");
 }

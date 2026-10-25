@@ -2,20 +2,49 @@
 const KEYS_IN_TITLE =
   /\(((?:(?:Strg|Shift|Alt)\+)*(?:[A-Z0-9]|F\d{1,2}|Entf|Pos1|Esc|Enter|Backspace))\)$/;
 
+/** How the UI writes a key as text, from how the code writes it (`Ctrl`, e.g. `KeyCombination`). */
+const TEXT_KEYS: Readonly<Record<string, string>> = {
+  Ctrl: "Strg",
+};
+
 /** How the UI writes a key, as `aria-keyshortcuts` (WAI-ARIA) writes it. */
 const ARIA_KEYS: Readonly<Record<string, string>> = {
+  Ctrl: "Control",
   Strg: "Control",
   Entf: "Delete",
   Pos1: "Home",
   Esc: "Escape",
 };
 
+/** `shortcut` with every key of it rewritten by `keys`. */
+function rewrite(shortcut: string, keys: Readonly<Record<string, string>>): string {
+  return shortcut
+    .split("+")
+    .map((key) => keys[key] ?? key)
+    .join("+");
+}
+
 /**
- * The shortcut of an action as `aria-keyshortcuts` writes it (#215), e.g. `Control+Z` for the
- * title „Rückgängig (Strg+Z)“, `Delete` for „Löschen (Entf)“; `undefined` for a title without a
- * key. The one place that turns the key of a tooltip into the ARIA format.
+ * The shortcut as the UI writes it in text, e.g. „Strg+E“ for `"Ctrl+E"` (or already `"Strg+E"`).
+ * The one place that turns a shortcut into the text of a tooltip.
  */
-export function ariaKeyShortcuts(title: string | undefined): string | undefined {
-  const keys = title?.match(KEYS_IN_TITLE)?.[1];
-  return keys?.split("+").map((key) => ARIA_KEYS[key] ?? key).join("+");
+export function shortcutText(shortcut: string): string {
+  return rewrite(shortcut, TEXT_KEYS);
+}
+
+/**
+ * The shortcut as `aria-keyshortcuts` writes it (#215), e.g. `Control+Z` for `"Strg+Z"` or
+ * `"Ctrl+Z"`, `Delete` for `"Entf"`; `undefined` without a shortcut. The one place that turns a
+ * shortcut into the ARIA format.
+ */
+export function ariaKeyShortcuts(shortcut: string | null | undefined): string | undefined {
+  return shortcut === null || shortcut === undefined ? undefined : rewrite(shortcut, ARIA_KEYS);
+}
+
+/**
+ * The shortcut at the end of a title like „Rückgängig (Strg+Z)“, here `"Strg+Z"`; `undefined`
+ * for a title without one.
+ */
+export function shortcutInTitle(title: string | undefined): string | undefined {
+  return title?.match(KEYS_IN_TITLE)?.[1];
 }

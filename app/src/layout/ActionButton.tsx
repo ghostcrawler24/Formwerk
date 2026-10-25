@@ -1,16 +1,17 @@
 import { useCallback, useId, useRef, useState } from "react";
 
 import type { Action, ActionItem } from "./contract";
-import { Icon } from "./icons";
-import { ariaKeyShortcuts } from "./keyShortcuts";
+import { symbolOf } from "./icons";
+import { shortcutInTitle } from "./keyShortcuts";
+import { SymbolButton } from "./SymbolButton";
 import { useDismiss } from "./useDismiss";
 import "./ActionButton.css";
 import "./TopbarMenu.css";
 
 /**
  * The button of a command ({@link Action}) in the topbar (#207): its `icon` as a 16 px symbol
- * with `label` as the accessible name (an action without `icon` shows its `label`, which the
- * test of the topbar rejects), `title` as the tooltip (with the key), `pressed`
+ * with `label` as the accessible name (an action without `icon` is an error, see
+ * {@link symbolOf}), `title` as the tooltip (with the key), `pressed`
  * as `aria-pressed`, `doubleRun` on a double click. An action with `items` gets a second,
  * narrow button beside it, named by `itemsLabel` (e.g. „Rückgängig-Verlauf“, without it
  * „‹label›-Liste“), which folds out the entries as a list below; it is greyed out without
@@ -19,19 +20,18 @@ import "./TopbarMenu.css";
  */
 export function ActionButton({ action }: { action: Action }) {
   const button = (
-    <button
-      type="button"
+    <SymbolButton
       className="btn shell-command"
-      aria-label={action.icon === undefined ? undefined : action.label}
+      icon={symbolOf(action)}
+      name={action.label}
+      shortcut={shortcutInTitle(action.title)}
       title={action.title}
-      aria-keyshortcuts={ariaKeyShortcuts(action.title)}
-      aria-pressed={action.pressed}
+      size={16}
+      pressed={action.pressed}
       disabled={action.disabled}
       onClick={action.run}
       onDoubleClick={action.doubleRun}
-    >
-      {action.icon === undefined ? action.label : <Icon name={action.icon} size={16} />}
-    </button>
+    />
   );
   if (action.items === undefined) {
     return button;

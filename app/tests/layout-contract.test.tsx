@@ -171,6 +171,7 @@ function ProbeTool() {
     id: "probe-tool",
     label: "Probe",
     title: "Probe (P)",
+    icon: "wall",
     pressed: on,
     run: () => setOn((wasOn) => !wasOn),
   });
@@ -303,6 +304,7 @@ function SwitchedPanel() {
   useAction({
     id: "probe-panel",
     label: "Probe-Panel",
+    icon: "panel",
     group: "command",
     panel: "probe-panel",
     run: () => {},

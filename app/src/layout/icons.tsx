@@ -1,6 +1,18 @@
 import type { ReactNode } from "react";
 
-import { type ActionIcon } from "./contract";
+import { type Action, type ActionIcon } from "./contract";
+
+/**
+ * The symbol of `action` for a button that shows only a symbol (toolbar, snap palette,
+ * topbar, #270). An action without `icon` there is a mistake of the code, not something to
+ * show as text, so it throws and fails every test that shows it.
+ */
+export function symbolOf(action: Action): ActionIcon {
+  if (action.icon === undefined) {
+    throw new Error(`Die Aktion „${action.label}“ hat kein Symbol (icon), das ihr Knopf zeigt.`);
+  }
+  return action.icon;
+}
 
 /**
  * The shell's set of symbols for {@link ActionIcon}: simple line drawings of M4L, which M4

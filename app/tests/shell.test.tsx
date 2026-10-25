@@ -306,17 +306,18 @@ function TestActions({
     id: "test-tool",
     label: "Decke",
     title: "Decke (D)",
+    icon: "wall",
     group: "tool",
     pressed: true,
     run: onTool,
   });
-  useAction({ id: "test-double", label: "Stütze", group: "tool", run: () => {}, doubleRun: onDouble });
-  useAction({ id: "test-command", label: "Prüfen", title: "Prüfen (P)", run: onCommand });
+  useAction({ id: "test-double", label: "Stütze", icon: "wall", group: "tool", run: () => {}, doubleRun: onDouble });
+  useAction({ id: "test-command", label: "Prüfen", icon: "wall", title: "Prüfen (P)", run: onCommand });
   useAction({ id: "test-entry", label: "Exportieren", menu: "project", run: () => {} });
   return <span>{useActions().length} Aktionen</span>;
 }
 
-test("the shell places the actions: tools in the toolbar (the label without a symbol), commands and menus in the topbar", () => {
+test("the shell places the actions: tools in the toolbar (a symbol, no text), commands and menus in the topbar", () => {
   const onTool = vi.fn();
   const onDouble = vi.fn();
   const onCommand = vi.fn();
@@ -335,7 +336,7 @@ test("the shell places the actions: tools in the toolbar (the label without a sy
 
   const toolbar = screen.getByRole("toolbar", { name: "Werkzeuge" });
   const tool = within(toolbar).getByRole("button", { name: "Decke" });
-  expect(tool).toHaveTextContent("Decke");
+  expect(tool).toHaveTextContent("");
   expect(tool).toHaveAttribute("title", "Decke (D)");
   expect(tool).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(tool);
