@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { CadAttributeEdit, ChangeStatus, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { CommitInput } from "../layout/CommitInput";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { activeLayerOf, type ActiveLayerMarking } from "./ActiveLayer";
 import { ATTRIBUTE_EDITORS } from "./AttributeEditor";
@@ -426,25 +427,20 @@ function GroupField({
   }
 
   return (
-    <input
-      className="field-input layer-group"
-      type="text"
+    <CommitInput
+      className="layer-group"
       inputMode="numeric"
       aria-label={`Verschneidungsgruppe: ${layer.name}`}
       title="Verschneidungsgruppe"
       aria-invalid={invalid}
       value={typed ?? String(layer.intersectionGroup)}
       onChange={(event) => setTyped(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          void commit();
-        } else if (event.key === "Escape") {
-          setTyped(null);
-          setInvalid(false);
-        }
+      onEnter={() => void commit()}
+      onLeave={() => void commit()}
+      onEscape={() => {
+        setTyped(null);
+        setInvalid(false);
       }}
-      onBlur={() => void commit()}
     />
   );
 }

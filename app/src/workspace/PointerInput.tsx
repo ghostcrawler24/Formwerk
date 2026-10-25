@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
+import { CommitInput } from "../layout/CommitInput";
 import type { TrackerField } from "./PointerField";
 import { lengthSymbol, useUnits } from "./Units";
 import type { PointerField } from "./WallTool";
@@ -43,13 +44,7 @@ export function PointerInput({
   }, [field.focus, readOnly]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      field.onEnter();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      field.onEscape();
-    } else if (event.key === "Tab") {
+    if (event.key === "Tab") {
       event.preventDefault();
       field.onTab(event.shiftKey);
     }
@@ -63,12 +58,10 @@ export function PointerInput({
       {field.fields.map((name) => (
         <label key={name}>
           <span className="pointer-input-name">{LABELS[name]}</span>
-          <input
+          <CommitInput
             ref={(input) => {
               inputs.current[name] = input;
             }}
-            className="field-input"
-            type="text"
             inputMode="decimal"
             aria-label={LABELS[name]}
             aria-invalid={field.invalid.has(name)}
@@ -77,6 +70,8 @@ export function PointerInput({
             value={field.texts[name]}
             placeholder={field.live[name]}
             onChange={(event) => field.onChange(name, event.target.value)}
+            onEnter={field.onEnter}
+            onEscape={field.onEscape}
             onKeyDown={onKeyDown}
           />
           <span>{name === "angle" ? "°" : lengthSymbol(units)}</span>
