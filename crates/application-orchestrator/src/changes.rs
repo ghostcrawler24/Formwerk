@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
 use crate::projects::kernel_error;
-use crate::tool_presets::new_wall_parameters;
 use crate::{
     Orchestrator, OrchestratorError, ParameterSetting, ProjectDiagnostic, ProjectState,
     WallConnections, WallEndRef,
@@ -192,15 +191,8 @@ impl Orchestrator {
     /// An error means there is no open project or the kernel could not read or write the
     /// project folder; if the reload fails, the open project stays as it was before.
     pub fn create_wall(&mut self, wall: &NewWall) -> Result<ChangeResult, OrchestratorError> {
-        let (parameters, notice) =
-            new_wall_parameters(&self.current_project()?.snapshot, &wall.parameters);
-        let change = ProjectChange::CreateWall(project_kernel::NewWall {
-            base_storey: wall.base_storey.clone(),
-            start: wall.start,
-            end: wall.end,
-            parameters: parameters.into_iter().map(Into::into).collect(),
-            connections: (&wall.connections).into(),
-        });
+        let (wall, notice) = wall.for_kernel(&self.current_project()?.snapshot);
+        let change = ProjectChange::CreateWall(wall);
         let mut result = self.apply(&change)?;
         result.notice = self.new_walls_notice(&result, notice)?;
         Ok(result)
@@ -242,13 +234,7 @@ impl Orchestrator {
         &mut self,
         corner_move: &CornerMove,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::MoveCorner(project_kernel::CornerMove {
-            corner: (&corner_move.corner).into(),
-            target: corner_move.target,
-            connections: corner_move.connections.iter().map(Into::into).collect(),
-            bodies: corner_move.bodies.clone(),
-            staying: corner_move.staying.clone(),
-        });
+        let change = ProjectChange::MoveCorner(corner_move.into());
         self.apply(&change)
     }
 
@@ -271,12 +257,7 @@ impl Orchestrator {
         &mut self,
         wall_split: &WallSplit,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::SplitWall(project_kernel::WallSplit {
-            wall_id: wall_split.wall_id.clone(),
-            distance: wall_split.distance,
-            target: wall_split.target,
-            connections: wall_split.connections.iter().map(Into::into).collect(),
-        });
+        let change = ProjectChange::SplitWall(wall_split.into());
         self.apply(&change)
     }
 
@@ -353,10 +334,7 @@ impl Orchestrator {
     /// ends, no other wall crosses it, or the kernel could not read or write the project
     /// folder.
     pub fn trim_wall(&mut self, trim: &WallTrim) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::TrimWall(project_kernel::WallTrim {
-            wall_id: trim.wall_id.clone(),
-            point: trim.point,
-        });
+        let change = ProjectChange::TrimWall(trim.into());
         self.apply(&change)
     }
 

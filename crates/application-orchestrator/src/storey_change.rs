@@ -37,17 +37,7 @@ impl Orchestrator {
         &mut self,
         storeys: &[StoreyEntry],
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::ChangeStoreys(
-            storeys
-                .iter()
-                .map(|storey| project_kernel::StoreyEntry {
-                    id: storey.id.clone(),
-                    name: storey.name.clone(),
-                    elevation: storey.elevation,
-                    height: storey.height,
-                })
-                .collect(),
-        );
+        let change = ProjectChange::ChangeStoreys(storeys.iter().map(Into::into).collect());
         self.apply(&change)
     }
 }

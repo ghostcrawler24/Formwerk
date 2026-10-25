@@ -149,37 +149,7 @@ impl Orchestrator {
 
 /// The change „Attribute ändern“ of the Project Kernel for `edits`.
 fn kernel_change(edits: &[CadAttributeEdit]) -> ProjectChange {
-    let settings = |settings: &[ParameterSetting]| {
-        settings
-            .iter()
-            .map(|setting| project_kernel::ParameterSetting {
-                key: setting.key.clone(),
-                value: setting.value.clone().map(Into::into),
-            })
-            .collect()
-    };
-    ProjectChange::ChangeCadAttributes(
-        edits
-            .iter()
-            .map(|edit| match edit {
-                CadAttributeEdit::Create { kind, settings: s } => {
-                    project_kernel::CadAttributeEdit::Create {
-                        kind: (*kind).into(),
-                        settings: settings(s),
-                    }
-                }
-                CadAttributeEdit::Change { id, settings: s } => {
-                    project_kernel::CadAttributeEdit::Change {
-                        id: id.clone(),
-                        settings: settings(s),
-                    }
-                }
-                CadAttributeEdit::Delete { id } => {
-                    project_kernel::CadAttributeEdit::Delete { id: id.clone() }
-                }
-            })
-            .collect(),
-    )
+    ProjectChange::ChangeCadAttributes(edits.iter().map(Into::into).collect())
 }
 
 /// The entries Formwerk supplies of `kind`, each with its values as `shown` makes them.

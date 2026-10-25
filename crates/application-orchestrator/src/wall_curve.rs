@@ -33,10 +33,7 @@ impl Orchestrator {
         &mut self,
         wall_curve: &WallCurve,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::CurveWall(project_kernel::WallCurve {
-            wall_id: wall_curve.wall_id.clone(),
-            through: wall_curve.through,
-        });
+        let change = ProjectChange::CurveWall(wall_curve.into());
         self.apply(&change)
     }
 }

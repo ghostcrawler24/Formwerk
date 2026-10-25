@@ -1,0 +1,122 @@
+//! The wire types of the commands and their twins in the Project Kernel: for each pair
+//! exactly one conversion, which the commands of the [`crate::Orchestrator`] and the AI's
+//! proposals ([`crate::ai`]) share. The kernel does not know the wire types (nor specta),
+//! so the conversions live here. What does not fit into a plain `From` – a new wall, whose
+//! parameters fall back on the project – is a method of its own.
+
+use project_kernel::ProjectSnapshot;
+
+use crate::tool_presets::new_wall_parameters;
+use crate::{
+    CadAttributeEdit, CornerMove, NewWall, ObjectTransform, StoreyEntry, WallAdjust, WallCurve,
+    WallSplit, WallTrim,
+};
+
+impl NewWall {
+    /// This wall for the kernel and the notice of its parameters that fell back: a
+    /// reference the `snapshot` lacks is replaced as for „Wand anlegen“.
+    pub(crate) fn for_kernel(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> (project_kernel::NewWall, Option<String>) {
+        let (parameters, notice) = new_wall_parameters(snapshot, &self.parameters);
+        let wall = project_kernel::NewWall {
+            base_storey: self.base_storey.clone(),
+            start: self.start,
+            end: self.end,
+            parameters: parameters.into_iter().map(Into::into).collect(),
+            connections: (&self.connections).into(),
+        };
+        (wall, notice)
+    }
+}
+
+impl From<&CornerMove> for project_kernel::CornerMove {
+    fn from(corner_move: &CornerMove) -> Self {
+        Self {
+            corner: (&corner_move.corner).into(),
+            target: corner_move.target,
+            connections: corner_move.connections.iter().map(Into::into).collect(),
+            bodies: corner_move.bodies.clone(),
+            staying: corner_move.staying.clone(),
+        }
+    }
+}
+
+impl From<&WallSplit> for project_kernel::WallSplit {
+    fn from(split: &WallSplit) -> Self {
+        Self {
+            wall_id: split.wall_id.clone(),
+            distance: split.distance,
+            target: split.target,
+            connections: split.connections.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<&WallTrim> for project_kernel::WallTrim {
+    fn from(trim: &WallTrim) -> Self {
+        Self {
+            wall_id: trim.wall_id.clone(),
+            point: trim.point,
+        }
+    }
+}
+
+impl From<&WallCurve> for project_kernel::WallCurve {
+    fn from(curve: &WallCurve) -> Self {
+        Self {
+            wall_id: curve.wall_id.clone(),
+            through: curve.through,
+        }
+    }
+}
+
+impl From<&WallAdjust> for project_kernel::WallAdjust {
+    fn from(adjust: &WallAdjust) -> Self {
+        Self {
+            wall_ids: adjust.wall_ids.clone(),
+            target_wall: adjust.target_wall.clone(),
+        }
+    }
+}
+
+impl From<&StoreyEntry> for project_kernel::StoreyEntry {
+    fn from(storey: &StoreyEntry) -> Self {
+        Self {
+            id: storey.id.clone(),
+            name: storey.name.clone(),
+            elevation: storey.elevation,
+            height: storey.height,
+        }
+    }
+}
+
+impl From<&ObjectTransform> for project_kernel::ObjectTransform {
+    fn from(transform: &ObjectTransform) -> Self {
+        Self {
+            entity_ids: transform.entity_ids.clone(),
+            transformation: transform.transformation.into(),
+            copies: transform.copies,
+        }
+    }
+}
+
+impl From<&CadAttributeEdit> for project_kernel::CadAttributeEdit {
+    fn from(edit: &CadAttributeEdit) -> Self {
+        let settings = |settings: &[crate::ParameterSetting]| {
+            settings.iter().cloned().map(Into::into).collect()
+        };
+        match edit {
+            CadAttributeEdit::Create { kind, settings: s } => Self::Create {
+                kind: (*kind).into(),
+                settings: settings(s),
+            },
+            CadAttributeEdit::Change { id, settings: s } => Self::Change {
+                id: id.clone(),
+                settings: settings(s),
+            },
+            CadAttributeEdit::Delete { id } => Self::Delete { id: id.clone() },
+        }
+    }
+}

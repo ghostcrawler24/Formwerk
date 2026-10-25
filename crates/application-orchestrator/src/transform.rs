@@ -105,9 +105,5 @@ impl Orchestrator {
 
 /// The change „Transformieren“ of the Project Kernel for `transform`.
 fn kernel_change(transform: &ObjectTransform) -> ProjectChange {
-    ProjectChange::TransformObjects(project_kernel::ObjectTransform {
-        entity_ids: transform.entity_ids.clone(),
-        transformation: transform.transformation.into(),
-        copies: transform.copies,
-    })
+    ProjectChange::TransformObjects(transform.into())
 }

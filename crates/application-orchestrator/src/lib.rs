@@ -64,6 +64,7 @@ mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
 mod wall_offset;
+mod wire;
 
 pub use ai_access::AiAccess;
 pub use cad_attributes::{
