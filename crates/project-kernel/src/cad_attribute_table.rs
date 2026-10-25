@@ -224,7 +224,7 @@ fn optional(definition: ParameterDefinition) -> ParameterDefinition {
     }
 }
 
-fn pen(key: &str, label: &str) -> ParameterDefinition {
+pub(crate) fn pen(key: &str, label: &str) -> ParameterDefinition {
     within(key, label, ParameterKind::Pen, FIRST_PEN, LAST_PEN)
 }
 

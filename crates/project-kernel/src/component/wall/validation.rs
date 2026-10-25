@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 
+use super::fields;
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallEndRef, on_reference_line, wall_connections};
 use crate::derivation::{WallLayer, wall_layers};
@@ -11,6 +12,7 @@ use crate::numerical_interpretation::{
     resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis, wall_base_offset,
     wall_inclination, wall_top_storey,
 };
+use crate::object_parameters::{ParameterBound, ParameterDefinition};
 use crate::representation::string_field;
 use crate::validation::{CONNECTION_TOLERANCE, ValidationDiagnostic};
 use crate::{ProjectRecord, ProjectSnapshot, Storey};
@@ -43,6 +45,7 @@ pub(super) fn validate_axis_and_height(
             .find(|storey| storey.id() == storey_id)
             .map(Storey::elevation)
     };
+    let height = fields::height();
     let parameters = json.get("parameters");
     let finite_number = |key: &str| {
         parameters
@@ -71,7 +74,8 @@ pub(super) fn validate_axis_and_height(
 
     if wall_arc_angle(json).is_none() {
         diagnostics.push(error(format!(
-            "wall {id} placement.arcAngle must be a number of degrees greater than -360 and less than 360"
+            "wall {id} placement.arcAngle must be a number of degrees {}",
+            fields::arc_angle().bounds_text()
         )));
     }
 
@@ -107,10 +111,11 @@ pub(super) fn validate_axis_and_height(
             )));
         } else if storey_elevation(top_storey).is_some()
             && axis.is_some()
-            && resolved_wall_height(snapshot, json).is_none_or(|height| height <= 0.0)
+            && resolved_wall_height(snapshot, json).is_none_or(|resolved| !height.allows(resolved))
         {
             diagnostics.push(error(format!(
-                "wall {id} height from its Top Storey {top_storey} must be greater than zero"
+                "wall {id} height from its Top Storey {top_storey} must be {}",
+                height.bounds_text()
             )));
         }
         return;
@@ -118,13 +123,10 @@ pub(super) fn validate_axis_and_height(
 
     match parameters.and_then(|parameters| parameters.get("height")) {
         None => diagnostics.push(error(format!("wall {id} must declare parameters.height"))),
-        Some(height)
-            if height
-                .as_f64()
-                .is_none_or(|height| !height.is_finite() || height <= 0.0) =>
-        {
+        Some(value) if value.as_f64().is_none_or(|value| !height.allows(value)) => {
             diagnostics.push(error(format!(
-                "wall {id} parameters.height must be greater than zero"
+                "wall {id} parameters.height must be {}",
+                height.bounds_text()
             )));
         }
         Some(_) => {}
@@ -189,16 +191,17 @@ pub(super) fn validate_reference_side(
             let Some(thicknesses) = thicknesses else {
                 return;
             };
+            let boundaries = up_to(
+                fields::reference_layer_boundary(),
+                (thicknesses.len() - 1) as f64,
+            );
             let boundary = field("referenceLayerBoundary").and_then(Value::as_f64);
-            let inside = boundary.is_some_and(|boundary| {
-                boundary.fract() == 0.0
-                    && boundary >= 1.0
-                    && boundary <= (thicknesses.len() - 1) as f64
-            });
+            let inside = boundary
+                .is_some_and(|boundary| boundary.fract() == 0.0 && boundaries.allows(boundary));
             if !inside {
                 error(format!(
-                    "wall {id} parameters.referenceLayerBoundary must be a whole number from 1 to {}, a boundary between two layers of its Assembly",
-                    thicknesses.len() - 1
+                    "wall {id} parameters.referenceLayerBoundary must be a whole number {}, a boundary between two layers of its Assembly",
+                    boundaries.bounds_text()
                 ));
             }
         }
@@ -206,11 +209,15 @@ pub(super) fn validate_reference_side(
             let Some(thicknesses) = thicknesses else {
                 return;
             };
-            let thickness = round_coordinate(thicknesses.iter().sum());
+            let offsets = up_to(
+                fields::reference_offset(),
+                round_coordinate(thicknesses.iter().sum()),
+            );
             let offset = field("referenceOffset").and_then(Value::as_f64);
-            if !offset.is_some_and(|offset| (0.0..=thickness).contains(&offset)) {
+            if !offset.is_some_and(|offset| offsets.allows(offset)) {
                 error(format!(
-                    "wall {id} parameters.referenceOffset must be a number from 0 to {thickness}, its total thickness"
+                    "wall {id} parameters.referenceOffset must be a number {}, its total thickness",
+                    offsets.bounds_text()
                 ));
             }
         }
@@ -238,7 +245,8 @@ pub(super) fn validate_inclination(
     };
     if wall_inclination(json).is_none() {
         diagnostics.push(error(format!(
-            "wall {id} parameters.inclination must be a number of degrees greater than -90 and less than 90"
+            "wall {id} parameters.inclination must be a number of degrees {}",
+            fields::inclination().bounds_text()
         )));
         return;
     }
@@ -370,6 +378,18 @@ pub(super) fn validate_connections(
                 "wall {id} is connected at its body to the {end} of wall {butting_id}, which is not connected back"
             )));
         }
+    }
+}
+
+/// `definition` up to `max`, inclusive: a bound that depends on the wall, e.g. its number
+/// of layers.
+fn up_to(definition: ParameterDefinition, max: f64) -> ParameterDefinition {
+    ParameterDefinition {
+        max: Some(ParameterBound {
+            value: max,
+            inclusive: true,
+        }),
+        ..definition
     }
 }
 

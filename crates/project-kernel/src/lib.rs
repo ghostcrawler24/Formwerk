@@ -73,6 +73,7 @@ pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
 };
+pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, component_module};
 pub use component_kind::ComponentKind;
 pub use connection::{WallConnections, WallEnd, WallEndRef};

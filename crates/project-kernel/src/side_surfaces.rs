@@ -110,14 +110,6 @@ pub(crate) fn side_of_key(key: &str) -> Option<&'static str> {
         .find(|name| *name == side)
 }
 
-/// The value of the parameter `key` of a side (see [`side_of_key`]) in the record `json` of
-/// a wall, as it stands there.
-pub(crate) fn side_surface_field<'a>(json: &'a Value, key: &str) -> Option<&'a Value> {
-    json.get("parameters")?
-        .get(SIDE_SURFACES)?
-        .get(side_of_key(key)?)
-}
-
 /// The sides of the record `json` of a wall that name a Surface by a text, with that text,
 /// in the order of the record. What else stands there is up to validation.
 pub(crate) fn side_surface_ids(json: &Value) -> Vec<(&str, &str)> {

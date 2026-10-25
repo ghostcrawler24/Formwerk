@@ -1,7 +1,9 @@
-//! Wand (`wall`): its parameter list and „Einstellungen ändern“ (`parameters.rs`), its checks
-//! (`validation.rs`) and its bounding box and quantities (`outputs.rs`). The typed wall
-//! parameters for the geometry (ADR 0004) stay in `derivation.rs`.
+//! Wand (`wall`): its fields as a table (`fields.rs`), „Einstellungen ändern“ and „Wand
+//! anlegen“ (`parameters.rs`), its checks (`validation.rs`) and its bounding box and
+//! quantities (`outputs.rs`). The typed wall parameters for the geometry (ADR 0004) stay in
+//! `derivation.rs`.
 
+pub(crate) mod fields;
 mod outputs;
 mod parameters;
 mod validation;
@@ -30,15 +32,15 @@ impl ComponentModule for Wall {
     }
 
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
-        Some(parameters::parameter_list())
+        Some(fields::parameter_list())
     }
 
     fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
-        parameters::standard_values(snapshot)
+        Some(fields::standard_values(snapshot))
     }
 
     fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
-        parameters::value_of(snapshot, key, json)
+        fields::value_of(snapshot, key, json)
     }
 
     fn write(

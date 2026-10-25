@@ -84,6 +84,41 @@ impl SchemaField {
         }
     }
 
+    /// The value of the field in `record`: the value at its path as a value of its kind,
+    /// else its standard value; `None` for none.
+    pub fn read(&self, record: &Value) -> Option<ParameterValue> {
+        field_at(record, self.path())
+            .and_then(|value| value_of(value, &self.definition.kind))
+            .or_else(|| self.standard.clone())
+    }
+
+    /// Writes `value` into `record` at the path of the field (see [`ParameterSchema::write`]),
+    /// `empty_objects` for an object that removing it leaves empty.
+    pub fn write(
+        &self,
+        record: &mut Value,
+        value: Option<&ParameterValue>,
+        empty_objects: EmptyObjects,
+    ) {
+        let path = self.path();
+        let value =
+            match (value, &self.definition.kind) {
+                (None, _) if self.nullable => Some(Value::Null),
+                (None, _) => None,
+                (Some(ParameterValue::Rows(rows)), ParameterKind::Table(columns)) => Some(
+                    json_rows(rows, columns, field_at(record, path.iter().copied())),
+                ),
+                (Some(value), kind) => Some(json_value(value, kind)),
+            };
+        if !record.is_object() {
+            return;
+        }
+        match value {
+            Some(value) => put_in(record, &path, value),
+            None => remove_in(record, &path, empty_objects),
+        }
+    }
+
     fn path(&self) -> Vec<&str> {
         self.path.iter().map(String::as_str).collect()
     }
@@ -162,10 +197,7 @@ impl ParameterSchema {
     /// The value of the field `key` in `record`: the value at its path as a value of its
     /// kind, else its standard value; `None` for none, also for a key that is no field.
     pub fn read(&self, record: &Value, key: &str) -> Option<ParameterValue> {
-        let field = self.field(key)?;
-        field_at(record, field.path())
-            .and_then(|value| value_of(value, &field.definition.kind))
-            .or_else(|| field.standard.clone())
+        self.field(key)?.read(record)
     }
 
     /// The values of a new record in `snapshot`, for each field in their order: its initial
@@ -213,25 +245,8 @@ impl ParameterSchema {
     /// of the row it was read from (see [`json_rows`]); a whole number is written without
     /// decimals. A key that is no field is passed over; [`Self::check`] refuses it.
     pub fn write(&self, record: &mut Value, setting: &ParameterSetting) {
-        let Some(field) = self.field(&setting.key) else {
-            return;
-        };
-        let path = field.path();
-        let value =
-            match (&setting.value, &field.definition.kind) {
-                (None, _) if field.nullable => Some(Value::Null),
-                (None, _) => None,
-                (Some(ParameterValue::Rows(rows)), ParameterKind::Table(columns)) => Some(
-                    json_rows(rows, columns, field_at(record, path.iter().copied())),
-                ),
-                (Some(value), kind) => Some(json_value(value, kind)),
-            };
-        if !record.is_object() {
-            return;
-        }
-        match value {
-            Some(value) => put_in(record, &path, value),
-            None => remove_in(record, &path, self.empty_objects),
+        if let Some(field) = self.field(&setting.key) {
+            field.write(record, setting.value.as_ref(), self.empty_objects);
         }
     }
 }
