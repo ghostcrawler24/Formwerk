@@ -15,7 +15,9 @@
  * target, the middle button moves the view, the wheel zooms towards the target. A click
  * reports the component it hits, a double click the component whose settings to open.
  * Editing (moving and the like) happens only in the floor plan; the 3D view reports no
- * drags and no project coordinates.
+ * drags and no project coordinates. Over it, it draws the pointer of the floor plan with
+ * the same {@link PointerLayer} (#276), in px of the view, and the system's hand while a
+ * button moves the camera.
  */
 
 import {
@@ -62,7 +64,12 @@ import {
   type ViewportProposal,
   type ViewportProposedComponent,
 } from "./Proposed";
-import type { ViewportMesh } from "./ViewportTypes";
+import { PointerLayer } from "./PointerLayer";
+import type {
+  ViewportMesh,
+  ViewportPointerShape,
+  ViewportPointerStyle,
+} from "./ViewportTypes";
 
 /**
  * A display mesh of the 3D view: a {@link ViewportMesh} with the layer it shows and the ID
@@ -219,6 +226,12 @@ export interface ModelViewportContent {
     readonly position: readonly [number, number, number];
     readonly target: readonly [number, number, number];
   };
+  /**
+   * The pointer the view draws, as over the floor plan (#276): `crosshair` or `arrow` (see
+   * {@link ModelViewport.setPointerStyle}), `pan` while a button turns or moves the camera;
+   * always black, its `point` in px from the top left corner of the view. `null` outside.
+   */
+  readonly pointer: ViewportPointerShape | null;
 }
 
 /** The colour of a layer without a Surface. */
@@ -323,6 +336,8 @@ export class ModelViewport {
   } | null = null;
   /** After an orbit, the click the browser sends on release is none. */
   #swallowClick = false;
+  /** The pointer the view draws itself, the floor plan's (#276), in px of the view. */
+  readonly #pointer: PointerLayer;
 
   readonly #listening = new AbortController();
   readonly #resizeObserver: ResizeObserver | null;
@@ -335,6 +350,7 @@ export class ModelViewport {
     this.#canvas.className = "viewport-canvas";
     host.append(this.#canvas);
     this.#renderer = createRenderer(this.#canvas, options.renderer);
+    this.#pointer = new PointerLayer(host, this.#canvas);
 
     const colour = (variable: string, fallback: string) => {
       const value = getComputedStyle(host).getPropertyValue(variable).trim();
@@ -447,6 +463,15 @@ export class ModelViewport {
     this.#requestRender();
   }
 
+  /**
+   * Chooses the pointer drawn over the view, as over the floor plan (#198, #276): a
+   * `crosshair` of two lines across the view through the pointer, or an `arrow`; the system
+   * pointer is hidden over it. The view starts with the crosshair.
+   */
+  setPointerStyle(style: ViewportPointerStyle): void {
+    this.#pointer.setStyle(style);
+  }
+
   /** Draws the components with the IDs `ids` highlighted, also in later scenes. */
   setHighlighted(ids: ReadonlySet<string>): void {
     this.#highlighted = new Set(ids);
@@ -520,6 +545,7 @@ export class ModelViewport {
           : {}),
       })),
       camera: { position: vector(this.#camera.position), target: vector(this.#target) },
+      pointer: this.#pointer.shape(),
     };
   }
 
@@ -541,6 +567,7 @@ export class ModelViewport {
     this.#ground.material.dispose();
     this.#sun.shadow.dispose();
     this.#renderer?.dispose();
+    this.#pointer.dispose();
     this.#canvas.remove();
   }
 
@@ -580,6 +607,7 @@ export class ModelViewport {
     host.addEventListener(
       "pointermove",
       (event) => {
+        this.#pointer.move(this.#viewPoint(event));
         const press = this.#press;
         if (press === null || press.pointerId !== event.pointerId) {
           return;
@@ -593,6 +621,8 @@ export class ModelViewport {
           this.#showAllPending = false;
           // Keeps the pointer while the view moves, also beyond the element.
           host.setPointerCapture?.(event.pointerId);
+          // The system's hand while the camera moves, as when moving the floor plan.
+          this.#pointer.setHand("grabbing");
         }
         press.x = event.clientX;
         press.y = event.clientY;
@@ -609,10 +639,15 @@ export class ModelViewport {
       if (press?.pointerId === event.pointerId) {
         this.#press = null;
         this.#swallowClick = press.moved && press.button === 0;
+        if (press.moved) {
+          this.#pointer.setHand(null);
+        }
       }
     };
     host.addEventListener("pointerup", endPress, options);
     host.addEventListener("pointercancel", endPress, options);
+    // Over the bars and overlays of the view, which lie beside it, the system pointer holds.
+    host.addEventListener("pointerleave", () => this.#pointer.leave(), options);
     host.addEventListener(
       "click",
       (event) => {
@@ -676,16 +711,19 @@ export class ModelViewport {
     this.#updateCamera();
   }
 
+  /** Where the pointer of `event` is in the view, in px from its top left corner. */
+  #viewPoint(event: MouseEvent): { x: number; y: number } {
+    const box = this.#host.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
   /** The ID of the component under the pointer of `event`, the nearest; `null`: none. */
   #pick(event: MouseEvent): string | null {
     if (this.#width === 0 || this.#height === 0) {
       return null;
     }
-    const box = this.#host.getBoundingClientRect();
-    const device = new Vector2(
-      ((event.clientX - box.left) / this.#width) * 2 - 1,
-      1 - ((event.clientY - box.top) / this.#height) * 2,
-    );
+    const { x, y } = this.#viewPoint(event);
+    const device = new Vector2((x / this.#width) * 2 - 1, 1 - (y / this.#height) * 2);
     this.#raycaster.setFromCamera(device, this.#camera);
     const [hit] = this.#raycaster.intersectObjects(
       this.#fills.map(({ mesh }) => mesh),

@@ -3,7 +3,11 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import type { AllStoreysScene, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import { ModelViewportView, type ModelDisplayMode } from "../viewport";
+import {
+  ModelViewportView,
+  type ModelDisplayMode,
+  type ViewportPointerStyle,
+} from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
@@ -41,12 +45,16 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * components that touch it, `marked`, whole; Strg+A selects every component it shows, and
  * *Suchen & Auswählen* keeps to them. Escape, once nothing is selected, and the button
  * „Markierungsbereich entfernen“ over the view hand on to `onRemoveMarquee`, which removes it.
+ *
+ * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
+ * working environment chose.
  */
 export function ThreeDView({
   scene,
   lastFloorPlan,
   displayMode,
   onDisplayModeChange,
+  pointerStyle,
   onChanged,
   selectionTargets,
   marked,
@@ -56,6 +64,7 @@ export function ThreeDView({
   lastFloorPlan: () => string | null;
   displayMode: ModelDisplayMode;
   onDisplayModeChange: (mode: ModelDisplayMode) => void;
+  pointerStyle: ViewportPointerStyle;
   onChanged: (state: ProjectState) => void;
   selectionTargets: SelectionTargets;
   /** The IDs of the components in the Markierungsbereich; `null` without one: all. */
@@ -112,6 +121,7 @@ export function ThreeDView({
         highlighted={selection.ids}
         proposed={proposal}
         displayMode={displayMode}
+        pointerStyle={pointerStyle}
         onPick={(entityId, { shift }) => selection.click(entityId, shift)}
         onOpen={(entityId) => {
           if (selection.ids.has(entityId)) {

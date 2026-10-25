@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { ModelViewport, type ModelDisplayMode, type ModelScene } from "./ModelViewport";
 import type { ViewportProposal } from "./Proposed";
+import type { ViewportPointerStyle } from "./ViewportTypes";
 import "./Viewport.css";
 
 export interface ModelViewportViewProps {
@@ -21,6 +22,8 @@ export interface ModelViewportViewProps {
    * without it, none.
    */
   proposed?: ViewportProposal | null;
+  /** See {@link ModelViewport.setPointerStyle}; without it, the crosshair. */
+  pointerStyle?: ViewportPointerStyle;
 }
 
 /** For {@link ModelViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -28,8 +31,9 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 
 /**
  * The {@link ModelViewport} as a React component: fills its parent, shows `scene` in the
- * display mode `displayMode` with the components in `highlighted` highlighted, and reports
- * clicks and double clicks. When it is
+ * display mode `displayMode` with the components in `highlighted` highlighted and the
+ * pointer `pointerStyle` of the floor plan over it (#276), and reports clicks and double
+ * clicks. When it is
  * mounted it shows the whole scene; a later scene keeps the camera where it is. It draws
  * where the browser has WebGL 2 and otherwise only reports.
  */
@@ -41,6 +45,7 @@ export function ModelViewportView({
   onPick,
   onOpen,
   proposed = null,
+  pointerStyle = "crosshair",
 }: ModelViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<ModelViewport | null>(null);
@@ -87,6 +92,10 @@ export function ModelViewportView({
   useLayoutEffect(() => {
     viewport.current?.setProposed(proposed);
   }, [proposed]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setPointerStyle(pointerStyle);
+  }, [pointerStyle]);
 
   return <div ref={host} className="viewport" role="img" aria-label={label} />;
 }

@@ -73,7 +73,7 @@
 }
 
 /* #198: der Zeiger des Grundrisses, selbst gezeichnet (immer schwarz); der Systemzeiger ist
-   am Canvas ausgeblendet. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
+   am Canvas ausgeblendet. Seit #276 derselbe über der 3D-View. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
    sind Geschwister des Viewports und behalten den normalen Zeiger. */
 .viewport-pointer {
   position: absolute;

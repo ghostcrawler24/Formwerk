@@ -124,3 +124,26 @@ test("it draws anew where the view now puts the point", () => {
   layer.dispose();
   expect(host.querySelector(".viewport-pointer")).toBeNull();
 });
+
+test("without a projection it works in px of the view, as over the 3D view (#276)", () => {
+  const host = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  host.append(canvas);
+  document.body.append(host);
+  const layer = new PointerLayer(host, canvas);
+  opened.push({ layer, host });
+  expect(canvas.style.cursor).toBe("none");
+
+  layer.move({ x: 120, y: 40 });
+  expect(layer.shape()).toEqual({ kind: "crosshair", colour: "#000000", point: { x: 120, y: 40 } });
+  const lines = [...layerOf(host).querySelectorAll<HTMLElement>(".viewport-pointer-line")];
+  expect(lines.map((line) => [line.style.top, line.style.left])).toEqual([
+    ["40px", "0px"],
+    ["0px", "120px"],
+  ]);
+
+  layer.setStyle("arrow");
+  const arrow = layerOf(host).querySelector<SVGElement>(".viewport-pointer-arrow");
+  expect([arrow?.style.left, arrow?.style.top]).toEqual(["120px", "40px"]);
+  expect(layerOf(host).querySelector(".viewport-pointer-line")).toBeNull();
+});

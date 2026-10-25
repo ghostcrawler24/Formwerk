@@ -3,7 +3,9 @@
  * the palettes: a crosshair through the point or an arrow, the Pipette or the Spritze while
  * a click would use them (#199), or the system's hand while the view moves. It knows neither
  * the scene nor the camera: the viewport tells it where the pointer is and how a project
- * point lies on the screen, so changes to the pointer leave the floor plan alone.
+ * point lies on the screen, so changes to the pointer leave the floor plan alone. The 3D view
+ * (#276) draws the same pointer with it, in px of the view, as it has no project point under
+ * the pointer.
  */
 
 import type {
@@ -26,7 +28,8 @@ export type PointerHand = "grab" | "grabbing";
 /**
  * The pointer layer of a viewport in `host`, over `canvas`, whose system pointer it hides.
  * `toScreen` gives the place of a project point in px from the top left corner of the view,
- * as the view shows it now. Throw it away with {@link dispose}.
+ * as the view shows it now; without it, the points the layer takes are such px already, as in
+ * the 3D view (#276). Throw it away with {@link dispose}.
  */
 export class PointerLayer {
   readonly #canvas: HTMLCanvasElement;
@@ -35,7 +38,7 @@ export class PointerLayer {
   readonly #layer: HTMLDivElement;
   /** Whether the pointer is over the view. */
   #over = false;
-  /** The pointer as the last move reported it, in project coordinates; `null` outside. */
+  /** The pointer as the last move reported it, in the coordinates of the view; `null` outside. */
   #raw: ProjectPoint | null = null;
   /** The kind of pointer the user chose, see {@link setStyle}. */
   #style: ViewportPointerStyle = "crosshair";
@@ -49,7 +52,7 @@ export class PointerLayer {
   constructor(
     host: HTMLElement,
     canvas: HTMLCanvasElement,
-    toScreen: (point: ProjectPoint) => { x: number; y: number },
+    toScreen: (point: ProjectPoint) => { x: number; y: number } = (point) => point,
   ) {
     this.#canvas = canvas;
     this.#toScreen = toScreen;
