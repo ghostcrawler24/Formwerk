@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { viewportContent } from "../src/viewport";
+import { modelViewportContent, viewportContent } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
 import { type Metres, clientPoint } from "./planSupport";
 
@@ -134,4 +134,56 @@ test("with Space held the pointer is the hand, and it is none once the pointer l
 
   fireEvent.pointerLeave(plan);
   expect(pointerOf(plan)).toBeNull();
+});
+
+/** Opens the tab 3D by its action and gives its view. */
+async function openThreeD(): Promise<HTMLElement> {
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
+  return screen.findByRole("img", { name: "3D" });
+}
+
+test("over the 3D view the pointer is the one of the floor plan: black, as the working environment says, at once (#276)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  const view = await openThreeD();
+  expect(modelViewportContent(view)?.pointer).toBeNull();
+
+  // Pixels of the 3D view, no metres: it has no project point under the pointer.
+  fireEvent.pointerMove(view, { pointerId: 1, clientX: 400, clientY: 330 });
+  expect(modelViewportContent(view)?.pointer).toEqual({
+    kind: "crosshair",
+    colour: "#000000",
+    point: { x: 400, y: 330 },
+  });
+  expect(view.querySelector("canvas")!.style.cursor).toBe("none");
+  const spies = Object.getOwnPropertyNames(MockBackendClient.prototype)
+    .filter((name) => name !== "constructor")
+    .map((name) => vi.spyOn(backend, name as keyof MockBackendClient));
+
+  await chooseWorkEnvironmentPointer("Mauszeiger");
+  expect(modelViewportContent(view)?.pointer).toEqual({
+    kind: "arrow",
+    colour: "#000000",
+    point: { x: 400, y: 330 },
+  });
+
+  await chooseWorkEnvironmentPointer("Fadenkreuz");
+  expect(modelViewportContent(view)?.pointer).toMatchObject({ kind: "crosshair" });
+  expect(spies.flatMap((spy) => spy.mock.calls)).toEqual([]);
+});
+
+test("while a button turns the camera of the 3D view the pointer is the system's hand, and it is none outside the view (#276)", async () => {
+  await openPlan();
+  const view = await openThreeD();
+  fireEvent.pointerMove(view, { pointerId: 1, clientX: 400, clientY: 300 });
+
+  fireEvent.pointerDown(view, { button: 0, buttons: 1, pointerId: 1, clientX: 400, clientY: 300 });
+  fireEvent.pointerMove(view, { buttons: 1, pointerId: 1, clientX: 450, clientY: 300 });
+  expect(modelViewportContent(view)?.pointer).toMatchObject({ kind: "pan" });
+  expect(view.querySelector("canvas")!.style.cursor).toBe("grabbing");
+  fireEvent.pointerUp(view, { button: 0, pointerId: 1, clientX: 450, clientY: 300 });
+  expect(modelViewportContent(view)?.pointer).toMatchObject({ kind: "crosshair" });
+
+  fireEvent.pointerLeave(view, { pointerId: 1 });
+  expect(modelViewportContent(view)?.pointer).toBeNull();
 });

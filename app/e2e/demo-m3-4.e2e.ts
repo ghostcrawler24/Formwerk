@@ -34,7 +34,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { commandButton, toolButton } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, git, movePointer, projectState, readRecord, selectAt, typeOver, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, git, movePointer, projectState, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-4";
@@ -342,11 +342,6 @@ test("the demo of M3.4: a Layer locked in the panel „Ebenen“ keeps its wall 
 
   passed = true;
 });
-
-/** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
-function floorPlan(): ChainablePromiseElement {
-  return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
 
 /** The panel „Ebenen“ in the left panel. */
 function layersPanel(): ChainablePromiseElement {

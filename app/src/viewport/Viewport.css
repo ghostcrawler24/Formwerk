@@ -23,7 +23,7 @@
 .viewport-snap-label {
   position: absolute;
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-m);
   font-size: 11px;
   white-space: nowrap;
   color: var(--accent);
@@ -36,7 +36,7 @@
 .viewport-dimension-label {
   position: absolute;
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-m);
   font-size: 11px;
   white-space: nowrap;
   color: var(--accent);
@@ -50,7 +50,7 @@
 .viewport-pointer-label {
   position: absolute;
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-m);
   font-family: var(--mono);
   font-size: 11px;
   white-space: nowrap;
@@ -73,7 +73,7 @@
 }
 
 /* #198: der Zeiger des Grundrisses, selbst gezeichnet (immer schwarz); der Systemzeiger ist
-   am Canvas ausgeblendet. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
+   am Canvas ausgeblendet. Seit #276 derselbe über der 3D-View. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
    sind Geschwister des Viewports und behalten den normalen Zeiger. */
 .viewport-pointer {
   position: absolute;

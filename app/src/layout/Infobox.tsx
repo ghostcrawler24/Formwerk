@@ -3,12 +3,14 @@ import { useId, useRef, useState, type ComponentType } from "react";
 import { PreviewSelect } from "../preview";
 import {
   useInfoboxFields,
+  type ActionIcon,
   type InfoboxChoiceField,
   type InfoboxCycleField,
   type InfoboxField,
   type InfoboxLengthField,
 } from "./contract";
 import { CommitInput } from "./CommitInput";
+import { SymbolButton } from "./SymbolButton";
 import type { InfoboxFieldKind, InfoboxFieldOf } from "./infoboxKinds";
 import "./Infobox.css";
 
@@ -138,6 +140,23 @@ function CycleField({ field }: { field: InfoboxCycleField }) {
 }
 
 /**
+ * The options of `field` with the symbol each has, `undefined` unless every one of them (and at
+ * least one) has one; only then the field is a group of symbol buttons (#273).
+ */
+function symbolOptions(
+  field: InfoboxChoiceField,
+): readonly { value: string; label: string; icon: ActionIcon }[] | undefined {
+  const symbols: { value: string; label: string; icon: ActionIcon }[] = [];
+  for (const { value, label, icon } of field.options) {
+    if (icon === undefined) {
+      return undefined;
+    }
+    symbols.push({ value, label, icon });
+  }
+  return symbols.length > 0 ? symbols : undefined;
+}
+
+/**
  * One of the options to choose. The chosen one shows until `onChoose` settles, and nothing
  * more is chosen meanwhile; then, and whenever the value of the project changes, the field
  * shows that value again. A value of the project that is no option shows as an empty entry.
@@ -168,6 +187,40 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
     }
   }
   const known = field.options.some((option) => option.value === field.value);
+  const symbols = symbolOptions(field);
+  if (symbols !== undefined) {
+    const shown = chosen ?? field.value;
+    return (
+      <div
+        className="infobox-field infobox-symbols"
+        role="group"
+        aria-label={field.label}
+        aria-describedby={field.note === undefined ? undefined : noteId}
+        title={field.note}
+      >
+        <span className="infobox-label" aria-hidden="true">
+          {field.label}
+        </span>
+        {symbols.map((option) => (
+          <SymbolButton
+            key={option.value}
+            icon={option.icon}
+            name={option.label}
+            size={16}
+            className="btn infobox-symbol"
+            pressed={option.value === shown}
+            disabled={field.readOnly}
+            onClick={() => void choose(option.value)}
+          />
+        ))}
+        {field.note === undefined ? null : (
+          <span id={noteId} hidden>
+            {field.note}
+          </span>
+        )}
+      </div>
+    );
+  }
   if (field.options.some((option) => option.preview !== undefined)) {
     const options = field.options.map((option) => ({ ...option, preview: option.preview ?? null }));
     return (

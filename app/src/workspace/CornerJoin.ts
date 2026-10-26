@@ -12,6 +12,7 @@ import type { EditActionContext, EditActionDescription, EditActionInstance } fro
 export const INTERSECTION_ACTION: EditActionDescription = {
   id: "intersection",
   name: "Schnittpunkt",
+  icon: "intersection",
   shortcut: null,
   hotspots: ["endpoint"],
   contextMenu: true,
@@ -40,7 +41,12 @@ function useIntersectionAction({
 }: EditActionContext): EditActionInstance {
   const backend = useBackend();
   const intersection = useChangeAction({
-    action: { id: "intersection", icon: "intersection", label: "Schnittpunkt", title: "Schnittpunkt" },
+    action: {
+      id: "intersection",
+      icon: INTERSECTION_ACTION.icon,
+      label: "Schnittpunkt",
+      title: "Schnittpunkt",
+    },
     subject: joinableWalls(selection.ids, walls),
     before,
     send: (pair) => backend.joinCorners(pair),

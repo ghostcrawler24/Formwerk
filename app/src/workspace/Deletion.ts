@@ -10,6 +10,7 @@ import type { EditActionContext, EditActionDescription, EditActionInstance } fro
 export const DELETE_ACTION: EditActionDescription = {
   id: "delete",
   name: "Löschen",
+  icon: "delete",
   shortcut: null,
   hotspots: [],
   contextMenu: true,
@@ -38,7 +39,7 @@ function useDeleteAction({
 }: EditActionContext): EditActionInstance {
   const backend = useBackend();
   const deleteSelection = useChangeAction({
-    action: { id: "delete", icon: "delete", label: "Löschen", title: "Löschen (Entf)" },
+    action: { id: "delete", icon: DELETE_ACTION.icon, label: "Löschen", title: "Löschen (Entf)" },
     subject: selection.ids.size === 0 ? null : [...selection.ids],
     before,
     send: (entityIds) => backend.deleteObjects(entityIds),

@@ -14,6 +14,7 @@
 import { useEffect, useState } from "react";
 
 import type { ProjectState, ProjectStorey, SceneWall } from "../backend/BackendClient";
+import type { ActionIcon } from "../layout/contract";
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import type { ViewportHotspot, ViewportPointer } from "../viewport";
 import { ADJUST_ACTION } from "./AdjustAction";
@@ -74,6 +75,11 @@ export interface EditActionDescription {
   readonly id: string;
   /** Its name in the Pet Palette and the context menu, e.g. „Verschieben“. */
   readonly name: string;
+  /**
+   * Its symbol from the shell's set, which is all the Pet Palette shows of it (#271); its
+   * action in the topbar, if it has one, takes the same.
+   */
+  readonly icon: ActionIcon;
   /**
    * The key that starts it, while it may start (see {@link EditActionContext.startable}),
    * with a selection it does not refuse, e.g. `"Ctrl+E"`; the Pet Palette shows it. `null`
@@ -361,6 +367,7 @@ export function useEditActions({
       : petPaletteActions(palette.click.hotspot.kind, selection.ids, walls).map(
           ({ action, reason }, index): PetPaletteEntry => ({
             name: action.name,
+            icon: action.icon,
             shortcut: action.shortcut,
             possible: reason === null,
             reason,

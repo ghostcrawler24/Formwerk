@@ -15,6 +15,7 @@ import { parseLength, useUnits } from "./Units";
 export const RAISE_ACTION: EditActionDescription = {
   id: "raise",
   name: "Erhöhen",
+  icon: "raise",
   shortcut: null,
   hotspots: ["body"],
   multiply: "raise",

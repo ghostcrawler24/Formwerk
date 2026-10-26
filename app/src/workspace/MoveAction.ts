@@ -24,6 +24,7 @@ import { useUnits } from "./Units";
 export const MOVE_ACTION: EditActionDescription = {
   id: "move",
   name: "Verschieben",
+  icon: "move",
   shortcut: null,
   hotspots: ["endpoint", "referenceLine", "body"],
   multiply: "move",

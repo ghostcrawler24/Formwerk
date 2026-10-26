@@ -22,6 +22,7 @@ export interface StoreyMoveTarget {
 export const STOREY_MOVE_ACTION: EditActionDescription = {
   id: "storey-move",
   name: "Auf Geschoss",
+  icon: "move-storey",
   shortcut: null,
   hotspots: [],
   refusal: (selection) => (selection.size === 0 ? "Nichts ausgewählt." : null),
@@ -55,7 +56,7 @@ function useStoreyMoveAction({
   };
   useAction({
     id: STOREY_MOVE_DIALOG,
-    icon: "move-storey",
+    icon: STOREY_MOVE_ACTION.icon,
     label: "Auf Geschoss",
     title: "Die Auswahl auf ein Geschoss verschieben oder auf Geschosse kopieren",
     disabled: selection.ids.size === 0,

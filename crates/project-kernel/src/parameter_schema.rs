@@ -357,7 +357,7 @@ pub(crate) fn copied_value(value: &Value, kind: &ParameterKind) -> Option<Parame
 
 impl ParameterDefinition {
     /// The parameter `key` with `label`, in `group`, of `kind`: required, without bounds,
-    /// condition, filter or grid.
+    /// condition, filter, grid or detail.
     pub fn new(key: &str, label: &str, group: ParameterGroup, kind: ParameterKind) -> Self {
         Self {
             key: key.to_string(),
@@ -370,6 +370,8 @@ impl ParameterDefinition {
             condition: None,
             use_with: None,
             grid: None,
+            detail: false,
+            row_label: None,
         }
     }
 

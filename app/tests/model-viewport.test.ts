@@ -439,3 +439,33 @@ test("the supplied textures Lochblech and Gitterrost have transparent pixels, th
     Array(6).fill({ transparent: false, opaque: true }),
   );
 });
+
+test("over the 3D view it draws the pointer of the floor plan, black, in px of the view; the hand while a button turns the camera, none outside (#276)", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene({ meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })], surfaces: [] });
+  viewport.showAll();
+  // The view lies 50 px from the left and 20 px from the top of the window.
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(50, 20, 800, 600));
+  const pointer = () => modelViewportContent(host)?.pointer;
+  const systemCursor = () => host.querySelector("canvas")!.style.cursor;
+  expect(pointer()).toBeNull();
+  expect(systemCursor()).toBe("none");
+
+  fireEvent.pointerMove(host, { pointerId: 1, clientX: 450, clientY: 320 });
+  expect(pointer()).toEqual({ kind: "crosshair", colour: "#000000", point: { x: 400, y: 300 } });
+
+  viewport.setPointerStyle("arrow");
+  expect(pointer()).toEqual({ kind: "arrow", colour: "#000000", point: { x: 400, y: 300 } });
+
+  fireEvent.pointerDown(host, { button: 0, buttons: 1, pointerId: 1, clientX: 450, clientY: 320 });
+  expect(pointer()?.kind).toBe("arrow");
+  fireEvent.pointerMove(host, { buttons: 1, pointerId: 1, clientX: 550, clientY: 300 });
+  expect(pointer()).toMatchObject({ kind: "pan", point: { x: 500, y: 280 } });
+  expect(systemCursor()).toBe("grabbing");
+  fireEvent.pointerUp(host, { button: 0, pointerId: 1, clientX: 550, clientY: 300 });
+  expect(pointer()?.kind).toBe("arrow");
+  expect(systemCursor()).toBe("none");
+
+  fireEvent.pointerLeave(host, { pointerId: 1 });
+  expect(pointer()).toBeNull();
+});

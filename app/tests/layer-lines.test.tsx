@@ -82,10 +82,16 @@ test("each layer of an assembly sets pen and line type of its boundary and end l
   await openPlan(backend);
   const dialog = await openAssemblies();
   const layers = within(dialog).getByRole("table", { name: "Schichten" });
-  const pen = (name: string, row: number) =>
-    within(layers).getByRole("combobox", { name: `${name} in Zeile ${row}` });
-  const lineType = (name: string, row: number) =>
-    within(layers).getByRole("combobox", { name: `${name} in Zeile ${row}` });
+  // The lines of a layer stand below the table, in the group of the chosen layer (#275).
+  const ofLayer = (name: string, row: number) => {
+    fireEvent.click(within(layers).getByRole("button", { name: `Schicht ${row} wählen` }));
+    return within(within(dialog).getByRole("group", { name: `Schicht ${row}` })).getByRole(
+      "combobox",
+      { name },
+    );
+  };
+  const pen = ofLayer;
+  const lineType = ofLayer;
   expect(pen("Stift der Schichtlinie", 1)).toHaveValue("");
   expect(lineType("Linientyp der Schichtlinie", 1)).toHaveValue("");
   expect(pen("Stift der Endlinie", 1)).toHaveValue("");

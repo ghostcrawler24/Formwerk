@@ -629,7 +629,8 @@ export type ViewportPointerKind = ViewportPointerStyle | ViewportPointerTool | "
  * What the view shows as its pointer, as plain data, e.g. for tests: its `kind`, its
  * `colour` (always black, whatever lies under it) and the `point` it sits on in project
  * coordinates: the snapped point if the caller named one (see
- * {@link Viewport.setPointerSnap}), else the pointer itself.
+ * {@link Viewport.setPointerSnap}), else the pointer itself. Over the 3D view (#276), which has
+ * no project point under the pointer, `point` is in px from the top left corner of the view.
  */
 export interface ViewportPointerShape {
   readonly kind: ViewportPointerKind;

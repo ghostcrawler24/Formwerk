@@ -23,6 +23,7 @@ import { useUnits } from "./Units";
 export const MIRROR_ACTION: EditActionDescription = {
   id: "mirror",
   name: "Spiegeln",
+  icon: "mirror",
   shortcut: "Ctrl+M",
   hotspots: ["body"],
   multiply: "mirror",

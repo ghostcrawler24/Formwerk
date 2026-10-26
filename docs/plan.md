@@ -102,7 +102,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | fertig | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
 | M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | fertig | [#237](https://github.com/ghostcrawler24/Formwerk/issues/237) |
-| M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | offen | |
+| M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | fertig | [#269](https://github.com/ghostcrawler24/Formwerk/issues/269) |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
@@ -138,8 +138,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36 done
-    class M37,M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37 done
+    class M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -273,6 +273,7 @@ flowchart TB
 - **Nicht drin:** Farbkonzept, Schrift, 4-px-Raster und die visuellen Werkzeug-Popups (M4); Arbeiten im 3D (M18).
 - **Fertig, wenn:** Pet Palette, Segment-, Fang-Palette und Methoden der Infobox zeigen nur Symbole, und jedes nennt beim Hover Name und Kürzel; ein Test schlägt fehl, wenn ein Knopf dort Text statt Symbol zeigt; der Aufbau-Editor mit vier Schichten und das Attribut-Popup brauchen bei 1280 × 800 px keinen waagrechten Scrollbalken; Dialoge haben 5 px Eckradius; der Zeiger über der *3D*-View ist derselbe wie im Grundriss.
 - **Doku:** [M3.7: Bedienung mit Symbolen](../Documentation/ui/ui-README.md#m37-bedienung-mit-symbolen), [Eckradien](../Documentation/ui/ui-README.md#eckradien)
+- **Stand 25.10.2026: fertig** (Tickets #270–#277, Spec [#269](https://github.com/ghostcrawler24/Formwerk/issues/269)); im End-to-End-Test `demo-m3-7` ([#277](https://github.com/ghostcrawler24/Formwerk/issues/277)) bei 1280 × 800 px durchgespielt. Kein Attribut-Editor lief dort noch waagrecht über, auch nicht nach der Umstellung des Aufbau-Editors in [#275](https://github.com/ghostcrawler24/Formwerk/issues/275).
 
 ### M4L – Minimal-Shell
 

@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { computedColours, contrastRatio } from "./computedColours";
-import { findToolButton } from "./shellButtons";
+import { chooseMethod, findToolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
 // The palette „Segment“ of the Polywand (#202): from the first point on, the kind of the next
@@ -53,15 +53,6 @@ function userClick(plan: HTMLElement, x: number, y: number): void {
 
 function move(plan: HTMLElement, x: number, y: number): void {
   fireEvent.pointerMove(plan, { ...clientPoint(plan, { x, y }), pointerId: 1 });
-}
-
-/** Chooses the method `label` in the infobox field „Methode“. */
-async function chooseMethod(label: string): Promise<void> {
-  const field = await within(
-    within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
-  ).findByRole("combobox", { name: "Methode" });
-  const option = within(field).getByRole("option", { name: label });
-  fireEvent.change(field, { target: { value: (option as HTMLOptionElement).value } });
 }
 
 /** The palette „Segment“, `null` while it is not there. */
@@ -172,7 +163,8 @@ test("the palette „Segment“ shows with „Polywand“ only, from the first p
 });
 
 test("the palette „Segment“ stays within the plan: near its left edge it stands right of the first point, near its top below it (US 23)", async () => {
-  // The palette as wide and high as in the app.
+  // A palette wide and high enough to have no room left of points near the edge (jsdom measures
+  // nothing; in the app the palette of four symbols is narrower).
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
     this: HTMLElement,
   ) {
@@ -374,12 +366,31 @@ test("after an arc a double click ends the Polywand, a click on the first point 
   expect(createWalls).toHaveBeenCalledTimes(2);
 });
 
-test("an entry shows its shortcut, which chooses it while the palette is open; the pressed entry stays readable", async () => {
+test("every entry of the palette „Segment“ is a symbol without visible text; its name is the Segmentart, in the order G, T, D, R (#272)", async () => {
   const plan = await openWallTool(musterhausBackend());
   await chooseMethod("Polywand");
   userClick(plan, 0, 0);
 
-  expect(entry("Gerade")).toHaveTextContent("G");
+  const buttons = within(palette() as HTMLElement).getAllByRole("button");
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Gerade",
+    "Bogen: tangential",
+    "Bogen: drei Punkte",
+    "Bogen: Mitte und Radius",
+  ]);
+  for (const button of buttons) {
+    const name = button.getAttribute("aria-label");
+    expect(button.textContent, `${name} shows text`).toBe("");
+    expect(button.querySelector("svg"), `${name} has no symbol`).not.toBeNull();
+  }
+});
+
+test("an entry has its shortcut in tooltip and aria-keyshortcuts, which chooses it while the palette is open; the pressed entry stays readable", async () => {
+  const plan = await openWallTool(musterhausBackend());
+  await chooseMethod("Polywand");
+  userClick(plan, 0, 0);
+
+  expect(entry("Gerade")).toHaveAttribute("aria-keyshortcuts", "G");
   expect(entry("Gerade")).toHaveAttribute("title", "Gerade (G)");
   expect(entry("Bogen: tangential")).toHaveAttribute("aria-keyshortcuts", "T");
   expect(entry("Bogen: tangential")).toHaveAttribute("title", "Bogen: tangential (T)");

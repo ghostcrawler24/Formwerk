@@ -40,7 +40,8 @@ import "./ParameterList.css";
  * is a choice with preview ({@link PreviewSelect}, #186), drawn from the CAD Attributes of the
  * project, which the list loads for it. A
  * table (e.g. the layers of an Assembly) has a row per entry with a field per column,
- * buttons to move a row up or down or remove it, and „Zeile hinzufügen“; a table with fixed
+ * buttons to move a row up or down or remove it, and „Zeile hinzufügen“, its detail columns
+ * below it for the chosen row (see {@link TableField}, #275); a table with fixed
  * rows that the kernel shows as a grid (the pens of a Pen Set, #185) is a grid of its rows
  * with the fields of the chosen one beside it (see {@link TableGridField}). A field whose
  * components have different `values` starts empty with „verschieden“; one that holds no
@@ -262,9 +263,38 @@ function FieldInput({
 }
 
 /**
+ * Which row of a table with `count` rows is chosen (#275): the first at the start, a new row
+ * once added, after removing the chosen row its neighbour, a moved row stays chosen. `at` is
+ * the chosen row, -1 without rows.
+ */
+function useChosenRow(count: number) {
+  const [chosen, setChosen] = useState(0);
+  const at = Math.min(chosen, count - 1);
+  return {
+    at,
+    choose: setChosen,
+    afterAdd: () => setChosen(count),
+    // The chosen row stays chosen, wherever it moved.
+    afterMove: (index: number, by: number) =>
+      setChosen(at === index ? index + by : at === index + by ? index : at),
+    // The neighbour of the chosen row takes its place: the one after it, the last the one
+    // before it.
+    afterRemove: (index: number) =>
+      setChosen(index < at || at === count - 1 ? Math.max(at - 1, 0) : at),
+  };
+}
+
+/**
  * The field of a table: a row per entry with a field per column, each named with its row
  * (e.g. „Dicke (m) in Zeile 2“), buttons to move a row and to remove it, and „Zeile
- * hinzufügen“ below.
+ * hinzufügen“ below. A table with detail columns (the lines and the hatch of the layers of
+ * an Assembly, #275) shows only its other columns in the row, which starts with a button to
+ * choose it („Schicht 2 wählen“, with the name of a row from the kernel, „Zeile“ without
+ * one); the focus in a field of a row chooses it, too. Below the table stand the fields of
+ * the detail columns of the chosen row in the group named after it („Schicht 2“), like the
+ * fields beside the grid of a Pen Set (#185). The first row is chosen at the start, a new
+ * row is chosen, after removing the chosen row its neighbour is, a moved row stays chosen;
+ * without rows there is no group.
  */
 function TableField({
   parameter,
@@ -280,12 +310,28 @@ function TableField({
   onEdit: (text: string) => void;
 }) {
   const rows = tableRows(text) ?? [];
+  const { at, choose, afterAdd, afterMove, afterRemove } = useChosenRow(rows.length);
+  const details = parameter.columns.filter((column) => column.detail === true);
+  const columns = parameter.columns.filter((column) => column.detail !== true);
+  const choosing = details.length > 0;
+  const rowName = parameter.rowLabel ?? "Zeile";
   const edit = (next: TableRow[]) => onEdit(tableText(next));
+  const editCell = (index: number, key: string, cell: string) =>
+    edit(
+      rows.map((other, place) =>
+        place === index ? { ...other, cells: { ...other.cells, [key]: cell } } : other,
+      ),
+    );
   const move = (index: number, by: number) => {
     const next = [...rows];
-    const [row] = next.splice(index, 1);
-    next.splice(index + by, 0, row);
+    const [moved] = next.splice(index, 1);
+    next.splice(index + by, 0, moved);
+    afterMove(index, by);
     edit(next);
+  };
+  const remove = (index: number) => {
+    afterRemove(index);
+    edit(rows.filter((_, place) => place !== index));
   };
   return (
     <div className="parameter-field parameter-table">
@@ -293,34 +339,40 @@ function TableField({
       <table aria-label={parameter.label}>
         <thead>
           <tr>
-            {parameter.columns.map((column) => (
+            {choosing && <th />}
+            {columns.map((column) => (
               <th key={column.key}>{fieldLabel(column, units)}</th>
             ))}
             <th />
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
+          {rows.map((other, index) => (
             // Rows have no identity of their own; their place is what they are.
-            <tr key={index}>
-              {parameter.columns.map((column) => (
+            <tr key={index} onFocus={choosing ? () => choose(index) : undefined}>
+              {choosing && (
+                <td>
+                  <button
+                    type="button"
+                    className="btn table-row-choose"
+                    aria-label={`${rowName} ${index + 1} wählen`}
+                    aria-pressed={index === at}
+                    onClick={() => choose(index)}
+                  >
+                    {index + 1}
+                  </button>
+                </td>
+              )}
+              {columns.map((column) => (
                 <td key={column.key}>
                   <FieldInput
                     parameter={column}
                     label={`${fieldLabel(column, units)} in Zeile ${index + 1}`}
                     varied={false}
-                    text={row.cells[column.key] ?? ""}
-                    invalid={cellValue(column, row, units) === undefined}
+                    text={other.cells[column.key] ?? ""}
+                    invalid={cellValue(column, other, units) === undefined}
                     attributes={attributes}
-                    onEdit={(cell) =>
-                      edit(
-                        rows.map((other, at) =>
-                          at === index
-                            ? { ...other, cells: { ...other.cells, [column.key]: cell } }
-                            : other,
-                        ),
-                      )
-                    }
+                    onEdit={(cell) => editCell(index, column.key, cell)}
                   />
                 </td>
               ))}
@@ -347,7 +399,7 @@ function TableField({
                   type="button"
                   className="btn"
                   aria-label={`Zeile ${index + 1} entfernen`}
-                  onClick={() => edit(rows.filter((_, at) => at !== index))}
+                  onClick={() => remove(index)}
                 >
                   ×
                 </button>
@@ -359,10 +411,63 @@ function TableField({
       <button
         type="button"
         className="btn"
-        onClick={() => edit([...rows, newRow(parameter.columns)])}
+        onClick={() => {
+          afterAdd();
+          edit([...rows, newRow(parameter.columns)]);
+        }}
       >
         Zeile hinzufügen
       </button>
+      {choosing && rows[at] !== undefined && (
+        <TableDetail
+          name={`${rowName} ${at + 1}`}
+          columns={details}
+          row={rows[at]}
+          units={units}
+          attributes={attributes}
+          onEdit={(key, cell) => editCell(at, key, cell)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The group `name` (e.g. „Schicht 2“) with a field for each detail column of the chosen `row`
+ * of a table, named by its column only (#275).
+ */
+function TableDetail({
+  name,
+  columns,
+  row,
+  units,
+  attributes,
+  onEdit,
+}: {
+  name: string;
+  columns: readonly ParameterDefinition[];
+  row: TableRow;
+  units: ProjectUnits;
+  attributes: readonly CadAttributeList[] | null;
+  onEdit: (key: string, cell: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={name} className="table-detail">
+      <span className="table-detail-name">{name}</span>
+      {columns.map((column) => (
+        <label key={column.key} className="parameter-field">
+          <span>{fieldLabel(column, units)}</span>
+          <FieldInput
+            parameter={column}
+            label={fieldLabel(column, units)}
+            varied={false}
+            text={row.cells[column.key] ?? ""}
+            invalid={cellValue(column, row, units) === undefined}
+            attributes={attributes}
+            onEdit={(cell) => onEdit(column.key, cell)}
+          />
+        </label>
+      ))}
     </div>
   );
 }

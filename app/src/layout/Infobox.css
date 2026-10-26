@@ -51,6 +51,23 @@
   padding: 2px 6px;
 }
 
+/* The options of a choice field with symbols (#273): a row of symbol buttons, no higher than
+   a field of the row; the pressed one follows the rule of every button. */
+.infobox-symbols {
+  gap: 2px;
+}
+
+.infobox-symbols .infobox-label {
+  margin-right: 2px;
+}
+
+.infobox-symbols .infobox-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+}
+
 .infobox-next {
   padding: 0 6px;
   border: 1px solid var(--line);

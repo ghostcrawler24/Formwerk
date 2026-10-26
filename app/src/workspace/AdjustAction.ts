@@ -17,6 +17,7 @@ import { wallUnder } from "./Track";
 export const ADJUST_ACTION: EditActionDescription = {
   id: "adjust",
   name: "Anpassen",
+  icon: "adjust",
   shortcut: null,
   hotspots: ["endpoint"],
   refusal: adjustRefusal,
@@ -103,7 +104,7 @@ function useAdjustAction({
   };
   useAction({
     id: "adjust-walls",
-    icon: "adjust",
+    icon: ADJUST_ACTION.icon,
     label: "Anpassen",
     title:
       refusal === null

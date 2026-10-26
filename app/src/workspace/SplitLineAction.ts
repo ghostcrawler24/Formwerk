@@ -25,6 +25,7 @@ import { useUnits } from "./Units";
 export const SPLIT_LINE_ACTION: EditActionDescription = {
   id: "split-line",
   name: "Teilen",
+  icon: "split",
   shortcut: null,
   hotspots: ["referenceLine"],
   topbarOrder: 1,
@@ -128,7 +129,7 @@ function useSplitLineAction({
 
   useAction({
     id: "split-objects",
-    icon: "split",
+    icon: SPLIT_LINE_ACTION.icon,
     label: "Teilen",
     title:
       "Teilen: die Auswahl an einer Linie aus zwei Klicks teilen, oder eine Wand mit einem Klick auf ihre Bezugslinie",

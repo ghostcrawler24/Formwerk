@@ -174,7 +174,7 @@ test("an entry shows its shortcut, and while the palette is open the shortcut ch
   fireEvent.click(plan, { ...clientPoint(plan, ON_WALL_002, PLAN_CENTRE), shiftKey: true });
   fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
 
-  expect(entry("Drehen")).toHaveTextContent("Strg+E");
+  expect(entry("Drehen")).toHaveAttribute("aria-keyshortcuts", "Control+E");
   expect(entry("Drehen")).toHaveAttribute("title", "Drehen (Strg+E)");
   // Strg+E chooses „Drehen“ in the palette, with the click as its centre, before it would
   // start „Drehen“ anew from a centre still to be clicked.

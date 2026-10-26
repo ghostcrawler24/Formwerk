@@ -22,12 +22,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { Key, type ChainablePromiseElement } from "webdriverio";
+import { Key } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
 import { snapButton } from "./shellButtons";
-import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPointer, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, release, tabTitles, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPointer, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, release, tabTitles, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-2";
@@ -265,11 +265,6 @@ test("the demo of M3.2: a wall free without Shift, snapping only to points, with
 
   passed = true;
 });
-
-/** The floor plan of the Erdgeschoss: the viewport, named by the title of its tab. */
-function floorPlan(): ChainablePromiseElement {
-  return browser().$('[role="img"][aria-label="Grundriss Erdgeschoss"]');
-}
 
 /**
  * Waits until the label at the pointer and the field „Länge und Winkel“ of the status bar

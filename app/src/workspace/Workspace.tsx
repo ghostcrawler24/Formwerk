@@ -353,6 +353,7 @@ function workspaceRegistrations({
           lastFloorPlan={viewSwitch.lastFloorPlan}
           displayMode={threeDMode}
           onDisplayModeChange={setThreeDMode}
+          pointerStyle={inputAids.environment.pointer.style}
           onChanged={onChanged}
           selectionTargets={selectionTargets}
           marked={markedInThreeD}

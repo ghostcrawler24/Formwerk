@@ -24,6 +24,7 @@ import { lengthWithSymbol, useUnits } from "./Units";
 export const OFFSET_ACTION: EditActionDescription = {
   id: "offset",
   name: "Versetzen",
+  icon: "offset",
   shortcut: null,
   hotspots: ["body"],
   refusal: (selection) =>

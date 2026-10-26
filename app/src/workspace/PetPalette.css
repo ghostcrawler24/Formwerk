@@ -19,13 +19,10 @@
 
 .pet-palette-entry {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 4px 8px;
-  font: inherit;
-  font-size: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
   color: var(--text);
-  white-space: nowrap;
   background: none;
   border: 0;
   border-radius: var(--radius-s);
@@ -48,10 +45,4 @@
 .pet-palette-entry[aria-disabled="true"] {
   color: var(--dim);
   cursor: default;
-}
-
-.pet-palette-shortcut {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--dim);
 }

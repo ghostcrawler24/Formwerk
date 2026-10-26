@@ -153,3 +153,39 @@ export function selectedCenterTab(): HTMLElement {
   expect(selected).toHaveLength(1);
   return selected[0];
 }
+
+/**
+ * The group „Methode“ of the infobox, with a symbol button per Konstruktionsmethode (#273);
+ * waits for it, as the infobox shows it once the wall tool is on.
+ */
+export async function findMethodGroup(): Promise<HTMLElement> {
+  const infobox = within(screen.getByRole("banner")).getByRole("group", INFOBOX);
+  return within(infobox).findByRole("group", { name: "Methode" });
+}
+
+/** The group „Methode“ of the infobox, or `null` (e.g. while another tool is on). */
+export function queryMethodGroup(): HTMLElement | null {
+  const infobox = within(screen.getByRole("banner")).queryByRole("group", INFOBOX);
+  return infobox === null ? null : within(infobox).queryByRole("group", { name: "Methode" });
+}
+
+/** The button of the method `label` (e.g. „Rechteck“) in the group „Methode“. */
+export async function methodButton(label: string): Promise<HTMLElement> {
+  return within(await findMethodGroup()).getByRole("button", { name: label });
+}
+
+/** Chooses the method `label` in the group „Methode“ of the infobox, as a click does. */
+export async function chooseMethod(label: string): Promise<void> {
+  fireEvent.click(await methodButton(label));
+}
+
+/** Waits until the method `label` is the chosen (pressed) one, and it is the only one. */
+export async function expectMethod(label: string): Promise<void> {
+  const group = await findMethodGroup();
+  await waitFor(() => {
+    const pressed = within(group)
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-pressed") === "true");
+    expect(pressed.map((button) => button.getAttribute("aria-label"))).toEqual([label]);
+  });
+}

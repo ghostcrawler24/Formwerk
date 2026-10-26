@@ -282,6 +282,8 @@ export function mockAttributeParameters(
       return [
         name,
         parameter("layers", "Schichten", "table", {
+          // Each row is a „Schicht“; its lines and hatch stand below the table (#275).
+          rowLabel: "Schicht",
           columns: [
             reference("materialRef", "Baustoff", "buildingMaterial"),
             parameter("thickness", "Dicke", "length", positive),
@@ -294,19 +296,22 @@ export function mockAttributeParameters(
             }),
             // The boundary to the next layer and the end lines (#180): empty for the wall's
             // contour pen and solid.
-            pen("boundaryPen", "Stift der Schichtlinie", true),
+            { ...pen("boundaryPen", "Stift der Schichtlinie", true), detail: true },
             {
               ...reference("boundaryLineTypeRef", "Linientyp der Schichtlinie", "lineType"),
               optional: true,
+              detail: true,
             },
-            pen("endPen", "Stift der Endlinie", true),
+            { ...pen("endPen", "Stift der Endlinie", true), detail: true },
             {
               ...reference("endLineTypeRef", "Linientyp der Endlinie", "lineType"),
               optional: true,
+              detail: true,
             },
             // The orientation of the layer's cut hatch (#195): empty for global.
             parameter("hatchOrientation", "Ausrichtung der Schnittschraffur", "choice", {
               optional: true,
+              detail: true,
               options: MOCK_HATCH_ORIENTATIONS,
             }),
           ],

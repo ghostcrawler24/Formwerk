@@ -22,6 +22,7 @@ import { drawingAid, type ConnectedPoint } from "./DrawingAid";
 export const SPLIT_ACTION: EditActionDescription = {
   id: "split",
   name: "Wand teilen",
+  icon: "split-wall",
   shortcut: null,
   hotspots: ["referenceLine"],
   use: useSplitAction,
