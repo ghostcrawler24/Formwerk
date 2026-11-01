@@ -291,6 +291,7 @@ export type ActionIcon =
   | "reference-side"
   | "component-list"
   | "ai-chat"
+  | "history"
   | "panel"
   | "layers"
   | "validation"

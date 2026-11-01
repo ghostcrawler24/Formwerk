@@ -2,6 +2,7 @@ import type {
   AiAccess,
   AiAccount,
   AiChatRecord,
+  AiChatSummary,
   AiDecision,
   AiKeyCheck,
   AiLockAnswer,
@@ -776,6 +777,18 @@ export class MockBackendClient implements BackendClient {
 
   newAiChat(): Promise<Result<null, ErrorMessage>> {
     return Promise.resolve(this.#ai.newChat(this.#project?.folder ?? null));
+  }
+
+  aiChats(): Promise<Result<AiChatSummary[], ErrorMessage>> {
+    return Promise.resolve(this.#ai.chats(this.#project?.folder ?? null));
+  }
+
+  aiChatById(id: string): Promise<Result<AiChatRecord, ErrorMessage>> {
+    return Promise.resolve(this.#ai.chatById(this.#project?.folder ?? null, id));
+  }
+
+  deleteAiChat(id: string): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.deleteChat(this.#project?.folder ?? null, id));
   }
 
   setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {

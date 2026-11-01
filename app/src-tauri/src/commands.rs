@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::ai::{
-    AiAccount, AiChatRecord, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList, AiProviderInfo,
-    AiUsage,
+    AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
+    AiProviderInfo, AiUsage,
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
@@ -577,6 +577,20 @@ backend_commands! {
     /// *Neuer Chat* (#281): the current conversation stays in the archive and an empty one
     /// begins. An error without an open project.
     fn new_ai_chat() -> Result<(), ErrorMessage> => new_ai_chat();
+
+    /// The conversations of the open project (#282), the newest first, each with its ID, its
+    /// beginning, provider and model, the number of its lines and the start of its first line
+    /// of the user. One whose file is missing or is no chat is left out. An error without an
+    /// open project.
+    fn ai_chats() -> Result<Vec<AiChatSummary>, ErrorMessage> => ai_chats();
+
+    /// The conversation `id` of the open project, to read it (#282); it does not become the
+    /// current one. An error for one that is missing or is no chat.
+    fn ai_chat_by_id(id: String) -> Result<AiChatRecord, ErrorMessage> => ai_chat_by_id(&id);
+
+    /// Deletes the conversation `id` of the open project, its JSON and its Markdown (#282); if
+    /// it is the current one, an empty one begins. An error for one that is missing.
+    fn delete_ai_chat(id: String) -> Result<(), ErrorMessage> => delete_ai_chat(&id);
 
     /// Sets the address and the model name of the local OpenAI-compatible server `provider`
     /// (#219), e.g. `http://localhost:11434/v1` and `llama3.1`; empty text is not set. They are

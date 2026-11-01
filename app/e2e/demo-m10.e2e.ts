@@ -233,7 +233,7 @@ async function sendOrder(text: string): Promise<void> {
     .poll(() => browser().$('.ai-chat [role="status"]').getText(), { timeout: WAIT_TIMEOUT_MS })
     .toBe("");
   await expect
-    .poll(() => browser().$('[aria-label="Verlauf"]').getText(), { timeout: WAIT_TIMEOUT_MS })
+    .poll(() => browser().$('ol[aria-label="Verlauf"]').getText(), { timeout: WAIT_TIMEOUT_MS })
     .toContain(text);
 }
 

@@ -50,6 +50,27 @@ pub struct AiChatRecord {
     pub lines: Vec<AiChatLine>,
 }
 
+/// A row of the list of the conversations (#282): what *Verlauf* shows before one is opened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChatSummary {
+    /// The ID of the conversation.
+    pub id: String,
+    /// When it began, RFC 3339 in UTC.
+    pub started: String,
+    /// The ID of the provider chosen for it; left out if none was.
+    #[specta(optional)]
+    pub provider: Option<String>,
+    /// The model chosen for it; left out if none was.
+    #[specta(optional)]
+    pub model: Option<String>,
+    /// How many lines it has.
+    pub lines: u32,
+    /// The first 80 characters of the first line of the user; left out if it has none.
+    #[specta(optional)]
+    pub first_user: Option<String>,
+}
+
 /// The conversation that is current in a project: `id` is `None` for a new one that has no
 /// line yet.
 #[derive(Debug, Clone)]
@@ -113,6 +134,63 @@ impl Orchestrator {
     pub fn new_ai_chat(&self) -> Result<(), OrchestratorError> {
         let project = self.chat_project()?;
         self.set_current_chat(&project, None);
+        Ok(())
+    }
+
+    /// The conversations of the open project, the newest first (#282). One whose file is
+    /// missing or is no chat is left out. An error without an open project.
+    pub fn ai_chats(&self) -> Result<Vec<AiChatSummary>, OrchestratorError> {
+        let project = self.chat_project()?;
+        // Taking over the chat from before is part of finding the current one.
+        self.current_chat()?;
+        let store = self.ai_store();
+        let mut ids: Vec<String> = store
+            .list(&chat_folder(&project))
+            .iter()
+            .filter_map(|name| name.strip_suffix(".json").map(str::to_string))
+            .collect();
+        ids.sort_unstable_by(|a, b| b.cmp(a));
+        Ok(ids
+            .into_iter()
+            .filter_map(|id| {
+                let chat = read_chat(&store, &project, &id)?;
+                let first_user = chat.lines.iter().find_map(|line| match line {
+                    AiChatLine::User { text, .. } => Some(text.chars().take(80).collect()),
+                    _ => None,
+                });
+                Some(AiChatSummary {
+                    started: chat.started.unwrap_or_else(|| started_of(&id)),
+                    provider: chat.provider,
+                    model: chat.model,
+                    lines: u32::try_from(chat.lines.len()).unwrap_or(u32::MAX),
+                    first_user,
+                    id,
+                })
+            })
+            .collect())
+    }
+
+    /// The conversation `id` of the open project, to read it (#282); it does not become the
+    /// current one. An error without an open project and for one that is missing or no chat.
+    pub fn ai_chat_by_id(&self, id: &str) -> Result<AiChatRecord, OrchestratorError> {
+        let project = self.chat_project()?;
+        read_chat(&self.ai_store(), &project, id).ok_or_else(|| missing_chat(id))
+    }
+
+    /// Deletes the conversation `id` of the open project, its JSON and its Markdown (#282).
+    /// If it is the current one, an empty one begins. An error without an open project, for
+    /// one that is missing, and if a file cannot be deleted.
+    pub fn delete_ai_chat(&self, id: &str) -> Result<(), OrchestratorError> {
+        let project = self.chat_project()?;
+        let store = self.ai_store();
+        if !store.exists(&chat_file(&project, id, "json")) {
+            return Err(missing_chat(id));
+        }
+        store.remove(&chat_file(&project, id, "json"))?;
+        store.remove(&chat_file(&project, id, "md"))?;
+        if self.current_chat()?.1.as_deref() == Some(id) {
+            self.set_current_chat(&project, None);
+        }
         Ok(())
     }
 
@@ -193,6 +271,20 @@ impl Orchestrator {
             .project_metadata()
             .map_or("project", |metadata| metadata.id())
             .to_string())
+    }
+}
+
+/// The conversation `id` from its file, with its ID; `None` if it is missing or no chat.
+fn read_chat(store: &UserStore, project: &str, id: &str) -> Option<AiChatRecord> {
+    let text = store.read_text(&chat_file(project, id, "json"))?;
+    let mut chat = serde_json::from_str::<AiChatRecord>(&text).ok()?;
+    chat.id.get_or_insert_with(|| id.to_string());
+    Some(chat)
+}
+
+fn missing_chat(id: &str) -> OrchestratorError {
+    OrchestratorError::Ai {
+        message: format!("Das Gespräch „{id}“ gibt es nicht (mehr)."),
     }
 }
 

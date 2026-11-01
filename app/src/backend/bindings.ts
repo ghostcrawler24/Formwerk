@@ -865,6 +865,44 @@ async newAiChat() : Promise<Result<null, ErrorMessage>> {
 }
 },
 /**
+ * The conversations of the open project (#282), the newest first, each with its ID, its
+ * beginning, provider and model, the number of its lines and the start of its first line
+ * of the user. One whose file is missing or is no chat is left out. An error without an
+ * open project.
+ */
+async aiChats() : Promise<Result<AiChatSummary[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_chats") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The conversation `id` of the open project, to read it (#282); it does not become the
+ * current one. An error for one that is missing or is no chat.
+ */
+async aiChatById(id: string) : Promise<Result<AiChatRecord, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_chat_by_id", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Deletes the conversation `id` of the open project, its JSON and its Markdown (#282); if
+ * it is the current one, an empty one begins. An error for one that is missing.
+ */
+async deleteAiChat(id: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_ai_chat", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Sets the address and the model name of the local OpenAI-compatible server `provider`
  * (#219), e.g. `http://localhost:11434/v1` and `llama3.1`; empty text is not set. They are
  * kept in the user-local folder, never in the project. Answers with its account. An error
@@ -1060,6 +1098,34 @@ model?: string | null;
  * The lines, the oldest first; none for a new chat.
  */
 lines: AiChatLine[] }
+/**
+ * A row of the list of the conversations (#282): what *Verlauf* shows before one is opened.
+ */
+export type AiChatSummary = { 
+/**
+ * The ID of the conversation.
+ */
+id: string; 
+/**
+ * When it began, RFC 3339 in UTC.
+ */
+started: string; 
+/**
+ * The ID of the provider chosen for it; left out if none was.
+ */
+provider?: string | null; 
+/**
+ * The model chosen for it; left out if none was.
+ */
+model?: string | null; 
+/**
+ * How many lines it has.
+ */
+lines: number; 
+/**
+ * The first 80 characters of the first line of the user; left out if it has none.
+ */
+firstUser?: string | null }
 /**
  * The decision of the user over entries of the open AI Change Set.
  */

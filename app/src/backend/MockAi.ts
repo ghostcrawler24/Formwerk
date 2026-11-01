@@ -2,6 +2,7 @@ import type {
   AiAccount,
   AiChatLine,
   AiChatRecord,
+  AiChatSummary,
   AiDecision,
   AiKeyCheck,
   AiLockAnswer,
@@ -219,7 +220,7 @@ export class MockAi {
       chats.archive.push(saved);
       chats.current = chats.archive.length - 1;
       saved.id = `20261101-${String(chats.current).padStart(6, "0")}-000000`;
-      saved.started = "2026-11-01T09:30:00Z";
+      saved.started = `2026-11-01T09:${String(30 + chats.current).padStart(2, "0")}:00Z`;
     } else {
       saved.id = chats.archive[chats.current]?.id;
       saved.started = chats.archive[chats.current]?.started;
@@ -234,6 +235,55 @@ export class MockAi {
       return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
     }
     this.#archive(folder).current = null;
+    return { status: "ok", data: null };
+  }
+
+  /** The conversations of the project in `folder`, the newest first, as the core lists them. */
+  chats(folder: string | null): Result<AiChatSummary[], ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const rows = this.#archive(folder).archive.map((chat): AiChatSummary => {
+      const first = chat.lines.find((line) => line.kind === "user");
+      return {
+        id: chat.id ?? "",
+        started: chat.started ?? "",
+        ...(chat.provider == null ? {} : { provider: chat.provider }),
+        ...(chat.model == null ? {} : { model: chat.model }),
+        lines: chat.lines.length,
+        ...(first?.kind === "user" ? { firstUser: first.text.slice(0, 80) } : {}),
+      };
+    });
+    return { status: "ok", data: rows.reverse() };
+  }
+
+  /** The conversation `id` of the project in `folder`; it does not become the current one. */
+  chatById(folder: string | null, id: string): Result<AiChatRecord, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const found = this.#archive(folder).archive.find((chat) => chat.id === id);
+    return found === undefined
+      ? { status: "error", error: { message: `Das Gespräch „${id}“ gibt es nicht (mehr).` } }
+      : { status: "ok", data: structuredClone(found) };
+  }
+
+  /** Deletes the conversation `id`; the current one: an empty one begins. */
+  deleteChat(folder: string | null, id: string): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const chats = this.#archive(folder);
+    const position = chats.archive.findIndex((chat) => chat.id === id);
+    if (position < 0) {
+      return { status: "error", error: { message: `Das Gespräch „${id}“ gibt es nicht (mehr).` } };
+    }
+    chats.archive.splice(position, 1);
+    if (chats.current === position) {
+      chats.current = null;
+    } else if (chats.current !== null && chats.current > position) {
+      chats.current -= 1;
+    }
     return { status: "ok", data: null };
   }
 

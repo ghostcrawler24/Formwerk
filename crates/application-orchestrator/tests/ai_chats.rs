@@ -303,3 +303,141 @@ fn the_latest_conversation_is_the_current_one_after_a_restart() {
 
     assert_eq!(restarted.ai_chat().unwrap().lines, vec![user("Zwei", None)]);
 }
+
+/// Saves `lines` as a conversation of its own (a *Neuer Chat* before it) and returns its ID.
+fn conversation(orchestrator: &Orchestrator, lines: Vec<AiChatLine>) -> String {
+    orchestrator.new_ai_chat().unwrap();
+    orchestrator.save_ai_chat(&chat(lines)).unwrap();
+    orchestrator.ai_chat().unwrap().id.unwrap()
+}
+
+#[test]
+fn the_list_has_the_newest_first_with_the_fields_of_each_conversation() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    assert!(orchestrator.ai_chats().unwrap().is_empty());
+    let long = "x".repeat(200);
+    let first = conversation(
+        &orchestrator,
+        vec![ai("Vorspann"), user("Hallo?", None), ai("Hallo.")],
+    );
+    let second = conversation(&orchestrator, vec![user(&long, Some(AiMode::Ask))]);
+
+    let list = orchestrator.ai_chats().unwrap();
+
+    assert_eq!(
+        list.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+        vec![second.as_str(), first.as_str()]
+    );
+    assert_eq!(list[0].started, "2026-11-01T09:31:00Z");
+    assert_eq!(list[1].started, "2026-11-01T09:30:00Z");
+    assert_eq!(list[1].provider.as_deref(), Some("claude"));
+    assert_eq!(list[1].model.as_deref(), Some("klein-1"));
+    assert_eq!(list[1].lines, 3);
+    // The first line of the user, not the first line.
+    assert_eq!(list[1].first_user.as_deref(), Some("Hallo?"));
+    assert_eq!(list[0].lines, 1);
+    assert_eq!(list[0].first_user.as_deref(), Some("x".repeat(80).as_str()));
+}
+
+#[test]
+fn the_list_leaves_out_a_missing_or_invalid_file() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let kept = conversation(&orchestrator, vec![user("Bleibt", None)]);
+    let broken = conversation(&orchestrator, vec![user("Kaputt", None)]);
+    let lone_markdown = "20261101-120000-abcdef";
+    let folder = user_data
+        .path()
+        .join("ai/chats/project-valid-hosted-opening");
+    fs::write(folder.join(format!("{broken}.json")), "{ kaputt").unwrap();
+    fs::write(folder.join(format!("{lone_markdown}.md")), "# Nur Markdown").unwrap();
+
+    let list = orchestrator.ai_chats().unwrap();
+
+    assert_eq!(
+        list.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+        vec![kept.as_str()]
+    );
+}
+
+#[test]
+fn a_conversation_can_be_read_by_its_id_and_a_missing_one_says_so() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let old = conversation(&orchestrator, vec![user("Alt", None), ai("Ja.")]);
+    conversation(&orchestrator, vec![user("Neu", None)]);
+
+    let read = orchestrator.ai_chat_by_id(&old).unwrap();
+
+    assert_eq!(read.lines, vec![user("Alt", None), ai("Ja.")]);
+    assert_eq!(read.id.as_deref(), Some(old.as_str()));
+    // Reading does not make it the current one.
+    assert_eq!(
+        orchestrator.ai_chat().unwrap().lines,
+        vec![user("Neu", None)]
+    );
+    let error = orchestrator
+        .ai_chat_by_id("20200101-000000-000000")
+        .unwrap_err();
+    assert!(error.to_string().contains("gibt es nicht"), "{error}");
+    assert!(orchestrator.ai_chat_by_id("../../x").is_err());
+}
+
+#[test]
+fn deleting_removes_both_files_and_only_those() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let old = conversation(&orchestrator, vec![user("Alt", None)]);
+    let current = conversation(&orchestrator, vec![user("Neu", None)]);
+
+    orchestrator.delete_ai_chat(&old).unwrap();
+
+    let files = archive(&user_data);
+    assert_eq!(
+        names(&files, ".json"),
+        vec![format!("{current}.json")],
+        "{files:?}"
+    );
+    assert_eq!(names(&files, ".md"), vec![format!("{current}.md")]);
+    assert_eq!(
+        orchestrator.ai_chat().unwrap().lines,
+        vec![user("Neu", None)]
+    );
+    let error = orchestrator.delete_ai_chat(&old).unwrap_err();
+    assert!(error.to_string().contains("gibt es nicht"), "{error}");
+}
+
+#[test]
+fn deleting_the_current_conversation_empties_the_chat_and_a_save_begins_another() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let before = conversation(&orchestrator, vec![user("Alt", None)]);
+    let current = conversation(&orchestrator, vec![user("Aktuell", None)]);
+
+    orchestrator.delete_ai_chat(&current).unwrap();
+
+    assert_eq!(orchestrator.ai_chat().unwrap(), AiChatRecord::default());
+    assert_eq!(names(&archive(&user_data), ".json").len(), 1);
+    // The older one does not become the current one by itself; the next save is a new file.
+    orchestrator
+        .save_ai_chat(&chat(vec![user("Danach", None)]))
+        .unwrap();
+    let list = orchestrator.ai_chats().unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().any(|row| row.id == before));
+    assert_eq!(
+        orchestrator.ai_chat().unwrap().lines,
+        vec![user("Danach", None)]
+    );
+}
+
+#[test]
+fn the_archive_operations_need_an_open_project() {
+    let user_data = UserDataFolder::new();
+    let orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+
+    assert!(orchestrator.ai_chats().is_err());
+    assert!(orchestrator.ai_chat_by_id("x").is_err());
+    assert!(orchestrator.delete_ai_chat("x").is_err());
+}

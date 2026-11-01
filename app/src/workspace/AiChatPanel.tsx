@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { AiMode, AiSetEntry, ProjectState } from "../backend/BackendClient";
+import type { AiChatSummary, AiMode, AiSetEntry, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { SymbolButton } from "../layout/SymbolButton";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
 import { maskedKey, useAiAccounts } from "./AiAccounts";
 import { AiAttachmentBar } from "./AiAttachmentBar";
@@ -180,6 +181,40 @@ export function AiChatPanel({
 
   const references = uniqueReferences(parseReferences(text));
 
+  // The earlier conversations (#282): the list, or one to read, without a field to write in.
+  if (chat.view.kind !== "chat") {
+    return (
+      <div className="ai-chat">
+        <AiChatHead chat={chat} />
+        {chat.view.kind === "history" ? (
+          <ChatHistory
+            chats={chat.view.chats}
+            onRead={chat.read}
+            onDelete={chat.deleteChat}
+            onBack={chat.closeHistory}
+          />
+        ) : (
+          <>
+            <div className="ai-chat-reading">
+              <button type="button" className="btn" onClick={chat.closeHistory}>
+                Zurück zum Chat
+              </button>
+              <span className="ai-chat-reading-title">
+                {`Gespräch vom ${chatDate(chat.view.record.started)}`}
+              </span>
+            </div>
+            <ChatLines
+              lines={chat.view.record.lines}
+              index={index}
+              target={target}
+              onOpenAccounts={() => contract.openDialog(ACCOUNTS_DIALOG)}
+            />
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="ai-chat">
       <AiChatHead chat={chat} />
@@ -344,13 +379,15 @@ const MODES: readonly { value: AiMode; label: string }[] = [
  * PDFs) or that the name is the user's own. Provider and model are left out while there is
  * no provider to choose. The mode „Full Access“ is red, as the AI then changes the project
  * without asking. *Neuer Chat* empties the chat and starts with the standard model in the
- * Approval Mode.
+ * Approval Mode. *Verlauf* (#282) shows the list of the earlier conversations instead of the
+ * chat; provider, model and mode are then left out.
  */
 function AiChatHead({ chat }: { chat: AiChat }) {
   const provider = chat.providers.find((other) => other.id === chat.provider);
+  const writing = chat.view.kind === "chat";
   return (
     <div className="ai-chat-head">
-      {chat.providers.length > 0 ? (
+      {writing && chat.providers.length > 0 ? (
         <>
           <select
             className="field-input ai-chat-provider"
@@ -387,21 +424,123 @@ function AiChatHead({ chat }: { chat: AiChat }) {
           <span className="ai-chat-model-note">{modelNote(provider, chat.model)}</span>
         </>
       ) : null}
-      <select
-        className={`field-input ai-chat-mode${chat.mode === "fullAccess" ? " ai-chat-mode-full-access" : ""}`}
-        aria-label="Modus"
-        value={chat.mode}
-        onChange={(event) => chat.setMode(event.target.value as AiMode)}
-      >
-        {MODES.map((mode) => (
-          <option key={mode.value} value={mode.value}>
-            {mode.label}
-          </option>
-        ))}
-      </select>
+      {writing ? (
+        <select
+          className={`field-input ai-chat-mode${chat.mode === "fullAccess" ? " ai-chat-mode-full-access" : ""}`}
+          aria-label="Modus"
+          value={chat.mode}
+          onChange={(event) => chat.setMode(event.target.value as AiMode)}
+        >
+          {MODES.map((mode) => (
+            <option key={mode.value} value={mode.value}>
+              {mode.label}
+            </option>
+          ))}
+        </select>
+      ) : null}
+      <SymbolButton
+        icon="history"
+        name="Verlauf"
+        size={16}
+        className="btn ai-chat-history"
+        pressed={!writing}
+        onClick={chat.openHistory}
+      />
       <button type="button" className="btn ai-chat-new" onClick={chat.newChat}>
         Neuer Chat
       </button>
+    </div>
+  );
+}
+
+/** The beginning of a conversation for people: `2026-11-01T09:30:00Z` as „01.11.2026, 09:30 UTC“. */
+function chatDate(started: string | null | undefined): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(started ?? "");
+  return match === null ? (started ?? "") : `${match[3]}.${match[2]}.${match[1]}, ${match[4]} UTC`;
+}
+
+/**
+ * The list „Frühere Gespräche“ (#282), the newest first: an entry opens the conversation to
+ * read, and the bin beside it asks before it deletes. `chats` is `null` while the list loads.
+ */
+function ChatHistory({
+  chats,
+  onRead,
+  onDelete,
+  onBack,
+}: {
+  chats: readonly AiChatSummary[] | null;
+  onRead: (id: string) => void;
+  onDelete: (id: string) => Promise<boolean>;
+  onBack: () => void;
+}) {
+  // The conversation whose deletion waits for the answer of the user.
+  const [asking, setAsking] = useState<string | null>(null);
+  return (
+    <div className="ai-chat-history-view">
+      <div className="ai-chat-reading">
+        <button type="button" className="btn" onClick={onBack}>
+          Zurück zum Chat
+        </button>
+      </div>
+      {chats === null ? null : chats.length === 0 ? (
+        <p className="ai-chat-history-empty" role="note">
+          Noch keine früheren Gespräche.
+        </p>
+      ) : (
+        <ul className="ai-chat-history-list" aria-label="Frühere Gespräche">
+          {chats.map((row) => {
+            const date = chatDate(row.started);
+            return (
+              <li key={row.id} className="ai-chat-history-item">
+                {asking === row.id ? (
+                  <div role="group" aria-label="Löschen bestätigen" className="ai-chat-confirm">
+                    <span>{`Gespräch vom ${date} löschen?`}</span>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        setAsking(null);
+                        void onDelete(row.id);
+                      }}
+                    >
+                      Löschen
+                    </button>
+                    <button type="button" className="btn" onClick={() => setAsking(null)}>
+                      Abbrechen
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn ai-chat-history-open"
+                      aria-label={`Gespräch vom ${date} lesen`}
+                      onClick={() => onRead(row.id)}
+                    >
+                      <span className="ai-chat-history-date">{date}</span>
+                      <span className="ai-chat-history-meta">
+                        {[row.provider, row.model].filter(Boolean).join(" · ")}
+                        {` · ${row.lines} ${row.lines === 1 ? "Zeile" : "Zeilen"}`}
+                      </span>
+                      {row.firstUser === undefined ? null : (
+                        <span className="ai-chat-history-first">{row.firstUser}</span>
+                      )}
+                    </button>
+                    <SymbolButton
+                      icon="delete"
+                      name={`Gespräch vom ${date} löschen`}
+                      size={16}
+                      className="btn ai-chat-history-delete"
+                      onClick={() => setAsking(row.id)}
+                    />
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
