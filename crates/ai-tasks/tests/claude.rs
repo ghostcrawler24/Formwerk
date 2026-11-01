@@ -1,7 +1,8 @@
 //! Der Lauf der Testaufträge gegen Claude (#280, spec #279, *Testaufträge und Lauf*): the
 //! orders of `fixtures/ai-tasks/` played to the real model, in the variant that
-//! `FORMWERK_AI_VARIANT` names, with the API key in `FORMWERK_AI_TASKS_KEY`. Not in the CI:
-//! it needs network and costs tokens. The orders, the variants and the run are those of
+//! `FORMWERK_AI_VARIANT` names, with the API key in `FORMWERK_AI_TASKS_KEY`, at most for the
+//! budget in `FORMWERK_AI_TASKS_BUDGET_USD` (5 USD without it). Not in the CI: it needs
+//! network and costs tokens. The orders, the variants and the run are those of
 //! `application-orchestrator/tests/ai_tasks.rs`, whose tests without network check them; see
 //! `Documentation/software-architektur/ki-inventar.md`.
 
@@ -16,10 +17,16 @@ mod support;
 
 #[path = "../../application-orchestrator/tests/support/ai_tasks.rs"]
 mod ai_tasks;
-use ai_tasks::{Outcome, Run, VARIANTS, Variant, run_task, tasks};
+use ai_tasks::{Budget, Outcome, Run, TaskStatus, VARIANTS, Variant, run_tasks, tasks};
 
 /// The model of the run against Claude, the same before and after M3.8 (spec #279).
-const MODEL: &str = "claude-opus-5-5";
+const MODEL: &str = "claude-sonnet-5-5";
+
+/// What a run may cost at most without [`BUDGET_VARIABLE`], in USD.
+const BUDGET_USD: f64 = 5.0;
+
+/// The environment variable with what a run may cost at most, in USD.
+const BUDGET_VARIABLE: &str = "FORMWERK_AI_TASKS_BUDGET_USD";
 
 /// The environment variable with the API key of Anthropic for the run against Claude.
 const KEY_VARIABLE: &str = "FORMWERK_AI_TASKS_KEY";
@@ -44,6 +51,7 @@ fn tasks_run_against_claude() {
             )
         });
     let variant = variant_from_environment();
+    let budget = Arc::new(Budget::new(budget_from_environment()));
     let claude = ai_claude::ClaudeProvider::new().expect("the HTTP client starts");
     let run = Run {
         provider_id: "claude",
@@ -51,27 +59,27 @@ fn tasks_run_against_claude() {
         key: Some(&key),
         model: Some(MODEL),
         variant,
+        budget: Some(budget.clone()),
     };
-    let outcomes: Vec<Outcome> = tasks()
-        .iter()
-        .map(|task| {
-            let outcome = run_task(task, &run);
-            println!(
-                "{}: {} ({} Werkzeugaufrufe, {} + {} Tokens, {} Reparaturversuche)",
-                outcome.id,
-                if outcome.success {
-                    "erreicht"
-                } else {
-                    "verfehlt"
-                },
-                outcome.tool_calls.len(),
-                outcome.tokens.input,
-                outcome.tokens.output,
-                outcome.repair_attempts
-            );
-            outcome
-        })
-        .collect();
+    let outcomes: Vec<Outcome> = run_tasks(&tasks(), &run, |outcome| {
+        println!(
+            "{}: {} ({} Werkzeugaufrufe, {} + {} Tokens, {} Reparaturversuche, {:.4} USD; \
+             bisher {:.4} von {:.2} USD)",
+            outcome.id,
+            match (outcome.success, outcome.status) {
+                (true, _) => "erreicht",
+                (false, TaskStatus::Skipped) => "nicht gelaufen",
+                (false, _) => "verfehlt",
+            },
+            outcome.tool_calls.len(),
+            outcome.tokens.input,
+            outcome.tokens.output,
+            outcome.repair_attempts,
+            outcome.cost_usd,
+            budget.spent_usd(),
+            budget.limit_usd
+        );
+    });
     let path = results_folder().join(format!("{}.json", variant.name));
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let results = serde_json::json!({
@@ -81,11 +89,31 @@ fn tasks_run_against_claude() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs(),
-        "summary": summary(&outcomes),
+        "summary": summary(&outcomes, &budget),
         "tasks": outcomes,
     });
     fs::write(&path, serde_json::to_string_pretty(&results).unwrap()).unwrap();
+    println!(
+        "Kosten: {:.4} USD von höchstens {:.2} USD",
+        budget.spent_usd(),
+        budget.limit_usd
+    );
     println!("Ergebnis: {}", path.display());
+}
+
+/// The budget `FORMWERK_AI_TASKS_BUDGET_USD` names, [`BUDGET_USD`] without it; anything but a
+/// number above 0 is an error.
+fn budget_from_environment() -> f64 {
+    let Ok(text) = std::env::var(BUDGET_VARIABLE) else {
+        return BUDGET_USD;
+    };
+    text.trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|usd| usd.is_finite() && *usd > 0.0)
+        .unwrap_or_else(|| {
+            panic!("{BUDGET_VARIABLE}={text} ist kein Betrag in USD über 0, z. B. 5 oder 2.5")
+        })
 }
 
 /// The variant `FORMWERK_AI_VARIANT` names, `heute` without it; any other name is an error
@@ -115,16 +143,21 @@ fn results_folder() -> PathBuf {
     target.join("ai-tasks")
 }
 
-/// The sums over the results of all tasks.
-fn summary(outcomes: &[Outcome]) -> Value {
+/// The sums over the results of all tasks, with the budget of the run.
+fn summary(outcomes: &[Outcome], budget: &Budget) -> Value {
     serde_json::json!({
         "tasks": outcomes.len(),
+        "skipped": outcomes
+            .iter()
+            .filter(|outcome| outcome.status == TaskStatus::Skipped)
+            .count(),
         "successes": outcomes.iter().filter(|outcome| outcome.success).count(),
         "toolCalls": outcomes.iter().map(|outcome| outcome.tool_calls.len()).sum::<usize>(),
         "tokens": {
             "input": outcomes.iter().map(|outcome| outcome.tokens.input).sum::<u64>(),
             "output": outcomes.iter().map(|outcome| outcome.tokens.output).sum::<u64>(),
         },
+        "budgetUsd": budget.limit_usd,
         "costUsd": outcomes.iter().map(|outcome| outcome.cost_usd).sum::<f64>(),
         "repairAttempts": outcomes.iter().map(|outcome| outcome.repair_attempts).sum::<u32>(),
     })

@@ -25,7 +25,9 @@ mod support;
 
 #[path = "support/ai_tasks.rs"]
 mod ai_tasks;
-use ai_tasks::{Run, Tokens, VARIANTS, run_task, scripted, scripted_in, tasks, variant};
+use ai_tasks::{
+    Budget, Run, Tokens, VARIANTS, run_task, run_tasks, scripted, scripted_in, tasks, variant,
+};
 
 #[test]
 fn every_expectation_holds_after_its_solution_and_not_on_the_project_before() {
@@ -157,6 +159,7 @@ fn each_variant_offers_its_tools_and_the_system_text_names_only_those() {
                 key: None,
                 model: None,
                 variant: variant(name),
+                budget: None,
             },
         );
 
@@ -183,5 +186,66 @@ fn each_variant_offers_its_tools_and_the_system_text_names_only_those() {
                 assert!(request.system.contains(tool), "{name}: {tool}");
             }
         }
+    }
+}
+
+#[test]
+fn a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_tasks() {
+    let tasks = tasks();
+    // At the price of claude-sonnet-5-5 (2 / 10 USD for a million tokens in / out) the answer
+    // of the first task costs 0.007 USD; the first answer of the second 0.012 USD more and so
+    // crosses the budget of 0.015 USD.
+    let provider = Arc::new(
+        ScriptedProvider::from_json(
+            r#"[
+                { "text": "Erledigt.", "tokens": { "input": 1000, "output": 500 } },
+                { "toolCalls": [{ "name": "overview" }], "tokens": { "input": 1000, "output": 1000 } },
+                { "text": "Erledigt.", "tokens": { "input": 1000, "output": 1000 } }
+            ]"#,
+        )
+        .unwrap(),
+    );
+    let budget = Arc::new(Budget::new(0.015));
+
+    let outcomes = run_tasks(
+        &tasks,
+        &Run {
+            provider_id: "fake",
+            provider: provider.clone(),
+            key: None,
+            model: Some("claude-sonnet-5-5"),
+            variant: variant("heute"),
+            budget: Some(budget.clone()),
+        },
+        |_| {},
+    );
+
+    assert_eq!(
+        provider.requests().len(),
+        2,
+        "no request after the answer that crosses the budget"
+    );
+    assert!(
+        (budget.spent_usd() - 0.019).abs() < 1e-9,
+        "{}",
+        budget.spent_usd()
+    );
+    let results = serde_json::to_value(&outcomes).unwrap();
+    let ids: Vec<&str> = results
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["id"].as_str().unwrap())
+        .collect();
+    let all: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
+    assert_eq!(ids, all, "every task has a result");
+    assert_eq!(results[0]["status"], "answered", "{:#}", results[0]);
+    assert_eq!(results[1]["success"], false, "{:#}", results[1]);
+    assert_eq!(results[1]["failure"], "Budget erreicht", "{:#}", results[1]);
+    for skipped in &results.as_array().unwrap()[2..] {
+        assert_eq!(skipped["status"], "skipped", "{skipped:#}");
+        assert_eq!(skipped["success"], false, "{skipped:#}");
+        assert_eq!(skipped["failure"], "nicht gelaufen (Budget)", "{skipped:#}");
+        assert_eq!(skipped["toolCalls"], serde_json::json!([]), "{skipped:#}");
     }
 }

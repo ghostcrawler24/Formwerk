@@ -11,11 +11,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ai_provider::{
-    AiError, AiMessage, AiProvider, AiRequest, AiResponse, KeyUse, ModelList, ScriptedProvider,
+    AiError, AiErrorKind, AiMessage, AiProvider, AiRequest, AiResponse, KeyUse, ModelList,
+    ScriptedProvider,
 };
 use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiMode, AiOrder, AiOrderEnd, AiOrderStatus,
-    run_ai_order,
+    AiPrice, run_ai_order,
 };
 use application_orchestrator::{Criterion, Orchestrator, ParameterValue};
 use serde::{Deserialize, Serialize};
@@ -133,7 +134,7 @@ pub struct Outcome {
     /// Whether every check of the expectation is met.
     pub success: bool,
     pub checks: Vec<CheckOutcome>,
-    pub status: AiOrderStatus,
+    pub status: TaskStatus,
     /// The names of the tools the AI called, in order.
     pub tool_calls: Vec<String>,
     pub tokens: Tokens,
@@ -143,8 +144,30 @@ pub struct Outcome {
     pub repair_attempts: u32,
     /// The texts of the AI.
     pub answer: String,
-    /// Why the order ended without an answer; `None` if it answered.
+    /// Why the order ended without an answer, [`BUDGET_REACHED`] if the budget of the run
+    /// stopped it, [`SKIPPED`] if it did not run; `None` if it answered.
     pub failure: Option<String>,
+}
+
+/// How a task ended: as its order ended, or not run because the budget of the run was
+/// reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TaskStatus {
+    Answered,
+    Cancelled,
+    Failed,
+    Skipped,
+}
+
+impl From<AiOrderStatus> for TaskStatus {
+    fn from(status: AiOrderStatus) -> Self {
+        match status {
+            AiOrderStatus::Answered => Self::Answered,
+            AiOrderStatus::Cancelled => Self::Cancelled,
+            AiOrderStatus::Failed => Self::Failed,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -171,7 +194,47 @@ pub struct Run<'a> {
     /// The model of the order; `None`: the provider's standard model.
     pub model: Option<&'a str>,
     pub variant: &'a Variant,
+    /// What the run may cost at most; `None`: no limit.
+    pub budget: Option<Arc<Budget>>,
 }
+
+/// The cost limit of a run (#290): the costs of each answer of the provider count against it,
+/// from its tokens and the price of the model in the price list of the orchestrator. Once
+/// the limit is reached, no further request goes to the provider.
+pub struct Budget {
+    /// USD the run may spend at most.
+    pub limit_usd: f64,
+    spent_usd: Mutex<f64>,
+}
+
+impl Budget {
+    pub fn new(limit_usd: f64) -> Self {
+        Self {
+            limit_usd,
+            spent_usd: Mutex::new(0.0),
+        }
+    }
+
+    /// USD the answers so far cost.
+    pub fn spent_usd(&self) -> f64 {
+        *self.spent_usd.lock().unwrap()
+    }
+
+    /// Whether the answers so far cost the limit or more.
+    pub fn reached(&self) -> bool {
+        self.spent_usd() >= self.limit_usd
+    }
+
+    fn spend(&self, usd: f64) {
+        *self.spent_usd.lock().unwrap() += usd;
+    }
+}
+
+/// Why a task failed whose order the budget of the run stopped.
+pub const BUDGET_REACHED: &str = "Budget erreicht";
+
+/// Why a task did not run: the budget of the run was reached before it.
+pub const SKIPPED: &str = "nicht gelaufen (Budget)";
 
 /// The orders of the fixture.
 pub fn tasks() -> Vec<Task> {
@@ -194,11 +257,17 @@ pub fn variant(name: &str) -> &'static Variant {
 }
 
 /// A provider that records the tools the AI calls, and its calls of `propose_patch` with what
-/// the orchestrator answered.
+/// the orchestrator answered. With a budget it counts the costs of each answer against it and
+/// sends nothing once it is reached.
 struct Recording {
     inner: Arc<dyn AiProvider>,
     calls: Mutex<Vec<String>>,
     patches: Mutex<Vec<ProposedPatch>>,
+    budget: Option<Arc<Budget>>,
+    /// The price of the model of the run; `None`: it costs nothing.
+    price: Option<AiPrice>,
+    /// Whether it refused a request because the budget was reached.
+    refused: Mutex<bool>,
 }
 
 /// A call of `propose_patch` (#289): its ID and arguments, and whether the orchestrator
@@ -211,6 +280,10 @@ struct ProposedPatch {
 
 impl AiProvider for Recording {
     fn send(&self, request: &AiRequest) -> Result<AiResponse, AiError> {
+        if self.budget.as_ref().is_some_and(|budget| budget.reached()) {
+            *self.refused.lock().unwrap() = true;
+            return Err(AiError::new(AiErrorKind::Provider, BUDGET_REACHED));
+        }
         // The results of the calls of the last answer come with the next request.
         if let Some(AiMessage::ToolResults { results }) = request.messages.last() {
             for patch in self.patches.lock().unwrap().iter_mut() {
@@ -223,6 +296,13 @@ impl AiProvider for Recording {
             }
         }
         let response = self.inner.send(request)?;
+        if let Some(budget) = &self.budget {
+            budget.spend(self.price.as_ref().map_or(0.0, |price| {
+                (response.tokens.input as f64 * price.input
+                    + response.tokens.output as f64 * price.output)
+                    / 1_000_000.0
+            }));
+        }
         self.calls
             .lock()
             .unwrap()
@@ -261,10 +341,20 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
     // The orchestrator offers only the tools of the variant and names only those in the
     // system text.
     orchestrator.set_ai_tool_limit(Some(run.variant.tools));
+    let price = run.model.and_then(|model| {
+        orchestrator
+            .ai_prices()
+            .prices
+            .into_iter()
+            .find(|price| price.model == model)
+    });
     let recording = Arc::new(Recording {
         inner: run.provider.clone(),
         calls: Mutex::new(Vec::new()),
         patches: Mutex::new(Vec::new()),
+        budget: run.budget.clone(),
+        price,
+        refused: Mutex::new(false),
     });
     orchestrator.add_ai_provider(run.provider_id, run.provider_id, recording.clone());
     if let Some(key) = run.key {
@@ -294,12 +384,13 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
         .map(|check| evaluate(check, &orchestrator, project.path(), &before, &end))
         .collect();
     let usage = end.usage;
+    let refused = *recording.refused.lock().unwrap();
     Outcome {
         id: task.id.clone(),
         mode: task.mode,
-        success: checks.iter().all(|check| check.met),
+        success: !refused && checks.iter().all(|check| check.met),
         checks,
-        status: end.status,
+        status: end.status.into(),
         tool_calls: recording.calls.lock().unwrap().clone(),
         tokens: usage.as_ref().map_or_else(Tokens::default, |usage| Tokens {
             input: usage.input.into(),
@@ -308,7 +399,45 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
         cost_usd: usage.map_or(0.0, |usage| usage.cost),
         repair_attempts: repair_attempts(project.path()),
         answer: answer(&end),
-        failure: (end.status != AiOrderStatus::Answered).then(|| failure(&end)),
+        failure: if refused {
+            Some(BUDGET_REACHED.to_string())
+        } else {
+            (end.status != AiOrderStatus::Answered).then(|| failure(&end))
+        },
+    }
+}
+
+/// Runs `tasks` in order with `run` and hands each result to `each` as soon as it is there.
+/// Once the budget of the run is reached, the remaining tasks do not run; their result says
+/// so (`skipped`).
+pub fn run_tasks(tasks: &[Task], run: &Run, mut each: impl FnMut(&Outcome)) -> Vec<Outcome> {
+    tasks
+        .iter()
+        .map(|task| {
+            let outcome = match &run.budget {
+                Some(budget) if budget.reached() => skipped(task),
+                _ => run_task(task, run),
+            };
+            each(&outcome);
+            outcome
+        })
+        .collect()
+}
+
+/// The result of `task` that did not run because the budget of the run was reached.
+fn skipped(task: &Task) -> Outcome {
+    Outcome {
+        id: task.id.clone(),
+        mode: task.mode,
+        success: false,
+        checks: Vec::new(),
+        status: TaskStatus::Skipped,
+        tool_calls: Vec::new(),
+        tokens: Tokens::default(),
+        cost_usd: 0.0,
+        repair_attempts: 0,
+        answer: String::new(),
+        failure: Some(SKIPPED.to_string()),
     }
 }
 
@@ -561,6 +690,7 @@ pub fn scripted_in(task: &Task, script: &Value, variant: &'static Variant) -> Ou
             key: None,
             model: None,
             variant,
+            budget: None,
         },
     )
 }

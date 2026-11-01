@@ -99,10 +99,11 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 **Lauf gegen Claude** (`crates/ai-tasks/tests/claude.rs`, `#[ignore]`, läuft nicht in der CI): spielt jeden Auftrag auf einer eigenen Kopie des Ausgangsstands an den echten Claude-Adapter (Netz nur dort, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)). Das Test-Crate `ai-tasks` (`publish = false`) gibt es nur dafür, damit kein Testbau des Orchestrators `ai-claude` mit TLS baut; Aufträge, Varianten und Lauf teilt es mit den Tests ohne Netz (`application-orchestrator/tests/support/ai_tasks.rs`).
 
 - **API-Key** aus der Umgebungsvariable `FORMWERK_AI_TASKS_KEY`; ohne sie bricht der Lauf vor jeder Anfrage mit einer Meldung ab.
-- **Modell** fest im Lauf: `claude-opus-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
+- **Modell** fest im Lauf: `claude-sonnet-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
+- **Kostengrenze** je Lauf: höchstens 5 USD, mit der Umgebungsvariable `FORMWERK_AI_TASKS_BUDGET_USD` überschreibbar. Gezählt wird nach jeder Antwort des Anbieters, aus ihren Tokens und dem Preis des Modells in der Preisliste des Orchestrators (`claude-sonnet-5-5`: 2 / 10 USD je Million Tokens ein / aus). Ist die Grenze erreicht, geht keine Anfrage mehr hinaus: Der laufende Auftrag scheitert mit `failure` „Budget erreicht“, die übrigen stehen mit `status: "skipped"` und `failure` „nicht gelaufen (Budget)“ im Ergebnis. Der Lauf gibt die Kosten nach jedem Auftrag aus. Ein Test ohne Netz (`a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_tasks`) prüft das.
 - **Variante** aus `FORMWERK_AI_VARIANT` (ohne sie `heute`): welche der Werkzeuge des Orchestrators die KI bekommt (ein Eintrag in `VARIANTS`). `heute` sind die Werkzeuge nach M10 (`overview`, `read_component`, `select_by_criteria`, `propose_change`); `lesen` ([#290](https://github.com/ghostcrawler24/Formwerk/issues/290)) sind dieselben und dazu `read_project_file` und `describe_type`; `patch` ([#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) sind die von `heute` und dazu `propose_patch`, mit eingeschaltetem Patch-Prototyp im Orchestrator; nach dem Auftrag wendet der Lauf die gültigen Patches in ihrer Reihenfolge auf seine Kopie des Projekts an, so dass die Erwartung auf dem geprüften Stand gilt. Die Werkzeuge beschränkt der Orchestrator selbst (`Orchestrator::set_ai_tool_limit`, nur für den Lauf, die App setzt es nie), und der **Systemtext nennt nur die angebotenen**: In `heute` und `patch` fehlen die Sätze zu `read_project_file` und `describe_type`. Ein Test ohne Netz (`each_variant_offers_its_tools_and_the_system_text_names_only_those`) bildet jede Variante auf ihre Werkzeuge ab.
 - Im **Approval Mode** nimmt der Lauf alle gültigen Einträge an. Danach öffnet er das Projekt neu, damit ein offenes Set verfällt und sein Provenance Log geschrieben ist.
-- **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen. Die Zusammenfassung trägt man von Hand hier ein.
+- **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen und der Grenze (`budgetUsd`, `costUsd` die tatsächlichen Kosten). Die Zusammenfassung trägt man von Hand hier ein.
 
 Aufruf aus dem Worktree (Git Bash):
 
@@ -113,7 +114,7 @@ FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
 
 ## Lauf „vorher“
 
-Variante `heute`, Modell `claude-opus-5-5`, Datum: ausstehend. Stand des Codes: vor jedem Ticket von M3.8, das ändert, was die KI sieht.
+Variante `heute`, Modell `claude-sonnet-5-5`, Datum: ausstehend. Stand des Codes: vor jedem Ticket von M3.8, das ändert, was die KI sieht.
 
 | Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -131,7 +132,7 @@ Variante `heute`, Modell `claude-opus-5-5`, Datum: ausstehend. Stand des Codes: 
 
 ## Lauf „nachher“
 
-Gebaut mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290). Drei Läufe, je Variante einer, Modell `claude-opus-5-5` wie „vorher“, Datum: ausstehend. Stand des Codes: nach allen Tickets von M3.8, die ändern, was die KI sieht (#283 bis #289). Zu den zehn Aufträgen von „vorher“ kommt `beschreibungen-setzen` (#283); verglichen wird über die zehn gemeinsamen.
+Gebaut mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290). Drei Läufe, je Variante einer, Modell `claude-sonnet-5-5` wie „vorher“, Datum: ausstehend. Stand des Codes: nach allen Tickets von M3.8, die ändern, was die KI sieht (#283 bis #289). Zu den zehn Aufträgen von „vorher“ kommt `beschreibungen-setzen` (#283); verglichen wird über die zehn gemeinsamen.
 
 ### Was sich seit „vorher“ am Kontext der KI geändert hat
 
