@@ -1,5 +1,10 @@
 
+/to-spec Meilenstein M_ aus docs/plan.md
+/to-tickets #
+
 ## Noch Offen:
+
+
 TO-DO (nicht in den mailensteinen):
 0. Architektur AI Harness bauen
 1. OpenAI & Claude Code Plugin
