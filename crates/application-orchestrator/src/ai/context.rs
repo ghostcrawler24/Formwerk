@@ -46,7 +46,8 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
          Parameter; die Parameter eines Bauteils liest du mit dem Werkzeug read_component. Sollen \
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
          wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
-         Projekt. Längen sind in Metern.\n\
+         Projekt. Den Text einer Datei des Projekts (project.json, storeys.json, objects/, cad/ \
+         …) liest du mit dem Werkzeug read_project_file. Längen sind in Metern.\n\
          Übersicht des Modells (JSON):\n{}",
         overview(snapshot)
     )

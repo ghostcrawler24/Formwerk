@@ -23,6 +23,8 @@
 //! `provenance.rs` (the Provenance Log of an order, #227), `lock_question.rs` (the question
 //! to the user about a lock for the AI, #226), `attachments.rs` (files and links attached to
 //! an order, #230).
+//! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
+//! file from the snapshot, for the tool `read_project_file`).
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
@@ -40,6 +42,7 @@ mod lock_question;
 mod models;
 mod order;
 mod prices;
+mod project_files;
 mod proposal;
 mod provenance;
 mod references;

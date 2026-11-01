@@ -6,6 +6,7 @@ use ai_provider::{AiTool, AiToolCall, AiToolResult};
 use serde_json::{Map, Value, json};
 
 use super::context::overview;
+use super::project_files::read_file;
 use super::{AiChatLine, AiMode};
 use crate::{Criterion, Orchestrator};
 
@@ -16,6 +17,8 @@ const READ_COMPONENT: &str = "read_component";
 /// „Nach Kriterien auswählen“ (#229): the components that criteria hit, selected in the
 /// active view.
 const SELECT_BY_CRITERIA: &str = "select_by_criteria";
+/// „Projektdatei lesen“ (#285): the text of a file of the project.
+const READ_PROJECT_FILE: &str = "read_project_file";
 
 /// The tools offered to the AI in `mode`; in Ask only the reading ones.
 pub(crate) fn offered(mode: AiMode) -> Vec<AiTool> {
@@ -62,7 +65,32 @@ fn reading_tools() -> Vec<AiTool> {
             }),
         },
         select_by_criteria_tool(),
+        read_project_file_tool(),
     ]
+}
+
+/// The tool „Projektdatei lesen“ (#285): the text of a file of the project as the open
+/// project has it now. It only reads.
+fn read_project_file_tool() -> AiTool {
+    AiTool {
+        name: READ_PROJECT_FILE.to_string(),
+        description: "Liest den Text einer Datei des Projekts, wie das offene Projekt sie jetzt \
+                      hat (auch mit Änderungen, die noch nicht gesichert sind). Erlaubt sind \
+                      project.json, storeys.json, AGENTS.md und Dateien unter objects/, cad/ \
+                      und schema/; höchstens 256 KB je Datei. Ändert nichts am Projekt."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Pfad relativ zum Projektordner, z. B. objects/wall-001/object.json",
+                },
+            },
+            "required": ["path"],
+            "additionalProperties": false,
+        }),
+    }
 }
 
 /// The tool „Nach Kriterien auswählen“ (#229): the operation of *Suchen & Auswählen*. It
@@ -144,6 +172,7 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
                 (content, done)
             })
         }
+        READ_PROJECT_FILE => read_project_file(orchestrator, &call.arguments),
         name => Err(format!("Unbekanntes Werkzeug „{name}“")),
     };
     // A failed call tells the AI and the chat the same message.
@@ -190,6 +219,23 @@ fn read_component(
         .collect();
     let content = json!({ "id": id, "type": object_type, "parameters": values }).to_string();
     Ok((content, format!("Bauteil {id} gelesen")))
+}
+
+/// „Projektdatei lesen“: the text of the file `arguments.path` from the snapshot of the
+/// open project, and the line „Datei … gelesen“. A path outside the allowed places, a
+/// missing or a too large file is a message for the AI.
+fn read_project_file(
+    orchestrator: &Orchestrator,
+    arguments: &Value,
+) -> Result<(String, String), String> {
+    let Some(path) = arguments.get("path").and_then(Value::as_str) else {
+        return Err("read_project_file braucht den Pfad einer Datei (path).".to_string());
+    };
+    let project = orchestrator
+        .current_project()
+        .map_err(|error| format!("Datei {path} nicht gelesen: {error}"))?;
+    let (shown, text) = read_file(&project.snapshot, path)?;
+    Ok((text, format!("Datei {shown} gelesen")))
 }
 
 /// „Nach Kriterien auswählen“: the IDs that `arguments.criteria` (all components without)
