@@ -2,7 +2,7 @@
 //! overview of the model the AI always gets.
 
 use ai_provider::AiTool;
-use project_kernel::{Object3d, ProjectSnapshot, component_module};
+use project_kernel::{Object3d, ProjectSnapshot, component_module, object_description};
 use serde_json::{Map, Value, json};
 
 use super::AiMode;
@@ -114,11 +114,7 @@ fn component(snapshot: &ProjectSnapshot, object: &Object3d, objects: &[Object3d]
     let json = snapshot
         .record(object.record_path())
         .and_then(|record| record.json());
-    if let Some(description) = json
-        .and_then(|json| json.get("description"))
-        .and_then(Value::as_str)
-        .filter(|description| !description.is_empty())
-    {
+    if let Some(description) = json.and_then(object_description) {
         entry.insert("description".to_string(), json!(description));
     }
     let key_values: Map<String, Value> = json

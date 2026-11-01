@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::context::overview;
 use super::docs::describe;
-use super::project_files::read_file;
+use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
 use super::{AiChatLine, AiMode};
 use crate::{Criterion, Orchestrator};
 
@@ -117,11 +117,13 @@ fn reading_tools() -> Vec<AiTool> {
 fn read_project_file_tool() -> AiTool {
     AiTool {
         name: READ_PROJECT_FILE.to_string(),
-        description: "Liest den Text einer Datei des Projekts, wie das offene Projekt sie jetzt \
-                      hat (auch mit Änderungen, die noch nicht gesichert sind). Erlaubt sind \
-                      project.json, storeys.json, AGENTS.md und Dateien unter objects/, cad/ \
-                      und schema/; höchstens 256 KB je Datei. Ändert nichts am Projekt."
-            .to_string(),
+        description: format!(
+            "Liest den Text einer Datei des Projekts, wie das offene Projekt sie jetzt hat \
+             (auch mit Änderungen, die noch nicht gesichert sind). Erlaubt sind {}; höchstens \
+             {} KB je Datei. Ändert nichts am Projekt.",
+            READ_PLACES.describe(),
+            MAX_FILE_BYTES / 1024
+        ),
         input_schema: json!({
             "type": "object",
             "properties": {

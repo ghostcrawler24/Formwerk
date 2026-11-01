@@ -280,6 +280,20 @@ pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
     component_module(&ComponentKind::from_record_text(tool)).map(main_node_list)
 }
 
+/// Where the value of the parameter `key` of [`parameter_list`] of the tool `tool` stands in
+/// the record of its components, with dots: e.g. `parameters.height`, `references.topStorey`
+/// and `layerRef` of a wall, `description` of every kind. `None` for a parameter that is no
+/// field of the record but follows from others (`structure` of the wall: the record has
+/// `parameters.thickness` or `parameters.assemblyRef`), for a key that is no parameter and
+/// for a tool of no known kind.
+pub fn parameter_record_path(tool: &str, key: &str) -> Option<String> {
+    let module = component_module(&ComponentKind::from_record_text(tool))?;
+    if key == DESCRIPTION {
+        return Some(DESCRIPTION.to_string());
+    }
+    module.record_path(key)
+}
+
 /// The parameter list of the Main Node of a component of `module`: its own, if it has one,
 /// and then the description.
 fn main_node_list(module: &dyn ComponentModule) -> Vec<ParameterDefinition> {

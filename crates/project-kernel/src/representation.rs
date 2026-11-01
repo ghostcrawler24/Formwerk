@@ -988,8 +988,8 @@ pub(crate) const DEFAULT_STOREY_HEIGHT: f64 = 3.0;
 const SKIPPED_DIRECTORIES: &[&str] = &[".cache", ".git"];
 
 /// The folder of the JSON Schemas of the Agent-Doku (#288) in the project folder, skipped
-/// there only: the schemas are no Project Records.
-const SCHEMA_DIRECTORY: &str = "schema";
+/// there only while loading: the schemas are no Project Records.
+pub const AGENT_SCHEMA_FOLDER: &str = "schema";
 
 fn collect_project_records(
     root: &Path,
@@ -1003,7 +1003,7 @@ fn collect_project_records(
 
         if file_type.is_dir() {
             let file_name = entry.file_name();
-            let schemas = current == root && file_name == SCHEMA_DIRECTORY;
+            let schemas = current == root && file_name == AGENT_SCHEMA_FOLDER;
             if !schemas && !SKIPPED_DIRECTORIES.iter().any(|name| file_name == *name) {
                 collect_project_records(root, &path, records)?;
             }

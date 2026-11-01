@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use project_kernel::{
     ComponentKind, ParameterBound, ParameterCondition, ParameterDefinition, ParameterKind,
     ParameterSetting, ParameterValue, ProjectSnapshot, component_module, new_cad_attribute_values,
-    parameter_list, project_settings_parameter_list,
+    parameter_list, parameter_record_path, project_settings_parameter_list,
 };
 use serde_json::Value;
 
@@ -69,35 +69,64 @@ pub(crate) fn describe(name: &str, snapshot: Option<&ProjectSnapshot>) -> Result
     term(name).map(str::to_string).ok_or_else(|| unknown(name))
 }
 
-/// The names [`describe`] knows, by group, each group with its title: Component Kinds,
-/// kinds of CAD Attribute, `project` and `storeys`, the commands of `propose_change` and the
-/// terms of the glossary (with the German name in brackets).
-pub(crate) fn known_names() -> Vec<(&'static str, Vec<String>)> {
+/// A group of the names [`describe`] knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NameGroup {
+    ComponentKinds,
+    AttributeKinds,
+    /// `project` and `storeys`.
+    Project,
+    /// The commands of `propose_change`.
+    Commands,
+    /// The terms of the glossary.
+    Terms,
+}
+
+impl NameGroup {
+    /// Its title in the list of the known names.
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Self::ComponentKinds => "Bauteilarten",
+            Self::AttributeKinds => "Attributarten",
+            Self::Project => "Projekt",
+            Self::Commands => "Befehle von propose_change",
+            Self::Terms => "Begriffe",
+        }
+    }
+}
+
+/// The names [`describe`] knows, by group: Component Kinds, kinds of CAD Attribute,
+/// `project` and `storeys`, the commands of `propose_change` and the terms of the glossary
+/// (with the German name in brackets).
+pub(crate) fn known_names() -> Vec<(NameGroup, Vec<String>)> {
     let commands = json_schema::<ProposedChange>();
     vec![
         (
-            "Bauteilarten",
+            NameGroup::ComponentKinds,
             ComponentKind::KNOWN
                 .iter()
                 .map(|kind| kind.record_text().to_string())
                 .collect(),
         ),
         (
-            "Attributarten",
+            NameGroup::AttributeKinds,
             attribute_kinds()
                 .into_iter()
                 .map(|(name, _)| name)
                 .collect(),
         ),
-        ("Projekt", vec![PROJECT.to_string(), STOREYS.to_string()]),
         (
-            "Befehle von propose_change",
+            NameGroup::Project,
+            vec![PROJECT.to_string(), STOREYS.to_string()],
+        ),
+        (
+            NameGroup::Commands,
             variants(&commands)
                 .map(|(command, _)| command.to_string())
                 .collect(),
         ),
         (
-            "Begriffe",
+            NameGroup::Terms,
             terms().map(|(heading, _)| heading.to_string()).collect(),
         ),
     ]
@@ -106,20 +135,20 @@ pub(crate) fn known_names() -> Vec<(&'static str, Vec<String>)> {
 /// The list of the known names for the unknown `name`.
 fn unknown(name: &str) -> String {
     let mut text = format!("„{name}“ ist kein bekannter Name. Bekannt sind:\n");
-    for (title, names) in known_names() {
-        let names: Vec<String> = if title == "Begriffe" {
+    for (group, names) in known_names() {
+        let names: Vec<String> = if group == NameGroup::Terms {
             names
         } else {
             names.iter().map(|name| format!("`{name}`")).collect()
         };
-        text.push_str(&format!("- {title}: {}\n", names.join(", ")));
+        text.push_str(&format!("- {}: {}\n", group.title(), names.join(", ")));
     }
     text
 }
 
 /// A Component Kind: its fields from the parameter list of its Main Node, as read_component
-/// reads them (with the description, which every kind has), with the standard values of a
-/// new component in `snapshot`, and its rules.
+/// reads them (with the description, which every kind has), each with the path of its value
+/// in the record and the standard value of a new component in `snapshot`, and its rules.
 fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String {
     let mut text = match kind.display_name() {
         "Bauteil" => format!("# Bauteilart `{}`\n\n", kind.record_text()),
@@ -133,7 +162,7 @@ fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String
     let standards = snapshot
         .and_then(|snapshot| module.standard_values(snapshot))
         .unwrap_or_default();
-    text.push_str(&field_list(&list, &standards));
+    text.push_str(&field_list(&list, &standards, Some(kind.record_text())));
     if module.parameter_list().is_none() {
         text.push_str(
             "\nDie übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest \
@@ -180,7 +209,8 @@ fn attribute(
         kind.id_prefix(),
         field_list(
             &project_kernel::cad_attribute_parameter_list(kind),
-            &standards
+            &standards,
+            None
         )
     )
 }
@@ -190,7 +220,7 @@ fn project() -> String {
     format!(
         "# `{PROJECT}`: Projekt-Einstellungen\n\nDie Felder stehen in `project.json`, unter \
          `settings`, ausser `name` oben.\n\n## Felder\n\n{}",
-        field_list(&project_settings_parameter_list(), &[])
+        field_list(&project_settings_parameter_list(), &[], None)
     )
 }
 
@@ -367,17 +397,27 @@ fn summary(schema: &Value) -> String {
 }
 
 /// The parameters of `list` as a list, each with its kind, unit, bounds, condition and its
-/// standard value among `standards`.
-fn field_list(list: &[ParameterDefinition], standards: &[ParameterSetting]) -> String {
+/// standard value among `standards`; for the list of the Component Kind `tool` also with the
+/// path of its value in the record.
+fn field_list(
+    list: &[ParameterDefinition],
+    standards: &[ParameterSetting],
+    tool: Option<&str>,
+) -> String {
     let standards: BTreeMap<&str, &ParameterValue> = standards
         .iter()
         .filter_map(|setting| Some((setting.key.as_str(), setting.value.as_ref()?)))
         .collect();
     let mut text = String::new();
     for parameter in list {
+        let place = tool.map(|tool| match parameter_record_path(tool, &parameter.key) {
+            Some(path) => format!(", im Record `{path}`"),
+            None => ", kein Feld des Records (folgt aus anderen Feldern)".to_string(),
+        });
         field(
             parameter,
             standards.get(parameter.key.as_str()).copied(),
+            place.as_deref().unwrap_or_default(),
             0,
             &mut text,
         );
@@ -385,11 +425,13 @@ fn field_list(list: &[ParameterDefinition], standards: &[ParameterSetting]) -> S
     text
 }
 
-/// Adds the line of `parameter`, indented by `depth`, with its standard value `standard`,
-/// and the lines of its columns, if it is a table.
+/// Adds the line of `parameter`, indented by `depth`, with its place in the record `place`
+/// (after its label) and its standard value `standard`, and the lines of its columns, if it
+/// is a table.
 fn field(
     parameter: &ParameterDefinition,
     standard: Option<&ParameterValue>,
+    place: &str,
     depth: usize,
     text: &mut String,
 ) {
@@ -414,7 +456,7 @@ fn field(
         parts.push(condition_text(condition));
     }
     text.push_str(&format!(
-        "{}- `{}` ({}): {}\n",
+        "{}- `{}` ({}){place}: {}\n",
         "  ".repeat(depth),
         parameter.key,
         parameter.label,
@@ -422,7 +464,7 @@ fn field(
     ));
     if let ParameterKind::Table(columns) = &parameter.kind {
         for column in columns {
-            field(column, None, depth + 1, text);
+            field(column, None, "", depth + 1, text);
         }
     }
 }

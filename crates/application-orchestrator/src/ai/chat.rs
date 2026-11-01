@@ -315,7 +315,10 @@ fn unique_id(store: &UserStore, project: &str, time: &str) -> String {
 fn started_of(id: &str) -> String {
     let (day, rest) = id.split_once('-').unwrap_or((id, ""));
     let time = rest.split('-').next().unwrap_or("");
-    if day.len() == 8 && time.len() == 6 {
+    let digits = |text: &str, count: usize| {
+        text.len() == count && text.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    if digits(day, 8) && digits(time, 6) {
         format!(
             "{}-{}-{}T{}:{}:{}Z",
             &day[..4],
@@ -330,18 +333,23 @@ fn started_of(id: &str) -> String {
     }
 }
 
+/// The day (`YYYY-MM-DD`) and the time (`hh:mm:ss`) of `started`, RFC 3339 in UTC as
+/// [`crate::calendar::rfc3339_utc`] writes it; `None` for another text.
+fn day_and_time(started: &str) -> Option<(&str, &str)> {
+    let (day, rest) = started.split_once('T')?;
+    let time = rest.get(..8)?;
+    (day.len() == 10 && time.len() == 8).then_some((day, time))
+}
+
 /// The Markdown of a conversation for people: a heading with the beginning, a line with
-/// provider and model, then a section for each line of the chat. Derived from the record
+/// provider and model, then a section for each line of the chat, and a quote of its own for
+/// each entry of an AI Change Set, so they stay apart when rendered. Derived from the record
 /// alone; attachments come as the names already in the line of the user.
 fn markdown(chat: &AiChatRecord) -> String {
     let mut blocks = Vec::new();
-    match chat.started.as_deref() {
-        Some(started) if started.len() >= 19 => blocks.push(format!(
-            "# Gespräch vom {}, {} UTC",
-            &started[..10],
-            &started[11..19]
-        )),
-        _ => blocks.push("# Gespräch".to_string()),
+    match chat.started.as_deref().and_then(day_and_time) {
+        Some((day, time)) => blocks.push(format!("# Gespräch vom {day}, {time} UTC")),
+        None => blocks.push("# Gespräch".to_string()),
     }
     let head: Vec<String> = [
         chat.provider
@@ -356,20 +364,18 @@ fn markdown(chat: &AiChatRecord) -> String {
         blocks.push(head.join(" · "));
     }
     for line in &chat.lines {
-        blocks.push(match line {
-            AiChatLine::User { text, mode } => match mode {
+        match line {
+            AiChatLine::User { text, mode } => blocks.push(match mode {
                 Some(mode) => format!("**Nutzer** ({}):\n\n{text}", mode_name(*mode)),
                 None => format!("**Nutzer**:\n\n{text}"),
-            },
-            AiChatLine::Ai { text } => format!("**KI**:\n\n{text}"),
-            AiChatLine::System { ok, text } => quote(if *ok { "✓" } else { "✗" }, text),
-            AiChatLine::ChangeSet { entries } => entries
-                .iter()
-                .map(entry_line)
-                .collect::<Vec<_>>()
-                .join("\n"),
-            AiChatLine::Account { text } => quote("✗", text),
-        });
+            }),
+            AiChatLine::Ai { text } => blocks.push(format!("**KI**:\n\n{text}")),
+            AiChatLine::System { ok, text } => {
+                blocks.push(quote(if *ok { "✓" } else { "✗" }, text));
+            }
+            AiChatLine::ChangeSet { entries } => blocks.extend(entries.iter().map(entry_quote)),
+            AiChatLine::Account { text } => blocks.push(quote("✗", text)),
+        }
     }
     let mut text = blocks.join("\n\n");
     text.push('\n');
@@ -384,24 +390,27 @@ fn mode_name(mode: AiMode) -> &'static str {
     }
 }
 
-/// `text` as a quote, its lines after the sign.
+/// `text` as a quote after the sign, each of its lines a paragraph of the quote, so it stays
+/// a line of its own when rendered.
 fn quote(sign: &str, text: &str) -> String {
     let mut lines = text.lines();
     let mut quoted = format!("> {sign} {}", lines.next().unwrap_or(""));
     for line in lines {
-        quoted.push_str("\n> ");
+        quoted.push_str("\n>\n> ");
         quoted.push_str(line);
     }
     quoted
 }
 
-/// An entry of an AI Change Set as one line of a quote: the title of the command, the IDs
-/// of the components it changed, and what became of it.
-fn entry_line(entry: &AiSetEntry) -> String {
-    let mut ids: Vec<&str> = Vec::new();
+/// An entry of an AI Change Set as a quote: the title of the command, the IDs of the
+/// components it changed with `#`, as the chat names them (`#wall-004`), and what became of
+/// it.
+fn entry_quote(entry: &AiSetEntry) -> String {
+    let mut ids: Vec<String> = Vec::new();
     for change in &entry.changes {
-        if !ids.contains(&change.entity_id.as_str()) {
-            ids.push(&change.entity_id);
+        let id = format!("#{}", change.entity_id);
+        if !ids.contains(&id) {
+            ids.push(id);
         }
     }
     let components = if ids.is_empty() {
@@ -421,5 +430,5 @@ fn entry_line(entry: &AiSetEntry) -> String {
             },
         ),
     };
-    format!("> {sign} {}{components} ({outcome})", entry.title)
+    quote(sign, &format!("{}{components} ({outcome})", entry.title))
 }

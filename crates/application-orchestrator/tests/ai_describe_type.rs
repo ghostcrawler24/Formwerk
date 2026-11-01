@@ -117,6 +117,37 @@ fn describe_type_gives_the_fields_of_the_wall_with_unit_bounds_and_standard_and_
 }
 
 #[test]
+fn describe_type_names_where_each_field_of_the_wall_stands_in_its_record() {
+    let (results, _) = describe(&["wall", "slab"]);
+
+    let [wall, slab] = results.as_slice() else {
+        panic!("two results: {results:?}");
+    };
+    for (key, path) in [
+        ("height", "parameters.height"),
+        ("topStorey", "references.topStorey"),
+        ("arcAngle", "placement.arcAngle"),
+        ("layerRef", "layerRef"),
+        ("sideSurfaces.left", "parameters.sideSurfaces.left"),
+        ("description", "description"),
+    ] {
+        let line = field_line(wall, key);
+        assert!(line.contains(&format!("im Record `{path}`")), "{line}");
+    }
+    // A choice of the dialog that the record holds as other fields.
+    for key in ["structure", "separateSides"] {
+        let line = field_line(wall, key);
+        assert!(line.contains("kein Feld des Records"), "{line}");
+        assert!(!line.contains("im Record `"), "{line}");
+    }
+    let description = field_line(slab, "description");
+    assert!(
+        description.contains("im Record `description`"),
+        "{description}"
+    );
+}
+
+#[test]
 fn describe_type_gives_the_rules_of_an_opening_and_the_fields_of_attributes_project_and_storeys() {
     let (results, _) = describe(&["window", "assembly", "project", "storeys"]);
 
@@ -268,6 +299,37 @@ fn describe_type_for_a_command_shows_its_example_with_the_input_and_the_files_af
         delete_objects.contains("Gelöschte Dateien:\n\n- `objects/wall-006/object.json`"),
         "{delete_objects}"
     );
+}
+
+#[test]
+fn describe_type_for_a_command_shows_the_changed_and_deleted_files_as_they_were_before() {
+    let (results, _) = describe(&["moveObjects", "deleteObjects"]);
+
+    // Both examples start from the project of the Testaufträge and change or delete
+    // wall-006 (Story 41: the state before, not only the folder it comes from).
+    let before = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/ai-tasks/project/objects/wall-006/object.json"),
+    )
+    .unwrap()
+    .replace("\r\n", "\n");
+    for example in &results {
+        let (before_part, after_part) = example
+            .split_once("Dateien nachher")
+            .unwrap_or((example.as_str(), ""));
+        assert!(
+            before_part.contains("Dateien vorher (geänderte und gelöschte, vollständig):"),
+            "{example}"
+        );
+        assert!(
+            before_part.contains(&format!(
+                "`objects/wall-006/object.json`\n\n```json\n{}\n```",
+                before.trim_end()
+            )),
+            "{example}"
+        );
+        assert!(!after_part.contains("Dateien vorher"), "{example}");
+    }
 }
 
 #[test]

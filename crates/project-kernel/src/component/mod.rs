@@ -1,8 +1,9 @@
 //! Modul pro Bauteilart (#261): everything the kernel knows about the 3D Objects of one
 //! Component Kind stands in its module, behind one interface, [`ComponentModule`]: the
 //! parameter list and its standard values, reading and writing values, the check and its
-//! rules as sentences, bounding box and quantities. [`component_module`] is the registry of all kinds; validation, the
-//! Derived Outputs and the parameter list ask it, and know no kind themselves.
+//! rules as sentences, bounding box and quantities. [`component_module`] is the registry of
+//! all kinds; validation, the Derived Outputs and the parameter list ask it, and know no kind
+//! themselves.
 //!
 //! A new kind is a module here and a line in [`component_module`] (its variant and text in
 //! `component_kind.rs`, whose `match` the compiler holds to it). Window and door share
@@ -48,6 +49,14 @@ pub trait ComponentModule: Sync {
     /// kind without a parameter list of its own. The description, which every kind has, is no
     /// part of it: [`crate::parameter_list`] adds it (`description.rs`).
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
+        None
+    }
+
+    /// Where the value of the parameter `key` of [`ComponentModule::parameter_list`] stands in
+    /// the record of a component, with dots, e.g. `parameters.height`; `None` for a parameter
+    /// that is no field of the record but follows from others (`structure` of the wall), for a
+    /// key that is no parameter and for a kind without a parameter list.
+    fn record_path(&self, _key: &str) -> Option<String> {
         None
     }
 

@@ -265,3 +265,38 @@ fn a_patch_outside_the_places_or_that_does_not_apply_is_refused_with_a_message()
         missing.content
     );
 }
+
+#[test]
+fn a_patch_path_with_backslashes_is_the_file_with_slashes_and_an_absolute_one_is_refused() {
+    let user_data = UserDataFolder::new();
+    let patch = script(&[
+        (
+            r"objects\wall-001\object.json",
+            replace("thickness", json!(0.3)),
+        ),
+        ("C:/x.json", replace("thickness", json!(0.3))),
+    ]);
+    let (orchestrator, provider, _project) = open_with(&user_data, &patch, true);
+
+    run(&orchestrator, AiMode::FullAccess);
+
+    let requests = provider.requests();
+    let with_backslashes = &tool_results(&requests[1])[0];
+    assert!(!with_backslashes.is_error, "{with_backslashes:?}");
+    assert!(
+        with_backslashes
+            .content
+            .contains("Patch an objects/wall-001/object.json gültig"),
+        "{}",
+        with_backslashes.content
+    );
+    let absolute = &tool_results(&requests[2])[0];
+    assert!(absolute.is_error, "{absolute:?}");
+    assert!(
+        absolute
+            .content
+            .contains("Pfad „C:/x.json“ ist nicht erlaubt"),
+        "{}",
+        absolute.content
+    );
+}

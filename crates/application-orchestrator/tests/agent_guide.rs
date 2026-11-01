@@ -159,6 +159,50 @@ fn a_guide_that_cannot_be_written_is_a_warning_and_the_project_opens() {
 }
 
 #[test]
+fn the_schema_of_the_wall_has_each_field_where_the_record_has_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(&read(folder.path(), "schema/object.wall.schema.json")).unwrap();
+
+    let properties = &schema["properties"];
+    let parameters = &properties["parameters"]["properties"];
+    assert_eq!(properties["layerRef"]["type"], "string", "{schema:#}");
+    assert_eq!(
+        properties["references"]["properties"]["topStorey"]["type"], "string",
+        "{schema:#}"
+    );
+    assert_eq!(
+        properties["placement"]["properties"]["arcAngle"]["type"], "number",
+        "{schema:#}"
+    );
+    assert_eq!(parameters["height"]["type"], "number", "{schema:#}");
+    assert_eq!(
+        parameters["sideSurfaces"]["properties"]["left"]["type"], "string",
+        "{schema:#}"
+    );
+    assert_eq!(properties["description"]["maxLength"], 500, "{schema:#}");
+    // The choices of the dialog that are no field of the record are in no place of it.
+    for key in [
+        "layerRef",
+        "topStorey",
+        "arcAngle",
+        "structure",
+        "separateSides",
+    ] {
+        assert!(
+            parameters.get(key).is_none(),
+            "parameters.{key}: {schema:#}"
+        );
+    }
+    for key in ["structure", "separateSides"] {
+        assert!(properties.get(key).is_none(), "{key}: {schema:#}");
+    }
+}
+
+#[test]
 fn the_guide_equals_the_golden_file() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");

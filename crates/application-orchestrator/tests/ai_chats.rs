@@ -127,18 +127,17 @@ fn two_conversations_with_a_new_chat_between_are_two_pairs_of_files_outside_the_
 fn the_markdown_is_derived_from_the_json_with_the_sections_of_the_conversation() {
     let user_data = UserDataFolder::new();
     let (orchestrator, _project) = open(&user_data);
-    let entry = |title: &str, status, id: &str, message: Option<&str>| AiSetEntry {
+    let entry = |title: &str, status, ids: &[&str], message: Option<&str>| AiSetEntry {
         title: title.to_string(),
         status,
-        changes: if id.is_empty() {
-            Vec::new()
-        } else {
-            vec![AiEntryChange {
+        changes: ids
+            .iter()
+            .map(|id| AiEntryChange {
                 entity_id: id.to_string(),
                 label: format!("Wand {id}"),
                 operation: ChangeOperation::Created,
-            }]
-        },
+            })
+            .collect(),
         warnings: Vec::new(),
         message: message.map(str::to_string),
     };
@@ -151,19 +150,30 @@ fn the_markdown_is_derived_from_the_json_with_the_sections_of_the_conversation()
             },
             AiChatLine::System {
                 ok: false,
-                text: "Wand nicht gefunden".to_string(),
+                text: "Wand nicht gefunden
+wall-099 gibt es nicht"
+                    .to_string(),
             },
             ai("Ich habe eine Wand angelegt."),
             AiChatLine::ChangeSet {
                 entries: vec![
-                    entry("Wand anlegen", AiEntryStatus::Accepted, "wall-004", None),
+                    entry("Wand anlegen", AiEntryStatus::Accepted, &["wall-004"], None),
+                    entry(
+                        "Wand teilen",
+                        AiEntryStatus::Open,
+                        &["wall-001", "wall-007"],
+                        None,
+                    ),
                     entry(
                         "Wand verschieben",
                         AiEntryStatus::Blocked,
-                        "",
+                        &[],
                         Some("gesperrt"),
                     ),
                 ],
+            },
+            AiChatLine::ChangeSet {
+                entries: Vec::new(),
             },
             AiChatLine::Account {
                 text: "Kein API-Key gesetzt".to_string(),
@@ -186,12 +196,17 @@ Lege eine Wand an
 > ✓ Übersicht gelesen
 
 > ✗ Wand nicht gefunden
+>
+> wall-099 gibt es nicht
 
 **KI**:
 
 Ich habe eine Wand angelegt.
 
-> ✓ Wand anlegen wall-004 (angenommen)
+> ✓ Wand anlegen #wall-004 (angenommen)
+
+> ✓ Wand teilen #wall-001, #wall-007 (offen)
+
 > ✗ Wand verschieben (blockiert: gesperrt)
 
 > ✗ Kein API-Key gesetzt
@@ -207,7 +222,7 @@ Alter Auftrag ohne Modus
     let json_name = names(&files, ".json").remove(0);
     assert_eq!(record.id.as_deref(), json_name.strip_suffix(".json"));
     assert_eq!(record.started.as_deref(), Some("2026-11-01T09:30:00Z"));
-    assert_eq!(record.lines.len(), 7);
+    assert_eq!(record.lines.len(), 8);
 
     // Saving again derives the Markdown anew.
     let mut current = orchestrator.ai_chat().unwrap();

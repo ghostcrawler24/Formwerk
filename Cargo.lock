@@ -61,6 +61,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ai-tasks"
+version = "0.1.0"
+dependencies = [
+ "ai-claude",
+ "ai-provider",
+ "application-orchestrator",
+ "geometry",
+ "git2",
+ "json-patch",
+ "project-kernel",
+ "serde",
+ "serde_json",
+ "version-control-git",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -100,7 +116,6 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 name = "application-orchestrator"
 version = "0.1.0"
 dependencies = [
- "ai-claude",
  "ai-provider",
  "base64 0.22.1",
  "geometry",

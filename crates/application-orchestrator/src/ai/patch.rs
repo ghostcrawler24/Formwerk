@@ -12,19 +12,16 @@
 //! later patch of the same order is checked on the state after the valid ones before it.
 //! Creating or deleting a file is outside the prototype.
 
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-
 use ai_provider::{AiTool, AiToolCall, AiToolResult};
 use project_kernel::{
-    ChangeSource, ProjectChange, ProjectSnapshot, RecordReplacement, ValidationReport,
-    ValidationSeverity, check_change, validate_project,
+    ChangeSource, ProjectChange, ProjectSnapshot, RecordReplacement, check_change, new_errors,
+    validate_project,
 };
 use serde_json::{Value, json};
 
 use super::AiChatLine;
 use super::change_set::{change_text, entry_change};
-use super::project_files::{PATCH_PLACES, allowed_path};
+use super::project_files::{PATCH_PLACES, allowed_path, shown};
 use crate::Orchestrator;
 
 /// „Patch vorschlagen“ (#289): a JSON Patch on a file of the project, checked, not applied.
@@ -34,15 +31,15 @@ pub(crate) const PROPOSE_PATCH: &str = "propose_patch";
 pub(crate) fn tool() -> AiTool {
     AiTool {
         name: PROPOSE_PATCH.to_string(),
-        description: "Prüft eine Änderung als JSON Patch (RFC 6902: add, remove, replace, \
-                      move, copy, test) an einer bestehenden Datei des Projekts, wie Formwerk \
-                      jede Änderung prüft (Validation, Sperre für die KI), und sagt, ob sie \
-                      gültig ist und welche Bauteile sie ändert, oder warum sie blockiert ist. \
-                      Erlaubt sind project.json, storeys.json und Dateien unter objects/ und \
-                      cad/; Dateien anlegen oder löschen geht nicht. Der Patch wird nicht \
-                      angewendet; ein weiterer Patch dieses Auftrags gilt auf dem Stand nach \
-                      den gültigen davor."
-            .to_string(),
+        description: format!(
+            "Prüft eine Änderung als JSON Patch (RFC 6902: add, remove, replace, move, copy, \
+             test) an einer bestehenden Datei des Projekts, wie Formwerk jede Änderung prüft \
+             (Validation, Sperre für die KI), und sagt, ob sie gültig ist und welche Bauteile \
+             sie ändert, oder warum sie blockiert ist. Erlaubt sind {}; Dateien anlegen oder \
+             löschen geht nicht. Der Patch wird nicht angewendet; ein weiterer Patch dieses \
+             Auftrags gilt auf dem Stand nach den gültigen davor.",
+            PATCH_PLACES.describe()
+        ),
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -165,6 +162,10 @@ impl Patches {
             let mut message = format!(
                 "Patch an {shown} ist blockiert: {}.",
                 new_errors(&validate_project(&snapshot), outcome.report())
+                    .iter()
+                    .map(|diagnostic| diagnostic.message())
+                    .collect::<Vec<_>>()
+                    .join("; ")
             );
             if !outcome.locked_for_ai().is_empty() {
                 message.push_str(
@@ -190,34 +191,4 @@ impl Patches {
         self.state = Some(after);
         Ok((content, format!("Patch an {shown} geprüft: gültig")))
     }
-}
-
-/// `relative` joined with `/`, as the AI names it.
-fn shown(relative: &Path) -> String {
-    relative
-        .iter()
-        .map(|part| part.to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-/// The Validation Errors of `after` that `before` lacks, in the kernel's wording, by path
-/// and message.
-fn new_errors(before: &ValidationReport, after: &ValidationReport) -> String {
-    let key = |diagnostic: &project_kernel::ValidationDiagnostic| {
-        (
-            diagnostic.path().map(PathBuf::from),
-            diagnostic.message().to_string(),
-        )
-    };
-    let known: BTreeSet<_> = before
-        .diagnostics_of(ValidationSeverity::Error)
-        .map(key)
-        .collect();
-    after
-        .diagnostics_of(ValidationSeverity::Error)
-        .filter(|diagnostic| !known.contains(&key(diagnostic)))
-        .map(|diagnostic| diagnostic.message().to_string())
-        .collect::<Vec<_>>()
-        .join("; ")
 }

@@ -21,7 +21,7 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 pub(crate) const DESCRIPTION: &str = "description";
 
 /// The most characters a description may have.
-const MAX_CHARACTERS: usize = 500;
+pub const MAX_CHARACTERS: usize = 500;
 
 /// The parameter *Beschreibung*, in the group „Allgemein“; a component may have none.
 pub(crate) fn definition() -> ParameterDefinition {
@@ -34,6 +34,14 @@ pub(crate) fn definition() -> ParameterDefinition {
             ParameterKind::Text,
         )
     }
+}
+
+/// The description in `json`, the record of a component, as the overview of the AI shows it;
+/// `None` without one, for an empty one and for one that is no text.
+pub fn object_description(json: &Value) -> Option<&str> {
+    json.get(DESCRIPTION)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
 }
 
 /// The description in `json`, the record of a component; `None` without one or for one that

@@ -140,9 +140,8 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
 /**
  * „Spritze“ of the wall `entityId` like the core: the presets `saved` of the wall (the
  * standard ones where it saved none, never a description) without arc angle and the fields
- * of the Storeys, those
- * that apply to the wall as it then is, as {@link changeParameters}. A wall that already has
- * them changes nothing.
+ * of the Storeys, those that apply to the wall as it then is, as {@link changeParameters}. A
+ * wall that already has them changes nothing.
  */
 export function sprayToolPresets(
   entityId: string,

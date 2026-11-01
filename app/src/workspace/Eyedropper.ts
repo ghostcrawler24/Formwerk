@@ -74,8 +74,8 @@ export interface Eyedropper {
  * - **Pipette** (Alt+Klick on a wall): reads the values of the wall (`objectParameters`)
  *   and saves those of the fields of its Werkzeug-Voreinstellungen (`toolPresets`, so never
  *   its description, #283) into them, like the infobox does (`savePresets`, no change to the
- *   project and no Undo Step); an empty value only where the field may be empty. Once saved, `onPicked` switches the wall tool on, so
- *   the infobox shows the values of the next wall.
+ *   project and no Undo Step); an empty value only where the field may be empty. Once saved,
+ *   `onPicked` switches the wall tool on, so the infobox shows the values of the next wall.
  * - **Spritze** (Strg+Alt+Klick on a wall): `sprayToolPresets`, the Werkzeug-Voreinstellungen
  *   onto the wall without its place and geometry, the Undo Step „Spritze“; the answer goes to
  *   `handleChange`. On a wall whose Layer is locked (`SceneWall.locked`, #171) it sends

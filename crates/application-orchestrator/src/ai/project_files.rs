@@ -4,9 +4,11 @@
 //! from the reading, so the patch prototype (#289) uses it with its own places
 //! ([`PATCH_PLACES`]).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use project_kernel::ProjectSnapshot;
+
+use crate::agent_guide::{GUIDE_FILE, SCHEMA_FOLDER};
 
 /// The largest file the AI gets, in bytes: 256 KB.
 pub(crate) const MAX_FILE_BYTES: usize = 256 * 1024;
@@ -21,8 +23,8 @@ pub(crate) struct Places {
 /// What `read_project_file` may read: the project and Storey files, the notes for the AI
 /// (`AGENTS.md`, #288) and the objects, the CAD files and the schema.
 pub(crate) const READ_PLACES: Places = Places {
-    files: &["project.json", "storeys.json", "AGENTS.md"],
-    folders: &["objects", "cad", "schema"],
+    files: &["project.json", "storeys.json", GUIDE_FILE],
+    folders: &["objects", "cad", SCHEMA_FOLDER],
 };
 
 /// What the patch prototype (#289) may change: the same places without `AGENTS.md` and
@@ -33,9 +35,9 @@ pub(crate) const PATCH_PLACES: Places = Places {
 };
 
 impl Places {
-    /// The places as a sentence for a message: „project.json, storeys.json und Dateien
-    /// unter objects/ und cad/“.
-    fn describe(&self) -> String {
+    /// The places as a sentence for a message and the description of a tool: „project.json,
+    /// storeys.json und Dateien unter objects/ und cad/“.
+    pub(crate) fn describe(&self) -> String {
         let folders: Vec<String> = self
             .folders
             .iter()
@@ -98,6 +100,15 @@ pub(crate) fn allowed_path(path: &str, places: &Places) -> Result<PathBuf, Strin
     Ok(parts.iter().collect())
 }
 
+/// `relative`, a path [`allowed_path`] gave, joined with `/`, as the AI names it.
+pub(crate) fn shown(relative: &Path) -> String {
+    relative
+        .iter()
+        .map(|part| part.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 /// The path as the AI sees it from now on (see [`allowed_path`]) and the text of the file
 /// `path` in `snapshot`, if `path` lies in [`READ_PLACES`], the file exists there and is at
 /// most [`MAX_FILE_BYTES`] long; otherwise a message for the AI. The snapshot holds only
@@ -108,11 +119,7 @@ pub(crate) fn read_file(
     path: &str,
 ) -> Result<(String, String), String> {
     let relative = allowed_path(path, &READ_PLACES)?;
-    let shown = relative
-        .iter()
-        .map(|part| part.to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/");
+    let shown = shown(&relative);
     let generated = crate::agent_guide::generated_file(&shown);
     let text = match (&generated, snapshot.record(&relative)) {
         (Some(text), _) => text.as_str(),
@@ -128,23 +135,4 @@ pub(crate) fn read_file(
         ));
     }
     Ok((shown, text.to_string()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_patch_places_leave_out_the_notes_and_the_schema() {
-        assert!(allowed_path("AGENTS.md", &READ_PLACES).is_ok());
-        assert!(allowed_path("schema/wall.json", &READ_PLACES).is_ok());
-        assert!(allowed_path("AGENTS.md", &PATCH_PLACES).is_err());
-        let message = allowed_path("schema/wall.json", &PATCH_PLACES).unwrap_err();
-        assert!(
-            message.contains("Dateien unter objects/ und cad/"),
-            "{message}"
-        );
-        assert!(allowed_path("objects\\wall-001\\object.json", &PATCH_PLACES).is_ok());
-        assert!(allowed_path("C:/x.json", &PATCH_PLACES).is_err());
-    }
 }

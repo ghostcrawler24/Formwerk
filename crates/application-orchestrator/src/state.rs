@@ -136,7 +136,7 @@ impl ProjectState {
                         .map(|message| ProjectDiagnostic {
                             severity: DiagnosticSeverity::Warning,
                             entity_id: None,
-                            record_path: Some("AGENTS.md".to_string()),
+                            record_path: Some(crate::agent_guide::GUIDE_FILE.to_string()),
                             message: message.clone(),
                         }),
                 )

@@ -46,6 +46,10 @@ impl ComponentModule for Wall {
         Some(fields::parameter_list())
     }
 
+    fn record_path(&self, key: &str) -> Option<String> {
+        fields::record_path(key)
+    }
+
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         outputs::key_values(snapshot, json)
     }

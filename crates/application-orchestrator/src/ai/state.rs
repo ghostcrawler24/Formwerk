@@ -126,8 +126,9 @@ impl Orchestrator {
 
     /// Offers the AI only the tools named in `tools`, of those its mode and the patch
     /// prototype give it, and names only those in the system text; `None` offers all of them
-    /// again. It serves to measure the Testaufträge in their variants (#290), so the variant
-    /// `heute` sees the tools as after M10; the app never sets it.
+    /// again. Only for the run of the Testaufträge in their variants (#290, part of the
+    /// measurement of ADR 0012), so the variant `heute` sees the tools and the system text as
+    /// after M10; the app never sets it, and nothing else should.
     pub fn set_ai_tool_limit(&mut self, tools: Option<&[&str]>) {
         self.ai.tool_limit = tools.map(|tools| tools.iter().map(|tool| tool.to_string()).collect());
     }

@@ -96,7 +96,7 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 
 **Tests ohne Netz** (`crates/application-orchestrator/tests/ai_tasks.rs`, Seam B): Jede Erwartung trifft nach ihrer `solution` zu und auf den Ausgangsstand nicht; so ist belegt, dass die Erwartungen selbst stimmen. Das Ergebnis eines Auftrags zählt Werkzeugaufrufe, Tokens und Reparaturversuche so, wie die Lösung sie hat.
 
-**Lauf gegen Claude** (derselbe Testfile, `#[ignore]`, läuft nicht in der CI): spielt jeden Auftrag auf einer eigenen Kopie des Ausgangsstands an den echten Claude-Adapter (Netz nur dort, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)).
+**Lauf gegen Claude** (`crates/ai-tasks/tests/claude.rs`, `#[ignore]`, läuft nicht in der CI): spielt jeden Auftrag auf einer eigenen Kopie des Ausgangsstands an den echten Claude-Adapter (Netz nur dort, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)). Das Test-Crate `ai-tasks` (`publish = false`) gibt es nur dafür, damit kein Testbau des Orchestrators `ai-claude` mit TLS baut; Aufträge, Varianten und Lauf teilt es mit den Tests ohne Netz (`application-orchestrator/tests/support/ai_tasks.rs`).
 
 - **API-Key** aus der Umgebungsvariable `FORMWERK_AI_TASKS_KEY`; ohne sie bricht der Lauf vor jeder Anfrage mit einer Meldung ab.
 - **Modell** fest im Lauf: `claude-opus-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
@@ -108,7 +108,7 @@ Aufruf aus dem Worktree (Git Bash):
 
 ```sh
 FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
-  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 ```
 
 ## Lauf „vorher“
@@ -156,11 +156,11 @@ Aus dem Worktree (Git Bash), je Variante ein Lauf; das Ergebnis liegt danach in 
 
 ```sh
 FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
-  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=lesen \
-  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=patch \
-  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 ```
 
 ### Variante `heute`

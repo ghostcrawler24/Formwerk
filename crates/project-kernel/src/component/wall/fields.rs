@@ -84,6 +84,9 @@ pub(super) struct WallField {
     read: Read,
     /// At its path, unless the field says otherwise.
     write: Write,
+    /// Whether the value stands in the record at its path; not for a choice of the dialog
+    /// that follows from other fields, e.g. `structure`.
+    in_record: bool,
 }
 
 impl WallField {
@@ -92,6 +95,15 @@ impl WallField {
             field,
             read: read_at_path,
             write: write_at_path,
+            in_record: true,
+        }
+    }
+
+    /// The field is no field of the record: its value follows from others.
+    fn not_in_record(self) -> Self {
+        Self {
+            in_record: false,
+            ..self
         }
     }
 
@@ -143,6 +155,15 @@ pub(super) fn field(key: &str) -> Option<WallField> {
     fields()
         .into_iter()
         .find(|field| field.field.definition.key == key)
+}
+
+/// Where the value of the wall parameter `key` stands in the record, with dots, e.g.
+/// `references.topStorey`; `None` for `structure` and „Seiten einzeln“, which are no field of
+/// the record, and for a key that is no field of the wall.
+pub(super) fn record_path(key: &str) -> Option<String> {
+    field(key)
+        .filter(|field| field.in_record)
+        .map(|field| field.field.path.join("."))
 }
 
 /// The parameters of the wall, in the order of the dialog, with the group „Oberflächen“
@@ -410,7 +431,8 @@ fn fields() -> Vec<WallField> {
             .initial(InitialValue::Value(text("thickness"))),
         )
         .read_by(read_structure)
-        .written_by(write_structure),
+        .written_by(write_structure)
+        .not_in_record(),
         WallField::new(
             SchemaField::new(ParameterDefinition {
                 condition: only_with("thickness"),
@@ -548,6 +570,7 @@ fn surface_field(definition: ParameterDefinition) -> WallField {
         WallField::new(field.initial(InitialValue::Value(ParameterValue::Switch(false))))
             .read_by(|_, _, json| Some(ParameterValue::Switch(separate_sides(json))))
             .written_by(write_separate)
+            .not_in_record()
     } else {
         WallField::new(field.at(&format!("parameters.{key}"))).written_by(write_side)
     }

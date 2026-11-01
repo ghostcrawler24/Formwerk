@@ -6,12 +6,16 @@
 //!   `ai-tasks/project`; ein Ordner `before/` im Beispiel ersetzt die Datei);
 //! - `input.json`: die Eingabe von `propose_change`, genau so, wie die KI sie schickt;
 //! - `after/`: die geänderten und neuen Dateien nachher, mit ihren Pfaden im Projekt;
+//! - `previous/`: die geänderten und gelöschten Dateien, wie sie vorher waren (Story 41: die KI
+//!   sieht den Stand vorher, nicht nur den Ordner, aus dem er kommt); fehlt, wenn der Befehl
+//!   nur Dateien anlegt;
 //! - `deleted.txt`: die gelöschten Dateien, eine je Zeile; fehlt, wenn keine gelöscht wird.
 //!
 //! Der Test spielt die Eingabe über den Orchestrator (ScriptedProvider, Full Access) auf einer
-//! Kopie des Projekts und vergleicht die Dateien danach mit `after/` und `deleted.txt`. Das
-//! Provenance Log und das Repository zählen nicht. Neu schreiben (im Wurzelordner des Repos)
-//! und einchecken:
+//! Kopie des Projekts und vergleicht die Dateien davor und danach mit `previous/`, `after/` und
+//! `deleted.txt`. Das Provenance Log und das Repository zählen nicht. `describe_type` zeigt
+//! jedes Beispiel so, wie sein Ordner es hält. Neu schreiben (im Wurzelordner des Repos) und
+//! einchecken:
 //!
 //! `FORMWERK_UPDATE_AI_EXAMPLES=1 cargo test -p application-orchestrator --test ai_examples`
 
@@ -20,7 +24,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use ai_provider::ScriptedProvider;
+use ai_provider::{AiMessage, ScriptedProvider};
 use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiEntryStatus, AiMode, AiOrder, AiOrderStatus, ProposedChange,
     run_ai_order,
@@ -126,10 +130,20 @@ fn project_files(project: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// What the example `name` does to the project: the files that are new or changed with their
-/// text after, and the paths of the deleted ones, both sorted. Fails if the AI does not get
-/// its input applied.
-fn play(name: &str) -> (BTreeMap<String, String>, Vec<String>) {
+/// What an example does to the project, each sorted by path.
+#[derive(Debug, PartialEq)]
+struct Played {
+    /// The files that are new or changed, with their text after.
+    changed: BTreeMap<String, String>,
+    /// The files that are changed or deleted, with their text before.
+    previous: BTreeMap<String, String>,
+    /// The paths of the deleted files.
+    deleted: Vec<String>,
+}
+
+/// What the example `name` does to the project. Fails if the AI does not get its input
+/// applied.
+fn play(name: &str) -> Played {
     let script = json!([
         { "toolCalls": [{ "name": "propose_change", "arguments": input(name) }] },
         { "text": "Fertig." }
@@ -170,50 +184,74 @@ fn play(name: &str) -> (BTreeMap<String, String>, Vec<String>) {
         entries[0]
     );
     let after = project_files(project.path());
-    let changed = after
+    let changed: BTreeMap<String, String> = after
         .iter()
         .filter(|(path, text)| before.get(*path) != Some(*text))
         .map(|(path, text)| (path.clone(), text.clone()))
         .collect();
-    let deleted = before
+    let deleted: Vec<String> = before
         .keys()
         .filter(|path| !after.contains_key(*path))
         .cloned()
         .collect();
-    (changed, deleted)
+    let previous = before
+        .into_iter()
+        .filter(|(path, _)| changed.contains_key(path) || deleted.contains(path))
+        .collect();
+    Played {
+        changed,
+        previous,
+        deleted,
+    }
 }
 
-/// The files of `after/` of the example `name` with their text, and `deleted.txt` as paths.
-fn written(name: &str) -> (BTreeMap<String, String>, Vec<String>) {
-    let folder = examples_folder().join(name);
-    let read = |path: PathBuf| fs::read_to_string(path).unwrap().replace("\r\n", "\n");
-    let after: BTreeMap<String, String> = folder_contents(&folder.join("after"))
+/// The files below `subfolder` of the example `name` with their text; none without the
+/// subfolder.
+fn files_in(name: &str, subfolder: &str) -> BTreeMap<String, String> {
+    let folder = examples_folder().join(name).join(subfolder);
+    if !folder.is_dir() {
+        return BTreeMap::new();
+    }
+    folder_contents(&folder)
         .into_iter()
-        .map(|(path, _)| {
-            let text = read(folder.join("after").join(&path));
-            (path, text)
+        .map(|(path, bytes)| {
+            let text = String::from_utf8(bytes).expect("the files are text");
+            (path, text.replace("\r\n", "\n"))
         })
-        .collect();
-    let deleted = fs::read_to_string(folder.join("deleted.txt"))
+        .collect()
+}
+
+/// What the folder of the example `name` holds: `after/`, `previous/` and `deleted.txt`.
+fn written(name: &str) -> Played {
+    let deleted = fs::read_to_string(examples_folder().join(name).join("deleted.txt"))
         .map(|text| text.lines().map(str::to_string).collect())
         .unwrap_or_default();
-    (after, deleted)
+    Played {
+        changed: files_in(name, "after"),
+        previous: files_in(name, "previous"),
+        deleted,
+    }
 }
 
-/// Writes `after/` and `deleted.txt` of the example `name` anew.
-fn write(name: &str, changed: &BTreeMap<String, String>, deleted: &[String]) {
-    let folder = examples_folder().join(name);
-    let after = folder.join("after");
-    let _ = fs::remove_dir_all(&after);
-    for (path, text) in changed {
-        let target = after.join(path);
+/// Writes `files` as `subfolder` of the example `name` anew; without files it goes.
+fn write_files(name: &str, subfolder: &str, files: &BTreeMap<String, String>) {
+    let folder = examples_folder().join(name).join(subfolder);
+    let _ = fs::remove_dir_all(&folder);
+    for (path, text) in files {
+        let target = folder.join(path);
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::write(target, text).unwrap();
     }
-    let list = folder.join("deleted.txt");
+}
+
+/// Writes `after/`, `previous/` and `deleted.txt` of the example `name` anew.
+fn write(name: &str, played: &Played) {
+    write_files(name, "after", &played.changed);
+    write_files(name, "previous", &played.previous);
+    let list = examples_folder().join(name).join("deleted.txt");
     let _ = fs::remove_file(&list);
-    if !deleted.is_empty() {
-        fs::write(list, deleted.join("\n") + "\n").unwrap();
+    if !played.deleted.is_empty() {
+        fs::write(list, played.deleted.join("\n") + "\n").unwrap();
     }
 }
 
@@ -221,26 +259,34 @@ fn write(name: &str, changed: &BTreeMap<String, String>, deleted: &[String]) {
 fn every_example_gives_the_files_after() {
     let update = std::env::var_os(UPDATE_EXAMPLES).is_some();
     for name in example_names() {
-        let (changed, deleted) = play(&name);
+        let played = play(&name);
         if update {
-            write(&name, &changed, &deleted);
+            write(&name, &played);
         }
-        let (after, listed) = written(&name);
-        assert_eq!(
-            changed.keys().collect::<Vec<_>>(),
-            after.keys().collect::<Vec<_>>(),
-            "{name}: the files after are out of date. Write them anew with \
-             `{UPDATE_EXAMPLES}=1 cargo test -p application-orchestrator --test ai_examples`."
-        );
-        for (path, text) in &changed {
-            assert!(
-                after[path] == *text,
-                "{name}: {path} is out of date. Write it anew with \
-                 `{UPDATE_EXAMPLES}=1 cargo test -p application-orchestrator --test ai_examples`.\n\
-                 Played:\n{text}"
+        let held = written(&name);
+        for (part, played, held) in [
+            ("after", &played.changed, &held.changed),
+            ("previous", &played.previous, &held.previous),
+        ] {
+            assert_eq!(
+                played.keys().collect::<Vec<_>>(),
+                held.keys().collect::<Vec<_>>(),
+                "{name}: the files of {part}/ are out of date. Write them anew with \
+                 `{UPDATE_EXAMPLES}=1 cargo test -p application-orchestrator --test ai_examples`."
             );
+            for (path, text) in played {
+                assert!(
+                    held[path] == *text,
+                    "{name}: {part}/{path} is out of date. Write it anew with \
+                     `{UPDATE_EXAMPLES}=1 cargo test -p application-orchestrator --test \
+                     ai_examples`.\nPlayed:\n{text}"
+                );
+            }
         }
-        assert_eq!(deleted, listed, "{name}: deleted.txt is out of date");
+        assert_eq!(
+            played.deleted, held.deleted,
+            "{name}: deleted.txt is out of date"
+        );
     }
 }
 
@@ -265,5 +311,88 @@ fn every_command_has_an_example() {
             ["change"],
             "{name}: the input holds exactly the arguments of propose_change"
         );
+    }
+}
+
+/// What `describe_type` gives for each command of [`COMMANDS`], asked in one round.
+fn descriptions() -> Vec<String> {
+    let calls: Vec<Value> = COMMANDS
+        .iter()
+        .map(|name| json!({ "name": "describe_type", "arguments": { "name": name } }))
+        .collect();
+    let script = json!([{ "toolCalls": calls }, { "text": "Fertig." }]);
+    let provider = std::sync::Arc::new(ScriptedProvider::from_json(&script.to_string()).unwrap());
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("ai-tasks/project");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let order = AiOrder {
+        text: "Wie gehen die Befehle?".to_string(),
+        mode: AiMode::Ask,
+        provider: None,
+        model: None,
+    };
+    let end = run_ai_order(&Mutex::new(orchestrator), &order, &AiCancel::new());
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    match provider.requests()[1].messages.last() {
+        Some(AiMessage::ToolResults { results }) => results
+            .iter()
+            .map(|result| {
+                assert!(!result.is_error, "{}", result.content);
+                result.content.clone()
+            })
+            .collect(),
+        other => panic!("the last message should hold tool results, is {other:?}"),
+    }
+}
+
+/// `path` with its text as `describe_type` shows a file of an example.
+fn shown_file(path: &str, text: &str) -> String {
+    format!("`{path}`\n\n```json\n{}\n```", text.trim_end())
+}
+
+#[test]
+fn describe_type_shows_each_example_as_its_folder_holds_it() {
+    let descriptions = descriptions();
+
+    for (name, description) in COMMANDS.iter().zip(&descriptions) {
+        let (_, example) = description
+            .split_once("## Beispiel")
+            .unwrap_or_else(|| panic!("{name} has no example:\n{description}"));
+        let input = fs::read_to_string(examples_folder().join(name).join("input.json"))
+            .unwrap()
+            .replace("\r\n", "\n");
+        assert!(example.contains(input.trim_end()), "{name}:\n{example}");
+        let held = written(name);
+        let (before, after) = example
+            .split_once("Dateien nachher")
+            .unwrap_or((example, ""));
+        for (path, text) in &held.previous {
+            assert!(
+                before.contains(&shown_file(path, text)),
+                "{name}: previous/{path} is missing in EXAMPLES:\n{example}"
+            );
+        }
+        assert_eq!(
+            before
+                .lines()
+                .filter(|line| line.starts_with('`') && !line.starts_with("```"))
+                .count(),
+            held.previous.len(),
+            "{name}: a file before that previous/ lacks:\n{example}"
+        );
+        for (path, text) in &held.changed {
+            assert!(
+                after.contains(&shown_file(path, text)),
+                "{name}: after/{path} is missing in EXAMPLES:\n{example}"
+            );
+        }
+        for path in &held.deleted {
+            assert!(
+                after.contains(&format!("- `{path}`")),
+                "{name}: the deleted {path} is missing in EXAMPLES:\n{example}"
+            );
+        }
     }
 }

@@ -18,12 +18,14 @@ use std::fs;
 use std::path::Path;
 
 use project_kernel::{
-    ComponentKind, ParameterBound, ParameterDefinition, ParameterKind, component_module,
+    AGENT_SCHEMA_FOLDER, ComponentKind, MAX_DESCRIPTION_CHARACTERS, ParameterBound,
+    ParameterDefinition, ParameterKind, parameter_list, parameter_record_path,
     project_settings_parameter_list,
 };
 use serde_json::{Map, Value, json};
 
-use crate::ai::{docs, examples};
+use crate::ai::docs::{self, NameGroup};
+use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number. Raise it with every change of what
 /// `AGENTS.md` or `schema/` say; a project with a smaller version gets them anew when it
@@ -31,10 +33,10 @@ use crate::ai::{docs, examples};
 pub const AGENT_GUIDE_VERSION: u32 = 1;
 
 /// The file in the project folder.
-const GUIDE_FILE: &str = "AGENTS.md";
+pub(crate) const GUIDE_FILE: &str = "AGENTS.md";
 
-/// The folder of the JSON Schemas in the project folder.
-const SCHEMA_FOLDER: &str = "schema";
+/// The folder of the JSON Schemas in the project folder, which the kernel skips when loading.
+pub(crate) const SCHEMA_FOLDER: &str = AGENT_SCHEMA_FOLDER;
 
 /// The start of the line that names the version in the head of `AGENTS.md`.
 const VERSION_PREFIX: &str = "<!-- Version der Agent-Doku: ";
@@ -117,13 +119,13 @@ pub(crate) fn guide_text() -> String {
     );
     text.push_str(INTRODUCTION);
     let names = docs::known_names();
-    for (title, heading) in [
-        ("Bauteilarten", "Bauteilarten"),
-        ("Attributarten", "Attributarten"),
-        ("Projekt", "Projekt-Dateien"),
+    for (group, heading) in [
+        (NameGroup::ComponentKinds, "Bauteilarten"),
+        (NameGroup::AttributeKinds, "Attributarten"),
+        (NameGroup::Project, "Projekt-Dateien"),
     ] {
         text.push_str(&format!("\n## {heading}\n"));
-        for name in names_of(&names, title) {
+        for name in names_of(&names, group) {
             text.push('\n');
             text.push_str(&section(&name));
         }
@@ -134,7 +136,7 @@ pub(crate) fn guide_text() -> String {
         text.push_str(&demote(&demote(&examples::describe(example))));
     }
     text.push_str("\n## Begriffe\n\n");
-    for name in names_of(&names, "Begriffe") {
+    for name in names_of(&names, NameGroup::Terms) {
         text.push_str(&format!(
             "{}\n\n",
             docs::describe(&name, None).unwrap_or_default()
@@ -177,16 +179,17 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 const EXAMPLES_INTRODUCTION: &str = "
 ## Beispiele
 
-Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, ein geprüftes Beispiel: die Eingabe
-und die Dateien, die danach neu oder geändert sind. Du änderst die Dateien direkt; die Beispiele
-zeigen, wie sie nachher aussehen müssen.
+Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, ein geprüftes Beispiel: die Eingabe,
+die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die danach neu oder
+geändert sind. Du änderst die Dateien direkt; die Beispiele zeigen, wie sie nachher aussehen
+müssen.
 ";
 
-/// The names of the group `title` of [`docs::known_names`].
-fn names_of(names: &[(&str, Vec<String>)], title: &str) -> Vec<String> {
+/// The names of the group `group` of [`docs::known_names`].
+fn names_of(names: &[(NameGroup, Vec<String>)], group: NameGroup) -> Vec<String> {
     names
         .iter()
-        .find(|(group, _)| *group == title)
+        .find(|(known, _)| *known == group)
         .map(|(_, names)| names.clone())
         .unwrap_or_default()
 }
@@ -236,31 +239,41 @@ fn schema_text(schema: &Value) -> String {
     serde_json::to_string_pretty(schema).unwrap_or_default() + "\n"
 }
 
-/// The schema of the `object.json` of a Component Kind: the common fields and the
-/// `parameters` of its parameter list.
+/// The schema of the `object.json` of a Component Kind: the fields every 3D Object has and
+/// the parameters of its list, each at the path of its value in the record
+/// ([`parameter_record_path`]), e.g. `references.topStorey` of a wall; a parameter that is no
+/// field of the record (`structure` of the wall) is left out, and a field written here stays.
 fn object_schema(kind: &ComponentKind) -> Value {
     let name = kind.record_text();
-    let parameters = component_module(kind)
-        .and_then(|module| module.parameter_list())
-        .map(|list| object_of(&list))
-        .unwrap_or_else(|| json!({ "type": "object" }));
+    let mut properties = json!({
+        "id": { "type": "string", "description": "Stabile ID, gleich dem Ordnernamen." },
+        "recordSchemaVersion": { "const": 1 },
+        "type": { "const": name },
+        "role": { "enum": ["block", "subblock"] },
+        "name": { "type": "string" },
+        "layerRef": { "type": "string", "description": "ID eines Layers in cad/layers.json." },
+        "references": { "type": "object" },
+        "placement": { "type": "object" },
+        "parameters": { "type": "object" },
+    });
+    let properties = properties.as_object_mut().expect("an object");
+    for definition in parameter_list(name).unwrap_or_default() {
+        if let Some(path) = parameter_record_path(name, &definition.key) {
+            insert_at(properties, &path, property(&definition));
+        }
+    }
+    if let Some(description) = properties
+        .get_mut("description")
+        .and_then(Value::as_object_mut)
+    {
+        description.insert("maxLength".to_string(), json!(MAX_DESCRIPTION_CHARACTERS));
+    }
     json!({
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": format!("Formwerk: object.json der Bauteilart {name}"),
         "type": "object",
         "required": ["id", "recordSchemaVersion", "type", "role"],
-        "properties": {
-            "id": { "type": "string", "description": "Stabile ID, gleich dem Ordnernamen." },
-            "recordSchemaVersion": { "const": 1 },
-            "type": { "const": name },
-            "role": { "enum": ["block", "subblock"] },
-            "name": { "type": "string" },
-            "description": { "type": "string", "maxLength": 500 },
-            "layerRef": { "type": "string", "description": "ID eines Layers in cad/layers.json." },
-            "references": { "type": "object" },
-            "placement": { "type": "object" },
-            "parameters": parameters,
-        },
+        "properties": properties,
     })
 }
 
@@ -291,19 +304,30 @@ fn project_schema() -> Value {
 fn object_of(list: &[ParameterDefinition]) -> Value {
     let mut root = Map::new();
     for definition in list {
-        let mut parts: Vec<&str> = definition.key.split('.').collect();
-        let last = parts.pop().unwrap_or_default();
-        let mut properties = &mut root;
-        for part in parts {
-            properties = properties
-                .entry(part.to_string())
-                .or_insert_with(|| json!({ "type": "object", "properties": {} }))["properties"]
-                .as_object_mut()
-                .expect("an object");
-        }
-        properties.insert(last.to_string(), property(definition));
+        insert_at(&mut root, &definition.key, property(definition));
     }
     json!({ "type": "object", "properties": root })
+}
+
+/// Puts `schema` into the properties `root` at `path` (with dots), each part before the last
+/// an object schema with its own properties; a property already at `path` stays.
+fn insert_at(root: &mut Map<String, Value>, path: &str, schema: Value) {
+    let mut parts: Vec<&str> = path.split('.').collect();
+    let last = parts.pop().unwrap_or_default();
+    let mut properties = root;
+    for part in parts {
+        let object = properties
+            .entry(part.to_string())
+            .or_insert_with(|| json!({ "type": "object" }))
+            .as_object_mut()
+            .expect("an object");
+        properties = object
+            .entry("properties")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .expect("an object");
+    }
+    properties.entry(last.to_string()).or_insert(schema);
 }
 
 /// The schema of one parameter.
