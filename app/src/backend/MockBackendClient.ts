@@ -764,6 +764,10 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.saveChat(this.#project?.folder ?? null, chat));
   }
 
+  newAiChat(): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.newChat(this.#project?.folder ?? null));
+  }
+
   setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
     return Promise.resolve(this.#ai.setServer(provider, address, model));
   }

@@ -84,6 +84,7 @@ fn lines(texts: &[&str]) -> Vec<AiChatLine> {
             if position % 2 == 0 {
                 AiChatLine::User {
                     text: text.to_string(),
+                    mode: None,
                 }
             } else {
                 AiChatLine::Ai {
@@ -228,12 +229,23 @@ fn the_chat_of_a_project_is_saved_in_the_user_folder_and_loaded_after_a_restart(
             "Und das Fenster?",
             "1,2 m.",
         ]),
+        ..AiChatRecord::default()
     };
     orchestrator.lock().unwrap().save_ai_chat(&chat).unwrap();
 
     let (provider, _script) = listed("[]");
     let (restarted, _same_project) = open(&user_data, "valid-wall-hosted-opening", provider);
-    assert_eq!(restarted.lock().unwrap().ai_chat().unwrap(), chat);
+    let loaded = restarted.lock().unwrap().ai_chat().unwrap();
+    // The ID and the beginning are given with the first save (#281).
+    assert!(loaded.id.is_some());
+    assert_eq!(
+        AiChatRecord {
+            id: None,
+            started: None,
+            ..loaded
+        },
+        chat
+    );
     // The project folder got no file for it.
     assert_eq!(folder_contents(project.path()), in_the_project);
     // The chat of another project is another.
@@ -254,15 +266,12 @@ fn a_new_chat_replaces_the_saved_one_and_an_unreadable_file_gives_an_empty_chat(
         provider: None,
         model: None,
         lines: lines(&["Hallo?", "Hallo."]),
+        ..AiChatRecord::default()
     };
     orchestrator.lock().unwrap().save_ai_chat(&chat).unwrap();
 
-    // „Neuer Chat“ saves an empty one.
-    orchestrator
-        .lock()
-        .unwrap()
-        .save_ai_chat(&AiChatRecord::default())
-        .unwrap();
+    // Neuer Chat begins an empty one (#281).
+    orchestrator.lock().unwrap().new_ai_chat().unwrap();
     assert_eq!(
         orchestrator.lock().unwrap().ai_chat().unwrap(),
         AiChatRecord::default()
@@ -288,4 +297,5 @@ fn without_an_open_project_there_is_no_chat() {
 
     assert!(orchestrator.ai_chat().is_err());
     assert!(orchestrator.save_ai_chat(&AiChatRecord::default()).is_err());
+    assert!(orchestrator.new_ai_chat().is_err());
 }

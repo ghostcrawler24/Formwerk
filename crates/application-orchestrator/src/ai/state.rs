@@ -1,6 +1,6 @@
 //! The AI providers the orchestrator knows, and where their keys are.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiProvider, MemorySecretStore, PageFetcher, SecretStore};
 
@@ -23,6 +23,9 @@ pub(crate) struct AiState {
     /// Why the Provenance Log of an AI Change Set finished meanwhile could not be written
     /// (#227), until the next decision, answer or order tells the user.
     pub(super) log_failure: Option<String>,
+    /// The conversation of the chat that is current (#281), per project; `None` until the
+    /// chat is first read.
+    pub(super) chat: Mutex<Option<super::chat::CurrentChat>>,
 }
 
 impl Default for AiState {
@@ -36,6 +39,7 @@ impl Default for AiState {
             clock: None,
             project: 0,
             log_failure: None,
+            chat: Mutex::new(None),
         }
     }
 }

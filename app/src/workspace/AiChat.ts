@@ -216,6 +216,7 @@ export function useAiChat(
     setMode,
     newChat() {
       cancel();
+      void backend.newAiChat();
       setLines([]);
       setChoice({ provider: provider?.id ?? null, model: null });
       setMode(START_MODE);
@@ -237,6 +238,7 @@ export function useAiChat(
         {
           kind: "user",
           text: attached.length === 0 ? text : `${text}\n📎 ${attached.join(", ")}`,
+          mode,
         },
       ]);
       const request: AiOrder = {

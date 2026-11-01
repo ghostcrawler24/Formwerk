@@ -564,14 +564,19 @@ backend_commands! {
     fn set_default_model(provider: String, model: Option<String>)
         -> Result<AiProviderInfo, ErrorMessage> => set_default_model(&provider, model.as_deref());
 
-    /// The saved chat of the open project (#220): its lines and the provider and model chosen,
-    /// empty if there is none. It lies in the user-local folder, never in the project. An error
-    /// without an open project.
+    /// The current conversation of the open project (#220, #281): its lines and the provider
+    /// and model chosen, empty if there is none. Every conversation lies as a file of its own
+    /// in the user-local folder, never in the project. An error without an open project.
     fn ai_chat() -> Result<AiChatRecord, ErrorMessage> => ai_chat();
 
-    /// Saves `chat` as the chat of the open project, in place of the one before (#220); an
-    /// empty one is *Neuer Chat*. An error without an open project.
+    /// Saves `chat` as the current conversation of the open project, in place of the one
+    /// before (#220); the first save of one with lines gives it its ID (#281), an empty one is
+    /// never written. An error without an open project.
     fn save_ai_chat(chat: AiChatRecord) -> Result<(), ErrorMessage> => save_ai_chat(&chat);
+
+    /// *Neuer Chat* (#281): the current conversation stays in the archive and an empty one
+    /// begins. An error without an open project.
+    fn new_ai_chat() -> Result<(), ErrorMessage> => new_ai_chat();
 
     /// Sets the address and the model name of the local OpenAI-compatible server `provider`
     /// (#219), e.g. `http://localhost:11434/v1` and `llama3.1`; empty text is not set. They are

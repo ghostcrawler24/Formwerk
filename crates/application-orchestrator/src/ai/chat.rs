@@ -1,23 +1,45 @@
-//! The chat history (#220): the chat of each project lies in the user-local store, per user
-//! and project, and is there again after a restart. Never in the project: it would land in
-//! Git and be shared with everyone who works on it.
+//! The chat history (#220) and the archive of conversations (#281): every conversation with
+//! the AI lies in the user-local store as a file of its own, per user and project, and is
+//! there again after a restart. Never in the project: it would land in Git and be shared
+//! with everyone who works on it.
+//!
+//! The files are `chats/<ID of the project>/<ID of the conversation>.json`, the source, and
+//! beside it `<ID of the conversation>.md`, which a pure function derives from the JSON with
+//! every save; Formwerk never reads it. The ID of the conversation is
+//! `<yyyymmdd>-<hhmmss>-<six hex digits>` (UTC, its beginning), as the files of the
+//! Provenance Log, so the names sort by time. The ID of the project is the one of
+//! `project.json`, so a copy of the folder under another name has the same conversations.
 //!
 //! The UI owns the chat and hands it over whole after every change; the orchestrator keeps
-//! the last one per project, keyed by the ID of the project (`project.json`), so a copy of
-//! the folder under another name has the same chat.
+//! which conversation is the current one per project: the one the UI saves into. *Neuer
+//! Chat* ([`Orchestrator::new_ai_chat`]) lets it stay in the archive and begins an empty
+//! one, which is written only with its first line.
+
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
-use super::AiChatLine;
-use super::store::file_name;
+use super::provenance::{NAME_ATTEMPTS, file_stem};
+use super::store::{UserStore, file_name};
+use super::{AiChatLine, AiEntryStatus, AiMode, AiSetEntry};
+use crate::calendar::rfc3339_utc;
 use crate::{Orchestrator, OrchestratorError};
 
-/// The chat of a project as it is saved: its lines and the choice of provider and model that
-/// was current. The AI Interaction Mode is not kept: a chat from before starts in the
-/// Approval Mode, so Full Access is never on by itself.
+/// A conversation as it is saved: its lines and the choice of provider and model that was
+/// current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
+/// the Approval Mode, so Full Access is never on by itself; each order of the user carries
+/// the mode it was sent in.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AiChatRecord {
+    /// The ID of the conversation (`<yyyymmdd>-<hhmmss>-<six hex digits>`), given with its
+    /// first save; left out for a conversation not saved yet. The orchestrator sets it:
+    /// what the UI hands over is not looked at.
+    #[specta(optional)]
+    pub id: Option<String>,
+    /// When the conversation began, RFC 3339 in UTC; set with the ID.
+    #[specta(optional)]
+    pub started: Option<String>,
     /// The ID of the provider chosen for the chat; left out: the first one.
     #[specta(optional)]
     pub provider: Option<String>,
@@ -28,27 +50,284 @@ pub struct AiChatRecord {
     pub lines: Vec<AiChatLine>,
 }
 
+/// The conversation that is current in a project: `id` is `None` for a new one that has no
+/// line yet.
+#[derive(Debug, Clone)]
+pub(crate) struct CurrentChat {
+    /// The ID of the project.
+    project: String,
+    id: Option<String>,
+}
+
 impl Orchestrator {
-    /// The saved chat of the open project; an empty one if there is none or the file is no
-    /// chat. An error without an open project.
+    /// The current conversation of the open project; an empty one if there is none yet or
+    /// the file is no chat. The first read after the start takes the newest of the archive,
+    /// and moves a chat from before (#220) into it. An error without an open project.
     pub fn ai_chat(&self) -> Result<AiChatRecord, OrchestratorError> {
-        Ok(self.ai_store().read(&self.chat_file()?))
+        let (project, id) = self.current_chat()?;
+        let Some(id) = id else {
+            return Ok(AiChatRecord::default());
+        };
+        let text = self.ai_store().read_text(&chat_file(&project, &id, "json"));
+        let chat = text.and_then(|text| serde_json::from_str::<AiChatRecord>(&text).ok());
+        Ok(chat.map_or_else(AiChatRecord::default, |mut chat| {
+            chat.id.get_or_insert(id);
+            chat
+        }))
     }
 
-    /// Saves `chat` as the chat of the open project, in place of the one before; an empty
-    /// one is *Neuer Chat*. An error without an open project or if the store cannot be
-    /// written.
+    /// Saves `chat` as the current conversation of the open project, in place of the one
+    /// before, and its Markdown beside it. The first save of one with lines gives it its ID
+    /// and its beginning; an empty one is never written. An error without an open project or
+    /// if the store cannot be written.
     pub fn save_ai_chat(&self, chat: &AiChatRecord) -> Result<(), OrchestratorError> {
-        self.ai_store().write(&self.chat_file()?, chat)
+        let (project, id) = self.current_chat()?;
+        if chat.lines.is_empty() {
+            return Ok(());
+        }
+        let store = self.ai_store();
+        let (id, started) = match id {
+            Some(id) => {
+                let before: AiChatRecord = store.read(&chat_file(&project, &id, "json"));
+                let started = before.started.unwrap_or_else(|| started_of(&id));
+                (id, started)
+            }
+            None => {
+                let time = rfc3339_utc(self.ai_now());
+                (unique_id(&store, &project, &time), time)
+            }
+        };
+        let record = AiChatRecord {
+            id: Some(id.clone()),
+            started: Some(started),
+            ..chat.clone()
+        };
+        store.write(&chat_file(&project, &id, "json"), &record)?;
+        store.write_text(&chat_file(&project, &id, "md"), &markdown(&record))?;
+        self.set_current_chat(&project, Some(id));
+        Ok(())
     }
 
-    /// The file of the chat of the open project in the store.
-    fn chat_file(&self) -> Result<String, OrchestratorError> {
+    /// *Neuer Chat*: the current conversation stays in the archive, and an empty one
+    /// begins. An error without an open project.
+    pub fn new_ai_chat(&self) -> Result<(), OrchestratorError> {
+        let project = self.chat_project()?;
+        self.set_current_chat(&project, None);
+        Ok(())
+    }
+
+    /// The ID of the open project and of its current conversation, found out on the first
+    /// call for the project.
+    fn current_chat(&self) -> Result<(String, Option<String>), OrchestratorError> {
+        let project = self.chat_project()?;
+        let mut slot = self
+            .ai
+            .chat
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(current) = slot.as_ref().filter(|current| current.project == project) {
+            return Ok((project, current.id.clone()));
+        }
+        let store = self.ai_store();
+        self.take_over_chat_from_before(&store, &project);
+        let id = store
+            .list(&chat_folder(&project))
+            .iter()
+            .filter_map(|name| name.strip_suffix(".json"))
+            .max()
+            .map(str::to_string);
+        *slot = Some(CurrentChat {
+            project: project.clone(),
+            id: id.clone(),
+        });
+        Ok((project, id))
+    }
+
+    fn set_current_chat(&self, project: &str, id: Option<String>) {
+        *self
+            .ai
+            .chat
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(CurrentChat {
+            project: project.to_string(),
+            id,
+        });
+    }
+
+    /// The chat of M10, `chats/<ID of the project>.json`, becomes the first conversation of
+    /// the archive, its ID from the date of change of the file; the old file goes. One that
+    /// is empty or no chat just goes. Best effort: a chat that cannot be moved stays.
+    fn take_over_chat_from_before(&self, store: &UserStore, project: &str) {
+        let old = format!("chats/{}.json", file_name(project));
+        let Some(text) = store.read_text(&old) else {
+            return;
+        };
+        let chat = serde_json::from_str::<AiChatRecord>(&text)
+            .ok()
+            .filter(|chat| !chat.lines.is_empty());
+        if let Some(chat) = chat {
+            let time = rfc3339_utc(store.modified(&old).unwrap_or_else(SystemTime::now));
+            let id = unique_id(store, project, &time);
+            let record = AiChatRecord {
+                id: Some(id.clone()),
+                started: Some(time),
+                ..chat
+            };
+            let written = store
+                .write(&chat_file(project, &id, "json"), &record)
+                .and_then(|()| {
+                    store.write_text(&chat_file(project, &id, "md"), &markdown(&record))
+                });
+            if written.is_err() {
+                return;
+            }
+        }
+        let _ = store.remove(&old);
+    }
+
+    /// The ID of the open project for the store.
+    fn chat_project(&self) -> Result<String, OrchestratorError> {
         let project = self.current_project()?;
-        let id = project
+        Ok(project
             .snapshot
             .project_metadata()
-            .map_or("project", |metadata| metadata.id());
-        Ok(format!("chats/{}.json", file_name(id)))
+            .map_or("project", |metadata| metadata.id())
+            .to_string())
     }
+}
+
+/// The folder of the conversations of the project in the store.
+fn chat_folder(project: &str) -> String {
+    format!("chats/{}", file_name(project))
+}
+
+/// The file of the conversation `id` of the project in the store, with `extension`.
+fn chat_file(project: &str, id: &str, extension: &str) -> String {
+    format!("{}/{}.{extension}", chat_folder(project), file_name(id))
+}
+
+/// A new ID of a conversation for the time `time` (RFC 3339 in UTC), drawn anew while a
+/// file of that name exists.
+fn unique_id(store: &UserStore, project: &str, time: &str) -> String {
+    let mut attempt = 0;
+    loop {
+        let id = file_stem(time, attempt);
+        if attempt + 1 >= NAME_ATTEMPTS || !store.exists(&chat_file(project, &id, "json")) {
+            return id;
+        }
+        attempt += 1;
+    }
+}
+
+/// The beginning of a conversation from its ID, for a file that does not say.
+fn started_of(id: &str) -> String {
+    let (day, rest) = id.split_once('-').unwrap_or((id, ""));
+    let time = rest.split('-').next().unwrap_or("");
+    if day.len() == 8 && time.len() == 6 {
+        format!(
+            "{}-{}-{}T{}:{}:{}Z",
+            &day[..4],
+            &day[4..6],
+            &day[6..],
+            &time[..2],
+            &time[2..4],
+            &time[4..]
+        )
+    } else {
+        String::new()
+    }
+}
+
+/// The Markdown of a conversation for people: a heading with the beginning, a line with
+/// provider and model, then a section for each line of the chat. Derived from the record
+/// alone; attachments come as the names already in the line of the user.
+fn markdown(chat: &AiChatRecord) -> String {
+    let mut blocks = Vec::new();
+    match chat.started.as_deref() {
+        Some(started) if started.len() >= 19 => blocks.push(format!(
+            "# Gespräch vom {}, {} UTC",
+            &started[..10],
+            &started[11..19]
+        )),
+        _ => blocks.push("# Gespräch".to_string()),
+    }
+    let head: Vec<String> = [
+        chat.provider
+            .as_ref()
+            .map(|provider| format!("Anbieter: {provider}")),
+        chat.model.as_ref().map(|model| format!("Modell: {model}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !head.is_empty() {
+        blocks.push(head.join(" · "));
+    }
+    for line in &chat.lines {
+        blocks.push(match line {
+            AiChatLine::User { text, mode } => match mode {
+                Some(mode) => format!("**Nutzer** ({}):\n\n{text}", mode_name(*mode)),
+                None => format!("**Nutzer**:\n\n{text}"),
+            },
+            AiChatLine::Ai { text } => format!("**KI**:\n\n{text}"),
+            AiChatLine::System { ok, text } => quote(if *ok { "✓" } else { "✗" }, text),
+            AiChatLine::ChangeSet { entries } => entries
+                .iter()
+                .map(entry_line)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            AiChatLine::Account { text } => quote("✗", text),
+        });
+    }
+    let mut text = blocks.join("\n\n");
+    text.push('\n');
+    text
+}
+
+fn mode_name(mode: AiMode) -> &'static str {
+    match mode {
+        AiMode::Ask => "Ask",
+        AiMode::Approval => "Approval",
+        AiMode::FullAccess => "Full Access",
+    }
+}
+
+/// `text` as a quote, its lines after the sign.
+fn quote(sign: &str, text: &str) -> String {
+    let mut lines = text.lines();
+    let mut quoted = format!("> {sign} {}", lines.next().unwrap_or(""));
+    for line in lines {
+        quoted.push_str("\n> ");
+        quoted.push_str(line);
+    }
+    quoted
+}
+
+/// An entry of an AI Change Set as one line of a quote: the title of the command, the IDs
+/// of the components it changed, and what became of it.
+fn entry_line(entry: &AiSetEntry) -> String {
+    let mut ids: Vec<&str> = Vec::new();
+    for change in &entry.changes {
+        if !ids.contains(&change.entity_id.as_str()) {
+            ids.push(&change.entity_id);
+        }
+    }
+    let components = if ids.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", ids.join(", "))
+    };
+    let (sign, outcome) = match entry.status {
+        AiEntryStatus::Accepted => ("✓", "angenommen".to_string()),
+        AiEntryStatus::Open => ("✓", "offen".to_string()),
+        AiEntryStatus::Rejected => ("✗", "abgelehnt".to_string()),
+        AiEntryStatus::Blocked => (
+            "✗",
+            match &entry.message {
+                Some(message) => format!("blockiert: {message}"),
+                None => "blockiert".to_string(),
+            },
+        ),
+    };
+    format!("> {sign} {}{components} ({outcome})", entry.title)
 }

@@ -33,7 +33,7 @@ use crate::projects::kernel_error;
 use crate::{ChangeOperation, Orchestrator, OrchestratorError};
 
 /// How many times a file name is drawn anew when a file of that name exists.
-const NAME_ATTEMPTS: usize = 8;
+pub(super) const NAME_ATTEMPTS: usize = 8;
 
 /// The folder of the Provenance Log of the AI in the project, as the kernel writes it.
 const LOG_FOLDER: &str = "provenance/ai";
@@ -211,7 +211,7 @@ fn exists(folder: &Path, stem: &str) -> bool {
 
 /// `<yyyymmdd>-<hhmmss>-<six hex digits>` for the time `time` (RFC 3339 in UTC); the
 /// digits are drawn anew with each `attempt`.
-fn file_stem(time: &str, attempt: usize) -> String {
+pub(super) fn file_stem(time: &str, attempt: usize) -> String {
     let digits: String = time.chars().filter(char::is_ascii_digit).collect();
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

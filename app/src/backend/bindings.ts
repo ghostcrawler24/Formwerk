@@ -827,9 +827,9 @@ async setDefaultModel(provider: string, model: string | null) : Promise<Result<A
 }
 },
 /**
- * The saved chat of the open project (#220): its lines and the provider and model chosen,
- * empty if there is none. It lies in the user-local folder, never in the project. An error
- * without an open project.
+ * The current conversation of the open project (#220, #281): its lines and the provider
+ * and model chosen, empty if there is none. Every conversation lies as a file of its own
+ * in the user-local folder, never in the project. An error without an open project.
  */
 async aiChat() : Promise<Result<AiChatRecord, ErrorMessage>> {
     try {
@@ -840,12 +840,25 @@ async aiChat() : Promise<Result<AiChatRecord, ErrorMessage>> {
 }
 },
 /**
- * Saves `chat` as the chat of the open project, in place of the one before (#220); an
- * empty one is *Neuer Chat*. An error without an open project.
+ * Saves `chat` as the current conversation of the open project, in place of the one
+ * before (#220); the first save of one with lines gives it its ID (#281), an empty one is
+ * never written. An error without an open project.
  */
 async saveAiChat(chat: AiChatRecord) : Promise<Result<null, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("save_ai_chat", { chat }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Neuer Chat* (#281): the current conversation stays in the archive and an empty one
+ * begins. An error without an open project.
+ */
+async newAiChat() : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("new_ai_chat") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -998,7 +1011,7 @@ export type AiChatLine =
  * What the user wrote, shown on the right. An order never adds it: the UI puts it in
  * front of the lines of the order, and it is part of the saved chat (#220).
  */
-{ kind: "user"; text: string } | 
+{ kind: "user"; text: string; mode?: AiMode | null } | 
 /**
  * A text of the AI, shown on the left.
  */
@@ -1019,11 +1032,22 @@ export type AiChatLine =
  */
 { kind: "account"; text: string }
 /**
- * The chat of a project as it is saved: its lines and the choice of provider and model that
- * was current. The AI Interaction Mode is not kept: a chat from before starts in the
- * Approval Mode, so Full Access is never on by itself.
+ * A conversation as it is saved: its lines and the choice of provider and model that was
+ * current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
+ * the Approval Mode, so Full Access is never on by itself; each order of the user carries
+ * the mode it was sent in.
  */
 export type AiChatRecord = { 
+/**
+ * The ID of the conversation (`<yyyymmdd>-<hhmmss>-<six hex digits>`), given with its
+ * first save; left out for a conversation not saved yet. The orchestrator sets it:
+ * what the UI hands over is not looked at.
+ */
+id?: string | null; 
+/**
+ * When the conversation began, RFC 3339 in UTC; set with the ID.
+ */
+started?: string | null; 
 /**
  * The ID of the provider chosen for the chat; left out: the first one.
  */
