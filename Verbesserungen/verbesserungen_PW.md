@@ -16,6 +16,34 @@ TO-DO (nicht in den mailensteinen):
 8. Eine all in one ecosystem-platform die AI auch wirklich nützlich macht. deswegen bauen in china so wenige firmen AI Agenten da alles miteinander verbunden ist und das zusammenfügen von verschiedenen softwares nicht nötig ist.
 9. Verwenden von der UI libraries wie Kitchen, 21st.dev etc
 
+
+
+Verbesserungen 30.10.2026:
+- KI:
+    - KI Chat. alle konversationen sollen als datei gespeichert werden mit user und AI kenzeichen.
+    - verstehen was die integrierte KI bis jetzt kann und was es noch braucht das sie effizient die projekte bearbeiten kann.
+    - Frage ist ob es effizienter ist direkt den code (text form) oder das Tool zu verstehen.
+    - was für dokumentation & Beschreibungen für den Projektordner barucht.
+    - wie soll die dokumentation aussehen? direkt in jedem element verankert oder als seperates file mit referenzen auf beispiel code zu walidierung und als referenz.
+    - Erweiterungen der Elementbeschreibungen & infos im json für dessertes verständniss und bearbeitungs potential.
+    - *01.11.2026 → neuer M3.8 „KI: Gesprächsarchiv und Projektverständnis“, `docs/plan.md`; beantwortet im Chat 01.11.2026:*
+        - E1 Harness: M3.8 legt die Grundlage (Chat-Archiv, Inventar, Doku, Beschreibungen), den AI Harness selbst baut M3.8 nicht
+        - E2 Umfang: wird mit /to-spec und /to-tickets bestimmt
+        - A1–A3 Chat: eine Datei pro Gespräch im Benutzerordner (nie Git), Markdown (Nutzer / KI gekennzeichnet) + JSON zum Wiederöffnen
+        - A4 alte Gespräche: in M3.8 nur lesen, Weiteres spezifiziert der Harness
+        - B1 Inventar: rund 10 feste Testaufträge als Fixture, einmal von Hand gegen Claude laufen lassen, Ergebnis im Dokument
+        - B2 Code oder Tool: Lesen direkt in den Dateien; Schreiben als Patch an den JSON-Dateien, Formwerk prüft vor dem Anwenden (Approval, Sperre, Undo, Provenance bleiben); Wand teilen, Ecke verschieben u. ä. bleiben Befehle
+        - C Doku: Begriffe, Regeln/Gültigkeit, Bedeutung der Felder und je Standard-Werkzeug ein Beispiel; aus dem Code erzeugt (Rust-Doc-Kommentare + GLOSSARY) als Werkzeug describe_type und AGENTS.md + Schema im Projektordner; Beispiele als Golden Tests (vorher / Befehl oder Patch / nachher)
+        - D Element-JSON: Feld description pro Bauteil + reichere Übersicht der KI (Länge, Höhe, Dicke, Aufbau, Verbindungen, abgeleitet); keine abgeleiteten Werte und keine Feld-Doku in der Datei
+    - *Nachbesserungen 01.11.2026 (Vorschläge von Claude, beantwortet im Chat):*
+        - Patch: in M3.8 nur Prototyp + ADR, der volle Bau (Approval, Undo, Provenance, Sperre) kommt mit dem AI Harness
+        - Testaufträge: vorher und nachher laufen lassen, Vergleich (Erfolg, Tokens) im Inventar
+        - Chat-Archiv: JSON ist die Quelle, Markdown wird daraus erzeugt; einzelnes Gespräch löschen
+        - AGENTS.md: nur beim Anlegen des Projekts und beim Wechsel der Schema-Version schreiben (kein Git-Diff bei App-Updates)
+
+
+
+
 Florplan generator mit Nodes 13.10.2026 (keine priorität im MVP):
 - https://www.youtube.com/watch?v=tTK2OScezLI
 

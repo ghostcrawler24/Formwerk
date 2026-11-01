@@ -66,7 +66,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.7`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.8`, `M4L`, `P1`, `P2`.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -103,6 +103,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | fertig | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
 | M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | fertig | [#237](https://github.com/ghostcrawler24/Formwerk/issues/237) |
 | M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | fertig | [#269](https://github.com/ghostcrawler24/Formwerk/issues/269) |
+| M3.8 | KI: Gesprächsarchiv und Projektverständnis | M10, M3.7 | KI | Pascal | offen | |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
@@ -124,6 +125,7 @@ flowchart TB
     M3 & M4L --> M11["M11 Node-Ansicht und Freiform"]
     M4L --> M33 & M8
     M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M37["M3.7 Bedienung mit Symbolen"] --> M5["M5 Decke, Fenster, Tür"]
+    M10 & M37 --> M38["M3.8 KI: Gesprächsarchiv und Projektverständnis"]
     M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"]
     P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
     M5 & M11 --> M12["M12 Dach und Objekt"]
@@ -139,7 +141,7 @@ flowchart TB
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37 done
-    class M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22,M38 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -148,7 +150,7 @@ flowchart TB
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M5 wartet auf alle drei, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M3.8 setzt auf den Chat und die Werkzeuge der KI aus M10 und auf die Shell nach M3.7 und blockiert nichts; M5 wartet auf M3.5–M3.7, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -274,6 +276,20 @@ flowchart TB
 - **Fertig, wenn:** Pet Palette, Segment-, Fang-Palette und Methoden der Infobox zeigen nur Symbole, und jedes nennt beim Hover Name und Kürzel; ein Test schlägt fehl, wenn ein Knopf dort Text statt Symbol zeigt; der Aufbau-Editor mit vier Schichten und das Attribut-Popup brauchen bei 1280 × 800 px keinen waagrechten Scrollbalken; Dialoge haben 5 px Eckradius; der Zeiger über der *3D*-View ist derselbe wie im Grundriss.
 - **Doku:** [M3.7: Bedienung mit Symbolen](../Documentation/ui/ui-README.md#m37-bedienung-mit-symbolen), [Eckradien](../Documentation/ui/ui-README.md#eckradien)
 - **Stand 25.10.2026: fertig** (Tickets #270–#277, Spec [#269](https://github.com/ghostcrawler24/Formwerk/issues/269)); im End-to-End-Test `demo-m3-7` ([#277](https://github.com/ghostcrawler24/Formwerk/issues/277)) bei 1280 × 800 px durchgespielt. Kein Attribut-Editor lief dort noch waagrecht über, auch nicht nach der Umstellung des Aufbau-Editors in [#275](https://github.com/ghostcrawler24/Formwerk/issues/275).
+
+### M3.8 – KI: Gesprächsarchiv und Projektverständnis
+
+- **Ziel:** Jedes KI-Gespräch bleibt als Datei erhalten, und die KI versteht das Projekt besser: Sie weiß, was sie kann und was ihr fehlt, liest die Projektdateien direkt und bekommt eine aus dem Code erzeugte Doku mit Beispielen; der Schreibweg über geprüfte Patches ist als Prototyp entschieden. Grundlage für den geplanten AI Harness, der Harness selbst ist nicht drin. Zwischenmeilenstein, beschlossen am 01.11.2026 (aus `verbesserungen_PW.md`, Verbesserungen 30.10.2026; Fragen und Antworten dort).
+- **Umfang:**
+  - **Gesprächsarchiv:** eine Datei pro Gespräch im Benutzerordner (`ai/chats/`, nie in Git, wie #220); *Neuer Chat* beginnt eine neue Datei, statt die alte zu überschreiben. JSON ist die Quelle, daraus erzeugt eine Markdown-Datei mit Kopf (Datum, Anbieter, Modell, Modus) und gekennzeichneten Abschnitten Nutzer / KI, Systemzeilen und Vorschläge als kurze Zeile (Titel, Entscheidung), Anhänge nur mit Namen. Alte Gespräche im Chat-Tab **nur lesen** und einzeln **löschen** (beide Dateien).
+  - **Inventar:** Dokument „Was die KI kann und was fehlt“ (Werkzeuge, Befehle, Modi, Grenzen), gemessen an rund 10 festen Testaufträgen als Fixture (z. B. „Raum 4 × 5 m aus Wänden“, „alle Aussenwände 30 cm“), von Hand gegen Claude gelaufen: **zu Beginn** als Ausgangswert und **am Ende** nochmals, Vergleich von Erfolg und Tokens im Dokument.
+  - **Lesen und Schreiben:** Die KI liest die JSON-Dateien des Projekts direkt. Der Schreibweg als **Patch** an den Dateien (Formwerk prüft **vor** dem Anwenden; Operationen mit Fachlogik wie Wand teilen, Ecke verschieben, Verschieben mit Subblöcken bleiben Befehle) wird in M3.8 nur als **Prototyp** an den Testaufträgen gebaut und als ADR entschieden; der volle Bau mit Approval-Vorschau, AI Access, Undo und Provenance kommt mit dem AI Harness.
+  - **Doku für die KI aus dem Code:** eine Quelle (Rust-Doc-Kommentare und `GLOSSARY.md`) mit Begriffen, Regeln/Gültigkeit und Bedeutung der Felder; daraus erzeugt das Werkzeug `describe_type` für die integrierte KI sowie `AGENTS.md` und Schema im Projektordner für externe Agents. Diese schreibt Formwerk nur beim Anlegen des Projekts und beim Wechsel der Schema-Version (Version im Kopf), damit ein App-Update keinen Diff in Git erzeugt. Je Standard-Werkzeug ein Beispiel als **Golden Test** (Projekt vorher, Befehl, Projekt nachher), auf das die Doku verweist.
+  - **Element-JSON:** Feld `description` pro Bauteil (freier Text von Nutzer oder KI), geht in die Übersicht der KI; die Übersicht zeigt dazu kompakt Länge, Höhe, Dicke, Aufbau und verbundene Wände (abgeleitet, nicht gespeichert).
+- **Im Spec zu entscheiden:** Größe und Reihenfolge der Tickets (`/to-spec`, `/to-tickets`); Format des Patches im Prototyp; Ort von `AGENTS.md` und Schema im Projektordner; die Testaufträge.
+- **Nicht drin:** der AI Harness; der volle Patch-Schreibweg (Approval-Vorschau, Undo, Provenance, AI Access); alte Gespräche weiterführen; MCP-Server und Plugin für Claude Code/OpenAI; abgeleitete Werte oder Feld-Doku in `object.json`; Fragen zur Software aus der Doku ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
+- **Fertig, wenn:** Zwei Gespräche nacheinander liegen als zwei JSON- und zwei daraus erzeugte Markdown-Dateien mit Nutzer- und KI-Abschnitten im Benutzerordner; das erste lässt sich im Chat-Tab lesen, das zweite löschen (beide Dateien weg); das Inventar zeigt die Testaufträge vorher und nachher im Vergleich; der Patch-Prototyp lehnt an den Testaufträgen einen ungültigen Patch vor dem Anwenden ab, und das ADR zum Schreibweg liegt vor; `describe_type` und die erzeugte `AGENTS.md` nennen Begriffe, Regeln und Felder, ein zweites Öffnen ohne neue Schema-Version ändert `AGENTS.md` nicht, und die Golden Tests je Standard-Werkzeug sind grün; ein Bauteil mit `description` erscheint so in der Übersicht der KI.
+- **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat), [Bauteil-Datei](../Documentation/text-basiertes-speichern/bauteil-datei.md), `GLOSSARY.md`
 
 ### M4L – Minimal-Shell
 
