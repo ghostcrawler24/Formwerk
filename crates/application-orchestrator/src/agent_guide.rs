@@ -76,6 +76,21 @@ pub(crate) fn write_if_older(folder: &Path) -> Result<(), String> {
     }
 }
 
+/// The text Formwerk writes for the file `path` of the project folder (`AGENTS.md` or
+/// `schema/<name>`, with `/`), as [`write`] would write it now; `None` for any other path.
+/// The AI reads them so with `read_project_file` (#285): they are no Project Records, and a
+/// copy on the disk may be older or changed by hand.
+pub(crate) fn generated_file(path: &str) -> Option<String> {
+    if path == GUIDE_FILE {
+        return Some(guide_text());
+    }
+    let name = path.strip_prefix(SCHEMA_FOLDER)?.strip_prefix('/')?;
+    schemas()
+        .into_iter()
+        .find(|(made, _)| made == name)
+        .map(|(_, text)| text)
+}
+
 /// The version `text`, an `AGENTS.md`, names in its head, if it names one.
 fn version_of(text: &str) -> Option<u32> {
     text.lines()

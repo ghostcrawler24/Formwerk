@@ -165,7 +165,7 @@ fn a_file_over_256_kb_is_refused_and_a_missing_file_is_told() {
         "[{}, {}, {}, {{ \"text\": \"Fertig.\" }}]",
         read("cad/big.json"),
         read("objects/wall-099/object.json"),
-        read("AGENTS.md"),
+        read("schema/object.chair.schema.json"),
     );
     let (orchestrator, provider, _project) = open_with(&user_data, &script, |project| {
         let filler = "x".repeat(256 * 1024);
@@ -184,8 +184,57 @@ fn a_file_over_256_kb_is_refused_and_a_missing_file_is_told() {
         missing.contains("objects/wall-099/object.json"),
         "{missing}"
     );
-    let agents = &tool_results(&requests[3])[0];
-    assert!(agents.contains("nicht gefunden"), "{agents}");
+    let schema = &tool_results(&requests[3])[0];
+    assert!(schema.contains("nicht gefunden"), "{schema}");
+    assert!(
+        schema.contains("schema/object.chair.schema.json"),
+        "{schema}"
+    );
+}
+
+#[test]
+fn the_guide_and_the_schema_are_given_as_formwerk_writes_them() {
+    let user_data = UserDataFolder::new();
+    let script = format!(
+        "[{}, {}, {{ \"text\": \"Gelesen.\" }}]",
+        read("AGENTS.md"),
+        read("schema\\object.wall.schema.json"),
+    );
+    // A guide changed by hand with a larger version stays on the disk when the project
+    // opens; the AI still gets the one Formwerk makes.
+    let (orchestrator, provider, project) = open_with(&user_data, &script, |project| {
+        project.write(
+            "AGENTS.md",
+            "<!-- Version der Agent-Doku: 999 -->\n\nVon Hand geändert.\n",
+        );
+    });
+    let golden = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/agent-guide/AGENTS.md"),
+    )
+    .unwrap();
+
+    let end = run(&orchestrator, AiMode::Ask);
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let requests = provider.requests();
+    assert_eq!(tool_results(&requests[1]), [golden]);
+    assert_eq!(
+        end.lines[0],
+        AiChatLine::System {
+            ok: true,
+            text: "Datei AGENTS.md gelesen".to_string(),
+        }
+    );
+    // With the larger version Formwerk wrote no schema into the folder; the AI gets it all
+    // the same.
+    assert!(!project.path().join("schema").exists());
+    let schema: serde_json::Value = serde_json::from_str(&tool_results(&requests[2])[0]).unwrap();
+    assert_eq!(schema["title"], "Formwerk: object.json der Bauteilart wall");
+    assert!(
+        schema["properties"]["parameters"]["properties"]["thickness"].is_object(),
+        "{schema}"
+    );
 }
 
 #[test]

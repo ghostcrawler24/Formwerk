@@ -101,7 +101,8 @@ pub(crate) fn allowed_path(path: &str, places: &Places) -> Result<PathBuf, Strin
 /// The path as the AI sees it from now on (see [`allowed_path`]) and the text of the file
 /// `path` in `snapshot`, if `path` lies in [`READ_PLACES`], the file exists there and is at
 /// most [`MAX_FILE_BYTES`] long; otherwise a message for the AI. The snapshot holds only
-/// the JSON files of the project, so a note like `AGENTS.md` is „nicht gefunden“.
+/// the Project Records, so `AGENTS.md` and `schema/` come as Formwerk makes them
+/// ([`crate::agent_guide::generated_file`]), not from the disk.
 pub(crate) fn read_file(
     snapshot: &ProjectSnapshot,
     path: &str,
@@ -112,10 +113,12 @@ pub(crate) fn read_file(
         .map(|part| part.to_string_lossy())
         .collect::<Vec<_>>()
         .join("/");
-    let Some(record) = snapshot.record(&relative) else {
-        return Err(format!("Datei „{shown}“ nicht gefunden."));
+    let generated = crate::agent_guide::generated_file(&shown);
+    let text = match (&generated, snapshot.record(&relative)) {
+        (Some(text), _) => text.as_str(),
+        (None, Some(record)) => record.text(),
+        (None, None) => return Err(format!("Datei „{shown}“ nicht gefunden.")),
     };
-    let text = record.text();
     if text.len() > MAX_FILE_BYTES {
         return Err(format!(
             "Datei „{shown}“ ist mit {} KB größer als die Grenze von {} KB und wird nicht \
