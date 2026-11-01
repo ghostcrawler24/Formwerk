@@ -270,3 +270,22 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
         ])
     );
 }
+
+#[test]
+fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
+    assert_eq!(ComponentKind::KNOWN.len(), 7);
+    for kind in ComponentKind::KNOWN {
+        let rules = module(kind.clone()).rules();
+        assert!(!rules.is_empty(), "{kind:?} names no rule");
+        for rule in rules {
+            assert!(
+                rule.ends_with('.') && !rule.contains('\n') && !rule.contains("  "),
+                "{kind:?}: {rule}"
+            );
+        }
+    }
+    let wall = module(ComponentKind::Wall).rules().join(" ");
+    assert!(wall.contains("Base Storey"), "{wall}");
+    let window = module(ComponentKind::Window).rules().join(" ");
+    assert!(window.contains("ganz in ihrer Wand"), "{window}");
+}

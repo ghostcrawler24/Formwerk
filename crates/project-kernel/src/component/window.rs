@@ -18,6 +18,14 @@ impl ComponentModule for Window {
         ComponentKind::Window
     }
 
+    fn rules(&self) -> &'static [&'static str] {
+        &[
+            "Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
+            "Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand.",
+            "Das Fenster liegt auf einem Layer des Projekts (layerRef).",
+        ]
+    }
+
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,

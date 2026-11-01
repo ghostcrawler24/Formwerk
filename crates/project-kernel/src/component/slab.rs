@@ -20,6 +20,14 @@ impl ComponentModule for Slab {
         ComponentKind::Slab
     }
 
+    fn rules(&self) -> &'static [&'static str] {
+        &[
+            "Die Decke steht auf einem Base Storey des Projekts (references.baseStorey).",
+            "Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.",
+            "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
+        ]
+    }
+
     fn validate(
         &self,
         _snapshot: &ProjectSnapshot,

@@ -1,0 +1,233 @@
+//! Doku für die KI (#286) at Seam B (ADR 0001): the tool `describe_type`, offered in every
+//! mode, describes a Component Kind, a kind of CAD Attribute, `project`, `storeys` or a
+//! command of `propose_change` with its fields and rules, or a term of `GLOSSARY.md`, as
+//! Markdown; an unknown name gives the list of the known ones. The order goes to a scripted
+//! fake provider ([`ScriptedProvider`]), which keeps what it got.
+
+use std::sync::{Arc, Mutex};
+
+use ai_provider::{AiMessage, AiProvider, AiRequest, ScriptedProvider};
+use application_orchestrator::Orchestrator;
+use application_orchestrator::ai::{
+    AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus, run_ai_order,
+};
+use project_kernel::{ComponentKind, component_module};
+
+mod support;
+use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+
+/// The project `valid-wall-hosted-opening` (wall-001 with window-001 and door-001 in it)
+/// open in a new orchestrator that has `provider` as its only AI provider.
+fn open_with(
+    user_data: &UserDataFolder,
+    provider: Arc<dyn AiProvider>,
+) -> (Mutex<Orchestrator>, ProjectFixture) {
+    let project = support::fixture_project("valid-wall-hosted-opening");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider);
+    (Mutex::new(orchestrator), project)
+}
+
+fn order(text: &str, mode: AiMode) -> AiOrder {
+    AiOrder {
+        text: text.to_string(),
+        mode,
+        provider: None,
+        model: None,
+    }
+}
+
+fn run(orchestrator: &Mutex<Orchestrator>, order: &AiOrder) -> AiOrderEnd {
+    run_ai_order(orchestrator, order, &AiCancel::new())
+}
+
+/// The results of the tools the provider called, in its last request, one per call.
+fn tool_results(request: &AiRequest) -> Vec<String> {
+    match request.messages.last() {
+        Some(AiMessage::ToolResults { results }) => results
+            .iter()
+            .map(|result| {
+                assert!(!result.is_error, "{}", result.content);
+                result.content.clone()
+            })
+            .collect(),
+        other => panic!("the last message should hold tool results, is {other:?}"),
+    }
+}
+
+/// What `describe_type` gave for each of `names`, asked in one round in Ask Mode, and the
+/// lines of the chat.
+fn describe(names: &[&str]) -> (Vec<String>, Vec<AiChatLine>) {
+    let calls: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(r#"{{ "name": "describe_type", "arguments": {{ "name": "{name}" }} }}"#)
+        })
+        .collect();
+    let script = format!(
+        r#"[{{ "toolCalls": [{}] }}, {{ "text": "Fertig." }}]"#,
+        calls.join(", ")
+    );
+    let provider = Arc::new(ScriptedProvider::from_json(&script).unwrap());
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    let end = run(&orchestrator, &order("Was ist das?", AiMode::Ask));
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2);
+    (tool_results(&requests[1]), end.lines)
+}
+
+/// The line of `text` that names the field `key`, as `` `key` ``.
+fn field_line<'t>(text: &'t str, key: &str) -> &'t str {
+    let name = format!("`{key}`");
+    text.lines()
+        .find(|line| line.trim_start().starts_with(&format!("- {name}")))
+        .unwrap_or_else(|| panic!("no line for {name} in\n{text}"))
+}
+
+#[test]
+fn describe_type_gives_the_fields_of_the_wall_with_unit_bounds_and_standard_and_its_rules() {
+    let (results, lines) = describe(&["wall"]);
+
+    let wall = &results[0];
+    let thickness = field_line(wall, "thickness");
+    // The bound stands only in the definition of the parameter (M3.6): greater than zero.
+    assert!(thickness.contains("Länge in m"), "{thickness}");
+    assert!(thickness.contains("> 0"), "{thickness}");
+    assert!(thickness.contains("Standard: 0.24"), "{thickness}");
+    assert!(thickness.contains("structure = thickness"), "{thickness}");
+    let reference_side = field_line(wall, "referenceSide");
+    assert!(reference_side.contains("center"), "{reference_side}");
+    assert!(wall.contains("Base Storey"), "{wall}");
+    let rules = component_module(&ComponentKind::Wall).unwrap().rules();
+    for rule in rules {
+        assert!(wall.contains(rule), "{rule} is missing in\n{wall}");
+    }
+    assert_eq!(
+        lines[0],
+        AiChatLine::System {
+            ok: true,
+            text: "Typ wall beschrieben".to_string(),
+        }
+    );
+}
+
+#[test]
+fn describe_type_gives_the_rules_of_an_opening_and_the_fields_of_attributes_project_and_storeys() {
+    let (results, _) = describe(&["window", "assembly", "project", "storeys"]);
+
+    let [window, assembly, project, storeys] = results.as_slice() else {
+        panic!("four results: {results:?}");
+    };
+    assert!(window.contains("ganz in ihrer Wand"), "{window}");
+    // The layers of an Assembly are a table, a row per layer with its columns.
+    assert!(
+        field_line(assembly, "layers").contains("Tabelle"),
+        "{assembly}"
+    );
+    assert!(
+        field_line(assembly, "thickness").contains("Länge in m"),
+        "{assembly}"
+    );
+    assert!(field_line(project, "name").contains("Text"), "{project}");
+    assert!(
+        field_line(project, "units.length").contains("mm"),
+        "{project}"
+    );
+    assert!(
+        field_line(storeys, "elevation").contains("metres"),
+        "{storeys}"
+    );
+}
+
+#[test]
+fn describe_type_looks_up_a_term_of_the_glossary_in_english_and_german() {
+    let (results, _) = describe(&["Subblock", "bezugsseite"]);
+
+    assert!(
+        results[0].contains("3D Object, das nur in seinem Host existiert"),
+        "{}",
+        results[0]
+    );
+    assert!(
+        results[0].contains("_Avoid_: Child Object"),
+        "{}",
+        results[0]
+    );
+    assert!(
+        results[1].contains("Reference Side (Bezugsseite)"),
+        "{}",
+        results[1]
+    );
+}
+
+#[test]
+fn describe_type_gives_the_fields_of_a_command_and_what_blocks_it() {
+    let (results, _) = describe(&["moveCorner"]);
+
+    let command = &results[0];
+    assert!(command.contains("Ecke verschieben"), "{command}");
+    assert!(
+        field_line(command, "target").contains("[x, y]"),
+        "{command}"
+    );
+    // From the doc comment of the command, and what blocks every command.
+    assert!(command.contains("Blocked when"), "{command}");
+    assert!(command.contains("no longer fits"), "{command}");
+    assert!(command.contains("Validation Error"), "{command}");
+}
+
+#[test]
+fn an_unknown_name_gives_the_list_of_the_known_ones() {
+    let (results, lines) = describe(&["chair"]);
+
+    let list = &results[0];
+    assert!(list.contains("„chair“"), "{list}");
+    for name in [
+        "`wall`",
+        "`genericObject`",
+        "`layer`",
+        "`buildingMaterial`",
+        "`project`",
+        "`storeys`",
+        "`createWall`",
+        "`changeStoreys`",
+        "Subblock",
+        "Reference Side",
+    ] {
+        assert!(list.contains(name), "{name} is missing in\n{list}");
+    }
+    assert!(
+        matches!(&lines[0], AiChatLine::System { ok: true, text } if text.contains("chair")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn describe_type_is_offered_in_every_mode_and_named_in_the_system_text() {
+    for mode in [AiMode::Ask, AiMode::Approval, AiMode::FullAccess] {
+        let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Hallo." }]"#).unwrap());
+        let user_data = UserDataFolder::new();
+        let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+        run(&orchestrator, &order("Hallo?", mode));
+
+        let request = &provider.requests()[0];
+        assert!(
+            request
+                .tools
+                .iter()
+                .any(|tool| tool.name == "describe_type"),
+            "{mode:?}"
+        );
+        assert!(
+            request.system.contains("describe_type"),
+            "{}",
+            request.system
+        );
+    }
+}

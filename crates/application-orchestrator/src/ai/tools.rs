@@ -6,6 +6,7 @@ use ai_provider::{AiTool, AiToolCall, AiToolResult};
 use serde_json::{Map, Value, json};
 
 use super::context::overview;
+use super::docs::describe;
 use super::project_files::read_file;
 use super::{AiChatLine, AiMode};
 use crate::{Criterion, Orchestrator};
@@ -19,6 +20,8 @@ const READ_COMPONENT: &str = "read_component";
 const SELECT_BY_CRITERIA: &str = "select_by_criteria";
 /// „Projektdatei lesen“ (#285): the text of a file of the project.
 const READ_PROJECT_FILE: &str = "read_project_file";
+/// „Typ beschreiben“ (#286): the fields and rules of a type, or a term, as Markdown.
+const DESCRIBE_TYPE: &str = "describe_type";
 
 /// The tools offered to the AI in `mode`; in Ask only the reading ones.
 pub(crate) fn offered(mode: AiMode) -> Vec<AiTool> {
@@ -66,6 +69,27 @@ fn reading_tools() -> Vec<AiTool> {
         },
         select_by_criteria_tool(),
         read_project_file_tool(),
+        AiTool {
+            name: DESCRIBE_TYPE.to_string(),
+            description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
+                          Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
+                          eine Attributart (z. B. layer, assembly), project, storeys oder einen \
+                          Befehl von propose_change (z. B. createWall); oder schlägt einen \
+                          Begriff nach (z. B. Subblock, Bezugsseite). Ein unbekannter Name \
+                          liefert die Liste der bekannten."
+                .to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name des Typs oder Begriffs, z. B. wall",
+                    },
+                },
+                "required": ["name"],
+                "additionalProperties": false,
+            }),
+        },
     ]
 }
 
@@ -173,6 +197,7 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
             })
         }
         READ_PROJECT_FILE => read_project_file(orchestrator, &call.arguments),
+        DESCRIBE_TYPE => describe_type(orchestrator, &call.arguments),
         name => Err(format!("Unbekanntes Werkzeug „{name}“")),
     };
     // A failed call tells the AI and the chat the same message.
@@ -236,6 +261,29 @@ fn read_project_file(
         .map_err(|error| format!("Datei {path} nicht gelesen: {error}"))?;
     let (shown, text) = read_file(&project.snapshot, path)?;
     Ok((text, format!("Datei {shown} gelesen")))
+}
+
+/// „Typ beschreiben“: the description of the type `arguments.name` ([`describe`]), with the
+/// standard values of the open project, and the line „Typ … beschrieben“. An unknown name
+/// gives the list of the known ones, for the AI to choose from, not an error.
+fn describe_type(
+    orchestrator: &Orchestrator,
+    arguments: &Value,
+) -> Result<(String, String), String> {
+    let Some(name) = arguments.get("name").and_then(Value::as_str) else {
+        return Err("describe_type braucht den Namen eines Typs (name).".to_string());
+    };
+    let snapshot = orchestrator
+        .current_project()
+        .ok()
+        .map(|project| &project.snapshot);
+    Ok(match describe(name, snapshot) {
+        Ok(text) => (text, format!("Typ {name} beschrieben")),
+        Err(known) => (
+            known,
+            format!("Typ {name} unbekannt, Liste der Typen gelesen"),
+        ),
+    })
 }
 
 /// „Nach Kriterien auswählen“: the IDs that `arguments.criteria` (all components without)

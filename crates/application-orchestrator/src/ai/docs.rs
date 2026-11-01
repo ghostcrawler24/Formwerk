@@ -1,0 +1,541 @@
+//! Doku für die KI (#286): the description of a type for the AI and other agents, as
+//! Markdown, made from one source only. The fields come from the parameter definitions of
+//! the Component Kinds, the CAD Attributes and the Project Settings (key, label, kind, unit,
+//! bounds, condition, standard) and from the doc comments of the specta types, as in the
+//! schema of `propose_change`; the rules from the module of each Component Kind
+//! ([`project_kernel::ComponentModule::rules`]) and the doc comment of each command; the
+//! terms from `GLOSSARY.md`, included when building.
+//!
+//! [`describe`] gives one description, by name, for the tool `describe_type`; [`known_names`]
+//! the names it knows. Whoever documents the project elsewhere (an `AGENTS.md`) takes both.
+
+use std::collections::BTreeMap;
+
+use project_kernel::{
+    ComponentKind, ParameterBound, ParameterCondition, ParameterDefinition, ParameterKind,
+    ParameterSetting, ParameterValue, ProjectSnapshot, component_module, new_cad_attribute_values,
+    project_settings_parameter_list,
+};
+use serde_json::Value;
+
+use super::proposal::ProposedChange;
+use super::schema::json_schema;
+use crate::{CadAttributeKind, StoreyEntry};
+
+/// The glossary of the repository: the terms, each an entry `**Term (Deutsch)**:` with its
+/// lines up to the next empty one.
+const GLOSSARY: &str = include_str!("../../../../GLOSSARY.md");
+
+/// The name of the Project Settings in `project.json`.
+const PROJECT: &str = "project";
+
+/// The name of the Storeys in `storeys.json`.
+const STOREYS: &str = "storeys";
+
+/// What blocks every command of `propose_change`, beside what its own description says
+/// (see [`project_kernel::ChangeDescription`]: none of them is exempt from the locks).
+const BLOCKED_COMMAND: &str = "Formwerk blockiert jeden Befehl, nach dem das Projekt einen \
+     Validation Error hat oder der ein Bauteil ändert, das für die KI gesperrt ist (AI Access) \
+     oder auf einem gesperrten Layer liegt.";
+
+/// The description of the type `name` as Markdown: a Component Kind (`wall` …), a kind of
+/// CAD Attribute (`layer` …), `project`, `storeys`, a command of `propose_change`
+/// (`createWall` …) or a term of the glossary, in English or German, in any case. The
+/// standard values come from `snapshot` where there is one, e.g. the Layer of a new wall.
+/// An unknown name is an error with the list of the known ones.
+pub(crate) fn describe(name: &str, snapshot: Option<&ProjectSnapshot>) -> Result<String, String> {
+    if let Some(kind) = ComponentKind::KNOWN
+        .iter()
+        .find(|kind| kind.record_text() == name)
+    {
+        return Ok(component(kind, snapshot));
+    }
+    if let Some(kind) = attribute_kinds()
+        .into_iter()
+        .find(|(attribute, _)| attribute == name)
+    {
+        return Ok(attribute(&kind.0, kind.1, snapshot));
+    }
+    if name == PROJECT {
+        return Ok(project());
+    }
+    if name == STOREYS {
+        return Ok(storeys());
+    }
+    let commands = json_schema::<ProposedChange>();
+    if let Some(variant) = variants(&commands).find(|(command, _)| *command == name) {
+        return Ok(command(variant.0, variant.1, &commands));
+    }
+    term(name).map(str::to_string).ok_or_else(|| unknown(name))
+}
+
+/// The names [`describe`] knows, by group, each group with its title: Component Kinds,
+/// kinds of CAD Attribute, `project` and `storeys`, the commands of `propose_change` and the
+/// terms of the glossary (with the German name in brackets).
+pub(crate) fn known_names() -> Vec<(&'static str, Vec<String>)> {
+    let commands = json_schema::<ProposedChange>();
+    vec![
+        (
+            "Bauteilarten",
+            ComponentKind::KNOWN
+                .iter()
+                .map(|kind| kind.record_text().to_string())
+                .collect(),
+        ),
+        (
+            "Attributarten",
+            attribute_kinds()
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect(),
+        ),
+        ("Projekt", vec![PROJECT.to_string(), STOREYS.to_string()]),
+        (
+            "Befehle von propose_change",
+            variants(&commands)
+                .map(|(command, _)| command.to_string())
+                .collect(),
+        ),
+        (
+            "Begriffe",
+            terms().map(|(heading, _)| heading.to_string()).collect(),
+        ),
+    ]
+}
+
+/// The list of the known names for the unknown `name`.
+fn unknown(name: &str) -> String {
+    let mut text = format!("„{name}“ ist kein bekannter Name. Bekannt sind:\n");
+    for (title, names) in known_names() {
+        let names: Vec<String> = if title == "Begriffe" {
+            names
+        } else {
+            names.iter().map(|name| format!("`{name}`")).collect()
+        };
+        text.push_str(&format!("- {title}: {}\n", names.join(", ")));
+    }
+    text
+}
+
+/// A Component Kind: its fields from its parameter list, with the standard values of a new
+/// component in `snapshot`, and its rules.
+fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String {
+    let mut text = match kind.display_name() {
+        "Bauteil" => format!("# Bauteilart `{}`\n\n", kind.record_text()),
+        name => format!("# Bauteilart `{}` ({name})\n\n", kind.record_text()),
+    };
+    let Some(module) = component_module(kind) else {
+        return text;
+    };
+    text.push_str("## Felder\n\n");
+    match module.parameter_list() {
+        Some(list) => {
+            let standards = snapshot
+                .and_then(|snapshot| module.standard_values(snapshot))
+                .unwrap_or_default();
+            text.push_str(&field_list(&list, &standards));
+        }
+        None => text.push_str(
+            "Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie \
+             nicht).\n",
+        ),
+    }
+    text.push_str("\n## Regeln\n\n");
+    for rule in module.rules() {
+        text.push_str(&format!("- {rule}\n"));
+    }
+    text
+}
+
+/// The kinds of CAD Attribute by their name, as the specta type of the orchestrator names
+/// them (e.g. `penSet`), with the kind of the kernel.
+fn attribute_kinds() -> Vec<(String, project_kernel::CadAttributeKind)> {
+    let schema = json_schema::<CadAttributeKind>();
+    schema["enum"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|name| {
+            let kind: CadAttributeKind = serde_json::from_value(name.clone()).ok()?;
+            Some((name.as_str()?.to_string(), kind.into()))
+        })
+        .collect()
+}
+
+/// A kind of CAD Attribute: its file, its IDs and the fields of an entry, with the values
+/// of a new entry in `snapshot`.
+fn attribute(
+    name: &str,
+    kind: project_kernel::CadAttributeKind,
+    snapshot: Option<&ProjectSnapshot>,
+) -> String {
+    let standards = snapshot
+        .map(|snapshot| new_cad_attribute_values(snapshot, kind))
+        .unwrap_or_default();
+    format!(
+        "# Attributart `{name}` ({})\n\nDie Einträge stehen in `{}`, unter `entries`, mit IDs wie \
+         `{}-001`.\n\n## Felder eines Eintrags\n\n{}",
+        kind.label(),
+        kind.record_path(),
+        kind.id_prefix(),
+        field_list(
+            &project_kernel::cad_attribute_parameter_list(kind),
+            &standards
+        )
+    )
+}
+
+/// The Project Settings in `project.json`.
+fn project() -> String {
+    format!(
+        "# `{PROJECT}`: Projekt-Einstellungen\n\nDie Felder stehen in `project.json`, unter \
+         `settings`, ausser `name` oben.\n\n## Felder\n\n{}",
+        field_list(&project_settings_parameter_list(), &[])
+    )
+}
+
+/// The Storeys in `storeys.json`, with the fields of a Storey as the command
+/// `changeStoreys` takes them.
+fn storeys() -> String {
+    let schema = json_schema::<StoreyEntry>();
+    format!(
+        "# `{STOREYS}`: Storeys\n\nDie Storeys stehen in `storeys.json`, unter `storeys`; \
+         geändert werden sie mit dem Befehl `changeStoreys`, der die ganze neue Liste nimmt.\n\n\
+         ## Felder eines Storey\n\n{}",
+        properties(&schema, 0)
+    )
+}
+
+/// The command `name` of `propose_change`, the variant `variant` of the schema `commands`:
+/// its doc comment, what blocks it, its fields and the types they name.
+fn command(name: &str, variant: &Value, commands: &Value) -> String {
+    let mut text = format!("# Befehl `{name}` von propose_change\n\n");
+    if let Some(description) = variant["description"].as_str() {
+        text.push_str(&format!("{description}\n\n"));
+    }
+    text.push_str(&format!("{BLOCKED_COMMAND}\n\n## Felder\n\n"));
+    text.push_str(&properties(variant, 0));
+    let mut named = Vec::new();
+    references(variant, commands, &mut named);
+    if !named.is_empty() {
+        text.push_str("\n## Typen\n");
+        for name in named {
+            let definition = &commands["$defs"][&name];
+            text.push_str(&format!("\n### `{name}`\n\n"));
+            if let Some(description) = definition["description"].as_str() {
+                text.push_str(&format!("{description}\n\n"));
+            }
+            text.push_str(&properties(definition, 0));
+        }
+    }
+    text
+}
+
+/// The variants of the schema of [`ProposedChange`], each by the value of its `type`.
+fn variants(commands: &Value) -> impl Iterator<Item = (&str, &Value)> {
+    commands["oneOf"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|variant| Some((variant["properties"]["type"]["const"].as_str()?, variant)))
+}
+
+/// Adds to `named` the names of the types under `$defs` of `commands` that `schema`
+/// references, and those they reference, each once, in the order they are met.
+fn references(schema: &Value, commands: &Value, named: &mut Vec<String>) {
+    match schema {
+        Value::Object(object) => {
+            if let Some(name) = object
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|reference| reference.strip_prefix("#/$defs/"))
+                && !named.iter().any(|known| known == name)
+            {
+                named.push(name.to_string());
+                references(&commands["$defs"][name], commands, named);
+            }
+            for value in object.values() {
+                references(value, commands, named);
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                references(value, commands, named);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The properties of the object `schema` as a list, indented by `depth`, or its variants for
+/// a `oneOf`/`anyOf`, or its choice.
+fn properties(schema: &Value, depth: usize) -> String {
+    let indent = "  ".repeat(depth);
+    let mut text = String::new();
+    if let Some(object) = schema["properties"].as_object() {
+        let required: Vec<&str> = schema["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        for (key, property) in object {
+            let need = if property.get("const").is_some() {
+                ""
+            } else if required.contains(&key.as_str()) {
+                " (Pflicht)"
+            } else {
+                " (optional)"
+            };
+            text.push_str(&format!(
+                "{indent}- `{key}`{need}: {}{}\n",
+                summary(property),
+                described(property)
+            ));
+        }
+    } else if let Some(variants) = schema["oneOf"].as_array().or(schema["anyOf"].as_array()) {
+        for variant in variants {
+            let tag = variant["properties"]
+                .as_object()
+                .and_then(|object| object.values().find_map(|value| value["const"].as_str()));
+            match tag {
+                Some(tag) => text.push_str(&format!(
+                    "{indent}- Variante `{tag}`{}\n{}",
+                    described(variant),
+                    properties(variant, depth + 1)
+                )),
+                None => text.push_str(&format!(
+                    "{indent}- {}{}\n",
+                    summary(variant),
+                    described(variant)
+                )),
+            }
+        }
+    } else {
+        text.push_str(&format!("{indent}- {}\n", summary(schema)));
+    }
+    text
+}
+
+/// The description of `schema` after a dash, if it has one.
+fn described(schema: &Value) -> String {
+    schema["description"]
+        .as_str()
+        .map(|description| format!(" – {description}"))
+        .unwrap_or_default()
+}
+
+/// What `schema` holds, in a few words.
+fn summary(schema: &Value) -> String {
+    if let Some(reference) = schema["$ref"].as_str() {
+        return format!("`{}`", reference.trim_start_matches("#/$defs/"));
+    }
+    if let Some(value) = schema.get("const") {
+        return format!("`{value}`");
+    }
+    if let Some(options) = schema["enum"].as_array() {
+        let options: Vec<String> = options.iter().map(|option| format!("`{option}`")).collect();
+        return format!("eins von {}", options.join(", "));
+    }
+    if let Some(variants) = schema["anyOf"].as_array() {
+        let variants: Vec<String> = variants.iter().map(summary).collect();
+        return variants.join(" oder ");
+    }
+    if schema.get("oneOf").is_some() {
+        return "eine der Varianten".to_string();
+    }
+    match schema["type"].as_str() {
+        Some("string") => "Text".to_string(),
+        Some("number") => "Zahl".to_string(),
+        Some("integer") => "ganze Zahl".to_string(),
+        Some("boolean") => "true oder false".to_string(),
+        Some("null") => "null".to_string(),
+        Some("object") => "Objekt".to_string(),
+        Some("array") => {
+            let items = summary(&schema["items"]);
+            match (schema["minItems"].as_u64(), schema["maxItems"].as_u64()) {
+                (Some(min), Some(max)) if min == max => format!("Liste aus {min} × {items}"),
+                _ => format!("Liste von {items}"),
+            }
+        }
+        _ => "beliebig".to_string(),
+    }
+}
+
+/// The parameters of `list` as a list, each with its kind, unit, bounds, condition and its
+/// standard value among `standards`.
+fn field_list(list: &[ParameterDefinition], standards: &[ParameterSetting]) -> String {
+    let standards: BTreeMap<&str, &ParameterValue> = standards
+        .iter()
+        .filter_map(|setting| Some((setting.key.as_str(), setting.value.as_ref()?)))
+        .collect();
+    let mut text = String::new();
+    for parameter in list {
+        field(
+            parameter,
+            standards.get(parameter.key.as_str()).copied(),
+            0,
+            &mut text,
+        );
+    }
+    text
+}
+
+/// Adds the line of `parameter`, indented by `depth`, with its standard value `standard`,
+/// and the lines of its columns, if it is a table.
+fn field(
+    parameter: &ParameterDefinition,
+    standard: Option<&ParameterValue>,
+    depth: usize,
+    text: &mut String,
+) {
+    let mut parts = vec![kind_text(parameter)];
+    if parameter.optional {
+        parts.push("darf leer sein".to_string());
+    }
+    let bounds: Vec<String> = [
+        parameter.min.map(|min| bound(min, ">", "≥")),
+        parameter.max.map(|max| bound(max, "<", "≤")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !bounds.is_empty() {
+        parts.push(format!("Grenzen: {}", bounds.join(", ")));
+    }
+    if let Some(standard) = standard {
+        parts.push(format!("Standard: {}", value_text(standard)));
+    }
+    if let Some(condition) = &parameter.condition {
+        parts.push(condition_text(condition));
+    }
+    text.push_str(&format!(
+        "{}- `{}` ({}): {}\n",
+        "  ".repeat(depth),
+        parameter.key,
+        parameter.label,
+        parts.join("; ")
+    ));
+    if let ParameterKind::Table(columns) = &parameter.kind {
+        for column in columns {
+            field(column, None, depth + 1, text);
+        }
+    }
+}
+
+/// What the parameter holds, with its unit.
+fn kind_text(parameter: &ParameterDefinition) -> String {
+    match &parameter.kind {
+        ParameterKind::Length => "Länge in m".to_string(),
+        ParameterKind::Angle => "Winkel in Grad".to_string(),
+        ParameterKind::Number => "Zahl".to_string(),
+        ParameterKind::Integer => "ganze Zahl".to_string(),
+        ParameterKind::Choice(options) => {
+            let options: Vec<String> = options
+                .iter()
+                .map(|option| format!("`{}` ({})", option.value, option.label))
+                .collect();
+            format!("eins von {}", options.join(", "))
+        }
+        ParameterKind::CadAttribute(kind) => match &parameter.use_with {
+            Some(use_with) => format!("ID eines Eintrags {} für {use_with}", kind.label()),
+            None => format!("ID eines Eintrags {}", kind.label()),
+        },
+        ParameterKind::Storey => "ID eines Storey".to_string(),
+        ParameterKind::Switch => "true oder false".to_string(),
+        ParameterKind::Text => "Text".to_string(),
+        ParameterKind::Color => "Farbe `#rrggbb`".to_string(),
+        ParameterKind::Table(_) => format!(
+            "Tabelle, eine Zeile je {} mit diesen Spalten",
+            parameter.row_label.as_deref().unwrap_or("Zeile")
+        ),
+        ParameterKind::CriterionValue => {
+            "Wert eines Kriteriums, Zahl oder Text je nach Feld".to_string()
+        }
+        ParameterKind::Pen => "Nummer eines Stifts, ganze Zahl".to_string(),
+    }
+}
+
+/// A bound as `> 0` or `≥ 1`, with `open` or `closed` for whether the bound itself is
+/// allowed.
+fn bound(bound: ParameterBound, open: &str, closed: &str) -> String {
+    let sign = if bound.inclusive { closed } else { open };
+    format!("{sign} {}", bound.value)
+}
+
+/// When a parameter applies, e.g. `nur mit structure = thickness` or `nur ohne topStorey`.
+fn condition_text(condition: &ParameterCondition) -> String {
+    let key = &condition.key;
+    match (condition.values.as_slice(), condition.negated) {
+        ([None], false) => format!("nur ohne {key}"),
+        ([None], true) => format!("nur mit {key}"),
+        (values, negated) => {
+            let values: Vec<String> = values
+                .iter()
+                .map(|value| value.as_ref().map_or("leer".to_string(), value_text))
+                .collect();
+            let sign = if negated { "≠" } else { "=" };
+            format!("nur mit {key} {sign} {}", values.join(" oder "))
+        }
+    }
+}
+
+/// A value as in the record, a table by its number of rows.
+fn value_text(value: &ParameterValue) -> String {
+    match value {
+        ParameterValue::Number(number) => number.to_string(),
+        ParameterValue::Text(text) => text.clone(),
+        ParameterValue::Switch(switch) => switch.to_string(),
+        ParameterValue::Rows(rows) => format!("{} Zeilen", rows.len()),
+    }
+}
+
+/// The entry of the term `name` in the glossary, by its heading or one of its names, in
+/// any case.
+fn term(name: &str) -> Option<&'static str> {
+    let name = name.trim().to_lowercase();
+    terms()
+        .find(|(heading, _)| term_names(heading).any(|term| term.to_lowercase() == name))
+        .map(|(_, entry)| entry)
+}
+
+/// The names of the term with `heading`: the heading, and its parts, e.g. „Component Kind“
+/// and „Bauteilart“ of „Component Kind (Bauteilart)“, „Addressable“ and „Non-Addressable“
+/// of „Addressable / Non-Addressable“.
+fn term_names(heading: &str) -> impl Iterator<Item = &str> {
+    let (english, german) = match heading.split_once(" (") {
+        Some((english, german)) => (english, german.strip_suffix(')')),
+        None => (heading, None),
+    };
+    std::iter::once(heading)
+        .chain(english.split(" / "))
+        .chain(german)
+        .map(str::trim)
+}
+
+/// The terms of the glossary, each by its heading (`**Heading**:`) with its entry, the
+/// lines from the heading up to the next empty line or heading.
+fn terms() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let heading = |line: &'static str| {
+        line.strip_prefix("**")?
+            .split_once("**:")
+            .map(|(heading, _)| heading)
+    };
+    let mut entries = Vec::new();
+    let mut entry: Option<(&str, usize)> = None;
+    let mut offset = 0;
+    for line in GLOSSARY.split_inclusive('\n') {
+        let next = heading(line);
+        if line.trim().is_empty() || next.is_some() {
+            if let Some((name, start)) = entry.take() {
+                entries.push((name, GLOSSARY[start..offset].trim_end()));
+            }
+            entry = next.map(|name| (name, offset));
+        }
+        offset += line.len();
+    }
+    if let Some((name, start)) = entry {
+        entries.push((name, GLOSSARY[start..].trim_end()));
+    }
+    entries.into_iter()
+}

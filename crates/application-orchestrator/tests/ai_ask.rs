@@ -197,14 +197,15 @@ fn in_ask_mode_only_reading_tools_are_offered_and_no_file_is_written() {
         .iter()
         .map(|tool| tool.name.clone())
         .collect();
-    // Selecting changes nothing either (#229).
+    // Selecting changes nothing either (#229), nor does describing a type (#286).
     assert_eq!(
         offered,
         [
             "overview",
             "read_component",
             "select_by_criteria",
-            "read_project_file"
+            "read_project_file",
+            "describe_type"
         ]
     );
     let results = tool_results(&provider.requests()[1]);

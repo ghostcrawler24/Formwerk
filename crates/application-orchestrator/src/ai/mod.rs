@@ -30,6 +30,8 @@
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
 //! Usage and costs (#231): `usage.rs` (the tokens of each order by day and provider),
 //! `prices.rs` (the price list of the models, changeable by the user).
+//! Doku für die KI (#286): `docs.rs` (the description of a type with its fields and rules,
+//! or a term of the glossary, for the tool `describe_type`).
 
 mod accounts;
 mod approval;
@@ -37,6 +39,7 @@ mod attachments;
 mod change_set;
 mod chat;
 mod context;
+mod docs;
 mod full_access;
 mod lock_question;
 mod models;

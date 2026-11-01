@@ -32,6 +32,18 @@ pub enum ComponentKind {
 }
 
 impl ComponentKind {
+    /// Every known kind, the MVP object type set, in the order of the enum: for whoever lists
+    /// them, e.g. the documentation for the AI (#286).
+    pub const KNOWN: [ComponentKind; 7] = [
+        Self::Wall,
+        Self::Slab,
+        Self::Column,
+        Self::Beam,
+        Self::Window,
+        Self::Door,
+        Self::GenericObject,
+    ];
+
     /// The kind the field `type` of a record names, e.g. [`ComponentKind::Wall`] for `wall`.
     pub fn from_record_text(text: &str) -> Self {
         match text {

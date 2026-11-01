@@ -20,6 +20,14 @@ impl ComponentModule for GenericObject {
         ComponentKind::GenericObject
     }
 
+    fn rules(&self) -> &'static [&'static str] {
+        &[
+            "Die Freeform steht auf einem Base Storey des Projekts (references.baseStorey).",
+            "Die Freeform liegt auf einem Layer des Projekts (layerRef).",
+            "Eine Freeform aus einem Asset (parameters.kind assetReference) nennt ein bestehendes Asset des Projekts (parameters.assetRef).",
+        ]
+    }
+
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,

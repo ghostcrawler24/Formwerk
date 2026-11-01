@@ -1,7 +1,7 @@
 //! Modul pro Bauteilart (#261): everything the kernel knows about the 3D Objects of one
 //! Component Kind stands in its module, behind one interface, [`ComponentModule`]: the
-//! parameter list and its standard values, reading and writing values, the check, bounding
-//! box and quantities. [`component_module`] is the registry of all kinds; validation, the
+//! parameter list and its standard values, reading and writing values, the check and its
+//! rules as sentences, bounding box and quantities. [`component_module`] is the registry of all kinds; validation, the
 //! Derived Outputs and the parameter list ask it, and know no kind themselves.
 //!
 //! A new kind is a module here and a line in [`component_module`] (its variant and text in
@@ -36,6 +36,11 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 pub trait ComponentModule: Sync {
     /// The kind whose 3D Objects the module describes.
     fn kind(&self) -> ComponentKind;
+
+    /// Its checks across records as short German sentences for the AI and other agents, e.g.
+    /// „Die Öffnung muss ganz in ihrer Wand liegen.“ (#286): what blocks a change of one of
+    /// its components besides its own fields. Every kind names at least one.
+    fn rules(&self) -> &'static [&'static str];
 
     /// The parameters of the Main Node of the kind, in the order of the dialog; `None` for a
     /// kind without a parameter list.
