@@ -350,6 +350,22 @@ _Avoid_: Agent Mode, Autonomous Mode
 Ein KI-Vorschlag, als Ganzes oder pro Eintrag annehmbar oder ablehnbar.
 _Avoid_: AI Changelist, AI Result
 
+**AI Conversation (Gespräch)**:
+Ein Chat der KI mit dem Nutzer in einem Projekt, vom ersten Auftrag bis *Neuer Chat*. Jedes Gespräch bleibt als JSON (Quelle) mit einer daraus erzeugten lesbaren Markdown-Datei im Benutzerordner (`ai/chats/<Projekt-ID>/`) erhalten, nie im Projekt; ein leeres Gespräch legt keine Datei an. Im Chat-Tab zeigt *Verlauf* die früheren Gespräche des Projekts zum Lesen und Löschen.
+_Avoid_: Chat-Verlauf, Session
+
+**Agent Guide (Agent-Doku)**:
+Die `AGENTS.md` im Wurzelordner eines Projekts mit den JSON-Schemas unter `schema/`, für externe Agents wie Claude Code. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar), trägt eine Versionsnummer im Kopf und wird nur beim Anlegen des Projekts und bei einer kleineren Version neu geschrieben. Sie ist kein Project Record.
+_Avoid_: README, Handbuch
+
+**AI Example (KI-Beispiel)**:
+Ein geprüftes Beispiel je Befehl von `propose_change` unter `fixtures/ai-examples/<Befehl>/`: Projekt vorher, Eingabe der KI und Dateien nachher. `describe_type` und der Agent Guide zeigen es an; ein Test spielt es über den Orchestrator nach (Golden Test).
+_Avoid_: Beispielprojekt, Demo
+
+**AI Patch**:
+Prototyp eines Schreibwegs, bei dem die KI statt eines Befehls einen JSON Patch (RFC 6902) auf eine Projektdatei schickt (Werkzeug `propose_patch`). Formwerk prüft das Ergebnis über den Befehl *Records ersetzen*, wendet nichts an und ist nur mit einem Debug-Schalter aktiv; er dient der Messung an den Testaufträgen.
+_Avoid_: Diff, Edit
+
 **AI Repair Attempt**:
 Genau ein automatischer Reparaturversuch nach einem Validation Error.
 _Avoid_: Retry, Self-Correction

@@ -27,7 +27,8 @@ use crate::{
 ///
 /// Each answer has a `text` (empty if left out), `toolCalls` (none if left out; a call
 /// without `id` gets `call-1`, `call-2`, … and without `arguments` an empty object) and
-/// `tokens` (none if left out). With tool calls it stops for them, without it ends. A request
+/// `tokens` (none if left out). With `"echoSystem": true` the text is the system text of the
+/// request, so a demo can show what the model gets (#291). With tool calls it stops for them, without it ends. A request
 /// after the last answer gets an error of the kind [`AiErrorKind::Provider`].
 #[derive(Debug)]
 pub struct ScriptedProvider {
@@ -46,6 +47,8 @@ struct Script {
 struct ScriptedAnswer {
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    echo_system: bool,
     #[serde(default)]
     tool_calls: Vec<ScriptedToolCall>,
     #[serde(default)]
@@ -131,7 +134,11 @@ impl AiProvider for ScriptedProvider {
             })
             .collect();
         Ok(AiResponse {
-            text: answer.text,
+            text: if answer.echo_system {
+                request.system.clone()
+            } else {
+                answer.text
+            },
             stop_reason: if tool_calls.is_empty() {
                 StopReason::EndTurn
             } else {
@@ -144,5 +151,34 @@ impl AiProvider for ScriptedProvider {
             },
             provider_content: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(system: &str) -> AiRequest {
+        AiRequest {
+            model: None,
+            system: system.to_string(),
+            messages: Vec::new(),
+            tools: Vec::new(),
+            key: None,
+            address: None,
+        }
+    }
+
+    #[test]
+    fn an_answer_can_say_the_system_text_it_got() {
+        let provider =
+            ScriptedProvider::from_json(r#"[{ "echoSystem": true }, { "text": "fest" }]"#)
+                .expect("a valid script");
+        let echoed = provider
+            .send(&request("Übersicht: Wand mit Eingang"))
+            .unwrap();
+        assert_eq!(echoed.text, "Übersicht: Wand mit Eingang");
+        let fixed = provider.send(&request("anderer Text")).unwrap();
+        assert_eq!(fixed.text, "fest");
     }
 }

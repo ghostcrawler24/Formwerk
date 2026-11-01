@@ -128,6 +128,10 @@ Seit M3.8 ([#288](https://github.com/ghostcrawler24/Formwerk/issues/288)) liegen
 - **Kein Undo Step.** Die Dateien erscheinen als Working Change und gehen mit dem nächsten Model Commit ins Git, wie das Herkunftsprotokoll. Schreiben ist Best Effort: Scheitert es, öffnet das Projekt trotzdem, und eine Validation Warning zu `AGENTS.md` nennt den Grund.
 - **Der Project Kernel ignoriert beides beim Laden:** `AGENTS.md` ist keine JSON-Datei, und `schema/` im Wurzelordner zählt nicht zu den Project Records. Es gibt dazu keine Diagnose. Die KI-Werkzeuge sehen sie deshalb nicht im Snapshot.
 
+## Nicht im Projektordner: Gespräche der KI
+
+Die Gespräche mit der KI ([Gesprächsarchiv](../software-architektur/ki-aenderungsablauf.md), #281) liegen im **Benutzerordner**, nie im Projekt und damit nie in Git: `ai/chats/<Projekt-ID aus project.json>/<Gesprächs-ID>.json` (Quelle) und daneben `<Gesprächs-ID>.md` (lesbare Fassung). Im Projektordner bleibt von der KI nur das Herkunftsprotokoll unter `provenance/ai/` und die erzeugte `AGENTS.md` mit `schema/`.
+
 ## Regeln für `storeys.json`
 
 `storeys.json` listet alle Storeys des Projekts von unten nach oben. Der Project Kernel prüft die Datei bei jedem Laden und vor jeder Änderung; jeder Verstoß ist ein eigener Validation Error mit dem Pfad `storeys.json` und, wo bekannt, der ID des Storeys:
