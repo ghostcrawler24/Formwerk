@@ -23,18 +23,25 @@ const READ_PROJECT_FILE: &str = "read_project_file";
 /// „Typ beschreiben“ (#286): the fields and rules of a type, or a term, as Markdown.
 const DESCRIBE_TYPE: &str = "describe_type";
 
-/// The tools offered to the AI in `mode`; in Ask only the reading ones.
-pub(crate) fn offered(mode: AiMode) -> Vec<AiTool> {
+/// The tools offered to the AI in `mode`; in Ask only the reading ones. With the patch
+/// prototype `patch` (#289) on, Approval and Full Access also offer `propose_patch`.
+pub(crate) fn offered(mode: AiMode, patch: bool) -> Vec<AiTool> {
     match mode {
         AiMode::Ask => reading_tools(),
-        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools()].concat(),
+        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools(patch)].concat(),
     }
 }
 
 /// The tools that change the project, for Approval and Full Access: „Änderung
-/// vorschlagen“, run by the AI Change Set of the order, not by [`run`].
-fn changing_tools() -> Vec<AiTool> {
-    vec![super::proposal::tool()]
+/// vorschlagen“, run by the AI Change Set of the order, and with `patch` „Patch
+/// vorschlagen“ of the patch prototype, run by the patches of the order; neither by
+/// [`run`].
+fn changing_tools(patch: bool) -> Vec<AiTool> {
+    let mut tools = vec![super::proposal::tool()];
+    if patch {
+        tools.push(super::patch::tool());
+    }
+    tools
 }
 
 /// The tools that only read, for every mode.

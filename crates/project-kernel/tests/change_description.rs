@@ -3,8 +3,9 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, CornerMove, NewWall, ObjectTransform, ProjectChange, StoreyEntry, Transformation,
-    WallAdjust, WallChain, WallConnections, WallCurve, WallEnd, WallEndRef, WallSplit, WallTrim,
+    AiAccess, CornerMove, NewWall, ObjectTransform, ProjectChange, RecordReplacement, StoreyEntry,
+    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEnd, WallEndRef,
+    WallSplit, WallTrim,
 };
 
 /// One change per variant of [`ProjectChange`], and per value its description depends on,
@@ -265,6 +266,17 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Bauteile wurden nicht für die KI freigegeben",
             true,
         ),
+        (
+            ProjectChange::ReplaceRecords(vec![RecordReplacement {
+                path: "objects/wall-001/object.json".into(),
+                text: "{}
+"
+                .to_string(),
+            }]),
+            "Records ersetzen",
+            "Die Records wurden nicht ersetzt",
+            false,
+        ),
     ]
 }
 
@@ -294,10 +306,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::CreateWalls { .. } => 19,
         ProjectChange::AdjustWalls(_) => 20,
         ProjectChange::ChangeAiAccess { .. } => 21,
+        ProjectChange::ReplaceRecords(_) => 22,
     }
 }
 
-const VARIANTS: usize = 22;
+const VARIANTS: usize = 23;
 
 #[test]
 fn every_variant_is_described() {

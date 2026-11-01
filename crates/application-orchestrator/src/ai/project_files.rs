@@ -27,7 +27,6 @@ pub(crate) const READ_PLACES: Places = Places {
 
 /// What the patch prototype (#289) may change: the same places without `AGENTS.md` and
 /// `schema/`.
-#[allow(dead_code)] // Used by the patch prototype (#289).
 pub(crate) const PATCH_PLACES: Places = Places {
     files: &["project.json", "storeys.json"],
     folders: &["objects", "cad"],

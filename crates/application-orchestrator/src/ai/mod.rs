@@ -25,6 +25,8 @@
 //! an order, #230).
 //! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
 //! file from the snapshot, for the tool `read_project_file`).
+//! Patch prototype (#289, only with a debug switch): `patch.rs` (the tool `propose_patch`,
+//! a JSON Patch on a file checked by the kernel, never applied).
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
@@ -45,6 +47,7 @@ mod full_access;
 mod lock_question;
 mod models;
 mod order;
+mod patch;
 mod prices;
 mod project_files;
 mod proposal;

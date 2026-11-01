@@ -20,6 +20,7 @@ use crate::deletion::delete_objects;
 use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
 use crate::project_settings::change_project_settings;
+use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
 use crate::split_objects::split_objects;
@@ -331,6 +332,12 @@ impl ProjectChange {
                 })
                 .exempt()
             }
+            Self::ReplaceRecords(replacements) => ChangeDescription::new(
+                "Records ersetzen",
+                "Die Records wurden nicht ersetzt",
+                move |snapshot| replace_records(snapshot, replacements),
+            )
+            .blocked_by_new_errors(),
         }
     }
 }

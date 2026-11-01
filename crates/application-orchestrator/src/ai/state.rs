@@ -26,6 +26,8 @@ pub(crate) struct AiState {
     /// The conversation of the chat that is current (#281), per project; `None` until the
     /// chat is first read.
     pub(super) chat: Mutex<Option<super::chat::CurrentChat>>,
+    /// Whether the AI has the patch prototype `propose_patch` (#289); off by default.
+    pub(super) patch_prototype: bool,
 }
 
 impl Default for AiState {
@@ -40,6 +42,7 @@ impl Default for AiState {
             project: 0,
             log_failure: None,
             chat: Mutex::new(None),
+            patch_prototype: false,
         }
     }
 }
@@ -108,6 +111,14 @@ impl Orchestrator {
     /// to load.
     pub fn set_page_fetcher(&mut self, fetcher: Arc<dyn PageFetcher>) {
         self.ai.page_fetcher = Some(fetcher);
+    }
+
+    /// Turns the patch prototype of the AI (#289) on or off: while it is on, the AI also
+    /// gets the tool `propose_patch` in Approval and Full Access, which checks a JSON Patch
+    /// on a file of the project and applies nothing. It serves to measure the Testaufträge;
+    /// the app turns it on only in a debug build (`FORMWERK_E2E_AI_PATCH`).
+    pub fn set_ai_patch_prototype(&mut self, on: bool) {
+        self.ai.patch_prototype = on;
     }
 
     /// The loader of pages, if the app set one.

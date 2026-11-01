@@ -38,6 +38,7 @@ mod plan_attributes;
 pub mod plane;
 mod project_settings;
 mod provenance;
+mod record_replacement;
 mod reference_side_switch;
 mod representation;
 mod restoration;
@@ -109,6 +110,7 @@ pub use provenance::{
     InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
     ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
+pub use record_replacement::RecordReplacement;
 pub use representation::{
     AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,
     ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot, ProvenanceLog, Storey,

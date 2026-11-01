@@ -106,6 +106,7 @@ dependencies = [
  "geometry",
  "geometry-occt",
  "git2",
+ "json-patch",
  "project-kernel",
  "serde",
  "serde_json",

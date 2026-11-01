@@ -16,6 +16,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Anhänge (#230): die Bytes einer Datei kommen als Base64 aus der UI.
 base64 = "0.22"
+# Der Patch-Prototyp der KI (#289): JSON Patch nach RFC 6902; reines Rust, ohne Netz.
+json-patch = { version = "4", default-features = false }
 # Die Ergebnisse der Operationen sind die Typen von BackendClient; die Tauri-App erzeugt
 # daraus die TypeScript-Typen. Reines Rust, ohne native Bibliothek.
 specta = { workspace = true }

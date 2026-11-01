@@ -9,6 +9,7 @@ use super::approval::Lapse;
 use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
 use super::context::system_text;
+use super::patch::{PROPOSE_PATCH, Patches};
 use super::proposal::PROPOSE_CHANGE;
 use super::provenance::{OrderRecord, log_failure, result_entries};
 use super::references;
@@ -94,6 +95,7 @@ fn run_order(
 ) -> AiOrderEnd {
     let mut lines = Vec::new();
     let mut set = ChangeSet::default();
+    let mut patches = Patches::default();
     let start = {
         let mut orchestrator = lock(orchestrator);
         // A new order discards the open AI Change Set (#223); the chat says so before.
@@ -123,12 +125,13 @@ fn run_order(
                 system_text(&open.snapshot, order.mode)
                     + &references::details(&orchestrator, &order.text),
                 project,
+                orchestrator.ai.patch_prototype,
             )
         })
     };
-    let ((known, server, model), store, fetcher, system, project) = match start {
-        Ok((Some(known), store, fetcher, system, project)) => {
-            (known, store, fetcher, system, project)
+    let ((known, server, model), store, fetcher, system, project, patch) = match start {
+        Ok((Some(known), store, fetcher, system, project, patch)) => {
+            (known, store, fetcher, system, project, patch)
         }
         Ok((None, ..)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
         Err(error) => return failed(lines, &error.to_string()),
@@ -187,7 +190,7 @@ fn run_order(
             text,
             attachments: prepared.attachments,
         }],
-        tools: tools::offered(order.mode),
+        tools: tools::offered(order.mode, patch),
         key,
         address: server.address().map(str::to_string),
     };
@@ -250,6 +253,12 @@ fn run_order(
                     if call.name == PROPOSE_CHANGE && order.mode != AiMode::Ask {
                         // The summary of the set stands for these calls in the chat.
                         return set.propose(&orchestrator, call);
+                    }
+                    if call.name == PROPOSE_PATCH && patch && order.mode != AiMode::Ask {
+                        // Checked, never applied (#289).
+                        let (result, line) = patches.propose(&orchestrator, call);
+                        lines.push(line);
+                        return result;
                     }
                     let run = tools::run(&orchestrator, call);
                     lines.push(run.line);

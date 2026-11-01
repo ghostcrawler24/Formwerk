@@ -4,7 +4,9 @@
 //! expectation about the project after it and a solution: the script of an AI that does it
 //! right. A task runs on a copy of the project of its own; in Approval every valid entry is
 //! accepted. The result of a task says whether the expectation is met and what the order
-//! took: the tool calls, tokens and AI Repair Attempts.
+//! took: the tool calls, tokens and AI Repair Attempts. In the variant `patch` (#289) the
+//! patch prototype is on; it applies nothing, so the run applies the valid patches to its
+//! copy after the order and checks the expectation there.
 //!
 //! The tests without network play the solutions to the scripted fake provider: each
 //! expectation holds after its solution and not on the project as it stands before, so the
@@ -17,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ai_provider::{
-    AiError, AiProvider, AiRequest, AiResponse, KeyUse, ModelList, ScriptedProvider,
+    AiError, AiMessage, AiProvider, AiRequest, AiResponse, KeyUse, ModelList, ScriptedProvider,
 };
 use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiMode, AiOrder, AiOrderEnd, AiOrderStatus,
@@ -86,19 +88,35 @@ enum Check {
 struct Variant {
     name: &'static str,
     tools: &'static [&'static str],
+    /// Whether the patch prototype of the orchestrator is on (#289).
+    patch: bool,
 }
 
 /// The variants of the run (spec #279, *Testaufträge und Lauf*). `heute`: the tools as
-/// after M10.
-const VARIANTS: &[Variant] = &[Variant {
-    name: "heute",
-    tools: &[
-        "overview",
-        "read_component",
-        "select_by_criteria",
-        "propose_change",
-    ],
-}];
+/// after M10; `patch`: the same and the patch prototype `propose_patch` (#289).
+const VARIANTS: &[Variant] = &[
+    Variant {
+        name: "heute",
+        tools: &[
+            "overview",
+            "read_component",
+            "select_by_criteria",
+            "propose_change",
+        ],
+        patch: false,
+    },
+    Variant {
+        name: "patch",
+        tools: &[
+            "overview",
+            "read_component",
+            "select_by_criteria",
+            "propose_change",
+            "propose_patch",
+        ],
+        patch: true,
+    },
+];
 
 /// The result of a task, as the run writes it.
 #[derive(Debug, Serialize)]
@@ -170,16 +188,44 @@ fn heute() -> &'static Variant {
     &VARIANTS[0]
 }
 
+/// The variant `name`.
+fn variant(name: &str) -> &'static Variant {
+    VARIANTS
+        .iter()
+        .find(|variant| variant.name == name)
+        .unwrap()
+}
+
 /// A provider that keeps the tools of a [`Variant`] in each request and records the tools the
-/// AI calls.
+/// AI calls, and its calls of `propose_patch` with what the orchestrator answered.
 struct Recording {
     inner: Arc<dyn AiProvider>,
     tools: &'static [&'static str],
     calls: Mutex<Vec<String>>,
+    patches: Mutex<Vec<ProposedPatch>>,
+}
+
+/// A call of `propose_patch` (#289): its ID and arguments, and whether the orchestrator
+/// found the patch valid.
+struct ProposedPatch {
+    call_id: String,
+    arguments: Value,
+    valid: bool,
 }
 
 impl AiProvider for Recording {
     fn send(&self, request: &AiRequest) -> Result<AiResponse, AiError> {
+        // The results of the calls of the last answer come with the next request.
+        if let Some(AiMessage::ToolResults { results }) = request.messages.last() {
+            for patch in self.patches.lock().unwrap().iter_mut() {
+                if let Some(result) = results
+                    .iter()
+                    .find(|result| result.call_id == patch.call_id)
+                {
+                    patch.valid = !result.is_error;
+                }
+            }
+        }
         let mut request = request.clone();
         request
             .tools
@@ -189,6 +235,17 @@ impl AiProvider for Recording {
             .lock()
             .unwrap()
             .extend(response.tool_calls.iter().map(|call| call.name.clone()));
+        self.patches.lock().unwrap().extend(
+            response
+                .tool_calls
+                .iter()
+                .filter(|call| call.name == "propose_patch")
+                .map(|call| ProposedPatch {
+                    call_id: call.id.clone(),
+                    arguments: call.arguments.clone(),
+                    valid: false,
+                }),
+        );
         Ok(response)
     }
 
@@ -208,10 +265,12 @@ fn run_task(task: &Task, run: &Run) -> Outcome {
     let project = support::fixture_project("ai-tasks/project");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
+    orchestrator.set_ai_patch_prototype(run.variant.patch);
     let recording = Arc::new(Recording {
         inner: run.provider.clone(),
         tools: run.variant.tools,
         calls: Mutex::new(Vec::new()),
+        patches: Mutex::new(Vec::new()),
     });
     orchestrator.add_ai_provider(run.provider_id, run.provider_id, recording.clone());
     if let Some(key) = run.key {
@@ -230,6 +289,8 @@ fn run_task(task: &Task, run: &Run) -> Outcome {
     if task.mode == AiMode::Approval {
         accept_valid_entries(&mut orchestrator);
     }
+    // The patch prototype applies nothing; the run goes on with the state it checked.
+    apply_valid_patches(project.path(), &recording.patches.lock().unwrap());
     // Opening the project again lets an open AI Change Set lapse, so its Provenance Log is
     // written.
     orchestrator.open_project(project.path()).unwrap();
@@ -272,6 +333,25 @@ fn accept_valid_entries(orchestrator: &mut Orchestrator) {
         orchestrator
             .decide_ai_entries(&valid, AiDecision::Accept)
             .unwrap();
+    }
+}
+
+/// Applies the valid patches of `patches` in their order to the files of the project in
+/// `project`, as the patch prototype checked them (#289).
+fn apply_valid_patches(project: &Path, patches: &[ProposedPatch]) {
+    for proposed in patches.iter().filter(|proposed| proposed.valid) {
+        let file = project.join(proposed.arguments["path"].as_str().unwrap());
+        let mut json: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        let patch: json_patch::Patch =
+            serde_json::from_value(proposed.arguments["patch"].clone()).unwrap();
+        json_patch::patch(&mut json, &patch).unwrap();
+        fs::write(
+            &file,
+            serde_json::to_string_pretty(&json).unwrap()
+                + "
+",
+        )
+        .unwrap();
     }
 }
 
@@ -479,6 +559,11 @@ fn describe(check: &Check) -> String {
 
 /// `task` played by the scripted fake provider with `script`.
 fn scripted(task: &Task, script: &Value) -> Outcome {
+    scripted_in(task, script, heute())
+}
+
+/// `task` played by the scripted fake provider with `script` in the run's `variant`.
+fn scripted_in(task: &Task, script: &Value, variant: &'static Variant) -> Outcome {
     let provider = ScriptedProvider::from_json(&script.to_string()).unwrap();
     run_task(
         task,
@@ -487,7 +572,7 @@ fn scripted(task: &Task, script: &Value) -> Outcome {
             provider: Arc::new(provider),
             key: None,
             model: None,
-            variant: heute(),
+            variant,
         },
     )
 }
@@ -546,6 +631,42 @@ fn the_result_of_a_task_counts_the_tool_calls_tokens_and_repair_attempts_of_the_
         assert_eq!(solved.repair_attempts, repairs, "{}", task.id);
     }
     assert!(repaired > 0, "a solution has an AI Repair Attempt");
+}
+
+#[test]
+fn in_the_variant_patch_the_run_goes_on_with_the_state_its_valid_patches_checked() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "aussenwaende-30")
+        .unwrap();
+    // The AI patches the four outer walls to 30 cm; one more patch, on the wall locked for
+    // the AI, is blocked and must not count.
+    let patch = |wall: &str| {
+        serde_json::json!({ "toolCalls": [{
+            "name": "propose_patch",
+            "arguments": {
+                "path": format!("objects/{wall}/object.json"),
+                "patch": [{ "op": "replace", "path": "/parameters/thickness", "value": 0.3 }],
+            },
+        }] })
+    };
+    let mut answers: Vec<Value> = ["wall-001", "wall-002", "wall-003", "wall-004", "wall-005"]
+        .into_iter()
+        .map(patch)
+        .collect();
+    answers.push(serde_json::json!({ "text": "Erledigt." }));
+    let script = Value::Array(answers);
+
+    let patched = scripted_in(task, &script, variant("patch"));
+    let today = scripted(task, &script);
+
+    assert!(patched.success, "{patched:#?}");
+    assert_eq!(patched.tool_calls.len(), 5);
+    assert!(
+        !today.success,
+        "without the prototype a patch is no tool: {today:#?}"
+    );
 }
 
 /// The run of the orders against Claude (spec #279, *Testaufträge und Lauf*): not in the CI,

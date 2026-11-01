@@ -30,8 +30,8 @@ use crate::wall_split::WallSplit;
 use crate::wall_trim::WallTrim;
 use crate::writing::write_changed_records;
 use crate::{
-    ProjectKernelError, ProjectSnapshot, RecordRestoration, ValidationReport, load_project,
-    validate_project,
+    ProjectKernelError, ProjectSnapshot, RecordReplacement, RecordRestoration, ValidationReport,
+    load_project, validate_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -212,6 +212,11 @@ pub enum ProjectChange {
         entity_ids: Vec<String>,
         access: AiAccess,
     },
+    /// „Records ersetzen“ (#289, Patch-Prototyp der KI): each record gets the whole text
+    /// the change names; see `record_replacement.rs`. Unlike „Wiederherstellen“ the locks
+    /// apply, and only a Validation Error the project lacks before blocks it. A path
+    /// without a record and `id-counters.json` are an invalid change.
+    ReplaceRecords(Vec<RecordReplacement>),
 }
 
 /// Input of „Wand anlegen“, in metres.
