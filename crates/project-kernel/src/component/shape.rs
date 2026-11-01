@@ -75,6 +75,11 @@ pub(super) fn box_quantities(bounding_box: &BoundingBox) -> BTreeMap<String, f64
     BTreeMap::from([("volume".to_string(), round_quantity(width * depth * height))])
 }
 
+/// A length rounded to the millimetre, for the Kennwerte of the overview of the AI.
+pub(super) fn round_length(value: f64) -> f64 {
+    (value * 1_000.0).round() / 1_000.0
+}
+
 pub(super) fn round_quantity(value: f64) -> f64 {
     (value * 1_000_000.0).round() / 1_000_000.0
 }

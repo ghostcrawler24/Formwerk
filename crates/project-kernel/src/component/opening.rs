@@ -5,10 +5,12 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::placement::CoordinateFrame;
-use super::shape::{aabb_from_points, normalized_vector, offset_point, round_quantity};
+use super::shape::{
+    aabb_from_points, normalized_vector, offset_point, round_length, round_quantity,
+};
 use super::wall::wall_faces;
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
@@ -244,6 +246,22 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
     }
 
     Some(aabb_from_points(&points))
+}
+
+/// Width, height and the distance of the centre of the opening `json` from the start of its
+/// wall, for the overview of the AI.
+pub(super) fn key_values(json: &Value) -> Vec<(&'static str, Value)> {
+    let Some(placement) = OpeningPlacement::of(json) else {
+        return Vec::new();
+    };
+    vec![
+        ("width", json!(round_length(placement.width))),
+        ("height", json!(round_length(placement.height))),
+        (
+            "centerDistanceFromWallStart",
+            json!(round_length(placement.center_distance)),
+        ),
+    ]
 }
 
 /// Width, height and area of the opening `json`, and `hostCount`: 1 if its host is a 3D

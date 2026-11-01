@@ -2,17 +2,24 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::ProjectSnapshot;
-use crate::component::shape::{aabb_from_points, normalized_vector, offset_point, round_quantity};
+use crate::cad_attributes::CadAttributeKind;
+use crate::component::shape::{
+    aabb_from_points, normalized_vector, offset_point, round_length, round_quantity,
+};
 use crate::component::thickness::object_thickness;
-use crate::derivation::{WallLayer, faces_across_axis, total_thickness, wall_layers};
+use crate::connection::{WallEnd, wall_connections};
+use crate::derivation::{
+    WallLayer, cad_attribute, faces_across_axis, total_thickness, wall_layers,
+};
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::{
-    lean_across_axis, resolved_wall_height, wall_axis, wall_axis_arc, wall_axis_length,
-    wall_inclination, wall_reference_side,
+    lean_across_axis, number_field, resolved_wall_height, wall_axis, wall_axis_arc,
+    wall_axis_length, wall_inclination, wall_reference_side,
 };
+use crate::representation::string_field;
 
 pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
     let [start, end] = wall_axis(json)?;
@@ -78,6 +85,56 @@ pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<S
         }
     }
     quantities
+}
+
+/// Length, height, thickness or Assembly (ID and name), Reference Side and the IDs of the
+/// walls connected at the start and at the end of the wall `json`, for the overview of the AI.
+pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+    let mut values = Vec::new();
+    if let Some(length) = wall_axis_length(json) {
+        values.push(("length", json!(round_length(length))));
+    }
+    if let Some(height) = resolved_wall_height(snapshot, json) {
+        values.push(("height", json!(round_length(height))));
+    }
+    let parameters = json.get("parameters");
+    if let Some(thickness) = parameters.and_then(|parameters| number_field(parameters, "thickness"))
+    {
+        values.push(("thickness", json!(round_length(thickness))));
+    } else if let Some(assembly) = parameters
+        .and_then(|parameters| string_field(parameters, "assemblyRef"))
+        .and_then(|id| cad_attribute(snapshot, CadAttributeKind::Assembly, id))
+    {
+        values.push((
+            "assembly",
+            json!({ "id": assembly.id(), "name": assembly.name() }),
+        ));
+    }
+    values.push((
+        "referenceSide",
+        json!(
+            parameters
+                .and_then(|parameters| string_field(parameters, "referenceSide"))
+                .unwrap_or("center")
+        ),
+    ));
+    if let Ok(connections) = wall_connections(json) {
+        for (key, end) in [
+            ("connectedAtStart", WallEnd::Start),
+            ("connectedAtEnd", WallEnd::End),
+        ] {
+            let ids: Vec<&str> = connections
+                .at(end)
+                .iter()
+                .map(|partner| partner.wall_id.as_str())
+                .chain(connections.on_body(end).iter().map(String::as_str))
+                .collect();
+            if !ids.is_empty() {
+                values.push((key, json!(ids)));
+            }
+        }
+    }
+    values
 }
 
 /// [`faces_across_axis`] of the wall `json` by its layers and its Reference Side; `None`

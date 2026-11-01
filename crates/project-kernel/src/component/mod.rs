@@ -51,6 +51,13 @@ pub trait ComponentModule: Sync {
         None
     }
 
+    /// The Kennwerte of the component `json`, in the order of the overview of the AI (#284):
+    /// the few values worth having at a glance, by name, lengths in metres rounded to the
+    /// millimetre; a value unreadable in the record is left out. None for a kind without.
+    fn key_values(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Vec<(&'static str, Value)> {
+        Vec::new()
+    }
+
     /// The standard value of each parameter of [`ComponentModule::parameter_list`] in
     /// `snapshot`, in its order, `None` for none: what a new component starts with without
     /// Werkzeug-Voreinstellungen. `None` for a kind without a parameter list.

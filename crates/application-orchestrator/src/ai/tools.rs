@@ -43,7 +43,8 @@ fn reading_tools() -> Vec<AiTool> {
         AiTool {
             name: OVERVIEW.to_string(),
             description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
-                          Typ, Name und Host-Baum, ohne Parameter."
+                          Typ, Name, Beschreibung, Host-Baum und Kennwerten (alle Parameter: \
+                          read_component)."
                 .to_string(),
             input_schema: json!({
                 "type": "object",

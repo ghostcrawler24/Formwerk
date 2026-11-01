@@ -26,6 +26,10 @@ impl ComponentModule for Window {
         ]
     }
 
+    fn key_values(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+        opening::key_values(json)
+    }
+
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,

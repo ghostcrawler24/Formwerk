@@ -79,17 +79,21 @@ fn an_order_with_a_parameter_reference_has_the_parameters_of_that_component_in_t
     let context = context_of(&orchestrator, &provider, "Mach #wall-001.height höher");
 
     // wall-001 has 0.24 m of thickness, the other wall 0.31 m: only the first one is read.
-    assert!(context.contains("Referenziert"), "{context}");
-    assert!(context.contains("\"thickness\""), "{context}");
-    assert!(context.contains("0.24"), "{context}");
-    assert!(!context.contains("0.31"), "{context}");
-    // The rest of the model stays in the overview, without parameters.
-    assert!(context.contains(&other), "{context}");
+    // The overview has both thicknesses as Kennwerte (#284), so look at the referenced part.
+    let (overview, referenced) = context
+        .split_once("Referenziert")
+        .expect("a referenced part");
+    assert!(referenced.contains("\"thickness\""), "{referenced}");
+    assert!(referenced.contains("0.24"), "{referenced}");
+    assert!(!referenced.contains("0.31"), "{referenced}");
+    // The rest of the model stays in the overview, with the Kennwerte but not all parameters.
+    assert!(overview.contains(&other), "{overview}");
+    assert!(overview.contains("0.31"), "{overview}");
     assert!(!context.contains("sillHeight"), "{context}");
 }
 
 #[test]
-fn an_order_without_a_reference_has_no_parameters_in_the_context() {
+fn an_order_without_a_reference_has_only_the_key_values_in_the_context() {
     let user_data = UserDataFolder::new();
     let provider = answering();
     let (orchestrator, _project, _other) = open_with_two_walls(&user_data, provider.clone());
@@ -97,7 +101,8 @@ fn an_order_without_a_reference_has_no_parameters_in_the_context() {
     let context = context_of(&orchestrator, &provider, "Was steckt im Modell?");
 
     assert!(!context.contains("Referenziert"), "{context}");
-    assert!(!context.contains("\"thickness\""), "{context}");
+    // #284: the thickness is a Kennwert of the overview, a parameter like sillHeight is not.
+    assert!(!context.contains("sillHeight"), "{context}");
 }
 
 #[test]

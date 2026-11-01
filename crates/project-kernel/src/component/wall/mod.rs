@@ -46,6 +46,10 @@ impl ComponentModule for Wall {
         Some(fields::parameter_list())
     }
 
+    fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+        outputs::key_values(snapshot, json)
+    }
+
     fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
         Some(fields::standard_values(snapshot))
     }
