@@ -103,7 +103,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M3.5 | Nachbesserungen nach M3.3 | M3.3 | Werkzeuge | Pascal | fertig | [#197](https://github.com/ghostcrawler24/Formwerk/issues/197) |
 | M3.6 | Struktur verbessern | M3.5 | Basis | Pascal | fertig | [#237](https://github.com/ghostcrawler24/Formwerk/issues/237) |
 | M3.7 | Bedienung mit Symbolen | M3.6 | UI | Pascal | fertig | [#269](https://github.com/ghostcrawler24/Formwerk/issues/269) |
-| M3.8 | KI: Gesprächsarchiv und Projektverständnis | M10, M3.7 | KI | Pascal | offen | |
+| M3.8 | KI: Gesprächsarchiv und Projektverständnis | M10, M3.7 | KI | Pascal | Tickets | [#279](https://github.com/ghostcrawler24/Formwerk/issues/279) |
 | M18 | Arbeiten im 3D | M3.3, M3.4, M11 | Werkzeuge | Pascal | offen | |
 | M19 | Zone und Raum | M5 | Werkzeuge | Pascal | offen | |
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
@@ -290,6 +290,7 @@ flowchart TB
 - **Nicht drin:** der AI Harness; der volle Patch-Schreibweg (Approval-Vorschau, Undo, Provenance, AI Access); alte Gespräche weiterführen; MCP-Server und Plugin für Claude Code/OpenAI; abgeleitete Werte oder Feld-Doku in `object.json`; Fragen zur Software aus der Doku ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
 - **Fertig, wenn:** Zwei Gespräche nacheinander liegen als zwei JSON- und zwei daraus erzeugte Markdown-Dateien mit Nutzer- und KI-Abschnitten im Benutzerordner; das erste lässt sich im Chat-Tab lesen, das zweite löschen (beide Dateien weg); das Inventar zeigt die Testaufträge vorher und nachher im Vergleich; der Patch-Prototyp lehnt an den Testaufträgen einen ungültigen Patch vor dem Anwenden ab, und das ADR zum Schreibweg liegt vor; `describe_type` und die erzeugte `AGENTS.md` nennen Begriffe, Regeln und Felder, ein zweites Öffnen ohne neue Schema-Version ändert `AGENTS.md` nicht, und die Golden Tests je Standard-Werkzeug sind grün; ein Bauteil mit `description` erscheint so in der Übersicht der KI.
 - **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat), [Bauteil-Datei](../Documentation/text-basiertes-speichern/bauteil-datei.md), `GLOSSARY.md`
+- **Stand 01.11.2026: Spec** [#279](https://github.com/ghostcrawler24/Formwerk/issues/279); Seams: B als Hauptseam (Archiv, Übersicht, `read_project_file`, `describe_type`, Beispiele als Golden Tests mit der Eingabe von `propose_change`, `AGENTS.md`, Patch-Prototyp hinter Debug-Schalter), A für `description`, C für den Verlauf im Chat-Tab, D `demo-m3-8`; Testaufträge als `#[ignore]`-Test mit echtem Claude-Adapter. **Tickets** #280–#291: zuerst #280 (Lauf „vorher“) und #281 (Archiv), danach parallel #283, #285, #286; zuletzt #290 (Lauf „nachher“, ADR 0012) und #291 (Demo).
 
 ### M4L – Minimal-Shell
 
