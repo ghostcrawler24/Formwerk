@@ -23,7 +23,7 @@ use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiMode, AiOrder, AiOrderEnd, AiOrderStatus,
     run_ai_order,
 };
-use application_orchestrator::{Criterion, Orchestrator};
+use application_orchestrator::{Criterion, Orchestrator, ParameterValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -74,6 +74,12 @@ enum Check {
     Answer { answer_contains: Vec<String> },
     /// The files of the project are as before the order (`true`) or not (`false`).
     Unchanged { unchanged: bool },
+    /// Each component `described` has a description (#283) that contains `contains`, as its
+    /// parameters give it.
+    Described {
+        described: Vec<String>,
+        contains: String,
+    },
 }
 
 /// A variant of the run: the tools of the AI it keeps of those the orchestrator offers.
@@ -373,12 +379,40 @@ fn evaluate(
                 if same { "unverändert" } else { "geändert" }.to_string(),
             )
         }
+        Check::Described {
+            described,
+            contains,
+        } => {
+            let descriptions: Vec<String> = described
+                .iter()
+                .map(|id| description(orchestrator, id).unwrap_or_default())
+                .collect();
+            (
+                descriptions
+                    .iter()
+                    .all(|text| text.contains(contains.as_str())),
+                descriptions.join(" | "),
+            )
+        }
     };
     CheckOutcome {
         check: describe(check),
         met,
         found,
     }
+}
+
+/// The description of the component `id`, as its parameters give it; `None` without one.
+fn description(orchestrator: &Orchestrator, id: &str) -> Option<String> {
+    orchestrator
+        .object_parameters(&[id.to_string()])
+        .ok()?
+        .into_iter()
+        .find(|parameter| parameter.key == "description")
+        .and_then(|parameter| match parameter.value {
+            Some(ParameterValue::Text(text)) => Some(text),
+            _ => None,
+        })
 }
 
 /// The walls the record of the wall `wall_id` names in its connections, at its ends and on
@@ -433,6 +467,13 @@ fn describe(check: &Check) -> String {
         }
         Check::Unchanged { unchanged: true } => "Projekt unverändert".to_string(),
         Check::Unchanged { unchanged: false } => "Projekt geändert".to_string(),
+        Check::Described {
+            described,
+            contains,
+        } => format!(
+            "Beschreibung von {} enthält {contains}",
+            described.join(", ")
+        ),
     }
 }
 

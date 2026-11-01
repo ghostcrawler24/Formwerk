@@ -64,7 +64,9 @@ import {
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { newProject } from "./mock/Scene";
 import {
+  MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
+  MOCK_WALL_PRESET_PARAMETERS,
   MOCK_WALL_PRESETS,
   attributeUsages,
   wallParameterList,
@@ -412,7 +414,7 @@ export class MockBackendClient implements BackendClient {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
       }
       const saved = this.#toolPresets.get(tool) ?? {};
-      return MOCK_WALL_PARAMETERS.map(({ key }) => ({
+      return MOCK_WALL_PRESET_PARAMETERS.map(({ key }) => ({
         key,
         value: key in saved ? (saved[key] ?? null) : (MOCK_WALL_PRESETS[key] ?? null),
       }));
@@ -430,10 +432,18 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
-  /** Saves `settings` into the presets of `tool`; like the core, an unknown key is an error. */
+  /**
+   * Saves `settings` into the presets of `tool`; like the core, the description and an
+   * unknown key are an error.
+   */
   saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
     if (tool !== "wall") {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
+    }
+    if (settings.some(({ key }) => key === MOCK_DESCRIPTION)) {
+      return error(
+        `invalid change: ${MOCK_DESCRIPTION} belongs to one component and is no preset of a wall`,
+      );
     }
     const unknown = settings.find(
       (setting) => !MOCK_WALL_PARAMETERS.some(({ key }) => key === setting.key),

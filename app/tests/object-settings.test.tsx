@@ -89,7 +89,7 @@ test("a double click on a wall opens its settings in groups, with only the field
     within(dialog)
       .getAllByRole("group")
       .map((group) => group.querySelector("legend")?.textContent),
-  ).toEqual(["Geometrie", "Geschosse", "Aufbau", "Darstellung", "Oberflächen"]);
+  ).toEqual(["Geometrie", "Geschosse", "Aufbau", "Darstellung", "Allgemein", "Oberflächen"]);
   expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
   expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.24");
   expect(within(dialog).getByRole("combobox", { name: "Bezugsseite" })).toHaveValue("center");
@@ -704,4 +704,54 @@ test("the group Oberflächen sets one Surface for all sides, and „Seiten einze
   dialog = await settingsDialog();
   expect(separate().checked).toBe(false);
   expect(fields()).toEqual([["Alle Seiten", "surface-001"]]);
+});
+
+test("the description stands under Allgemein: a text typed in is sent, shown when opened again, and emptied it goes (#283)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const general = within(dialog)
+    .getAllByRole("group")
+    .find((group) => group.querySelector("legend")?.textContent === "Allgemein")!;
+  const description = within(general).getByRole("textbox", { name: "Beschreibung" });
+  expect(description).toHaveValue("");
+
+  fireEvent.change(description, { target: { value: "Aussenwand Süd, tragend" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["wall-001"],
+    [{ key: "description", value: "Aussenwand Süd, tragend" }],
+  );
+  doubleClick(plan, ON_WALL_001);
+  const again = await settingsDialog();
+  const shown = within(again).getByRole("textbox", { name: "Beschreibung" });
+  expect(shown).toHaveValue("Aussenwand Süd, tragend");
+
+  fireEvent.change(shown, { target: { value: "" } });
+  fireEvent.click(within(again).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenLastCalledWith(["wall-001"], [{ key: "description", value: null }]);
+  const values = await backend.objectParameters(["wall-001"]);
+  expect(
+    values.status === "ok" ? values.data.find(({ key }) => key === "description") : undefined,
+  ).toEqual({ key: "description", value: null, varied: false });
+});
+
+test("a description of more than 500 characters is blocked with the core's message (#283)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+
+  const result = await backend.changeObjectParameters(
+    ["wall-001"],
+    [{ key: "description", value: "ä".repeat(501) }],
+  );
+
+  expect(result.status === "ok" ? result.data.message : result.error.message).toBe(
+    "Die Einstellungen wurden nicht geändert: wall wall-001 description must be a text of at most 500 characters.",
+  );
 });

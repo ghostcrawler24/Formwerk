@@ -9,9 +9,12 @@ import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
 import { rebuiltMesh } from "../Scene";
 import {
+  MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
+  MOCK_WALL_PRESET_PARAMETERS,
   MOCK_WALL_PRESETS,
   REFERENCE_LINE,
+  descriptionError,
   lockErrors,
   mockLayers,
   mockReferenceOffset,
@@ -26,7 +29,8 @@ import {
  * „Einstellungen ändern“ of the walls `entityIds`: a new thickness or Assembly (with the
  * thickness of the mock Assembly) rebuilds the mesh around the same axis, a new height with
  * the same elevation, a new Reference Side moves the axis so that the body stays. Like the
- * kernel, a thickness or height of zero or less is blocked, and an unknown key or ID is an
+ * kernel, a thickness or height of zero or less and a description of more than 500
+ * characters are blocked, and an unknown key or ID or a description that is no text is an
  * error.
  */
 export function changeParameters(entityIds: string[], settings: ParameterSetting[]): MockChange {
@@ -40,6 +44,13 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
     );
     if (unknownKey !== undefined) {
       return invalid(`invalid change: ${unknownKey.key} is no parameter of a wall`);
+    }
+    if (
+      settings.some(
+        ({ key, value }) => key === MOCK_DESCRIPTION && value !== null && typeof value !== "string",
+      )
+    ) {
+      return invalid(`invalid change: ${MOCK_DESCRIPTION} takes a text`);
     }
     const after = new Map(state.parameters);
     for (const id of entityIds) {
@@ -60,14 +71,15 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
     );
     for (const id of entityIds) {
       const values = after.get(id) ?? {};
-      const message = referenceLineError(id, values);
-      if (message !== null) {
-        errors.push({
-          severity: "error",
-          entityId: id,
-          recordPath: `objects/${id}/object.json`,
-          message,
-        });
+      for (const message of [referenceLineError(id, values), descriptionError(id, values)]) {
+        if (message !== null) {
+          errors.push({
+            severity: "error",
+            entityId: id,
+            recordPath: `objects/${id}/object.json`,
+            message,
+          });
+        }
       }
       for (const key of ["height", "thickness"]) {
         const value = values[key];
@@ -127,7 +139,8 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
 
 /**
  * „Spritze“ of the wall `entityId` like the core: the presets `saved` of the wall (the
- * standard ones where it saved none) without arc angle and the fields of the Storeys, those
+ * standard ones where it saved none, never a description) without arc angle and the fields
+ * of the Storeys, those
  * that apply to the wall as it then is, as {@link changeParameters}. A wall that already has
  * them changes nothing.
  */
@@ -140,7 +153,7 @@ export function sprayToolPresets(
     if (values === null) {
       return invalid(`invalid change: ${entityId} is no 3D Object of the project`);
     }
-    const transferred = MOCK_WALL_PARAMETERS.filter(
+    const transferred = MOCK_WALL_PRESET_PARAMETERS.filter(
       ({ key, group }) => key !== "arcAngle" && group !== "storeys",
     );
     const after: MockWallParameters = { ...values };

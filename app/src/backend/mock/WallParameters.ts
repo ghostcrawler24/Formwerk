@@ -29,6 +29,12 @@ import type { MockProjectState } from "./MockProject";
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
 
+/** The key of the description of a component (#283), a free text beside its name. */
+export const MOCK_DESCRIPTION = "description";
+
+/** The most characters a description may have, as in the kernel. */
+const MAX_DESCRIPTION = 500;
+
 /** The sides of a wall with a Surface of their own (#187) and their labels, as in the core. */
 export const MOCK_WALL_SIDES = [
   ["left", "Links"],
@@ -183,8 +189,29 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
         condition: separately(false),
       }),
     ),
+    // Every kind has it, after the list of its own (#283).
+    parameter(MOCK_DESCRIPTION, "Beschreibung", "general", "text", { optional: true }),
   ];
 })();
+
+/**
+ * The parameters of the Werkzeug-Voreinstellungen of the wall, as in the core: those of
+ * {@link MOCK_WALL_PARAMETERS} without the description, which belongs to one wall (#283).
+ */
+export const MOCK_WALL_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_WALL_PARAMETERS.filter(
+  ({ key }) => key !== MOCK_DESCRIPTION,
+);
+
+/**
+ * The kernel's check of the description of the wall `id` with `values`: no more than 500
+ * characters, in its wording; `null` if it fits.
+ */
+export function descriptionError(id: string, values: MockWallParameters): string | null {
+  const description = values[MOCK_DESCRIPTION];
+  return typeof description === "string" && [...description].length > MAX_DESCRIPTION
+    ? `wall ${id} description must be a text of at most ${MAX_DESCRIPTION} characters`
+    : null;
+}
 
 /** The standard values of the Werkzeug-Voreinstellungen of the wall, as in the core. */
 export const MOCK_WALL_PRESETS: MockWallParameters = {
@@ -358,7 +385,8 @@ export function withSettings(
 ): MockWallParameters {
   const next = { ...values };
   for (const { key, value } of settings) {
-    next[key] = value;
+    // An empty description is left out, like the kernel.
+    next[key] = key === MOCK_DESCRIPTION && value === "" ? null : value;
     if (key === "thickness" || (key === "structure" && value === "thickness")) {
       next.structure = "thickness";
       next.assemblyRef = null;
@@ -433,6 +461,7 @@ export function wallParameters(state: MockProjectState, wallId: string): MockWal
     referenceSide: side,
     referenceLayerBoundary: null,
     referenceOffset: side === "free" ? wall.referenceOffset : null,
+    description: null,
     ...given,
     height: roundCoordinate(height),
     arcAngle: wall.arcAngle,

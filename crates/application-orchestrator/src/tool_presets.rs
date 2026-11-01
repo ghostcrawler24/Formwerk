@@ -4,7 +4,8 @@
 //! falls back with a notice instead of blocking the wall.
 //!
 //! `tool-presets.json` holds one object per tool, with the keys of its Main Node's
-//! parameter list and `null` for none:
+//! parameter list and `null` for none; the description of a component is never one
+//! ([`project_kernel::preset_parameter_list`]):
 //!
 //! ```json
 //! {
@@ -72,7 +73,7 @@ impl Orchestrator {
     /// earlier session; without, [`Orchestrator::tool_presets`] gives the standard values. No
     /// open project needed. An error for a tool without a list.
     pub fn has_saved_tool_presets(&self, tool: &str) -> Result<bool, OrchestratorError> {
-        if project_kernel::parameter_list(tool).is_none() {
+        if project_kernel::preset_parameter_list(tool).is_none() {
             return Err(OrchestratorError::NoParameterList {
                 tool: tool.to_string(),
             });
@@ -93,7 +94,7 @@ impl Orchestrator {
         tool: &str,
         settings: &[ParameterSetting],
     ) -> Result<(), OrchestratorError> {
-        if project_kernel::parameter_list(tool).is_none() {
+        if project_kernel::preset_parameter_list(tool).is_none() {
             return Err(OrchestratorError::NoParameterList {
                 tool: tool.to_string(),
             });

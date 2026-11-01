@@ -99,6 +99,8 @@ fn play(
         "adjustWalls" => orchestrator.adjust_walls(&arg(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
+        "changeObjectParameters" => orchestrator
+            .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
         "changeCadAttributes" => match arg::<Option<String>>(args, 1) {
             Some(step_name) => {
                 orchestrator.change_cad_attributes_named(&arg::<Vec<_>>(args, 0), &step_name)

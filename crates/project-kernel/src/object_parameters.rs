@@ -5,7 +5,9 @@
 //! dialog of the UI is built from this list alone. The same list says where each value
 //! lives in the record, so reading the values of a component and „Einstellungen ändern“
 //! follow it too. Each list stands in the module of its Component Kind, which also reads and
-//! writes the values (`component/`, #261); so far the wall is the one kind with a list.
+//! writes the values (`component/`, #261); so far the wall is the one kind with a list of its
+//! own. Every kind has the description (`description`, #283), which this layer adds to the
+//! list, reads and writes for all of them (`component/description.rs`).
 //!
 //! A value the list allows but the project may not have (a thickness of zero, a Layer that
 //! does not exist) is written, and validation blocks it; what the list does not allow (an
@@ -15,6 +17,7 @@
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component::description::{self, DESCRIPTION};
 use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::json_number;
@@ -202,24 +205,37 @@ impl ParameterSetting {
     }
 }
 
-/// Whether `setting` is a parameter of the Main Node of the tool `tool` with a value of its
-/// kind, e.g. for the Werkzeug-Voreinstellungen, which are not written into a project. A
-/// tool without a parameter list, an unknown key or a value of the wrong kind is a
-/// [`ProjectKernelError::InvalidChange`].
+/// Whether `setting` is a parameter of the Werkzeug-Voreinstellungen of the tool `tool`
+/// (see [`preset_parameter_list`]) with a value of its kind; they are not written into a
+/// project. A tool without a parameter list, the description, an unknown key or a value of
+/// the wrong kind is a [`ProjectKernelError::InvalidChange`].
 pub fn check_tool_setting(
     tool: &str,
     setting: &ParameterSetting,
 ) -> Result<(), ProjectKernelError> {
-    let list = parameter_list(tool).ok_or_else(|| {
+    let list = preset_parameter_list(tool).ok_or_else(|| {
         ProjectKernelError::invalid_change(format!("the tool {tool} has no parameter list"))
     })?;
+    if setting.key == DESCRIPTION {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "{DESCRIPTION} belongs to one component and is no preset of a {tool}"
+        )));
+    }
     check_setting(&list, setting, &format!("a {tool}"))
 }
 
-/// The standard value of each parameter of the Main Node of the tool `tool` in `snapshot`,
-/// in the order of its list, `None` for none: what a new component starts with without
-/// Werkzeug-Voreinstellungen (see [`ComponentModule::standard_values`]). `None` for a tool
-/// without a parameter list.
+/// The parameters of the Werkzeug-Voreinstellungen of the tool `tool`, by the type of its
+/// components: the parameter list of its Main Node without the description, which belongs
+/// to one component and so is never a preset, picked up by the Pipette or given by the
+/// Spritze. `None` for a tool without a list of its own kind, e.g. a window.
+pub fn preset_parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
+    component_module(&ComponentKind::from_record_text(tool))?.parameter_list()
+}
+
+/// The standard value of each parameter of the Werkzeug-Voreinstellungen of the tool `tool`
+/// in `snapshot` ([`preset_parameter_list`]), in the order of its list, `None` for none: what
+/// a new component starts with without Werkzeug-Voreinstellungen (see
+/// [`ComponentModule::standard_values`]). `None` for a tool without a parameter list.
 pub fn tool_standard_values(
     snapshot: &ProjectSnapshot,
     tool: &str,
@@ -258,14 +274,23 @@ pub fn applicable_settings(tool: &str, settings: &[ParameterSetting]) -> Vec<Par
 }
 
 /// The parameter list of the Main Node of the tool `tool`, by the type of its components,
-/// e.g. `wall`; `None` for a tool without one.
+/// e.g. `wall`: the list of its kind and then the description, which every kind has; `None`
+/// for a tool of no known kind.
 pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    component_module(&ComponentKind::from_record_text(tool))?.parameter_list()
+    component_module(&ComponentKind::from_record_text(tool)).map(main_node_list)
+}
+
+/// The parameter list of the Main Node of a component of `module`: its own, if it has one,
+/// and then the description.
+fn main_node_list(module: &dyn ComponentModule) -> Vec<ParameterDefinition> {
+    let mut list = module.parameter_list().unwrap_or_default();
+    list.push(description::definition());
+    list
 }
 
 /// The values of the component `entity_id` for each parameter of its list, in its order;
-/// `None` where the record has none. An ID that is no 3D Object, or whose component has no
-/// parameter list or no readable record, is a [`ProjectKernelError::InvalidChange`].
+/// `None` where the record has none. An ID that is no 3D Object, or whose component is of no
+/// known kind or has no readable record, is a [`ProjectKernelError::InvalidChange`].
 pub fn object_parameters(
     snapshot: &ProjectSnapshot,
     entity_id: &str,
@@ -274,7 +299,8 @@ pub fn object_parameters(
     Ok(values_of(module, snapshot, &list, json))
 }
 
-/// The module of the component `entity_id`, its parameter list and its record.
+/// The module of the component `entity_id`, the parameter list of its Main Node and its
+/// record.
 pub(crate) fn component<'s>(
     snapshot: &'s ProjectSnapshot,
     entity_id: &str,
@@ -292,7 +318,7 @@ pub(crate) fn component<'s>(
     let no_list =
         || ProjectKernelError::invalid_change(format!("{entity_id} has no parameter list"));
     let module = component_module(object.kind()).ok_or_else(no_list)?;
-    let list = module.parameter_list().ok_or_else(no_list)?;
+    let list = main_node_list(module);
     let json = snapshot
         .record(object.record_path())
         .and_then(|record| record.json())
@@ -313,15 +339,19 @@ pub(crate) fn values_of(
     list.iter()
         .map(|parameter| ParameterSetting {
             key: parameter.key.clone(),
-            value: module.read(snapshot, json, &parameter.key),
+            value: if parameter.key == DESCRIPTION {
+                description::read(json)
+            } else {
+                module.read(snapshot, json, &parameter.key)
+            },
         })
         .collect()
 }
 
 /// „Einstellungen ändern“: the records of the components `entity_ids` with the parameters
 /// of `settings` set, written by the module of their kind (see
-/// [`ComponentModule::write`]). Each component needs a parameter list that each setting
-/// fits, otherwise the change is invalid.
+/// [`ComponentModule::write`]), the description by this layer for every kind. Each setting
+/// must fit the parameter list of each component, otherwise the change is invalid.
 pub(crate) fn change_object_parameters(
     snapshot: &ProjectSnapshot,
     entity_ids: &[String],
@@ -346,6 +376,16 @@ pub(crate) fn change_object_parameters(
             modules.push(module);
         }
     }
+    // The module writes the parameters of its kind; a kind without a list of its own has
+    // none but the description.
+    let own = settings
+        .iter()
+        .filter(|setting| setting.key != DESCRIPTION)
+        .cloned()
+        .collect::<Vec<_>>();
+    if own.is_empty() {
+        modules.clear();
+    }
     let mut records = Vec::new();
     for module in modules {
         let ids = entity_ids
@@ -357,9 +397,9 @@ pub(crate) fn change_object_parameters(
             })
             .cloned()
             .collect::<Vec<_>>();
-        records.extend(module.write(snapshot, &ids, settings)?);
+        records.extend(module.write(snapshot, &ids, &own)?);
     }
-    Ok(records)
+    description::write(snapshot, entity_ids, settings, records)
 }
 
 /// Whether `setting` names a parameter of `list`, the list of `owner` (e.g. „a wall“), with

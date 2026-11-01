@@ -165,8 +165,8 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
     section
 }
 
-/// `object` with its type, name and parameters; a component without a parameter list
-/// (e.g. a window) has none.
+/// `object` with its type, name and parameters; a component without a parameter list of
+/// its own (e.g. a window) has only the description, which every kind has (#283).
 fn component(orchestrator: &Orchestrator, object: &project_kernel::Object3d) -> Value {
     let mut entry = Map::new();
     entry.insert("id".to_string(), json!(object.id()));

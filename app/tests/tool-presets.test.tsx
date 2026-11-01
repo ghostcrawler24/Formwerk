@@ -74,6 +74,8 @@ test("a double click on „Wand“ switches the tool on and opens its presets; O
   expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
   expect(within(dialog).getByRole("textbox", { name: "Dicke (m)" })).toHaveValue("0.24");
   expect(within(dialog).getByRole("combobox", { name: "Layer" })).toHaveValue("layer-001");
+  // The description belongs to one wall, never to the presets (#283).
+  expect(within(dialog).queryByRole("textbox", { name: "Beschreibung" })).toBeNull();
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Höhe (m)" }), {
     target: { value: "3,1" },
   });

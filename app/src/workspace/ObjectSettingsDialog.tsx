@@ -90,8 +90,9 @@ interface Loaded {
  * It is mounted only while it is open, so it loads anew every time.
  *
  * Without `target.entityIds` it is the dialog „Werkzeug-Voreinstellungen“
- * ({@link TOOL_PRESETS_DIALOG}): the same list with the presets of `target.tool` as its
- * values, a reference the project lacks shown empty. OK sends the changed fields as one
+ * ({@link TOOL_PRESETS_DIALOG}): the fields of the same list that the presets of
+ * `target.tool` have (not the description of a component, #283), with them as their values,
+ * a reference the project lacks shown empty. OK sends the changed fields as one
  * `saveToolPresets`, no change to the project and no Undo Step; saved, the dialog closes and
  * `target.onPresetsSaved` is called, an error keeps it open with the message.
  */
@@ -130,8 +131,11 @@ export function ObjectSettingsDialog({
         setRefusal(values.error.message);
       } else {
         const shown = presets ? withKnownReferences(parameters.data, values.data) : values.data;
-        setLoaded({ parameters: parameters.data, values: shown });
-        setForm(initialForm(parameters.data, shown, units));
+        const fields = presets
+          ? parameters.data.filter(({ key }) => shown.some((value) => value.key === key))
+          : parameters.data;
+        setLoaded({ parameters: fields, values: shown });
+        setForm(initialForm(fields, shown, units));
       }
     });
     return () => {

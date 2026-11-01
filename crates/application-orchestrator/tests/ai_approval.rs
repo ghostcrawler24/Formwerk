@@ -14,7 +14,7 @@ use application_orchestrator::ai::{
     AiCancel, AiDecision, AiEntryStatus, AiMode, AiOpenSet, AiOrder, AiOrderStatus, AiProposed,
     run_ai_order,
 };
-use application_orchestrator::{ChangeOperation, ChangeStatus, Orchestrator};
+use application_orchestrator::{AiAccess, ChangeOperation, ChangeStatus, Orchestrator};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
@@ -79,6 +79,16 @@ fn propose_height(wall_id: &str, height: f64) -> String {
         r#"{{ "name": "propose_change", "arguments": {{ "change": {{
             "type": "changeObjectParameters", "entityIds": ["{wall_id}"],
             "settings": [ {{ "key": "height", "value": {height} }} ]
+        }} }} }}"#
+    )
+}
+
+/// „Änderung vorschlagen“: the component `id` gets the description `description` (#283).
+fn propose_description(id: &str, description: &str) -> String {
+    format!(
+        r#"{{ "name": "propose_change", "arguments": {{ "change": {{
+            "type": "changeObjectParameters", "entityIds": ["{id}"],
+            "settings": [ {{ "key": "description", "value": "{description}" }} ]
         }} }} }}"#
     )
 }
@@ -417,4 +427,45 @@ fn the_rules_of_approval_in_the_system_text_have_no_runs_of_spaces() {
     let rules = system.split("Übersicht des Modells").next().unwrap();
     assert!(rules.contains("Modus: Approval."), "{rules}");
     assert!(!rules.contains("  "), "{rules}");
+}
+
+#[test]
+fn the_ai_proposes_a_description_and_on_a_wall_locked_for_it_the_proposal_is_blocked() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open_with(
+        &user_data,
+        &proposing(&[
+            propose_description("door-001", "Haustür, einbruchhemmend"),
+            propose_description("wall-001", "Aussenwand Nord, tragend"),
+        ]),
+    );
+    orchestrator
+        .lock()
+        .unwrap()
+        .change_ai_access(&["wall-001".to_string()], AiAccess::Locked)
+        .unwrap();
+    let wall = project.path().join("objects/wall-001/object.json");
+    let locked = std::fs::read_to_string(&wall).unwrap();
+
+    order(&orchestrator, "Beschreibe die Tür und die Wand");
+
+    let set = open_set(&orchestrator).unwrap();
+    assert_eq!(set.entries[0].status, AiEntryStatus::Open);
+    assert_eq!(set.entries[1].status, AiEntryStatus::Blocked);
+    assert_eq!(
+        set.entries[1].message.as_deref(),
+        Some("Die Wand wall-001 ist für die KI gesperrt")
+    );
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+    assert_eq!(accepted.status, ChangeStatus::Accepted);
+    let door: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(project.path().join("objects/wall-001/door-001.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(door["description"], "Haustür, einbruchhemmend");
+    assert_eq!(std::fs::read_to_string(&wall).unwrap(), locked);
 }

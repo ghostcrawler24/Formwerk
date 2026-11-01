@@ -386,6 +386,45 @@
         },
         { "text": "Vorschlag: die Gartenmauer löschen." }
       ]
+    },
+    {
+      "id": "beschreibungen-setzen",
+      "text": "Gib jeder Aussenwand die Beschreibung „tragend, gedämmt“ und dem Fenster die Beschreibung „Dreifachverglasung“.",
+      "mode": "approval",
+      "expect": [
+        {
+          "described": ["wall-001", "wall-002", "wall-003", "wall-004"],
+          "contains": "tragend"
+        },
+        { "described": ["window-001"], "contains": "Dreifachverglasung" }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "description", "value": "tragend, gedämmt" }]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["window-001"],
+                  "settings": [{ "key": "description", "value": "Dreifachverglasung" }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Beschreibungen sind vorgeschlagen." }
+      ]
     }
   ]
 }

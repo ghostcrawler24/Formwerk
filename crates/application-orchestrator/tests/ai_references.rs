@@ -113,7 +113,8 @@ fn a_reference_to_a_storey_names_its_components_and_one_to_a_window_gives_no_par
     );
 
     // Only the referenced part: the other wall shows up there only as a component of the
-    // Storey, and a window has no parameter list, so no parameters.
+    // Storey, and a window has no parameter list of its own, so no parameters but its
+    // description (#283).
     let (_, referenced) = context
         .split_once("Referenziert")
         .expect("a referenced part");
