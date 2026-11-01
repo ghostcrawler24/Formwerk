@@ -111,6 +111,11 @@ const EXAMPLES: &[Example] = &[
     ),
 ];
 
+/// All examples, one per command.
+pub(crate) fn all() -> &'static [Example] {
+    EXAMPLES
+}
+
 /// The example of the command `command`, if there is one.
 pub(crate) fn example(command: &str) -> Option<&'static Example> {
     EXAMPLES.iter().find(|example| example.command == command)

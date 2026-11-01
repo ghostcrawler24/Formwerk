@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use project_kernel::{ProjectChange, ProjectKernelError, ProjectSnapshot};
 
-use crate::{Orchestrator, OrchestratorError, ProjectState};
+use crate::{Orchestrator, OrchestratorError, ProjectState, agent_guide};
 
 impl Orchestrator {
     /// Creates a new project in the empty folder `folder`: the Project Kernel writes its
@@ -20,7 +20,8 @@ impl Orchestrator {
             error => kernel_error(&folder, error),
         })?;
         self.ensure_repository(&folder)?;
-        Ok(self.open(snapshot))
+        let failure = agent_guide::write(&folder).err();
+        Ok(self.open(snapshot, failure))
     }
 
     /// Opens the project in `folder`, also one with Validation Errors, so the user sees
@@ -51,9 +52,10 @@ impl Orchestrator {
 
         self.ensure_repository(&folder)?;
         complete_cad_attributes(&folder);
+        let failure = agent_guide::write_if_older(&folder).err();
         let snapshot =
             project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
-        Ok(self.open(snapshot))
+        Ok(self.open(snapshot, failure))
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
@@ -84,12 +86,18 @@ impl Orchestrator {
     }
 
     /// Makes the loaded project the open one, validated by the kernel, with its scenes and
-    /// without Undo Steps, and the most recently used.
-    fn open(&mut self, snapshot: ProjectSnapshot) -> ProjectState {
+    /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
+    /// Agent-Doku could not be written, if it could not (see [`agent_guide`]).
+    fn open(
+        &mut self,
+        snapshot: ProjectSnapshot,
+        agent_guide_failure: Option<String>,
+    ) -> ProjectState {
         self.leave_ai_project();
         self.history.clear();
         self.plan_pen_sets.clear();
-        let project = self.load(snapshot);
+        let mut project = self.load(snapshot);
+        project.agent_guide_failure = agent_guide_failure;
         let state = ProjectState::of(&project, &self.history);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);

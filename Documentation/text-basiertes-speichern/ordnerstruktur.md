@@ -55,6 +55,10 @@ projekt/                                = Git-Repository
 │   └── textures/                       eigene Texturen (Standardtexturen liefert die App)  Beschlossen
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
+├── AGENTS.md                           Anleitung für externe Agents (erzeugt)       Gebaut
+├── schema/                             JSON-Schemas je Dateiart (erzeugt)           Gebaut
+│   ├── object.<bauteilart>.schema.json  eines je Bauteilart
+│   └── project.schema.json              für project.json
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
 
@@ -109,8 +113,20 @@ Wo die einzelnen Teile beschrieben sind:
 
 **Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
+| `AGENTS.md`, `schema/` | Abschnitt [AGENTS.md und schema/](#agentsmd-und-schema) |
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).
+
+## AGENTS.md und schema/
+
+Seit M3.8 ([#288](https://github.com/ghostcrawler24/Formwerk/issues/288)) liegen im Wurzelordner jedes Projekts eine **`AGENTS.md`** und ein Ordner **`schema/`** für Agents ausserhalb von Formwerk (Claude Code, Codex …). Sie entstehen aus derselben Quelle wie das KI-Werkzeug `describe_type` (Parameterdefinitionen und Regeln der Bauteilarten, CAD-Attribute, Projekt-Einstellungen, Glossar, Beispiele je Befehl), nicht von Hand.
+
+- **`AGENTS.md`:** Einleitung (was Formwerk ist, Aufbau des Ordners, die Regel „Änderungen müssen gültig bleiben, Formwerk prüft beim Öffnen“), je Bauteilart, Attributart und für `project.json`/`storeys.json` die Felder und Regeln, die Beispiele je Befehl (Eingabe und Dateien nachher) und die Begriffe. Der Kopf sagt „Erzeugt von Formwerk, nicht von Hand ändern“ und nennt die **Version der Agent-Doku** (`<!-- Version der Agent-Doku: 1 -->`).
+- **`schema/`:** JSON-Schemas (Draft-07) je Dateiart: `object.<bauteilart>.schema.json` (z. B. `object.wall.schema.json`) und `project.schema.json`.
+- **Version:** eine ganze Zahl, die Konstante `AGENT_GUIDE_VERSION` im Orchestrator. Wer ändert, was die Dateien sagen, erhöht sie und schreibt das Golden File `fixtures/agent-guide/AGENTS.md` neu (`FORMWERK_UPDATE_AGENT_GUIDE=1`); ein Test fällt sonst auf.
+- **Wann geschrieben:** beim Anlegen eines Projekts; beim Öffnen nur, wenn `AGENTS.md` fehlt oder eine kleinere Version nennt (dann werden beide neu geschrieben, Schema-Dateien, die es nicht mehr gibt, entfernt). Bei gleicher oder grösserer Version rührt Formwerk nichts an, damit ein App-Update keinen Diff in Git erzeugt.
+- **Kein Undo Step.** Die Dateien erscheinen als Working Change und gehen mit dem nächsten Model Commit ins Git, wie das Herkunftsprotokoll. Schreiben ist Best Effort: Scheitert es, öffnet das Projekt trotzdem, und eine Validation Warning zu `AGENTS.md` nennt den Grund.
+- **Der Project Kernel ignoriert beides beim Laden:** `AGENTS.md` ist keine JSON-Datei, und `schema/` im Wurzelordner zählt nicht zu den Project Records. Es gibt dazu keine Diagnose. Die KI-Werkzeuge sehen sie deshalb nicht im Snapshot.
 
 ## Regeln für `storeys.json`
 
