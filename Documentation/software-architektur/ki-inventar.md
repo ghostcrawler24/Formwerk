@@ -1,0 +1,134 @@
+# KI-Inventar: was die KI kann und was fehlt
+
+**Stand:** Inventar vor M3.8 (nach M10), angelegt mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280); die Zahlen des Laufs „vorher“ stehen noch aus. Der Lauf „nachher“, der Vergleich und die Folgerungen für den AI Harness kommen mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290).
+
+Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun kann, wo sie an Grenzen stößt und wie gut sie die [Testaufträge](#testaufträge-und-lauf) erledigt. Wie Änderungen der KI geprüft und übernommen werden, steht im [KI-Änderungsablauf](ki-aenderungsablauf.md).
+
+## Was die KI kann
+
+### Modi
+
+| AI Interaction Mode | Werkzeuge | Was mit Vorschlägen geschieht |
+| --- | --- | --- |
+| **Ask** | nur die lesenden: `overview`, `read_component`, `select_by_criteria` | Keine Änderung, kein Provenance Log. Eine Änderungsbitte lehnt die KI ab und verweist auf den Approval Mode. |
+| **Approval** | die lesenden und `propose_change` | Das AI Change Set bleibt offen, die gültigen Einträge stehen als Vorschau im Modell; der Nutzer nimmt jeden an oder lehnt ihn ab. |
+| **Full Access** | die lesenden und `propose_change` | Die gültigen Einträge werden am Ende des Auftrags angewendet, zusammen ein Undo-Schritt „KI: <Auftrag gekürzt>“, mit Zusammenfassung im Chat. |
+
+### Werkzeuge
+
+| Werkzeug | Was es tut |
+| --- | --- |
+| `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Storeys und Host-Baum, **ohne Parameter**. Dieselbe Übersicht steht schon im Systemtext. |
+| `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad). |
+| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey`, `height`, `thickness`, `name`; Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
+| `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt). |
+
+### Befehle, die die KI vorschlagen kann
+
+Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-orchestrator/src/ai/proposal.rs`), mit denselben Eingabetypen wie die UI; das JSON-Schema entsteht aus diesen Typen:
+
+| `type` | Befehl |
+| --- | --- |
+| `createWall` | Wand anlegen |
+| `createWalls` | Wände anlegen (Reihe, Ring oder einzeln) |
+| `moveObjects` | Verschieben |
+| `moveCorner` | Ecke verschieben, mit Verknüpfung am Ziel |
+| `splitWall` | Wand teilen (neue Ecke auf der Achse) |
+| `deleteObjects` | Löschen |
+| `changeObjectParameters` | Einstellungen ändern |
+| `joinCorners` | Schnittpunkt |
+| `switchReferenceSides` | Bezugsseite umschalten |
+| `offsetWall` | Versetzen |
+| `moveToStoreys` | Auf Geschoss verschieben oder kopieren |
+| `transformObjects` | Transformieren (verschieben, drehen, anheben, spiegeln, Kopien) |
+| `trimWall` | Stutzen |
+| `splitObjects` | Teilen (entlang einer Linie) |
+| `curveWall` | Kante krümmen |
+| `adjustWalls` | Anpassen |
+| `changeStoreys` | Geschosse ändern |
+
+### Kontext eines Auftrags
+
+- **Systemtext:** Rolle, Regeln des Modus, die Schreibweise der Referenzen (`#wall-001`, `#wall-001.height`) und die Übersicht des Modells als JSON.
+- **Referenzen im Auftrag:** Je referenziertem Bauteil stehen Typ, Name und alle Parameter im Systemtext, je referenziertem Storey Name, Höhe und die Bauteile darauf.
+- **Anhänge:** Bilder, PDFs, Texte und Webseiten (per Link) als Kontext, nirgends gespeichert.
+- **Anbieter:** Claude, OpenAI und ein OpenAI-kompatibler lokaler Server (experimentell); Modell frei wählbar, Standardmodell je Anbieter.
+
+### Grenzen
+
+- **Höchstens 10 Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, dann endet er als fehlgeschlagen.
+- **Ein AI Repair Attempt** je ungültigem Eintrag; ein Verstoß gegen AI Access oder einen gesperrten Layer geht nicht an die Reparatur, sondern an die Nachfrage beim Nutzer.
+- **Gesperrte Bauteile** (AI Access `locked`, gesperrter Layer) ändert die KI nicht, auch nicht indirekt; lesen darf sie sie.
+- **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* und die Projekt-Einstellungen.
+- **Kein Streaming:** Eine Antwort kommt ganz (Claude: höchstens 16 000 Tokens).
+
+## Was fehlt
+
+- **Kein Gedächtnis zwischen Aufträgen:** Jeder Auftrag beginnt mit nur dem Text des Nutzers; frühere Aufträge und Antworten desselben Chats bekommt die KI nicht. Gespräche liegen auch nicht als Archiv vor.
+- **Übersicht ohne Kennwerte:** Länge, Höhe, Dicke, Verbindungen und Beschreibung eines Bauteils fehlen in der Übersicht. Für fast jede Änderung liest die KI darum erst Bauteile mit `read_component`, eins pro Aufruf.
+- **Keine Beschreibung am Bauteil:** Was ein Bauteil ist („tragend“, „Bestand“), kann nur sein Name sagen.
+- **Keine Erklärung der Begriffe und Befehle:** Was ein Subblock, eine Reference Side oder eine Assembly ist und wie ein Befehl wirkt, steht nur knapp in den Beschreibungen des Schemas; Beispiele je Befehl gibt es nicht.
+- **Keine Projektdateien lesen:** Die KI sieht die Records des Projekts nur über die Werkzeuge, nicht als Dateien.
+- **Keine Kataloge:** Kein Werkzeug listet Layer, Assemblies, Building Materials oder Surfaces; die KI kennt deren IDs nur, wenn ein Bauteil sie nennt.
+- **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge, Lage, Verbindungen noch ID; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Parametern selbst ableiten.
+- **Felder ohne eigenen Befehl** (z. B. eine Beschreibung oder einzelne Felder der Bauteil-Datei) kann die KI nicht ändern; einen Schreibweg über Patches gibt es nicht.
+- **Fenster und Türen anlegen** kann die KI nicht: Einen Befehl dafür gibt es noch nicht (M5).
+- **Fragen zur Software** aus der Doku von Formwerk beantwortet die KI nicht ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
+
+## Testaufträge und Lauf
+
+Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wiederholbarer Weg, zu messen, wie gut die KI arbeitet.
+
+**Fixture** `fixtures/ai-tasks/`:
+
+- `project/`: der Ausgangsstand, das Erdgeschoss (`storey-ground`) mit den vier verbundenen Aussenwänden Süd, Ost, Nord, West (`wall-001` bis `wall-004`, 8 × 6 m, 24 cm), der Innenwand `wall-005` (11,5 cm, **für die KI gesperrt**), der freien Gartenmauer `wall-006` (17,5 cm, 1,20 m hoch), der Haustür `door-001` in der Südwand und dem Fenster `window-001` in der Nordwand.
+- `tasks.json`: die Aufträge, je Auftrag `id`, `text`, `mode` (`ask`, `approval`, `fullAccess`), `expect` und `solution`. `expect` ist eine Liste von Prüfungen über den Projektstand danach; alle müssen zutreffen:
+
+  | Prüfung | Trifft zu, wenn |
+  | --- | --- |
+  | `{ "criteria": [...], "storey"?: "...", "count": n }` | die Kriterien von `select_by_criteria` (mit `storey` nur auf diesem Base Storey) genau `n` Bauteile treffen |
+  | `{ "selected": [...] }` | die KI genau die Bauteile ausgewählt hat, die diese Kriterien treffen |
+  | `{ "connected": "wall-006", "to": ["wall-001", ...] }` | die Wand mit mindestens einer der Wände verbunden ist (`references.connections` einer der beiden Dateien) |
+  | `{ "answerContains": ["0,24", ...] }` | die Antwort der KI einen der Texte enthält |
+  | `{ "unchanged": true }` | die Dateien des Projekts (ohne `.git/`) wie vorher sind (`false`: geändert) |
+
+  `solution` ist das Skript einer KI, die den Auftrag richtig erledigt (Format des `ScriptedProvider`). Ein neuer Auftrag ist ein Eintrag in `tasks.json`.
+
+**Tests ohne Netz** (`crates/application-orchestrator/tests/ai_tasks.rs`, Seam B): Jede Erwartung trifft nach ihrer `solution` zu und auf den Ausgangsstand nicht; so ist belegt, dass die Erwartungen selbst stimmen. Das Ergebnis eines Auftrags zählt Werkzeugaufrufe, Tokens und Reparaturversuche so, wie die Lösung sie hat.
+
+**Lauf gegen Claude** (derselbe Testfile, `#[ignore]`, läuft nicht in der CI): spielt jeden Auftrag auf einer eigenen Kopie des Ausgangsstands an den echten Claude-Adapter (Netz nur dort, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)).
+
+- **API-Key** aus der Umgebungsvariable `FORMWERK_AI_TASKS_KEY`; ohne sie bricht der Lauf vor jeder Anfrage mit einer Meldung ab.
+- **Modell** fest im Lauf: `claude-opus-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
+- **Variante** aus `FORMWERK_AI_VARIANT` (ohne sie `heute`): welche der Werkzeuge des Orchestrators die KI bekommt. `heute` sind die Werkzeuge nach M10 (`overview`, `read_component`, `select_by_criteria`, `propose_change`); `lesen` und `patch` kommen mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290) und [#289](https://github.com/ghostcrawler24/Formwerk/issues/289) dazu (je ein Eintrag in `VARIANTS`).
+- Im **Approval Mode** nimmt der Lauf alle gültigen Einträge an. Danach öffnet er das Projekt neu, damit ein offenes Set verfällt und sein Provenance Log geschrieben ist.
+- **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen. Die Zusammenfassung trägt man von Hand hier ein.
+
+Aufruf aus dem Worktree (Git Bash):
+
+```sh
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
+  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+```
+
+## Lauf „vorher“
+
+Variante `heute`, Modell `claude-opus-5-5`, Datum: ausstehend. Stand des Codes: vor jedem Ticket von M3.8, das ändert, was die KI sieht.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| **Summe** | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+
+## Lauf „nachher“ und Folgerungen
+
+Kommt mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290): die Läufe in den Varianten `heute`, `lesen` und `patch` mit demselben Modell, der Vergleich mit „vorher“, was sich verbessert hat und was weiter fehlt, und die Folgerungen für den AI Harness.

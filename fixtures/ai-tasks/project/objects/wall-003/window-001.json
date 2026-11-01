@@ -1,0 +1,22 @@
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster Wohnen",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-003"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.26,
+      "height": 1.385
+    },
+    "sillHeight": 0.9
+  }
+}

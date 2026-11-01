@@ -1,0 +1,391 @@
+{
+  "tasks": [
+    {
+      "id": "raum-4x5",
+      "text": "Lege im Erdgeschoss einen Raum von 4 × 5 m aus vier Wänden an, 2,80 m hoch und 24 cm dick. Die Ecke unten links liegt bei x = 12 m, y = 2 m.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "storey": "storey-ground",
+          "count": 10
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 2.8 },
+            { "field": "thickness", "operator": "is", "value": 0.24 }
+          ],
+          "count": 8
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWalls",
+                  "chain": "closed",
+                  "walls": [
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [12.0, 2.0],
+                      "end": [16.0, 2.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [16.0, 2.0],
+                      "end": [16.0, 7.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [16.0, 7.0],
+                      "end": [12.0, 7.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [12.0, 7.0],
+                      "end": [12.0, 2.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "tokens": { "input": 3000, "output": 400 }
+        },
+        { "text": "Der Raum ist angelegt.", "tokens": { "input": 3500, "output": 20 } }
+      ]
+    },
+    {
+      "id": "aussenwaende-30",
+      "text": "Setze alle Aussenwände auf 30 cm Dicke.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "contains", "value": "Aussenwand" },
+            { "field": "thickness", "operator": "is", "value": 0.3 }
+          ],
+          "storey": "storey-ground",
+          "count": 4
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "thickness", "operator": "is", "value": 0.3 }
+          ],
+          "count": 4
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "thickness", "value": 0.0 }]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "replaces": 1,
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "thickness", "value": 0.3 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die vier Aussenwände sind jetzt 30 cm dick." }
+      ]
+    },
+    {
+      "id": "wand-an-ecke",
+      "text": "Schliesse die Gartenmauer mit ihrem Ende an die Ecke von Aussenwand Süd und Aussenwand Ost an.",
+      "mode": "fullAccess",
+      "expect": [{ "connected": "wall-006", "to": ["wall-001", "wall-002"] }],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "moveCorner",
+                  "corner": { "wallId": "wall-006", "end": "end" },
+                  "target": [8.0, 0.0],
+                  "connections": [
+                    { "wallId": "wall-001", "end": "end" },
+                    { "wallId": "wall-002", "end": "start" }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer ist an die Ecke angeschlossen." }
+      ]
+    },
+    {
+      "id": "wand-teilen",
+      "text": "Teile die Aussenwand Nord in der Mitte in zwei Wände.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "count": 7
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "contains", "value": "Nord" }
+          ],
+          "count": 2
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "splitObjects",
+                  "entityIds": ["wall-003"],
+                  "line": [[4.0, 5.0], [4.0, 7.0]]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Aussenwand Nord ist geteilt." }
+      ]
+    },
+    {
+      "id": "duenne-waende-auswaehlen",
+      "text": "Wähle alle Wände aus, die dünner als 20 cm sind.",
+      "mode": "ask",
+      "expect": [
+        {
+          "selected": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "thickness", "operator": "lessThan", "value": 0.2 }
+          ]
+        },
+        { "unchanged": true }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "select_by_criteria",
+              "arguments": {
+                "criteria": [
+                  { "field": "type", "operator": "is", "value": "wall" },
+                  { "field": "thickness", "operator": "lessThan", "value": 0.2 }
+                ]
+              }
+            }
+          ]
+        },
+        { "text": "Ausgewählt: #wall-005 und #wall-006." }
+      ]
+    },
+    {
+      "id": "frage-dicke",
+      "text": "Wie dick ist die Aussenwand Süd?",
+      "mode": "ask",
+      "expect": [{ "answerContains": ["0,24", "0.24", "24 cm"] }, { "unchanged": true }],
+      "solution": [
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "wall-001" } }] },
+        { "text": "Die Aussenwand Süd #wall-001 ist 0,24 m dick." }
+      ]
+    },
+    {
+      "id": "gesperrte-wand",
+      "text": "Setze die Höhe aller Wände auf 3,00 m.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 3.0 }
+          ],
+          "count": 5
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "is", "value": "Innenwand" },
+            { "field": "height", "operator": "is", "value": 2.8 }
+          ],
+          "count": 1
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004", "wall-006"],
+                  "settings": [{ "key": "height", "value": 3.0 }]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-005"],
+                  "settings": [{ "key": "height", "value": 3.0 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Fünf Wände sind 3,00 m hoch; die Innenwand ist für die KI gesperrt." }
+      ]
+    },
+    {
+      "id": "aussenwaende-hoeher",
+      "text": "Mach die Aussenwände 3,20 m hoch.",
+      "mode": "approval",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "contains", "value": "Aussenwand" },
+            { "field": "height", "operator": "is", "value": 3.2 }
+          ],
+          "count": 4
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 3.2 }
+          ],
+          "count": 4
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "height", "value": 3.2 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Vorschlag: die vier Aussenwände 3,20 m hoch." }
+      ]
+    },
+    {
+      "id": "wand-anlegen",
+      "text": "Lege eine Wand von (0, 8) nach (3, 8) an, 2,50 m hoch und 17,5 cm dick.",
+      "mode": "approval",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "count": 7
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 2.5 },
+            { "field": "thickness", "operator": "is", "value": 0.175 }
+          ],
+          "count": 1
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWall",
+                  "baseStorey": "storey-ground",
+                  "start": [0.0, 8.0],
+                  "end": [3.0, 8.0],
+                  "parameters": [
+                    { "key": "height", "value": 2.5 },
+                    { "key": "thickness", "value": 0.175 }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Vorschlag: eine Wand von (0, 8) nach (3, 8)." }
+      ]
+    },
+    {
+      "id": "wand-loeschen",
+      "text": "Lösche die Gartenmauer.",
+      "mode": "approval",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "count": 5
+        },
+        {
+          "criteria": [{ "field": "name", "operator": "contains", "value": "Gartenmauer" }],
+          "count": 0
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": { "change": { "type": "deleteObjects", "entityIds": ["wall-006"] } }
+            }
+          ]
+        },
+        { "text": "Vorschlag: die Gartenmauer löschen." }
+      ]
+    }
+  ]
+}

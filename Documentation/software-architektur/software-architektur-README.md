@@ -4,6 +4,7 @@
 | --- | --- |
 | Zielarchitektur und Bausteine | diese Seite |
 | Wie KI-Änderungen geprüft und übernommen werden | [ki-aenderungsablauf.md](ki-aenderungsablauf.md) |
+| Was die KI kann und was fehlt, Testaufträge und ihre Läufe | [ki-inventar.md](ki-inventar.md) |
 | Der vorhandene Code (Project Kernel) als Flowchart | [project-kernel.md](project-kernel.md) |
 | Desktop zuerst, später Web und iPad | [plattformen.md](plattformen.md) |
 | Formwerk-Konto: Anmeldung, Einstellungen abgleichen, Lizenz | [konto.md](konto.md) |

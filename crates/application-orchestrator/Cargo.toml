@@ -28,3 +28,6 @@ specta = { workspace = true }
 version-control-git = { path = "../version-control-git" }
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
 geometry-occt = { path = "../geometry-occt" }
+# Nur der Lauf der Testaufträge (tests/ai_tasks.rs, #280, `#[ignore]`) spricht mit dem echten
+# Claude; das Netz bleibt im Adapter (ADR 0008).
+ai-claude = { path = "../ai-claude" }
