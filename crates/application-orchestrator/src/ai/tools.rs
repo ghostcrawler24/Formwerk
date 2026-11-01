@@ -19,9 +19,9 @@ const READ_COMPONENT: &str = "read_component";
 /// active view.
 const SELECT_BY_CRITERIA: &str = "select_by_criteria";
 /// „Projektdatei lesen“ (#285): the text of a file of the project.
-const READ_PROJECT_FILE: &str = "read_project_file";
+pub(crate) const READ_PROJECT_FILE: &str = "read_project_file";
 /// „Typ beschreiben“ (#286): the fields and rules of a type, or a term, as Markdown.
-const DESCRIBE_TYPE: &str = "describe_type";
+pub(crate) const DESCRIBE_TYPE: &str = "describe_type";
 
 /// The tools offered to the AI in `mode`; in Ask only the reading ones. With the patch
 /// prototype `patch` (#289) on, Approval and Full Access also offer `propose_patch`.
@@ -29,6 +29,17 @@ pub(crate) fn offered(mode: AiMode, patch: bool) -> Vec<AiTool> {
     match mode {
         AiMode::Ask => reading_tools(),
         AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools(patch)].concat(),
+    }
+}
+
+/// Of `tools`, those `limit` names, in their order (#290); all of them without a limit.
+pub(crate) fn limited(tools: Vec<AiTool>, limit: Option<&[String]>) -> Vec<AiTool> {
+    match limit {
+        Some(limit) => tools
+            .into_iter()
+            .filter(|tool| limit.contains(&tool.name))
+            .collect(),
+        None => tools,
     }
 }
 

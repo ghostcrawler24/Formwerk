@@ -84,7 +84,8 @@ enum Check {
     },
 }
 
-/// A variant of the run: the tools of the AI it keeps of those the orchestrator offers.
+/// A variant of the run: the tools of the AI it keeps of those the orchestrator offers
+/// ([`Orchestrator::set_ai_tool_limit`]).
 struct Variant {
     name: &'static str,
     tools: &'static [&'static str],
@@ -93,7 +94,9 @@ struct Variant {
 }
 
 /// The variants of the run (spec #279, *Testaufträge und Lauf*). `heute`: the tools as
-/// after M10; `patch`: the same and the patch prototype `propose_patch` (#289).
+/// after M10; `lesen`: the same and the reading tools of M3.8, `read_project_file` (#285)
+/// and `describe_type` (#286); `patch`: the same as `heute` and the patch prototype
+/// `propose_patch` (#289).
 const VARIANTS: &[Variant] = &[
     Variant {
         name: "heute",
@@ -101,6 +104,18 @@ const VARIANTS: &[Variant] = &[
             "overview",
             "read_component",
             "select_by_criteria",
+            "propose_change",
+        ],
+        patch: false,
+    },
+    Variant {
+        name: "lesen",
+        tools: &[
+            "overview",
+            "read_component",
+            "select_by_criteria",
+            "read_project_file",
+            "describe_type",
             "propose_change",
         ],
         patch: false,
@@ -196,11 +211,10 @@ fn variant(name: &str) -> &'static Variant {
         .unwrap()
 }
 
-/// A provider that keeps the tools of a [`Variant`] in each request and records the tools the
-/// AI calls, and its calls of `propose_patch` with what the orchestrator answered.
+/// A provider that records the tools the AI calls, and its calls of `propose_patch` with what
+/// the orchestrator answered.
 struct Recording {
     inner: Arc<dyn AiProvider>,
-    tools: &'static [&'static str],
     calls: Mutex<Vec<String>>,
     patches: Mutex<Vec<ProposedPatch>>,
 }
@@ -226,11 +240,7 @@ impl AiProvider for Recording {
                 }
             }
         }
-        let mut request = request.clone();
-        request
-            .tools
-            .retain(|tool| self.tools.contains(&tool.name.as_str()));
-        let response = self.inner.send(&request)?;
+        let response = self.inner.send(request)?;
         self.calls
             .lock()
             .unwrap()
@@ -266,9 +276,11 @@ fn run_task(task: &Task, run: &Run) -> Outcome {
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.set_ai_patch_prototype(run.variant.patch);
+    // The orchestrator offers only the tools of the variant and names only those in the
+    // system text.
+    orchestrator.set_ai_tool_limit(Some(run.variant.tools));
     let recording = Arc::new(Recording {
         inner: run.provider.clone(),
-        tools: run.variant.tools,
         calls: Mutex::new(Vec::new()),
         patches: Mutex::new(Vec::new()),
     });
@@ -667,6 +679,73 @@ fn in_the_variant_patch_the_run_goes_on_with_the_state_its_valid_patches_checked
         !today.success,
         "without the prototype a patch is no tool: {today:#?}"
     );
+}
+
+#[test]
+fn each_variant_offers_its_tools_and_the_system_text_names_only_those() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "aussenwaende-hoeher")
+        .unwrap();
+    assert_eq!(task.mode, AiMode::Approval);
+    let reading = ["overview", "read_component", "select_by_criteria"];
+    let expected: [(&str, Vec<&str>); 3] = [
+        ("heute", [&reading[..], &["propose_change"]].concat()),
+        (
+            "lesen",
+            [
+                &reading[..],
+                &["read_project_file", "describe_type", "propose_change"],
+            ]
+            .concat(),
+        ),
+        (
+            "patch",
+            [&reading[..], &["propose_change", "propose_patch"]].concat(),
+        ),
+    ];
+    let names: Vec<&str> = VARIANTS.iter().map(|variant| variant.name).collect();
+    assert_eq!(names, ["heute", "lesen", "patch"]);
+
+    for (name, tools) in expected {
+        let provider =
+            Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Erledigt." }]"#).unwrap());
+        run_task(
+            task,
+            &Run {
+                provider_id: "fake",
+                provider: provider.clone(),
+                key: None,
+                model: None,
+                variant: variant(name),
+            },
+        );
+
+        let request = &provider.requests()[0];
+        let offered: Vec<&str> = request
+            .tools
+            .iter()
+            .map(|tool| tool.name.as_str())
+            .collect();
+        assert_eq!(offered, tools, "{name}");
+        // The system text names a tool only where the variant offers it, so `heute` measures
+        // the AI as after M10; the reading tools of M3.8 it names where they are offered.
+        for tool in ["read_project_file", "describe_type", "propose_patch"] {
+            if !tools.contains(&tool) {
+                assert!(
+                    !request.system.contains(tool),
+                    "{name}: {tool} in\n{}",
+                    request.system
+                );
+            }
+        }
+        for tool in ["read_project_file", "describe_type"] {
+            if tools.contains(&tool) {
+                assert!(request.system.contains(tool), "{name}: {tool}");
+            }
+        }
+    }
 }
 
 /// The run of the orders against Claude (spec #279, *Testaufträge und Lauf*): not in the CI,

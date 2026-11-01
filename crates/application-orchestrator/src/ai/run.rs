@@ -107,6 +107,11 @@ fn run_order(
             });
         }
         let project = orchestrator.ai.project;
+        let patch = orchestrator.ai.patch_prototype;
+        let offered = tools::limited(
+            tools::offered(order.mode, patch),
+            orchestrator.ai.tool_limit.as_deref(),
+        );
         orchestrator.current_project().map(|open| {
             let known = orchestrator.ai.provider(order.provider.as_deref());
             (
@@ -122,16 +127,17 @@ fn run_order(
                 }),
                 orchestrator.ai.secret_store(),
                 orchestrator.page_fetcher(),
-                system_text(&open.snapshot, order.mode)
+                system_text(&open.snapshot, order.mode, &offered)
                     + &references::details(&orchestrator, &order.text),
                 project,
-                orchestrator.ai.patch_prototype,
+                patch,
+                offered,
             )
         })
     };
-    let ((known, server, model), store, fetcher, system, project, patch) = match start {
-        Ok((Some(known), store, fetcher, system, project, patch)) => {
-            (known, store, fetcher, system, project, patch)
+    let ((known, server, model), store, fetcher, system, project, patch, offered) = match start {
+        Ok((Some(known), store, fetcher, system, project, patch, offered)) => {
+            (known, store, fetcher, system, project, patch, offered)
         }
         Ok((None, ..)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
         Err(error) => return failed(lines, &error.to_string()),
@@ -190,7 +196,7 @@ fn run_order(
             text,
             attachments: prepared.attachments,
         }],
-        tools: tools::offered(order.mode, patch),
+        tools: offered,
         key,
         address: server.address().map(str::to_string),
     };

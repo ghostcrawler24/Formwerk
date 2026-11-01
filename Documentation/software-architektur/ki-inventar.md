@@ -1,6 +1,6 @@
 # KI-Inventar: was die KI kann und was fehlt
 
-**Stand:** Inventar vor M3.8 (nach M10), angelegt mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280); die Zahlen des Laufs „vorher“ stehen noch aus. Der Lauf „nachher“, der Vergleich und die Folgerungen für den AI Harness kommen mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290).
+**Stand:** Inventar vor M3.8 (nach M10), angelegt mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280); was sich mit M3.8 am Kontext der KI geändert hat, steht unter [Lauf „nachher“](#lauf-nachher) ([#290](https://github.com/ghostcrawler24/Formwerk/issues/290)). Die Zahlen der Läufe „vorher“ und „nachher“ stehen noch aus; den Entscheid, wie die KI liest und schreibt, trifft mit ihnen [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md).
 
 Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun kann, wo sie an Grenzen stößt und wie gut sie die [Testaufträge](#testaufträge-und-lauf) erledigt. Wie Änderungen der KI geprüft und übernommen werden, steht im [KI-Änderungsablauf](ki-aenderungsablauf.md).
 
@@ -100,7 +100,7 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 
 - **API-Key** aus der Umgebungsvariable `FORMWERK_AI_TASKS_KEY`; ohne sie bricht der Lauf vor jeder Anfrage mit einer Meldung ab.
 - **Modell** fest im Lauf: `claude-opus-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
-- **Variante** aus `FORMWERK_AI_VARIANT` (ohne sie `heute`): welche der Werkzeuge des Orchestrators die KI bekommt. `heute` sind die Werkzeuge nach M10 (`overview`, `read_component`, `select_by_criteria`, `propose_change`); `patch` ([#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) sind dieselben und dazu `propose_patch`, mit eingeschaltetem Patch-Prototyp im Orchestrator; nach dem Auftrag wendet der Lauf die gültigen Patches in ihrer Reihenfolge auf seine Kopie des Projekts an, so dass die Erwartung auf dem geprüften Stand gilt. `lesen` kommt mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290) dazu (ein Eintrag in `VARIANTS`).
+- **Variante** aus `FORMWERK_AI_VARIANT` (ohne sie `heute`): welche der Werkzeuge des Orchestrators die KI bekommt (ein Eintrag in `VARIANTS`). `heute` sind die Werkzeuge nach M10 (`overview`, `read_component`, `select_by_criteria`, `propose_change`); `lesen` ([#290](https://github.com/ghostcrawler24/Formwerk/issues/290)) sind dieselben und dazu `read_project_file` und `describe_type`; `patch` ([#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) sind die von `heute` und dazu `propose_patch`, mit eingeschaltetem Patch-Prototyp im Orchestrator; nach dem Auftrag wendet der Lauf die gültigen Patches in ihrer Reihenfolge auf seine Kopie des Projekts an, so dass die Erwartung auf dem geprüften Stand gilt. Die Werkzeuge beschränkt der Orchestrator selbst (`Orchestrator::set_ai_tool_limit`, nur für den Lauf, die App setzt es nie), und der **Systemtext nennt nur die angebotenen**: In `heute` und `patch` fehlen die Sätze zu `read_project_file` und `describe_type`. Ein Test ohne Netz (`each_variant_offers_its_tools_and_the_system_text_names_only_those`) bildet jede Variante auf ihre Werkzeuge ab.
 - Im **Approval Mode** nimmt der Lauf alle gültigen Einträge an. Danach öffnet er das Projekt neu, damit ein offenes Set verfällt und sein Provenance Log geschrieben ist.
 - **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen. Die Zusammenfassung trägt man von Hand hier ein.
 
@@ -129,6 +129,106 @@ Variante `heute`, Modell `claude-opus-5-5`, Datum: ausstehend. Stand des Codes: 
 | `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
 | **Summe** | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
 
-## Lauf „nachher“ und Folgerungen
+## Lauf „nachher“
 
-Kommt mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290): die Läufe in den Varianten `heute`, `lesen` und `patch` mit demselben Modell, der Vergleich mit „vorher“, was sich verbessert hat und was weiter fehlt, und die Folgerungen für den AI Harness.
+Gebaut mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290). Drei Läufe, je Variante einer, Modell `claude-opus-5-5` wie „vorher“, Datum: ausstehend. Stand des Codes: nach allen Tickets von M3.8, die ändern, was die KI sieht (#283 bis #289). Zu den zehn Aufträgen von „vorher“ kommt `beschreibungen-setzen` (#283); verglichen wird über die zehn gemeinsamen.
+
+### Was sich seit „vorher“ am Kontext der KI geändert hat
+
+In **allen** Varianten:
+
+- **Übersicht mit Beschreibung und Kennwerten** ([#284](https://github.com/ghostcrawler24/Formwerk/issues/284)): Im Systemtext und in `overview` stehen je Bauteil `description` und `keyValues`; bei der Wand `length`, `height`, `thickness` oder `assembly` (`id`, `name`), `referenceSide`, `connectedAtStart`, `connectedAtEnd`, bei Fenster und Tür `width`, `height`, `centerDistanceFromWallStart`. Der Systemtext sagt, dass die Übersicht die Kennwerte hat und `read_component` alle Parameter. Der Systemtext ist dadurch länger (Tokens ein je Runde).
+- **Feld `description`** ([#283](https://github.com/ghostcrawler24/Formwerk/issues/283)) an jedem 3D Object: `read_component` liest es bei jeder Bauteilart (vorher hatte nur die Wand Parameter), `changeObjectParameters` setzt es. Ein referenziertes Fenster bekommt im Kontext `parameters: {description: null}`.
+- **Schema von `propose_change`:** Jede Variante sagt in ihrem Doc-Kommentar mit „Blocked when …“, was sie blockiert ([#286](https://github.com/ghostcrawler24/Formwerk/issues/286)); das Schema geht als Werkzeug an die KI.
+- **Gesprächsarchiv** ([#281](https://github.com/ghostcrawler24/Formwerk/issues/281), [#282](https://github.com/ghostcrawler24/Formwerk/issues/282)): ändert am Kontext nichts; jeder Auftrag beginnt weiter nur mit dem Text des Nutzers.
+
+Nur in **`lesen`**:
+
+- `read_project_file` ([#285](https://github.com/ghostcrawler24/Formwerk/issues/285)): der Text von `project.json`, `storeys.json`, `objects/…`, `cad/…` aus dem Snapshot, `AGENTS.md` und `schema/…` so, wie Formwerk sie erzeugt.
+- `describe_type` ([#286](https://github.com/ghostcrawler24/Formwerk/issues/286)): Felder (mit Einheit, Grenzen, Standard), Regeln je Bauteilart, Befehle mit ihrem geprüften Beispiel ([#287](https://github.com/ghostcrawler24/Formwerk/issues/287)) und die Begriffe aus `GLOSSARY.md`.
+- Je ein Satz zu beiden Werkzeugen im Systemtext.
+
+Nur in **`patch`**: `propose_patch` ([#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) in Approval und Full Access; der Patch-Prototyp prüft und wendet nichts an, der Lauf wendet die gültigen Patches selbst an.
+
+### Aufruf je Variante
+
+Aus dem Worktree (Git Bash), je Variante ein Lauf; das Ergebnis liegt danach in `target/ai-tasks/<Variante>.json`:
+
+```sh
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
+  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=lesen \
+  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=patch \
+  cargo test -p application-orchestrator --test ai_tasks -- --ignored --nocapture tasks_run_against_claude
+```
+
+### Variante `heute`
+
+Werkzeuge wie nach M10, Kontext nach M3.8. `FORMWERK_AI_VARIANT=heute`, Datum: ausstehend.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| **Summe** (ohne `beschreibungen-setzen`) | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+
+### Variante `lesen`
+
+Wie `heute`, dazu `read_project_file` und `describe_type`. `FORMWERK_AI_VARIANT=lesen`, Datum: ausstehend.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| **Summe** (ohne `beschreibungen-setzen`) | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+
+### Variante `patch`
+
+Wie `heute`, dazu `propose_patch` (Patch-Prototyp an). `FORMWERK_AI_VARIANT=patch`, Datum: ausstehend.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| **Summe** (ohne `beschreibungen-setzen`) | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+
+In `patch` zählen die Werkzeugaufrufe `propose_patch` mit; ein Patch ist kein AI Repair Attempt (die Reparaturversuche kommen aus dem Provenance Log, den der Prototyp nicht schreibt).
+
+### Vergleich
+
+Ausstehend: je Variante die Summe gegen „vorher“ (Erfolg, Werkzeugaufrufe, Tokens ein und aus, Reparaturversuche), was sich verbessert hat und was nicht, und ob die längere Übersicht (Tokens ein) durch weniger `read_component`-Aufrufe aufgewogen wird.
+
+## Folgerungen für den AI Harness
+
+Ausstehend bis zu den Zahlen; der Entscheid zum Schreibweg steht in [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md). Unabhängig von den Zahlen gilt nach M3.8 für [Was fehlt](#was-fehlt):
+
+- **Erledigt:** Übersicht mit Kennwerten und Beschreibung, Feld `description`, Erklärung der Begriffe und Befehle mit Beispielen (`describe_type`), Projektdateien lesen (`read_project_file`), Gespräche als Archiv im Benutzerordner. Ein Schreibweg für Felder ohne eigenen Befehl gibt es nur als Prototyp (`propose_patch`, ohne Vorschau, Undo und Provenance).
+- **Weiter offen:** Gedächtnis zwischen Aufträgen (das Archiv geht nicht an die KI), Kataloge der CAD-Attribute, Kriterien mit Lage und Verbindungen, Fenster und Türen anlegen, Fragen zur Software ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).

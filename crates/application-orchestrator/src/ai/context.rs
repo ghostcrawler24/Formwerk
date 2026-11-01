@@ -1,10 +1,12 @@
 //! The context of an order: the system text with role, mode and rules, and the compact
 //! overview of the model the AI always gets.
 
+use ai_provider::AiTool;
 use project_kernel::{Object3d, ProjectSnapshot, component_module};
 use serde_json::{Map, Value, json};
 
 use super::AiMode;
+use super::tools::{DESCRIBE_TYPE, READ_PROJECT_FILE};
 
 /// The rule of the mode Ask: the AI changes nothing, declines a wish to change and points to
 /// the Approval Mode (#229).
@@ -14,8 +16,25 @@ const ASK_RULES: &str = "Modus: Ask. Du beantwortest Fragen zum Projekt und änd
 
 /// The system text of an order in `mode` on the project `snapshot`: role, mode and rules,
 /// then the overview of the model ([`overview`]). It has the Kennwerte, not all parameters:
-/// the AI reads those with the tool `read_component`.
-pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
+/// the AI reads those with the tool `read_component`. The reading tools of M3.8,
+/// `read_project_file` and `describe_type`, it names only if they are among the `offered`
+/// tools (#290).
+pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode, offered: &[AiTool]) -> String {
+    let offers = |name: &str| offered.iter().any(|tool| tool.name == name);
+    let mut reading = String::new();
+    if offers(READ_PROJECT_FILE) {
+        reading.push_str(
+            " Den Text einer Datei des Projekts (project.json, storeys.json, objects/, cad/ …) \
+             liest du mit dem Werkzeug read_project_file.",
+        );
+    }
+    if offers(DESCRIBE_TYPE) {
+        reading.push_str(
+            " Felder und Regeln einer Bauteilart, einer Attributart, von project und storeys \
+             oder eines Befehls und die Begriffe von Formwerk schlägst du mit dem Werkzeug \
+             describe_type nach.",
+        );
+    }
     let mode_rules = match mode {
         AiMode::Ask => ASK_RULES,
         AiMode::FullAccess => {
@@ -47,10 +66,7 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
          liefert das Werkzeug read_component. Sollen \
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
          wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
-         Projekt. Den Text einer Datei des Projekts (project.json, storeys.json, objects/, cad/ \
-         …) liest du mit dem Werkzeug read_project_file. Felder und Regeln einer Bauteilart, einer \
-         Attributart, von project und storeys oder eines Befehls und die Begriffe von Formwerk \
-         schlägst du mit dem Werkzeug describe_type nach. Längen sind in Metern.\n\
+         Projekt.{reading} Längen sind in Metern.\n\
          Übersicht des Modells (JSON):\n{}",
         overview(snapshot)
     )

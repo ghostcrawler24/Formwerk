@@ -28,6 +28,8 @@ pub(crate) struct AiState {
     pub(super) chat: Mutex<Option<super::chat::CurrentChat>>,
     /// Whether the AI has the patch prototype `propose_patch` (#289); off by default.
     pub(super) patch_prototype: bool,
+    /// The only tools the AI is offered, of those of its mode (#290); `None`: all of them.
+    pub(super) tool_limit: Option<Vec<String>>,
 }
 
 impl Default for AiState {
@@ -43,6 +45,7 @@ impl Default for AiState {
             log_failure: None,
             chat: Mutex::new(None),
             patch_prototype: false,
+            tool_limit: None,
         }
     }
 }
@@ -119,6 +122,14 @@ impl Orchestrator {
     /// the app turns it on only in a debug build (`FORMWERK_E2E_AI_PATCH`).
     pub fn set_ai_patch_prototype(&mut self, on: bool) {
         self.ai.patch_prototype = on;
+    }
+
+    /// Offers the AI only the tools named in `tools`, of those its mode and the patch
+    /// prototype give it, and names only those in the system text; `None` offers all of them
+    /// again. It serves to measure the Testaufträge in their variants (#290), so the variant
+    /// `heute` sees the tools as after M10; the app never sets it.
+    pub fn set_ai_tool_limit(&mut self, tools: Option<&[&str]>) {
+        self.ai.tool_limit = tools.map(|tools| tools.iter().map(|tool| tool.to_string()).collect());
     }
 
     /// The loader of pages, if the app set one.
