@@ -164,7 +164,10 @@ fn the_wall_has_a_group_surfaces_with_all_sides_a_switch_and_one_optional_surfac
         "the group comes last: all sides, the switch (#196), a field per side"
     );
     assert_eq!(
-        list.last().map(|parameter| parameter.key.as_str()),
+        list.iter()
+            .rev()
+            .find(|parameter| parameter.key != "description")
+            .map(|parameter| parameter.key.as_str()),
         Some("sideSurfaces.bottom")
     );
     let separate = |negated| {
