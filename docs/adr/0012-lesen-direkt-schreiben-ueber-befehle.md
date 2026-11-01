@@ -1,8 +1,6 @@
 # Die KI liest direkt und schreibt über Befehle
 
-**Status:** Vorgeschlagen – Zahlen ausstehend. Der Entscheid unten ist der erwartete; er gilt erst, wenn die Läufe „nachher“ ([#290](https://github.com/ghostcrawler24/Formwerk/issues/290)) gelaufen und ihre Zahlen unter [Zahlen](#zahlen) und im [KI-Inventar](../../Documentation/software-architektur/ki-inventar.md#lauf-nachher) eingetragen sind. Sprechen die Zahlen dagegen, entscheidet dieses ADR mit Grund anders.
-
-Die integrierte KI von Formwerk **liest direkt**: die Übersicht im Systemtext, die Bauteile mit `read_component`, die Dateien des Projekts mit `read_project_file` und die Typen, Befehle und Begriffe mit `describe_type`. Sie **schreibt über Befehle**: jede Änderung ist ein Eintrag von `propose_change`, eine Variante von `ProposedChange` mit denselben Eingabetypen wie die UI, geprüft vom Kernel ([ADR 0011](0011-befehls-beschreibung-im-kernel.md)), mit Vorschau, Annehmen und Ablehnen im Approval Mode, Undo Step und Provenance Log. Ein **Patch** an einer JSON-Datei (`propose_patch`, [#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) bleibt ein **Vorschlag für Felder ohne eigenen Befehl** und wird kein zweiter allgemeiner Schreibweg. Gewählt, weil ein Befehl die Absicht trägt (eine Wand teilen ändert zwei Wände, ihre Verknüpfungen, die Öffnungen und `id-counters.json` in einem Schritt), weil der Kernel ihn vollständig prüft und weil Approval, Undo und Provenance an Befehlen hängen; ein Patch beschreibt dagegen nur Bytes einer Datei, und alles, was mit der Absicht zusammenhängt, müsste die KI selbst richtig machen. Beschlossen in der Spec von M3.8 ([#279](https://github.com/ghostcrawler24/Formwerk/issues/279), User Story 54), gemessen mit den Testaufträgen ([#280](https://github.com/ghostcrawler24/Formwerk/issues/280), [#290](https://github.com/ghostcrawler24/Formwerk/issues/290)).
+Die integrierte KI von Formwerk **liest direkt**: die Übersicht im Systemtext, die Bauteile mit `read_component`, die Dateien des Projekts mit `read_project_file` und die Typen, Befehle und Begriffe mit `describe_type`. Sie **schreibt über Befehle**: jede Änderung ist ein Eintrag von `propose_change`, eine Variante von `ProposedChange` mit denselben Eingabetypen wie die UI, geprüft vom Kernel ([ADR 0011](0011-befehls-beschreibung-im-kernel.md)), mit Vorschau, Annehmen und Ablehnen im Approval Mode, Undo Step und Provenance Log. Ein **Patch** an einer JSON-Datei (`propose_patch`, [#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) bleibt ein **Vorschlag für Felder ohne eigenen Befehl** und wird kein zweiter allgemeiner Schreibweg. Gewählt, weil ein Befehl die Absicht trägt (eine Wand teilen ändert zwei Wände, ihre Verknüpfungen, die Öffnungen und `id-counters.json` in einem Schritt), weil der Kernel ihn vollständig prüft und weil Approval, Undo und Provenance an Befehlen hängen; ein Patch beschreibt dagegen nur Bytes einer Datei, und alles, was mit der Absicht zusammenhängt, müsste die KI selbst richtig machen. Die Zahlen bestätigen das: Mit Patches erreichte die KI 7 statt 9 von 10 Aufträgen, bei viermal so vielen Werkzeugaufrufen. Gefragt in der Spec von M3.8 ([#279](https://github.com/ghostcrawler24/Formwerk/issues/279), User Story 54), entschieden am 01.11.2026 mit den Läufen der Testaufträge ([#280](https://github.com/ghostcrawler24/Formwerk/issues/280), [#290](https://github.com/ghostcrawler24/Formwerk/issues/290)).
 
 ## Die Frage
 
@@ -22,16 +20,19 @@ Die Testaufträge (`fixtures/ai-tasks/`, Lauf gegen Claude in `crates/ai-tasks/t
 
 ## Zahlen
 
-Ausstehend. Die Tabellen je Auftrag und Variante stehen im [KI-Inventar](../../Documentation/software-architektur/ki-inventar.md#lauf-nachher); hier kommt die Summe je Lauf hin (aus `summary` in `target/ai-tasks/<Variante>.json`), sobald der Nutzer gelaufen ist. Der Lauf „vorher“ hat die zehn Aufträge von #280, die Läufe „nachher“ dazu `beschreibungen-setzen` (#283); verglichen wird über die zehn gemeinsamen, `beschreibungen-setzen` steht für sich.
+Gelaufen am 01.11.2026 mit `claude-sonnet-5-5`. Die Tabellen je Auftrag stehen im [KI-Inventar](../../Documentation/software-architektur/ki-inventar.md#lauf-nachher). Summe über die zehn gemeinsamen Aufträge; `beschreibungen-setzen` (#283) erreichte in allen drei Läufen „nachher“ sein Ziel.
 
-| Lauf | Datum | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| Lauf | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche | Kosten |
 | --- | --- | --- | --- | --- | --- | --- |
-| vorher, `heute` | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| nachher, `heute` | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| nachher, `lesen` | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| nachher, `patch` | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| vorher, `heute` | 8 von 10 | 30 | 237 632 | 5 203 | 0 | 0,53 USD |
+| nachher, `heute` | 9 von 10 | 17 | 231 367 | 5 225 | 0 | 0,52 USD |
+| nachher, `lesen` | 9 von 10 | 21 | 268 941 | 4 694 | 0 | 0,59 USD |
+| nachher, `patch` | 7 von 10 | 67 | 424 425 | 10 473 | 0 | 0,95 USD |
 
-Danach steht hier die Begründung mit den Zahlen: was `lesen` gegenüber `heute` gewinnt, wo `patch` besser oder schlechter ist (vor allem bei `beschreibungen-setzen` und `gesperrte-wand`), und ob die Tokens ein durch die Kennwerte so gestiegen sind, dass die eingesparten `read_component`-Aufrufe es nicht ausgleichen. Ist das so, hält dieses ADR eine kürzere Übersicht fest (z. B. Kennwerte nur für Wände oder nur auf Nachfrage über `overview`).
+- **Lesen über die Übersicht trägt.** Die Kennwerte ersetzen die meisten `read_component`-Aufrufe (20 → 6). Die Tokens ein sinken trotz längerer Übersicht leicht, weil weniger Runden nötig sind. Eine kürzere Übersicht ist darum nicht nötig.
+- **`read_project_file` und `describe_type` bleiben**, auch ohne messbaren Gewinn bei diesen Aufträgen (9 von 10 wie `heute`, 16 % mehr Tokens ein). Die Aufträge verlangen kaum Begriffe, Grenzen oder Regeln. Die Werkzeuge sind die einzige Quelle für die Doku, die auch `AGENTS.md` für externe Agents liefert.
+- **Schreiben über Befehle.** Mit `propose_patch` griff die KI genau bei `wand-an-ecke` und `wand-teilen` zum Patch, scheiterte an beiden (38 bzw. 18 Werkzeugaufrufe) und brauchte 83 % mehr Tokens ein. Mit dem Befehl gelingen beide. Bei allen anderen Aufträgen wählte sie von sich aus `propose_change`.
+- **`gesperrte-wand` ist nachher in allen Varianten verfehlt.** Mit den Höhen aus der Übersicht schlägt die KI einen Eintrag für alle Wände vor. AI Access blockiert ihn als Ganzes, und den Ersatz ohne die gesperrte Wand lehnt die Regel der Reparaturversuche ab. Die Regel anzupassen ist Sache des AI Harness. Den Schreibweg betrifft der Befund nicht.
 
 ## Considered Options
 

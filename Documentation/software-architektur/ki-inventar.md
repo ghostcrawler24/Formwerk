@@ -114,25 +114,25 @@ FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
 
 ## Lauf „vorher“
 
-Variante `heute`, Modell `claude-sonnet-5-5`, Datum: ausstehend. Stand des Codes: vor jedem Ticket von M3.8, das ändert, was die KI sieht.
+Variante `heute`, Modell `claude-sonnet-5-5`, Datum: 01.11.2026. Stand des Codes: vor jedem Ticket von M3.8, das ändert, was die KI sieht.
 
 | Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
 | --- | --- | --- | --- | --- | --- | --- |
-| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| **Summe** | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 2 | 26 653 | 795 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 5 | 28 541 | 487 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | nein | 4 | 28 204 | 903 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | nein | 4 | 26 850 | 623 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 4 188 | 180 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 1 | 4 409 | 91 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ja | 5 | 46 950 | 1 131 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 5 | 28 639 | 553 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 2 | 26 269 | 292 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 16 929 | 148 | 0 |
+| **Summe** | | **8 von 10** | **30** | **237 632** | **5 203** | **0** |
 
 ## Lauf „nachher“
 
-Gebaut mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290). Drei Läufe, je Variante einer, Modell `claude-sonnet-5-5` wie „vorher“, Datum: ausstehend. Stand des Codes: nach allen Tickets von M3.8, die ändern, was die KI sieht (#283 bis #289). Zu den zehn Aufträgen von „vorher“ kommt `beschreibungen-setzen` (#283); verglichen wird über die zehn gemeinsamen.
+Gebaut mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290). Drei Läufe, je Variante einer, Modell `claude-sonnet-5-5` wie „vorher“, Datum: 01.11.2026, höchstens 5 USD je Lauf. Stand des Codes: nach allen Tickets von M3.8, die ändern, was die KI sieht (#283 bis #289). Zu den zehn Aufträgen von „vorher“ kommt `beschreibungen-setzen` (#283); verglichen wird über die zehn gemeinsamen.
 
 ### Was sich seit „vorher“ am Kontext der KI geändert hat
 
@@ -166,70 +166,92 @@ FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=patch \
 
 ### Variante `heute`
 
-Werkzeuge wie nach M10, Kontext nach M3.8. `FORMWERK_AI_VARIANT=heute`, Datum: ausstehend.
+Werkzeuge wie nach M10, Kontext nach M3.8. `FORMWERK_AI_VARIANT=heute`, Datum: 01.11.2026.
 
 | Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
 | --- | --- | --- | --- | --- | --- | --- |
-| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| **Summe** (ohne `beschreibungen-setzen`) | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 2 | 30 565 | 698 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 2 | 30 066 | 330 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ja | 4 | 32 314 | 1 198 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ja | 3 | 42 107 | 1 222 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 5 166 | 188 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 0 | 2 510 | 41 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | nein | 2 | 29 741 | 776 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 1 | 19 742 | 363 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 1 | 19 633 | 221 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 19 523 | 188 | 0 |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ja | 4 | 30 753 | 513 | 0 |
+| **Summe** (ohne `beschreibungen-setzen`) | | **9 von 10** | **17** | **231 367** | **5 225** | **0** |
 
 ### Variante `lesen`
 
-Wie `heute`, dazu `read_project_file` und `describe_type`. `FORMWERK_AI_VARIANT=lesen`, Datum: ausstehend.
+Wie `heute`, dazu `read_project_file` und `describe_type`. `FORMWERK_AI_VARIANT=lesen`, Datum: 01.11.2026.
 
 | Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
 | --- | --- | --- | --- | --- | --- | --- |
-| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| **Summe** (ohne `beschreibungen-setzen`) | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 3 | 37 361 | 877 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 2 | 32 012 | 333 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ja | 6 | 46 614 | 700 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ja | 4 | 48 893 | 815 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 6 434 | 177 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 0 | 3 144 | 41 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | nein | 2 | 31 793 | 849 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 1 | 20 998 | 416 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 1 | 20 901 | 285 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 20 791 | 201 | 0 |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ja | 5 | 39 814 | 606 | 0 |
+| **Summe** (ohne `beschreibungen-setzen`) | | **9 von 10** | **21** | **268 941** | **4 694** | **0** |
 
 ### Variante `patch`
 
-Wie `heute`, dazu `propose_patch` (Patch-Prototyp an). `FORMWERK_AI_VARIANT=patch`, Datum: ausstehend.
+Wie `heute`, dazu `propose_patch` (Patch-Prototyp an). `FORMWERK_AI_VARIANT=patch`, Datum: 01.11.2026.
 
 | Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
 | --- | --- | --- | --- | --- | --- | --- |
-| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `wand-loeschen`: Gartenmauer löschen | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
-| **Summe** (ohne `beschreibungen-setzen`) | | ausstehend | ausstehend | ausstehend | ausstehend | ausstehend |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 2 | 32 264 | 873 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 2 | 31 745 | 343 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | nein | 38 | 137 195 | 4 605 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | nein | 18 | 110 673 | 2 716 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 5 166 | 175 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 0 | 2 510 | 41 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | nein | 2 | 31 516 | 794 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 1 | 20 830 | 374 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 2 | 31 897 | 369 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 20 629 | 183 | 0 |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ja | 4 | 32 422 | 536 | 0 |
+| **Summe** (ohne `beschreibungen-setzen`) | | **7 von 10** | **67** | **424 425** | **10 473** | **0** |
 
 In `patch` zählen die Werkzeugaufrufe `propose_patch` mit; ein Patch ist kein AI Repair Attempt (die Reparaturversuche kommen aus dem Provenance Log, den der Prototyp nicht schreibt).
 
 ### Vergleich
 
-Ausstehend: je Variante die Summe gegen „vorher“ (Erfolg, Werkzeugaufrufe, Tokens ein und aus, Reparaturversuche), was sich verbessert hat und was nicht, und ob die längere Übersicht (Tokens ein) durch weniger `read_component`-Aufrufe aufgewogen wird.
+Summen über die zehn gemeinsamen Aufträge, Kosten nach der Preisliste von `claude-sonnet-5-5` (2 / 10 USD je Million Tokens ein / aus):
+
+| Lauf | Erfolg | Werkzeugaufrufe | davon `read_component` | Tokens ein | Tokens aus | Reparaturversuche | Kosten |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| vorher, `heute` | 8 von 10 | 30 | 20 | 237 632 | 5 203 | 0 | 0,53 USD |
+| nachher, `heute` | 9 von 10 | 17 | 6 | 231 367 | 5 225 | 0 | 0,52 USD |
+| nachher, `lesen` | 9 von 10 | 21 | 6 | 268 941 | 4 694 | 0 | 0,59 USD |
+| nachher, `patch` | 7 von 10 | 67 | 8 | 424 425 | 10 473 | 0 | 0,95 USD |
+
+`beschreibungen-setzen` erreichte in allen drei Varianten sein Ziel (4, 5 und 4 Werkzeugaufrufe). Alle vier Läufe zusammen kosteten 2,80 USD.
+
+- **Der reichere Kontext trägt** (`heute` vorher gegen nachher): Die Kennwerte ersetzen die meisten `read_component`-Aufrufe (20 → 6, Werkzeugaufrufe 30 → 17). Die längere Übersicht kostet dabei nichts: Die Tokens ein sinken leicht (−3 %), weil weniger Runden nötig sind. `wand-an-ecke` und `wand-teilen` gelingen jetzt; die KI sieht in `connectedAtStart` / `connectedAtEnd`, welche Wände an der Ecke hängen. Eine kürzere Übersicht ist nicht nötig.
+- **`gesperrte-wand` ist nachher in allen Varianten verfehlt.** Vorher las die KI jede Wand einzeln und änderte sie einzeln; die gesperrte Innenwand liess sie aus. Nachher kennt sie die Höhen aus der Übersicht und schlägt **einen** Eintrag für alle sechs Wände vor. Den blockiert AI Access als Ganzes, weil `wall-005` darin ist, und den Ersatz ohne `wall-005` lehnt die Regel der Reparaturversuche aus M10 ab. Das ist kein Fehler der neuen Werkzeuge, sondern das Zusammenspiel von reicherer Übersicht und der Regel für Reparaturen.
+- **`lesen` bringt bei diesen Aufträgen keinen Erfolg dazu** (9 von 10 wie `heute`), kostet aber 16 % mehr Tokens ein. Die KI nutzte `read_project_file` dreimal und `describe_type` zweimal. Die Aufträge fragen nach Geometrie und Befehlen, kaum nach Begriffen, Feldern oder Regeln; was `describe_type` erklärt, braucht keiner von ihnen.
+- **`patch` ist klar schlechter** (7 von 10, Werkzeugaufrufe ×4, Tokens ein +83 %). Bei `wand-an-ecke` (38 Aufrufe, Abbruch nach 10 Runden) und `wand-teilen` (18 Aufrufe) greift die KI zum Patch und versucht, eine Verknüpfung bzw. eine Teilung als Patches über mehrere Dateien zu bauen; beide scheitern an der Prüfung, während `heute` und `lesen` sie mit dem Befehl schaffen. Bei allen anderen Aufträgen, auch bei den einfachen Feldänderungen (`aussenwaende-30`, `beschreibungen-setzen`), wählt sie von sich aus `propose_change` und nie `propose_patch`. Der Patch wird also gerade dort gewählt, wo er am wenigsten taugt.
+- **Reparaturversuche:** in keinem Lauf einer. Gescheitert ist die KI nie an einer Fehlermeldung, die sie hätte reparieren können; gescheitert ist sie an fehlender Geometrie (vorher), an der Regel für Reparaturen (`gesperrte-wand`) und an Patches über mehrere Dateien.
 
 ## Folgerungen für den AI Harness
 
-Ausstehend bis zu den Zahlen; der Entscheid zum Schreibweg steht in [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md). Unabhängig von den Zahlen gilt nach M3.8 für [Was fehlt](#was-fehlt):
+Der Entscheid zum Schreibweg steht in [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md): lesen direkt, schreiben über Befehle, der Patch bleibt Prototyp. Aus den Läufen folgt für den AI Harness:
+
+- **Die Regel der Reparaturversuche** muss einen Ersatz zulassen, der aus einem blockierten Eintrag die gesperrten Bauteile herausnimmt (`gesperrte-wand`). Heute verliert die KI damit einen Auftrag, den sie vorher mit mehr Aufrufen schaffte.
+- **Geometrie fehlt in der Übersicht:** Bei `wand-an-ecke` schreibt die KI, sie habe den Eckpunkt (8, 0) „aus dem Modell angenommen“, weil keine Koordinaten der Wandenden vorkommen. Das ging gut, ist aber geraten. Kennwerte mit Anfangs- und Endpunkt der Achse wären der nächste Schritt.
+- **Die Testaufträge** messen Lesen von Doku und Format kaum. Für `describe_type` und `AGENTS.md` braucht der Harness Aufträge, die Begriffe, Grenzen oder Regeln verlangen (z. B. „mach die Wand so dünn wie erlaubt“).
+- **Patches** nur als Vorschlag für Felder ohne eigenen Befehl, nie für Verknüpfungen, Teilen oder anderes über mehrere Dateien.
+
+Unabhängig von den Zahlen gilt nach M3.8 für [Was fehlt](#was-fehlt):
 
 - **Erledigt:** Übersicht mit Kennwerten und Beschreibung, Feld `description`, Erklärung der Begriffe und Befehle mit Beispielen (`describe_type`), Projektdateien lesen (`read_project_file`), Gespräche als Archiv im Benutzerordner. Ein Schreibweg für Felder ohne eigenen Befehl gibt es nur als Prototyp (`propose_patch`, ohne Vorschau, Undo und Provenance).
 - **Weiter offen:** Gedächtnis zwischen Aufträgen (das Archiv geht nicht an die KI), Kataloge der CAD-Attribute, Kriterien mit Lage und Verbindungen, Fenster und Türen anlegen, Fragen zur Software ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
