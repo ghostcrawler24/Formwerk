@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use project_kernel::{
     ComponentKind, ParameterBound, ParameterCondition, ParameterDefinition, ParameterKind,
     ParameterSetting, ParameterValue, ProjectSnapshot, component_module, new_cad_attribute_values,
-    project_settings_parameter_list,
+    parameter_list, project_settings_parameter_list,
 };
 use serde_json::Value;
 
@@ -117,28 +117,28 @@ fn unknown(name: &str) -> String {
     text
 }
 
-/// A Component Kind: its fields from its parameter list, with the standard values of a new
-/// component in `snapshot`, and its rules.
+/// A Component Kind: its fields from the parameter list of its Main Node, as read_component
+/// reads them (with the description, which every kind has), with the standard values of a
+/// new component in `snapshot`, and its rules.
 fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String {
     let mut text = match kind.display_name() {
         "Bauteil" => format!("# Bauteilart `{}`\n\n", kind.record_text()),
         name => format!("# Bauteilart `{}` ({name})\n\n", kind.record_text()),
     };
-    let Some(module) = component_module(kind) else {
+    let (Some(module), Some(list)) = (component_module(kind), parameter_list(kind.record_text()))
+    else {
         return text;
     };
     text.push_str("## Felder\n\n");
-    match module.parameter_list() {
-        Some(list) => {
-            let standards = snapshot
-                .and_then(|snapshot| module.standard_values(snapshot))
-                .unwrap_or_default();
-            text.push_str(&field_list(&list, &standards));
-        }
-        None => text.push_str(
-            "Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie \
-             nicht).\n",
-        ),
+    let standards = snapshot
+        .and_then(|snapshot| module.standard_values(snapshot))
+        .unwrap_or_default();
+    text.push_str(&field_list(&list, &standards));
+    if module.parameter_list().is_none() {
+        text.push_str(
+            "\nDie übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest \
+             nur die Beschreibung, den Record liest read_project_file.\n",
+        );
     }
     text.push_str("\n## Regeln\n\n");
     for rule in module.rules() {

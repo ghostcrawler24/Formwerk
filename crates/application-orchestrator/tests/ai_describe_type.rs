@@ -269,3 +269,45 @@ fn describe_type_for_a_command_shows_its_example_with_the_input_and_the_files_af
         "{delete_objects}"
     );
 }
+
+#[test]
+fn describe_type_names_every_field_read_component_reads_for_every_kind() {
+    // Every kind has a description since #283, also those without a parameter list of their
+    // own (slab, window …), and read_component reads it: describe_type names it too.
+    let kinds: Vec<&str> = ComponentKind::KNOWN
+        .iter()
+        .map(|kind| kind.record_text())
+        .collect();
+    let (results, _) = describe(&kinds);
+    for (kind, text) in kinds.iter().zip(&results) {
+        assert!(
+            field_line(text, "description").contains("Text"),
+            "{kind}:\n{text}"
+        );
+        assert!(!text.contains("liest sie nicht"), "{kind}:\n{text}");
+    }
+
+    // The keys read_component gives for wall-001 and window-001 are fields of their kind.
+    let provider = Arc::new(
+        ScriptedProvider::from_json(
+            r#"[{ "toolCalls": [
+                { "name": "read_component", "arguments": { "id": "wall-001" } },
+                { "name": "read_component", "arguments": { "id": "window-001" } }
+            ] }, { "text": "Fertig." }]"#,
+        )
+        .unwrap(),
+    );
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+    run(&orchestrator, &order("Was ist das?", AiMode::Ask));
+    let read = tool_results(&provider.requests()[1]);
+    for (content, kind) in read.iter().zip(["wall", "window"]) {
+        let component: serde_json::Value = serde_json::from_str(content).unwrap();
+        let text = &results[kinds.iter().position(|known| *known == kind).unwrap()];
+        let parameters = component["parameters"].as_object().unwrap();
+        assert!(!parameters.is_empty(), "{content}");
+        for key in parameters.keys() {
+            field_line(text, key);
+        }
+    }
+}

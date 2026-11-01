@@ -62,6 +62,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - `sideSurfaces.end` (Ende): ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
 - `sideSurfaces.top` (Oben): ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
 - `sideSurfaces.bottom` (Unten): ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `description` (Beschreibung): Text; darf leer sein
 
 ### Regeln
 
@@ -76,7 +77,9 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 
 ### Felder
 
-Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie nicht).
+- `description` (Beschreibung): Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
@@ -88,7 +91,9 @@ Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie 
 
 ### Felder
 
-Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie nicht).
+- `description` (Beschreibung): Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
@@ -99,7 +104,9 @@ Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie 
 
 ### Felder
 
-Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie nicht).
+- `description` (Beschreibung): Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
@@ -110,7 +117,9 @@ Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie 
 
 ### Felder
 
-Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie nicht).
+- `description` (Beschreibung): Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
@@ -122,7 +131,9 @@ Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie 
 
 ### Felder
 
-Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie nicht).
+- `description` (Beschreibung): Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
@@ -134,7 +145,9 @@ Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie 
 
 ### Felder
 
-Keine Parameterliste: Die Felder stehen nur im Record (read_component liest sie nicht).
+- `description` (Beschreibung): Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
