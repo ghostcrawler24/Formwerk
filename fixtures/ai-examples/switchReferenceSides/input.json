@@ -1,0 +1,6 @@
+{
+  "change": {
+    "type": "switchReferenceSides",
+    "wallIds": ["wall-006"]
+  }
+}

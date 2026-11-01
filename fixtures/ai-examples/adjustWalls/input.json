@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "adjustWalls",
+    "wallIds": ["wall-003"],
+    "targetWall": "wall-002"
+  }
+}

@@ -40,6 +40,7 @@ mod change_set;
 mod chat;
 mod context;
 mod docs;
+mod examples;
 mod full_access;
 mod lock_question;
 mod models;

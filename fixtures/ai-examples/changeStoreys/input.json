@@ -1,0 +1,9 @@
+{
+  "change": {
+    "type": "changeStoreys",
+    "storeys": [
+      { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+      { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+    ]
+  }
+}

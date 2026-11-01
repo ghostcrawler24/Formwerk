@@ -231,3 +231,41 @@ fn describe_type_is_offered_in_every_mode_and_named_in_the_system_text() {
         );
     }
 }
+
+#[test]
+fn describe_type_for_a_command_shows_its_example_with_the_input_and_the_files_after() {
+    let (results, _) = describe(&["createWall", "deleteObjects"]);
+
+    // The example is the one of the folder `fixtures/ai-examples/<befehl>/` (#287), which
+    // `ai_examples.rs` plays; the input and the files after stand in the description as the
+    // folder holds them.
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/ai-examples/createWall");
+    let read = |path: std::path::PathBuf| {
+        std::fs::read_to_string(path)
+            .unwrap()
+            .replace("\r\n", "\n")
+            .trim_end()
+            .to_string()
+    };
+    let create_wall = &results[0];
+    assert!(create_wall.contains("## Beispiel"), "{create_wall}");
+    assert!(
+        create_wall.contains(&read(folder.join("input.json"))),
+        "{create_wall}"
+    );
+    assert!(
+        create_wall.contains(&read(folder.join("after/objects/wall-007/object.json"))),
+        "{create_wall}"
+    );
+    assert!(
+        create_wall.contains("`objects/wall-007/object.json`"),
+        "{create_wall}"
+    );
+    // A command that deletes files names them.
+    let delete_objects = &results[1];
+    assert!(
+        delete_objects.contains("Gelöschte Dateien:\n\n- `objects/wall-006/object.json`"),
+        "{delete_objects}"
+    );
+}

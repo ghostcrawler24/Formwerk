@@ -1,0 +1,8 @@
+{
+  "change": {
+    "type": "transformObjects",
+    "entityIds": ["wall-006"],
+    "transformation": { "kind": "rotate", "centre": [10.0, -2.0], "angle": 90.0 },
+    "copies": 0
+  }
+}

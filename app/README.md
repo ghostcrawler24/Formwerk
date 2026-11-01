@@ -229,6 +229,13 @@ Die Zähler „n Fehler · m Warnungen“ (bei genau einer „1 Warnung“) in d
   ```
 
   Ein neuer Fall ist ein Test in `parity.rs` mit `check_parity(ordner, beschreibung, aufrufe)`; ruft er eine Methode, die `play` in `tests/support/parity.rs` noch nicht kennt, kommt sie dort dazu.
+- Die Beispiele der KI je Befehl von `propose_change` ([#287](https://github.com/ghostcrawler24/Formwerk/issues/287)) liegen unter `fixtures/ai-examples/<befehl>/` (`before.txt` mit dem Ausgangsprojekt, `input.json`, `after/…`, `deleted.txt`); `crates/application-orchestrator/tests/ai_examples.rs` spielt sie über den Orchestrator und vergleicht die Dateien danach. Neu schreiben und einchecken:
+
+  ```sh
+  FORMWERK_UPDATE_AI_EXAMPLES=1 cargo test -p application-orchestrator --test ai_examples
+  ```
+
+  Ein neuer Befehl braucht seinen Ordner und eine Zeile in `EXAMPLES` (`src/ai/examples.rs`); `describe_type` zeigt das Beispiel.
 - Die End-to-End-Tests liegen nicht unter `tests/`, sondern unter `e2e/`, mit eigener Konfiguration (`vitest.e2e.config.ts`); `npm test` führt sie nicht aus.
 
 ## End-to-End-Test

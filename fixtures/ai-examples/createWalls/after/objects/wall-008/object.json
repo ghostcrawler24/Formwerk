@@ -1,0 +1,41 @@
+{
+  "id": "wall-008",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [
+        {
+          "wallRef": "wall-007",
+          "end": "end"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        16.0,
+        0.0,
+        0.0
+      ],
+      [
+        16.0,
+        4.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24,
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001",
+    "referenceSide": "center"
+  }
+}

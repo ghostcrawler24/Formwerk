@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "moveObjects",
+    "entityIds": ["wall-006"],
+    "offset": [1.0, 0.5]
+  }
+}

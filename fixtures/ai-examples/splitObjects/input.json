@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "splitObjects",
+    "entityIds": ["wall-001"],
+    "line": [[4.0, -1.0], [4.0, 1.0]]
+  }
+}

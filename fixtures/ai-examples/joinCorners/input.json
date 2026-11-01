@@ -1,0 +1,6 @@
+{
+  "change": {
+    "type": "joinCorners",
+    "wallIds": ["wall-003", "wall-004"]
+  }
+}
