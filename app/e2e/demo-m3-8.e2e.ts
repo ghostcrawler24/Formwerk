@@ -291,7 +291,12 @@ test("the test runs of the AI: the test project shows them in the Verlauf with â
 
   await step("the user's folder keeps what it had: the run only reads the archive", async () => {
     const folder = path.join(testUserData, "ai", "chats", TEST_PROJECT_ID);
-    expect(readdirSync(folder).sort()).toEqual(PREPARED_CHATS.map((chat) => `${chat.id}.json`).sort());
+    // The panel saves the conversation of the user it opened as the current one, with its
+    // `.md`; the conversations of the test runs stay as they were.
+    const expected = PREPARED_CHATS.flatMap((chat) =>
+      chat.id === "20261101-100000-aaaaaa" ? [`${chat.id}.json`, `${chat.id}.md`] : [`${chat.id}.json`],
+    );
+    expect(readdirSync(folder).sort()).toEqual(expected.sort());
   });
 
   passed = true;
