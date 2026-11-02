@@ -7,7 +7,7 @@
 #![allow(dead_code)]
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ai_provider::{
@@ -15,12 +15,15 @@ use ai_provider::{
     ScriptedProvider,
 };
 use application_orchestrator::ai::{
-    AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiMode, AiOrder, AiOrderEnd, AiOrderStatus,
-    AiPrice, run_ai_order,
+    AiCancel, AiChatLine, AiChatRecord, AiDecision, AiEntryStatus, AiMode, AiOrder, AiOrderEnd,
+    AiOrderStatus, AiOrderUsage, AiPrice, AiSetEntry, AiTestCheck, AiTestRun, AiTestSelection,
+    AiTestTask, run_ai_order,
 };
 use application_orchestrator::{Criterion, Orchestrator, ParameterValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use version_control_git::GitVersionControl;
 
 use crate::support::{FakeEngine, UserDataFolder, folder_contents, orchestrator_with};
 
@@ -290,7 +293,7 @@ pub const MILESTONE_VARIABLE: &str = "FORMWERK_AI_TASKS_MILESTONE";
 pub const IDS_VARIABLE: &str = "FORMWERK_AI_TASKS_IDS";
 
 /// What a run plays, as the result of the run names it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Selection {
     /// The milestone the selection was made by; `None` if by ids.
     pub milestone: Option<String>,
@@ -379,6 +382,156 @@ pub fn select(
     Ok(Selected {
         tasks: selected,
         selection,
+    })
+}
+
+/// Where a run writes its orders as conversations (#296): the user data folder of the app,
+/// in which the archive of the chats lies (`ai/chats/<ID of the project>/`), and what the run
+/// is, so the conversations name it in their `testRun`.
+pub struct Archive {
+    /// The user data folder; the conversations lie below `ai/chats/` in it.
+    pub user_data: PathBuf,
+    /// The ID of the run, the same in every conversation of it.
+    pub run: String,
+    /// What the run plays.
+    pub selection: Selection,
+}
+
+/// The folder of the project the test orders start from, below the user data folder, to open
+/// in the app.
+pub const TEST_PROJECT_FOLDER: &str = "ai/tests/project";
+
+impl Archive {
+    /// The conversation of `task` with its lines as the chat of the app shows them: the text
+    /// of the user with its mode, the lines of the order, the applied Change Set in
+    /// Approval, and the checks as lines of the system (✓ met, ✗ missed).
+    fn save(
+        &self,
+        orchestrator: &mut Orchestrator,
+        task: &Task,
+        run: &Run,
+        end: &AiOrderEnd,
+        accepted: Vec<AiSetEntry>,
+        outcome: &Outcome,
+    ) {
+        let mut lines = vec![AiChatLine::User {
+            text: task.text.clone(),
+            mode: Some(task.mode),
+        }];
+        lines.extend(end.lines.iter().cloned());
+        if !accepted.is_empty() {
+            lines.push(AiChatLine::ChangeSet { entries: accepted });
+        }
+        lines.extend(outcome.checks.iter().map(|check| AiChatLine::System {
+            ok: check.met,
+            text: format!("{}: {}", check.check, check.found),
+        }));
+        let record = AiChatRecord {
+            provider: Some(run.provider_id.to_string()),
+            model: run.model.map(str::to_string),
+            lines,
+            test_run: Some(AiTestRun {
+                run: self.run.clone(),
+                selection: AiTestSelection {
+                    milestone: self.selection.milestone.clone(),
+                    ids: self.selection.ids.clone(),
+                },
+                task: AiTestTask {
+                    id: task.id.clone(),
+                    category: category_name(task.category),
+                    milestone: task.milestone.clone(),
+                },
+                variant: run.variant.name.to_string(),
+                success: outcome.success,
+                checks: outcome
+                    .checks
+                    .iter()
+                    .map(|check| AiTestCheck {
+                        check: check.check.clone(),
+                        met: check.met,
+                        found: check.found.clone(),
+                    })
+                    .collect(),
+                tool_calls: outcome.tool_calls.clone(),
+                usage: AiOrderUsage {
+                    input: u32::try_from(outcome.tokens.input).unwrap_or(u32::MAX),
+                    output: u32::try_from(outcome.tokens.output).unwrap_or(u32::MAX),
+                    cost: outcome.cost_usd,
+                },
+            }),
+            ..AiChatRecord::default()
+        };
+        // Each order is a conversation of its own, on the same path as an order of the chat.
+        orchestrator.new_ai_chat().unwrap();
+        orchestrator.save_ai_chat(&record).unwrap();
+    }
+
+    /// Puts the project the orders start from into `ai/tests/project/` of the user data
+    /// folder, in place of the one before, with its fixed ID: opened in the app, its history
+    /// lists the conversations of the runs.
+    pub fn install_test_project(&self) {
+        fn copy(source: &Path, target: &Path) {
+            fs::create_dir_all(target).unwrap();
+            for entry in fs::read_dir(source).unwrap() {
+                let path = entry.unwrap().path();
+                let target = target.join(path.file_name().unwrap());
+                if path.is_dir() {
+                    copy(&path, &target);
+                } else {
+                    fs::copy(&path, &target).unwrap();
+                }
+            }
+        }
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai-tasks/project");
+        let target = self.user_data.join(TEST_PROJECT_FOLDER);
+        if target.exists() {
+            fs::remove_dir_all(&target).unwrap();
+        }
+        copy(&source, &target);
+    }
+}
+
+/// The name of a category as `tasks.json` writes it.
+fn category_name(category: Category) -> String {
+    serde_json::to_value(category)
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// The environment variable that overrides the user data folder of the run.
+pub const USER_DATA_VARIABLE: &str = "FORMWERK_AI_TASKS_USER_DATA";
+
+/// The user data folder of the app, where the run archives its conversations (#296): the
+/// folder `FORMWERK_AI_TASKS_USER_DATA` names, otherwise the one Tauri gives the app
+/// (`app_data_dir`: the folder of the identifier in `tauri.conf.json` below `%APPDATA%`,
+/// `~/Library/Application Support` or `$XDG_DATA_HOME`, `~/.local/share`). `environment`
+/// reads a variable; an error without a folder.
+pub fn user_data_folder(environment: impl Fn(&str) -> Option<String>) -> Result<PathBuf, String> {
+    let variable = |name: &str| environment(name).filter(|value| !value.trim().is_empty());
+    if let Some(folder) = variable(USER_DATA_VARIABLE) {
+        return Ok(PathBuf::from(folder));
+    }
+    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src-tauri/tauri.conf.json");
+    let identifier = fs::read_to_string(&config)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|config| config["identifier"].as_str().map(str::to_string))
+        .ok_or_else(|| format!("Der Bezeichner der App fehlt in {}.", config.display()))?;
+    let base = if cfg!(windows) {
+        variable("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        variable("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
+    } else {
+        variable("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| variable("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+    };
+    base.map(|base| base.join(identifier)).ok_or_else(|| {
+        format!(
+            "Der Benutzerordner der App ist nicht zu bestimmen; setze {USER_DATA_VARIABLE} auf ihn."
+        )
     })
 }
 
@@ -471,9 +624,25 @@ impl AiProvider for Recording {
 /// Runs `task` on a copy of the project of the fixture, in Approval accepting every valid
 /// entry, and returns its result.
 pub fn run_task(task: &Task, run: &Run) -> Outcome {
-    let user_data = UserDataFolder::new();
+    run_task_in(task, run, None)
+}
+
+/// [`run_task`], and with an `archive` the order is also written as a conversation into it
+/// (#296): the orchestrator of the task uses the user data folder of the archive, so the
+/// conversation lies where the app reads it, and the checks come after the order as lines
+/// of the system.
+pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome {
+    let temporary = archive.is_none().then(UserDataFolder::new);
     let project = crate::support::fixture_project("ai-tasks/project");
-    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let mut orchestrator = match (archive, &temporary) {
+        (Some(archive), _) => Orchestrator::new(
+            Box::new(FakeEngine::new()),
+            Box::new(GitVersionControl),
+            &archive.user_data,
+        ),
+        (None, Some(user_data)) => orchestrator_with(FakeEngine::new(), user_data),
+        (None, None) => unreachable!("without an archive the task has a temporary folder"),
+    };
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.set_ai_patch_prototype(run.variant.patch);
     // The orchestrator offers only the tools of the variant and names only those in the
@@ -508,9 +677,11 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
     };
     let end = run_ai_order(&orchestrator, &order, &AiCancel::new());
     let mut orchestrator = orchestrator.into_inner().unwrap();
-    if task.mode == AiMode::Approval {
-        accept_valid_entries(&mut orchestrator);
-    }
+    let accepted = if task.mode == AiMode::Approval {
+        accept_valid_entries(&mut orchestrator)
+    } else {
+        Vec::new()
+    };
     // The patch prototype applies nothing; the run goes on with the state it checked.
     apply_valid_patches(project.path(), &recording.patches.lock().unwrap());
     // Opening the project again lets an open AI Change Set lapse, so its Provenance Log is
@@ -523,7 +694,7 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
         .collect();
     let usage = end.usage;
     let refused = *recording.refused.lock().unwrap();
-    Outcome {
+    let outcome = Outcome {
         id: task.id.clone(),
         milestone: task.milestone.clone(),
         category: task.category,
@@ -544,24 +715,44 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
         } else {
             (end.status != AiOrderStatus::Answered).then(|| failure(&end))
         },
+    };
+    if let Some(archive) = archive {
+        archive.save(&mut orchestrator, task, run, &end, accepted, &outcome);
     }
+    outcome
 }
 
 /// Runs `tasks` in order with `run` and hands each result to `each` as soon as it is there.
 /// Once the budget of the run is reached, the remaining tasks do not run; their result says
 /// so (`skipped`).
-pub fn run_tasks(tasks: &[Task], run: &Run, mut each: impl FnMut(&Outcome)) -> Vec<Outcome> {
-    tasks
+pub fn run_tasks(tasks: &[Task], run: &Run, each: impl FnMut(&Outcome)) -> Vec<Outcome> {
+    run_tasks_in(tasks, run, None, each)
+}
+
+/// [`run_tasks`] with an `archive` (#296): each task that runs becomes a conversation in it,
+/// and the project the tasks start from lies in the user data folder when the run is done, to
+/// open it in the app. A task that did not run (budget) is no conversation.
+pub fn run_tasks_in(
+    tasks: &[Task],
+    run: &Run,
+    archive: Option<&Archive>,
+    mut each: impl FnMut(&Outcome),
+) -> Vec<Outcome> {
+    let outcomes = tasks
         .iter()
         .map(|task| {
             let outcome = match &run.budget {
                 Some(budget) if budget.reached() => skipped(task),
-                _ => run_task(task, run),
+                _ => run_task_in(task, run, archive),
             };
             each(&outcome);
             outcome
         })
-        .collect()
+        .collect();
+    if let Some(archive) = archive {
+        archive.install_test_project();
+    }
+    outcomes
 }
 
 /// The result of `task` that did not run because the budget of the run was reached.
@@ -583,22 +774,33 @@ fn skipped(task: &Task) -> Outcome {
     }
 }
 
-/// Accepts every valid entry of the open AI Change Set, if there is one.
-fn accept_valid_entries(orchestrator: &mut Orchestrator) {
+/// Accepts every valid entry of the open AI Change Set, if there is one, and returns them as
+/// the chat shows an applied AI Change Set.
+fn accept_valid_entries(orchestrator: &mut Orchestrator) -> Vec<AiSetEntry> {
     let Some(set) = orchestrator.ai_open_set() else {
-        return;
+        return Vec::new();
     };
-    let valid: Vec<u32> = set
+    let valid: Vec<_> = set
         .entries
-        .iter()
+        .into_iter()
         .filter(|entry| entry.status == AiEntryStatus::Open)
-        .map(|entry| entry.number)
         .collect();
     if !valid.is_empty() {
+        let numbers: Vec<u32> = valid.iter().map(|entry| entry.number).collect();
         orchestrator
-            .decide_ai_entries(&valid, AiDecision::Accept)
+            .decide_ai_entries(&numbers, AiDecision::Accept)
             .unwrap();
     }
+    valid
+        .into_iter()
+        .map(|entry| AiSetEntry {
+            title: entry.title,
+            status: AiEntryStatus::Accepted,
+            changes: entry.changes,
+            warnings: entry.warnings,
+            message: None,
+        })
+        .collect()
 }
 
 /// Applies the valid patches of `patches` in their order to the files of the project in

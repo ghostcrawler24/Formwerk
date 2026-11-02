@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use super::provenance::{NAME_ATTEMPTS, file_stem};
 use super::store::{UserStore, file_name};
+use super::usage::AiOrderUsage;
 use super::{AiChatLine, AiEntryStatus, AiMode, AiSetEntry};
 use crate::calendar::rfc3339_utc;
 use crate::{Orchestrator, OrchestratorError};
@@ -29,7 +30,7 @@ use crate::{Orchestrator, OrchestratorError};
 /// current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
 /// the Approval Mode, so Full Access is never on by itself; each order of the user carries
 /// the mode it was sent in.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AiChatRecord {
     /// The ID of the conversation (`<yyyymmdd>-<hhmmss>-<six hex digits>`), given with its
@@ -48,6 +49,70 @@ pub struct AiChatRecord {
     pub model: Option<String>,
     /// The lines, the oldest first; none for a new chat.
     pub lines: Vec<AiChatLine>,
+    /// Set if the conversation is a test order of the AI (#296): which run played it, which
+    /// order, and how it went. Left out in a conversation of a user, and in the chats from
+    /// before.
+    #[specta(optional)]
+    pub test_run: Option<AiTestRun>,
+}
+
+/// What a run of the test orders (#280, #296) records of an order it played as a
+/// conversation, so the history can show it and compare runs (#297). The run is a test of the
+/// repository; the app only reads this and never writes it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTestRun {
+    /// The ID of the run; every order of one run has the same.
+    pub run: String,
+    /// What the run played: the milestone whose new orders it took, or exactly the orders it
+    /// names.
+    pub selection: AiTestSelection,
+    /// The order this conversation played.
+    pub task: AiTestTask,
+    /// The variant of the run, e.g. `heute`.
+    pub variant: String,
+    /// Whether every check of the order is met.
+    pub success: bool,
+    /// The checks of the order and what the run found.
+    pub checks: Vec<AiTestCheck>,
+    /// The names of the tools the AI called, in order.
+    pub tool_calls: Vec<String>,
+    /// Tokens and estimated costs of the order.
+    pub usage: AiOrderUsage,
+}
+
+/// What a run of test orders played.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTestSelection {
+    /// The milestone whose new orders the run took; left out if it took orders by their IDs.
+    #[specta(optional)]
+    pub milestone: Option<String>,
+    /// The IDs of the orders it played, in the order of the catalog.
+    pub ids: Vec<String>,
+}
+
+/// The test order of a conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTestTask {
+    /// Short and unique, e.g. `raum-4x5`.
+    pub id: String,
+    /// What it tests of the AI, e.g. `zeichnen`.
+    pub category: String,
+    /// The milestone in which the order came in, e.g. `M3.8`.
+    pub milestone: String,
+}
+
+/// A check of a test order and what the run found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTestCheck {
+    /// The check in words.
+    pub check: String,
+    pub met: bool,
+    /// What the run found.
+    pub found: String,
 }
 
 /// A row of the list of the conversations (#282): what *Verlauf* shows before one is opened.
@@ -362,6 +427,17 @@ fn markdown(chat: &AiChatRecord) -> String {
     .collect();
     if !head.is_empty() {
         blocks.push(head.join(" · "));
+    }
+    if let Some(test) = &chat.test_run {
+        blocks.push(format!(
+            "Testauftrag: {} · Kategorie: {} · Meilenstein: {} · Variante: {} · Ergebnis: {} · Lauf: {}",
+            test.task.id,
+            test.task.category,
+            test.task.milestone,
+            test.variant,
+            if test.success { "erreicht" } else { "verfehlt" },
+            test.run
+        ));
     }
     for line in &chat.lines {
         match line {

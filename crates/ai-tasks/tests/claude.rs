@@ -20,8 +20,8 @@ mod support;
 #[path = "../../application-orchestrator/tests/support/ai_tasks.rs"]
 mod ai_tasks;
 use ai_tasks::{
-    Budget, IDS_VARIABLE, MILESTONE_VARIABLE, Outcome, Run, TaskStatus, VARIANTS, Variant,
-    run_tasks, select, tasks,
+    Archive, Budget, IDS_VARIABLE, MILESTONE_VARIABLE, Outcome, Run, TEST_PROJECT_FOLDER,
+    TaskStatus, VARIANTS, Variant, run_tasks_in, select, tasks, user_data_folder,
 };
 
 /// The model of the run against Claude, the same before and after M3.8 (spec #279).
@@ -42,7 +42,10 @@ const VARIANT_VARIABLE: &str = "FORMWERK_AI_VARIANT";
 /// The run of the orders against Claude (spec #279, *Testaufträge und Lauf*): not in the CI,
 /// it needs network and an API key and costs tokens. It measures and asserts no success; the
 /// results go as JSON to `target/ai-tasks/<variant>.json`, and their summary is entered in
-/// `Documentation/software-architektur/ki-inventar.md` by hand.
+/// `Documentation/software-architektur/ki-inventar.md` by hand. Each order is also a
+/// conversation in the archive of the app (#296), in the user data folder of the app or the
+/// one `FORMWERK_AI_TASKS_USER_DATA` names, and the project the orders start from lies in
+/// `ai/tests/project/` of it, to open in the app; the result file names both.
 #[test]
 #[ignore = "Lauf gegen Claude: braucht Netz und FORMWERK_AI_TASKS_KEY, kostet Tokens"]
 fn tasks_run_against_claude() {
@@ -62,6 +65,13 @@ fn tasks_run_against_claude() {
                  Umgebungsvariable {KEY_VARIABLE}; ohne ihn wird nichts gesendet."
             )
         });
+    // Without a folder for the archive the run ends here, before it sends.
+    let archive = Archive {
+        user_data: user_data_folder(|name| std::env::var(name).ok())
+            .unwrap_or_else(|message| panic!("{message}")),
+        run: run_id(),
+        selection: selected.selection.clone(),
+    };
     let variant = variant_from_environment();
     let budget = Arc::new(Budget::new(budget_from_environment()));
     let claude = ai_claude::ClaudeProvider::new().expect("the HTTP client starts");
@@ -73,7 +83,7 @@ fn tasks_run_against_claude() {
         variant,
         budget: Some(budget.clone()),
     };
-    let outcomes: Vec<Outcome> = run_tasks(&selected.tasks, &run, |outcome| {
+    let outcomes: Vec<Outcome> = run_tasks_in(&selected.tasks, &run, Some(&archive), |outcome| {
         println!(
             "{}: {} ({} Werkzeugaufrufe, {} + {} Tokens, {} Reparaturversuche, {:.4} USD; \
              bisher {:.4} von {:.2} USD)",
@@ -98,6 +108,9 @@ fn tasks_run_against_claude() {
         "variant": variant.name,
         "model": MODEL,
         "selection": selected.selection,
+        "run": archive.run,
+        "userDataFolder": archive.user_data,
+        "testProject": archive.user_data.join(TEST_PROJECT_FOLDER),
         "finishedUnixSeconds": std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -112,6 +125,10 @@ fn tasks_run_against_claude() {
         budget.limit_usd
     );
     println!("Ergebnis: {}", path.display());
+    println!(
+        "Testprojekt zum Öffnen in der App: {}",
+        archive.user_data.join(TEST_PROJECT_FOLDER).display()
+    );
 }
 
 /// The budget `FORMWERK_AI_TASKS_BUDGET_USD` names, [`BUDGET_USD`] without it; anything but a
@@ -143,6 +160,15 @@ fn variant_from_environment() -> &'static Variant {
                 names.join(", ")
             )
         })
+}
+
+/// The ID of the run: `lauf-` and the seconds since 1970 at its start.
+fn run_id() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    format!("lauf-{seconds}")
 }
 
 /// `target/ai-tasks/` of the build this test program belongs to: the program lies in

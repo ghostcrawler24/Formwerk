@@ -1097,7 +1097,13 @@ model?: string | null;
 /**
  * The lines, the oldest first; none for a new chat.
  */
-lines: AiChatLine[] }
+lines: AiChatLine[]; 
+/**
+ * Set if the conversation is a test order of the AI (#296): which run played it, which
+ * order, and how it went. Left out in a conversation of a user, and in the chats from
+ * before.
+ */
+testRun?: AiTestRun | null }
 /**
  * A row of the list of the conversations (#282): what *Verlauf* shows before one is opened.
  */
@@ -1527,6 +1533,85 @@ warnings: string[];
  * Why a blocked entry is blocked: the kernel's message.
  */
 message?: string | null }
+/**
+ * A check of a test order and what the run found.
+ */
+export type AiTestCheck = { 
+/**
+ * The check in words.
+ */
+check: string; met: boolean; 
+/**
+ * What the run found.
+ */
+found: string }
+/**
+ * What a run of the test orders (#280, #296) records of an order it played as a
+ * conversation, so the history can show it and compare runs (#297). The run is a test of the
+ * repository; the app only reads this and never writes it.
+ */
+export type AiTestRun = { 
+/**
+ * The ID of the run; every order of one run has the same.
+ */
+run: string; 
+/**
+ * What the run played: the milestone whose new orders it took, or exactly the orders it
+ * names.
+ */
+selection: AiTestSelection; 
+/**
+ * The order this conversation played.
+ */
+task: AiTestTask; 
+/**
+ * The variant of the run, e.g. `heute`.
+ */
+variant: string; 
+/**
+ * Whether every check of the order is met.
+ */
+success: boolean; 
+/**
+ * The checks of the order and what the run found.
+ */
+checks: AiTestCheck[]; 
+/**
+ * The names of the tools the AI called, in order.
+ */
+toolCalls: string[]; 
+/**
+ * Tokens and estimated costs of the order.
+ */
+usage: AiOrderUsage }
+/**
+ * What a run of test orders played.
+ */
+export type AiTestSelection = { 
+/**
+ * The milestone whose new orders the run took; left out if it took orders by their IDs.
+ */
+milestone?: string | null; 
+/**
+ * The IDs of the orders it played, in the order of the catalog.
+ */
+ids: string[] }
+/**
+ * The test order of a conversation.
+ */
+export type AiTestTask = { 
+/**
+ * Short and unique, e.g. `raum-4x5`.
+ */
+id: string; 
+/**
+ * What it tests of the AI, e.g. `zeichnen`.
+ */
+category: string; 
+/**
+ * The milestone in which the order came in, e.g. `M3.8`.
+ */
+milestone: string }
 /**
  * The usage by day and by month, the latest period first, then by provider.
  */
