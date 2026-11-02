@@ -201,8 +201,7 @@ fn the_list_of_the_history_names_test_run_of_each_entry_and_none_for_a_user_conv
     let user_data = UserDataFolder::new();
     run_two_tasks(&user_data);
     let orchestrator = open_test_project(&user_data);
-    // The newest conversation is the current one after opening; a new chat leaves it alone.
-    orchestrator.new_ai_chat().unwrap();
+    // A conversation of a run never becomes the current one: this saves a new one.
     orchestrator
         .save_ai_chat(&AiChatRecord {
             lines: vec![AiChatLine::User {
@@ -231,6 +230,103 @@ fn the_list_of_the_history_names_test_run_of_each_entry_and_none_for_a_user_conv
         let json = serde_json::to_value(summary).unwrap();
         assert!(json["testRun"]["task"]["id"].is_string(), "{json}");
     }
+}
+
+/// Every conversation of a run in the archive of the open project, by its ID.
+fn test_conversations(
+    orchestrator: &application_orchestrator::Orchestrator,
+) -> Vec<(String, AiChatRecord)> {
+    orchestrator
+        .ai_chats()
+        .unwrap()
+        .into_iter()
+        .filter(|summary| summary.test_run.is_some())
+        .map(|summary| {
+            let chat = orchestrator.ai_chat_by_id(&summary.id).unwrap();
+            (summary.id, chat)
+        })
+        .collect()
+}
+
+#[test]
+fn opened_after_a_run_the_test_project_begins_an_empty_chat_and_a_save_leaves_the_run_alone() {
+    let user_data = UserDataFolder::new();
+    run_two_tasks(&user_data);
+    let orchestrator = open_test_project(&user_data);
+    let before = test_conversations(&orchestrator);
+    assert_eq!(before.len(), 2);
+
+    // The conversations of the run are only there to read.
+    assert_eq!(orchestrator.ai_chat().unwrap(), AiChatRecord::default());
+    let hello = AiChatRecord {
+        lines: vec![AiChatLine::User {
+            text: "Hallo".to_string(),
+            mode: None,
+        }],
+        ..AiChatRecord::default()
+    };
+    orchestrator.save_ai_chat(&hello).unwrap();
+
+    assert_eq!(test_conversations(&orchestrator), before);
+    assert_eq!(orchestrator.ai_chats().unwrap().len(), 3);
+    assert_eq!(orchestrator.ai_chat().unwrap().lines, hello.lines);
+}
+
+#[test]
+fn opened_after_a_run_the_test_project_goes_on_with_the_newest_conversation_of_the_user() {
+    let user_data = UserDataFolder::new();
+    {
+        let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+        orchestrator
+            .open_project(support::fixture_project("ai-tasks/project").path())
+            .unwrap();
+        orchestrator
+            .save_ai_chat(&AiChatRecord {
+                lines: vec![AiChatLine::User {
+                    text: "Vor dem Lauf".to_string(),
+                    mode: None,
+                }],
+                ..AiChatRecord::default()
+            })
+            .unwrap();
+    }
+    run_two_tasks(&user_data);
+
+    let orchestrator = open_test_project(&user_data);
+
+    let current = orchestrator.ai_chat().unwrap();
+    assert_eq!(current.test_run, None);
+    assert!(
+        matches!(&current.lines[..], [AiChatLine::User { text, .. }] if text == "Vor dem Lauf"),
+        "{current:#?}"
+    );
+}
+
+#[test]
+fn a_run_changes_nothing_in_the_user_data_folder_but_the_archive_and_the_test_project() {
+    let user_data = UserDataFolder::new();
+
+    run_two_tasks(&user_data);
+
+    // No list of recent projects with temporary folders, no usage counted, no settings.
+    assert!(!user_data.path().join("recent-projects.json").exists());
+    assert!(!user_data.path().join("ai/usage.json").exists());
+    let files: Vec<String> = support::folder_contents(&user_data.path())
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|path| {
+            !path.starts_with("ai/chats/project-ai-tasks/")
+                && !path.starts_with(&format!("{TEST_PROJECT_FOLDER}/"))
+        })
+        .collect();
+    assert!(files.is_empty(), "{files:#?}");
+    let conversations =
+        support::folder_contents(&user_data.path().join("ai/chats/project-ai-tasks"));
+    assert_eq!(
+        conversations.len(),
+        4,
+        "two conversations, JSON and Markdown each"
+    );
 }
 
 #[test]

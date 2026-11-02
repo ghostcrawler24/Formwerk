@@ -110,6 +110,7 @@ pub struct AiTestTask {
 pub struct AiTestCheck {
     /// The check in words.
     pub check: String,
+    /// Whether the run found the check met.
     pub met: bool,
     /// What the run found.
     pub found: String,
@@ -151,7 +152,8 @@ pub(crate) struct CurrentChat {
 
 impl Orchestrator {
     /// The current conversation of the open project; an empty one if there is none yet or
-    /// the file is no chat. The first read after the start takes the newest of the archive,
+    /// the file is no chat. The first read after the start takes the newest of the archive
+    /// that is no test order (a conversation with `testRun` is only read, never continued),
     /// and moves a chat from before (#220) into it. An error without an open project.
     pub fn ai_chat(&self) -> Result<AiChatRecord, OrchestratorError> {
         let (project, id) = self.current_chat()?;
@@ -265,7 +267,8 @@ impl Orchestrator {
     }
 
     /// The ID of the open project and of its current conversation, found out on the first
-    /// call for the project.
+    /// call for the project: the newest of the archive that is no test order (#296), whose
+    /// conversations are there only to read; none if there is no such one.
     fn current_chat(&self) -> Result<(String, Option<String>), OrchestratorError> {
         let project = self.chat_project()?;
         let mut slot = self
@@ -278,12 +281,15 @@ impl Orchestrator {
         }
         let store = self.ai_store();
         self.take_over_chat_from_before(&store, &project);
-        let id = store
+        let mut ids: Vec<String> = store
             .list(&chat_folder(&project))
             .iter()
-            .filter_map(|name| name.strip_suffix(".json"))
-            .max()
-            .map(str::to_string);
+            .filter_map(|name| name.strip_suffix(".json").map(str::to_string))
+            .collect();
+        ids.sort_unstable_by(|a, b| b.cmp(a));
+        let id = ids
+            .into_iter()
+            .find(|id| read_chat(&store, &project, id).is_none_or(|chat| chat.test_run.is_none()));
         *slot = Some(CurrentChat {
             project: project.clone(),
             id: id.clone(),

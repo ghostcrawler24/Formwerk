@@ -22,14 +22,15 @@ use application_orchestrator::ai::{
 };
 use application_orchestrator::{Criterion, Orchestrator, ParameterValue};
 use project_kernel::{
-    BoundingBox, CadAttributeKind, ComponentKind, ProjectSnapshot, component_module, load_project,
+    BoundingBox, ProjectSnapshot, WallParameters, component_module, derive_wall_parameters,
+    load_project,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use version_control_git::GitVersionControl;
-
-use crate::support::{FakeEngine, UserDataFolder, folder_contents, orchestrator_with};
+use crate::support::{
+    FakeEngine, UserDataFolder, fixture_project, folder_contents, orchestrator_with,
+};
 
 /// The orders of the fixture.
 #[derive(Debug, Deserialize)]
@@ -139,9 +140,9 @@ pub enum Check {
         #[serde(default = "standard_tolerance")]
         tolerance: f64,
     },
-    /// The layers of the Assembly of the wall `layersOf`, from its long face toward `from` to
-    /// the other, are of the Building Materials `order` (their IDs). A wall that does not run
-    /// across `from` does not meet it.
+    /// The layers of the wall `layersOf` (those of its Assembly, or its one layer of
+    /// `thickness`), from its long face toward `from` to the other, are of the Building
+    /// Materials `order` (their IDs). A wall that does not run across `from` does not meet it.
     #[serde(rename_all = "camelCase")]
     LayersOf {
         layers_of: String,
@@ -246,7 +247,7 @@ pub struct Outcome {
     pub mode: AiMode,
     /// Whether every check of the expectation is met.
     pub success: bool,
-    pub checks: Vec<CheckOutcome>,
+    pub checks: Vec<AiTestCheck>,
     pub status: TaskStatus,
     /// The names of the tools the AI called, in order.
     pub tool_calls: Vec<String>,
@@ -287,14 +288,6 @@ impl From<AiOrderStatus> for TaskStatus {
 pub struct Tokens {
     pub input: u64,
     pub output: u64,
-}
-
-/// A check of the expectation and what the run found.
-#[derive(Debug, Serialize)]
-pub struct CheckOutcome {
-    check: String,
-    met: bool,
-    found: String,
 }
 
 /// What a task runs with besides its order.
@@ -374,20 +367,13 @@ pub const MILESTONE_VARIABLE: &str = "FORMWERK_AI_TASKS_MILESTONE";
 /// milestones.
 pub const IDS_VARIABLE: &str = "FORMWERK_AI_TASKS_IDS";
 
-/// What a run plays, as the result of the run names it.
-#[derive(Debug, Clone, Serialize)]
-pub struct Selection {
-    /// The milestone the selection was made by; `None` if by ids.
-    pub milestone: Option<String>,
-    /// The ids of the selected orders, in the order of the catalog.
-    pub ids: Vec<String>,
-}
-
-/// The orders of a selection with the selection itself.
+/// The orders of a selection with the selection itself, as the result of the run and its
+/// conversations name it: the milestone it was made by (`None` if by ids) and the ids of the
+/// selected orders, in the order of the catalog.
 #[derive(Debug)]
 pub struct Selected {
     pub tasks: Vec<Task>,
-    pub selection: Selection,
+    pub selection: AiTestSelection,
 }
 
 /// Selects from `tasks` the orders that are new in `milestone`, or exactly those named in
@@ -457,7 +443,7 @@ pub fn select(
                 .collect()
         }
     };
-    let selection = Selection {
+    let selection = AiTestSelection {
         milestone: milestone.map(str::to_string),
         ids: selected.iter().map(|task| task.id.clone()).collect(),
     };
@@ -469,14 +455,15 @@ pub fn select(
 
 /// Where a run writes its orders as conversations (#296): the user data folder of the app,
 /// in which the archive of the chats lies (`ai/chats/<ID of the project>/`), and what the run
-/// is, so the conversations name it in their `testRun`.
+/// is, so the conversations name it in their `testRun`. Of the folder the run changes only
+/// the archive of the test project and [`TEST_PROJECT_FOLDER`].
 pub struct Archive {
     /// The user data folder; the conversations lie below `ai/chats/` in it.
     pub user_data: PathBuf,
     /// The ID of the run, the same in every conversation of it.
     pub run: String,
     /// What the run plays.
-    pub selection: Selection,
+    pub selection: AiTestSelection,
 }
 
 /// The folder of the project the test orders start from, below the user data folder, to open
@@ -486,7 +473,8 @@ pub const TEST_PROJECT_FOLDER: &str = "ai/tests/project";
 impl Archive {
     /// The conversation of `task` with its lines as the chat of the app shows them: the text
     /// of the user with its mode, the lines of the order, the applied Change Set in
-    /// Approval, and the checks as lines of the system (✓ met, ✗ missed).
+    /// Approval, and the checks as lines of the system (✓ met, ✗ missed). The orchestrator
+    /// of the task saves it in its own user data folder; [`Self::take`] takes it from there.
     fn save(
         &self,
         orchestrator: &mut Orchestrator,
@@ -514,10 +502,7 @@ impl Archive {
             lines,
             test_run: Some(AiTestRun {
                 run: self.run.clone(),
-                selection: AiTestSelection {
-                    milestone: self.selection.milestone.clone(),
-                    ids: self.selection.ids.clone(),
-                },
+                selection: self.selection.clone(),
                 task: AiTestTask {
                     id: task.id.clone(),
                     category: category_name(task.category),
@@ -525,15 +510,7 @@ impl Archive {
                 },
                 variant: run.variant.name.to_string(),
                 success: outcome.success,
-                checks: outcome
-                    .checks
-                    .iter()
-                    .map(|check| AiTestCheck {
-                        check: check.check.clone(),
-                        met: check.met,
-                        found: check.found.clone(),
-                    })
-                    .collect(),
+                checks: outcome.checks.clone(),
                 tool_calls: outcome.tool_calls.clone(),
                 usage: AiOrderUsage {
                     input: u32::try_from(outcome.tokens.input).unwrap_or(u32::MAX),
@@ -548,28 +525,45 @@ impl Archive {
         orchestrator.save_ai_chat(&record).unwrap();
     }
 
+    /// Takes the conversation of a task from the user data folder `own` of its orchestrator
+    /// into the archive: that folder knows only the test project, so its archive is the one
+    /// conversation, JSON and Markdown.
+    fn take(&self, own: &UserDataFolder) {
+        copy_folder(
+            &own.path().join(CHATS_FOLDER),
+            &self.user_data.join(CHATS_FOLDER),
+        );
+    }
+
     /// Puts the project the orders start from into `ai/tests/project/` of the user data
     /// folder, in place of the one before, with its fixed ID: opened in the app, its history
     /// lists the conversations of the runs.
     pub fn install_test_project(&self) {
-        fn copy(source: &Path, target: &Path) {
-            fs::create_dir_all(target).unwrap();
-            for entry in fs::read_dir(source).unwrap() {
-                let path = entry.unwrap().path();
-                let target = target.join(path.file_name().unwrap());
-                if path.is_dir() {
-                    copy(&path, &target);
-                } else {
-                    fs::copy(&path, &target).unwrap();
-                }
-            }
-        }
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai-tasks/project");
         let target = self.user_data.join(TEST_PROJECT_FOLDER);
         if target.exists() {
             fs::remove_dir_all(&target).unwrap();
         }
-        copy(&source, &target);
+        copy_folder(&source, &target);
+    }
+}
+
+/// The archive of the conversations in a user data folder.
+const CHATS_FOLDER: &str = "ai/chats";
+
+/// Copies every file below `source` to the same place below `target`. A file that is there
+/// already is an error: two conversations never have the same ID.
+fn copy_folder(source: &Path, target: &Path) {
+    fs::create_dir_all(target).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let path = entry.unwrap().path();
+        let target = target.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_folder(&path, &target);
+        } else {
+            assert!(!target.exists(), "{} gibt es schon", target.display());
+            fs::copy(&path, &target).unwrap();
+        }
     }
 }
 
@@ -710,21 +704,14 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
 }
 
 /// [`run_task`], and with an `archive` the order is also written as a conversation into it
-/// (#296): the orchestrator of the task uses the user data folder of the archive, so the
-/// conversation lies where the app reads it, and the checks come after the order as lines
-/// of the system.
+/// (#296), with the checks after the order as lines of the system. The orchestrator of the
+/// task keeps its user data in a temporary folder of its own, so the run leaves the user data
+/// folder of the app alone (no recent projects, no usage); the archive takes only the
+/// conversation.
 pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome {
-    let temporary = archive.is_none().then(UserDataFolder::new);
-    let project = crate::support::fixture_project("ai-tasks/project");
-    let mut orchestrator = match (archive, &temporary) {
-        (Some(archive), _) => Orchestrator::new(
-            Box::new(FakeEngine::new()),
-            Box::new(GitVersionControl),
-            &archive.user_data,
-        ),
-        (None, Some(user_data)) => orchestrator_with(FakeEngine::new(), user_data),
-        (None, None) => unreachable!("without an archive the task has a temporary folder"),
-    };
+    let user_data = UserDataFolder::new();
+    let project = fixture_project("ai-tasks/project");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.set_ai_patch_prototype(run.variant.patch);
     // The orchestrator offers only the tools of the variant and names only those in the
@@ -769,7 +756,7 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
     // Opening the project again lets an open AI Change Set lapse, so its Provenance Log is
     // written.
     orchestrator.open_project(project.path()).unwrap();
-    let checks: Vec<CheckOutcome> = task
+    let checks: Vec<AiTestCheck> = task
         .expect
         .iter()
         .map(|check| evaluate(check, &orchestrator, project.path(), &before, &end))
@@ -800,6 +787,7 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
     };
     if let Some(archive) = archive {
         archive.save(&mut orchestrator, task, run, &end, accepted, &outcome);
+        archive.take(&user_data);
     }
     outcome
 }
@@ -955,7 +943,7 @@ fn evaluate(
     project: &Path,
     before: &[(String, Vec<u8>)],
     end: &AiOrderEnd,
-) -> CheckOutcome {
+) -> AiTestCheck {
     let hits = |criteria: &[Criterion], storey: Option<&str>| {
         orchestrator
             .select_by_criteria(criteria, storey)
@@ -1023,14 +1011,18 @@ fn evaluate(
             tolerance,
         } => {
             let snapshot = load_project(project).unwrap();
-            let axes: Vec<(&str, [[f64; 2]; 2])> = wall_records(&snapshot)
-                .filter(|(id, _)| wall.as_deref().is_none_or(|wall| wall == *id))
-                .filter_map(|(id, json)| Some((id, plan_axis(json)?)))
+            let axes: Vec<(String, [[f64; 2]; 2])> = derive_wall_parameters(&snapshot)
+                .iter()
+                .filter(|parameters| {
+                    wall.as_deref()
+                        .is_none_or(|wall| wall == parameters.entity_id())
+                })
+                .map(|parameters| (parameters.entity_id().to_string(), plan_axis(parameters)))
                 .collect();
             let near: Vec<&str> = axes
                 .iter()
                 .filter(|(_, axis)| runs_near(*axis, axis_near, *tolerance))
-                .map(|(id, _)| *id)
+                .map(|(id, _)| id.as_str())
                 .collect();
             let found = if near.is_empty() {
                 axes.iter()
@@ -1096,7 +1088,7 @@ fn evaluate(
             }
         }
     };
-    CheckOutcome {
+    AiTestCheck {
         check: describe(check),
         met,
         found,
@@ -1136,22 +1128,18 @@ fn connected_walls(project: &Path, wall_id: &str) -> Vec<String> {
         .collect()
 }
 
-/// The walls of `snapshot` with their records.
-fn wall_records(snapshot: &ProjectSnapshot) -> impl Iterator<Item = (&str, &Value)> {
-    snapshot
-        .objects()
-        .iter()
-        .filter(|object| *object.kind() == ComponentKind::Wall)
-        .filter_map(|object| Some((object.id(), snapshot.record(object.record_path())?.json()?)))
+/// The wall `id` of `snapshot` as the Project Kernel reads it; an error without one.
+fn wall(snapshot: &ProjectSnapshot, id: &str) -> Result<WallParameters, String> {
+    derive_wall_parameters(snapshot)
+        .into_iter()
+        .find(|parameters| parameters.entity_id() == id)
+        .ok_or_else(|| "nicht gefunden".to_string())
 }
 
-/// The ends of the axis of the wall record `json` in plan, `[x, y]`.
-fn plan_axis(json: &Value) -> Option<[[f64; 2]; 2]> {
-    let axis = json["placement"]["axis"].as_array()?;
-    let end = |index: usize| -> Option<[f64; 2]> {
-        Some([axis.get(index)?[0].as_f64()?, axis.get(index)?[1].as_f64()?])
-    };
-    Some([end(0)?, end(1)?])
+/// The ends of the axis of `wall` in plan, `[x, y]`.
+fn plan_axis(wall: &WallParameters) -> [[f64; 2]; 2] {
+    let [start, end] = wall.axis();
+    [[start[0], start[1]], [end[0], end[1]]]
 }
 
 /// Whether the axis `[start, end]` runs near `points` by at most `tolerance`: by one point
@@ -1197,10 +1185,7 @@ fn bounding_box(snapshot: &ProjectSnapshot, id: &str) -> Option<BoundingBox> {
 /// the axis lies inside the wall. An error says why there is no answer: no such wall, or
 /// one that does not run east–west or north–south.
 fn axis_side(snapshot: &ProjectSnapshot, id: &str) -> Result<Option<Direction>, String> {
-    let (_, json) = wall_records(snapshot)
-        .find(|(wall, _)| *wall == id)
-        .ok_or("nicht gefunden")?;
-    let [start, end] = plan_axis(json).ok_or("ohne Achse")?;
+    let [start, end] = plan_axis(&wall(snapshot, id)?);
     let bounds = bounding_box(snapshot, id).ok_or("ohne Körper")?;
     // Across the wall: y for a wall from east to west, x for one from south to north.
     let (across, [low, high]) = if (end[1] - start[1]).abs() < FACE_TOLERANCE {
@@ -1223,35 +1208,27 @@ fn axis_side(snapshot: &ProjectSnapshot, id: &str) -> Result<Option<Direction>, 
 /// Lengths of the plan that differ by no more than this are the same face (metres).
 const FACE_TOLERANCE: f64 = 1e-6;
 
-/// The Building Materials of the layers of the Assembly of the wall `id`, from its long face
-/// toward `from` to the other. An error says why there are none: no such wall, no Assembly
-/// or a wall that does not run across `from`.
+/// The Building Materials of the layers of the wall `id`, from its long face toward `from`
+/// to the other. An error says why there are none: no such wall, no layer with a Building
+/// Material or a wall that does not run across `from`.
 fn layers_from(
     snapshot: &ProjectSnapshot,
     id: &str,
     from: Direction,
 ) -> Result<Vec<String>, String> {
-    let (_, json) = wall_records(snapshot)
-        .find(|(wall, _)| *wall == id)
-        .ok_or("nicht gefunden")?;
-    let assembly = json["parameters"]["assemblyRef"]
-        .as_str()
-        .ok_or("ohne Aufbau")?;
-    let entry = snapshot
-        .cad_attributes()
+    let wall = wall(snapshot, id)?;
+    // The kernel gives the layers from the left face of the wall to its right one, seen from
+    // the start of its axis to its end.
+    let mut materials: Vec<String> = wall
+        .layers()
         .iter()
-        .find(|entry| entry.kind() == CadAttributeKind::Assembly && entry.id() == assembly)
-        .ok_or_else(|| format!("Aufbau {assembly} nicht gefunden"))?;
-    // The layers of an Assembly go from the left face of the wall to its right one, seen
-    // from the start of its axis to its end.
-    let mut materials: Vec<String> = entry.json()["layers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|layer| layer["materialRef"].as_str())
+        .filter_map(|layer| layer.material())
         .map(str::to_string)
         .collect();
-    let [start, end] = plan_axis(json).ok_or("ohne Achse")?;
+    if materials.is_empty() {
+        return Err("ohne Baustoff".to_string());
+    }
+    let [start, end] = plan_axis(&wall);
     let length = distance(start, end);
     let left = [-(end[1] - start[1]) / length, (end[0] - start[0]) / length];
     let toward = from.vector();

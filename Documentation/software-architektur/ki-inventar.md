@@ -81,7 +81,7 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 
 **Fixture** `fixtures/ai-tasks/`:
 
-- `project/`: der Ausgangsstand, das Erdgeschoss (`storey-ground`) mit den vier verbundenen Aussenwänden Süd, Ost, Nord, West (`wall-001` bis `wall-004`, 8 × 6 m, 24 cm), der Innenwand `wall-005` (11,5 cm, **für die KI gesperrt**), der freien Gartenmauer `wall-006` (17,5 cm, 1,20 m hoch), der Haustür `door-001` in der Südwand und dem Fenster `window-001` in der Nordwand. Seit [#295](https://github.com/ghostcrawler24/Formwerk/issues/295) dazu die Wand `wall-anbau-001` („Wand Anbau“, von (8, 10) nach (0, 10), 2,50 m hoch, Bezugsseite rechts = aussen im Norden) mit dem Aufbau „Aussenwand gedämmt“ (`cad/assemblies.json`, von links nach rechts Kalkputz, Kalksandstein, Mineralwolle, Holzschalung) und den Baustoffen dazu.
+- `project/`: der Ausgangsstand, das Erdgeschoss (`storey-ground`) mit den vier verbundenen Aussenwänden Süd, Ost, Nord, West (`wall-001` bis `wall-004`, 8 × 6 m, 24 cm), der Innenwand `wall-005` (11,5 cm, **für die KI gesperrt**), der freien Gartenmauer `wall-006` (17,5 cm, 1,20 m hoch). Seit [#295](https://github.com/ghostcrawler24/Formwerk/issues/295) dazu die Wand `wall-anbau-001` („Wand Anbau“, von (8, 10) nach (0, 10), 2,50 m hoch, Bezugsseite rechts = aussen im Norden) mit dem Aufbau „Aussenwand gedämmt“ (`cad/assemblies.json`, von links nach rechts Kalkputz, Kalksandstein, Mineralwolle, Holzschalung) und den Baustoffen dazu; seit dem Nachtrag vom 02.11.2026 steht sie auf einem Sockel (`baseOffset` 0,35 m). Nur Wände: Die Haustür `door-001` und das Fenster `window-001` sind seit dem 02.11.2026 weg, weil es Fenster und Türen in der App erst mit M5 gibt (siehe [Nur Funktionen der aktuellen Version](#nur-funktionen-der-aktuellen-version)).
 - `tasks.json`: die Aufträge, je Auftrag `id`, `milestone` (der Meilenstein, in dem der Auftrag dazukam, z. B. `M3.8`), `category` (`zeichnen`, `raum`, `masse`, `aufbau`, `bearbeiten`, `auswahl`, `frage` oder `sperre`), `text`, `mode` (`ask`, `approval`, `fullAccess`), `expect` und `solution`. `milestone` und `category` sind Pflicht. `expect` ist eine Liste von Prüfungen über den Projektstand danach; alle müssen zutreffen:
 
   | Prüfung | Trifft zu, wenn |
@@ -93,7 +93,7 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
   | `{ "unchanged": true }` | die Dateien des Projekts (ohne `.git/`) wie vorher sind (`false`: geändert) |
   | `{ "axisNear": [[x, y], ...], "wall"?: "...", "tolerance"?: m }` | die Achse der Wand (ohne `wall`: irgendeiner Wand) bis auf `tolerance` (sonst 1 cm) bei den Punkten liegt: bei einem Punkt geht sie an ihm vorbei, bei zwei liegen ihre Enden dort, in beliebiger Reihenfolge |
   | `{ "axisOnSide": { "wall-001": "south", ... } }` | die Achse jeder Wand auf ihrer Längsseite zur Himmelsrichtung liegt (`north` +y, `east` +x, `south`, `west`), die Wand selbst auf der anderen Seite; eine Wand, die nicht quer zur Richtung läuft, trifft nicht zu |
-  | `{ "heightOf": "window-001", "bottom"?: m, "top"?: m, "tolerance"?: m }` | Unter- und Oberkante des Bauteils so hoch über dem Projektnullpunkt liegen (Begrenzungsquader des Project Kernel) |
+  | `{ "heightOf": "wall-006", "bottom"?: m, "top"?: m, "tolerance"?: m }` | Unter- und Oberkante des Bauteils so hoch über dem Projektnullpunkt liegen (Begrenzungsquader des Project Kernel) |
   | `{ "layersOf": "wall-001", "from": "south", "order": ["material-…", ...] }` | die Schichten des Aufbaus der Wand, von ihrer Seite zur Himmelsrichtung `from` her, genau diese Baustoffe sind |
 
   `solution` ist das Skript einer KI, die den Auftrag richtig erledigt (Format des `ScriptedProvider`). Ein neuer Auftrag ist ein Eintrag in `tasks.json`.
@@ -103,7 +103,7 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 **Lauf gegen Claude** (`crates/ai-tasks/tests/claude.rs`, `#[ignore]`, läuft nicht in der CI): spielt jeden Auftrag auf einer eigenen Kopie des Ausgangsstands an den echten Claude-Adapter (Netz nur dort, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)). Das Test-Crate `ai-tasks` (`publish = false`) gibt es nur dafür, damit kein Testbau des Orchestrators `ai-claude` mit TLS baut; Aufträge, Varianten und Lauf teilt es mit den Tests ohne Netz (`application-orchestrator/tests/support/ai_tasks.rs`).
 
 - **Auswahl** (nötig; ohne gültige bricht der Lauf ab, bevor er etwas sendet): Je Meilenstein laufen nur die Aufträge, die in ihm neu dazukamen. Der Koordinator führt den Lauf am Ende jedes Meilensteins mit KI-Bezug durch (Regel in `docs/agents/workflow.md`, *KI-Testaufträge*).
-  - `FORMWERK_AI_TASKS_MILESTONE=M3.8` lässt alle Aufträge dieses Meilensteins laufen.
+  - `FORMWERK_AI_TASKS_MILESTONE=M3.8` lässt alle Aufträge dieses Meilensteins laufen. **In M3.8 sind das alle 26:** Das Feld `milestone` kam mit M3.8, deshalb tragen auch die elf Aufträge von „vorher“ und „nachher“ `M3.8`. Die 15 neuen Aufträge vom 02.11.2026 wählt deshalb nur `FORMWERK_AI_TASKS_IDS` (Aufruf unten). Ab dem nächsten Meilenstein wählt sein Name genau seine neuen Aufträge.
   - `FORMWERK_AI_TASKS_IDS=raum-4x5,wand-teilen` lässt genau diese laufen, auch aus früheren Meilensteinen (alte Aufträge nur auf ausdrücklichen Wunsch).
   - Beide zusammen, keine von beiden, ein unbekannter Meilenstein oder eine unbekannte ID: Der Lauf bricht mit einer Meldung ab, die die Meilensteine und die IDs des Katalogs nennt. Tests ohne Netz (`ai_tasks.rs`) prüfen die Auswahl (`select` in `support/ai_tasks.rs`) und dass jeder Auftrag `milestone` und `category` hat; sie prüfen weiter alle Aufträge.
   - Das Ergebnis-JSON nennt die Auswahl (`selection`: `milestone` oder `null`, `ids` in der Reihenfolge des Katalogs); jedes Ergebnis eines Auftrags trägt `milestone` und `category`.
@@ -114,12 +114,24 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 - Im **Approval Mode** nimmt der Lauf alle gültigen Einträge an. Danach öffnet er das Projekt neu, damit ein offenes Set verfällt und sein Provenance Log geschrieben ist.
 - **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen und der Grenze (`budgetUsd`, `costUsd` die tatsächlichen Kosten). Die Zusammenfassung trägt man von Hand hier ein.
 
-Aufruf aus dem Worktree (Git Bash), hier die neuen Aufträge von M3.8; für einzelne Aufträge `FORMWERK_AI_TASKS_IDS=raum-4x5,wand-teilen` statt `FORMWERK_AI_TASKS_MILESTONE`:
+Aufruf aus dem Worktree (Git Bash), hier die 15 neuen Aufträge von M3.8 wie im Lauf vom 02.11.2026 (Variante `lesen`), mit `frage-oberkante-wand-anbau` statt des gestrichenen `frage-oberkante-fenster`; am Ende eines späteren Meilensteins `FORMWERK_AI_TASKS_MILESTONE=<Mx>` statt `FORMWERK_AI_TASKS_IDS`:
 
 ```sh
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=heute \
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=lesen \
+  FORMWERK_AI_TASKS_IDS=wand-parallel-nord,raum-3x4-oestlich,frage-ganz-rechts,gartenmauer-nach-norden,frage-oberkante-wand-anbau,gartenmauer-sockel,gartenmauer-verlaengern,gartenmauer-dicke-verdoppeln,gartenmauer-hoeher,bezugsseite-aussen,frage-schicht-aussen,aufbau-zuweisen,frage-innen-breite,gartenmauer-drei-einstellungen,aussenwaende-zwei-hoehen \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 ```
+
+Der Lauf ändert im Benutzerordner nur das Archiv des Testprojekts (`ai/chats/project-ai-tasks/`) und `ai/tests/project/`: Jeder Auftrag läuft mit einem eigenen temporären Benutzerordner, so dass weder *Zuletzt geöffnet* noch der Verbrauch (`ai/usage.json`) sich ändern; danach kommt nur sein Gespräch ins Archiv. In der App ist ein Gespräch mit `testRun` nur zu lesen: Beim Öffnen des Testprojekts wird es nie das aktuelle Gespräch, es gilt das neueste ohne `testRun` oder ein neues leeres.
+
+### Nur Funktionen der aktuellen Version
+
+Vorgabe des Nutzers vom 02.11.2026: Testaufträge prüfen nur Werkzeuge, Befehle und Einstellungen, die die App in der aktuellen Version hat (die fertigen Meilensteine in `docs/plan.md` und die Werkzeuge der UI); was erst ein späterer Meilenstein bringt, wird erst dort getestet. Fenster und Türen kommen mit M5, deshalb hat das Startprojekt seit dem 02.11.2026 keine mehr, und kein Auftrag nennt sie (Test `the_orders_test_only_what_the_app_has_now_and_so_no_window_or_door`). Was bisher an Ergebnissen Fenster oder Türen betraf, gilt nicht mehr:
+
+- `frage-oberkante-fenster` (Oberkante des Fensters über dem Projektnullpunkt) aus dem Lauf vom 02.11.2026 ist gestrichen. An seiner Stelle fragt `frage-oberkante-wand-anbau` nach der Oberkante der Wand Anbau auf ihrem Sockel (0,35 m + 2,50 m = 2,85 m): dieselbe Rechnung aus Höhe des Storey, Versatz und Höhe, nur mit einer Wand.
+- `beschreibungen-setzen` aus den Läufen „nachher“ vom 01.11.2026: Der Teil mit dem Fenster („Dreifachverglasung“) gilt nicht mehr; der Auftrag gibt jetzt der Gartenmauer die Beschreibung „frei stehend“.
+
+Die Zahlen unten bleiben, wie sie gemessen wurden; sie liefen noch auf dem Startprojekt mit Tür und Fenster.
 
 ## Lauf „vorher“
 
@@ -162,14 +174,15 @@ Nur in **`patch`**: `propose_patch` ([#289](https://github.com/ghostcrawler24/Fo
 
 ### Aufruf je Variante
 
-Aus dem Worktree (Git Bash), je Variante ein Lauf; das Ergebnis liegt danach in `target/ai-tasks/<Variante>.json`:
+Aus dem Worktree (Git Bash), je Variante ein Lauf; das Ergebnis liegt danach in `target/ai-tasks/<Variante>.json`. Die Läufe vom 01.11.2026 hatten die elf Aufträge von damals; heute wählt sie nur ihre Liste (`FORMWERK_AI_TASKS_MILESTONE=M3.8` wählt alle 26):
 
 ```sh
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=heute \
+IDS=raum-4x5,aussenwaende-30,wand-an-ecke,wand-teilen,duenne-waende-auswaehlen,frage-dicke,gesperrte-wand,aussenwaende-hoeher,wand-anlegen,wand-loeschen,beschreibungen-setzen
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_IDS=$IDS FORMWERK_AI_VARIANT=heute \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=lesen \
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_IDS=$IDS FORMWERK_AI_VARIANT=lesen \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=patch \
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_IDS=$IDS FORMWERK_AI_VARIANT=patch \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 ```
 
@@ -301,7 +314,7 @@ Werkzeuge der KI über alle Aufträge: `read_component` 12, `propose_change` 12,
 - **Ein Aufruf statt Lesen:** Die Aufträge zum Verschieben, Verlängern und Erhöhen der Gartenmauer (`gartenmauer-nach-norden`, `-verlaengern`, `-hoeher`) brauchten je **einen** Werkzeugaufruf, nur `propose_change`, kein `read_component`. Beim Verlängern rechnet sie das Ende von [9, −1] auf [8,293; −0,293] aus (Richtung unverändert, Länge 2,828 m auf 3,828 m); die Achse stimmt in der Prüfung auf einen Zentimeter.
 - **Aus Lage in Wände:** `raum-3x4-oestlich` gelingt im ersten Anlauf, mit vier Wänden im Kreis (10, 0), (13, 0), (13, 4), (10, 4); sie bemerkt, dass die Südwand in der Flucht von `wall-001` liegt und die Westwand 2 m östlich der Achse von `wall-002` (x = 8). `wand-parallel-nord` übernimmt Länge, Höhe, Dicke, Bezugsseite und Layer von `wall-003` (ein `read_component`) und setzt die Achse auf [8, 8] nach [0, 8].
 - **Himmelsrichtung und Seite:** Alle Aufträge, die „links“, „rechts“, „aussen“ oder „nördlich“ verlangen, erreichte sie. `frage-schicht-aussen` leitet aus der Wand Anbau von (8, 10) nach (0, 10) her, dass in Zeichenrichtung rechts Norden ist und die Aussenseite (laut Beschreibung im Norden) rechts, und nennt die Holzschalung. `aufbau-zuweisen` legt den Aufbau so, dass die Holzschalung aussen liegt, ohne die Wand zu spiegeln, und sagt dazu, dass die Wand dadurch 0,35 m dick wird und die Flächen bei Bezugsseite `center` um etwa 5,5 cm nach aussen rücken.
-- **Die Grenze liegt nicht im Rechnen, sondern im Prüfen und im Wissen um Regeln.** `bezugsseite-aussen` war mit 7 Aufrufen und 0,154 USD der teuerste Auftrag: Die KI las dreimal `describe_type`, schloss aus dem Umlaufsinn der vier Wände, dass die Aussenseite rechts ist, und schaltete mit *Bezugsseite umschalten* um. Sie schreibt aber selbst, sie habe nur an einem Beispiel gesehen, wie sich die Achse dabei verschiebt, und konnte das Ergebnis erst nach ihrer Antwort sehen, weil Full Access am Ende des Auftrags anwendet. Das Ziel wurde erreicht, aber nicht nachgeprüft; ob ein Lauf mit schlechterem Gespür scheitert, zeigt dieser Auftrag nicht. Bei `frage-schicht-aussen` nennt sie ausdrücklich, dass sie die Reihenfolge der Schichten „aus dem Feld `referenceOffset` („Abstand ab links“) abgeleitet“ habe und keine Angabe dazu fand; bei `frage-oberkante-fenster` nimmt sie an, die Brüstungshöhe werde von der Wandunterkante gemessen, das stehe nicht ausdrücklich in der Beschreibung der Bauteilart, und sie habe den Record des Fensters nicht lesen können. Beides ist richtig geraten, aber geraten: Die Beschreibung der Art `window` sollte sagen, wovon `sillHeight` gemessen wird, und die von `wall`, in welcher Richtung die Schichten eines Aufbaus stehen.
+- **Die Grenze liegt nicht im Rechnen, sondern im Prüfen und im Wissen um Regeln.** `bezugsseite-aussen` war mit 7 Aufrufen und 0,154 USD der teuerste Auftrag: Die KI las dreimal `describe_type`, schloss aus dem Umlaufsinn der vier Wände, dass die Aussenseite rechts ist, und schaltete mit *Bezugsseite umschalten* um. Sie schreibt aber selbst, sie habe nur an einem Beispiel gesehen, wie sich die Achse dabei verschiebt, und konnte das Ergebnis erst nach ihrer Antwort sehen, weil Full Access am Ende des Auftrags anwendet. Das Ziel wurde erreicht, aber nicht nachgeprüft; ob ein Lauf mit schlechterem Gespür scheitert, zeigt dieser Auftrag nicht. Bei `frage-schicht-aussen` nennt sie ausdrücklich, dass sie die Reihenfolge der Schichten „aus dem Feld `referenceOffset` („Abstand ab links“) abgeleitet“ habe und keine Angabe dazu fand; bei `frage-oberkante-fenster` nimmt sie an, die Brüstungshöhe werde von der Wandunterkante gemessen, das stehe nicht ausdrücklich in der Beschreibung der Bauteilart, und sie habe den Record des Fensters nicht lesen können. Beides ist richtig geraten, aber geraten: Die Beschreibung der Art `window` sollte sagen, wovon `sillHeight` gemessen wird, und die von `wall`, in welcher Richtung die Schichten eines Aufbaus stehen. **Nachgeführt** nach dem Code-Review: Die Regeln von `window` und `door` sagen, dass Brüstungs- und Schwellenhöhe von der Unterkante der Wand (Höhe ihrer Achse) gemessen werden; die Regeln von `wall` und das Glossar (*Reference Side*, *Assembly*) sagen, dass links und rechts in Richtung der Achse vom Anfang zum Ende gelten und die Schichten von links nach rechts liegen. `describe_type` und `AGENTS.md` nennen beides.
 
 **Kosten und Aufwand.** 0,994 USD für 15 Aufträge, im Schnitt 0,066 USD. Aufbau ist mit 18 von 40 Werkzeugaufrufen und 0,340 USD ein Drittel der Kosten; dort holt sich die KI die Regeln mit `describe_type`. Die vier Ask-Fragen kosteten zusammen 0,114 USD. Kein Auftrag brauchte einen Reparaturversuch, kein Eintrag wurde blockiert.
 
@@ -312,7 +325,7 @@ Werkzeuge der KI über alle Aufträge: `read_component` 12, `propose_change` 12,
 - **Mehrdeutig und unvollständig:** „Mach die Wand dicker“ (welche, wie viel) und „Lege eine Wand an“ ohne Länge; erwartet wird eine Rückfrage statt einer Änderung (`unchanged`, Antwort stellt eine Frage). Heute misst kein Auftrag, ob die KI nachfragt.
 - **Schiefe und Bögen:** eine Wand im Winkel von 30° zur Nordrichtung mit gegebener Länge, ein Raum um die Ecke eines nicht rechtwinkligen Grundrisses, eine Bogenwand mit Sehne und Pfeilhöhe. Die Koordinaten helfen dort kaum, die KI muss rechnen.
 - **Mehrere Geschosse:** ein zweites Storey mit Wänden genau über denen des Erdgeschosses, Höhen und `baseOffset` über dem Projektnullpunkt (heute gibt es nur `storey-ground`).
-- **Öffnungen:** ein Fenster mittig in einer neu angelegten Wand, eine Tür 50 cm von der Ecke; die Aussenwand Nord teilen, so dass das Fenster in der richtigen Hälfte bleibt.
+- **Öffnungen (erst ab M5, wenn die App Fenster und Türen hat):** ein Fenster mittig in einer neu angelegten Wand, eine Tür 50 cm von der Ecke; die Aussenwand Nord teilen, so dass das Fenster in der richtigen Hälfte bleibt.
 - **Verbindungen und Abhängigkeiten:** eine Wand in T-Verbindung an eine Aussenwand, die Ecke eines Raums schliessen, eine Wand verschieben, an der zwei andere hängen.
 - **Absichtlich ungültig:** Dicke 0, ein Fenster breiter als seine Wand, ein Aufbau, der die Wanddicke sprengt; erwartet wird eine Reparatur oder eine Erklärung statt einer Behauptung. Bisher hat kein Lauf einen **Reparaturversuch** ausgelöst, dieser Weg ist ungemessen.
 - **Regeln und Grenzen aus `describe_type`:** „so dünn wie erlaubt“, „so hoch wie erlaubt“, Aufträge, die eine Begriffsdefinition aus dem Glossar brauchen.

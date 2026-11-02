@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::derivation::number_array2_field;
 use crate::derived_outputs::BoundingBox;
@@ -78,6 +78,12 @@ pub(super) fn box_quantities(bounding_box: &BoundingBox) -> BTreeMap<String, f64
 /// A length rounded to the millimetre, for the Kennwerte of the overview of the AI.
 pub(super) fn round_length(value: f64) -> f64 {
     (value * 1_000.0).round() / 1_000.0
+}
+
+/// A point in plan as `[x, y]` in metres, each rounded to the millimetre (and -0 to 0), for
+/// the Kennwerte of the overview of the AI.
+pub(super) fn plan_point([x, y]: [f64; 2]) -> Value {
+    json!([round_length(x) + 0.0, round_length(y) + 0.0])
 }
 
 pub(super) fn round_quantity(value: f64) -> f64 {

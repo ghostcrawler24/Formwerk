@@ -71,6 +71,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - Die Wand liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff, Aufbau, Linientypen und Oberflächen nennen bestehende Einträge der CAD-Attribute.
 - Die Wand hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Wände, nie beides.
 - Die Bezugsseite layer braucht einen Aufbau; referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten, und referenceOffset liegt zwischen 0 und der Gesamtdicke.
+- Links und rechts gelten in Richtung der Achse, vom Anfang (placement.axis[0]) zum Ende gesehen: Mit der Bezugsseite left ist die Achse die linke Längsseite und die Wand liegt rechts davon, mit right umgekehrt; die Schichten des Aufbaus liegen von links nach rechts, und referenceLayerBoundary und referenceOffset zählen von links.
 - Eine Verbindung (references.connections) nennt eine andere bestehende Wand, die zurück verbunden ist; verbundene Enden treffen sich im Grundriss, und ein T-Anschluss liegt auf der Bezugslinie zwischen den Enden der anderen Wand.
 
 ## Bauteilart `slab`
@@ -125,6 +126,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 - Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
 - Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand.
+- Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `door` (Tür)
@@ -139,6 +141,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 - Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
 - Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand.
+- Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `genericObject`
@@ -2295,13 +2298,13 @@ _Avoid_: Floor, Level
 Bezug der Höhenlage oder Höhe eines Bauteils auf einen Storey, meist mit Versatz. Ändert sich der Storey, passt sich das Bauteil an.
 _Avoid_: Storey Ownership, Floor Assignment
 
-**Coordinate System (Koordinatensystem)**:
-Das Koordinatensystem des Projekts, in Metern. Im Grundriss zeigt +x nach rechts (Osten) und +y nach oben (Norden). In Schnitt und Ansicht zeigt nach oben z, die Höhe über dem Projektnullpunkt; ein Storey liegt auf seiner Höhe (`elevation`), waagrecht verläuft die Schnitt- oder Blickrichtung. In 3D gelten x und y wie im Grundriss, z ist die Höhe. Die Achse einer Wand, die Mitte einer Öffnung und die Kennwerte der KI nennen Punkte als `[x, y]` in diesem System.
-_Avoid_: Weltkoordinaten, Raster
-
 **Base / Top Storey Reference**:
 Storey Reference der Unter- bzw. Oberkante eines Bauteils, mit Versatz.
 _Avoid_: Home Story, Origin Storey, Top Link, Upper Storey
+
+**Coordinate System (Koordinatensystem)**:
+Das Koordinatensystem des Projekts, in Metern. Im Grundriss zeigt +x nach rechts (Osten) und +y nach oben (Norden). In Schnitt und Ansicht zeigt nach oben z, die Höhe über dem Projektnullpunkt; ein Storey liegt auf seiner Höhe (`elevation`), waagrecht verläuft die Schnitt- oder Blickrichtung. In 3D gelten x und y wie im Grundriss, z ist die Höhe. Die Achse einer Wand, die Mitte einer Öffnung und die Kennwerte der KI nennen Punkte als `[x, y]` in diesem System.
+_Avoid_: Weltkoordinaten, Raster
 
 **Hosting Relationship**:
 Beziehung, in der ein Block einem Subblock Platz und Kontext gibt. Wird der Host gelöscht, gehen alle abhängigen Elemente mit.
@@ -2319,7 +2322,7 @@ _Avoid_: Hosting, Containment
 Gespeicherte Verbindung zweier Elemente über ihre Main Nodes, z. B. eine Wandecke.
 
 **Reference Side (Bezugsseite)**:
-Wo Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, Schicht (Übergang zwischen zwei Schichten) oder frei (Wert innerhalb der Gesamtdicke).
+Wo Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, Schicht (Übergang zwischen zwei Schichten) oder frei (Wert innerhalb der Gesamtdicke). Links und rechts gelten in Richtung der Achse, vom Anfang zum Ende gesehen: Bei `left` ist die Achse die linke Längsseite der Wand, die Wand liegt rechts davon, bei `right` umgekehrt; Schicht und frei zählen von der linken Seite.
 
 **Element Side (Seite)**:
 Benannte Fläche eines Bauteils nach ihrer Bedeutung, z. B. Wand innen, außen, oben oder Kante eines Umrisses; Ziel von Oberflächen-Overrides und Textur-Ausrichtung.
@@ -2356,7 +2359,7 @@ Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten)
 Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
 
 **Assembly (Aufbau)**:
-CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann.
+CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
 
 **Layer Kind (Schichtart)**:

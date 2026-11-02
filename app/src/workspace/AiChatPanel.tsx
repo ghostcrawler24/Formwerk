@@ -8,7 +8,14 @@ import { maskedKey, useAiAccounts } from "./AiAccounts";
 import { AiAttachmentBar } from "./AiAttachmentBar";
 import { useAiAttachments } from "./AiAttachments";
 import { chatDate, useAiChat, type AiChat, type ChatLine } from "./AiChat";
-import { OtherRuns, ReadingTestRun, TestRunList, testChats, userChats } from "./AiTestRuns";
+import {
+  OtherRuns,
+  ReadingTestRun,
+  TestRunList,
+  testChats,
+  userChats,
+  type Asking,
+} from "./AiTestRuns";
 import { modelNote } from "./AiModels";
 import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
 import { AiProposals, CHANGE_DONE } from "./AiProposals";
@@ -24,6 +31,7 @@ import {
   type ReferenceIndex,
   type Suggestion,
 } from "./AiReferences";
+import { DeleteConfirm } from "./DeleteConfirm";
 import {
   useCurrentSelectionTarget,
   type SelectionTarget,
@@ -191,8 +199,7 @@ export function AiChatPanel({
           <ChatHistory
             chats={chat.view.chats}
             onRead={chat.read}
-            onDelete={chat.deleteChat}
-            onDeleteRun={chat.deleteRun}
+            onDelete={chat.deleteChats}
             onBack={chat.closeHistory}
           />
         ) : (
@@ -469,17 +476,15 @@ function ChatHistory({
   chats,
   onRead,
   onDelete,
-  onDeleteRun,
   onBack,
 }: {
   chats: readonly AiChatSummary[] | null;
   onRead: (id: string) => void;
-  onDelete: (id: string) => Promise<boolean>;
-  onDeleteRun: (ids: readonly string[]) => Promise<boolean>;
+  onDelete: (ids: readonly string[]) => Promise<boolean>;
   onBack: () => void;
 }) {
-  // The conversation whose deletion waits for the answer of the user.
-  const [asking, setAsking] = useState<string | null>(null);
+  // What waits for the answer of the user before it is deleted.
+  const [asking, setAsking] = useState<Asking>(null);
   // Which of the two lists shows (#297), if the project has test runs; left out: the one of
   // the user, or, with none of those, the runs.
   const [picked, setPicked] = useState<"chats" | "runs" | null>(null);
@@ -497,19 +502,19 @@ function ChatHistory({
         <div role="group" aria-label="Filter" className="ai-chat-history-filter">
           {(
             [
-              ["chats", "Gespräche"],
-              ["runs", "Testläufe"],
+              ["chats", "Gespräche", "ai-chat"],
+              ["runs", "Testläufe", "validation"],
             ] as const
-          ).map(([key, name]) => (
-            <button
+          ).map(([key, name, icon]) => (
+            <SymbolButton
               key={key}
-              type="button"
-              className="btn"
-              aria-pressed={filter === key}
+              icon={icon}
+              name={name}
+              size={16}
+              className="btn ai-chat-history"
+              pressed={filter === key}
               onClick={() => setPicked(key)}
-            >
-              {name}
-            </button>
+            />
           ))}
         </div>
       )}
@@ -520,7 +525,6 @@ function ChatHistory({
           onAsk={setAsking}
           onRead={onRead}
           onDelete={onDelete}
-          onDeleteRun={onDeleteRun}
         />
       ) : own.length === 0 ? (
         <p className="ai-chat-history-empty" role="note">
@@ -532,23 +536,12 @@ function ChatHistory({
             const date = chatDate(row.started);
             return (
               <li key={row.id} className="ai-chat-history-item">
-                {asking === row.id ? (
-                  <div role="group" aria-label="Löschen bestätigen" className="ai-chat-confirm">
-                    <span>{`Gespräch vom ${date} löschen?`}</span>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        setAsking(null);
-                        void onDelete(row.id);
-                      }}
-                    >
-                      Löschen
-                    </button>
-                    <button type="button" className="btn" onClick={() => setAsking(null)}>
-                      Abbrechen
-                    </button>
-                  </div>
+                {asking?.kind === "chat" && asking.id === row.id ? (
+                  <DeleteConfirm
+                    question={`Gespräch vom ${date} löschen?`}
+                    onClose={() => setAsking(null)}
+                    onDelete={() => void onDelete([row.id])}
+                  />
                 ) : (
                   <>
                     <button
@@ -571,7 +564,7 @@ function ChatHistory({
                       name={`Gespräch vom ${date} löschen`}
                       size={16}
                       className="btn ai-chat-history-delete"
-                      onClick={() => setAsking(row.id)}
+                      onClick={() => setAsking({ kind: "chat", id: row.id })}
                     />
                   </>
                 )}

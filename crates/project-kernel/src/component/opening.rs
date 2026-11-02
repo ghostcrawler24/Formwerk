@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::placement::CoordinateFrame;
 use super::shape::{
-    aabb_from_points, normalized_vector, offset_point, round_length, round_quantity,
+    aabb_from_points, normalized_vector, offset_point, plan_point, round_length, round_quantity,
 };
 use super::wall::wall_faces;
 use crate::component_kind::ComponentKind;
@@ -264,11 +264,8 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
             json!(round_length(placement.center_distance)),
         ),
     ];
-    if let Some([x, y]) = center(snapshot, json, placement.center_distance) {
-        values.push((
-            "center",
-            json!([round_length(x) + 0.0, round_length(y) + 0.0]),
-        ));
+    if let Some(point) = center(snapshot, json, placement.center_distance) {
+        values.push(("center", plan_point(point)));
     }
     if let Some(sill_height) = json
         .get("parameters")

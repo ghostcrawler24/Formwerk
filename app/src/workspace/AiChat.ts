@@ -14,6 +14,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAiProviders } from "./AiModels";
+import type { TestChatSummary } from "./AiTestRuns";
 import type { SelectionTargets } from "./SelectionTarget";
 
 /** A line of the chat: what the user wrote, or a line an order added. */
@@ -33,7 +34,7 @@ export type ChatView =
       readonly kind: "reading";
       readonly record: AiChatRecord;
       /** The other runs of the same test order (#297), the newest first; none for a chat. */
-      readonly others: readonly AiChatSummary[];
+      readonly others: readonly TestChatSummary[];
     };
 
 /** The chat of the panel „KI“: its lines, its choice of provider, model and mode. */
@@ -81,15 +82,10 @@ export interface AiChat {
   /** *Zurück zum Chat*: shows the current conversation again. */
   closeHistory(): void;
   /**
-   * Deletes the conversation `id` and takes it out of the list. The current one empties the
-   * chat. Answers whether it worked.
+   * Deletes the conversations `ids` (one, or those of a test run, #297) and takes them out of
+   * the list. The current one empties the chat. Answers whether all went.
    */
-  deleteChat(id: string): Promise<boolean>;
-  /**
-   * Deletes the conversations `ids` of one test run (#297) and takes them out of the list.
-   * Answers whether all went.
-   */
-  deleteRun(ids: readonly string[]): Promise<boolean>;
+  deleteChats(ids: readonly string[]): Promise<boolean>;
 }
 
 /** The beginning of a conversation for people: `2026-11-01T09:30:00Z` as „01.11.2026, 09:30 UTC“. */
@@ -312,13 +308,13 @@ export function useAiChat(
         }
         const record = result.data;
         const task = record.testRun?.task.id;
-        let others: AiChatSummary[] = [];
+        let others: TestChatSummary[] = [];
         if (task !== undefined) {
           // The other results of the same order (#297): the same order in another run.
           const list = await backend.aiChats();
           if (list.status === "ok") {
             others = list.data.filter(
-              (row) =>
+              (row): row is TestChatSummary =>
                 row.id !== id &&
                 row.testRun?.task.id === task &&
                 row.testRun.run !== record.testRun?.run,
@@ -329,10 +325,7 @@ export function useAiChat(
       })();
     },
     closeHistory: () => setView({ kind: "chat" }),
-    async deleteChat(id) {
-      return deleteChats([id]);
-    },
-    deleteRun: (ids) => deleteChats(ids),
+    deleteChats,
     send(text, attachments) {
       if (running.current !== null || text.trim() === "") {
         return;

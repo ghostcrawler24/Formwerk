@@ -12,12 +12,13 @@
   "placement": {
     "coordinateFrame": "project",
     "axis": [
-      [8.0, 10.0, 0.0],
-      [0.0, 10.0, 0.0]
+      [8.0, 10.0, 0.35],
+      [0.0, 10.0, 0.35]
     ]
   },
   "parameters": {
     "height": 2.5,
+    "baseOffset": 0.35,
     "assemblyRef": "assembly-aussenwand-gedaemmt",
     "referenceSide": "right"
   }

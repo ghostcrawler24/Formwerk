@@ -1,6 +1,6 @@
 //! Testaufträge der KI (#280) at Seam B (ADR 0001): the fixture `fixtures/ai-tasks/` holds a
 //! project as it stands before (`project/`, the Erdgeschoss with seven walls, one of them
-//! with an Assembly, a door and a window) and the orders (`tasks.json`), each with its text,
+//! with an Assembly on a plinth) and the orders (`tasks.json`), each with its text,
 //! its AI Interaction Mode, the expectation about the project after it and a solution: the
 //! script of an AI that does it right. A task runs on a copy of the project of its own; in
 //! Approval every valid entry is accepted. The result of a task says whether the expectation
@@ -15,10 +15,12 @@
 //! test builds of the orchestrator have no network (ADR 0008). Both share the orders and the
 //! run in `support/ai_tasks.rs`.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::AiMode;
+use project_kernel::ComponentKind;
 use serde_json::{Value, json};
 
 mod support;
@@ -111,6 +113,27 @@ fn every_expectation_holds_after_its_solution_and_not_on_the_project_before() {
         assert!(solved.success, "{}: {:#?}", task.id, solved);
         let untouched = scripted(task, &do_nothing);
         assert!(!untouched.success, "{}: {:#?}", task.id, untouched);
+    }
+}
+
+#[test]
+fn the_orders_test_only_what_the_app_has_now_and_so_no_window_or_door() {
+    // Windows and doors come with M5 (docs/plan.md); until then neither the project the
+    // orders start from nor an order names one (rule in docs/agents/workflow.md).
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai-tasks");
+    let snapshot = project_kernel::load_project(fixture.join("project")).unwrap();
+    let kinds: Vec<(&str, &ComponentKind)> = snapshot
+        .objects()
+        .iter()
+        .map(|object| (object.id(), object.kind()))
+        .collect();
+    assert!(
+        kinds.iter().all(|(_, kind)| **kind == ComponentKind::Wall),
+        "{kinds:?}"
+    );
+    let catalog = std::fs::read_to_string(fixture.join("tasks.json")).unwrap();
+    for word in ["window", "door", "Fenster", "Tür"] {
+        assert!(!catalog.contains(word), "tasks.json names {word}");
     }
 }
 
@@ -397,12 +420,12 @@ fn the_check_height_holds_for_the_bottom_and_top_over_the_project_origin() {
         json!({ "heightOf": "wall-006", "bottom": 0.0, "top": 1.2 })
     ));
     assert!(!holds_before(json!({ "heightOf": "wall-006", "top": 1.5 })));
-    // The window has its sill at 0.90 m and is 1.385 m high.
+    // Wand Anbau stands 0.35 m above the Erdgeschoss and is 2.50 m high.
     assert!(holds_before(
-        json!({ "heightOf": "window-001", "bottom": 0.9, "top": 2.285 })
+        json!({ "heightOf": "wall-anbau-001", "bottom": 0.35, "top": 2.85 })
     ));
     assert!(!holds_before(
-        json!({ "heightOf": "window-001", "bottom": 0.0 })
+        json!({ "heightOf": "wall-anbau-001", "bottom": 0.0 })
     ));
     assert!(!holds_before(
         json!({ "heightOf": "wall-999", "bottom": 0.0 })

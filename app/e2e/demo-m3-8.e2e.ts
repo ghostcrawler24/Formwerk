@@ -246,13 +246,15 @@ test("the test runs of the AI: the test project shows them in the Verlauf with �
     await historyButton().click();
     const filter = browser().$('[role="group"][aria-label="Filter"]');
     await filter.waitForDisplayed();
-    expect(await filter.$("button=Gespräche").getAttribute("aria-pressed")).toBe("true");
+    const chats = filter.$('button[aria-label="Gespräche"]');
+    expect(await chats.getAttribute("aria-pressed")).toBe("true");
     await expect.poll(async () => (await historyRows()).length, { timeout: WAIT_TIMEOUT_MS }).toBe(1);
     expect(await (await historyRows())[0]!.getText()).toContain(USER_ORDER);
   });
 
   await step("*Testläufe* lists the two runs, the newest first, each with its orders and ✓/✗", async () => {
-    await browser().$('[role="group"][aria-label="Filter"]').$("button=Testläufe").click();
+    const filter = browser().$('[role="group"][aria-label="Filter"]');
+    await filter.$('button[aria-label="Testläufe"]').click();
     const runs = browser().$$('ul[aria-label="Testläufe"] > li[aria-label^="Testlauf vom"]');
     await expect.poll(async () => (await runs).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
     const newest = await (await runs)[0]!.getText();

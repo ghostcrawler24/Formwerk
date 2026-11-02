@@ -1,0 +1,8 @@
+/* The question before something of the history is deleted (#282, #297), in place of its row. */
+.ai-chat-confirm {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

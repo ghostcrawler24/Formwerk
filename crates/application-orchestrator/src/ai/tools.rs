@@ -120,7 +120,9 @@ fn read_project_file_tool() -> AiTool {
         description: format!(
             "Liest den Text einer Datei des Projekts, wie das offene Projekt sie jetzt hat \
              (auch mit Änderungen, die noch nicht gesichert sind). Erlaubt sind {}; höchstens \
-             {} KB je Datei. Ändert nichts am Projekt.",
+             {} KB je Datei. Ein Block liegt in objects/<ID>/object.json, ein Subblock (z. B. \
+             ein Fenster) im Ordner seines Hosts in objects/<Host-ID>/<ID>.json. Ändert nichts \
+             am Projekt.",
             READ_PLACES.describe(),
             MAX_FILE_BYTES / 1024
         ),

@@ -2,10 +2,20 @@ import type { AiChatSummary } from "../backend/BackendClient";
 import type { AiTestRun } from "../backend/bindings";
 import { SymbolButton } from "../layout/SymbolButton";
 import { chatDate, chatDay } from "./AiChat";
+import { DeleteConfirm } from "./DeleteConfirm";
 import "./AiTestRuns.css";
 
 /** A row of the history that is a conversation of a test run (#297). */
 export type TestChatSummary = AiChatSummary & { readonly testRun: AiTestRun };
+
+/**
+ * What of the history waits for the answer of the user before it is deleted: a conversation
+ * by its ID, or a test run with all its conversations; `null`: nothing.
+ */
+export type Asking =
+  | { readonly kind: "chat"; readonly id: string }
+  | { readonly kind: "run"; readonly run: string }
+  | null;
 
 /** The rows of the history that are conversations of a test run. */
 export function testChats(rows: readonly AiChatSummary[]): TestChatSummary[] {
@@ -56,8 +66,7 @@ function playedText(test: AiTestRun): string {
 /**
  * The runs of the test orders (#297), the newest first: the date, what was played, the model
  * and how many orders were met, and below the conversations with order, category and ✓/✗.
- * `asking` names what waits for the answer of the user: a conversation by its ID, a run as
- * `run:<ID>`.
+ * `asking` names what waits for the answer of the user before it is deleted.
  */
 export function TestRunList({
   rows,
@@ -65,14 +74,12 @@ export function TestRunList({
   onAsk,
   onRead,
   onDelete,
-  onDeleteRun,
 }: {
   rows: readonly TestChatSummary[];
-  asking: string | null;
-  onAsk: (what: string | null) => void;
+  asking: Asking;
+  onAsk: (what: Asking) => void;
   onRead: (id: string) => void;
-  onDelete: (id: string) => Promise<boolean>;
-  onDeleteRun: (ids: readonly string[]) => Promise<boolean>;
+  onDelete: (ids: readonly string[]) => Promise<boolean>;
 }) {
   return (
     <ul className="ai-chat-history-list" aria-label="Testläufe">
@@ -80,26 +87,14 @@ export function TestRunList({
         const first = group.rows[0];
         const day = chatDay(first.started);
         const met = group.rows.filter((row) => row.testRun.success).length;
-        const key = `run:${group.run}`;
         return (
           <li key={group.run} className="ai-test-run" aria-label={`Testlauf vom ${day}`}>
-            {asking === key ? (
-              <div role="group" aria-label="Löschen bestätigen" className="ai-chat-confirm">
-                <span>{`Testlauf vom ${day} mit ${group.rows.length} Gesprächen löschen?`}</span>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    onAsk(null);
-                    void onDeleteRun(group.rows.map((row) => row.id));
-                  }}
-                >
-                  Löschen
-                </button>
-                <button type="button" className="btn" onClick={() => onAsk(null)}>
-                  Abbrechen
-                </button>
-              </div>
+            {asking?.kind === "run" && asking.run === group.run ? (
+              <DeleteConfirm
+                question={`Testlauf vom ${day} mit ${group.rows.length} Gesprächen löschen?`}
+                onClose={() => onAsk(null)}
+                onDelete={() => void onDelete(group.rows.map((row) => row.id))}
+              />
             ) : (
               <div className="ai-test-run-head">
                 <div className="ai-test-run-title">
@@ -119,30 +114,19 @@ export function TestRunList({
                   name={`Testlauf vom ${day} löschen`}
                   size={16}
                   className="btn ai-chat-history-delete"
-                  onClick={() => onAsk(key)}
+                  onClick={() => onAsk({ kind: "run", run: group.run })}
                 />
               </div>
             )}
             <ul className="ai-chat-history-list ai-test-run-orders">
               {group.rows.map((row) => (
                 <li key={row.id} className="ai-chat-history-item">
-                  {asking === row.id ? (
-                    <div role="group" aria-label="Löschen bestätigen" className="ai-chat-confirm">
-                      <span>{`Testgespräch ${row.testRun.task.id} löschen?`}</span>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => {
-                          onAsk(null);
-                          void onDelete(row.id);
-                        }}
-                      >
-                        Löschen
-                      </button>
-                      <button type="button" className="btn" onClick={() => onAsk(null)}>
-                        Abbrechen
-                      </button>
-                    </div>
+                  {asking?.kind === "chat" && asking.id === row.id ? (
+                    <DeleteConfirm
+                      question={`Testgespräch ${row.testRun.task.id} löschen?`}
+                      onClose={() => onAsk(null)}
+                      onDelete={() => void onDelete([row.id])}
+                    />
                   ) : (
                     <>
                       <button
@@ -161,7 +145,7 @@ export function TestRunList({
                         name={`Testgespräch ${row.testRun.task.id} löschen`}
                         size={16}
                         className="btn ai-chat-history-delete"
-                        onClick={() => onAsk(row.id)}
+                        onClick={() => onAsk({ kind: "chat", id: row.id })}
                       />
                     </>
                   )}
@@ -192,7 +176,7 @@ export function OtherRuns({
   rows,
   onRead,
 }: {
-  rows: readonly AiChatSummary[];
+  rows: readonly TestChatSummary[];
   onRead: (id: string) => void;
 }) {
   return (
@@ -209,7 +193,7 @@ export function OtherRuns({
             onClick={() => onRead(row.id)}
           >
             <span className="ai-chat-history-date">
-              {`${chatDay(row.started)} ${mark(row.testRun?.success === true)}`}
+              {`${chatDay(row.started)} ${mark(row.testRun.success)}`}
             </span>
           </button>
         </li>

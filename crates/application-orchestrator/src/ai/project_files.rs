@@ -124,7 +124,7 @@ pub(crate) fn read_file(
     let text = match (&generated, snapshot.record(&relative)) {
         (Some(text), _) => text.as_str(),
         (None, Some(record)) => record.text(),
-        (None, None) => return Err(format!("Datei „{shown}“ nicht gefunden.")),
+        (None, None) => return Err(not_found(snapshot, &relative)),
     };
     if text.len() > MAX_FILE_BYTES {
         return Err(format!(
@@ -135,4 +135,28 @@ pub(crate) fn read_file(
         ));
     }
     Ok((shown, text.to_string()))
+}
+
+/// The message for the file `relative` that `snapshot` does not have. If its name names a
+/// component of the project, e.g. `objects/window-001/object.json` for a Subblock in the
+/// folder of its host, the message says where its file lies.
+fn not_found(snapshot: &ProjectSnapshot, relative: &Path) -> String {
+    let message = format!("Datei „{}“ nicht gefunden.", shown(relative));
+    // `objects/<ID>/object.json` names its folder, `objects/<Host-ID>/<ID>.json` its file.
+    let id = match relative.file_stem().and_then(|stem| stem.to_str()) {
+        Some("object") => relative
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str()),
+        stem => stem,
+    };
+    let Some(object) = id.and_then(|id| snapshot.objects().iter().find(|object| object.id() == id))
+    else {
+        return message;
+    };
+    format!(
+        "{message} Das Bauteil {} liegt in {}.",
+        object.id(),
+        shown(object.record_path())
+    )
 }

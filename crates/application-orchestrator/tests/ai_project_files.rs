@@ -193,6 +193,48 @@ fn a_file_over_256_kb_is_refused_and_a_missing_file_is_told() {
 }
 
 #[test]
+fn a_path_that_misses_a_known_component_names_where_it_lies() {
+    let user_data = UserDataFolder::new();
+    // window-001 is a Subblock: it lies in the folder of its host wall-001.
+    let script = format!(
+        "[{}, {}, {{ \"text\": \"Fertig.\" }}]",
+        read("objects/window-001/object.json"),
+        read("objects/wall-002/window-001.json"),
+    );
+    let (orchestrator, provider, _project) = open_with(&user_data, &script, |_| {});
+
+    run(&orchestrator, AiMode::Ask);
+
+    let requests = provider.requests();
+    for (index, path) in [
+        "objects/window-001/object.json",
+        "objects/wall-002/window-001.json",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let result = &tool_results(&requests[index + 1])[0];
+        assert!(result.contains("nicht gefunden"), "{result}");
+        assert!(result.contains(path), "{result}");
+        assert!(
+            result.contains("objects/wall-001/window-001.json"),
+            "{result}"
+        );
+    }
+    // The tool says beforehand where a Subblock lies.
+    let tool = requests[0]
+        .tools
+        .iter()
+        .find(|tool| tool.name == "read_project_file")
+        .unwrap();
+    assert!(
+        tool.description.contains("objects/<Host-ID>/<ID>.json"),
+        "{}",
+        tool.description
+    );
+}
+
+#[test]
 fn the_guide_and_the_schema_are_given_as_formwerk_writes_them() {
     let user_data = UserDataFolder::new();
     let script = format!(

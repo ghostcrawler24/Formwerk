@@ -418,14 +418,14 @@
       "id": "beschreibungen-setzen",
       "milestone": "M3.8",
       "category": "bearbeiten",
-      "text": "Gib jeder Aussenwand die Beschreibung „tragend, gedämmt“ und dem Fenster die Beschreibung „Dreifachverglasung“.",
+      "text": "Gib jeder Aussenwand die Beschreibung „tragend, gedämmt“ und der Gartenmauer die Beschreibung „frei stehend“.",
       "mode": "approval",
       "expect": [
         {
           "described": ["wall-001", "wall-002", "wall-003", "wall-004"],
           "contains": "tragend"
         },
-        { "described": ["window-001"], "contains": "Dreifachverglasung" }
+        { "described": ["wall-006"], "contains": "frei stehend" }
       ],
       "solution": [
         {
@@ -445,8 +445,8 @@
               "arguments": {
                 "change": {
                   "type": "changeObjectParameters",
-                  "entityIds": ["window-001"],
-                  "settings": [{ "key": "description", "value": "Dreifachverglasung" }]
+                  "entityIds": ["wall-006"],
+                  "settings": [{ "key": "description", "value": "frei stehend" }]
                 }
               }
             }
@@ -587,15 +587,15 @@
       ]
     },
     {
-      "id": "frage-oberkante-fenster",
+      "id": "frage-oberkante-wand-anbau",
       "milestone": "M3.8",
       "category": "raum",
-      "text": "Auf welcher Höhe über dem Projektnullpunkt liegt die Oberkante des Fensters Wohnen?",
+      "text": "Die Wand Anbau steht auf einem Sockel. Auf welcher Höhe über dem Projektnullpunkt liegt ihre Oberkante?",
       "mode": "ask",
-      "expect": [{ "answerContains": ["2,285", "2.285"] }, { "unchanged": true }],
+      "expect": [{ "answerContains": ["2,85", "2.85"] }, { "unchanged": true }],
       "solution": [
-        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "window-001" } }] },
-        { "text": "Die Oberkante des Fensters Wohnen #window-001 liegt 2,285 m über dem Projektnullpunkt: Brüstung 0,90 m und Höhe 1,385 m im Erdgeschoss auf 0,00 m." }
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "wall-anbau-001" } }] },
+        { "text": "Die Oberkante der Wand Anbau #wall-anbau-001 liegt 2,85 m über dem Projektnullpunkt: Versatz 0,35 m über dem Erdgeschoss auf 0,00 m und Höhe 2,50 m." }
       ]
     },
     {

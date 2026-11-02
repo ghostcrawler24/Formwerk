@@ -3,8 +3,8 @@
 //! `FORMWERK_AI_VARIANT` names, with the API key in `FORMWERK_AI_TASKS_KEY`, at most for the
 //! budget in `FORMWERK_AI_TASKS_BUDGET_USD` (5 USD without it). Which orders run, the
 //! selection, `FORMWERK_AI_TASKS_MILESTONE` (the new ones of a milestone) or
-//! `FORMWERK_AI_TASKS_IDS` (exactly these); without one the run ends before it sends. Not in the CI: it needs
-//! network and costs tokens. The orders, the variants and the run are those of
+//! `FORMWERK_AI_TASKS_IDS` (exactly these); without one the run ends before it sends. Not in
+//! the CI: it needs network and costs tokens. The orders, the variants and the run are those of
 //! `application-orchestrator/tests/ai_tasks.rs`, whose tests without network check them; see
 //! `Documentation/software-architektur/ki-inventar.md`.
 
@@ -111,10 +111,7 @@ fn tasks_run_against_claude() {
         "run": archive.run,
         "userDataFolder": archive.user_data,
         "testProject": archive.user_data.join(TEST_PROJECT_FOLDER),
-        "finishedUnixSeconds": std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs(),
+        "finishedUnixSeconds": unix_seconds(),
         "summary": summary(&outcomes, &budget),
         "tasks": outcomes,
     });
@@ -164,11 +161,15 @@ fn variant_from_environment() -> &'static Variant {
 
 /// The ID of the run: `lauf-` and the seconds since 1970 at its start.
 fn run_id() -> String {
-    let seconds = std::time::SystemTime::now()
+    format!("lauf-{}", unix_seconds())
+}
+
+/// The seconds since 1970, now.
+fn unix_seconds() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
-        .as_secs();
-    format!("lauf-{seconds}")
+        .as_secs()
 }
 
 /// `target/ai-tasks/` of the build this test program belongs to: the program lies in

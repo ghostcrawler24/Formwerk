@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::ProjectSnapshot;
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::shape::{
-    aabb_from_points, normalized_vector, offset_point, round_length, round_quantity,
+    aabb_from_points, normalized_vector, offset_point, plan_point, round_length, round_quantity,
 };
 use crate::component::thickness::object_thickness;
 use crate::connection::{WallEnd, wall_connections};
@@ -100,8 +100,8 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
         values.push(("height", json!(round_length(height))));
     }
     if let Some([start, end]) = wall_axis(json) {
-        values.push(("start", plan_point(start)));
-        values.push(("end", plan_point(end)));
+        values.push(("start", plan_point([start[0], start[1]])));
+        values.push(("end", plan_point([end[0], end[1]])));
         if let Some(angle) = wall_arc_angle(json).filter(|angle| *angle != 0.0) {
             values.push(("arcAngle", json!(angle)));
         }
@@ -144,11 +144,6 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
         }
     }
     values
-}
-
-/// `point` in plan as `[x, y]` in metres, rounded to the millimetre.
-fn plan_point(point: [f64; 3]) -> Value {
-    json!([round_length(point[0]) + 0.0, round_length(point[1]) + 0.0])
 }
 
 /// [`faces_across_axis`] of the wall `json` by its layers and its Reference Side; `None`

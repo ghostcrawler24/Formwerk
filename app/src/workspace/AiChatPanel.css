@@ -266,6 +266,12 @@ button.ai-ref-link:hover {
   padding: 3px 6px;
 }
 
+/* The filter Gespräche/Testläufe (#297) above the lists. */
+.ai-chat-history-filter {
+  display: flex;
+  gap: 4px;
+}
+
 .ai-chat-reading {
   display: flex;
   align-items: center;
@@ -314,14 +320,6 @@ button.ai-ref-link:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ai-chat-confirm {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
 }
 
 .ai-chat-history-empty {

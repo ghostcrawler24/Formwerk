@@ -1,13 +1,4 @@
 /* Testläufe im Verlauf (#297). */
-.ai-chat-history-filter {
-  display: flex;
-  gap: 4px;
-}
-
-.ai-chat-history-filter .btn[aria-pressed="true"] {
-  font-weight: 600;
-}
-
 .ai-test-run {
   display: flex;
   flex-direction: column;
