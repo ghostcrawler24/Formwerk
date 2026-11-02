@@ -41,6 +41,8 @@ fn a_wall_with_an_assembly_and_a_connected_wall_gives_length_height_assembly_and
         json!({
             "length": 4.0,
             "height": 2.8,
+            "start": [0.0, 0.0],
+            "end": [4.0, 0.0],
             "assembly": { "id": "assembly-exterior-wall", "name": "Außenwand" },
             "referenceSide": "center",
             "connectedAtEnd": ["wall-corner-001"],
@@ -57,6 +59,8 @@ fn a_wall_with_a_thickness_gives_it_and_the_wall_it_starts_at() {
         json!({
             "length": 3.0,
             "height": 2.8,
+            "start": [4.0, 0.0],
+            "end": [4.0, 3.0],
             "thickness": 0.24,
             "referenceSide": "center",
             "connectedAtStart": ["wall-exterior-001"],
@@ -79,7 +83,13 @@ fn a_window_and_a_door_give_width_height_and_the_distance_of_their_centre_from_t
 
     assert_eq!(
         key_values(&snapshot, "window-001"),
-        json!({ "width": 1.0, "height": 1.2, "centerDistanceFromWallStart": 2.0 })
+        json!({
+            "width": 1.0,
+            "height": 1.2,
+            "centerDistanceFromWallStart": 2.0,
+            "center": [2.0, 0.0],
+            "sillHeight": 0.9,
+        })
     );
     let door = key_values(&snapshot, "door-001");
     assert!(door["width"].is_number() && door["centerDistanceFromWallStart"].is_number());
@@ -116,4 +126,77 @@ fn the_other_kinds_give_none() {
         let module = component_module(&kind).expect("a known kind has a module");
         assert!(module.key_values(&snapshot, &json!({})).is_empty());
     }
+}
+
+const WALL_001: &str =
+    include_str!("../../../fixtures/valid-wall-hosted-opening/objects/wall-001/object.json");
+const WINDOW_001: &str =
+    include_str!("../../../fixtures/valid-wall-hosted-opening/objects/wall-001/window-001.json");
+
+#[test]
+fn a_wall_gives_the_start_and_the_end_of_its_axis_in_metres_rounded_to_the_millimetre() {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/wall-001/object.json",
+        WALL_001.replace("[4.0, 0.0, 0.0]", "[4.12345, 0.0004, 0.0]"),
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+    let values = key_values(&snapshot, "wall-001");
+
+    assert_eq!(values["start"], json!([0.0, 0.0]));
+    assert_eq!(values["end"], json!([4.123, 0.0]));
+}
+
+#[test]
+fn a_curved_wall_gives_the_angle_of_its_arc_a_straight_wall_none() {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/wall-001/object.json",
+        WALL_001.replace(
+            "\"axis\"",
+            "\"arcAngle\": 90.0,
+    \"axis\"",
+        ),
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+    let values = key_values(&snapshot, "wall-001");
+
+    assert_eq!(values["arcAngle"], json!(90.0));
+    assert_eq!(values["start"], json!([0.0, 0.0]));
+    assert_eq!(values["end"], json!([4.0, 0.0]));
+    // The length is the one of the arc: r = 4 / (2 sin 45°), 90° of it.
+    assert_eq!(values["length"], json!(4.443));
+    let straight = load_project(HOSTED_OPENING).expect("fixture should load");
+    assert!(key_values(&straight, "wall-001").get("arcAngle").is_none());
+}
+
+#[test]
+fn the_centre_of_an_opening_in_a_curved_wall_lies_on_the_arc() {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/wall-001/object.json",
+        WALL_001.replace(
+            "\"axis\"",
+            "\"arcAngle\": 180.0,
+    \"axis\"",
+        ),
+    );
+    // Half a circle of radius 2 on the chord from (0, 0) to (4, 0): half its length along
+    // (pi metres) is the apex of the arc, at x = 2 and 2 m beside the chord.
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        WINDOW_001.replace(
+            "\"centerDistanceAlongHost\": 2.0",
+            "\"centerDistanceAlongHost\": 3.141592653589793",
+        ),
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+    let center = key_values(&snapshot, "window-001")["center"].clone();
+
+    let [x, y] = [center[0].as_f64().unwrap(), center[1].as_f64().unwrap()];
+    assert!((x - 2.0).abs() < 1e-3, "{center}");
+    assert!((y.abs() - 2.0).abs() < 1e-3, "{center}");
 }

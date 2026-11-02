@@ -103,6 +103,8 @@ fn the_system_text_names_the_description_and_the_key_values_of_a_wall_with_its_c
         serde_json::json!({
             "length": 4.0,
             "height": 2.8,
+            "start": [0.0, 0.0],
+            "end": [4.0, 0.0],
             "thickness": 0.24,
             "referenceSide": "center",
             "connectedAtEnd": ["wall-002"],
@@ -117,6 +119,64 @@ fn the_system_text_names_the_description_and_the_key_values_of_a_wall_with_its_c
         .unwrap();
     assert_eq!(corner["keyValues"]["thickness"], 0.2);
     assert!(corner.get("description").is_none(), "{corner}");
+}
+
+#[test]
+fn the_system_text_names_the_position_of_a_window_and_the_elevation_of_the_storeys() {
+    let user_data = UserDataFolder::new();
+    let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }]"#).unwrap());
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    run_ai_order(&orchestrator, &ask("Wo ist das Fenster?"), &AiCancel::new());
+
+    let context = &provider.requests()[0].system;
+    let (_, overview) = context
+        .split_once("Übersicht des Modells (JSON):\n")
+        .expect("the overview");
+    let overview: serde_json::Value = serde_json::from_str(overview).unwrap();
+    let wall = overview["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|component| component["id"] == "wall-001")
+        .unwrap();
+    let window = wall["subblocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|subblock| subblock["id"] == "window-001")
+        .expect("the window is a subblock of the wall");
+    assert_eq!(window["keyValues"]["center"], serde_json::json!([2.0, 0.0]));
+    assert_eq!(window["keyValues"]["sillHeight"], 0.9);
+    // A Storey says its height above the project zero point; its own height it says too.
+    assert_eq!(overview["storeys"][0]["elevation"], 0.0);
+    assert!(overview["storeys"][0].get("height").is_some(), "{overview}");
+}
+
+#[test]
+fn the_system_text_explains_the_coordinate_system() {
+    let user_data = UserDataFolder::new();
+    let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }]"#).unwrap());
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    run_ai_order(&orchestrator, &ask("Hallo"), &AiCancel::new());
+
+    let context = &provider.requests()[0].system;
+    let rules = context
+        .split("Übersicht des Modells (JSON)")
+        .next()
+        .unwrap();
+    for part in [
+        "+x nach rechts (Osten)",
+        "+y nach oben (Norden)",
+        "z",
+        "Projektnullpunkt",
+    ] {
+        assert!(
+            rules.contains(part),
+            "the rules should say {part}:\n{rules}"
+        );
+    }
 }
 
 #[test]

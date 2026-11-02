@@ -81,6 +81,10 @@ _Avoid_: Floor, Level
 Bezug der Höhenlage oder Höhe eines Bauteils auf einen Storey, meist mit Versatz. Ändert sich der Storey, passt sich das Bauteil an.
 _Avoid_: Storey Ownership, Floor Assignment
 
+**Coordinate System (Koordinatensystem)**:
+Das Koordinatensystem des Projekts, in Metern. Im Grundriss zeigt +x nach rechts (Osten) und +y nach oben (Norden). In Schnitt und Ansicht zeigt nach oben z, die Höhe über dem Projektnullpunkt; ein Storey liegt auf seiner Höhe (`elevation`), waagrecht verläuft die Schnitt- oder Blickrichtung. In 3D gelten x und y wie im Grundriss, z ist die Höhe. Die Achse einer Wand, die Mitte einer Öffnung und die Kennwerte der KI nennen Punkte als `[x, y]` in diesem System.
+_Avoid_: Weltkoordinaten, Raster
+
 **Base / Top Storey Reference**:
 Storey Reference der Unter- bzw. Oberkante eines Bauteils, mit Versatz.
 _Avoid_: Home Story, Origin Storey, Top Link, Upper Storey

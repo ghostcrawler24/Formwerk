@@ -248,20 +248,51 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
     Some(aabb_from_points(&points))
 }
 
-/// Width, height and the distance of the centre of the opening `json` from the start of its
-/// wall, for the overview of the AI.
-pub(super) fn key_values(json: &Value) -> Vec<(&'static str, Value)> {
+/// Width, height, the distance of the centre of the opening `json` from the start of its
+/// wall and the centre itself (`center` as `[x, y]`, on the arc of a curved wall), and the
+/// height above the floor of the wall if the opening has one (`sillHeight`, a window), for
+/// the overview of the AI.
+pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
     let Some(placement) = OpeningPlacement::of(json) else {
         return Vec::new();
     };
-    vec![
+    let mut values = vec![
         ("width", json!(round_length(placement.width))),
         ("height", json!(round_length(placement.height))),
         (
             "centerDistanceFromWallStart",
             json!(round_length(placement.center_distance)),
         ),
-    ]
+    ];
+    if let Some([x, y]) = center(snapshot, json, placement.center_distance) {
+        values.push((
+            "center",
+            json!([round_length(x) + 0.0, round_length(y) + 0.0]),
+        ));
+    }
+    if let Some(sill_height) = json
+        .get("parameters")
+        .and_then(|parameters| number_field(parameters, "sillHeight"))
+    {
+        values.push(("sillHeight", json!(round_length(sill_height))));
+    }
+    values
+}
+
+/// The centre of the opening `json` in plan, `center_distance` metres along the axis of its
+/// host wall: on the straight axis or on the arc; `None` if the host is unreadable.
+fn center(snapshot: &ProjectSnapshot, json: &Value, center_distance: f64) -> Option<[f64; 2]> {
+    let host = snapshot.first_object(object_host_reference(json)?)?;
+    let host_json = snapshot.record(host.record_path())?.json()?;
+    let [start, end] = wall_axis(host_json)?;
+    if let Some(arc) = wall_axis_arc(host_json)? {
+        return Some(arc.point(center_distance, 0.0));
+    }
+    let direction = normalized_vector(start, end)?;
+    Some([
+        start[0] + direction[0] * center_distance,
+        start[1] + direction[1] * center_distance,
+    ])
 }
 
 /// Width, height and area of the opening `json`, and `hostCount`: 1 if its host is a 3D

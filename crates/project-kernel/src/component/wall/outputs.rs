@@ -16,7 +16,7 @@ use crate::derivation::{
 };
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::{
-    lean_across_axis, number_field, resolved_wall_height, wall_axis, wall_axis_arc,
+    lean_across_axis, number_field, resolved_wall_height, wall_arc_angle, wall_axis, wall_axis_arc,
     wall_axis_length, wall_inclination, wall_reference_side,
 };
 use crate::representation::string_field;
@@ -87,8 +87,10 @@ pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<S
     quantities
 }
 
-/// Length, height, thickness or Assembly (ID and name), Reference Side and the IDs of the
-/// walls connected at the start and at the end of the wall `json`, for the overview of the AI.
+/// Length, height, the position of the axis (`start` and `end` as `[x, y]`, with `arcAngle`
+/// if the wall is curved), thickness or Assembly (ID and name), Reference Side and the IDs of
+/// the walls connected at the start and at the end of the wall `json`, for the overview of
+/// the AI.
 pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
     let mut values = Vec::new();
     if let Some(length) = wall_axis_length(json) {
@@ -96,6 +98,13 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
     }
     if let Some(height) = resolved_wall_height(snapshot, json) {
         values.push(("height", json!(round_length(height))));
+    }
+    if let Some([start, end]) = wall_axis(json) {
+        values.push(("start", plan_point(start)));
+        values.push(("end", plan_point(end)));
+        if let Some(angle) = wall_arc_angle(json).filter(|angle| *angle != 0.0) {
+            values.push(("arcAngle", json!(angle)));
+        }
     }
     let parameters = json.get("parameters");
     if let Some(thickness) = parameters.and_then(|parameters| number_field(parameters, "thickness"))
@@ -135,6 +144,11 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
         }
     }
     values
+}
+
+/// `point` in plan as `[x, y]` in metres, rounded to the millimetre.
+fn plan_point(point: [f64; 3]) -> Value {
+    json!([round_length(point[0]) + 0.0, round_length(point[1]) + 0.0])
 }
 
 /// [`faces_across_axis`] of the wall `json` by its layers and its Reference Side; `None`

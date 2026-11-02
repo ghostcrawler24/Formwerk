@@ -26,8 +26,8 @@ impl ComponentModule for Door {
         ]
     }
 
-    fn key_values(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
-        opening::key_values(json)
+    fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+        opening::key_values(snapshot, json)
     }
 
     fn validate(

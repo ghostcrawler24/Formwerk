@@ -197,6 +197,21 @@ fn describe_type_looks_up_a_term_of_the_glossary_in_english_and_german() {
 }
 
 #[test]
+fn describe_type_gives_the_coordinate_system_in_english_and_german() {
+    let (results, _) = describe(&["Coordinate System", "koordinatensystem"]);
+
+    for result in &results {
+        assert!(
+            result.contains("Coordinate System (Koordinatensystem)"),
+            "{result}"
+        );
+        assert!(result.contains("+x nach rechts (Osten)"), "{result}");
+        assert!(result.contains("+y nach oben (Norden)"), "{result}");
+        assert!(result.contains("Projektnullpunkt"), "{result}");
+    }
+}
+
+#[test]
 fn describe_type_gives_the_fields_of_a_command_and_what_blocks_it() {
     let (results, _) = describe(&["moveCorner"]);
 

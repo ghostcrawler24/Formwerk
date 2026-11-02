@@ -89,7 +89,7 @@ fn an_order_with_a_parameter_reference_has_the_parameters_of_that_component_in_t
     // The rest of the model stays in the overview, with the Kennwerte but not all parameters.
     assert!(overview.contains(&other), "{overview}");
     assert!(overview.contains("0.31"), "{overview}");
-    assert!(!context.contains("sillHeight"), "{context}");
+    assert!(!context.contains("thresholdHeight"), "{context}");
 }
 
 #[test]
@@ -101,8 +101,9 @@ fn an_order_without_a_reference_has_only_the_key_values_in_the_context() {
     let context = context_of(&orchestrator, &provider, "Was steckt im Modell?");
 
     assert!(!context.contains("Referenziert"), "{context}");
-    // #284: the thickness is a Kennwert of the overview, a parameter like sillHeight is not.
-    assert!(!context.contains("sillHeight"), "{context}");
+    // #284: the thickness is a Kennwert of the overview, a parameter like thresholdHeight is
+    // not (the sill height is one since #293).
+    assert!(!context.contains("thresholdHeight"), "{context}");
 }
 
 #[test]

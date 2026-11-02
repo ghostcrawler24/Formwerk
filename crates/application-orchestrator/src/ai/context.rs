@@ -66,7 +66,10 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode, offered: &[A
          liefert das Werkzeug read_component. Sollen \
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
          wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
-         Projekt.{reading} Längen sind in Metern.\n\
+         Projekt.{reading} Längen sind in Metern. Koordinatensystem: Im Grundriss zeigt +x nach \
+         rechts (Osten) und +y nach oben (Norden); z ist die Höhe über dem Projektnullpunkt, \
+         auch in Schnitt, Ansicht und 3D; Punkte nennst du als [x, y] in Metern, ein Storey liegt \
+         auf seiner Höhe (elevation).\n\
          Übersicht des Modells (JSON):\n{}",
         overview(snapshot)
     )
