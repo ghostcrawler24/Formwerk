@@ -1555,6 +1555,20 @@ met: boolean;
  */
 found: string }
 /**
+ * What the AI answered to the follow-up request after a test order (#300): where it found
+ * the exact information it needed, what was missing, and how the context would have been
+ * quicker to find. Only collected: the AI Harness evaluates it.
+ */
+export type AiTestComment = { 
+/**
+ * The text of the answer, in Markdown.
+ */
+text: string; 
+/**
+ * Tokens and estimated costs of the follow-up request, not of the order.
+ */
+usage: AiOrderUsage }
+/**
  * What a run of the test orders (#280, #296) records of an order it played as a
  * conversation, so the history can show it and compare runs (#297). The run is a test of the
  * repository; the app only reads this and never writes it.
@@ -1592,7 +1606,12 @@ toolCalls: string[];
 /**
  * Tokens and estimated costs of the order.
  */
-usage: AiOrderUsage }
+usage: AiOrderUsage; 
+/**
+ * The comment of the AI on the order (#300); left out if the run asked for none, or the
+ * AI gave none (budget reached, no answer).
+ */
+comment?: AiTestComment | null }
 /**
  * What a run of test orders played.
  */

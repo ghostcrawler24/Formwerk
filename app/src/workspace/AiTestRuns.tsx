@@ -159,12 +159,23 @@ export function TestRunList({
   );
 }
 
-/** The order of a test conversation that is read: its ID, category and whether it was met. */
+/**
+ * The order of a test conversation that is read: its ID, category and whether it was met, and
+ * below it, set apart, the comment of the AI on the order (#300) if it gave one.
+ */
 export function ReadingTestRun({ test }: { test: AiTestRun }) {
   return (
-    <p className="ai-test-run-order" role="note">
-      {`Auftrag ${test.task.id} · ${test.task.category} · ${mark(test.success)}`}
-    </p>
+    <>
+      <p className="ai-test-run-order" role="note">
+        {`Auftrag ${test.task.id} · ${test.task.category} · ${mark(test.success)}`}
+      </p>
+      {test.comment == null ? null : (
+        <section className="ai-test-run-comment" aria-label="Kommentar der KI">
+          <h4>Kommentar der KI</h4>
+          <p>{test.comment.text}</p>
+        </section>
+      )}
+    </>
   );
 }
 

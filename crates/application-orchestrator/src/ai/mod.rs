@@ -65,7 +65,9 @@ pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
 pub use attachments::{AiFile, AiOrderAttachments};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
-pub use chat::{AiChatRecord, AiChatSummary, AiTestCheck, AiTestRun, AiTestSelection, AiTestTask};
+pub use chat::{
+    AiChatRecord, AiChatSummary, AiTestCheck, AiTestComment, AiTestRun, AiTestSelection, AiTestTask,
+};
 pub use lock_question::{AiLockAnswer, AiLockQuestion};
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};

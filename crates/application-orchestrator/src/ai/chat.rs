@@ -79,6 +79,22 @@ pub struct AiTestRun {
     pub tool_calls: Vec<String>,
     /// Tokens and estimated costs of the order.
     pub usage: AiOrderUsage,
+    /// The comment of the AI on the order (#300); left out if the run asked for none, or the
+    /// AI gave none (budget reached, no answer).
+    #[specta(optional)]
+    pub comment: Option<AiTestComment>,
+}
+
+/// What the AI answered to the follow-up request after a test order (#300): where it found
+/// the exact information it needed, what was missing, and how the context would have been
+/// quicker to find. Only collected: the AI Harness evaluates it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTestComment {
+    /// The text of the answer, in Markdown.
+    pub text: String,
+    /// Tokens and estimated costs of the follow-up request, not of the order.
+    pub usage: AiOrderUsage,
 }
 
 /// What a run of test orders played.
@@ -450,6 +466,10 @@ fn markdown(chat: &AiChatRecord) -> String {
             test.run
         ));
     }
+    let comment = chat
+        .test_run
+        .as_ref()
+        .and_then(|test| test.comment.as_ref());
     for line in &chat.lines {
         match line {
             AiChatLine::User { text, mode } => blocks.push(match mode {
@@ -463,6 +483,9 @@ fn markdown(chat: &AiChatRecord) -> String {
             AiChatLine::ChangeSet { entries } => blocks.extend(entries.iter().map(entry_quote)),
             AiChatLine::Account { text } => blocks.push(quote("✗", text)),
         }
+    }
+    if let Some(comment) = comment {
+        blocks.push(format!("## Kommentar der KI\n\n{}", comment.text));
     }
     let mut text = blocks.join("\n\n");
     text.push('\n');

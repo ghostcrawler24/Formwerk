@@ -17,8 +17,8 @@ use ai_provider::{
 };
 use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiChatRecord, AiDecision, AiEntryStatus, AiMode, AiOrder, AiOrderEnd,
-    AiOrderStatus, AiOrderUsage, AiPrice, AiSetEntry, AiTestCheck, AiTestRun, AiTestSelection,
-    AiTestTask, run_ai_order,
+    AiOrderStatus, AiOrderUsage, AiPrice, AiSetEntry, AiTestCheck, AiTestComment, AiTestRun,
+    AiTestSelection, AiTestTask, run_ai_order,
 };
 use application_orchestrator::{Criterion, Orchestrator, ParameterValue};
 use project_kernel::{
@@ -31,6 +31,29 @@ use serde_json::Value;
 use crate::support::{
     FakeEngine, UserDataFolder, fixture_project, folder_contents, orchestrator_with,
 };
+
+/// Why a task has no comment of the AI: the budget of the run was reached before the
+/// follow-up request.
+pub const COMMENT_SKIPPED: &str = "Kommentar entfallen (Budget erreicht)";
+
+/// The follow-up request after an order (#300), sent in Ask Mode once the expectation is
+/// checked. The AI fills three sections, short and concrete, and changes nothing. The run
+/// puts what the AI did before it (the order, its answer, its tool calls), because an order
+/// of the app does not remember another.
+pub const COMMENT_REQUEST: &str = "Der Auftrag ist erledigt und geprüft. Ändere jetzt nichts mehr: kein Änderungsvorschlag, kein Patch. Antworte nur mit einem Kommentar zu deinem Vorgehen, ohne Einleitung und ohne Überschriften mit #, in genau diesen drei Abschnitten, knapp und konkret in Stichpunkten:
+
+**Fundorte**
+Welche Information für den Auftrag hast du woher? Nenne je Information die genaue Quelle: Systemtext oder Übersicht, ein Werkzeug mit Bauteil-ID (`read_component`), Pfad (`read_project_file`), Typnamen (`describe_type`) oder die Antwort von `propose_change`, und den Feldnamen oder Schlüssel, den du dort gelesen hast.
+
+**Fehlte**
+Was hast du gesucht, geraten oder nicht gefunden? Nenne Werkzeug, Pfad und Feldname, wo du gesucht hast. Fehlte nichts, schreibe „Nichts“.
+
+**Vorschlag**
+Wie hättest du den Kontext schneller oder sicherer gefunden, z. B. mit einer Angabe in der Übersicht, einem anderen Werkzeug oder einem anderen Namen? Ein bis drei konkrete Vorschläge.";
+
+/// Where the run writes the comments of the AI, below the user data folder: one file
+/// `<ID of the run>.md` per run, to collect by hand.
+pub const COMMENTS_FOLDER: &str = "ai/tests/kommentare";
 
 /// The orders of the fixture.
 #[derive(Debug, Deserialize)]
@@ -261,6 +284,12 @@ pub struct Outcome {
     /// Why the order ended without an answer, [`BUDGET_REACHED`] if the budget of the run
     /// stopped it, [`SKIPPED`] if it did not run; `None` if it answered.
     pub failure: Option<String>,
+    /// The comment of the AI on the order (#300), asked after the checks; only in a run with an
+    /// archive. `None` if it was not asked for, or the AI gave none; `comment_note` says why.
+    pub comment: Option<AiTestComment>,
+    /// Why there is no comment although the run asks for one: [`COMMENT_SKIPPED`] if the
+    /// budget was reached, else why the follow-up request ended without an answer.
+    pub comment_note: Option<String>,
 }
 
 /// How a task ended: as its order ended, or not run because the budget of the run was
@@ -475,6 +504,8 @@ impl Archive {
     /// of the user with its mode, the lines of the order, the applied Change Set in
     /// Approval, and the checks as lines of the system (✓ met, ✗ missed). The orchestrator
     /// of the task saves it in its own user data folder; [`Self::take`] takes it from there.
+    // Everything the conversation is made of comes in as its own argument.
+    #[allow(clippy::too_many_arguments)]
     fn save(
         &self,
         orchestrator: &mut Orchestrator,
@@ -483,6 +514,7 @@ impl Archive {
         end: &AiOrderEnd,
         accepted: Vec<AiSetEntry>,
         outcome: &Outcome,
+        follow_up: &[AiChatLine],
     ) {
         let mut lines = vec![AiChatLine::User {
             text: task.text.clone(),
@@ -496,6 +528,8 @@ impl Archive {
             ok: check.met,
             text: format!("{}: {}", check.check, check.found),
         }));
+        // The follow-up request of #300 and the answer, after the checks.
+        lines.extend(follow_up.iter().cloned());
         let record = AiChatRecord {
             provider: Some(run.provider_id.to_string()),
             model: run.model.map(str::to_string),
@@ -517,6 +551,7 @@ impl Archive {
                     output: u32::try_from(outcome.tokens.output).unwrap_or(u32::MAX),
                     cost: outcome.cost_usd,
                 },
+                comment: outcome.comment.clone(),
             }),
             ..AiChatRecord::default()
         };
@@ -533,6 +568,44 @@ impl Archive {
             &own.path().join(CHATS_FOLDER),
             &self.user_data.join(CHATS_FOLDER),
         );
+    }
+
+    /// The file of the comments of this run: `ai/tests/kommentare/<ID of the run>.md` in the
+    /// user data folder.
+    pub fn comments_path(&self) -> PathBuf {
+        self.user_data
+            .join(COMMENTS_FOLDER)
+            .join(format!("{}.md", self.run))
+    }
+
+    /// Adds the section of `task` to the file of the comments (#300), made with the first one:
+    /// ID, category, result and the comment of the AI, or why there is none. It is for
+    /// collecting by hand; Formwerk never reads it.
+    fn write_comment(&self, task: &Task, outcome: &Outcome) {
+        let path = self.comments_path();
+        let mut text = if path.exists() {
+            fs::read_to_string(&path).unwrap()
+        } else {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            format!("# Kommentare der KI – Lauf {}\n", self.run)
+        };
+        let comment = match (&outcome.comment, &outcome.comment_note) {
+            (Some(comment), _) => comment.text.clone(),
+            (None, Some(note)) => format!("_{note}_"),
+            (None, None) => String::new(),
+        };
+        text.push_str(&format!(
+            "\n## {}\n\nKategorie: {} · Meilenstein: {} · Ergebnis: {}\n\n{comment}\n",
+            task.id,
+            category_name(task.category),
+            task.milestone,
+            if outcome.success {
+                "erreicht"
+            } else {
+                "verfehlt"
+            },
+        ));
+        fs::write(path, text).unwrap();
     }
 
     /// Puts the project the orders start from into `ai/tests/project/` of the user data
@@ -629,6 +702,8 @@ pub fn variant(name: &str) -> &'static Variant {
 struct Recording {
     inner: Arc<dyn AiProvider>,
     calls: Mutex<Vec<String>>,
+    /// The calls with their arguments, one text each, for the follow-up request (#300).
+    details: Mutex<Vec<String>>,
     patches: Mutex<Vec<ProposedPatch>>,
     budget: Option<Arc<Budget>>,
     /// The price of the model of the run; `None`: it costs nothing.
@@ -636,6 +711,9 @@ struct Recording {
     /// Whether it refused a request because the budget was reached.
     refused: Mutex<bool>,
 }
+
+/// How many characters of the arguments of a call the follow-up request names.
+const DETAIL_LENGTH: usize = 200;
 
 /// A call of `propose_patch` (#289): its ID and arguments, and whether the orchestrator
 /// found the patch valid.
@@ -674,6 +752,16 @@ impl AiProvider for Recording {
             .lock()
             .unwrap()
             .extend(response.tool_calls.iter().map(|call| call.name.clone()));
+        self.details
+            .lock()
+            .unwrap()
+            .extend(response.tool_calls.iter().map(|call| {
+                let arguments = call.arguments.to_string();
+                match arguments.char_indices().nth(DETAIL_LENGTH) {
+                    Some((end, _)) => format!("{} {}…", call.name, &arguments[..end]),
+                    None => format!("{} {arguments}", call.name),
+                }
+            }));
         self.patches.lock().unwrap().extend(
             response
                 .tool_calls
@@ -727,6 +815,7 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
     let recording = Arc::new(Recording {
         inner: run.provider.clone(),
         calls: Mutex::new(Vec::new()),
+        details: Mutex::new(Vec::new()),
         patches: Mutex::new(Vec::new()),
         budget: run.budget.clone(),
         price,
@@ -763,6 +852,11 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
         .collect();
     let usage = end.usage;
     let refused = *recording.refused.lock().unwrap();
+    let tool_calls = recording.calls.lock().unwrap().clone();
+    let repair_attempts = repair_attempts(project.path());
+    // The follow-up request comes after the checks, so it cannot change their result; it
+    // counts against the budget like every request.
+    let follow_up = archive.map(|_| ask_comment(orchestrator, task, run, &end, &recording));
     let outcome = Outcome {
         id: task.id.clone(),
         milestone: task.milestone.clone(),
@@ -771,25 +865,134 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
         success: !refused && checks.iter().all(|check| check.met),
         checks,
         status: end.status.into(),
-        tool_calls: recording.calls.lock().unwrap().clone(),
+        tool_calls,
         tokens: usage.as_ref().map_or_else(Tokens::default, |usage| Tokens {
             input: usage.input.into(),
             output: usage.output.into(),
         }),
         cost_usd: usage.map_or(0.0, |usage| usage.cost),
-        repair_attempts: repair_attempts(project.path()),
+        repair_attempts,
         answer: answer(&end),
         failure: if refused {
             Some(BUDGET_REACHED.to_string())
         } else {
             (end.status != AiOrderStatus::Answered).then(|| failure(&end))
         },
+        comment: follow_up
+            .as_ref()
+            .and_then(|follow_up| follow_up.comment.clone()),
+        comment_note: follow_up
+            .as_ref()
+            .and_then(|follow_up| follow_up.note.clone()),
     };
-    if let Some(archive) = archive {
-        archive.save(&mut orchestrator, task, run, &end, accepted, &outcome);
+    if let (Some(archive), Some(mut follow_up)) = (archive, follow_up) {
+        archive.save(
+            &mut follow_up.orchestrator,
+            task,
+            run,
+            &end,
+            accepted,
+            &outcome,
+            &follow_up.lines,
+        );
         archive.take(&user_data);
+        archive.write_comment(task, &outcome);
     }
     outcome
+}
+
+/// What the follow-up request after an order (#300) left: the orchestrator of the task back,
+/// the lines of the chat, and the comment or why there is none.
+struct FollowUp {
+    orchestrator: Orchestrator,
+    /// The request and the answer as lines of the chat; none if no request went out.
+    lines: Vec<AiChatLine>,
+    comment: Option<AiTestComment>,
+    note: Option<String>,
+}
+
+/// Asks the AI for its comment on the order it just did: a new order in Ask Mode in the
+/// orchestrator of the task, with the order, its answer and its tool calls in the text, since
+/// an order of the app does not remember another. Not asked once the budget of the run is
+/// reached or if the order gave no answer; the note says so.
+fn ask_comment(
+    orchestrator: Orchestrator,
+    task: &Task,
+    run: &Run,
+    end: &AiOrderEnd,
+    recording: &Recording,
+) -> FollowUp {
+    let left_out = |orchestrator, note: String| FollowUp {
+        orchestrator,
+        lines: Vec::new(),
+        comment: None,
+        note: Some(note),
+    };
+    if run.budget.as_ref().is_some_and(|budget| budget.reached()) {
+        return left_out(orchestrator, COMMENT_SKIPPED.to_string());
+    }
+    if end.status != AiOrderStatus::Answered {
+        return left_out(
+            orchestrator,
+            format!(
+                "Kommentar entfallen (Auftrag ohne Antwort: {})",
+                failure(end)
+            ),
+        );
+    }
+    let calls = recording.details.lock().unwrap();
+    let text = format!(
+        "Dein Auftrag war:\n\n{}\n\nDeine Antwort darauf:\n\n{}\n\nDeine Werkzeugaufrufe, in \
+         der Reihenfolge:\n\n{}\n\n{COMMENT_REQUEST}",
+        task.text,
+        answer(end),
+        if calls.is_empty() {
+            "keine".to_string()
+        } else {
+            calls
+                .iter()
+                .map(|call| format!("- {call}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+    );
+    drop(calls);
+    let orchestrator = Mutex::new(orchestrator);
+    let order = AiOrder {
+        text: text.clone(),
+        mode: AiMode::Ask,
+        provider: None,
+        model: run.model.map(str::to_string),
+    };
+    let asked = run_ai_order(&orchestrator, &order, &AiCancel::new());
+    let orchestrator = orchestrator.into_inner().unwrap();
+    let mut lines = vec![AiChatLine::User {
+        text,
+        mode: Some(AiMode::Ask),
+    }];
+    lines.extend(asked.lines.iter().cloned());
+    if asked.status != AiOrderStatus::Answered {
+        return FollowUp {
+            lines,
+            ..left_out(
+                orchestrator,
+                format!("Kommentar fehlgeschlagen: {}", failure(&asked)),
+            )
+        };
+    }
+    FollowUp {
+        orchestrator,
+        lines,
+        comment: Some(AiTestComment {
+            text: answer(&asked),
+            usage: asked.usage.unwrap_or(AiOrderUsage {
+                input: 0,
+                output: 0,
+                cost: 0.0,
+            }),
+        }),
+        note: None,
+    }
 }
 
 /// Runs `tasks` in order with `run` and hands each result to `each` as soon as it is there.
@@ -841,6 +1044,8 @@ fn skipped(task: &Task) -> Outcome {
         repair_attempts: 0,
         answer: String::new(),
         failure: Some(SKIPPED.to_string()),
+        comment: None,
+        comment_note: None,
     }
 }
 

@@ -29,3 +29,19 @@
   margin: 0;
   color: var(--dim);
 }
+
+/* Kommentar der KI zu einem Testauftrag (#300). */
+.ai-test-run-comment {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--dim);
+}
+
+.ai-test-run-comment h4 {
+  margin: 0 0 4px;
+}
+
+.ai-test-run-comment p {
+  margin: 0;
+  white-space: pre-wrap;
+}

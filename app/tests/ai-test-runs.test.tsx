@@ -27,6 +27,7 @@ function run(
   category: string,
   success: boolean,
   selection: AiTestRun["selection"],
+  comment?: string,
 ): AiTestRun {
   return {
     run: id,
@@ -37,8 +38,13 @@ function run(
     checks: [{ check: "Wand angelegt", met: success, found: success ? "wall-007" : "nichts" }],
     toolCalls: ["propose_change"],
     usage: { input: 100, output: 20, cost: 0.01 },
+    ...(comment === undefined
+      ? {}
+      : { comment: { text: comment, usage: { input: 300, output: 80, cost: 0.002 } } }),
   };
 }
+
+const COMMENT = "**Fundorte**\n- Wandmaße: read_component mit wall-001, Feld thickness";
 
 function conversation(
   id: string,
@@ -77,7 +83,7 @@ function backendWithRuns(): MockBackendClient {
             "20261101-100000-a1",
             "2026-11-01T10:00:00Z",
             "Zeichne einen Raum",
-            run("lauf-1", "raum-4x5", "raum", false, MILESTONE),
+            run("lauf-1", "raum-4x5", "raum", false, MILESTONE, COMMENT),
           ),
           conversation(
             "20261101-100100-a2",
@@ -229,4 +235,24 @@ test("a single test conversation can be deleted too", async () => {
     const rest = await backend.aiChats();
     expect(rest.status === "ok" && rest.data.length).toBe(3);
   });
+});
+
+test("a test conversation shows the comment of the AI below the order, under its heading", async () => {
+  await openHistory();
+  filter("Testläufe");
+  const runs = within(chat()).getByRole("list", { name: "Testläufe" });
+
+  fireEvent.click(within(runs).getByRole("button", { name: "Testgespräch raum-4x5 vom 01.11.2026 lesen" }));
+
+  const comment = await within(chat()).findByRole("region", { name: "Kommentar der KI" });
+  expect(within(comment).getByRole("heading", { name: "Kommentar der KI" })).toBeTruthy();
+  expect(comment).toHaveTextContent("read_component mit wall-001, Feld thickness");
+  const order = within(chat()).getByText(/Auftrag raum-4x5/);
+  expect(order.compareDocumentPosition(comment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // The run without a comment has no such section.
+  const others = within(chat()).getByRole("list", { name: "Frühere Ergebnisse dieses Auftrags" });
+  fireEvent.click(within(others).getByRole("button", { name: "Lauf vom 02.11.2026 lesen" }));
+  await waitFor(() => expect(within(chat()).getByText(/Auftrag raum-4x5/)).toHaveTextContent("✓"));
+  expect(within(chat()).queryByRole("region", { name: "Kommentar der KI" })).toBeNull();
 });

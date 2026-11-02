@@ -45,7 +45,8 @@ const VARIANT_VARIABLE: &str = "FORMWERK_AI_VARIANT";
 /// `Documentation/software-architektur/ki-inventar.md` by hand. Each order is also a
 /// conversation in the archive of the app (#296), in the user data folder of the app or the
 /// one `FORMWERK_AI_TASKS_USER_DATA` names, and the project the orders start from lies in
-/// `ai/tests/project/` of it, to open in the app; the result file names both.
+/// `ai/tests/project/` of it, to open in the app; the comments of the AI on the orders (#300)
+/// are in `ai/tests/kommentare/<ID of the run>.md`; the result file names all three.
 #[test]
 #[ignore = "Lauf gegen Claude: braucht Netz und FORMWERK_AI_TASKS_KEY, kostet Tokens"]
 fn tasks_run_against_claude() {
@@ -111,6 +112,7 @@ fn tasks_run_against_claude() {
         "run": archive.run,
         "userDataFolder": archive.user_data,
         "testProject": archive.user_data.join(TEST_PROJECT_FOLDER),
+        "comments": archive.comments_path(),
         "finishedUnixSeconds": unix_seconds(),
         "summary": summary(&outcomes, &budget),
         "tasks": outcomes,
