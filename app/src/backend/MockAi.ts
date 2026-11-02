@@ -37,6 +37,11 @@ export interface MockAiState {
    * list, resetting brings this one back. The usage keeps the costs it was given.
    */
   prices?: AiPriceList;
+  /**
+   * The conversations already in the archive (#297), by project folder, the oldest first, each
+   * with its ID and start (as the core gives them); none is current. Left out, none.
+   */
+  chats?: Record<string, AiChatRecord[]>;
 }
 
 /** A provider of the mock's AI (#220), as the core lists it. */
@@ -140,6 +145,9 @@ export class MockAi {
       state.prices ?? { asOf: "", currency: "USD", prices: [] },
     );
     this.#prices = structuredClone(this.#shippedPrices);
+    for (const [folder, archive] of Object.entries(state.chats ?? {})) {
+      this.#chats.set(folder, { archive: structuredClone(archive), current: null });
+    }
   }
 
   /** The usage as the core reports it. */
@@ -252,6 +260,7 @@ export class MockAi {
         ...(chat.model == null ? {} : { model: chat.model }),
         lines: chat.lines.length,
         ...(first?.kind === "user" ? { firstUser: first.text.slice(0, 80) } : {}),
+        ...(chat.testRun == null ? {} : { testRun: structuredClone(chat.testRun) }),
       };
     });
     return { status: "ok", data: rows.reverse() };

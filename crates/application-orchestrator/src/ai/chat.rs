@@ -116,7 +116,7 @@ pub struct AiTestCheck {
 }
 
 /// A row of the list of the conversations (#282): what *Verlauf* shows before one is opened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiChatSummary {
     /// The ID of the conversation.
@@ -134,6 +134,10 @@ pub struct AiChatSummary {
     /// The first 80 characters of the first line of the user; left out if it has none.
     #[specta(optional)]
     pub first_user: Option<String>,
+    /// The test order the conversation played (#297), for the history to group the runs and
+    /// compare them; left out in a conversation of a user.
+    #[specta(optional)]
+    pub test_run: Option<AiTestRun>,
 }
 
 /// The conversation that is current in a project: `id` is `None` for a new one that has no
@@ -229,6 +233,7 @@ impl Orchestrator {
                     model: chat.model,
                     lines: u32::try_from(chat.lines.len()).unwrap_or(u32::MAX),
                     first_user,
+                    test_run: chat.test_run,
                     id,
                 })
             })

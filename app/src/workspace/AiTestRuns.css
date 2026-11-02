@@ -1,0 +1,40 @@
+/* Testläufe im Verlauf (#297). */
+.ai-chat-history-filter {
+  display: flex;
+  gap: 4px;
+}
+
+.ai-chat-history-filter .btn[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.ai-test-run {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--dim);
+  border-radius: var(--radius-s);
+}
+
+.ai-test-run-head {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.ai-test-run-title {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ai-test-run-orders {
+  padding-left: 8px;
+}
+
+.ai-test-run-order {
+  margin: 0;
+  color: var(--dim);
+}

@@ -29,7 +29,12 @@ export const START_MODE: AiMode = "approval";
 export type ChatView =
   | { readonly kind: "chat" }
   | { readonly kind: "history"; readonly chats: readonly AiChatSummary[] | null }
-  | { readonly kind: "reading"; readonly record: AiChatRecord };
+  | {
+      readonly kind: "reading";
+      readonly record: AiChatRecord;
+      /** The other runs of the same test order (#297), the newest first; none for a chat. */
+      readonly others: readonly AiChatSummary[];
+    };
 
 /** The chat of the panel „KI“: its lines, its choice of provider, model and mode. */
 export interface AiChat {
@@ -80,6 +85,22 @@ export interface AiChat {
    * chat. Answers whether it worked.
    */
   deleteChat(id: string): Promise<boolean>;
+  /**
+   * Deletes the conversations `ids` of one test run (#297) and takes them out of the list.
+   * Answers whether all went.
+   */
+  deleteRun(ids: readonly string[]): Promise<boolean>;
+}
+
+/** The beginning of a conversation for people: `2026-11-01T09:30:00Z` as „01.11.2026, 09:30 UTC“. */
+export function chatDate(started: string | null | undefined): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(started ?? "");
+  return match === null ? (started ?? "") : `${match[3]}.${match[2]}.${match[1]}, ${match[4]} UTC`;
+}
+
+/** The day of a conversation: `2026-11-01T09:30:00Z` as „01.11.2026“. */
+export function chatDay(started: string | null | undefined): string {
+  return chatDate(started).split(",")[0] ?? "";
 }
 
 /** The provider and model of a chat; `null`: the standard of the providers. */
@@ -232,6 +253,26 @@ export function useAiChat(
     setLines((before) => [...before, CANCELLED]);
   }
 
+  async function deleteChats(ids: readonly string[]): Promise<boolean> {
+    const gone = new Set<string>();
+    for (const id of ids) {
+      const result = await backend.deleteAiChat(id);
+      if (result.status === "ok") {
+        gone.add(id);
+      }
+    }
+    setView((now) =>
+      now.kind === "history" && now.chats !== null
+        ? { kind: "history", chats: now.chats.filter((row) => !gone.has(row.id)) }
+        : now,
+    );
+    // The current conversation may be the one that went: the chat then starts empty.
+    if (gone.size > 0 && running.current === null) {
+      await load();
+    }
+    return gone.size === ids.length;
+  }
+
   return {
     lines,
     working,
@@ -264,29 +305,34 @@ export function useAiChat(
       });
     },
     read(id) {
-      void backend.aiChatById(id).then((result) => {
-        if (result.status === "ok") {
-          setView({ kind: "reading", record: result.data });
+      void (async () => {
+        const result = await backend.aiChatById(id);
+        if (result.status !== "ok") {
+          return;
         }
-      });
+        const record = result.data;
+        const task = record.testRun?.task.id;
+        let others: AiChatSummary[] = [];
+        if (task !== undefined) {
+          // The other results of the same order (#297): the same order in another run.
+          const list = await backend.aiChats();
+          if (list.status === "ok") {
+            others = list.data.filter(
+              (row) =>
+                row.id !== id &&
+                row.testRun?.task.id === task &&
+                row.testRun.run !== record.testRun?.run,
+            );
+          }
+        }
+        setView({ kind: "reading", record, others });
+      })();
     },
     closeHistory: () => setView({ kind: "chat" }),
     async deleteChat(id) {
-      const result = await backend.deleteAiChat(id);
-      if (result.status !== "ok") {
-        return false;
-      }
-      setView((now) =>
-        now.kind === "history" && now.chats !== null
-          ? { kind: "history", chats: now.chats.filter((row) => row.id !== id) }
-          : now,
-      );
-      // The current conversation may be the one that went: the chat then starts empty.
-      if (running.current === null) {
-        await load();
-      }
-      return true;
+      return deleteChats([id]);
     },
+    deleteRun: (ids) => deleteChats(ids),
     send(text, attachments) {
       if (running.current !== null || text.trim() === "") {
         return;

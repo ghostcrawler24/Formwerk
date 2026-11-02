@@ -197,6 +197,43 @@ fn a_new_run_replaces_the_test_project() {
 }
 
 #[test]
+fn the_list_of_the_history_names_test_run_of_each_entry_and_none_for_a_user_conversation() {
+    let user_data = UserDataFolder::new();
+    run_two_tasks(&user_data);
+    let orchestrator = open_test_project(&user_data);
+    // The newest conversation is the current one after opening; a new chat leaves it alone.
+    orchestrator.new_ai_chat().unwrap();
+    orchestrator
+        .save_ai_chat(&AiChatRecord {
+            lines: vec![AiChatLine::User {
+                text: "Hallo".to_string(),
+                mode: None,
+            }],
+            ..AiChatRecord::default()
+        })
+        .unwrap();
+
+    let summaries = orchestrator.ai_chats().unwrap();
+
+    assert_eq!(summaries.len(), 3);
+    let (runs, users): (Vec<_>, Vec<_>) = summaries
+        .iter()
+        .partition(|summary| summary.test_run.is_some());
+    assert_eq!(users.len(), 1);
+    assert_eq!(runs.len(), 2);
+    for summary in runs {
+        let test = summary.test_run.as_ref().unwrap();
+        assert_eq!(test.run, "lauf-1");
+        assert_eq!(test.task.milestone, "M3.8");
+        assert!(!test.task.id.is_empty());
+        assert!(!test.task.category.is_empty());
+        assert!(test.success);
+        let json = serde_json::to_value(summary).unwrap();
+        assert!(json["testRun"]["task"]["id"].is_string(), "{json}");
+    }
+}
+
+#[test]
 fn a_conversation_without_test_run_loads_unchanged() {
     let user_data = UserDataFolder::new();
     let orchestrator = {

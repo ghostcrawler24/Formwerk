@@ -7,7 +7,8 @@ import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
 import { maskedKey, useAiAccounts } from "./AiAccounts";
 import { AiAttachmentBar } from "./AiAttachmentBar";
 import { useAiAttachments } from "./AiAttachments";
-import { useAiChat, type AiChat, type ChatLine } from "./AiChat";
+import { chatDate, useAiChat, type AiChat, type ChatLine } from "./AiChat";
+import { OtherRuns, ReadingTestRun, TestRunList, testChats, userChats } from "./AiTestRuns";
 import { modelNote } from "./AiModels";
 import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
 import { AiProposals, CHANGE_DONE } from "./AiProposals";
@@ -191,6 +192,7 @@ export function AiChatPanel({
             chats={chat.view.chats}
             onRead={chat.read}
             onDelete={chat.deleteChat}
+            onDeleteRun={chat.deleteRun}
             onBack={chat.closeHistory}
           />
         ) : (
@@ -203,12 +205,18 @@ export function AiChatPanel({
                 {`Gespräch vom ${chatDate(chat.view.record.started)}`}
               </span>
             </div>
+            {chat.view.record.testRun == null ? null : (
+              <ReadingTestRun test={chat.view.record.testRun} />
+            )}
             <ChatLines
               lines={chat.view.record.lines}
               index={index}
               target={target}
               onOpenAccounts={() => contract.openDialog(ACCOUNTS_DIALOG)}
             />
+            {chat.view.others.length === 0 ? null : (
+              <OtherRuns rows={chat.view.others} onRead={chat.read} />
+            )}
           </>
         )}
       </div>
@@ -453,12 +461,6 @@ function AiChatHead({ chat }: { chat: AiChat }) {
   );
 }
 
-/** The beginning of a conversation for people: `2026-11-01T09:30:00Z` as „01.11.2026, 09:30 UTC“. */
-function chatDate(started: string | null | undefined): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(started ?? "");
-  return match === null ? (started ?? "") : `${match[3]}.${match[2]}.${match[1]}, ${match[4]} UTC`;
-}
-
 /**
  * The list „Frühere Gespräche“ (#282), the newest first: an entry opens the conversation to
  * read, and the bin beside it asks before it deletes. `chats` is `null` while the list loads.
@@ -467,15 +469,23 @@ function ChatHistory({
   chats,
   onRead,
   onDelete,
+  onDeleteRun,
   onBack,
 }: {
   chats: readonly AiChatSummary[] | null;
   onRead: (id: string) => void;
   onDelete: (id: string) => Promise<boolean>;
+  onDeleteRun: (ids: readonly string[]) => Promise<boolean>;
   onBack: () => void;
 }) {
   // The conversation whose deletion waits for the answer of the user.
   const [asking, setAsking] = useState<string | null>(null);
+  // Which of the two lists shows (#297), if the project has test runs; left out: the one of
+  // the user, or, with none of those, the runs.
+  const [picked, setPicked] = useState<"chats" | "runs" | null>(null);
+  const tests = chats === null ? [] : testChats(chats);
+  const own = chats === null ? [] : userChats(chats);
+  const filter = tests.length === 0 ? "chats" : (picked ?? (own.length === 0 ? "runs" : "chats"));
   return (
     <div className="ai-chat-history-view">
       <div className="ai-chat-reading">
@@ -483,13 +493,42 @@ function ChatHistory({
           Zurück zum Chat
         </button>
       </div>
-      {chats === null ? null : chats.length === 0 ? (
+      {tests.length === 0 ? null : (
+        <div role="group" aria-label="Filter" className="ai-chat-history-filter">
+          {(
+            [
+              ["chats", "Gespräche"],
+              ["runs", "Testläufe"],
+            ] as const
+          ).map(([key, name]) => (
+            <button
+              key={key}
+              type="button"
+              className="btn"
+              aria-pressed={filter === key}
+              onClick={() => setPicked(key)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {chats === null ? null : filter === "runs" ? (
+        <TestRunList
+          rows={tests}
+          asking={asking}
+          onAsk={setAsking}
+          onRead={onRead}
+          onDelete={onDelete}
+          onDeleteRun={onDeleteRun}
+        />
+      ) : own.length === 0 ? (
         <p className="ai-chat-history-empty" role="note">
           Noch keine früheren Gespräche.
         </p>
       ) : (
         <ul className="ai-chat-history-list" aria-label="Frühere Gespräche">
-          {chats.map((row) => {
+          {own.map((row) => {
             const date = chatDate(row.started);
             return (
               <li key={row.id} className="ai-chat-history-item">

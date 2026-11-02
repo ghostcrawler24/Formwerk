@@ -1131,7 +1131,12 @@ lines: number;
 /**
  * The first 80 characters of the first line of the user; left out if it has none.
  */
-firstUser?: string | null }
+firstUser?: string | null; 
+/**
+ * The test order the conversation played (#297), for the history to group the runs and
+ * compare them; left out in a conversation of a user.
+ */
+testRun?: AiTestRun | null }
 /**
  * The decision of the user over entries of the open AI Change Set.
  */
