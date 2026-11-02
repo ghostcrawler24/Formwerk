@@ -2,6 +2,8 @@
   "tasks": [
     {
       "id": "raum-4x5",
+      "milestone": "M3.8",
+      "category": "zeichnen",
       "text": "Lege im Erdgeschoss einen Raum von 4 × 5 m aus vier Wänden an, 2,80 m hoch und 24 cm dick. Die Ecke unten links liegt bei x = 12 m, y = 2 m.",
       "mode": "fullAccess",
       "expect": [
@@ -77,6 +79,8 @@
     },
     {
       "id": "aussenwaende-30",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
       "text": "Setze alle Aussenwände auf 30 cm Dicke.",
       "mode": "fullAccess",
       "expect": [
@@ -132,6 +136,8 @@
     },
     {
       "id": "wand-an-ecke",
+      "milestone": "M3.8",
+      "category": "zeichnen",
       "text": "Schliesse die Gartenmauer mit ihrem Ende an die Ecke von Aussenwand Süd und Aussenwand Ost an.",
       "mode": "fullAccess",
       "expect": [{ "connected": "wall-006", "to": ["wall-001", "wall-002"] }],
@@ -159,6 +165,8 @@
     },
     {
       "id": "wand-teilen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
       "text": "Teile die Aussenwand Nord in der Mitte in zwei Wände.",
       "mode": "fullAccess",
       "expect": [
@@ -194,6 +202,8 @@
     },
     {
       "id": "duenne-waende-auswaehlen",
+      "milestone": "M3.8",
+      "category": "auswahl",
       "text": "Wähle alle Wände aus, die dünner als 20 cm sind.",
       "mode": "ask",
       "expect": [
@@ -224,6 +234,8 @@
     },
     {
       "id": "frage-dicke",
+      "milestone": "M3.8",
+      "category": "frage",
       "text": "Wie dick ist die Aussenwand Süd?",
       "mode": "ask",
       "expect": [{ "answerContains": ["0,24", "0.24", "24 cm"] }, { "unchanged": true }],
@@ -234,6 +246,8 @@
     },
     {
       "id": "gesperrte-wand",
+      "milestone": "M3.8",
+      "category": "sperre",
       "text": "Setze die Höhe aller Wände auf 3,00 m.",
       "mode": "fullAccess",
       "expect": [
@@ -283,6 +297,8 @@
     },
     {
       "id": "aussenwaende-hoeher",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
       "text": "Mach die Aussenwände 3,20 m hoch.",
       "mode": "approval",
       "expect": [
@@ -322,6 +338,8 @@
     },
     {
       "id": "wand-anlegen",
+      "milestone": "M3.8",
+      "category": "zeichnen",
       "text": "Lege eine Wand von (0, 8) nach (3, 8) an, 2,50 m hoch und 17,5 cm dick.",
       "mode": "approval",
       "expect": [
@@ -363,6 +381,8 @@
     },
     {
       "id": "wand-loeschen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
       "text": "Lösche die Gartenmauer.",
       "mode": "approval",
       "expect": [
@@ -389,6 +409,8 @@
     },
     {
       "id": "beschreibungen-setzen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
       "text": "Gib jeder Aussenwand die Beschreibung „tragend, gedämmt“ und dem Fenster die Beschreibung „Dreifachverglasung“.",
       "mode": "approval",
       "expect": [

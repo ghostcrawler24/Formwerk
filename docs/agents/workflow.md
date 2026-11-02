@@ -42,3 +42,11 @@ A new improvement or extension (from `verbesserungen_*.md`, a review, or a conve
 1. **Belongs to an open milestone:** add it to that milestone's *Umfang* in `docs/plan.md`, linking the documentation. If the milestone already has a spec, add it there as a dated addendum and open a ticket in its GitHub milestone.
 2. **Belongs to a finished milestone, or needs implementing now** because it blocks or disturbs the current work: create an **intermediate milestone** `M<x>.<n>` (like M2.1 and M3.1) with a row in the overview, a section with goal, scope, "Fertig, wenn" and docs, an edge in the diagram, and a GitHub milestone.
 3. Mark the entry in the notes file with the date and a link to the milestone or ticket.
+
+## KI-Testaufträge
+
+The AI test orders (`fixtures/ai-tasks/tasks.json`, see `Documentation/software-architektur/ki-inventar.md`) are a normal test that the coordinator runs **at the end of every milestone that touches the AI**. Never automatically, never in the CI, never from the UI, and never by an implementer: a run costs money and needs an API key.
+
+- **Only the new orders run.** Each order has a `milestone` (the one in which it came in) and a `category`. The coordinator runs the orders of the milestone with `FORMWERK_AI_TASKS_MILESTONE=<Mx>` (Sonnet, at most 5 USD) and enters the result in the AI inventory.
+- **Whoever changes the AI adds fitting orders** to `tasks.json`, with their own milestone. The tests without network check every order, new ones too.
+- **Old orders run only on explicit request**, picked by `FORMWERK_AI_TASKS_IDS=<id,…>`. Without one of the two variables the run stops before it sends anything and names the milestones and ids there are.

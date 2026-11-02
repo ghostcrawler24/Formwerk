@@ -82,7 +82,7 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 **Fixture** `fixtures/ai-tasks/`:
 
 - `project/`: der Ausgangsstand, das Erdgeschoss (`storey-ground`) mit den vier verbundenen Aussenwänden Süd, Ost, Nord, West (`wall-001` bis `wall-004`, 8 × 6 m, 24 cm), der Innenwand `wall-005` (11,5 cm, **für die KI gesperrt**), der freien Gartenmauer `wall-006` (17,5 cm, 1,20 m hoch), der Haustür `door-001` in der Südwand und dem Fenster `window-001` in der Nordwand.
-- `tasks.json`: die Aufträge, je Auftrag `id`, `text`, `mode` (`ask`, `approval`, `fullAccess`), `expect` und `solution`. `expect` ist eine Liste von Prüfungen über den Projektstand danach; alle müssen zutreffen:
+- `tasks.json`: die Aufträge, je Auftrag `id`, `milestone` (der Meilenstein, in dem der Auftrag dazukam, z. B. `M3.8`), `category` (`zeichnen`, `raum`, `masse`, `aufbau`, `bearbeiten`, `auswahl`, `frage` oder `sperre`), `text`, `mode` (`ask`, `approval`, `fullAccess`), `expect` und `solution`. `milestone` und `category` sind Pflicht. `expect` ist eine Liste von Prüfungen über den Projektstand danach; alle müssen zutreffen:
 
   | Prüfung | Trifft zu, wenn |
   | --- | --- |
@@ -98,6 +98,11 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 
 **Lauf gegen Claude** (`crates/ai-tasks/tests/claude.rs`, `#[ignore]`, läuft nicht in der CI): spielt jeden Auftrag auf einer eigenen Kopie des Ausgangsstands an den echten Claude-Adapter (Netz nur dort, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)). Das Test-Crate `ai-tasks` (`publish = false`) gibt es nur dafür, damit kein Testbau des Orchestrators `ai-claude` mit TLS baut; Aufträge, Varianten und Lauf teilt es mit den Tests ohne Netz (`application-orchestrator/tests/support/ai_tasks.rs`).
 
+- **Auswahl** (nötig; ohne gültige bricht der Lauf ab, bevor er etwas sendet): Je Meilenstein laufen nur die Aufträge, die in ihm neu dazukamen. Der Koordinator führt den Lauf am Ende jedes Meilensteins mit KI-Bezug durch (Regel in `docs/agents/workflow.md`, *KI-Testaufträge*).
+  - `FORMWERK_AI_TASKS_MILESTONE=M3.8` lässt alle Aufträge dieses Meilensteins laufen.
+  - `FORMWERK_AI_TASKS_IDS=raum-4x5,wand-teilen` lässt genau diese laufen, auch aus früheren Meilensteinen (alte Aufträge nur auf ausdrücklichen Wunsch).
+  - Beide zusammen, keine von beiden, ein unbekannter Meilenstein oder eine unbekannte ID: Der Lauf bricht mit einer Meldung ab, die die Meilensteine und die IDs des Katalogs nennt. Tests ohne Netz (`ai_tasks.rs`) prüfen die Auswahl (`select` in `support/ai_tasks.rs`) und dass jeder Auftrag `milestone` und `category` hat; sie prüfen weiter alle Aufträge.
+  - Das Ergebnis-JSON nennt die Auswahl (`selection`: `milestone` oder `null`, `ids` in der Reihenfolge des Katalogs); jedes Ergebnis eines Auftrags trägt `milestone` und `category`.
 - **API-Key** aus der Umgebungsvariable `FORMWERK_AI_TASKS_KEY`; ohne sie bricht der Lauf vor jeder Anfrage mit einer Meldung ab.
 - **Modell** fest im Lauf: `claude-sonnet-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
 - **Kostengrenze** je Lauf: höchstens 5 USD, mit der Umgebungsvariable `FORMWERK_AI_TASKS_BUDGET_USD` überschreibbar. Gezählt wird nach jeder Antwort des Anbieters, aus ihren Tokens und dem Preis des Modells in der Preisliste des Orchestrators (`claude-sonnet-5-5`: 2 / 10 USD je Million Tokens ein / aus). Ist die Grenze erreicht, geht keine Anfrage mehr hinaus: Der laufende Auftrag scheitert mit `failure` „Budget erreicht“, die übrigen stehen mit `status: "skipped"` und `failure` „nicht gelaufen (Budget)“ im Ergebnis. Der Lauf gibt die Kosten nach jedem Auftrag aus. Ein Test ohne Netz (`a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_tasks`) prüft das.
@@ -105,10 +110,10 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 - Im **Approval Mode** nimmt der Lauf alle gültigen Einträge an. Danach öffnet er das Projekt neu, damit ein offenes Set verfällt und sein Provenance Log geschrieben ist.
 - **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen und der Grenze (`budgetUsd`, `costUsd` die tatsächlichen Kosten). Die Zusammenfassung trägt man von Hand hier ein.
 
-Aufruf aus dem Worktree (Git Bash):
+Aufruf aus dem Worktree (Git Bash), hier die neuen Aufträge von M3.8; für einzelne Aufträge `FORMWERK_AI_TASKS_IDS=raum-4x5,wand-teilen` statt `FORMWERK_AI_TASKS_MILESTONE`:
 
 ```sh
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=heute \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 ```
 
@@ -156,11 +161,11 @@ Nur in **`patch`**: `propose_patch` ([#289](https://github.com/ghostcrawler24/Fo
 Aus dem Worktree (Git Bash), je Variante ein Lauf; das Ergebnis liegt danach in `target/ai-tasks/<Variante>.json`:
 
 ```sh
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=heute \
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=heute \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=lesen \
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=lesen \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
-FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=patch \
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_MILESTONE=M3.8 FORMWERK_AI_VARIANT=patch \
   cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
 ```
 

@@ -1,7 +1,9 @@
 //! Der Lauf der Testaufträge gegen Claude (#280, spec #279, *Testaufträge und Lauf*): the
 //! orders of `fixtures/ai-tasks/` played to the real model, in the variant that
 //! `FORMWERK_AI_VARIANT` names, with the API key in `FORMWERK_AI_TASKS_KEY`, at most for the
-//! budget in `FORMWERK_AI_TASKS_BUDGET_USD` (5 USD without it). Not in the CI: it needs
+//! budget in `FORMWERK_AI_TASKS_BUDGET_USD` (5 USD without it). Which orders run, the
+//! selection, `FORMWERK_AI_TASKS_MILESTONE` (the new ones of a milestone) or
+//! `FORMWERK_AI_TASKS_IDS` (exactly these); without one the run ends before it sends. Not in the CI: it needs
 //! network and costs tokens. The orders, the variants and the run are those of
 //! `application-orchestrator/tests/ai_tasks.rs`, whose tests without network check them; see
 //! `Documentation/software-architektur/ki-inventar.md`.
@@ -17,7 +19,10 @@ mod support;
 
 #[path = "../../application-orchestrator/tests/support/ai_tasks.rs"]
 mod ai_tasks;
-use ai_tasks::{Budget, Outcome, Run, TaskStatus, VARIANTS, Variant, run_tasks, tasks};
+use ai_tasks::{
+    Budget, IDS_VARIABLE, MILESTONE_VARIABLE, Outcome, Run, TaskStatus, VARIANTS, Variant,
+    run_tasks, select, tasks,
+};
 
 /// The model of the run against Claude, the same before and after M3.8 (spec #279).
 const MODEL: &str = "claude-sonnet-5-5";
@@ -41,6 +46,13 @@ const VARIANT_VARIABLE: &str = "FORMWERK_AI_VARIANT";
 #[test]
 #[ignore = "Lauf gegen Claude: braucht Netz und FORMWERK_AI_TASKS_KEY, kostet Tokens"]
 fn tasks_run_against_claude() {
+    // The selection comes first: without a valid one the run ends before anything is sent.
+    let selected = select(
+        tasks(),
+        std::env::var(MILESTONE_VARIABLE).ok().as_deref(),
+        std::env::var(IDS_VARIABLE).ok().as_deref(),
+    )
+    .unwrap_or_else(|message| panic!("{message}"));
     let key = std::env::var(KEY_VARIABLE)
         .ok()
         .filter(|key| !key.trim().is_empty())
@@ -61,7 +73,7 @@ fn tasks_run_against_claude() {
         variant,
         budget: Some(budget.clone()),
     };
-    let outcomes: Vec<Outcome> = run_tasks(&tasks(), &run, |outcome| {
+    let outcomes: Vec<Outcome> = run_tasks(&selected.tasks, &run, |outcome| {
         println!(
             "{}: {} ({} Werkzeugaufrufe, {} + {} Tokens, {} Reparaturversuche, {:.4} USD; \
              bisher {:.4} von {:.2} USD)",
@@ -85,6 +97,7 @@ fn tasks_run_against_claude() {
     let results = serde_json::json!({
         "variant": variant.name,
         "model": MODEL,
+        "selection": selected.selection,
         "finishedUnixSeconds": std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

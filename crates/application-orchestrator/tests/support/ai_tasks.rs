@@ -37,6 +37,10 @@ pub struct Fixture {
 pub struct Task {
     /// Short and unique, e.g. `raum-4x5`; the name of its result.
     pub id: String,
+    /// The milestone in which the order came in, e.g. `M3.8`; a run for a milestone plays
+    /// the orders that are new in it.
+    pub milestone: String,
+    pub category: Category,
     /// What the user writes.
     pub text: String,
     pub mode: AiMode,
@@ -44,6 +48,28 @@ pub struct Task {
     pub expect: Vec<Check>,
     /// The script of an AI that does the order right, for the scripted fake provider.
     pub solution: Value,
+}
+
+/// What a task tests of the AI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Category {
+    /// Draws new components.
+    Zeichnen,
+    /// Understands positions and the space, inside and outside.
+    Raum,
+    /// Keeps measures.
+    Masse,
+    /// Builds up layers and assemblies.
+    Aufbau,
+    /// Changes what is there.
+    Bearbeiten,
+    /// Selects components.
+    Auswahl,
+    /// Answers a question about the model.
+    Frage,
+    /// Respects what is locked for the AI.
+    Sperre,
 }
 
 /// A check of the expectation of a task, by its fields.
@@ -130,6 +156,8 @@ pub const VARIANTS: &[Variant] = &[
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     pub id: String,
+    pub milestone: String,
+    pub category: Category,
     pub mode: AiMode,
     /// Whether every check of the expectation is met.
     pub success: bool,
@@ -239,9 +267,119 @@ pub const SKIPPED: &str = "nicht gelaufen (Budget)";
 /// The orders of the fixture.
 pub fn tasks() -> Vec<Task> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai-tasks/tasks.json");
-    let fixture: Fixture =
-        serde_json::from_str(&fs::read_to_string(path).unwrap()).expect("tasks.json is valid");
-    fixture.tasks
+    parse_tasks(&fs::read_to_string(path).unwrap()).expect("tasks.json is valid")
+}
+
+/// The orders in the text of a `tasks.json`; an error names what is wrong, e.g. the field a
+/// task lacks.
+pub fn parse_tasks(text: &str) -> Result<Vec<Task>, String> {
+    let fixture: Fixture = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    for task in &fixture.tasks {
+        if task.milestone.trim().is_empty() {
+            return Err(format!("{}: milestone is empty", task.id));
+        }
+    }
+    Ok(fixture.tasks)
+}
+
+/// The environment variable with the milestone whose new orders the run plays.
+pub const MILESTONE_VARIABLE: &str = "FORMWERK_AI_TASKS_MILESTONE";
+
+/// The environment variable with the ids of the orders the run plays, also of earlier
+/// milestones.
+pub const IDS_VARIABLE: &str = "FORMWERK_AI_TASKS_IDS";
+
+/// What a run plays, as the result of the run names it.
+#[derive(Debug, Serialize)]
+pub struct Selection {
+    /// The milestone the selection was made by; `None` if by ids.
+    pub milestone: Option<String>,
+    /// The ids of the selected orders, in the order of the catalog.
+    pub ids: Vec<String>,
+}
+
+/// The orders of a selection with the selection itself.
+#[derive(Debug)]
+pub struct Selected {
+    pub tasks: Vec<Task>,
+    pub selection: Selection,
+}
+
+/// Selects from `tasks` the orders that are new in `milestone`, or exactly those named in
+/// `ids` (comma-separated, also of earlier milestones), in the order of the catalog. Without
+/// a selection, with both, or with an unknown milestone or id the error says so and lists the
+/// milestones and ids there are: the run ends with it before it sends anything.
+pub fn select(
+    tasks: Vec<Task>,
+    milestone: Option<&str>,
+    ids: Option<&str>,
+) -> Result<Selected, String> {
+    let milestone = milestone.map(str::trim).filter(|text| !text.is_empty());
+    let ids: Option<Vec<&str>> = ids
+        .map(|text| {
+            text.split(',')
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .filter(|ids| !ids.is_empty());
+    let mut milestones: Vec<&str> = Vec::new();
+    for task in &tasks {
+        if !milestones.contains(&task.milestone.as_str()) {
+            milestones.push(&task.milestone);
+        }
+    }
+    let known = format!(
+        "Meilensteine: {}. Aufträge: {}.",
+        milestones.join(", "),
+        tasks
+            .iter()
+            .map(|task| task.id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let refuse = |reason: String| {
+        Err(format!(
+            "{reason} Der Lauf der Testaufträge braucht {MILESTONE_VARIABLE}=<Meilenstein> \
+             (die neuen Aufträge des Meilensteins) oder {IDS_VARIABLE}=<id,…> (genau diese \
+             Aufträge); ohne gültige Auswahl wird nichts gesendet. {known}"
+        ))
+    };
+    let selected: Vec<Task> = match (milestone, &ids) {
+        (None, None) => return refuse("Keine Auswahl.".to_string()),
+        (Some(_), Some(_)) => return refuse("Setze nur eines von beiden.".to_string()),
+        (Some(name), None) => {
+            if !milestones.contains(&name) {
+                return refuse(format!("Unbekannter Meilenstein „{name}“."));
+            }
+            tasks
+                .into_iter()
+                .filter(|task| task.milestone == name)
+                .collect()
+        }
+        (None, Some(wanted)) => {
+            let unknown: Vec<&str> = wanted
+                .iter()
+                .copied()
+                .filter(|id| !tasks.iter().any(|task| task.id == *id))
+                .collect();
+            if !unknown.is_empty() {
+                return refuse(format!("Unbekannte Auftrags-ID: {}.", unknown.join(", ")));
+            }
+            tasks
+                .into_iter()
+                .filter(|task| wanted.contains(&task.id.as_str()))
+                .collect()
+        }
+    };
+    let selection = Selection {
+        milestone: milestone.map(str::to_string),
+        ids: selected.iter().map(|task| task.id.clone()).collect(),
+    };
+    Ok(Selected {
+        tasks: selected,
+        selection,
+    })
 }
 
 pub fn heute() -> &'static Variant {
@@ -387,6 +525,8 @@ pub fn run_task(task: &Task, run: &Run) -> Outcome {
     let refused = *recording.refused.lock().unwrap();
     Outcome {
         id: task.id.clone(),
+        milestone: task.milestone.clone(),
+        category: task.category,
         mode: task.mode,
         success: !refused && checks.iter().all(|check| check.met),
         checks,
@@ -428,6 +568,8 @@ pub fn run_tasks(tasks: &[Task], run: &Run, mut each: impl FnMut(&Outcome)) -> V
 fn skipped(task: &Task) -> Outcome {
     Outcome {
         id: task.id.clone(),
+        milestone: task.milestone.clone(),
+        category: task.category,
         mode: task.mode,
         success: false,
         checks: Vec::new(),

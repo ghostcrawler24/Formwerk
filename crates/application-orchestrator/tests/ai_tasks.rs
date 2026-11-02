@@ -26,8 +26,80 @@ mod support;
 #[path = "support/ai_tasks.rs"]
 mod ai_tasks;
 use ai_tasks::{
-    Budget, Run, Tokens, VARIANTS, run_task, run_tasks, scripted, scripted_in, tasks, variant,
+    Budget, Run, Tokens, VARIANTS, parse_tasks, run_task, run_tasks, scripted, scripted_in, select,
+    tasks, variant,
 };
+
+#[test]
+fn every_task_has_a_milestone_and_a_category() {
+    let tasks = tasks();
+    for task in &tasks {
+        assert!(!task.milestone.trim().is_empty(), "{}", task.id);
+    }
+    // The 11 orders that were there when the milestones came.
+    assert!(tasks.iter().filter(|task| task.milestone == "M3.8").count() >= 11);
+
+    // A task without one of the two fails the catalog.
+    let task = |fields: &str| {
+        format!(
+            r#"{{ "tasks": [ {{ "id": "x", {fields} "text": "t", "mode": "ask",
+                 "expect": [ {{ "unchanged": true }} ], "solution": [] }} ] }}"#
+        )
+    };
+    let complete = task(r#""milestone": "M3.8", "category": "frage","#);
+    assert!(parse_tasks(&complete).is_ok());
+    let no_milestone = parse_tasks(&task(r#""category": "frage","#)).unwrap_err();
+    assert!(no_milestone.contains("milestone"), "{no_milestone}");
+    let no_category = parse_tasks(&task(r#""milestone": "M3.8","#)).unwrap_err();
+    assert!(no_category.contains("category"), "{no_category}");
+    let unknown = parse_tasks(&task(r#""milestone": "M3.8", "category": "kochen","#));
+    assert!(unknown.is_err());
+    let empty = parse_tasks(&task(r#""milestone": " ", "category": "frage","#)).unwrap_err();
+    assert!(empty.contains("milestone"), "{empty}");
+}
+
+#[test]
+fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
+    let ids = |tasks: &[ai_tasks::Task]| -> Vec<String> {
+        tasks.iter().map(|task| task.id.clone()).collect()
+    };
+    let every = ids(&tasks());
+
+    let by_milestone = select(tasks(), Some("M3.8"), None).unwrap();
+    assert_eq!(ids(&by_milestone.tasks), every);
+    assert_eq!(
+        serde_json::to_value(&by_milestone.selection).unwrap(),
+        serde_json::json!({ "milestone": "M3.8", "ids": every }),
+    );
+
+    // The order of the catalog counts, not the order of the ids, and spaces do not.
+    let by_ids = select(tasks(), None, Some(" wand-teilen, raum-4x5 ")).unwrap();
+    assert_eq!(ids(&by_ids.tasks), ["raum-4x5", "wand-teilen"]);
+    assert_eq!(
+        serde_json::to_value(&by_ids.selection).unwrap(),
+        serde_json::json!({ "milestone": null, "ids": ["raum-4x5", "wand-teilen"] }),
+    );
+}
+
+#[test]
+fn without_a_valid_selection_nothing_runs_and_the_message_names_what_there_is() {
+    for (milestone, task_ids, wrong) in [
+        (None, None, "Keine Auswahl"),
+        (Some(" "), Some(""), "Keine Auswahl"),
+        (Some("M99"), None, "M99"),
+        (None, Some("raum-4x5,gibt-es-nicht"), "gibt-es-nicht"),
+        (Some("M3.8"), Some("raum-4x5"), "nur eines"),
+    ] {
+        let message = select(tasks(), milestone, task_ids)
+            .err()
+            .unwrap_or_else(|| panic!("{milestone:?} {task_ids:?} must be refused"));
+        assert!(message.contains(wrong), "{message}");
+        assert!(message.contains("FORMWERK_AI_TASKS_MILESTONE"), "{message}");
+        assert!(message.contains("FORMWERK_AI_TASKS_IDS"), "{message}");
+        assert!(message.contains("M3.8"), "{message}");
+        assert!(message.contains("beschreibungen-setzen"), "{message}");
+    }
+}
 
 #[test]
 fn every_expectation_holds_after_its_solution_and_not_on_the_project_before() {
