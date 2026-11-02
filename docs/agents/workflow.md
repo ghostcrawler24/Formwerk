@@ -45,6 +45,8 @@ A new improvement or extension (from `verbesserungen_*.md`, a review, or a conve
 
 ## KI-Testaufträge
 
+**Decision of 02.11.2026:** the AI is no longer changed outside the AI Harness. Further improvements of the AI come with the Harness, which replaces the current structure (context and overview, tools, AI Change Set, these test orders and their run); what M10 and M3.8 built serves it only as reference and for optimisation. Until the Harness, no milestone touches the AI, so no milestone adds or runs test orders; the rules below describe the structure as it stands and are the reference for the Harness.
+
 The AI test orders (`fixtures/ai-tasks/tasks.json`, see `Documentation/software-architektur/ki-inventar.md`) are a normal test that the coordinator runs **at the end of every milestone that touches the AI**. Never automatically, never in the CI, never from the UI, and never by an implementer: a run costs money and needs an API key.
 
 - **Only the new orders run.** Each order has a `milestone` (the one in which it came in) and a `category`. The coordinator runs the orders of the milestone with `FORMWERK_AI_TASKS_MILESTONE=<Mx>` (Sonnet, at most 5 USD) and enters the result in the AI inventory.
