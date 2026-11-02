@@ -1545,7 +1545,11 @@ export type AiTestCheck = {
 /**
  * The check in words.
  */
-check: string; met: boolean; 
+check: string; 
+/**
+ * Whether the run found the check met.
+ */
+met: boolean; 
 /**
  * What the run found.
  */
