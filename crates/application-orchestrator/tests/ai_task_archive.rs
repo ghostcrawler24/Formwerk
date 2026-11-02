@@ -19,8 +19,8 @@ use support::{FakeEngine, UserDataFolder, orchestrator_with};
 #[path = "support/ai_tasks.rs"]
 mod ai_tasks;
 use ai_tasks::{
-    Archive, Budget, COMMENT_REQUEST, COMMENT_SKIPPED, COMMENTS_FOLDER, Run, TEST_PROJECT_FOLDER,
-    USER_DATA_VARIABLE, heute, run_tasks_in, select, tasks, user_data_folder,
+    Archive, Budget, COMMENT_REQUEST, COMMENT_SKIPPED, COMMENT_STATE, COMMENTS_FOLDER, Run,
+    TEST_PROJECT_FOLDER, USER_DATA_VARIABLE, heute, run_tasks_in, select, tasks, user_data_folder,
 };
 
 /// What the scripted AI answers to the follow-up request after each order (#300).
@@ -481,6 +481,13 @@ fn after_each_order_exactly_one_follow_up_in_ask_mode_goes_out_and_the_chat_show
     );
     assert!(
         matches!(follow_up.messages.last(), Some(AiMessage::User { text, .. }) if text.contains(COMMENT_REQUEST)),
+        "{:#?}",
+        follow_up.messages
+    );
+    // The follow-up runs on the project after the order, and says so: otherwise the AI takes
+    // its own changes in the overview for the state it started from.
+    assert!(
+        matches!(follow_up.messages.last(), Some(AiMessage::User { text, .. }) if text.contains(COMMENT_STATE)),
         "{:#?}",
         follow_up.messages
     );

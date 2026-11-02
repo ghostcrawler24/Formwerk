@@ -40,6 +40,11 @@ pub const COMMENT_SKIPPED: &str = "Kommentar entfallen (Budget erreicht)";
 /// checked. The AI fills three sections, short and concrete, and changes nothing. The run
 /// puts what the AI did before it (the order, its answer, its tool calls), because an order
 /// of the app does not remember another.
+///
+/// The follow-up runs in the orchestrator of the task, so its overview already shows the
+/// project after the order; [`COMMENT_STATE`] tells the AI so.
+pub const COMMENT_STATE: &str = "Die Übersicht im Systemtext zeigt den Projektstand nach deinem Auftrag, nicht den, mit dem du angefangen hast: Was dort schon so steht, wie du es wolltest, haben deine Änderungen bewirkt. Die Werkzeugaufrufe unten sind ausgeführt worden; im Approval Mode hat der Lauf alle gültigen Einträge angenommen.";
+
 pub const COMMENT_REQUEST: &str = "Der Auftrag ist erledigt und geprüft. Ändere jetzt nichts mehr: kein Änderungsvorschlag, kein Patch. Antworte nur mit einem Kommentar zu deinem Vorgehen, ohne Einleitung und ohne Überschriften mit #, in genau diesen drei Abschnitten, knapp und konkret in Stichpunkten:
 
 **Fundorte**
@@ -943,7 +948,7 @@ fn ask_comment(
     let calls = recording.details.lock().unwrap();
     let text = format!(
         "Dein Auftrag war:\n\n{}\n\nDeine Antwort darauf:\n\n{}\n\nDeine Werkzeugaufrufe, in \
-         der Reihenfolge:\n\n{}\n\n{COMMENT_REQUEST}",
+         der Reihenfolge:\n\n{}\n\n{COMMENT_STATE}\n\n{COMMENT_REQUEST}",
         task.text,
         answer(end),
         if calls.is_empty() {
