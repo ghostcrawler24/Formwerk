@@ -66,7 +66,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.8`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.8`, `M5.1`, `M4L`, `P1`, `P2`.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -84,6 +84,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M4L | Minimal-Shell | M1 | UI | Pascal | fertig | [#81](https://github.com/ghostcrawler24/Formwerk/issues/81) |
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3.7 | Werkzeuge | Pascal | offen | |
+| M5.1 | Fenster- und Türformen | M5 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
@@ -126,7 +127,7 @@ flowchart TB
     M4L --> M33 & M8
     M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M37["M3.7 Bedienung mit Symbolen"] --> M5["M5 Decke, Fenster, Tür"]
     M10 & M37 --> M38["M3.8 KI: Gesprächsarchiv und Projektverständnis"]
-    M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"]
+    M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"] & M51["M5.1 Fenster- und Türformen"]
     P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
     M5 & M11 --> M12["M12 Dach und Objekt"]
     M33 & M34 & M11 --> M18["M18 Arbeiten im 3D"]
@@ -141,7 +142,7 @@ flowchart TB
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38 done
-    class M4,M5,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M4,M5,M51,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -150,7 +151,7 @@ flowchart TB
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M3.8 setzt auf den Chat und die Werkzeuge der KI aus M10 und auf die Shell nach M3.7 und blockiert nichts; M5 wartet auf M3.5–M3.7, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M3.8 setzt auf den Chat und die Werkzeuge der KI aus M10 und auf die Shell nach M3.7 und blockiert nichts; M5 wartet auf M3.5–M3.7, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M5.1 baut die Sonderformen von Fenster und Tür auf Teilung, Laibung und Typen aus M5 und blockiert nichts. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -319,9 +320,24 @@ flowchart TB
 
 - **Ziel:** Die übrigen Werkzeuge der Priorität 1 außer der Treppe.
 - **Umfang:** Decke/Boden mit Reference Side, Gefälle und Aussparungen durch Darüberzeichnen; Fenster und Tür als Subblocks der Wand mit Rahmen, Verglasung, Flügel, Aufschlag, Fensterbank, Türblatt, Zarge; eine Wandänderung, die ein Fenster ungültig macht, ist erlaubt und erzeugt eine Warnung.
-- **Kernel anpassen:** Fenster oder Tür, die nicht in die Wand passen, sind eine Validation Warning statt eines Validation Error (betroffene Tests anpassen); Decke als Polygon mit Aussparungen statt Rechteck aus `size`.
-- **Fertig, wenn:** Eine Decke mit Aussparung und eine Wand mit Fenster und Tür; die Wand wird so gekürzt, dass das Fenster herausragt, und das Fenster ist mit Warnung markiert.
-- **Doku:** [Decke](../Documentation/zeichenwerkzeuge/decke.md), [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
+- **Beschlossen in der Fragerunde vom 02.11.2026** (Details in der Doku unten, je Abschnitt *Beschlossen für M5*):
+  - **Decke:** Umriss bearbeiten über die Pet Palette (Punkt einfügen, verschieben, löschen, Polygon addieren und abziehen); Kantenwinkel pro Kante; Kreis als Methode; Gefälle über einen Gefällepfeil mit der Höhe am Startpunkt und mehrere Gefälleflächen über Teilungslinien; Wand und Decke verschneiden nach der Baustoff-Priorität; Zauberstab für die Decke aus den Wänden (aus M13 vorgezogen); Mengen brutto, netto, Umfang, Kantenfläche, Volumen und pro Schicht. Ein Umriss, der sich selbst schneidet, und Gefälleflächen, die sich nicht treffen, sind ein Validation Error.
+  - **Fenster und Tür:** Setzen wie in Archicad (Ankerpunkt, zweiter Klick für die Seite), entlang der Wand verschieben, in eine andere Wand ziehen, Multiplizieren entlang der Wand, Fang auf Wandmitte; Höhenbezug und Anker wählbar, die Tür standardmäßig ab Oberkante der Decke (berechnet); Breite und Höhe als Rohbaumaß mit Einbaufuge, lichtes Maß berechnet; Laibung gerade, schräg, mit Anschlag, schräger Sturz und Brüstung; Umschlag einer Wandschicht; Sehne in der Bogenwand; Fenster- und Türtypen als CAD-Attribute mit Überschreibung; überlappende Öffnungen sind ein Validation Error; Befehl *In Wand einpassen*; Panel *Warnungen*; Grundriss voll wie 1:50.
+  - **Fenster:** Teilung mit Pfosten und Kämpfern, Fensterband, leeres Fenster.
+  - **Tür:** zweiflügelig; Türblatt glatt, mit Glasausschnitt, Ganzglas; Bodenluft, einfacher Griff; Aufschlag-Symbol wählbar; Drehrichtung nach DIN.
+  - **Formwerk-DNA:** Alles sind Parameter des Haupt-Nodes und seiner Teile, damit M11 sie ohne Umbau als Nodes zeigt. Einstellungsdialog aus der Parameterliste und Infobox wie bei der Wand; die visuelle Vorschau hängt M4 an. Normprüfungen (kleines Gefälle, schmale Tür) sind abschaltbare Hinweise mit Grenzwerten als Daten.
+- **Kernel anpassen:** Fenster oder Tür, die nicht in die Wand passen, sind eine Validation Warning statt eines Validation Error (betroffene Tests anpassen); Decke als Polygon mit Aussparungen statt Rechteck aus `size`, dazu Kantenwinkel, Gefälle und Teilungslinien; Fenster- und Türtypen unter `cad/` mit `typeRef` und überschriebenen Werten; Körper von Rahmen, Glas, Türblatt und Zarge und das Loch in der Wand über `Difference` der `GeometryEngine`. Die ADRs 0022, 0074 und 0080 des alten Repos gelten nicht mehr; die neuen Entscheidungen kommen als ADRs aus den Specs.
+- **Zwei Specs:** A Decke, B Fenster und Tür (mit Typen und dem Panel *Warnungen*).
+- **Nicht drin:** Eckfenster, Rund- und Bogenfenster, Schiebetür und Türblatt mit Füllung (M5.1); Randabschluss, Unterzug, Laibungsbekleidung, Storen, Sturz, Oberlicht und Seitenteil als Ergänzungs-Nodes (M11); einfachere Darstellungsstufen und Öffnungslinien in Ansicht und Schnitt (M14); der übrige Zauberstab (M13). **Keine Änderung an der KI** (Beschluss vom 02.11.2026, siehe [Workflow](agents/workflow.md#ki-testaufträge)): Testaufträge für Decke, Fenster und Tür kommen mit dem AI Harness.
+- **Fertig, wenn:** Eine Decke mit Aussparung und zwei Gefälleflächen und eine Wand mit Fenster und Tür; die Wand wird so gekürzt, dass das Fenster herausragt, und das Fenster ist mit Warnung markiert und steht im Panel *Warnungen*, wo *In Wand einpassen* sie behebt. Eine Änderung am Fenstertyp ändert alle Fenster dieses Typs, und der Diff zeigt nur die Datei der Typen.
+- **Doku:** [Decke](../Documentation/zeichenwerkzeuge/decke.md), [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md), [Fenster- und Türtypen](../Documentation/zeichenwerkzeuge/cad-attribute.md#fenster--und-türtypen), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
+
+### M5.1 – Fenster- und Türformen
+
+- **Ziel:** Die Sonderformen von Fenster und Tür, die in der Fragerunde vom 02.11.2026 ins MVP kamen und M5 zu groß machen würden. Zwischenmeilenstein, beschlossen am 02.11.2026.
+- **Umfang:** **Eckfenster** über eine verknüpfte Wandecke (mit Eckpfosten oder Ganzglasecke); **Rund- und Bogenfenster** (oberer Abschluss als Bogen oder ganz rund); **Schiebetür** vor der Wand laufend und in die Wand laufend; **Türblatt mit Füllung/Kassetten**.
+- **Fertig, wenn:** Ein Eckfenster läuft über eine verknüpfte Wandecke und passt sich an, wenn eine der beiden Wände dicker wird; ein Rundbogenfenster und eine in die Wand laufende Schiebetür erscheinen in Grundriss und 3D.
+- **Doku:** [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md#beschlossen-für-m5)
 
 ### M6 – Treppe
 

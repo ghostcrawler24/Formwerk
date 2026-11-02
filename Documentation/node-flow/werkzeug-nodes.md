@@ -42,11 +42,12 @@ Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](
 - **Haupt-Node:**
   - Umriss: Polygon mit Bögen
   - Aussparungen: innere Umrisse, nur innerhalb der Decke
+  - Kantenwinkel pro Kante des Umrisses und der Aussparungen: senkrecht oder Winkel (seit 02.11.2026)
   - Dicke **oder** Aufbau; Baustoff bei direkter Dicke
   - Bezugsseite: oben, unten, Mitte, Schicht, frei (Abstand ab Oberkante)
   - Bezugsgeschoss + Versatz
   - Funktion: Boden, Decke, Bodenplatte, Flachdach
-  - Gefälle: Richtung und Gefälle, für die ganze Decke oder einzelne Schichten
+  - Gefälle: Richtung und Gefälle, für die ganze Decke oder einzelne Schichten; seit 02.11.2026 als Gefällepfeil (Startpunkt mit der Höhe, Richtung, Wert) und mit Teilungslinien für mehrere Gefälleflächen
 - **Werkzeugspezifisch im Haupt-Node:** **Schichten** wie bei der Wand
 - **Optional:** (Randabschluss/Stirn: Kanten, Höhe, Dicke, Baustoff), (Unterzug: Achse, Breite, Höhe, Baustoff)
 - **Typische einfache Nodes:** Boolean, Offset, Extrude, Material, (Unterteilen: Plattenstoß, Felder), (Raster/Array: Rippen, Lattung), (Linie/Kurve: gebogener Rand), (Abrunden/Fase)
@@ -55,27 +56,31 @@ Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](
 
 - **Haupt-Node:**
   - Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe
-  - Brüstungshöhe ab Wandunterkante
+  - Brüstungshöhe ab Wandunterkante; seit 02.11.2026 Bezug (Wandunterkante, Geschoss, Projektnull) und Anker (Brüstung oder Sturz) wählbar
   - Einbauposition in der Wandtiefe: Bezug außen, innen, Mitte oder Kernschicht + Abstand
+  - Einbaufuge (Breite und Höhe sind das Rohbaumaß), Fenstertyp (`typeRef`, optional; seit 02.11.2026)
 - **Werkzeugspezifisch im Haupt-Node:**
   - **Rahmen:** Ansichtsbreite (pro Seite, gekoppelt oder entkoppelt), Rahmentiefe, Baustoff
   - **Verglasung:** Glasdicke, Baustoff, 1-, 2- oder 3-fach (nur Info)
-  - **Flügel:** Anzahl, pro Flügel Öffnungsart (fest, Dreh, Drehkipp, Kipp) und Anschlag (links/rechts), Flügelrahmen-Breite
-- **Optional:** (Fensterbank innen, Fensterbank außen: je Ausladung, Dicke, seitlicher Überstand, Baustoff), (Laibung: Bekleidungsdicke, Baustoff), (Sonnenschutz/Storen: Art, Kastenhöhe, Baustoff), (Sturz: Höhe, Auflagerlänge, Baustoff)
+  - **Flügel:** Anzahl, pro Flügel Öffnungsart (fest, Dreh, Drehkipp, Kipp) und Anschlag (links/rechts), Flügelrahmen-Breite; seit 02.11.2026 als **Teilung:** Pfosten und Kämpfer mit eigener Breite, Felder frei bemessen, pro Feld Öffnungsart und Anschlag, auch leer (ohne Rahmen und Glas)
+  - **Laibung** (seit 02.11.2026): gerade, schräg (Winkel innen/außen), Maueranschlag, schräger Sturz und schräge Brüstung; Umschlag einer Wandschicht bis an den Rahmen
+  - **Fensterbank** innen und außen (seit 02.11.2026 im Haupt-Node statt optional, je für sich ein- und ausschaltbar): Ausladung, Dicke, seitlicher Überstand, Baustoff
+- **Optional:** (Laibung: Bekleidungsdicke, Baustoff), (Sonnenschutz/Storen: Art, Kastenhöhe, Baustoff), (Sturz: Höhe, Auflagerlänge, Baustoff)
 - **Typische einfache Nodes:** Raster/Array (Teilung, Sprossen), Profil (Rahmenquerschnitt), Material, (Boolean: Sonderform der Öffnung), (Linie/Kurve: Rund- oder Bogenfenster), (Objekt: Griff)
 
 ## Tür
 
 - **Haupt-Node:**
   - Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe
-  - Schwellenhöhe
+  - Schwellenhöhe; seit 02.11.2026 Bezug Oberkante der Decke darunter (Standard, berechnet), Wandunterkante, Geschoss oder Projektnull, und Anker (Schwelle oder Sturz)
   - Aufschlag: Bandseite (links/rechts) und Aufschlagseite (Wandseite; Außenwand innen/außen, Innenwand Seite A/B)
-  - Türart: einflügelige Drehflügeltür (im MVP nur diese)
+  - Türart: einflügelige Drehflügeltür (im MVP nur diese); seit 02.11.2026 auch zweiflügelig (M5) und Schiebetür (M5.1)
   - Einbauposition in der Wandtiefe wie beim Fenster
+  - Einbaufuge und Türtyp (`typeRef`, optional) wie beim Fenster
 - **Werkzeugspezifisch im Haupt-Node:**
-  - **Türblatt:** Dicke (Standard 40 mm), Baustoff
+  - **Türblatt:** Dicke (Standard 40 mm), Baustoff; seit 02.11.2026 Art (glatt, mit Glasausschnitt, Ganzglas; Füllung mit M5.1), Bodenluft, einfacher Griff
   - **Zarge:** Art (Blockzarge: Ansichtsbreite und Tiefe; Umfassungszarge: Tiefe = Wanddicke), Baustoff
-  - **Aufschlag-Symbol (2D):** Öffnungswinkel (Standard 90°), Stift
+  - **Aufschlag-Symbol (2D):** Öffnungswinkel (Standard 90°), Stift; seit 02.11.2026 Bogen voll, gestrichelt oder aus
 - **Optional:** (Oberlicht: Höhe, Kämpferhöhe, Verglasung wie beim Fenster), (Seitenteil: Seite, Breite, Füllung), (Schwelle: Höhe, Tiefe, Baustoff)
 - **Typische einfache Nodes:** Objekt (Beschlag), Profil (Zargenquerschnitt), Material, (Raster/Array: Kassetten, Füllungen), (Boolean: Glasausschnitt), (Objekt: Türschließer)
 

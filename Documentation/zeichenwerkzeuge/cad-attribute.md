@@ -2,7 +2,7 @@
 
 **Stand:** Dateien, Prüfungen und Standardsatz gebaut in M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)), Editoren in M3 ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74), [#75](https://github.com/ghostcrawler24/Formwerk/issues/75)), Linientypen in M3.4 ([#178](https://github.com/ghostcrawler24/Formwerk/issues/178))
 
-- **Was:** Layer, Layer-Kombinationen, Linientypen, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten (mehrschichtige Bauteile), Profile, Node-Vorlagen, Stiftsets, Einheiten; seit 21.10.2026 dazu Kriterien-Sets, Modellansichtsoptionen, Override-Regeln, Eigenschaften und Klassifizierungen (siehe [Archicad-Kernfunktionen](../archicad-funktionen.md)).
+- **Was:** Layer, Layer-Kombinationen, Linientypen, Baustoffe, Oberflächen, Schraffur-Muster, Aufbauten (mehrschichtige Bauteile), Profile, Node-Vorlagen, Stiftsets, Einheiten; seit 21.10.2026 dazu Kriterien-Sets, Modellansichtsoptionen, Override-Regeln, Eigenschaften und Klassifizierungen (siehe [Archicad-Kernfunktionen](../archicad-funktionen.md)); seit 02.11.2026 [Fenster- und Türtypen](#fenster--und-türtypen) (M5).
 - **Gespeichert** gruppiert pro Art in `cad/`, je Datei `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Jeder Eintrag ist eine Project Entity mit eigener ID und steht mit ID, Art und Pfad im Project Index; die Bauteile verweisen darauf (`layerRef`, `materialRef`, `assemblyRef`). Neue IDs vergibt der Kernel über `id-counters.json` (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)).
 
 ### Dateien und Felder
@@ -261,6 +261,19 @@ Eine Wand oder Decke mit direkter Dicke (`thickness` + `materialRef`) verhält s
   **Gebaut** ([#180](https://github.com/ghostcrawler24/Formwerk/issues/180)): Die Tabelle *Schichten* hat nach der Schichtart die Spalten *Stift der Schichtlinie* (`boundaryPen`), *Linientyp der Schichtlinie* (`boundaryLineTypeRef`), *Stift der Endlinie* (`endPen`) und *Linientyp der Endlinie* (`endLineTypeRef`), alle optional und leer für eine neue Schicht. Die Schichtlinie einer Zeile ist die Grenze zur nächsten Schicht; in der letzten Zeile hat sie keine Wirkung. Abweichend vom Plan oben hat auch die Endlinie einen Linientyp (Linientyp „überall neben dem Stift“). Fehlt ein Stift, gilt der Konturstift der Wand, fehlt ein Linientyp, durchgezogen; ein Aufbau von vorher sieht also aus wie bisher. Die Wand überschreibt Stift und Linientyp **aller** ihrer Schichtlinien (`parameters.boundaryPen`, `parameters.boundaryLineTypeRef`, leer = aus dem Aufbau, jedes für sich); die Endlinien kommen immer aus dem Aufbau. Die typisierten Wandparameter tragen die aufgelösten Werte je Schicht (`WallLayer::boundary_pen`, `boundary_line_type`, `end_pen`, `end_line_type`). Ein geänderter Stift oder Linientyp im Aufbau baut die Wände mit diesem Aufbau neu (der Aufbau steht in ihrem Cache-Key); eine Änderung eines Linientyps selbst nicht.
 - **Ausrichtung der Schnittschraffur pro Schicht** (Nachtrag 23.10.2026, **gebaut** mit [#195](https://github.com/ghostcrawler24/Formwerk/issues/195)): Die Tabelle *Schichten* hat als letzte Spalte *Ausrichtung der Schnittschraffur* (`hatchOrientation`, `global` oder `element` wie an der Wand, siehe [Schraffur-Muster](#schraffur-muster); optional, leer = `global`, eine leere Zelle schreibt kein Feld). Ein anderer Wert ist ein Validation Error je Schicht (`Assembly assembly-002 layer 1 hatchOrientation must be global or element`); die Schicht liegt dann global. Korrektur 23.10.2026 ([#195](https://github.com/ghostcrawler24/Formwerk/issues/195)): An einer Wand mit Aufbau wird die Ausrichtung nur hier pro Schicht eingestellt; das Wandfeld `parameters.hatchOrientation` gilt nur mit Dicke (Bedingung wie `materialRef`, siehe [Wand](wand.md#einstellungen-ändern)), fällt beim Umstellen auf Aufbau weg und wird an einer Wand mit Aufbau ignoriert. Ein Aufbau und eine Wand von vorher ohne die Felder liegen also global wie bisher. Die typisierten Wandparameter tragen die aufgelöste Ausrichtung je Schicht (`WallLayer::hatch_orientation`: bei Aufbau Schicht vor `global`, bei Dicke Wandfeld vor `global`; `WallParameters::hatch_frame(layer)` legt sie an die Achse); jede Schnittfläche der Szene bekommt die Ausrichtung ihrer (ersten) Schicht (`SceneCutPolygon.hatchOrientation`).
 - **Editor:** bis M4 eine Tabelle; mit dem visuellen Popup von M4 eine Grafik des Schnitts, in der man Schichten zieht und Dicken ändert.
+
+## Fenster- und Türtypen
+
+**Stand:** Beschlossen am 02.11.2026 für M5, nicht gebaut
+
+Ein **Fenstertyp** bzw. **Türtyp** hält, was viele Öffnungen teilen; Fenster und Türen verweisen darauf (`typeRef`) wie Wände auf einen Aufbau (siehe [Fenster und Tür](fenster-tuer.md#typen)).
+
+- **Inhalt:** Rahmen, Teilung, Verglasung, Fensterbank, Laibung beim Fenster; Türart, Türblatt, Zarge, Aufschlag-Symbol bei der Tür. Lage und Maße gehören nie zum Typ.
+- **Überschreiben:** Ein Fenster überschreibt einzelne Werte seines Typs; nur sie stehen in seiner Datei. Ohne `typeRef` trägt es alle Werte selbst.
+- **Kürzel** automatisch F01, F02 … bzw. T01, T02 … nach einem Muster als Daten (später mit der Nummerierung aus M21), dazu ein freier Name.
+- **Menü** *Attribute › Fenstertypen* und *Attribute › Türtypen*, gespeichert je als eine Datei unter `cad/` wie die Aufbauten.
+- **Standardsatz:** Neue Projekte bringen 3 Fenstertypen mit (Holz-Metall 1-flüglig, Holz-Metall 2-flüglig, Festverglasung) und 3 Türtypen (Innentür 80/200, Wohnungseingang 90/210 mit Blockzarge, Glastür).
+- **Löschen** eines Typs, auf den Fenster verweisen: Die Fenster übernehmen seine Werte in ihre Datei und verlieren den Verweis, in derselben Änderung (Vorschlag, im Spec zu bestätigen).
 
 ## Profile
 

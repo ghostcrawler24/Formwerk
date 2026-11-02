@@ -1,6 +1,6 @@
 # Fenster (`window`) und Tür (`door`)
 
-**Rolle:** Subblock (in einer [Wand](wand.md)) · **Priorität:** 1 · **Stand:** Prototyp (Öffnung); Teile beschlossen am 13.10.2026, nicht gebaut
+**Rolle:** Subblock (in einer [Wand](wand.md)) · **Priorität:** 1 · **Stand:** Prototyp (Öffnung); Teile beschlossen am 13.10.2026, für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)), nicht gebaut
 
 - **Gehören immer zu einer Wand.** Die Datei liegt im Ordner der Wand, und `hostRef` nennt die Wand.
 - **Gemeinsamer Teil `opening`:** `centerDistanceAlongHost` (Abstand der Öffnungsmitte vom Wandanfang), `width` und `height`. Mittig zu messen macht Verschieben und symmetrisches Vergrößern einfach.
@@ -11,10 +11,10 @@
 
 **Stand:** Beschlossen am 13.10.2026
 
-- **Brüstungshöhe** `sillHeight`, gemessen **ab Wandunterkante**.
+- **Brüstungshöhe** `sillHeight`, gemessen **ab Wandunterkante**; seit 02.11.2026 mit wählbarem Bezug und Anker (siehe [Höhe](#höhe)).
 - **Rahmen** (Pflicht): Ansichtsbreite, Rahmentiefe, Baustoff. Die Breiten der vier Seiten sind wie in ArchiCAD **gekoppelt oder entkoppelt** einstellbar.
 - **Verglasung** (Pflicht): Glasdicke und Baustoff. Ob 2- oder 3-fach verglast, ist vorerst **nur eine Info**; genauer wird es, wenn Zeit bleibt.
-- **Flügel** (im MVP): Anzahl, Öffnungsart pro Flügel (fest, Dreh, Drehkipp, Kipp) und Anschlag (links/rechts).
+- **Flügel** (im MVP): Anzahl, Öffnungsart pro Flügel (fest, Dreh, Drehkipp, Kipp) und Anschlag (links/rechts). Seit 02.11.2026 über die freie [Teilung](#fenster-1) mit Pfosten und Kämpfern.
 - **Fensterbank:** innen und außen, **jede für sich optional**, mit eigener Ausladung, Dicke und eigenem Baustoff.
 
 ## Tür
@@ -22,7 +22,7 @@
 **Stand:** Beschlossen am 13. und 14.10.2026
 
 - **Schwellenhöhe** `thresholdHeight`.
-- **Im MVP:** nur **einflügelige Drehflügeltüren**. Zweiflügelige, Schiebe- und Falttüren kommen später.
+- **Im MVP:** nur **einflügelige Drehflügeltüren**. Zweiflügelige, Schiebe- und Falttüren kommen später. **Geändert am 02.11.2026:** Die zweiflügelige Drehflügeltür kommt in M5, die Schiebetür in M5.1; Falt- und Pendeltür bleiben später (siehe [Tür in M5](#tür-1)).
 - **Aufschlagrichtung** aus zwei Angaben, zusammen 4 Varianten:
   - **Bandseite:** links oder rechts.
   - **Aufschlagseite:** zu welcher Wandseite die Tür aufgeht. In einer Außenwand heißt das **innen/außen**, in einer Innenwand **Seite A/B**, im Plan mit einem Pfeil angezeigt. Gespeichert wird beides gleich, als Wandseite.
@@ -59,8 +59,85 @@
 }
 ```
 
+## Beschlossen für M5
+
+**Stand:** Beschlossen am 02.11.2026 (Fragerunde vor dem Spec von M5), nicht gebaut. Was mit M5.1 kommt, ist markiert.
+
+### Gemeinsam für Fenster und Tür
+
+#### Platzieren und bewegen
+
+- **Setzen wie in Archicad:** Der erste Klick auf die Wand setzt den **Ankerpunkt**, in der Infobox wählbar: linke Kante, Mitte oder rechte Kante. Der zweite Klick legt die Seite fest: beim Fenster die Außenseite, bei der Tür Bandseite und Aufschlagseite zugleich (einer der vier Quadranten um die Tür). Gespeichert wird immer die **Mitte** (`centerDistanceAlongHost`), der Ankerpunkt nicht.
+- **Entlang der Wand verschieben:** Ziehen oder Verschieben mit Abstand ändert nur `centerDistanceAlongHost` (siehe [Wand](wand.md), *Verschieben*: einzeln verschieben kommt mit M5).
+- **In eine andere Wand ziehen:** Die Datei wandert in den Ordner der neuen Wand, `hostRef` nennt sie; ein Undo-Schritt.
+- **Multiplizieren entlang der Wand:** *n* Kopien mit Abstand in derselben Wand, je mit neuer ID.
+- **Fang** beim Setzen und Verschieben auf die Mitte der Wand und auf Abstände zu den Nachbaröffnungen.
+
+#### Höhe
+
+- **Bezug wählbar:** Wandunterkante (Standard beim Fenster), Geschoss oder Projektnull.
+- **Anker wählbar:** Brüstung bzw. Schwelle fest (Standard) oder **Sturz fest**. Mit Anker Sturz wächst die Öffnung bei mehr Höhe nach unten.
+- **Tür ab Oberkante Decke** (Standard der Tür): Steht die Wand auf einer Decke, misst die Schwelle ab deren Oberkante (Fertigboden) und folgt ihr, wenn sich der Aufbau ändert; ohne Decke ab Wandunterkante. Die Decke wird **berechnet**, nicht gespeichert: der Kernel sucht die Decke unter der Öffnung (gleiches Geschoss, Oberkante am nächsten zur Wandunterkante). Gespeichert ist nur der Bezug „Decke“.
+
+#### Maße
+
+- **`width` und `height` sind das Rohbaumaß**, also das Loch in der Wand. Der Rahmen bzw. die Zarge sitzt um eine **Einbaufuge** (Parameter, z. B. 10 mm) kleiner darin. Das Rahmenmaß wird berechnet und in Infobox und Mengen gezeigt.
+- **Lichtes Maß der Tür** (Durchgangsbreite und -höhe) wird aus Rohbaumaß, Zarge und Fuge berechnet und angezeigt.
+
+#### Laibung und Wandschichten
+
+- **Laibung:** gerade (Standard). Wählbar sind die **schräge Laibung** (Winkel innen und außen getrennt), der **Maueranschlag** (die äußere Schale steht um ein Maß ins Loch vor, der Rahmen sitzt dahinter) und ein **schräger Sturz bzw. eine schräge Brüstung** (eigener Winkel oben und unten).
+- **Wandschichten an der Öffnung:** Standardmäßig enden alle Schichten gerade am Loch. Pro Öffnung lässt sich wählen, dass die Dämmung (oder eine gewählte Schicht) bis an den Rahmen **umgeschlagen** wird, wie die Endbearbeitung am Wandende.
+- **Gebogene Wand:** Fenster und Tür bleiben eben und sitzen als **Sehne** im Bogen; die Laibung passt sich an.
+
+#### Typen
+
+Fenster und Türen verweisen wahlweise auf einen **Fenstertyp** bzw. **Türtyp** (`typeRef`), einen Eintrag der [CAD-Attribute](cad-attribute.md#fenster--und-türtypen). Der Typ hält, was viele Öffnungen teilen: Rahmen, Teilung, Verglasung, Fensterbank, Türblatt, Zarge. Am Fenster bleiben Lage und Maße und die Werte, die es **überschreibt**.
+
+- **Eine Änderung am Typ** ändert alle Fenster dieses Typs, die den Wert nicht überschreiben. Der Diff zeigt eine Zeile am Typ statt einer pro Fenster.
+- **Ein Fenster ohne Typ** bleibt erlaubt; es trägt dann alle Werte selbst.
+- **Als Typ speichern** macht aus einem ausgewählten Fenster einen neuen Typ. Überschriebene Werte sind in Infobox und Einstellungsdialog markiert, mit *In Typ übernehmen* und *Auf Typ zurücksetzen*.
+- Archicad kennt dafür nur Favoriten, die kopiert werden. Formwerk verweist, wie bei Aufbauten.
+
+#### Prüfung und Hilfe
+
+- **Validation Error:** Zwei Öffnungen in derselben Wand überschneiden sich.
+- **Warnung** (wie beschlossen, siehe [Prüfung und Wandänderungen](#prüfung-und-wandänderungen)): Nach einer Wandänderung passt die Öffnung nicht mehr in die Wand.
+- **In Wand einpassen:** ein Befehl in der Liste der Warnungen und im Rechtsklick-Menü. Er schiebt bzw. verkleinert die Öffnung, bis sie passt (ein Undo-Schritt). Formwerk tut das nie von selbst.
+- **Hinweis bei schmaler Tür:** Liegt das lichte Maß unter einem Grenzwert (z. B. 0,80 m nach SIA 500), gibt es einen abschaltbaren Hinweis, keinen Error. Der Grenzwert ist Daten.
+- **Liste der Warnungen:** ein eigenes Panel *Warnungen* im rechten Panel über den Layout-Vertrag (ein Klick wählt das Bauteil aus), ein Warnsymbol am Bauteil im Grundriss und ein Zähler in der Statusleiste.
+
+#### Darstellung
+
+- **Grundriss** in M5 voll wie 1:50: Rahmen, Glaslinien, Fensterbank, Laibungslinien und Anschlag im Schnitt, bei der Tür Zarge, Blatt und Aufschlag-Symbol. Einfachere Stufen (1:100, 1:200) kommen mit den Modellansichtsoptionen in M14.
+- **3D:** Flügel und Türblätter geschlossen. Öffnungslinien (Dreieck für Dreh, Kipp) in Ansicht und Schnitt kommen mit M14.
+
+#### Mengen
+
+Berechnet, nie gespeichert: Rohbau- und Rahmenmaß, Rohbaufläche, **Glasfläche** und **Rahmenanteil**, **lichtes Maß** der Tür, **Laibungsflächen** innen und außen.
+
+### Fenster
+
+- **Teilung mit Pfosten und Kämpfern:** senkrechte Pfosten und waagrechte Kämpfer mit eigener Breite. Die Felder dazwischen sind frei bemessen (z. B. 1/3 – 2/3), und jedes Feld hat seine Öffnungsart (fest, Dreh, Drehkipp, Kipp) und seinen Anschlag. Das ersetzt die „Anzahl Flügel“ und deckt auch ein Oberlicht im Fenster ab.
+- **Fensterband:** viele Felder in einer langen Öffnung mit Pfosten, in M5.
+- **Leeres Fenster:** ein Fenster ohne Rahmen und Glas (Durchgang, Nische mit Tiefe), in M5, wie die „Leere Öffnung“ in Archicad. Es ist ein Fenster, keine [Öffnung](oeffnung.md): Die allgemeine Öffnung beliebiger Form, auch über mehrere Bauteile, bleibt in M20.
+- **Mit M5.1:** **Eckfenster** über eine verknüpfte Wandecke (mit Eckpfosten oder Ganzglasecke) und **Rund- und Bogenfenster** (oberer Abschluss als Bogen oder ganz rund).
+
+### Tür
+
+- **Türarten:** einflügelige und **zweiflügelige** Drehflügeltür (gleich oder ungleich breit, Stand- und Gangflügel) in M5; **Schiebetür** (vor der Wand laufend und in die Wand laufend) mit M5.1. Falt- und Pendeltür bleiben später.
+- **Türblatt:** glatt, mit **Glasausschnitt** (Lage, Größe, Verglasung wie beim Fenster) oder **Ganzglas** in M5; **Füllung/Kassetten** mit M5.1.
+- **Bodenluft** (Unterschnitt, z. B. 7 mm) und ein **einfacher Griff** in 3D (Seite aus der Bandseite, später durch einen Node *Objekt* ersetzbar).
+- **Aufschlag-Symbol wählbar:** Bogen voll, gestrichelt oder aus, dazu das geöffnete Blatt als Linie im Öffnungswinkel; Stift wählbar.
+- **Drehrichtung nach DIN:** Infobox und Türliste zeigen „DIN links“ oder „DIN rechts“ (gesehen von der Aufschlagseite), berechnet aus Bandseite und Aufschlag. Gespeichert bleiben Bandseite und Wandseite.
+- **Oberlicht und Seitenteil** bleiben Ergänzungs-Nodes mit M11.
+
+### Nodes
+
+M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen Teile (Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Türblatt, Zarge, Aufschlag-Symbol), so dass M11 sie ohne Umbau als Nodes zeigt. Die Ergänzungs-Nodes (Laibungsbekleidung, Storen, Sturz, Oberlicht, Seitenteil) kommen mit M11 (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
+
 ## Offen
 
-- **Beim Bauen festzulegen:** Feldnamen für Einbauposition, Rahmen, Verglasung, Flügel, Fensterbank, Aufschlag, Öffnungswinkel, Türblatt und Zarge.
+- **Beim Bauen festzulegen:** Feldnamen für Einbauposition, Höhenbezug und Anker, Einbaufuge, Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Umschlag der Schichten, Aufschlag, Öffnungswinkel, Türblatt, Bodenluft, Zarge und `typeRef` mit den überschriebenen Werten.
 
 Quellen: ADR [0004](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0004-block-and-subblock-are-rule-defined-roles.md), [0020](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0020-subblock-placement-is-relative-to-host-block.md), [0022](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0022-host-edits-that-invalidate-subblocks-are-blocked.md), [0069](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0069-wall-hosted-openings-use-axis-distance-and-vertical-offset.md), [0070](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0070-wall-hosted-openings-use-center-distance.md), [0071](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0071-windows-and-doors-share-opening-core-parameters.md) · Beispiel: [`fixtures/valid-wall-hosted-opening`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-wall-hosted-opening/objects/wall-001/)
