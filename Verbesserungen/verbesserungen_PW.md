@@ -23,6 +23,29 @@ TO-DO (nicht in den mailensteinen):
 
 
 
+2.11.2026:
+- abbruch, Neu und Bestand sind gerade noch Layers aber sie sollten unabhängig sein von ihnen.
+
+Verbesserungen 01.11.2026:
+- KI:
+    - tests was KI kann und was nicht
+        - zeichnen von elementen
+        - räumliches vorstellungs vermögen
+            - Grundriss: oben +y,unten -y, links -x,rechst +x, höhe von geschoss oder projekt höhe
+            - Schnitt: oben +y,unten -y, links -x,rechst +x, höhe von geschoss oder projekt höhe
+            - Ansicht: oben +y,unten -y, links -x,rechst +x, höhe von geschoss oder projekt höhe
+            - 3D: orientierung, x,y,z (höhe)
+            - Elment dicke, lenge und höhe automatisch verstehen etc.
+            - verständniss von aussen und innen im  bezug auf räume und elemente mit aufbauten etc. referenz linie...
+        - Bearbeiten von elmenten, einstellungen etc.
+        - *02.11.2026 → Nachtrag in M3.8 „KI-Testaufträge je Meilenstein“ ([#279](https://github.com/ghostcrawler24/Formwerk/issues/279), Tickets #293–#299): Claude führt am Ende jedes Meilensteins nur die neuen Aufträge als Test durch (Sonnet, max. 5 USD), nicht aus der UI; alte gezielt per ID; jeder Auftrag ein Gespräch mit ✓/✗, lesbar im Verlauf des Testprojekts; Koordinaten in der Übersicht; Schnitt/Ansicht: oben = Höhe z*
+    - 
+
+
+
+
+
+
 Verbesserungen 30.10.2026:
 - KI:
     - KI Chat. alle konversationen sollen als datei gespeichert werden mit user und AI kenzeichen.
