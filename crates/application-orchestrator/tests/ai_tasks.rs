@@ -1,12 +1,12 @@
 //! Testaufträge der KI (#280) at Seam B (ADR 0001): the fixture `fixtures/ai-tasks/` holds a
-//! project as it stands before (`project/`, the Erdgeschoss with six walls, a door and a
-//! window) and the orders (`tasks.json`), each with its text, its AI Interaction Mode, the
-//! expectation about the project after it and a solution: the script of an AI that does it
-//! right. A task runs on a copy of the project of its own; in Approval every valid entry is
-//! accepted. The result of a task says whether the expectation is met and what the order
-//! took: the tool calls, tokens and AI Repair Attempts. In the variant `patch` (#289) the
-//! patch prototype is on; it applies nothing, so the run applies the valid patches to its
-//! copy after the order and checks the expectation there.
+//! project as it stands before (`project/`, the Erdgeschoss with seven walls, one of them
+//! with an Assembly, a door and a window) and the orders (`tasks.json`), each with its text,
+//! its AI Interaction Mode, the expectation about the project after it and a solution: the
+//! script of an AI that does it right. A task runs on a copy of the project of its own; in
+//! Approval every valid entry is accepted. The result of a task says whether the expectation
+//! is met and what the order took: the tool calls, tokens and AI Repair Attempts. In the
+//! variant `patch` (#289) the patch prototype is on; it applies nothing, so the run applies
+//! the valid patches to its copy after the order and checks the expectation there.
 //!
 //! The tests without network play the solutions to the scripted fake provider: each
 //! expectation holds after its solution and not on the project as it stands before, so the
@@ -19,15 +19,15 @@ use std::sync::Arc;
 
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::AiMode;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 mod support;
 
 #[path = "support/ai_tasks.rs"]
 mod ai_tasks;
 use ai_tasks::{
-    Budget, Run, Tokens, VARIANTS, parse_tasks, run_task, run_tasks, scripted, scripted_in, select,
-    tasks, variant,
+    Budget, Category, Run, Tokens, VARIANTS, parse_tasks, run_task, run_tasks, scripted,
+    scripted_in, select, tasks, variant,
 };
 
 #[test]
@@ -320,4 +320,110 @@ fn a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_t
         assert_eq!(skipped["failure"], "nicht gelaufen (Budget)", "{skipped:#}");
         assert_eq!(skipped["toolCalls"], serde_json::json!([]), "{skipped:#}");
     }
+}
+
+#[test]
+fn the_orders_of_m3_8_have_at_least_two_of_each_new_category() {
+    let selected = select(tasks(), Some("M3.8"), None).unwrap();
+    for category in [
+        Category::Zeichnen,
+        Category::Raum,
+        Category::Masse,
+        Category::Aufbau,
+        Category::Bearbeiten,
+    ] {
+        let count = selected
+            .tasks
+            .iter()
+            .filter(|task| task.category == category)
+            .count();
+        assert!(count >= 2, "{category:?}: {count}");
+    }
+}
+
+/// Whether `check` holds on the project of the fixture as it stands before: a task in Ask
+/// with only that check, whose AI only answers.
+fn holds_before(check: Value) -> bool {
+    let fixture = json!({ "tasks": [{
+        "id": "pruefung", "milestone": "M3.8", "category": "frage", "text": "Prüfung",
+        "mode": "ask", "expect": [check], "solution": [],
+    }] });
+    let task = &parse_tasks(&fixture.to_string()).unwrap()[0];
+    scripted(task, &json!([{ "text": "Erledigt." }])).success
+}
+
+#[test]
+fn the_check_axis_near_holds_where_a_wall_axis_runs_along_the_points_within_the_tolerance() {
+    // The Gartenmauer runs from (11, -3) to (9, -1); its ends count in either order.
+    let wall = |points: Value| json!({ "axisNear": points, "wall": "wall-006" });
+    assert!(holds_before(wall(json!([[9.0, -1.0], [11.0, -3.0]]))));
+    assert!(holds_before(wall(json!([[11.005, -3.0], [9.0, -1.005]]))));
+    assert!(!holds_before(wall(json!([[11.0, -2.0], [9.0, 0.0]]))));
+    assert!(!holds_before(wall(json!([[11.05, -3.0], [9.0, -1.0]]))));
+    assert!(holds_before(json!({
+        "axisNear": [[11.05, -3.0], [9.0, -1.0]], "wall": "wall-006", "tolerance": 0.1,
+    })));
+    // By one point the axis passes it.
+    assert!(holds_before(wall(json!([[10.0, -2.0]]))));
+    assert!(!holds_before(wall(json!([[10.0, -1.0]]))));
+    // Without `wall` any wall counts: Aussenwand Süd runs from (0, 0) to (8, 0).
+    assert!(holds_before(
+        json!({ "axisNear": [[8.0, 0.0], [0.0, 0.0]] })
+    ));
+    assert!(!holds_before(
+        json!({ "axisNear": [[8.0, 8.0], [0.0, 8.0]] })
+    ));
+}
+
+#[test]
+fn the_check_axis_on_side_holds_where_the_axis_lies_on_that_face_of_the_wall() {
+    // Wand Anbau runs from east to west with its Reference Side right: its axis is its
+    // north face, the wall lies south of it.
+    let side = |sides: Value| json!({ "axisOnSide": sides });
+    assert!(holds_before(side(json!({ "wall-anbau-001": "north" }))));
+    assert!(!holds_before(side(json!({ "wall-anbau-001": "south" }))));
+    // A wall that runs along the direction has no face there.
+    assert!(!holds_before(side(json!({ "wall-anbau-001": "east" }))));
+    // The axis of Aussenwand Süd runs through its middle; every wall must meet its side.
+    assert!(!holds_before(side(json!({ "wall-001": "south" }))));
+    assert!(!holds_before(side(
+        json!({ "wall-anbau-001": "north", "wall-001": "south" })
+    )));
+}
+
+#[test]
+fn the_check_height_holds_for_the_bottom_and_top_over_the_project_origin() {
+    assert!(holds_before(
+        json!({ "heightOf": "wall-006", "bottom": 0.0, "top": 1.2 })
+    ));
+    assert!(!holds_before(json!({ "heightOf": "wall-006", "top": 1.5 })));
+    // The window has its sill at 0.90 m and is 1.385 m high.
+    assert!(holds_before(
+        json!({ "heightOf": "window-001", "bottom": 0.9, "top": 2.285 })
+    ));
+    assert!(!holds_before(
+        json!({ "heightOf": "window-001", "bottom": 0.0 })
+    ));
+    assert!(!holds_before(
+        json!({ "heightOf": "wall-999", "bottom": 0.0 })
+    ));
+}
+
+#[test]
+fn the_check_layers_holds_for_the_materials_from_the_named_face_to_the_other() {
+    // Wand Anbau has its cladding outside, to the north.
+    let outside_in = [
+        "material-holzschalung",
+        "material-mineralwolle",
+        "material-kalksandstein",
+        "material-kalkputz",
+    ];
+    let layers =
+        |wall: &str, from: &str| json!({ "layersOf": wall, "from": from, "order": outside_in });
+    assert!(holds_before(layers("wall-anbau-001", "north")));
+    assert!(!holds_before(layers("wall-anbau-001", "south")));
+    // A wall that runs along the direction has no face there.
+    assert!(!holds_before(layers("wall-anbau-001", "west")));
+    // A wall without Assembly has no layers.
+    assert!(!holds_before(layers("wall-001", "south")));
 }

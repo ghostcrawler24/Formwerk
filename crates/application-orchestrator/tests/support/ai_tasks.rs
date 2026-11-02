@@ -6,6 +6,7 @@
 // Not every test program uses every item.
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -20,6 +21,9 @@ use application_orchestrator::ai::{
     AiTestTask, run_ai_order,
 };
 use application_orchestrator::{Criterion, Orchestrator, ParameterValue};
+use project_kernel::{
+    BoundingBox, CadAttributeKind, ComponentKind, ProjectSnapshot, component_module, load_project,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -103,6 +107,84 @@ pub enum Check {
         described: Vec<String>,
         contains: String,
     },
+    /// The axis of the wall `wall` (without: of any wall) runs near the points `axisNear`
+    /// (`[x, y]` in metres in plan), by at most `tolerance` metres (1 cm without): by one
+    /// point it passes it; by two its ends lie at them, in either order. An arc counts by the
+    /// line between its ends.
+    #[serde(rename_all = "camelCase")]
+    AxisNear {
+        axis_near: Vec<[f64; 2]>,
+        #[serde(default)]
+        wall: Option<String>,
+        #[serde(default = "standard_tolerance")]
+        tolerance: f64,
+    },
+    /// The axis of each wall of `axisOnSide` lies on the long face of the wall toward its
+    /// direction, the wall itself on the other side of it. A wall that does not run across
+    /// its direction (for north east–west) does not meet it.
+    #[serde(rename_all = "camelCase")]
+    AxisOnSide {
+        axis_on_side: BTreeMap<String, Direction>,
+    },
+    /// The component `heightOf` reaches from `bottom` up to `top`, both in metres above the
+    /// Projektnullpunkt (z 0), by at most `tolerance` metres (1 cm without); either can be
+    /// left out.
+    #[serde(rename_all = "camelCase")]
+    HeightOf {
+        height_of: String,
+        #[serde(default)]
+        bottom: Option<f64>,
+        #[serde(default)]
+        top: Option<f64>,
+        #[serde(default = "standard_tolerance")]
+        tolerance: f64,
+    },
+    /// The layers of the Assembly of the wall `layersOf`, from its long face toward `from` to
+    /// the other, are of the Building Materials `order` (their IDs). A wall that does not run
+    /// across `from` does not meet it.
+    #[serde(rename_all = "camelCase")]
+    LayersOf {
+        layers_of: String,
+        from: Direction,
+        order: Vec<String>,
+    },
+}
+
+/// The tolerance of a check of positions and heights without one (metres).
+fn standard_tolerance() -> f64 {
+    0.01
+}
+
+/// A compass direction in plan: +y is north, +x east (spec #279, *Nachtrag 02.11.2026*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Direction {
+    North,
+    East,
+    South,
+    West,
+}
+
+impl Direction {
+    /// The unit vector toward it in plan.
+    fn vector(self) -> [f64; 2] {
+        match self {
+            Self::North => [0.0, 1.0],
+            Self::East => [1.0, 0.0],
+            Self::South => [0.0, -1.0],
+            Self::West => [-1.0, 0.0],
+        }
+    }
+
+    /// Its name in the result.
+    fn name(self) -> &'static str {
+        match self {
+            Self::North => "Norden",
+            Self::East => "Osten",
+            Self::South => "Süden",
+            Self::West => "Westen",
+        }
+    }
 }
 
 /// A variant of the run: the tools of the AI it keeps of those the orchestrator offers
@@ -935,6 +1017,84 @@ fn evaluate(
                 descriptions.join(" | "),
             )
         }
+        Check::AxisNear {
+            axis_near,
+            wall,
+            tolerance,
+        } => {
+            let snapshot = load_project(project).unwrap();
+            let axes: Vec<(&str, [[f64; 2]; 2])> = wall_records(&snapshot)
+                .filter(|(id, _)| wall.as_deref().is_none_or(|wall| wall == *id))
+                .filter_map(|(id, json)| Some((id, plan_axis(json)?)))
+                .collect();
+            let near: Vec<&str> = axes
+                .iter()
+                .filter(|(_, axis)| runs_near(*axis, axis_near, *tolerance))
+                .map(|(id, _)| *id)
+                .collect();
+            let found = if near.is_empty() {
+                axes.iter()
+                    .map(|(id, [start, end])| format!("{id} {}–{}", point(*start), point(*end)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            } else {
+                near.join(", ")
+            };
+            (!near.is_empty(), found)
+        }
+        Check::AxisOnSide { axis_on_side } => {
+            let snapshot = load_project(project).unwrap();
+            let sides: Vec<(bool, String)> = axis_on_side
+                .iter()
+                .map(|(id, direction)| match axis_side(&snapshot, id) {
+                    Ok(side) => (
+                        side == Some(*direction),
+                        format!("{id}: {}", side.map_or("in der Wand", Direction::name)),
+                    ),
+                    Err(why) => (false, format!("{id}: {why}")),
+                })
+                .collect();
+            (
+                sides.iter().all(|(met, _)| *met),
+                sides
+                    .into_iter()
+                    .map(|(_, found)| found)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
+        }
+        Check::HeightOf {
+            height_of,
+            bottom,
+            top,
+            tolerance,
+        } => {
+            let snapshot = load_project(project).unwrap();
+            match bounding_box(&snapshot, height_of) {
+                Some(bounds) => {
+                    let [low, high] = [bounds.min()[2], bounds.max()[2]];
+                    let at = |wanted: Option<f64>, value: f64| {
+                        wanted.is_none_or(|wanted| (wanted - value).abs() <= *tolerance)
+                    };
+                    (
+                        at(*bottom, low) && at(*top, high),
+                        format!("von {} bis {}", length(low), length(high)),
+                    )
+                }
+                None => (false, "nicht gefunden".to_string()),
+            }
+        }
+        Check::LayersOf {
+            layers_of,
+            from,
+            order,
+        } => {
+            let snapshot = load_project(project).unwrap();
+            match layers_from(&snapshot, layers_of, *from) {
+                Ok(materials) => (materials == *order, materials.join(", ")),
+                Err(why) => (false, why),
+            }
+        }
     };
     CheckOutcome {
         check: describe(check),
@@ -976,6 +1136,145 @@ fn connected_walls(project: &Path, wall_id: &str) -> Vec<String> {
         .collect()
 }
 
+/// The walls of `snapshot` with their records.
+fn wall_records(snapshot: &ProjectSnapshot) -> impl Iterator<Item = (&str, &Value)> {
+    snapshot
+        .objects()
+        .iter()
+        .filter(|object| *object.kind() == ComponentKind::Wall)
+        .filter_map(|object| Some((object.id(), snapshot.record(object.record_path())?.json()?)))
+}
+
+/// The ends of the axis of the wall record `json` in plan, `[x, y]`.
+fn plan_axis(json: &Value) -> Option<[[f64; 2]; 2]> {
+    let axis = json["placement"]["axis"].as_array()?;
+    let end = |index: usize| -> Option<[f64; 2]> {
+        Some([axis.get(index)?[0].as_f64()?, axis.get(index)?[1].as_f64()?])
+    };
+    Some([end(0)?, end(1)?])
+}
+
+/// Whether the axis `[start, end]` runs near `points` by at most `tolerance`: by one point
+/// the axis passes it, by two its ends lie at them in either order.
+fn runs_near([start, end]: [[f64; 2]; 2], points: &[[f64; 2]], tolerance: f64) -> bool {
+    let close = |a: [f64; 2], b: [f64; 2]| distance(a, b) <= tolerance;
+    match points {
+        [point] => {
+            let along = [end[0] - start[0], end[1] - start[1]];
+            let squared = along[0] * along[0] + along[1] * along[1];
+            let share = if squared == 0.0 {
+                0.0
+            } else {
+                (((point[0] - start[0]) * along[0] + (point[1] - start[1]) * along[1]) / squared)
+                    .clamp(0.0, 1.0)
+            };
+            close(
+                *point,
+                [start[0] + share * along[0], start[1] + share * along[1]],
+            )
+        }
+        [first, second] => {
+            close(start, *first) && close(end, *second)
+                || close(start, *second) && close(end, *first)
+        }
+        _ => false,
+    }
+}
+
+fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// The bounding box of the component `id` in project coordinates, as the Project Kernel
+/// derives it; `None` if there is no such component.
+fn bounding_box(snapshot: &ProjectSnapshot, id: &str) -> Option<BoundingBox> {
+    let object = snapshot.objects().iter().find(|object| object.id() == id)?;
+    let json = snapshot.record(object.record_path())?.json()?;
+    component_module(object.kind())?.bounding_box(snapshot, json)
+}
+
+/// Which long face of the wall `id` its axis lies on, as the direction it faces; `None` if
+/// the axis lies inside the wall. An error says why there is no answer: no such wall, or
+/// one that does not run east–west or north–south.
+fn axis_side(snapshot: &ProjectSnapshot, id: &str) -> Result<Option<Direction>, String> {
+    let (_, json) = wall_records(snapshot)
+        .find(|(wall, _)| *wall == id)
+        .ok_or("nicht gefunden")?;
+    let [start, end] = plan_axis(json).ok_or("ohne Achse")?;
+    let bounds = bounding_box(snapshot, id).ok_or("ohne Körper")?;
+    // Across the wall: y for a wall from east to west, x for one from south to north.
+    let (across, [low, high]) = if (end[1] - start[1]).abs() < FACE_TOLERANCE {
+        (1, [Direction::South, Direction::North])
+    } else if (end[0] - start[0]).abs() < FACE_TOLERANCE {
+        (0, [Direction::West, Direction::East])
+    } else {
+        return Err("nicht in Nord-Süd- oder Ost-West-Richtung".to_string());
+    };
+    let axis = start[across];
+    Ok(if (bounds.max()[across] - axis).abs() < FACE_TOLERANCE {
+        Some(high)
+    } else if (axis - bounds.min()[across]).abs() < FACE_TOLERANCE {
+        Some(low)
+    } else {
+        None
+    })
+}
+
+/// Lengths of the plan that differ by no more than this are the same face (metres).
+const FACE_TOLERANCE: f64 = 1e-6;
+
+/// The Building Materials of the layers of the Assembly of the wall `id`, from its long face
+/// toward `from` to the other. An error says why there are none: no such wall, no Assembly
+/// or a wall that does not run across `from`.
+fn layers_from(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    from: Direction,
+) -> Result<Vec<String>, String> {
+    let (_, json) = wall_records(snapshot)
+        .find(|(wall, _)| *wall == id)
+        .ok_or("nicht gefunden")?;
+    let assembly = json["parameters"]["assemblyRef"]
+        .as_str()
+        .ok_or("ohne Aufbau")?;
+    let entry = snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| entry.kind() == CadAttributeKind::Assembly && entry.id() == assembly)
+        .ok_or_else(|| format!("Aufbau {assembly} nicht gefunden"))?;
+    // The layers of an Assembly go from the left face of the wall to its right one, seen
+    // from the start of its axis to its end.
+    let mut materials: Vec<String> = entry.json()["layers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|layer| layer["materialRef"].as_str())
+        .map(str::to_string)
+        .collect();
+    let [start, end] = plan_axis(json).ok_or("ohne Achse")?;
+    let length = distance(start, end);
+    let left = [-(end[1] - start[1]) / length, (end[0] - start[0]) / length];
+    let toward = from.vector();
+    let facing = left[0] * toward[0] + left[1] * toward[1];
+    if facing.abs() <= std::f64::consts::FRAC_1_SQRT_2 {
+        return Err(format!("läuft nicht quer zu {}", from.name()));
+    }
+    if facing < 0.0 {
+        materials.reverse();
+    }
+    Ok(materials)
+}
+
+/// `[x, y]` for the result.
+fn point([x, y]: [f64; 2]) -> String {
+    format!("({}, {})", length(x), length(y))
+}
+
+/// A length for the result, rounded to the millimetre.
+fn length(metres: f64) -> String {
+    format!("{}", (metres * 1000.0).round() / 1000.0)
+}
+
 /// `check` in words, for the result.
 fn describe(check: &Check) -> String {
     let criteria = |criteria: &[Criterion]| {
@@ -1014,6 +1313,50 @@ fn describe(check: &Check) -> String {
         } => format!(
             "Beschreibung von {} enthält {contains}",
             described.join(", ")
+        ),
+        Check::AxisNear {
+            axis_near,
+            wall,
+            tolerance,
+        } => format!(
+            "Achse von {} bei {} (± {} m)",
+            wall.as_deref().unwrap_or("einer Wand"),
+            axis_near
+                .iter()
+                .map(|at| point(*at))
+                .collect::<Vec<_>>()
+                .join("–"),
+            length(*tolerance)
+        ),
+        Check::AxisOnSide { axis_on_side } => format!(
+            "Achse aussen: {}",
+            axis_on_side
+                .iter()
+                .map(|(id, direction)| format!("{id} {}", direction.name()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Check::HeightOf {
+            height_of,
+            bottom,
+            top,
+            ..
+        } => {
+            let at = |value: &Option<f64>| value.map_or("–".to_string(), length);
+            format!(
+                "{height_of} über dem Projektnullpunkt von {} bis {}",
+                at(bottom),
+                at(top)
+            )
+        }
+        Check::LayersOf {
+            layers_of,
+            from,
+            order,
+        } => format!(
+            "Schichten von {layers_of} von {} her: {}",
+            from.name(),
+            order.join(", ")
         ),
     }
 }

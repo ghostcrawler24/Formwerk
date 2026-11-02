@@ -81,7 +81,7 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
 
 **Fixture** `fixtures/ai-tasks/`:
 
-- `project/`: der Ausgangsstand, das Erdgeschoss (`storey-ground`) mit den vier verbundenen Aussenwänden Süd, Ost, Nord, West (`wall-001` bis `wall-004`, 8 × 6 m, 24 cm), der Innenwand `wall-005` (11,5 cm, **für die KI gesperrt**), der freien Gartenmauer `wall-006` (17,5 cm, 1,20 m hoch), der Haustür `door-001` in der Südwand und dem Fenster `window-001` in der Nordwand.
+- `project/`: der Ausgangsstand, das Erdgeschoss (`storey-ground`) mit den vier verbundenen Aussenwänden Süd, Ost, Nord, West (`wall-001` bis `wall-004`, 8 × 6 m, 24 cm), der Innenwand `wall-005` (11,5 cm, **für die KI gesperrt**), der freien Gartenmauer `wall-006` (17,5 cm, 1,20 m hoch), der Haustür `door-001` in der Südwand und dem Fenster `window-001` in der Nordwand. Seit [#295](https://github.com/ghostcrawler24/Formwerk/issues/295) dazu die Wand `wall-anbau-001` („Wand Anbau“, von (8, 10) nach (0, 10), 2,50 m hoch, Bezugsseite rechts = aussen im Norden) mit dem Aufbau „Aussenwand gedämmt“ (`cad/assemblies.json`, von links nach rechts Kalkputz, Kalksandstein, Mineralwolle, Holzschalung) und den Baustoffen dazu.
 - `tasks.json`: die Aufträge, je Auftrag `id`, `milestone` (der Meilenstein, in dem der Auftrag dazukam, z. B. `M3.8`), `category` (`zeichnen`, `raum`, `masse`, `aufbau`, `bearbeiten`, `auswahl`, `frage` oder `sperre`), `text`, `mode` (`ask`, `approval`, `fullAccess`), `expect` und `solution`. `milestone` und `category` sind Pflicht. `expect` ist eine Liste von Prüfungen über den Projektstand danach; alle müssen zutreffen:
 
   | Prüfung | Trifft zu, wenn |
@@ -91,6 +91,10 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
   | `{ "connected": "wall-006", "to": ["wall-001", ...] }` | die Wand mit mindestens einer der Wände verbunden ist (`references.connections` einer der beiden Dateien) |
   | `{ "answerContains": ["0,24", ...] }` | die Antwort der KI einen der Texte enthält |
   | `{ "unchanged": true }` | die Dateien des Projekts (ohne `.git/`) wie vorher sind (`false`: geändert) |
+  | `{ "axisNear": [[x, y], ...], "wall"?: "...", "tolerance"?: m }` | die Achse der Wand (ohne `wall`: irgendeiner Wand) bis auf `tolerance` (sonst 1 cm) bei den Punkten liegt: bei einem Punkt geht sie an ihm vorbei, bei zwei liegen ihre Enden dort, in beliebiger Reihenfolge |
+  | `{ "axisOnSide": { "wall-001": "south", ... } }` | die Achse jeder Wand auf ihrer Längsseite zur Himmelsrichtung liegt (`north` +y, `east` +x, `south`, `west`), die Wand selbst auf der anderen Seite; eine Wand, die nicht quer zur Richtung läuft, trifft nicht zu |
+  | `{ "heightOf": "window-001", "bottom"?: m, "top"?: m, "tolerance"?: m }` | Unter- und Oberkante des Bauteils so hoch über dem Projektnullpunkt liegen (Begrenzungsquader des Project Kernel) |
+  | `{ "layersOf": "wall-001", "from": "south", "order": ["material-…", ...] }` | die Schichten des Aufbaus der Wand, von ihrer Seite zur Himmelsrichtung `from` her, genau diese Baustoffe sind |
 
   `solution` ist das Skript einer KI, die den Auftrag richtig erledigt (Format des `ScriptedProvider`). Ein neuer Auftrag ist ein Eintrag in `tasks.json`.
 

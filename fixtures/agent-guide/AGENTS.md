@@ -764,6 +764,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "materialRef": "material-allgemein",
     "cutContourPen": 1,
     "cutContourLineTypeRef": "line-type-001",
     "referenceSide": "center"
@@ -874,6 +875,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "materialRef": "material-allgemein",
     "cutContourPen": 1,
     "cutContourLineTypeRef": "line-type-001",
     "referenceSide": "center"
@@ -920,6 +922,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "parameters": {
     "height": 2.8,
     "thickness": 0.24,
+    "materialRef": "material-allgemein",
     "cutContourPen": 1,
     "cutContourLineTypeRef": "line-type-001",
     "referenceSide": "center"

@@ -1,0 +1,24 @@
+{
+  "id": "wall-anbau-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand Anbau",
+  "description": "Nordwand des geplanten Anbaus nördlich des Hauses; ihre Aussenseite zeigt nach Norden.",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [8.0, 10.0, 0.0],
+      [0.0, 10.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.5,
+    "assemblyRef": "assembly-aussenwand-gedaemmt",
+    "referenceSide": "right"
+  }
+}
