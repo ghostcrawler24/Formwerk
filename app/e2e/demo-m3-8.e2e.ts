@@ -12,13 +12,20 @@
  * Outside the app it reads the files of the conversations under `<user data>/ai/chats/` (#281):
  * after the deletion exactly the `.json` and the `.md` of the first are there.
  *
+ * The second test is the part of the test runs (#299): in a second app the user's folder holds
+ * prepared conversations with `testRun`, as a run against a real provider leaves them (#296);
+ * no provider is asked. It opens the test project (`ai/tests/project/`) → *Verlauf* has the
+ * filter, with *Testläufe* the runs are there, the newest first, with their orders and ✓/✗ →
+ * one order is read, its earlier results are named, *Zurück zum Chat*.
+ *
  * Runs locally before a PR, not in the CI: `npm run e2e`, prerequisites in app/README.md.
  * As in the other demos, everything lives in a temporary folder.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
@@ -71,6 +78,7 @@ let temporary = "";
 let projectFolder = "";
 let userData = "";
 let app: DesktopApp | undefined;
+let firstPassed = false;
 let passed = false;
 
 bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
@@ -203,8 +211,181 @@ test("the demo of M3.8: the new project has AGENTS.md; two conversations, the fi
     expect(readChat(firstId)).toContain(WALL_ORDER);
   });
 
+  firstPassed = true;
+});
+
+test("the test runs of the AI: the test project shows them in the Verlauf with ✓/✗, a conversation can be read", async () => {
+  expect(firstPassed).toBe(true);
+  const testUserData = path.join(temporary, "user-data-runs");
+  const testProject = path.join(testUserData, "ai", "tests", "project");
+  await step("a second app opens the test project, whose archive holds prepared test runs", async () => {
+    await app?.close();
+    app = undefined;
+    cpSync(fileURLToPath(new URL("../../fixtures/ai-tasks/project", import.meta.url)), testProject, { recursive: true });
+    const archive = path.join(testUserData, "ai", "chats", TEST_PROJECT_ID);
+    mkdirSync(archive, { recursive: true });
+    for (const chat of PREPARED_CHATS) {
+      writeFileSync(path.join(archive, `${chat.id}.json`), JSON.stringify(chat, null, 2));
+    }
+    app = await startDesktopApp({
+      pickedFolder: testProject,
+      userDataFolder: testUserData,
+      webviewDataFolder: path.join(temporary, "webview-runs"),
+    });
+    await browser().$("button=Projekt öffnen").click();
+    await browser().$("h1=Testaufträge der KI").waitForDisplayed();
+    const chatSwitch = panelSwitch(browser(), "KI");
+    await chatSwitch.waitForDisplayed();
+    if ((await chatSwitch.getAttribute("aria-pressed")) !== "true") {
+      await chatSwitch.click();
+    }
+    await messageField().waitForDisplayed();
+  });
+
+  await step("*Verlauf* has the filter; it starts with the conversations of the user", async () => {
+    await historyButton().click();
+    const filter = browser().$('[role="group"][aria-label="Filter"]');
+    await filter.waitForDisplayed();
+    expect(await filter.$("button=Gespräche").getAttribute("aria-pressed")).toBe("true");
+    await expect.poll(async () => (await historyRows()).length, { timeout: WAIT_TIMEOUT_MS }).toBe(1);
+    expect(await (await historyRows())[0]!.getText()).toContain(USER_ORDER);
+  });
+
+  await step("*Testläufe* lists the two runs, the newest first, each with its orders and ✓/✗", async () => {
+    await browser().$('[role="group"][aria-label="Filter"]').$("button=Testläufe").click();
+    const runs = browser().$$('ul[aria-label="Testläufe"] > li[aria-label^="Testlauf vom"]');
+    await expect.poll(async () => (await runs).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    const newest = await (await runs)[0]!.getText();
+    expect(newest).toContain("Meilenstein M3.8");
+    expect(newest).toContain("claude-sonnet-5-5");
+    expect(newest).toContain("2 von 3 erreicht");
+    // The orders of the run as they were played, with their category.
+    expect(newest.indexOf("wand-parallel-nord")).toBeLessThan(newest.indexOf("frage-ganz-rechts"));
+    expect(newest).toContain("✓ wand-parallel-nord");
+    expect(newest).toContain("✓ frage-ganz-rechts");
+    expect(newest).toContain("✗ gartenmauer-sockel");
+    expect(newest).toContain("zeichnen");
+    const earlier = await (await runs)[1]!.getText();
+    expect(earlier).toContain("0 von 1 erreicht");
+    expect(earlier).toContain("✗ wand-parallel-nord");
+  });
+
+  await step("one order of the newest run is read: its lines with ✓/✗, no field to write in, the earlier results named", async () => {
+    // Both runs played the order; the first button is the one of the newest run.
+    const readButtons = browser().$$('button[aria-label^="Testgespräch wand-parallel-nord vom"]');
+    await expect.poll(async () => (await readButtons).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    await (await readButtons)[0]!.click();
+    const lines = browser().$('ol[aria-label="Verlauf"]');
+    await expect.poll(() => lines.getText(), { timeout: WAIT_TIMEOUT_MS }).toContain(PREPARED_ORDER);
+    expect(await lines.getText()).toContain("✓ Achse von einer Wand bei (8, 8)–(0, 8)");
+    expect(await browser().$('[role="note"]').getText()).toBe("Auftrag wand-parallel-nord · zeichnen · ✓");
+    expect(await messageField().isExisting()).toBe(false);
+    const others = browser().$('ul[aria-label="Frühere Ergebnisse dieses Auftrags"]');
+    await others.waitForDisplayed();
+    expect(await others.getText()).toContain("✗");
+    await browser().$(".ai-chat").$("button=Zurück zum Chat").click();
+    await messageField().waitForDisplayed();
+  });
+
+  await step("the user's folder keeps what it had: the run only reads the archive", async () => {
+    const folder = path.join(testUserData, "ai", "chats", TEST_PROJECT_ID);
+    expect(readdirSync(folder).sort()).toEqual(PREPARED_CHATS.map((chat) => `${chat.id}.json`).sort());
+  });
+
   passed = true;
 });
+
+/** The ID of the project in `fixtures/ai-tasks/project/project.json`; the archive lies below it. */
+const TEST_PROJECT_ID = "project-ai-tasks";
+
+/** The order of the prepared conversation of a user, and the one the first test order plays. */
+const USER_ORDER = "Wie dick ist die Südwand?";
+const PREPARED_ORDER = "Lege eine Wand an, die parallel zur Aussenwand Nord verläuft";
+
+/** A prepared conversation of a test run, as the app finds it in the archive. */
+function testChat(options: {
+  id: string;
+  started: string;
+  run: string;
+  task: { id: string; category: string };
+  success: boolean;
+  text: string;
+  check: { check: string; found: string };
+}) {
+  const ids = ["wand-parallel-nord", "frage-ganz-rechts", "gartenmauer-sockel"];
+  return {
+    id: options.id,
+    started: options.started,
+    provider: "claude",
+    model: "claude-sonnet-5-5",
+    lines: [
+      { kind: "user", text: options.text, mode: "fullAccess" },
+      { kind: "ai", text: "Ich habe es erledigt." },
+      { kind: "system", ok: options.success, text: `${options.check.check}: ${options.check.found}` },
+    ],
+    testRun: {
+      run: options.run,
+      selection: options.run === "lauf-1793626682" ? { milestone: "M3.8", ids } : { milestone: null, ids: ids.slice(0, 1) },
+      task: { ...options.task, milestone: "M3.8" },
+      variant: "lesen",
+      success: options.success,
+      checks: [{ check: options.check.check, met: options.success, found: options.check.found }],
+      toolCalls: ["read_component", "propose_change"],
+      usage: { input: 33701, output: 463, cost: 0.072032 },
+    },
+  };
+}
+
+/**
+ * The archive of the test project: a run of the milestone with three orders (two met, one
+ * missed), an earlier run of the first order (missed) and a conversation of a user.
+ */
+const PREPARED_CHATS = [
+  {
+    id: "20261101-100000-aaaaaa",
+    started: "2026-11-01T10:00:00Z",
+    lines: [
+      { kind: "user", text: USER_ORDER, mode: "ask" },
+      { kind: "ai", text: "24 cm." },
+    ],
+  },
+  testChat({
+    id: "20261101-180000-bbbbbb",
+    started: "2026-11-01T18:00:00Z",
+    run: "lauf-1793540000",
+    task: { id: "wand-parallel-nord", category: "zeichnen" },
+    success: false,
+    text: `${PREPARED_ORDER}.`,
+    check: { check: "Achse von einer Wand bei (8, 8)–(0, 8) (± 0.01 m)", found: "keine" },
+  }),
+  testChat({
+    id: "20261102-133807-fc4a52",
+    started: "2026-11-02T13:38:07Z",
+    run: "lauf-1793626682",
+    task: { id: "wand-parallel-nord", category: "zeichnen" },
+    success: true,
+    text: `${PREPARED_ORDER}; ihre Achse liegt 2 m nördlich.`,
+    check: { check: "Achse von einer Wand bei (8, 8)–(0, 8) (± 0.01 m)", found: "wall-007" },
+  }),
+  testChat({
+    id: "20261102-133823-1e768b",
+    started: "2026-11-02T13:38:23Z",
+    run: "lauf-1793626682",
+    task: { id: "frage-ganz-rechts", category: "raum" },
+    success: true,
+    text: "Welche Wand liegt im Grundriss ganz rechts?",
+    check: { check: "Antwort enthält wall-006", found: "Ganz rechts liegt #wall-006" },
+  }),
+  testChat({
+    id: "20261102-133838-3e493f",
+    started: "2026-11-02T13:38:38Z",
+    run: "lauf-1793626682",
+    task: { id: "gartenmauer-sockel", category: "raum" },
+    success: false,
+    text: "Stell die Gartenmauer auf einen 30 cm hohen Sockel.",
+    check: { check: "wall-006 über dem Projektnullpunkt von 0.3 bis 1.5", found: "von 0 bis 1.2" },
+  }),
+];
 
 /** The button „Verlauf“ of the chat (the list of the lines has the same name, but is no button). */
 function historyButton() {

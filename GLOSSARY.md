@@ -374,6 +374,14 @@ _Avoid_: Beispielprojekt, Demo
 Feste Aufträge an die KI unter `fixtures/ai-tasks/`: ein Projekt als Ausgangsstand und je Auftrag Text, AI Interaction Mode, Erwartung an das Projekt danach und eine Lösung für den geskripteten Fake-Anbieter. Tests ohne Netz prüfen, dass die Erwartungen stimmen; ein Lauf gegen Claude misst je Variante der Werkzeuge Erfolg, Werkzeugaufrufe, Tokens und AI Repair Attempts ([ADR 0012](docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md)).
 _Avoid_: Benchmark, Evals
 
+**AI Task Milestone (Meilenstein eines Testauftrags)**:
+Der Meilenstein, in dem ein Testauftrag dazukam (`milestone` in `tasks.json`, z. B. `M3.8`). Ein Lauf spielt am Ende eines Meilensteins nur dessen neue Aufträge; ältere laufen nur auf ausdrücklichen Wunsch, per ID. Jeder Auftrag hat dazu eine Kategorie (`category`: `zeichnen`, `raum`, `masse`, `aufbau`, `bearbeiten`, `auswahl`, `frage`, `sperre`), die sagt, was er an der KI misst.
+_Avoid_: Release, Sprint
+
+**AI Test Run (Testlauf)**:
+Ein Durchgang der Testaufträge gegen einen echten Anbieter, vom Koordinator als Test ausgeführt, nie aus der UI gestartet. Jeder Auftrag wird ein Gespräch mit `testRun` (Lauf, Auswahl, Auftrag, Variante, ✓/✗ je Prüfung, Werkzeugaufrufe, Tokens, Kosten) im Archiv des Testprojekts unter `ai/tests/project/` im Benutzerordner. Dessen *Verlauf* zeigt sie mit dem Filter *Testläufe*, gruppiert nach Lauf, und lässt sie lesen und löschen.
+_Avoid_: Benchmark-Lauf, Eval
+
 **Key Values (Kennwerte)**:
 Die wenigen Werte eines Bauteils, die die KI in der Übersicht des Modells auf einen Blick sieht (`keyValues`), z. B. Länge, Höhe und Dicke oder Aufbau einer Wand, Breite und Höhe einer Öffnung; Längen in Metern, auf den Millimeter gerundet. Welche es sind, legt das Modul der Component Kind fest; alle Parameter eines Bauteils liest die KI mit `read_component`.
 _Avoid_: Mengen, Eckdaten
