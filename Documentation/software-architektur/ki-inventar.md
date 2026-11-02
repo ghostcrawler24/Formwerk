@@ -334,6 +334,24 @@ Werkzeuge der KI über alle Aufträge: `read_component` 12, `propose_change` 12,
 - **Grösseres Projekt:** ein Startprojekt mit 30 Wänden und mehreren Storeys, damit die Übersicht nicht mehr in den Systemtext passt und `select_by_criteria` sowie `read_component` gebraucht werden.
 - **Dieselben Aufträge in `heute` und `lesen` laufen lassen**, einmal am Ende des nächsten Meilensteins: Ob `describe_type` und `read_project_file` die Aufbau-Aufträge tragen, belegt dieser Lauf nur für `lesen` (12 Aufrufe von `describe_type` in 7 Aufträgen), nicht gegen `heute`. Etwa 1 USD.
 
+### Geänderte Aufträge und erste Kommentare (02.11.2026)
+
+Nach der Vorgabe „nur Funktionen der aktuellen Version“ laufen die zwei geänderten Aufträge noch einmal, per IDs, Variante `lesen`, `claude-sonnet-5-5`, mit Kommentar der KI ([#300](https://github.com/ghostcrawler24/Formwerk/issues/300)):
+
+| Auftrag | Kategorie | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Kosten mit Kommentar |
+| --- | --- | --- | --- | --- | --- | --- |
+| `frage-oberkante-wand-anbau` (ersetzt `frage-oberkante-fenster`) | raum | ja | 2 | 14 109 | 438 | 0,033 USD |
+| `beschreibungen-setzen` (nur Wände) | bearbeiten | ja | 4 | 38 811 | 815 | 0,115 USD |
+
+`frage-oberkante-wand-anbau` lief einmal (Lauf `lauf-1793642889`), `beschreibungen-setzen` zweimal: Im ersten Lauf hielt die KI in ihrem Kommentar die eigenen Beschreibungen für „schon gesetzt“, weil die Nachfrage im Orchestrator des Auftrags läuft und ihre Übersicht den Stand **nach** dem Auftrag zeigt, ohne dass sie das wusste. Seither sagt die Nachfrage es ausdrücklich (`COMMENT_STATE`); der zweite Lauf (`lauf-1793643265`) gibt einen stimmigen Kommentar. Die Kommentare liegen unter `ai/tests/kommentare/<Lauf-ID>.md` im Benutzerordner.
+
+Was die Kommentare schon zeigen (gesammelt, ausgewertet erst im AI Harness):
+
+- **Kennwerte:** `baseOffset` und `topOffset` fehlen in den Kennwerten der Wand. Für Höhenfragen braucht die KI deshalb `read_component`; sie schlägt absolute Höhen (`bottomElevation`, `topElevation`) vor.
+- **Rolle einer Wand:** Ob eine Wand aussen, innen oder frei stehend ist, leitet die KI aus Namen und Beschreibung ab. Ein Feld dafür würde die Zuordnung eindeutig machen.
+- **Kontext der Nachfrage:** Die Ergebnisse der Werkzeugaufrufe (z. B. die Antwort von `propose_change`) und der Stand vor dem Auftrag fehlen der Nachfrage. Ein echtes Fortsetzen des Gesprächs beim Anbieter gibt es im Orchestrator nicht; das gehört zum Harness.
+- **Schema der Befehle:** Das Format von `changeObjectParameters` leitete die KI aus dem Muster ab, statt es mit `describe_type` nachzuschlagen.
+
 ## Folgerungen für den AI Harness
 
 Der Entscheid zum Schreibweg steht in [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md): lesen direkt, schreiben über Befehle, der Patch bleibt Prototyp. Aus den Läufen folgt für den AI Harness:
