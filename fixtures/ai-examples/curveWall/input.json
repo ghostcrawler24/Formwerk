@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "curveWall",
+    "wallId": "wall-006",
+    "through": [10.5, -1.5]
+  }
+}

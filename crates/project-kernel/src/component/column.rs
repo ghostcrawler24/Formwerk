@@ -19,6 +19,13 @@ impl ComponentModule for Column {
         ComponentKind::Column
     }
 
+    fn rules(&self) -> &'static [&'static str] {
+        &[
+            "Die Stütze steht auf einem Base Storey des Projekts (references.baseStorey).",
+            "Die Stütze liegt auf einem Layer des Projekts (layerRef).",
+        ]
+    }
+
     fn bounding_box(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let parameters = json.get("parameters")?;
         let height = number_field(parameters, "height").unwrap_or(3.0);

@@ -1,0 +1,2678 @@
+<!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
+<!-- Version der Agent-Doku: 1 -->
+
+# Formwerk-Projekt für Agents
+
+Dieser Ordner ist ein Projekt von Formwerk, einer CAD- und BIM-Software für Gebäude. Das Projekt
+besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien lesen und
+ändern.
+
+## Aufbau des Ordners
+
+- `project.json`: ID, Name und Projekt-Einstellungen.
+- `storeys.json`: die Geschosse (Storeys) mit Höhenlage und Geschosshöhe.
+- `id-counters.json`: die höchste je vergebene Nummer je ID-Präfix. Eine neue ID zählt von dort
+  weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
+- `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
+  als weitere Dateien in dessen Ordner.
+- `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
+  Aufbauten …).
+- `provenance.jsonl`: das Herkunftsprotokoll der Aktionen der KI in Formwerk.
+- `schema/`: JSON-Schemas je Dateiart (`object.<Bauteilart>.schema.json`, `project.schema.json`).
+- `AGENTS.md`: diese Datei.
+
+## Regel: Änderungen müssen gültig bleiben
+
+Formwerk prüft das Projekt beim Öffnen. Eine Änderung muss das Projekt gültig lassen: Die Dateien
+müssen den Schemas entsprechen, jede Referenz (`layerRef`, `baseStorey`, `wallRef` …) muss auf
+etwas zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Ein Projekt mit einem Validation
+Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AGENTS.md` und
+`schema/`: Formwerk schreibt beides neu, wenn sich die Version der Agent-Doku ändert.
+
+## Bauteilarten
+
+## Bauteilart `wall` (Wand)
+
+### Felder
+
+- `height` (Höhe), im Record `parameters.height`: Länge in m; Grenzen: > 0; nur ohne topStorey
+- `referenceSide` (Bezugsseite), im Record `parameters.referenceSide`: eins von `left` (Links), `center` (Mitte), `right` (Rechts), `layer` (Schicht), `free` (Frei)
+- `referenceLayerBoundary` (Schichtgrenze), im Record `parameters.referenceLayerBoundary`: ganze Zahl; Grenzen: ≥ 1; nur mit referenceSide = layer
+- `referenceOffset` (Abstand ab links), im Record `parameters.referenceOffset`: Länge in m; Grenzen: ≥ 0; nur mit referenceSide = free
+- `arcAngle` (Bogenwinkel), im Record `placement.arcAngle`: Winkel in Grad; Grenzen: > -360, < 360
+- `inclination` (Neigung), im Record `parameters.inclination`: Winkel in Grad; Grenzen: > -90, < 90
+- `baseOffset` (Versatz), im Record `parameters.baseOffset`: Länge in m
+- `topStorey` (Oberes Geschoss), im Record `references.topStorey`: ID eines Storey; darf leer sein
+- `topOffset` (Versatz oben), im Record `parameters.topOffset`: Länge in m; darf leer sein; nur mit topStorey
+- `structure` (Dicke oder Aufbau), kein Feld des Records (folgt aus anderen Feldern): eins von `thickness` (Dicke), `assembly` (Aufbau)
+- `thickness` (Dicke), im Record `parameters.thickness`: Länge in m; Grenzen: > 0; nur mit structure = thickness
+- `materialRef` (Baustoff), im Record `parameters.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit structure = thickness
+- `assemblyRef` (Aufbau), im Record `parameters.assemblyRef`: ID eines Eintrags Assembly für wall; nur mit structure = assembly
+- `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `hatchOrientation` (Ausrichtung der Schnittschraffur), im Record `parameters.hatchOrientation`: eins von `global` (Global), `element` (Am Element); nur mit structure = thickness
+- `cutContourPen` (Konturstift), im Record `parameters.cutContourPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `cutContourLineTypeRef` (Linientyp der Kontur), im Record `parameters.cutContourLineTypeRef`: ID eines Eintrags Line Type; darf leer sein
+- `boundaryPen` (Stift der Schichtlinien), im Record `parameters.boundaryPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `boundaryLineTypeRef` (Linientyp der Schichtlinien), im Record `parameters.boundaryLineTypeRef`: ID eines Eintrags Line Type; darf leer sein
+- `surface` (Alle Seiten), im Record `parameters.surface`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides ≠ true
+- `separateSides` (Seiten einzeln), kein Feld des Records (folgt aus anderen Feldern): true oder false
+- `sideSurfaces.left` (Links), im Record `parameters.sideSurfaces.left`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `sideSurfaces.right` (Rechts), im Record `parameters.sideSurfaces.right`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `sideSurfaces.start` (Anfang), im Record `parameters.sideSurfaces.start`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `sideSurfaces.end` (Ende), im Record `parameters.sideSurfaces.end`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `sideSurfaces.top` (Oben), im Record `parameters.sideSurfaces.top`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `sideSurfaces.bottom` (Unten), im Record `parameters.sideSurfaces.bottom`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+### Regeln
+
+- Die Wand steht auf einem Base Storey des Projekts (references.baseStorey), und ihre Achse liegt auf dessen Höhe plus baseOffset.
+- Mit einem Top Storey (references.topStorey) hat die Wand keine eigene Höhe; ihre Höhe bis zum Top Storey plus topOffset muss grösser als 0 sein.
+- Die Wand liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff, Aufbau, Linientypen und Oberflächen nennen bestehende Einträge der CAD-Attribute.
+- Die Wand hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Wände, nie beides.
+- Die Bezugsseite layer braucht einen Aufbau; referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten, und referenceOffset liegt zwischen 0 und der Gesamtdicke.
+- Links und rechts gelten in Richtung der Achse, vom Anfang (placement.axis[0]) zum Ende gesehen: Mit der Bezugsseite left ist die Achse die linke Längsseite und die Wand liegt rechts davon, mit right umgekehrt; die Schichten des Aufbaus liegen von links nach rechts, und referenceLayerBoundary und referenceOffset zählen von links.
+- Eine Verbindung (references.connections) nennt eine andere bestehende Wand, die zurück verbunden ist; verbundene Enden treffen sich im Grundriss, und ein T-Anschluss liegt auf der Bezugslinie zwischen den Enden der anderen Wand.
+
+## Bauteilart `slab`
+
+### Felder
+
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+
+### Regeln
+
+- Die Decke steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.
+- Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.
+
+## Bauteilart `column`
+
+### Felder
+
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+
+### Regeln
+
+- Die Stütze steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Stütze liegt auf einem Layer des Projekts (layerRef).
+
+## Bauteilart `beam`
+
+### Felder
+
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+
+### Regeln
+
+- Der Unterzug steht auf einem Base Storey des Projekts (references.baseStorey).
+- Der Unterzug liegt auf einem Layer des Projekts (layerRef).
+
+## Bauteilart `window` (Fenster)
+
+### Felder
+
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+
+### Regeln
+
+- Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
+- Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand.
+- Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
+- Das Fenster liegt auf einem Layer des Projekts (layerRef).
+
+## Bauteilart `door` (Tür)
+
+### Felder
+
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+
+### Regeln
+
+- Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
+- Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand.
+- Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
+- Die Tür liegt auf einem Layer des Projekts (layerRef).
+
+## Bauteilart `genericObject`
+
+### Felder
+
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+
+### Regeln
+
+- Die Freeform steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Freeform liegt auf einem Layer des Projekts (layerRef).
+- Eine Freeform aus einem Asset (parameters.kind assetReference) nennt ein bestehendes Asset des Projekts (parameters.assetRef).
+
+## Attributarten
+
+## Attributart `layer` (Layer)
+
+Die Einträge stehen in `cad/layers.json`, unter `entries`, mit IDs wie `layer-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `visible` (Sichtbar): true oder false
+- `wireframe` (3D als Drahtmodell): true oder false
+- `intersectionGroup` (Verschneidungsgruppe): ganze Zahl; Grenzen: ≥ 0
+- `locked` (Gesperrt): true oder false
+- `folder` (Ordner): Text; darf leer sein
+
+## Attributart `penSet` (Pen Set)
+
+Die Einträge stehen in `cad/pen-sets.json`, unter `entries`, mit IDs wie `pen-set-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `pens` (Stifte): Tabelle, eine Zeile je Zeile mit diesen Spalten
+  - `number` (Nummer): ganze Zahl; Grenzen: ≥ 1, ≤ 255
+  - `color` (Farbe): Farbe `#rrggbb`
+  - `width` (Dicke (mm)): Zahl; Grenzen: > 0
+  - `description` (Beschreibung): Text; darf leer sein
+
+## Attributart `hatchPattern` (Hatch Pattern)
+
+Die Einträge stehen in `cad/hatch-patterns.json`, unter `entries`, mit IDs wie `hatch-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `kind` (Art): eins von `solid` (Vollfläche), `lines` (Linienscharen)
+- `lines` (Linienscharen): Tabelle, eine Zeile je Zeile mit diesen Spalten; darf leer sein; nur mit kind = lines
+  - `angle` (Winkel): Winkel in Grad
+  - `spacing` (Abstand): Zahl; Grenzen: > 0
+  - `offset` (Versatz): Zahl
+- `scale` (Gebunden an): eins von `paper` (Papier (mm)), `model` (Modell (m))
+- `foregroundPen` (Vordergrundstift): Nummer eines Stifts, ganze Zahl; Grenzen: ≥ 1, ≤ 255
+- `backgroundPen` (Hintergrundstift): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `opacity` (Deckkraft (%)): ganze Zahl; Grenzen: ≥ 0, ≤ 100
+- `useWith.drafting` (Verwenden mit Zeichnungsschraffur): true oder false
+- `useWith.cut` (Verwenden mit Schnittschraffur): true oder false
+- `useWith.cover` (Verwenden mit Deckschraffur): true oder false
+
+## Attributart `surface` (Surface)
+
+Die Einträge stehen in `cad/surfaces.json`, unter `entries`, mit IDs wie `surface-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `color` (Farbe): Farbe `#rrggbb`
+- `texture` (Textur): eins von `builtin:beton` (Beton), `builtin:ziegel` (Ziegel), `builtin:putz` (Putz), `builtin:holz` (Holz), `builtin:daemmung` (Dämmung), `builtin:metall` (Metall), `builtin:lochblech` (Lochblech), `builtin:gitterrost` (Gitterrost); darf leer sein
+- `textureSize.0` (Texturbreite): Länge in m; Grenzen: > 0
+- `textureSize.1` (Texturhöhe): Länge in m; Grenzen: > 0
+- `textureAlpha` (Transparenz aus der Textur): true oder false; darf leer sein; nur mit texture
+- `roughness` (Rauheit): Zahl; Grenzen: ≥ 0, ≤ 1
+- `metalness` (Metall): Zahl; Grenzen: ≥ 0, ≤ 1
+- `transparency` (Transparenz): Zahl; Grenzen: ≥ 0, ≤ 1
+- `emission.color` (Leuchtfarbe): Farbe `#rrggbb`; darf leer sein
+- `emission.strength` (Leuchtstärke): Zahl; darf leer sein; Grenzen: ≥ 0
+
+## Attributart `buildingMaterial` (Building Material)
+
+Die Einträge stehen in `cad/building-materials.json`, unter `entries`, mit IDs wie `material-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `cutHatchRef` (Schnittschraffur): ID eines Eintrags Hatch Pattern für cut
+- `cutForegroundPen` (Vordergrundstift): Nummer eines Stifts, ganze Zahl; Grenzen: ≥ 1, ≤ 255
+- `cutBackgroundPen` (Hintergrundstift): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `surfaceRef` (Oberfläche): ID eines Eintrags Surface
+- `priority` (Verschneidungspriorität): ganze Zahl; Grenzen: ≥ 0, ≤ 999
+- `physical.conductivity` (Wärmeleitfähigkeit (W/mK)): Zahl; darf leer sein; Grenzen: ≥ 0
+- `physical.density` (Rohdichte (kg/m³)): Zahl; darf leer sein; Grenzen: ≥ 0
+- `physical.heatCapacity` (Wärmekapazität (J/kgK)): Zahl; darf leer sein; Grenzen: ≥ 0
+- `environmental.embodiedEnergy` (Graue Energie (MJ/kg)): Zahl; darf leer sein; Grenzen: ≥ 0
+- `environmental.embodiedCarbon` (CO₂-Äquivalent (kg CO₂-eq/kg)): Zahl; darf leer sein; Grenzen: ≥ 0
+
+## Attributart `assembly` (Assembly)
+
+Die Einträge stehen in `cad/assemblies.json`, unter `entries`, mit IDs wie `assembly-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `layers` (Schichten): Tabelle, eine Zeile je Schicht mit diesen Spalten
+  - `materialRef` (Baustoff): ID eines Eintrags Building Material
+  - `thickness` (Dicke): Länge in m; Grenzen: > 0
+  - `kind` (Schichtart): eins von `core` (Kern), `other` (andere Schicht), `finish` (Endbearbeitung)
+  - `boundaryPen` (Stift der Schichtlinie): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+  - `boundaryLineTypeRef` (Linientyp der Schichtlinie): ID eines Eintrags Line Type; darf leer sein
+  - `endPen` (Stift der Endlinie): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+  - `endLineTypeRef` (Linientyp der Endlinie): ID eines Eintrags Line Type; darf leer sein
+  - `hatchOrientation` (Ausrichtung der Schnittschraffur): eins von `global` (Global), `element` (Am Element); darf leer sein
+- `useWith.wall` (Verwenden mit Wand): true oder false
+- `useWith.slab` (Verwenden mit Decke): true oder false
+- `useWith.roof` (Verwenden mit Dach): true oder false
+
+## Attributart `lineType` (Line Type)
+
+Die Einträge stehen in `cad/line-types.json`, unter `entries`, mit IDs wie `line-type-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `kind` (Art): eins von `solid` (Durchgezogen), `dashed` (Gestrichelt)
+- `dashes` (Striche): Tabelle, eine Zeile je Zeile mit diesen Spalten; darf leer sein; nur mit kind = dashed
+  - `dash` (Strich): Zahl; Grenzen: > 0
+  - `gap` (Lücke): Zahl; Grenzen: > 0
+- `scale` (Gebunden an): eins von `paper` (Papier (mm)), `model` (Modell (m))
+
+## Attributart `criteriaSet` (Criteria Set)
+
+Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `criteria-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name)
+  - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
+  - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
+
+## Attributart `layerCombination` (Layer Combination)
+
+Die Einträge stehen in `cad/layer-combinations.json`, unter `entries`, mit IDs wie `layer-combination-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `layers` (Layer): Tabelle, eine Zeile je Zeile mit diesen Spalten
+  - `layerRef` (Layer): ID eines Eintrags Layer
+  - `visible` (Sichtbar): true oder false
+  - `locked` (Gesperrt): true oder false
+  - `wireframe` (Drahtmodell): true oder false
+  - `intersectionGroup` (Verschneidungsgruppe): ganze Zahl; Grenzen: ≥ 0
+
+## Projekt-Dateien
+
+## `project`: Projekt-Einstellungen
+
+Die Felder stehen in `project.json`, unter `settings`, ausser `name` oben.
+
+### Felder
+
+- `name` (Projektname): Text
+- `projectInfo.address` (Adresse): Text; darf leer sein
+- `projectInfo.client` (Bauherr): Text; darf leer sein
+- `units.length` (Länge): eins von `m` (m), `cm` (cm), `mm` (mm)
+- `units.lengthDecimals` (Nachkommastellen): ganze Zahl; Grenzen: ≥ 0, ≤ 6
+- `units.area` (Fläche): eins von `m2` (m²)
+- `units.areaDecimals` (Nachkommastellen): ganze Zahl; Grenzen: ≥ 0, ≤ 6
+- `units.volume` (Volumen): eins von `m3` (m³)
+- `units.volumeDecimals` (Nachkommastellen): ganze Zahl; Grenzen: ≥ 0, ≤ 6
+- `units.angle` (Winkel): eins von `deg` (Grad)
+- `units.angleDecimals` (Nachkommastellen): ganze Zahl; Grenzen: ≥ 0, ≤ 6
+- `referenceElevation` (Bezugshöhe ±0.00 über Meer): Länge in m
+
+## `storeys`: Storeys
+
+Die Storeys stehen in `storeys.json`, unter `storeys`; geändert werden sie mit dem Befehl `changeStoreys`, der die ganze neue Liste nimmt.
+
+### Felder eines Storey
+
+- `id` (optional): Text oder null – ID of an existing Storey; `null` for a new one, which gets its ID from the kernel, e.g. `storey-001`.
+- `name` (Pflicht): Text – Name of the Storey.
+- `elevation` (Pflicht): Zahl – Elevation of the Storey (metres).
+- `height` (Pflicht): Zahl – Storey height (metres): the distance to the next Storey above, free for the top one. The kernel writes it for every Storey, also one that had none.
+
+## Beispiele
+
+Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, ein geprüftes Beispiel: die Eingabe,
+die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die danach neu oder
+geändert sind. Du änderst die Dateien direkt; die Beispiele zeigen, wie sie nachher aussehen
+müssen.
+
+### `adjustWalls`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "adjustWalls",
+    "wallIds": ["wall-003"],
+    "targetWall": "wall-002"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-002/object.json`
+
+```json
+{
+  "id": "wall-002",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Längswand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [3.0, -2.0, 0.0],
+      [3.0, 2.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+`objects/wall-003/object.json`
+
+```json
+{
+  "id": "wall-003",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Kurze Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [0.0, 1.0, 0.0],
+      [2.0, 1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-002/object.json`
+
+```json
+{
+  "id": "wall-002",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Längswand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "body": [
+        {
+          "wallRef": "wall-003",
+          "end": "end"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        3.0,
+        -2.0,
+        0.0
+      ],
+      [
+        3.0,
+        2.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+`objects/wall-003/object.json`
+
+```json
+{
+  "id": "wall-003",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Kurze Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [
+        {
+          "wallRef": "wall-002",
+          "end": "body"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        3.0,
+        1.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+### `changeObjectParameters`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "changeObjectParameters",
+    "entityIds": ["wall-002"],
+    "settings": [{ "key": "thickness", "value": 0.3 }]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-002/object.json`
+
+```json
+{
+  "id": "wall-002",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Aussenwand Ost",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [{ "wallRef": "wall-001", "end": "end" }],
+      "end": [{ "wallRef": "wall-003", "end": "start" }]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [8.0, 0.0, 0.0],
+      [8.0, 6.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-002/object.json`
+
+```json
+{
+  "id": "wall-002",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Aussenwand Ost",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [
+        {
+          "wallRef": "wall-001",
+          "end": "end"
+        }
+      ],
+      "end": [
+        {
+          "wallRef": "wall-003",
+          "end": "start"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        8.0,
+        0.0,
+        0.0
+      ],
+      [
+        8.0,
+        6.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.3
+  }
+}
+```
+
+### `changeStoreys`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "changeStoreys",
+    "storeys": [
+      { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+      { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+`storeys.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "storeyCollection",
+  "storeys": [
+    {
+      "id": "storey-ground",
+      "name": "Erdgeschoss",
+      "elevation": 0.0
+    }
+  ]
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "storey": 1
+  }
+}
+```
+
+`storeys.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "storeyCollection",
+  "storeys": [
+    {
+      "id": "storey-ground",
+      "name": "Erdgeschoss",
+      "elevation": 0.0,
+      "height": 3.0
+    },
+    {
+      "id": "storey-001",
+      "name": "Obergeschoss",
+      "elevation": 3.0,
+      "height": 3.0
+    }
+  ]
+}
+```
+
+### `createWall`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createWall",
+    "baseStorey": "storey-ground",
+    "start": [12.0, 0.0],
+    "end": [12.0, 4.0],
+    "parameters": [
+      { "key": "height", "value": 2.8 },
+      { "key": "thickness", "value": 0.24 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "wall": 7
+  }
+}
+```
+
+`objects/wall-007/object.json`
+
+```json
+{
+  "id": "wall-007",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        12.0,
+        0.0,
+        0.0
+      ],
+      [
+        12.0,
+        4.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24,
+    "materialRef": "material-allgemein",
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001",
+    "referenceSide": "center"
+  }
+}
+```
+
+### `createWalls`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createWalls",
+    "chain": "open",
+    "walls": [
+      {
+        "baseStorey": "storey-ground",
+        "start": [12.0, 0.0],
+        "end": [16.0, 0.0],
+        "parameters": [
+          { "key": "height", "value": 2.8 },
+          { "key": "thickness", "value": 0.24 }
+        ]
+      },
+      {
+        "baseStorey": "storey-ground",
+        "start": [16.0, 0.0],
+        "end": [16.0, 4.0],
+        "parameters": [
+          { "key": "height", "value": 2.8 },
+          { "key": "thickness", "value": 0.24 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "wall": 8
+  }
+}
+```
+
+`objects/wall-007/object.json`
+
+```json
+{
+  "id": "wall-007",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [
+        {
+          "wallRef": "wall-008",
+          "end": "start"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        12.0,
+        0.0,
+        0.0
+      ],
+      [
+        16.0,
+        0.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24,
+    "materialRef": "material-allgemein",
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001",
+    "referenceSide": "center"
+  }
+}
+```
+
+`objects/wall-008/object.json`
+
+```json
+{
+  "id": "wall-008",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [
+        {
+          "wallRef": "wall-007",
+          "end": "end"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        16.0,
+        0.0,
+        0.0
+      ],
+      [
+        16.0,
+        4.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24,
+    "materialRef": "material-allgemein",
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001",
+    "referenceSide": "center"
+  }
+}
+```
+
+### `curveWall`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "curveWall",
+    "wallId": "wall-006",
+    "through": [10.5, -1.5]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        11.0,
+        -3.0,
+        0.0
+      ],
+      [
+        9.0,
+        -1.0,
+        0.0
+      ]
+    ],
+    "arcAngle": -106.260204708
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+### `deleteObjects`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "deleteObjects",
+    "entityIds": ["wall-006"]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "wall": 6
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-006/object.json`
+
+### `joinCorners`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "joinCorners",
+    "wallIds": ["wall-003", "wall-004"]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-003/object.json`
+
+```json
+{
+  "id": "wall-003",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Kurze Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [0.0, 1.0, 0.0],
+      [2.0, 1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+`objects/wall-004/object.json`
+
+```json
+{
+  "id": "wall-004",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Stehende Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [5.0, 2.0, 0.0],
+      [5.0, 4.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-003/object.json`
+
+```json
+{
+  "id": "wall-003",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Kurze Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [
+        {
+          "wallRef": "wall-004",
+          "end": "start"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        5.0,
+        1.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+`objects/wall-004/object.json`
+
+```json
+{
+  "id": "wall-004",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Stehende Wand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [
+        {
+          "wallRef": "wall-003",
+          "end": "end"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        5.0,
+        1.0,
+        0.0
+      ],
+      [
+        5.0,
+        4.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+### `moveCorner`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveCorner",
+    "corner": { "wallId": "wall-006", "end": "end" },
+    "target": [9.0, 0.0]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        11.0,
+        -3.0,
+        0.0
+      ],
+      [
+        9.0,
+        0.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+### `moveObjects`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveObjects",
+    "entityIds": ["wall-006"],
+    "offset": [1.0, 0.5]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        12.0,
+        -2.5,
+        0.0
+      ],
+      [
+        10.0,
+        -0.5,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+### `moveToStoreys`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveToStoreys",
+    "entityIds": ["wall-003"],
+    "storeys": ["storey-upper"],
+    "copy": false
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-003/object.json`
+
+```json
+{
+  "id": "wall-003",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Ground Wall East",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [4.0, 0.0, 0.0],
+      [4.0, 3.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-003/object.json`
+
+```json
+{
+  "id": "wall-003",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Ground Wall East",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-upper"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        4.0,
+        0.0,
+        3.0
+      ],
+      [
+        4.0,
+        3.0,
+        3.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+### `offsetWall`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "offsetWall",
+    "wallId": "wall-006",
+    "distance": 0.5
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        10.646446609,
+        -3.353553391,
+        0.0
+      ],
+      [
+        8.646446609,
+        -1.353553391,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+### `splitObjects`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "splitObjects",
+    "entityIds": ["wall-001"],
+    "line": [[4.0, -1.0], [4.0, 1.0]]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+`objects/wall-001/object.json`
+
+```json
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Querwand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [0.0, 0.0, 0.0],
+      [6.0, 0.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "wall": 5
+  }
+}
+```
+
+`objects/wall-001/object.json`
+
+```json
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Querwand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [
+        {
+          "wallRef": "wall-005",
+          "end": "start"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+`objects/wall-005/object.json`
+
+```json
+{
+  "id": "wall-005",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Querwand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [
+        {
+          "wallRef": "wall-001",
+          "end": "end"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        4.0,
+        0.0,
+        0.0
+      ],
+      [
+        6.0,
+        0.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+### `splitWall`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "splitWall",
+    "wallId": "wall-006",
+    "distance": 1.0,
+    "target": [10.5, -3.0]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "wall": 7
+  }
+}
+```
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [
+        {
+          "wallRef": "wall-007",
+          "end": "start"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        11.0,
+        -3.0,
+        0.0
+      ],
+      [
+        10.5,
+        -3.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+`objects/wall-007/object.json`
+
+```json
+{
+  "id": "wall-007",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [
+        {
+          "wallRef": "wall-006",
+          "end": "end"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        10.5,
+        -3.0,
+        0.0
+      ],
+      [
+        9.0,
+        -1.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+### `switchReferenceSides`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "switchReferenceSides",
+    "wallIds": ["wall-006"]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        11.061871843,
+        -2.938128157,
+        0.0
+      ],
+      [
+        9.061871843,
+        -0.938128157,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175,
+    "referenceSide": "right"
+  }
+}
+```
+
+### `transformObjects`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "transformObjects",
+    "entityIds": ["wall-006"],
+    "transformation": { "kind": "rotate", "centre": [10.0, -2.0], "angle": 90.0 },
+    "copies": 0
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [11.0, -3.0, 0.0],
+      [9.0, -1.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-006/object.json`
+
+```json
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        11.0,
+        -1.0,
+        0.0
+      ],
+      [
+        9.0,
+        -3.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}
+```
+
+### `trimWall`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "trimWall",
+    "wallId": "wall-001",
+    "point": [1.5, 0.0]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/object.json`
+
+```json
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Querwand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [0.0, 0.0, 0.0],
+      [6.0, 0.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+`objects/wall-002/object.json`
+
+```json
+{
+  "id": "wall-002",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Längswand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [3.0, -2.0, 0.0],
+      [3.0, 2.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-001/object.json`
+
+```json
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Querwand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [
+        {
+          "wallRef": "wall-002",
+          "end": "body"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        3.0,
+        0.0,
+        0.0
+      ],
+      [
+        6.0,
+        0.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+`objects/wall-002/object.json`
+
+```json
+{
+  "id": "wall-002",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Längswand",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "body": [
+        {
+          "wallRef": "wall-001",
+          "end": "start"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        3.0,
+        -2.0,
+        0.0
+      ],
+      [
+        3.0,
+        2.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}
+```
+
+## Begriffe
+
+**Project Entity**:
+Alles mit stabiler Identität: Storey, Bauteil, View, Baustoff, Routine.
+_Avoid_: Item
+
+**Project Record**:
+Die gespeicherte Textform einer Project Entity (Datei, Ordner oder Eintrag).
+_Avoid_: Entity, Object File
+
+**Project Record Structure (Ordnerstruktur)**:
+Anordnung der Ordner und Dateien, in denen die Project Records eines Projekts liegen.
+_Avoid_: Project Layout, File Layout
+
+**Project Index**:
+Verzeichnis, das der Project Kernel beim Laden aus den Project Records baut: zu jeder ID einer Project Entity ihre Art, der Pfad ihres Project Record und ihre Verweise (Storey, Host, Asset, View, Abhängigkeiten). Wird nur berechnet, nie gespeichert.
+
+**Addressable / Non-Addressable**:
+Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers.
+_Avoid_: File-Backed, Selectable, Uneditable, Invisible
+
+**Promotion**:
+Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
+_Avoid_: Extraction, Conversion
+
+**Group (Gruppe)**:
+Bauteile, die gemeinsam ausgewählt und bearbeitet werden, ohne fachlich voneinander abzuhängen.
+_Avoid_: Module, Block
+
+**Module (Modul)**:
+Original aus Bauteilen, das mehrfach platziert wird; jede Platzierung zeigt das Original, eine Änderung am Original gilt für alle.
+_Avoid_: Hotlink, Group, Array
+
+**Module Instance (Modul-Instanz)**:
+Eine Platzierung eines Module mit eigener Lage und Drehung, ohne eigene Bauteile.
+_Avoid_: Copy, Hotlink
+
+**3D Object**:
+Bauteil mit 3D-Darstellung.
+_Avoid_: Body
+
+**Component Kind (Bauteilart)**:
+Art eines 3D Object (Wand, Decke, Stütze, Unterzug, Fenster, Tür, Freeform), aus dem Feld `type` seines Project Record beim Laden gelesen. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht im **Modul ihrer Art**; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+_Avoid_: Object Type, Typ
+
+**Description (Beschreibung)**:
+Freier Text eines 3D Object im Feld `description` seines Project Record, direkt nach `name`, höchstens 500 Zeichen, z. B. „Aussenwand Nord, tragend“. Jede Component Kind hat ihn als Parameter ihres Main Node; Nutzer und KI setzen ihn mit *Einstellungen ändern*, und die Übersicht der KI zeigt ihn. Werkzeug-Voreinstellungen, Pipette und Spritze lassen ihn aus: Er gehört zu einem Bauteil, nicht zu einem Werkzeug.
+_Avoid_: Kommentar, Notiz
+
+**Block**:
+3D Object, das allein steht, z. B. eine Wand.
+_Avoid_: Host Object
+
+**Subblock**:
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung.
+_Avoid_: Child Object
+
+**Freeform (Freiform)**:
+Element ohne Werkzeug: importiert, gezeichnet oder per Node Workflow aufgebaut. In 2D ist sie ein Annotation Object der View.
+_Avoid_: Base, Grundkörper, genericObject
+
+**Object Component**:
+Inneres Detail eines Bauteils ohne eigene ID: Wandschicht, Rahmen, Glas, Loch.
+_Avoid_: Part
+
+**Architectural Rule**:
+Fachregel, welche Rollen und Beziehungen zwischen Bauteilen gültig sind.
+_Avoid_: Hard-Coded Type, Storage Rule
+
+**Storey**:
+Geschoss.
+_Avoid_: Floor, Level
+
+**Storey Reference**:
+Bezug der Höhenlage oder Höhe eines Bauteils auf einen Storey, meist mit Versatz. Ändert sich der Storey, passt sich das Bauteil an.
+_Avoid_: Storey Ownership, Floor Assignment
+
+**Base / Top Storey Reference**:
+Storey Reference der Unter- bzw. Oberkante eines Bauteils, mit Versatz.
+_Avoid_: Home Story, Origin Storey, Top Link, Upper Storey
+
+**Coordinate System (Koordinatensystem)**:
+Das Koordinatensystem des Projekts, in Metern. Im Grundriss zeigt +x nach rechts (Osten) und +y nach oben (Norden). In Schnitt und Ansicht zeigt nach oben z, die Höhe über dem Projektnullpunkt; ein Storey liegt auf seiner Höhe (`elevation`), waagrecht verläuft die Schnitt- oder Blickrichtung. In 3D gelten x und y wie im Grundriss, z ist die Höhe. Die Achse einer Wand, die Mitte einer Öffnung und die Kennwerte der KI nennen Punkte als `[x, y]` in diesem System.
+_Avoid_: Weltkoordinaten, Raster
+
+**Hosting Relationship**:
+Beziehung, in der ein Block einem Subblock Platz und Kontext gibt. Wird der Host gelöscht, gehen alle abhängigen Elemente mit.
+_Avoid_: Folder Containment
+
+**Dependency Relationship**:
+„Hängt fachlich ab von“.
+_Avoid_: Parent-Child Link, File Relationship
+
+**Organizing Relationship**:
+„Ist nur einsortiert unter“, ohne fachliche Abhängigkeit.
+_Avoid_: Hosting, Containment
+
+**Connection (Verknüpfung)**:
+Gespeicherte Verbindung zweier Elemente über ihre Main Nodes, z. B. eine Wandecke.
+
+**Reference Side (Bezugsseite)**:
+Wo Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, Schicht (Übergang zwischen zwei Schichten) oder frei (Wert innerhalb der Gesamtdicke). Links und rechts gelten in Richtung der Achse, vom Anfang zum Ende gesehen: Bei `left` ist die Achse die linke Längsseite der Wand, die Wand liegt rechts davon, bei `right` umgekehrt; Schicht und frei zählen von der linken Seite.
+
+**Element Side (Seite)**:
+Benannte Fläche eines Bauteils nach ihrer Bedeutung, z. B. Wand innen, außen, oben oder Kante eines Umrisses; Ziel von Oberflächen-Overrides und Textur-Ausrichtung.
+_Avoid_: Face, Mesh-Fläche
+
+**Zone**:
+3D Object, das einen Raum beschreibt: Name, Nummer, Kategorie und Flächen.
+_Avoid_: Space, Room-Objekt
+
+**Opening (Öffnung)**:
+Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
+_Avoid_: Hole, Aussparung
+
+**Solid Operation (Verschneidung)**:
+Gespeicherte Beziehung, in der ein Operator-Element den Körper eines Ziel-Elements verändert (abziehen, Schnittmenge, vereinigen) und bei jeder Änderung neu wirkt.
+_Avoid_: Trim, Boolean (für die Beziehung; Boolean ist der Node)
+
+**Renovation Status (Umbau-Status)**:
+Ob ein Bauteil Bestand, Abbruch oder Neu ist.
+_Avoid_: Phase
+
+**CAD Attribute**:
+Wiederverwendbare Einstellung: Layer, Building Material, Surface, Hatch Pattern, Aufbau, Stift, Profil, Einheit.
+_Avoid_: Style
+
+**Building Material (Baustoff)**:
+CAD Attribute, das 2D und 3D verbindet: Schnittschraffur, Stifte der Schnittfläche, Surface, Verschneidungspriorität. Ist ein Parameter im Node, kein eigener Node.
+_Avoid_: Material
+
+**Surface (Oberfläche)**:
+Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten); Transparenz auch aus dem Alphakanal der Textur.
+
+**Hatch Pattern (Schraffur-Muster)**:
+Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
+
+**Assembly (Aufbau)**:
+CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
+_Avoid_: Composite, Mehrschichtaufbau
+
+**Layer Kind (Schichtart)**:
+Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`other`) oder Endbearbeitung (`finish`). An Anschlüssen gewinnt ein Kern gegen eine Endbearbeitung, sonst entscheidet die Verschneidungspriorität des Building Material.
+
+**Line Type (Linientyp)**:
+CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.
+_Avoid_: Linienart, Line Style
+
+**Pen Set (Stiftset)**:
+Benannte Zuordnung aller Stiftnummern zu Farbe und Dicke.
+_Avoid_: Pen Table
+
+**Intersection Group (Verschneidungsgruppe)**:
+Zahl eines Layers; nur Bauteile, deren Layer dieselbe Zahl haben, verschneiden sich an Anschlüssen.
+
+**Layer Combination (Layer-Kombination)**:
+Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt.
+
+**Profile (Profil)**:
+CAD Attribute mit einem eigenen Querschnitt, auf den Bauteile verweisen.
+_Avoid_: Complex Profile, Node Template
+
+**Criteria Set (Kriterien-Set)**:
+Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden Wände im EG“.
+_Avoid_: Filter, Query
+
+**Model View Options (Modellansichtsoptionen)**:
+Benannte Einstellung, wie detailliert Bauteile in einer Saved View erscheinen.
+_Avoid_: Detail Level, LOD
+
+**Override Rule (Override-Regel)**:
+View Override, der für alle Bauteile eines Criteria Set gilt.
+_Avoid_: Graphic Override Rule
+
+**View**:
+Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera.
+_Avoid_: Generated Drawing, Viewport
+
+**Saved View (Ausschnitt)**:
+View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, View Overrides).
+
+**Layout (Plan)**:
+Blatt mit Title Block, auf dem Saved Views platziert sind. „Plan“ meint in der UI immer das Layout.
+_Avoid_: Sheet
+
+**Planset**:
+Ordner, der Layouts nummeriert und ordnet.
+
+**Title Block (Plankopf)**:
+Feld auf dem Layout mit Projekt, Planinhalt, Maßstab, Datum, Index, aus einer Vorlage.
+
+**Layout Revision (Planindex)**:
+Ausgegebener Stand eines Layouts (A, B, C …), gekoppelt an einen Model Commit mit Git-Tag.
+
+**Master Layout (Masterlayout)**:
+Vorlage mit Rahmen und Title Block, die viele Layouts teilen; eine Änderung gilt für alle.
+_Avoid_: Title Block Template
+
+**Schedule (Liste)**:
+View, die Bauteile nach einem Criteria Set als Tabelle zeigt; ihre Zeilen werden berechnet.
+_Avoid_: Interactive Schedule, Report
+
+**Label (Beschriftung)**:
+Annotation Object, das auf ein Bauteil verweist und dessen Werte zeigt.
+_Avoid_: Text, Tag
+
+**Revision Cloud (Änderungswolke)**:
+Annotation Object, das eine Änderung zu einer Layout Revision markiert.
+
+**Generated View Geometry**:
+Aus 3D berechnete Planlinien und Füllungen, nicht direkt editierbar.
+_Avoid_: Annotation, 2D Object
+
+**Annotation Object**:
+2D-Element einer View oder eines Layouts: Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß oder Kote), Text, 2D-Freeform.
+_Avoid_: Draft Element, View Geometry
+
+**View Override**:
+Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linientyp, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View.
+_Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch, Style Edit, Graphic Patch, Model Edit, 2D Geometry Edit
+
+**Layout Contract (Layout-Vertrag)**:
+Abmachung, über die sich jede Komponente der Oberfläche (Panel, Tab, Dialog, Topbar, Statusleiste) mit id, Titel und bevorzugtem Platz bei der UI Shell anmeldet, ohne ihren Platz je zu erfahren; die Anordnung bestimmt allein die Shell. Hat mit dem Layout (Plan) nichts zu tun.
+_Avoid_: Layout (für die Anordnung der Oberfläche), Panel-Layout
+
+**Hotspot**:
+Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper (die Längskanten gehören dazu, eine, die nicht die Bezugslinie ist, bis 3 px außerhalb), ein Endpunkt der Achse (eine Ecke) oder die Bezugslinie zwischen den Enden (ein schmaler Streifen um die angezeigte Linie). Der Viewport meldet sie, was ein Klick dort startet, entscheidet die UI.
+_Avoid_: Griff, Handle
+
+**Pet Palette**:
+Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die am getroffenen Hotspot eines ausgewählten Bauteils möglich sind. Ein Klick startet die Aktion des Hotspots sofort; die Pet Palette erscheint daneben, um zu einer anderen zu wechseln.
+_Avoid_: Kontextmenü, Quickswitch
+
+**Tool Registry**:
+Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Messen*, *Markierungsbereich*) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
+_Avoid_: Werkzeugliste, Tool-Switch
+
+**Edit Action**:
+Bearbeiten-Befehl auf der Auswahl im Grundriss (*Verschieben*, *Drehen*, *Spiegeln*, *Ecke verschieben*, *Wand teilen*, *Teilen*, *Versetzen*, *Kante krümmen*, *Erhöhen*, *Anpassen*, *Multiplizieren*, *Schnittpunkt*, *Löschen*, *Bezugsseite*, *Auf Geschoss*), ein Unterwerkzeug der *Auswahl*. Jede ist eine Beschreibung (Name, Kürzel, Hotspot-Arten, an denen sie startet, Ablehnung abhängig von Auswahl und Bauteilen, Multiplizieren, Kontextmenü) in einer festen Liste; Pet Palette, Kontextmenü, Kürzel, Escape und die Aktionen von *Multiplizieren* leiten sich aus der Liste ab. Höchstens eine läuft, ihre Klicks sind ihre Punkte. Ein neuer Bearbeiten-Befehl ist eine Datei und ein Eintrag in der Liste.
+_Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
+
+**Marquee (Markierungsbereich)**:
+Bereich, der das Bearbeiten und die 3D-Darstellung auf seinen Inhalt begrenzt.
+_Avoid_: Auswahlrechteck, Selection
+
+**Guide Line (Hilfslinie)**:
+Linie, die beim Zeichnen fängt und nie gedruckt wird; temporär beim Überfahren oder dauerhaft in einer View.
+_Avoid_: Construction Line
+
+**User Origin (Benutzerursprung)**:
+Vorübergehender Nullpunkt eines Nutzers für Koordinaten und Eingaben.
+_Avoid_: Project Origin
+
+**Magic Wand (Zauberstab)**:
+Erzeugt mit dem aktiven Werkzeug ein Element aus einer vorhandenen Kontur.
+
+**Construction Method (Konstruktionsmethode)**:
+Art, wie ein Werkzeug aus Klicks ein Element baut, gewählt im Feld *Methode* der Infobox; bei der Wand z. B. *Einzeln*, *Polywand*, *Rechteck* oder *Bogen: drei Punkte*.
+_Avoid_: Modus, Zeichenart
+
+**Segment Kind (Segmentart)**:
+Art des nächsten Stücks einer Polywand, gewählt in der Palette *Segment* ab dem ersten Punkt: *Gerade* oder ein Bogen (*tangential*, *drei Punkte*, *Mitte und Radius*). Jede neue Polywand beginnt mit *Gerade*.
+_Avoid_: Konstruktionsmethode, Segmenttyp
+
+**Eyedropper (Pipette)**:
+Alt+Klick auf ein Bauteil übernimmt seine Einstellungen in die Werkzeug-Voreinstellung seiner Art, wie in ArchiCAD. Kein Undo Step.
+_Avoid_: Einstellungen kopieren
+
+**Syringe (Spritze)**:
+Strg+Alt+Klick auf ein Bauteil überträgt die Werkzeug-Voreinstellung seiner Art auf es, ohne Lage und Geometrie; ein Undo Step. Wirkt erst, wenn Einstellungen aufgenommen oder gespeichert sind.
+_Avoid_: Einstellungen einfügen
+
+**Save**:
+Auf die Platte schreiben, ohne Commit.
+_Avoid_: Commit, Checkpoint
+
+**Working Changes**:
+Noch nicht committete Änderungen.
+_Avoid_: Current Version
+
+**Change Entry**:
+Eine Änderung, benannt nach dem Bauteil, nicht nach der Datei.
+_Avoid_: Changed File, Diff Item
+
+**Undo Step (Undo-Schritt)**:
+Eine angenommene Änderung über den Project Kernel, die Rückgängig als Ganzes zurücknimmt und Wiederholen erneut anwendet; lebt nur im Speicher, solange das Projekt offen ist.
+_Avoid_: Checkpoint, Version
+
+**Change Description (Befehls-Beschreibung)**:
+Was der Project Kernel von einem Befehl weiß: Titel (Name des Undo Step), Fehlertext der Meldung, wenn er blockiert ist, Prüfung (neue IDs und geänderte Records) und ob die Sperren ihn in Ruhe lassen. Eine je Variante von `ProjectChange` (ADR 0011).
+_Avoid_: Command Metadata, Change Info
+
+**Change Summary**:
+Vom Project Kernel berechneter Vergleich zweier Projektstände: die Liste der Change Entries (erstellt, geändert, gelöscht), jeweils mit Prüfergebnis und den Pfaden der Project Records vorher und nachher. Baustein der Working-Changes-Ansicht.
+
+**Change Proposal**:
+Vorgeschlagene Änderungen, bevor sie Working Changes werden.
+_Avoid_: Preview, Draft Changes
+
+**Model Commit**:
+Git-Commit aus Modellsicht.
+_Avoid_: Save Point, Version
+
+**Model Branch**:
+Git-Branch aus Modellsicht.
+_Avoid_: Copy
+
+**Compare Mode (Vergleichsansicht)**:
+Darstellung, die den Vergleich zweier Projektstände farbig zeigt: Bestand, gelöscht, hinzugefügt und geändert.
+_Avoid_: Review Mode (das ist der Approval Mode der KI), Diff View, Umbau-Darstellung
+
+**Comment Thread (Kommentar)**:
+An ein Bauteil gehefteter Gesprächsfaden im Projekt, mit Antworten und erledigt-Status.
+_Avoid_: Issue (das liegt auf GitHub), Notiz
+
+**Validation Error (Fehler)**:
+Prüfergebnis des Project Kernel, das eine Änderung ungültig macht und blockiert.
+
+**Validation Warning (Warnung)**:
+Prüfergebnis des Project Kernel, das nur das betroffene Element markiert; die Änderung bleibt gültig.
+
+**Project Kernel**:
+Die einzige Stelle, die Project Records liest, prüft und ändert.
+
+**AI Interaction Mode**:
+Berechtigungsstufe der KI, vom Nutzer gewählt: Ask Mode, Approval Mode oder Full Access Mode.
+_Avoid_: AI Permission, Assistant Mode
+
+**Ask Mode**:
+AI Interaction Mode, in dem die KI nur antwortet und nichts am Modell ändert. Die Fragen landen nicht im Provenance Log.
+_Avoid_: Chat-Only Mode, Read-Only AI
+
+**Approval Mode**:
+AI Interaction Mode, in dem die KI ein AI Change Set hervorgehoben im Modell zeigt. Working Changes wird es erst, wenn der Nutzer es ganz oder pro Eintrag annimmt.
+_Avoid_: Review Mode, Ask-for-Approval Mode
+
+**Full Access Mode**:
+AI Interaction Mode, in dem gültige Änderungen der KI direkt Working Changes werden, mit einer prüfbaren Zusammenfassung. Die Prüfung im Project Kernel und AI Access gelten weiter.
+_Avoid_: Agent Mode, Autonomous Mode
+
+**AI Change Set**:
+Ein KI-Vorschlag, als Ganzes oder pro Eintrag annehmbar oder ablehnbar.
+_Avoid_: AI Changelist, AI Result
+
+**AI Conversation (Gespräch)**:
+Ein Chat der KI mit dem Nutzer in einem Projekt, vom ersten Auftrag bis *Neuer Chat*. Jedes Gespräch bleibt als JSON (Quelle) mit einer daraus erzeugten lesbaren Markdown-Datei im Benutzerordner (`ai/chats/<Projekt-ID>/`) erhalten, nie im Projekt; ein leeres Gespräch legt keine Datei an. Im Chat-Tab zeigt *Verlauf* die früheren Gespräche des Projekts zum Lesen und Löschen.
+_Avoid_: Chat-Verlauf, Session
+
+**Agent Guide (Agent-Doku)**:
+Die `AGENTS.md` im Wurzelordner eines Projekts mit den JSON-Schemas unter `schema/`, für externe Agents wie Claude Code. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar), trägt eine Versionsnummer im Kopf und wird nur beim Anlegen des Projekts und bei einer kleineren Version neu geschrieben. Sie ist kein Project Record.
+_Avoid_: README, Handbuch
+
+**AI Example (KI-Beispiel)**:
+Ein geprüftes Beispiel je Befehl von `propose_change` unter `fixtures/ai-examples/<Befehl>/`: Projekt vorher, Eingabe der KI, die geänderten und gelöschten Dateien vorher und die Dateien nachher. `describe_type` und der Agent Guide zeigen es an; ein Test spielt es über den Orchestrator nach (Golden Test).
+_Avoid_: Beispielprojekt, Demo
+
+**AI Tasks (Testaufträge)**:
+Feste Aufträge an die KI unter `fixtures/ai-tasks/`: ein Projekt als Ausgangsstand und je Auftrag Text, AI Interaction Mode, Erwartung an das Projekt danach und eine Lösung für den geskripteten Fake-Anbieter. Tests ohne Netz prüfen, dass die Erwartungen stimmen; ein Lauf gegen Claude misst je Variante der Werkzeuge Erfolg, Werkzeugaufrufe, Tokens und AI Repair Attempts ([ADR 0012](docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md)).
+_Avoid_: Benchmark, Evals
+
+**AI Task Milestone (Meilenstein eines Testauftrags)**:
+Der Meilenstein, in dem ein Testauftrag dazukam (`milestone` in `tasks.json`, z. B. `M3.8`). Ein Lauf spielt am Ende eines Meilensteins nur dessen neue Aufträge; ältere laufen nur auf ausdrücklichen Wunsch, per ID. Jeder Auftrag hat dazu eine Kategorie (`category`: `zeichnen`, `raum`, `masse`, `aufbau`, `bearbeiten`, `auswahl`, `frage`, `sperre`), die sagt, was er an der KI misst.
+_Avoid_: Release, Sprint
+
+**AI Test Run (Testlauf)**:
+Ein Durchgang der Testaufträge gegen einen echten Anbieter, vom Koordinator als Test ausgeführt, nie aus der UI gestartet. Jeder Auftrag wird ein Gespräch mit `testRun` (Lauf, Auswahl, Auftrag, Variante, ✓/✗ je Prüfung, Werkzeugaufrufe, Tokens, Kosten) im Archiv des Testprojekts unter `ai/tests/project/` im Benutzerordner. Dessen *Verlauf* zeigt sie mit dem Filter *Testläufe*, gruppiert nach Lauf, und lässt sie lesen und löschen.
+_Avoid_: Benchmark-Lauf, Eval
+
+**Key Values (Kennwerte)**:
+Die wenigen Werte eines Bauteils, die die KI in der Übersicht des Modells auf einen Blick sieht (`keyValues`), z. B. Länge, Höhe und Dicke oder Aufbau einer Wand, Breite und Höhe einer Öffnung; Längen in Metern, auf den Millimeter gerundet. Welche es sind, legt das Modul der Component Kind fest; alle Parameter eines Bauteils liest die KI mit `read_component`.
+_Avoid_: Mengen, Eckdaten
+
+**AI Patch**:
+Prototyp eines Schreibwegs, bei dem die KI statt eines Befehls einen JSON Patch (RFC 6902) auf eine Projektdatei schickt (Werkzeug `propose_patch`). Formwerk prüft das Ergebnis über den Befehl *Records ersetzen*, wendet nichts an und ist nur mit einem Debug-Schalter aktiv; er dient der Messung an den Testaufträgen.
+_Avoid_: Diff, Edit
+
+**AI Repair Attempt**:
+Genau ein automatischer Reparaturversuch nach einem Validation Error.
+_Avoid_: Retry, Self-Correction
+
+**AI Access**:
+Sperre pro Element nur für die KI: free (darf ändern) oder locked (darf nicht ändern).
+
+**AI Orchestrator**:
+Teil des Application Orchestrators, der einen Auftrag an einen KI-Anbieter schickt, die Werkzeugaufrufe der KI ausführt und die Ergebnisse zurückgibt, bis die KI antwortet.
+_Avoid_: Agent, AI Runner
+
+**AI Provider (KI-Anbieter)**:
+Austauschbarer Zugang zu einem Sprachmodell hinter `trait AiProvider`, z. B. Claude, OpenAI oder der geskriptete Fake-Anbieter der Tests.
+_Avoid_: Backend, LLM Client
+
+**Konto (KI-Konto)**:
+Zugang des Nutzers zu einem KI-Anbieter, vor allem sein API-Key. Der Key liegt im Schlüsselbund des Betriebssystems hinter `trait SecretStore`, nie im Projekt; die UI sieht nur, ob einer gesetzt ist, und seine letzten vier Zeichen (*Einstellungen › Konten*). Bei einem lokalen OpenAI-kompatiblen Server (Ollama, LM Studio; experimentell) gehören auch seine Adresse und der Modellname dazu, nutzerlokal gespeichert, und der Key ist optional.
+_Avoid_: Account-Datei, Token
+
+**Node**:
+Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und Parametrik.
+
+**Main Node (Haupt-Node)**:
+Ausgangs-Node jedes Elements mit seinen Grundeigenschaften; bei Werkzeug-Bauteilen die Werkzeug-Einstellungen.
+_Avoid_: Root Node, Grund-Node
+
+**Parameter Schema (Parameter-Schema)**:
+Die Felder eines Records als Daten im Kernel: je Feld Definition mit Grenzen, Pfad im Record, Standardwert und Wert eines neuen Records. Lesen, Schreiben nach Pfad und Prüfen laufen darüber, für CAD Attributes (eine Tabelle je Art) und Projekt-Einstellungen; die Prüfung nimmt die Grenzen aus der Definition.
+_Avoid_: Formular, Property
+
+**Basic Node (einfache Node)**:
+Werkzeugunabhängiger Node für Formen, Zeichnungen und Strukturen (Extrude, Raster, Boolean …).
+
+**Tool-Specific Node**:
+Node, den es nur für ein Werkzeug gibt (Schichten, Verglasung …).
+
+**Supplementary Node (Ergänzungs-Node)**:
+Rolle, keine Node-Art: jeder Node, der nicht zum Main Node gehört.
+
+**Node View**:
+Node-Ansicht eines einzelnen Bauteils, die den Graphen hinter dem Werkzeug zeigt.
+
+**Node Group (Node-Gruppe)**:
+Zusammengefasste Nodes, die sich zu einem großen Node zuklappen lassen.
+
+**Node Template (Node-Vorlage)**:
+Gespeicherter Ausschnitt eines Node-Graphen, der beim Anwenden kopiert, nicht verknüpft wird.
+_Avoid_: Instanz
+
+**Node Workflow**:
+Freier, sichtbarer Graph aus Basic Nodes zur Formfindung, der zu einer Freeform gehört.
+_Avoid_: 3D Geometry Workflow, Workflow Output Link, Diverged Workflow Output, Broken Object, Detached Output, Geometry Script, Script, AI Command
+
+**Property (Eigenschaft)**:
+Selbst definierter Wert an Bauteilen und Baustoffen, fest oder aus einer Formel.
+_Avoid_: Parameter (für Werkzeug-Einstellungen reserviert), Attribute
+
+**Classification (Klassifizierung)**:
+Zuordnung eines Bauteils zu einem Eintrag eines Systems wie IFC oder eBKP-H.
+
+**Element Number (Nummer)**:
+Sichtbare, änderbare Nummer eines Bauteils nach einem Muster, z. B. EG.01. Nicht die ID.
+_Avoid_: ID
+
+**Routine**:
+Wiederholbare Abfolge von Schritten für Organisation, Dokumentation und Berechnungen, ohne Nodes.
+_Avoid_: Technical Workflow, Automation Script, Production Macro
+
+**Provenance Reference**:
+Verweis auf den Ursprung einer Änderung.
+_Avoid_: Dependency, Parent Link
+
+**Provenance Log**:
+Protokoll aller ändernden Aktionen.
+_Avoid_: Audit Log, History File
+
+**Paritäts-Seam**:
+Seam zwischen den Tests am Application Orchestrator (Seam B) und dem Mock der UI-Tests (Seam C): Tests an Seam B halten Aufrufe von `BackendClient` und die Antworten des Kerns als Golden Files fest, ein UI-Test spielt dieselben Aufrufe gegen den Mock und vergleicht. Weicht der Mock vom Kernel ab, wird sie rot; bewusste Abweichungen stehen mit Grund im Test. Siehe ADR 0001.
+_Avoid_: Snapshot-Test, Mock-Test

@@ -5,6 +5,7 @@ members = [
     "crates/ai-http",
     "crates/ai-openai",
     "crates/ai-provider",
+    "crates/ai-tasks",
     "crates/application-orchestrator",
     "crates/cad-agent-kernel",
     "crates/geometry",

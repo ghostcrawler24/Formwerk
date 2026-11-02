@@ -141,3 +141,43 @@ fn a_wall_with_a_top_storey_keeps_it_and_takes_no_height_of_the_presets() {
     assert_eq!(after["parameters"]["topOffset"], json!(-0.1));
     assert_eq!(after["references"], before["references"]);
 }
+
+#[test]
+fn the_description_of_a_wall_is_no_preset_and_the_syringe_keeps_that_of_the_wall() {
+    let user_data = UserDataFolder::new();
+    let folder = fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(folder.path()).unwrap();
+    orchestrator
+        .change_object_parameters(
+            &["wall-001".to_string()],
+            &[set("description", text("Aussenwand Nord, tragend"))],
+        )
+        .unwrap();
+
+    assert!(
+        orchestrator
+            .save_tool_presets("wall", &[set("description", text("tragend"))])
+            .is_err(),
+        "a description belongs to one wall"
+    );
+    assert!(
+        orchestrator
+            .tool_presets("wall")
+            .unwrap()
+            .iter()
+            .all(|setting| setting.key != "description")
+    );
+    orchestrator.save_tool_presets("wall", &presets()).unwrap();
+    let result = orchestrator.spray_tool_presets("wall-001").unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    let after = record(folder.path(), "wall-001");
+    assert_eq!(after["parameters"]["thickness"], json!(0.175));
+    assert_eq!(after["description"], json!("Aussenwand Nord, tragend"));
+}

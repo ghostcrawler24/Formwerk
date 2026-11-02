@@ -23,11 +23,17 @@
 //! `provenance.rs` (the Provenance Log of an order, #227), `lock_question.rs` (the question
 //! to the user about a lock for the AI, #226), `attachments.rs` (files and links attached to
 //! an order, #230).
+//! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
+//! file from the snapshot, for the tool `read_project_file`).
+//! Patch prototype (#289, only with a debug switch): `patch.rs` (the tool `propose_patch`,
+//! a JSON Patch on a file checked by the kernel, never applied).
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).
 //! Usage and costs (#231): `usage.rs` (the tokens of each order by day and provider),
 //! `prices.rs` (the price list of the models, changeable by the user).
+//! Doku für die KI (#286): `docs.rs` (the description of a type with its fields and rules,
+//! or a term of the glossary, for the tool `describe_type`).
 
 mod accounts;
 mod approval;
@@ -35,11 +41,15 @@ mod attachments;
 mod change_set;
 mod chat;
 mod context;
+pub(crate) mod docs;
+pub(crate) mod examples;
 mod full_access;
 mod lock_question;
 mod models;
 mod order;
+mod patch;
 mod prices;
+mod project_files;
 mod proposal;
 mod provenance;
 mod references;
@@ -55,7 +65,9 @@ pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
 pub use attachments::{AiFile, AiOrderAttachments};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
-pub use chat::AiChatRecord;
+pub use chat::{
+    AiChatRecord, AiChatSummary, AiTestCheck, AiTestComment, AiTestRun, AiTestSelection, AiTestTask,
+};
 pub use lock_question::{AiLockAnswer, AiLockQuestion};
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};

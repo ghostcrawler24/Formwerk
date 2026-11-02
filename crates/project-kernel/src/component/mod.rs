@@ -1,16 +1,19 @@
 //! Modul pro Bauteilart (#261): everything the kernel knows about the 3D Objects of one
 //! Component Kind stands in its module, behind one interface, [`ComponentModule`]: the
-//! parameter list and its standard values, reading and writing values, the check, bounding
-//! box and quantities. [`component_module`] is the registry of all kinds; validation, the
-//! Derived Outputs and the parameter list ask it, and know no kind themselves.
+//! parameter list and its standard values, reading and writing values, the check and its
+//! rules as sentences, bounding box and quantities. [`component_module`] is the registry of
+//! all kinds; validation, the Derived Outputs and the parameter list ask it, and know no kind
+//! themselves.
 //!
 //! A new kind is a module here and a line in [`component_module`] (its variant and text in
 //! `component_kind.rs`, whose `match` the compiler holds to it). Window and door share
 //! `opening.rs`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`); `shape.rs` holds the
-//! box arithmetic of bounding boxes and quantities. See ADR 0010.
+//! box arithmetic of bounding boxes and quantities; the description of every kind stands
+//! once in `description.rs`. See ADR 0010.
 
 mod beam;
 mod column;
+pub(crate) mod description;
 mod door;
 mod generic_object;
 mod opening;
@@ -37,10 +40,31 @@ pub trait ComponentModule: Sync {
     /// The kind whose 3D Objects the module describes.
     fn kind(&self) -> ComponentKind;
 
+    /// Its checks across records as short German sentences for the AI and other agents, e.g.
+    /// „Die Öffnung muss ganz in ihrer Wand liegen.“ (#286): what blocks a change of one of
+    /// its components besides its own fields. Every kind names at least one.
+    fn rules(&self) -> &'static [&'static str];
+
     /// The parameters of the Main Node of the kind, in the order of the dialog; `None` for a
-    /// kind without a parameter list.
+    /// kind without a parameter list of its own. The description, which every kind has, is no
+    /// part of it: [`crate::parameter_list`] adds it (`description.rs`).
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
         None
+    }
+
+    /// Where the value of the parameter `key` of [`ComponentModule::parameter_list`] stands in
+    /// the record of a component, with dots, e.g. `parameters.height`; `None` for a parameter
+    /// that is no field of the record but follows from others (`structure` of the wall), for a
+    /// key that is no parameter and for a kind without a parameter list.
+    fn record_path(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    /// The Kennwerte of the component `json`, in the order of the overview of the AI (#284):
+    /// the few values worth having at a glance, by name, lengths in metres rounded to the
+    /// millimetre; a value unreadable in the record is left out. None for a kind without.
+    fn key_values(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Vec<(&'static str, Value)> {
+        Vec::new()
     }
 
     /// The standard value of each parameter of [`ComponentModule::parameter_list`] in

@@ -27,8 +27,10 @@ use crate::{
 ///
 /// Each answer has a `text` (empty if left out), `toolCalls` (none if left out; a call
 /// without `id` gets `call-1`, `call-2`, … and without `arguments` an empty object) and
-/// `tokens` (none if left out). With tool calls it stops for them, without it ends. A request
-/// after the last answer gets an error of the kind [`AiErrorKind::Provider`].
+/// `tokens` (none if left out). With `"echoSystem": true` the text is the system text of the
+/// request, so a demo can show what the model gets (#291). With tool calls it stops for them,
+/// without it ends. A request after the last answer gets an error of the kind
+/// [`AiErrorKind::Provider`].
 #[derive(Debug)]
 pub struct ScriptedProvider {
     script: Mutex<Script>,
@@ -46,6 +48,8 @@ struct Script {
 struct ScriptedAnswer {
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    echo_system: bool,
     #[serde(default)]
     tool_calls: Vec<ScriptedToolCall>,
     #[serde(default)]
@@ -131,7 +135,11 @@ impl AiProvider for ScriptedProvider {
             })
             .collect();
         Ok(AiResponse {
-            text: answer.text,
+            text: if answer.echo_system {
+                request.system.clone()
+            } else {
+                answer.text
+            },
             stop_reason: if tool_calls.is_empty() {
                 StopReason::EndTurn
             } else {

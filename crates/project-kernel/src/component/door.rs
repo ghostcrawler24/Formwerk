@@ -18,6 +18,19 @@ impl ComponentModule for Door {
         ComponentKind::Door
     }
 
+    fn rules(&self) -> &'static [&'static str] {
+        &[
+            "Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
+            "Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand.",
+            "Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.",
+            "Die Tür liegt auf einem Layer des Projekts (layerRef).",
+        ]
+    }
+
+    fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+        opening::key_values(snapshot, json)
+    }
+
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,

@@ -827,9 +827,9 @@ async setDefaultModel(provider: string, model: string | null) : Promise<Result<A
 }
 },
 /**
- * The saved chat of the open project (#220): its lines and the provider and model chosen,
- * empty if there is none. It lies in the user-local folder, never in the project. An error
- * without an open project.
+ * The current conversation of the open project (#220, #281): its lines and the provider
+ * and model chosen, empty if there is none. Every conversation lies as a file of its own
+ * in the user-local folder, never in the project. An error without an open project.
  */
 async aiChat() : Promise<Result<AiChatRecord, ErrorMessage>> {
     try {
@@ -840,12 +840,63 @@ async aiChat() : Promise<Result<AiChatRecord, ErrorMessage>> {
 }
 },
 /**
- * Saves `chat` as the chat of the open project, in place of the one before (#220); an
- * empty one is *Neuer Chat*. An error without an open project.
+ * Saves `chat` as the current conversation of the open project, in place of the one
+ * before (#220); the first save of one with lines gives it its ID (#281), an empty one is
+ * never written. An error without an open project.
  */
 async saveAiChat(chat: AiChatRecord) : Promise<Result<null, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("save_ai_chat", { chat }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Neuer Chat* (#281): the current conversation stays in the archive and an empty one
+ * begins. An error without an open project.
+ */
+async newAiChat() : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("new_ai_chat") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The conversations of the open project (#282), the newest first, each with its ID, its
+ * beginning, provider and model, the number of its lines and the start of its first line
+ * of the user. One whose file is missing or is no chat is left out. An error without an
+ * open project.
+ */
+async aiChats() : Promise<Result<AiChatSummary[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_chats") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The conversation `id` of the open project, to read it (#282); it does not become the
+ * current one. An error for one that is missing or is no chat.
+ */
+async aiChatById(id: string) : Promise<Result<AiChatRecord, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_chat_by_id", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Deletes the conversation `id` of the open project, its JSON and its Markdown (#282); if
+ * it is the current one, an empty one begins. An error for one that is missing.
+ */
+async deleteAiChat(id: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_ai_chat", { id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -998,7 +1049,7 @@ export type AiChatLine =
  * What the user wrote, shown on the right. An order never adds it: the UI puts it in
  * front of the lines of the order, and it is part of the saved chat (#220).
  */
-{ kind: "user"; text: string } | 
+{ kind: "user"; text: string; mode?: AiMode | null } | 
 /**
  * A text of the AI, shown on the left.
  */
@@ -1019,11 +1070,22 @@ export type AiChatLine =
  */
 { kind: "account"; text: string }
 /**
- * The chat of a project as it is saved: its lines and the choice of provider and model that
- * was current. The AI Interaction Mode is not kept: a chat from before starts in the
- * Approval Mode, so Full Access is never on by itself.
+ * A conversation as it is saved: its lines and the choice of provider and model that was
+ * current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
+ * the Approval Mode, so Full Access is never on by itself; each order of the user carries
+ * the mode it was sent in.
  */
 export type AiChatRecord = { 
+/**
+ * The ID of the conversation (`<yyyymmdd>-<hhmmss>-<six hex digits>`), given with its
+ * first save; left out for a conversation not saved yet. The orchestrator sets it:
+ * what the UI hands over is not looked at.
+ */
+id?: string | null; 
+/**
+ * When the conversation began, RFC 3339 in UTC; set with the ID.
+ */
+started?: string | null; 
 /**
  * The ID of the provider chosen for the chat; left out: the first one.
  */
@@ -1035,7 +1097,46 @@ model?: string | null;
 /**
  * The lines, the oldest first; none for a new chat.
  */
-lines: AiChatLine[] }
+lines: AiChatLine[]; 
+/**
+ * Set if the conversation is a test order of the AI (#296): which run played it, which
+ * order, and how it went. Left out in a conversation of a user, and in the chats from
+ * before.
+ */
+testRun?: AiTestRun | null }
+/**
+ * A row of the list of the conversations (#282): what *Verlauf* shows before one is opened.
+ */
+export type AiChatSummary = { 
+/**
+ * The ID of the conversation.
+ */
+id: string; 
+/**
+ * When it began, RFC 3339 in UTC.
+ */
+started: string; 
+/**
+ * The ID of the provider chosen for it; left out if none was.
+ */
+provider?: string | null; 
+/**
+ * The model chosen for it; left out if none was.
+ */
+model?: string | null; 
+/**
+ * How many lines it has.
+ */
+lines: number; 
+/**
+ * The first 80 characters of the first line of the user; left out if it has none.
+ */
+firstUser?: string | null; 
+/**
+ * The test order the conversation played (#297), for the history to group the runs and
+ * compare them; left out in a conversation of a user.
+ */
+testRun?: AiTestRun | null }
 /**
  * The decision of the user over entries of the open AI Change Set.
  */
@@ -1437,6 +1538,108 @@ warnings: string[];
  * Why a blocked entry is blocked: the kernel's message.
  */
 message?: string | null }
+/**
+ * A check of a test order and what the run found.
+ */
+export type AiTestCheck = { 
+/**
+ * The check in words.
+ */
+check: string; 
+/**
+ * Whether the run found the check met.
+ */
+met: boolean; 
+/**
+ * What the run found.
+ */
+found: string }
+/**
+ * What the AI answered to the follow-up request after a test order (#300): where it found
+ * the exact information it needed, what was missing, and how the context would have been
+ * quicker to find. Only collected: the AI Harness evaluates it.
+ */
+export type AiTestComment = { 
+/**
+ * The text of the answer, in Markdown.
+ */
+text: string; 
+/**
+ * Tokens and estimated costs of the follow-up request, not of the order.
+ */
+usage: AiOrderUsage }
+/**
+ * What a run of the test orders (#280, #296) records of an order it played as a
+ * conversation, so the history can show it and compare runs (#297). The run is a test of the
+ * repository; the app only reads this and never writes it.
+ */
+export type AiTestRun = { 
+/**
+ * The ID of the run; every order of one run has the same.
+ */
+run: string; 
+/**
+ * What the run played: the milestone whose new orders it took, or exactly the orders it
+ * names.
+ */
+selection: AiTestSelection; 
+/**
+ * The order this conversation played.
+ */
+task: AiTestTask; 
+/**
+ * The variant of the run, e.g. `heute`.
+ */
+variant: string; 
+/**
+ * Whether every check of the order is met.
+ */
+success: boolean; 
+/**
+ * The checks of the order and what the run found.
+ */
+checks: AiTestCheck[]; 
+/**
+ * The names of the tools the AI called, in order.
+ */
+toolCalls: string[]; 
+/**
+ * Tokens and estimated costs of the order.
+ */
+usage: AiOrderUsage; 
+/**
+ * The comment of the AI on the order (#300); left out if the run asked for none, or the
+ * AI gave none (budget reached, no answer).
+ */
+comment?: AiTestComment | null }
+/**
+ * What a run of test orders played.
+ */
+export type AiTestSelection = { 
+/**
+ * The milestone whose new orders the run took; left out if it took orders by their IDs.
+ */
+milestone?: string | null; 
+/**
+ * The IDs of the orders it played, in the order of the catalog.
+ */
+ids: string[] }
+/**
+ * The test order of a conversation.
+ */
+export type AiTestTask = { 
+/**
+ * Short and unique, e.g. `raum-4x5`.
+ */
+id: string; 
+/**
+ * What it tests of the AI, e.g. `zeichnen`.
+ */
+category: string; 
+/**
+ * The milestone in which the order came in, e.g. `M3.8`.
+ */
+milestone: string }
 /**
  * The usage by day and by month, the latest period first, then by provider.
  */

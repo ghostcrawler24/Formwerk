@@ -1,0 +1,15 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "assembly-aussenwand-gedaemmt",
+      "name": "Aussenwand gedämmt",
+      "layers": [
+        { "materialRef": "material-kalkputz", "thickness": 0.015, "kind": "finish" },
+        { "materialRef": "material-kalksandstein", "thickness": 0.175, "kind": "core" },
+        { "materialRef": "material-mineralwolle", "thickness": 0.14, "kind": "other" },
+        { "materialRef": "material-holzschalung", "thickness": 0.02, "kind": "finish" }
+      ]
+    }
+  ]
+}

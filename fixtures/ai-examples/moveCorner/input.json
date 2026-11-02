@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "moveCorner",
+    "corner": { "wallId": "wall-006", "end": "end" },
+    "target": [9.0, 0.0]
+  }
+}

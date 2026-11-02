@@ -129,6 +129,17 @@ impl ProjectState {
                 .diagnostics()
                 .iter()
                 .map(ProjectDiagnostic::from)
+                .chain(
+                    project
+                        .agent_guide_failure
+                        .iter()
+                        .map(|message| ProjectDiagnostic {
+                            severity: DiagnosticSeverity::Warning,
+                            entity_id: None,
+                            record_path: Some(crate::agent_guide::GUIDE_FILE.to_string()),
+                            message: message.clone(),
+                        }),
+                )
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
             scenes: project.scenes.per_storey.clone(),

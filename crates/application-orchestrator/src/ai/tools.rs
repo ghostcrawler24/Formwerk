@@ -6,6 +6,8 @@ use ai_provider::{AiTool, AiToolCall, AiToolResult};
 use serde_json::{Map, Value, json};
 
 use super::context::overview;
+use super::docs::describe;
+use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
 use super::{AiChatLine, AiMode};
 use crate::{Criterion, Orchestrator};
 
@@ -16,19 +18,41 @@ const READ_COMPONENT: &str = "read_component";
 /// „Nach Kriterien auswählen“ (#229): the components that criteria hit, selected in the
 /// active view.
 const SELECT_BY_CRITERIA: &str = "select_by_criteria";
+/// „Projektdatei lesen“ (#285): the text of a file of the project.
+pub(crate) const READ_PROJECT_FILE: &str = "read_project_file";
+/// „Typ beschreiben“ (#286): the fields and rules of a type, or a term, as Markdown.
+pub(crate) const DESCRIBE_TYPE: &str = "describe_type";
 
-/// The tools offered to the AI in `mode`; in Ask only the reading ones.
-pub(crate) fn offered(mode: AiMode) -> Vec<AiTool> {
+/// The tools offered to the AI in `mode`; in Ask only the reading ones. With the patch
+/// prototype `patch` (#289) on, Approval and Full Access also offer `propose_patch`.
+pub(crate) fn offered(mode: AiMode, patch: bool) -> Vec<AiTool> {
     match mode {
         AiMode::Ask => reading_tools(),
-        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools()].concat(),
+        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools(patch)].concat(),
+    }
+}
+
+/// Of `tools`, those `limit` names, in their order (#290); all of them without a limit.
+pub(crate) fn limited(tools: Vec<AiTool>, limit: Option<&[String]>) -> Vec<AiTool> {
+    match limit {
+        Some(limit) => tools
+            .into_iter()
+            .filter(|tool| limit.contains(&tool.name))
+            .collect(),
+        None => tools,
     }
 }
 
 /// The tools that change the project, for Approval and Full Access: „Änderung
-/// vorschlagen“, run by the AI Change Set of the order, not by [`run`].
-fn changing_tools() -> Vec<AiTool> {
-    vec![super::proposal::tool()]
+/// vorschlagen“, run by the AI Change Set of the order, and with `patch` „Patch
+/// vorschlagen“ of the patch prototype, run by the patches of the order; neither by
+/// [`run`].
+fn changing_tools(patch: bool) -> Vec<AiTool> {
+    let mut tools = vec![super::proposal::tool()];
+    if patch {
+        tools.push(super::patch::tool());
+    }
+    tools
 }
 
 /// The tools that only read, for every mode.
@@ -37,7 +61,8 @@ fn reading_tools() -> Vec<AiTool> {
         AiTool {
             name: OVERVIEW.to_string(),
             description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
-                          Typ, Name und Host-Baum, ohne Parameter."
+                          Typ, Name, Beschreibung, Host-Baum und Kennwerten (alle Parameter: \
+                          read_component)."
                 .to_string(),
             input_schema: json!({
                 "type": "object",
@@ -62,7 +87,57 @@ fn reading_tools() -> Vec<AiTool> {
             }),
         },
         select_by_criteria_tool(),
+        read_project_file_tool(),
+        AiTool {
+            name: DESCRIBE_TYPE.to_string(),
+            description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
+                          Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
+                          eine Attributart (z. B. layer, assembly), project, storeys oder einen \
+                          Befehl von propose_change (z. B. createWall); oder schlägt einen \
+                          Begriff nach (z. B. Subblock, Bezugsseite). Ein unbekannter Name \
+                          liefert die Liste der bekannten."
+                .to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name des Typs oder Begriffs, z. B. wall",
+                    },
+                },
+                "required": ["name"],
+                "additionalProperties": false,
+            }),
+        },
     ]
+}
+
+/// The tool „Projektdatei lesen“ (#285): the text of a file of the project as the open
+/// project has it now. It only reads.
+fn read_project_file_tool() -> AiTool {
+    AiTool {
+        name: READ_PROJECT_FILE.to_string(),
+        description: format!(
+            "Liest den Text einer Datei des Projekts, wie das offene Projekt sie jetzt hat \
+             (auch mit Änderungen, die noch nicht gesichert sind). Erlaubt sind {}; höchstens \
+             {} KB je Datei. Ein Block liegt in objects/<ID>/object.json, ein Subblock (z. B. \
+             ein Fenster) im Ordner seines Hosts in objects/<Host-ID>/<ID>.json. Ändert nichts \
+             am Projekt.",
+            READ_PLACES.describe(),
+            MAX_FILE_BYTES / 1024
+        ),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Pfad relativ zum Projektordner, z. B. objects/wall-001/object.json",
+                },
+            },
+            "required": ["path"],
+            "additionalProperties": false,
+        }),
+    }
 }
 
 /// The tool „Nach Kriterien auswählen“ (#229): the operation of *Suchen & Auswählen*. It
@@ -144,6 +219,8 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
                 (content, done)
             })
         }
+        READ_PROJECT_FILE => read_project_file(orchestrator, &call.arguments),
+        DESCRIBE_TYPE => describe_type(orchestrator, &call.arguments),
         name => Err(format!("Unbekanntes Werkzeug „{name}“")),
     };
     // A failed call tells the AI and the chat the same message.
@@ -190,6 +267,46 @@ fn read_component(
         .collect();
     let content = json!({ "id": id, "type": object_type, "parameters": values }).to_string();
     Ok((content, format!("Bauteil {id} gelesen")))
+}
+
+/// „Projektdatei lesen“: the text of the file `arguments.path` from the snapshot of the
+/// open project, and the line „Datei … gelesen“. A path outside the allowed places, a
+/// missing or a too large file is a message for the AI.
+fn read_project_file(
+    orchestrator: &Orchestrator,
+    arguments: &Value,
+) -> Result<(String, String), String> {
+    let Some(path) = arguments.get("path").and_then(Value::as_str) else {
+        return Err("read_project_file braucht den Pfad einer Datei (path).".to_string());
+    };
+    let project = orchestrator
+        .current_project()
+        .map_err(|error| format!("Datei {path} nicht gelesen: {error}"))?;
+    let (shown, text) = read_file(&project.snapshot, path)?;
+    Ok((text, format!("Datei {shown} gelesen")))
+}
+
+/// „Typ beschreiben“: the description of the type `arguments.name` ([`describe`]), with the
+/// standard values of the open project, and the line „Typ … beschrieben“. An unknown name
+/// gives the list of the known ones, for the AI to choose from, not an error.
+fn describe_type(
+    orchestrator: &Orchestrator,
+    arguments: &Value,
+) -> Result<(String, String), String> {
+    let Some(name) = arguments.get("name").and_then(Value::as_str) else {
+        return Err("describe_type braucht den Namen eines Typs (name).".to_string());
+    };
+    let snapshot = orchestrator
+        .current_project()
+        .ok()
+        .map(|project| &project.snapshot);
+    Ok(match describe(name, snapshot) {
+        Ok(text) => (text, format!("Typ {name} beschrieben")),
+        Err(known) => (
+            known,
+            format!("Typ {name} unbekannt, Liste der Typen gelesen"),
+        ),
+    })
 }
 
 /// „Nach Kriterien auswählen“: the IDs that `arguments.criteria` (all components without)

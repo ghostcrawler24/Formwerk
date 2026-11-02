@@ -2,6 +2,7 @@ import type {
   AiAccount,
   AiChatLine,
   AiChatRecord,
+  AiChatSummary,
   AiDecision,
   AiKeyCheck,
   AiLockAnswer,
@@ -36,6 +37,11 @@ export interface MockAiState {
    * list, resetting brings this one back. The usage keeps the costs it was given.
    */
   prices?: AiPriceList;
+  /**
+   * The conversations already in the archive (#297), by project folder, the oldest first, each
+   * with its ID and start (as the core gives them); none is current. Left out, none.
+   */
+  chats?: Record<string, AiChatRecord[]>;
 }
 
 /** A provider of the mock's AI (#220), as the core lists it. */
@@ -125,9 +131,10 @@ export class MockAi {
   #accepted = new Set<number>();
   readonly #accounts: MockAiAccount[];
   readonly #providers: MockAiProvider[];
-  // The standard models the user set, by provider (#220), and the chats, by project folder.
+  // The standard models the user set, by provider (#220), and the conversations, by project
+  // folder (#281): the archive, and which of it is current (`null`: a new one, still empty).
   readonly #defaultModels = new Map<string, string>();
-  readonly #chats = new Map<string, AiChatRecord>();
+  readonly #chats = new Map<string, { archive: AiChatRecord[]; current: number | null }>();
 
   constructor(state: MockAiState = {}) {
     this.#replies = [...(state.replies ?? [])];
@@ -138,6 +145,9 @@ export class MockAi {
       state.prices ?? { asOf: "", currency: "USD", prices: [] },
     );
     this.#prices = structuredClone(this.#shippedPrices);
+    for (const [folder, archive] of Object.entries(state.chats ?? {})) {
+      this.#chats.set(folder, { archive: structuredClone(archive), current: null });
+    }
   }
 
   /** The usage as the core reports it. */
@@ -200,7 +210,8 @@ export class MockAi {
     if (folder === null) {
       return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
     }
-    return { status: "ok", data: structuredClone(this.#chats.get(folder) ?? { lines: [] }) };
+    const { archive, current } = this.#archive(folder);
+    return { status: "ok", data: structuredClone(archive[current ?? -1] ?? { lines: [] }) };
   }
 
   /** Saves `chat` as the chat of the project in `folder`. */
@@ -208,8 +219,90 @@ export class MockAi {
     if (folder === null) {
       return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
     }
-    this.#chats.set(folder, structuredClone(chat));
+    if (chat.lines.length === 0) {
+      return { status: "ok", data: null };
+    }
+    const chats = this.#archive(folder);
+    const saved = structuredClone(chat);
+    if (chats.current === null) {
+      chats.archive.push(saved);
+      chats.current = chats.archive.length - 1;
+      saved.id = `20261101-${String(chats.current).padStart(6, "0")}-000000`;
+      saved.started = `2026-11-01T09:${String(30 + chats.current).padStart(2, "0")}:00Z`;
+    } else {
+      saved.id = chats.archive[chats.current]?.id;
+      saved.started = chats.archive[chats.current]?.started;
+      chats.archive[chats.current] = saved;
+    }
     return { status: "ok", data: null };
+  }
+
+  /** *Neuer Chat*: the conversation of the project in `folder` stays, an empty one begins. */
+  newChat(folder: string | null): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    this.#archive(folder).current = null;
+    return { status: "ok", data: null };
+  }
+
+  /** The conversations of the project in `folder`, the newest first, as the core lists them. */
+  chats(folder: string | null): Result<AiChatSummary[], ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const rows = this.#archive(folder).archive.map((chat): AiChatSummary => {
+      const first = chat.lines.find((line) => line.kind === "user");
+      return {
+        id: chat.id ?? "",
+        started: chat.started ?? "",
+        ...(chat.provider == null ? {} : { provider: chat.provider }),
+        ...(chat.model == null ? {} : { model: chat.model }),
+        lines: chat.lines.length,
+        ...(first?.kind === "user" ? { firstUser: first.text.slice(0, 80) } : {}),
+        ...(chat.testRun == null ? {} : { testRun: structuredClone(chat.testRun) }),
+      };
+    });
+    return { status: "ok", data: rows.reverse() };
+  }
+
+  /** The conversation `id` of the project in `folder`; it does not become the current one. */
+  chatById(folder: string | null, id: string): Result<AiChatRecord, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const found = this.#archive(folder).archive.find((chat) => chat.id === id);
+    return found === undefined
+      ? { status: "error", error: { message: `Das Gespräch „${id}“ gibt es nicht (mehr).` } }
+      : { status: "ok", data: structuredClone(found) };
+  }
+
+  /** Deletes the conversation `id`; the current one: an empty one begins. */
+  deleteChat(folder: string | null, id: string): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const chats = this.#archive(folder);
+    const position = chats.archive.findIndex((chat) => chat.id === id);
+    if (position < 0) {
+      return { status: "error", error: { message: `Das Gespräch „${id}“ gibt es nicht (mehr).` } };
+    }
+    chats.archive.splice(position, 1);
+    if (chats.current === position) {
+      chats.current = null;
+    } else if (chats.current !== null && chats.current > position) {
+      chats.current -= 1;
+    }
+    return { status: "ok", data: null };
+  }
+
+  #archive(folder: string) {
+    let chats = this.#chats.get(folder);
+    if (chats === undefined) {
+      chats = { archive: [], current: null };
+      this.#chats.set(folder, chats);
+    }
+    return chats;
   }
 
   #shownProvider(provider: MockAiProvider): AiProviderInfo {

@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "changeObjectParameters",
+    "entityIds": ["wall-002"],
+    "settings": [{ "key": "thickness", "value": 0.3 }]
+  }
+}

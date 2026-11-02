@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import type {
   AiChatLine,
+  AiChatRecord,
+  AiChatSummary,
   AiMode,
   AiOrder,
   AiOrderAttachments,
@@ -12,6 +14,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAiProviders } from "./AiModels";
+import type { TestChatSummary } from "./AiTestRuns";
 import type { SelectionTargets } from "./SelectionTarget";
 
 /** A line of the chat: what the user wrote, or a line an order added. */
@@ -19,6 +22,20 @@ export type ChatLine = AiChatLine;
 
 /** The AI Interaction Mode a new chat starts in. */
 export const START_MODE: AiMode = "approval";
+
+/**
+ * What the panel shows (#282): the chat, the list of the earlier conversations, or one of
+ * them to read (`record`), without a field to write in.
+ */
+export type ChatView =
+  | { readonly kind: "chat" }
+  | { readonly kind: "history"; readonly chats: readonly AiChatSummary[] | null }
+  | {
+      readonly kind: "reading";
+      readonly record: AiChatRecord;
+      /** The other runs of the same test order (#297), the newest first; none for a chat. */
+      readonly others: readonly TestChatSummary[];
+    };
 
 /** The chat of the panel „KI“: its lines, its choice of provider, model and mode. */
 export interface AiChat {
@@ -56,6 +73,30 @@ export interface AiChat {
   cancel(): void;
   /** Adds `line` to the chat, a line of the system about the open AI Change Set (#223). */
   note(line: ChatLine): void;
+  /** What the panel shows (#282). */
+  readonly view: ChatView;
+  /** *Verlauf*: shows the list of the earlier conversations, read anew. */
+  openHistory(): void;
+  /** Reads the conversation `id` of the list, to look at it only. */
+  read(id: string): void;
+  /** *Zurück zum Chat*: shows the current conversation again. */
+  closeHistory(): void;
+  /**
+   * Deletes the conversations `ids` (one, or those of a test run, #297) and takes them out of
+   * the list. The current one empties the chat. Answers whether all went.
+   */
+  deleteChats(ids: readonly string[]): Promise<boolean>;
+}
+
+/** The beginning of a conversation for people: `2026-11-01T09:30:00Z` as „01.11.2026, 09:30 UTC“. */
+export function chatDate(started: string | null | undefined): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(started ?? "");
+  return match === null ? (started ?? "") : `${match[3]}.${match[2]}.${match[1]}, ${match[4]} UTC`;
+}
+
+/** The day of a conversation: `2026-11-01T09:30:00Z` as „01.11.2026“. */
+export function chatDay(started: string | null | undefined): string {
+  return chatDate(started).split(",")[0] ?? "";
 }
 
 /** The provider and model of a chat; `null`: the standard of the providers. */
@@ -100,6 +141,7 @@ export function useAiChat(
   const [choice, setChoice] = useState<Choice>({ provider: null, model: null });
   const [mode, setMode] = useState<AiMode>(START_MODE);
   const [usage, setUsage] = useState<AiOrderUsage | null>(null);
+  const [view, setView] = useState<ChatView>({ kind: "chat" });
   // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
   const [loaded, setLoaded] = useState(false);
   const saved = useRef("");
@@ -113,18 +155,22 @@ export function useAiChat(
   const provider = providers.find((other) => other.id === choice.provider) ?? providers[0];
   const model = choice.model ?? provider?.defaultModel ?? "";
 
+  /** Takes the current conversation of the backend over as the chat. */
+  async function load(isCurrent: () => boolean = () => true) {
+    const result = await backend.aiChat();
+    if (!isCurrent() || result.status !== "ok") {
+      return;
+    }
+    const { provider, model, lines } = result.data;
+    saved.current = JSON.stringify({ provider: provider ?? null, model: model ?? null, lines });
+    setLines(lines);
+    setChoice({ provider: provider ?? null, model: model ?? null });
+    setLoaded(true);
+  }
+
   useEffect(() => {
     let current = true;
-    void backend.aiChat().then((result) => {
-      if (!current || result.status !== "ok") {
-        return;
-      }
-      const { provider, model, lines } = result.data;
-      saved.current = JSON.stringify({ provider: provider ?? null, model: model ?? null, lines });
-      setLines(lines);
-      setChoice({ provider: provider ?? null, model: model ?? null });
-      setLoaded(true);
-    });
+    void load(() => current);
     return () => {
       current = false;
     };
@@ -203,6 +249,26 @@ export function useAiChat(
     setLines((before) => [...before, CANCELLED]);
   }
 
+  async function deleteChats(ids: readonly string[]): Promise<boolean> {
+    const gone = new Set<string>();
+    for (const id of ids) {
+      const result = await backend.deleteAiChat(id);
+      if (result.status === "ok") {
+        gone.add(id);
+      }
+    }
+    setView((now) =>
+      now.kind === "history" && now.chats !== null
+        ? { kind: "history", chats: now.chats.filter((row) => !gone.has(row.id)) }
+        : now,
+    );
+    // The current conversation may be the one that went: the chat then starts empty.
+    if (gone.size > 0 && running.current === null) {
+      await load();
+    }
+    return gone.size === ids.length;
+  }
+
   return {
     lines,
     working,
@@ -216,11 +282,50 @@ export function useAiChat(
     setMode,
     newChat() {
       cancel();
+      void backend.newAiChat();
       setLines([]);
       setChoice({ provider: provider?.id ?? null, model: null });
       setMode(START_MODE);
       setUsage(null);
+      setView({ kind: "chat" });
     },
+    view,
+    openHistory() {
+      setView({ kind: "history", chats: null });
+      void backend.aiChats().then((result) => {
+        setView((now) =>
+          now.kind === "history"
+            ? { kind: "history", chats: result.status === "ok" ? result.data : [] }
+            : now,
+        );
+      });
+    },
+    read(id) {
+      void (async () => {
+        const result = await backend.aiChatById(id);
+        if (result.status !== "ok") {
+          return;
+        }
+        const record = result.data;
+        const task = record.testRun?.task.id;
+        let others: TestChatSummary[] = [];
+        if (task !== undefined) {
+          // The other results of the same order (#297): the same order in another run.
+          const list = await backend.aiChats();
+          if (list.status === "ok") {
+            others = list.data.filter(
+              (row): row is TestChatSummary =>
+                row.id !== id &&
+                row.testRun?.task.id === task &&
+                row.testRun.run !== record.testRun?.run,
+            );
+          }
+        }
+        setView({ kind: "reading", record, others });
+      })();
+    },
+    closeHistory: () => setView({ kind: "chat" }),
+    deleteChats,
     send(text, attachments) {
       if (running.current !== null || text.trim() === "") {
         return;
@@ -237,6 +342,7 @@ export function useAiChat(
         {
           kind: "user",
           text: attached.length === 0 ? text : `${text}\n📎 ${attached.join(", ")}`,
+          mode,
         },
       ]);
       const request: AiOrder = {

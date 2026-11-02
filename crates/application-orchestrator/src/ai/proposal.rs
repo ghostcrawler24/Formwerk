@@ -25,48 +25,67 @@ pub(crate) const PROPOSE_CHANGE: &str = "propose_change";
 pub enum ProposedChange {
     /// „Wand anlegen“: a new straight wall standing on a Storey. Parameters by the keys of
     /// the wall's parameter list (read_component shows them), e.g. height, thickness,
-    /// referenceSide, layerRef.
+    /// referenceSide, layerRef. Blocked when the new wall breaks a rule of the wall, e.g. a
+    /// height or thickness not greater than zero, an axis of length zero or a Storey or
+    /// Layer the project lacks.
     CreateWall(NewWall),
     /// „Wände anlegen“: several straight walls in one change, in their order, chained as
-    /// `chain` says.
+    /// `chain` says. Blocked when one of them breaks a rule of the wall, as with
+    /// createWall, or a closed chain has fewer than three walls.
     CreateWalls {
         walls: Vec<NewWall>,
         chain: WallChain,
     },
     /// „Verschieben“: the components `entityIds` move by `offset`, `[dx, dy]` in plan;
-    /// their windows and doors go along.
+    /// their windows and doors go along. Blocked when an ID is unknown, a window or door is
+    /// moved without its wall or a component has no axis to move.
     #[serde(rename_all = "camelCase")]
     MoveObjects {
         entity_ids: Vec<String>,
         offset: [f64; 2],
     },
-    /// „Ecke verschieben“: one end of a wall's axis goes to a target point in plan.
+    /// „Ecke verschieben“: one end of a wall's axis goes to a target point in plan. Blocked
+    /// when the ID is no wall, the wall gets a length of zero, a window or door no longer
+    /// fits into it or a wall end to connect to does not lie at the target.
     MoveCorner(CornerMove),
-    /// „Wand teilen“: a new corner on a wall's axis.
+    /// „Wand teilen“: a new corner on a wall's axis. Blocked when the ID is no straight
+    /// wall, the distance is not between its ends, the target lies on the line of the axis,
+    /// an opening no longer fits into its half or a wall end to connect to does not lie at
+    /// the target.
     SplitWall(WallSplit),
-    /// „Löschen“: the components `entityIds` with everything hosted in them.
+    /// „Löschen“: the components `entityIds` with everything hosted in them; walls connected
+    /// to a deleted wall lose that connection. Blocked when no ID is given or an ID is no
+    /// component of the project.
     #[serde(rename_all = "camelCase")]
     DeleteObjects { entity_ids: Vec<String> },
     /// „Einstellungen ändern“: the components `entityIds` get the values of `settings`, by
-    /// the keys of their parameter list, e.g. thickness, height, referenceSide.
+    /// the keys of their parameter list, e.g. thickness, height, referenceSide. Blocked when
+    /// a component has no parameter list, a key is unknown, a value is of the wrong kind or
+    /// outside the bounds of its parameter, or a parameter does not apply afterwards (its
+    /// condition, e.g. thickness only without an Assembly).
     #[serde(rename_all = "camelCase")]
     ChangeObjectParameters {
         entity_ids: Vec<String>,
         settings: Vec<ParameterSetting>,
     },
     /// „Schnittpunkt“: the two walls `wallIds` go up to the intersection of their axes and
-    /// are connected there.
+    /// are connected there. Blocked when they are not exactly two different straight walls
+    /// or their axes are parallel.
     #[serde(rename_all = "camelCase")]
     JoinCorners { wall_ids: Vec<String> },
-    /// „Bezugsseite umschalten“: each wall goes to its next Reference Side.
+    /// „Bezugsseite umschalten“: each wall goes to its next Reference Side. Blocked when no
+    /// wall is given, an ID is no wall or a wall has an axis of length zero.
     #[serde(rename_all = "camelCase")]
     SwitchReferenceSides { wall_ids: Vec<String> },
     /// „Versetzen“: the wall `wallId` goes `distance` metres across its axis, positive to
-    /// its left seen from start to end.
+    /// its left seen from start to end. Blocked when the ID is no wall, the distance is not
+    /// finite, the axis has a length of zero or an arc would be offset onto its centre.
     #[serde(rename_all = "camelCase")]
     OffsetWall { wall_id: String, distance: f64 },
     /// „Auf Geschoss verschieben“ (`copy` false, exactly one Storey) or „Auf Geschoss
-    /// kopieren“ (`copy` true, one copy per Storey) of the components `entityIds`.
+    /// kopieren“ (`copy` true, one copy per Storey) of the components `entityIds`. Blocked
+    /// when an ID or Storey is unknown, a window or door goes without its wall, moving names
+    /// not exactly one Storey or a Top Storey has no Storey to go to.
     #[serde(rename_all = "camelCase")]
     MoveToStoreys {
         entity_ids: Vec<String>,
@@ -74,23 +93,34 @@ pub enum ProposedChange {
         copy: bool,
     },
     /// „Transformieren“: move, rotate, raise or mirror components, or copies of them.
+    /// Blocked when an ID is unknown, a window or door goes without its wall, a component
+    /// has no axis or more than one mirrored copy is asked for.
     TransformObjects(ObjectTransform),
     /// „Stutzen“: the part of a straight wall around a point on it is cut off up to the
-    /// nearest crossing walls.
+    /// nearest crossing walls. Blocked when the ID is no straight wall, the point is not
+    /// between its ends, no wall crosses it or a window or door lies in the part cut off.
     TrimWall(WallTrim),
     /// „Teilen“: the walls `entityIds` are split where the line through the two points of
-    /// `line` crosses them.
+    /// `line` crosses them. Blocked when no ID is given, an ID is no wall, the two points
+    /// are the same, the line crosses none of the walls or an opening no longer fits into
+    /// its part.
     #[serde(rename_all = "camelCase")]
     SplitObjects {
         entity_ids: Vec<String>,
         line: [[f64; 2]; 2],
     },
-    /// „Kante krümmen“: the wall runs on the arc through its ends and a point.
+    /// „Kante krümmen“: the wall runs on the arc through its ends and a point. Blocked when
+    /// the ID is no wall, its axis has a length of zero, the point lies on the line of the
+    /// axis outside its ends or an opening no longer fits.
     CurveWall(WallCurve),
-    /// „Anpassen“: straight walls are lengthened or shortened up to a target wall.
+    /// „Anpassen“: straight walls are lengthened or shortened up to a target wall. Blocked
+    /// when no wall is given, the target is among them, an ID is no straight wall or a
+    /// window or door no longer fits into its wall.
     AdjustWalls(WallAdjust),
     /// „Geschosse ändern“: the complete new list of Storeys; one without ID is new, one
-    /// missing is deleted.
+    /// missing is deleted. Blocked when an ID names no Storey, the list is empty, a name is
+    /// blank, a height is not greater than zero or a deleted Storey is still the Base or Top
+    /// Storey of a component.
     ChangeStoreys { storeys: Vec<StoreyEntry> },
 }
 

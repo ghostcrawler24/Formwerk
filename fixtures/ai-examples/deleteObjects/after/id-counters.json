@@ -1,0 +1,8 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "wall": 6
+  }
+}

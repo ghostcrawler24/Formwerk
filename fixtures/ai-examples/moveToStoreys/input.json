@@ -1,0 +1,8 @@
+{
+  "change": {
+    "type": "moveToStoreys",
+    "entityIds": ["wall-003"],
+    "storeys": ["storey-upper"],
+    "copy": false
+  }
+}

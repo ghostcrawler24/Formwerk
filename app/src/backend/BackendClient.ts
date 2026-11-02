@@ -60,7 +60,7 @@ export type { AiFile, AiOrderAttachments } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
 export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
-export type { AiChatRecord, AiModel, AiProviderInfo } from "./bindings";
+export type { AiChatRecord, AiChatSummary, AiModel, AiProviderInfo } from "./bindings";
 export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 export type { AiOrderUsage, AiPrice, AiPriceList, AiUsage, AiUsageRow } from "./bindings";
 

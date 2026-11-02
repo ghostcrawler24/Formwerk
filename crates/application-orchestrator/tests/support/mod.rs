@@ -178,8 +178,9 @@ impl GeometryEngine for FakeEngine {
     }
 }
 
-/// A copy of the fixture project `fixtures/<name>` in a temporary folder of the same name,
-/// so opening it (which sets up a repository) leaves the fixture unchanged.
+/// A copy of the fixture project `fixtures/<name>` in a temporary folder named like its last
+/// part (`ai-tasks/project`: `project`), so opening it (which sets up a repository) leaves
+/// the fixture unchanged.
 pub fn fixture_project(name: &str) -> ProjectFixture {
     fn copy(source: &Path, target: &Path, project: &ProjectFixture) {
         for entry in fs::read_dir(source).expect("fixture folder should be readable") {
@@ -202,7 +203,11 @@ pub fn fixture_project(name: &str) -> ProjectFixture {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures")
         .join(name);
-    let project = ProjectFixture::empty_folder(name);
+    let folder_name = Path::new(name)
+        .file_name()
+        .expect("the fixture has a name")
+        .to_string_lossy();
+    let project = ProjectFixture::empty_folder(&folder_name);
     copy(&source, project.path(), &project);
     project
 }

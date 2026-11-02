@@ -40,6 +40,7 @@ use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 
+mod agent_guide;
 pub mod ai;
 mod ai_access;
 mod cad_attributes;
@@ -67,6 +68,7 @@ mod wall_curve;
 mod wall_offset;
 mod wire;
 
+pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
@@ -132,6 +134,9 @@ struct OpenProject {
     snapshot: ProjectSnapshot,
     report: ValidationReport,
     scenes: ProjectScenes,
+    /// Why the Agent-Doku (`AGENTS.md`, `schema/`) could not be written when the project
+    /// was created or opened (#288); the state shows it as a Warning.
+    agent_guide_failure: Option<String>,
 }
 
 impl Orchestrator {
@@ -179,7 +184,14 @@ impl Orchestrator {
     /// Storey, its floor plan with the Pen Set chosen for it; only components with a new
     /// cache key go to the engine.
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+        // A reload after a change keeps the failure of the project that is open.
+        let agent_guide_failure = self
+            .open_project
+            .as_ref()
+            .filter(|open| open.snapshot.root() == snapshot.root())
+            .and_then(|open| open.agent_guide_failure.clone());
         OpenProject {
+            agent_guide_failure,
             report: validate_project(&snapshot),
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),

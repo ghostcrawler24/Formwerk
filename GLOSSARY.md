@@ -49,6 +49,10 @@ _Avoid_: Body
 Art eines 3D Object (Wand, Decke, Stütze, Unterzug, Fenster, Tür, Freeform), aus dem Feld `type` seines Project Record beim Laden gelesen. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht im **Modul ihrer Art**; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
+**Description (Beschreibung)**:
+Freier Text eines 3D Object im Feld `description` seines Project Record, direkt nach `name`, höchstens 500 Zeichen, z. B. „Aussenwand Nord, tragend“. Jede Component Kind hat ihn als Parameter ihres Main Node; Nutzer und KI setzen ihn mit *Einstellungen ändern*, und die Übersicht der KI zeigt ihn. Werkzeug-Voreinstellungen, Pipette und Spritze lassen ihn aus: Er gehört zu einem Bauteil, nicht zu einem Werkzeug.
+_Avoid_: Kommentar, Notiz
+
 **Block**:
 3D Object, das allein steht, z. B. eine Wand.
 _Avoid_: Host Object
@@ -81,6 +85,10 @@ _Avoid_: Storey Ownership, Floor Assignment
 Storey Reference der Unter- bzw. Oberkante eines Bauteils, mit Versatz.
 _Avoid_: Home Story, Origin Storey, Top Link, Upper Storey
 
+**Coordinate System (Koordinatensystem)**:
+Das Koordinatensystem des Projekts, in Metern. Im Grundriss zeigt +x nach rechts (Osten) und +y nach oben (Norden). In Schnitt und Ansicht zeigt nach oben z, die Höhe über dem Projektnullpunkt; ein Storey liegt auf seiner Höhe (`elevation`), waagrecht verläuft die Schnitt- oder Blickrichtung. In 3D gelten x und y wie im Grundriss, z ist die Höhe. Die Achse einer Wand, die Mitte einer Öffnung und die Kennwerte der KI nennen Punkte als `[x, y]` in diesem System.
+_Avoid_: Weltkoordinaten, Raster
+
 **Hosting Relationship**:
 Beziehung, in der ein Block einem Subblock Platz und Kontext gibt. Wird der Host gelöscht, gehen alle abhängigen Elemente mit.
 _Avoid_: Folder Containment
@@ -97,7 +105,7 @@ _Avoid_: Hosting, Containment
 Gespeicherte Verbindung zweier Elemente über ihre Main Nodes, z. B. eine Wandecke.
 
 **Reference Side (Bezugsseite)**:
-Wo Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, Schicht (Übergang zwischen zwei Schichten) oder frei (Wert innerhalb der Gesamtdicke).
+Wo Achse bzw. Höhe im Querschnitt liegt: Kante, Mitte, Schicht (Übergang zwischen zwei Schichten) oder frei (Wert innerhalb der Gesamtdicke). Links und rechts gelten in Richtung der Achse, vom Anfang zum Ende gesehen: Bei `left` ist die Achse die linke Längsseite der Wand, die Wand liegt rechts davon, bei `right` umgekehrt; Schicht und frei zählen von der linken Seite.
 
 **Element Side (Seite)**:
 Benannte Fläche eines Bauteils nach ihrer Bedeutung, z. B. Wand innen, außen, oben oder Kante eines Umrisses; Ziel von Oberflächen-Overrides und Textur-Ausrichtung.
@@ -136,7 +144,7 @@ Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten)
 Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
 
 **Assembly (Aufbau)**:
-CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann.
+CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
 
 **Layer Kind (Schichtart)**:
@@ -349,6 +357,38 @@ _Avoid_: Agent Mode, Autonomous Mode
 **AI Change Set**:
 Ein KI-Vorschlag, als Ganzes oder pro Eintrag annehmbar oder ablehnbar.
 _Avoid_: AI Changelist, AI Result
+
+**AI Conversation (Gespräch)**:
+Ein Chat der KI mit dem Nutzer in einem Projekt, vom ersten Auftrag bis *Neuer Chat*. Jedes Gespräch bleibt als JSON (Quelle) mit einer daraus erzeugten lesbaren Markdown-Datei im Benutzerordner (`ai/chats/<Projekt-ID>/`) erhalten, nie im Projekt; ein leeres Gespräch legt keine Datei an. Im Chat-Tab zeigt *Verlauf* die früheren Gespräche des Projekts zum Lesen und Löschen.
+_Avoid_: Chat-Verlauf, Session
+
+**Agent Guide (Agent-Doku)**:
+Die `AGENTS.md` im Wurzelordner eines Projekts mit den JSON-Schemas unter `schema/`, für externe Agents wie Claude Code. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar), trägt eine Versionsnummer im Kopf und wird nur beim Anlegen des Projekts und bei einer kleineren Version neu geschrieben. Sie ist kein Project Record.
+_Avoid_: README, Handbuch
+
+**AI Example (KI-Beispiel)**:
+Ein geprüftes Beispiel je Befehl von `propose_change` unter `fixtures/ai-examples/<Befehl>/`: Projekt vorher, Eingabe der KI, die geänderten und gelöschten Dateien vorher und die Dateien nachher. `describe_type` und der Agent Guide zeigen es an; ein Test spielt es über den Orchestrator nach (Golden Test).
+_Avoid_: Beispielprojekt, Demo
+
+**AI Tasks (Testaufträge)**:
+Feste Aufträge an die KI unter `fixtures/ai-tasks/`: ein Projekt als Ausgangsstand und je Auftrag Text, AI Interaction Mode, Erwartung an das Projekt danach und eine Lösung für den geskripteten Fake-Anbieter. Tests ohne Netz prüfen, dass die Erwartungen stimmen; ein Lauf gegen Claude misst je Variante der Werkzeuge Erfolg, Werkzeugaufrufe, Tokens und AI Repair Attempts ([ADR 0012](docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md)).
+_Avoid_: Benchmark, Evals
+
+**AI Task Milestone (Meilenstein eines Testauftrags)**:
+Der Meilenstein, in dem ein Testauftrag dazukam (`milestone` in `tasks.json`, z. B. `M3.8`). Ein Lauf spielt am Ende eines Meilensteins nur dessen neue Aufträge; ältere laufen nur auf ausdrücklichen Wunsch, per ID. Jeder Auftrag hat dazu eine Kategorie (`category`: `zeichnen`, `raum`, `masse`, `aufbau`, `bearbeiten`, `auswahl`, `frage`, `sperre`), die sagt, was er an der KI misst.
+_Avoid_: Release, Sprint
+
+**AI Test Run (Testlauf)**:
+Ein Durchgang der Testaufträge gegen einen echten Anbieter, vom Koordinator als Test ausgeführt, nie aus der UI gestartet. Jeder Auftrag wird ein Gespräch mit `testRun` (Lauf, Auswahl, Auftrag, Variante, ✓/✗ je Prüfung, Werkzeugaufrufe, Tokens, Kosten) im Archiv des Testprojekts unter `ai/tests/project/` im Benutzerordner. Dessen *Verlauf* zeigt sie mit dem Filter *Testläufe*, gruppiert nach Lauf, und lässt sie lesen und löschen.
+_Avoid_: Benchmark-Lauf, Eval
+
+**Key Values (Kennwerte)**:
+Die wenigen Werte eines Bauteils, die die KI in der Übersicht des Modells auf einen Blick sieht (`keyValues`), z. B. Länge, Höhe und Dicke oder Aufbau einer Wand, Breite und Höhe einer Öffnung; Längen in Metern, auf den Millimeter gerundet. Welche es sind, legt das Modul der Component Kind fest; alle Parameter eines Bauteils liest die KI mit `read_component`.
+_Avoid_: Mengen, Eckdaten
+
+**AI Patch**:
+Prototyp eines Schreibwegs, bei dem die KI statt eines Befehls einen JSON Patch (RFC 6902) auf eine Projektdatei schickt (Werkzeug `propose_patch`). Formwerk prüft das Ergebnis über den Befehl *Records ersetzen*, wendet nichts an und ist nur mit einem Debug-Schalter aktiv; er dient der Messung an den Testaufträgen.
+_Avoid_: Diff, Edit
 
 **AI Repair Attempt**:
 Genau ein automatischer Reparaturversuch nach einem Validation Error.

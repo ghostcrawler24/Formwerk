@@ -1,17 +1,23 @@
 //! The loop of an order: request → tool calls → run the tools → results back, until the AI
 //! answers without calling a tool, at most [`MAX_ROUNDS`] times.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ai_provider::{AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, TokenUsage};
+use ai_provider::{
+    AiError, AiErrorKind, AiMessage, AiRequest, AiTool, KeyUse, PageFetcher, SecretStore,
+    TokenUsage,
+};
 
 use super::approval::Lapse;
 use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
 use super::context::system_text;
+use super::patch::{PROPOSE_PATCH, Patches};
 use super::proposal::PROPOSE_CHANGE;
 use super::provenance::{OrderRecord, log_failure, result_entries};
 use super::references;
+use super::servers::AiServer;
+use super::state::KnownProvider;
 use super::tools;
 use super::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 use crate::Orchestrator;
@@ -85,6 +91,20 @@ struct Spent {
     tokens: TokenUsage,
 }
 
+/// What an order starts with, taken from the orchestrator under its lock.
+struct Start {
+    /// The provider of the order with its server and model; `None` if none is set up.
+    provider: Option<(KnownProvider, AiServer, Option<String>)>,
+    store: Arc<dyn SecretStore>,
+    fetcher: Option<Arc<dyn PageFetcher>>,
+    /// The system text, with the details of what the order names.
+    system: String,
+    /// The open project when the order began; another one ends it.
+    project: u64,
+    /// The tools of the mode, as far as the limit of the run keeps them (#290).
+    offered: Vec<AiTool>,
+}
+
 fn run_order(
     orchestrator: &Mutex<Orchestrator>,
     order: &AiOrder,
@@ -94,6 +114,7 @@ fn run_order(
 ) -> AiOrderEnd {
     let mut lines = Vec::new();
     let mut set = ChangeSet::default();
+    let mut patches = Patches::default();
     let start = {
         let mut orchestrator = lock(orchestrator);
         // A new order discards the open AI Change Set (#223); the chat says so before.
@@ -104,11 +125,15 @@ fn run_order(
                 text: failure,
             });
         }
-        let project = orchestrator.ai.project;
-        orchestrator.current_project().map(|open| {
-            let known = orchestrator.ai.provider(order.provider.as_deref());
-            (
-                known.map(|known| {
+        let offered = tools::limited(
+            tools::offered(order.mode, orchestrator.ai.patch_prototype),
+            orchestrator.ai.tool_limit.as_deref(),
+        );
+        orchestrator.current_project().map(|open| Start {
+            provider: orchestrator
+                .ai
+                .provider(order.provider.as_deref())
+                .map(|known| {
                     let server = orchestrator.ai_server(&known.id);
                     // The model of the order, else the standard model of the user (#220),
                     // for a local server the one typed for it (#219).
@@ -118,21 +143,31 @@ fn run_order(
                         .or_else(|| orchestrator.ai_default_model(&known.id));
                     (known, server, model)
                 }),
-                orchestrator.ai.secret_store(),
-                orchestrator.page_fetcher(),
-                system_text(&open.snapshot, order.mode)
-                    + &references::details(&orchestrator, &order.text),
-                project,
-            )
+            store: orchestrator.ai.secret_store(),
+            fetcher: orchestrator.page_fetcher(),
+            system: system_text(&open.snapshot, order.mode, &offered)
+                + &references::details(&orchestrator, &order.text),
+            project: orchestrator.ai.project,
+            offered,
         })
     };
-    let ((known, server, model), store, fetcher, system, project) = match start {
-        Ok((Some(known), store, fetcher, system, project)) => {
-            (known, store, fetcher, system, project)
-        }
-        Ok((None, ..)) => return failed(lines, "Es ist kein KI-Anbieter eingerichtet."),
+    let Start {
+        provider,
+        store,
+        fetcher,
+        system,
+        project,
+        offered,
+    } = match start {
+        Ok(start) => start,
         Err(error) => return failed(lines, &error.to_string()),
     };
+    let Some((known, server, model)) = provider else {
+        return failed(lines, "Es ist kein KI-Anbieter eingerichtet.");
+    };
+    // „Patch vorschlagen“ runs only where it is offered: with the patch prototype on, in
+    // Approval and Full Access, and kept by the limit of the run (#289).
+    let patch = offered.iter().any(|tool| tool.name == PROPOSE_PATCH);
     let key = match known.provider.key_use() {
         KeyUse::NotUsed => None,
         KeyUse::Required | KeyUse::Optional => match store.read(&known.id) {
@@ -187,7 +222,7 @@ fn run_order(
             text,
             attachments: prepared.attachments,
         }],
-        tools: tools::offered(order.mode),
+        tools: offered,
         key,
         address: server.address().map(str::to_string),
     };
@@ -250,6 +285,12 @@ fn run_order(
                     if call.name == PROPOSE_CHANGE && order.mode != AiMode::Ask {
                         // The summary of the set stands for these calls in the chat.
                         return set.propose(&orchestrator, call);
+                    }
+                    if call.name == PROPOSE_PATCH && patch {
+                        // Checked, never applied (#289).
+                        let (result, line) = patches.propose(&orchestrator, call);
+                        lines.push(line);
+                        return result;
                     }
                     let run = tools::run(&orchestrator, call);
                     lines.push(run.line);

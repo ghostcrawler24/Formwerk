@@ -1,7 +1,7 @@
 //! The store of the AI in the user-local folder (#220): small JSON files below `ai/` in the
 //! user data folder of the app, for what belongs to the user and not to a project, so it
 //! never lands in Git. Today the settings (`settings.json`, #220) and the chat of each
-//! project (`chats/<ID of the project>.json`, #220); usage and prices (#231) use the same
+//! project (`chats/<ID of the project>/<ID of the conversation>.json`, #220, #281); usage and prices (#231) use the same
 //! store.
 //!
 //! Reading is tolerant, as for the recently used projects: a missing or unreadable file is
@@ -10,6 +10,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -40,6 +41,48 @@ impl UserStore {
             .unwrap_or_default()
     }
 
+    /// The text of the file `name`; `None` if it is missing or unreadable.
+    pub(crate) fn read_text(&self, name: &str) -> Option<String> {
+        fs::read_to_string(self.root.join(name)).ok()
+    }
+
+    /// When the file `name` was changed last; `None` if it is missing.
+    pub(crate) fn modified(&self, name: &str) -> Option<SystemTime> {
+        fs::metadata(self.root.join(name)).ok()?.modified().ok()
+    }
+
+    /// The names of the files in the folder `name`; none if it is missing.
+    pub(crate) fn list(&self, name: &str) -> Vec<String> {
+        fs::read_dir(self.root.join(name))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.path().is_file())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect()
+    }
+
+    /// Whether the file `name` exists.
+    pub(crate) fn exists(&self, name: &str) -> bool {
+        self.root.join(name).exists()
+    }
+
+    /// Removes the file `name`; a missing one is no failure.
+    pub(crate) fn remove(&self, name: &str) -> Result<(), OrchestratorError> {
+        let file = self.root.join(name);
+        match fs::remove_file(&file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(OrchestratorError::Ai {
+                    message: format!(
+                        "Die Datei konnte nicht gelöscht werden ({}): {error}",
+                        file.display()
+                    ),
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Writes `value` as the file `name`, in place of the one before, and creates the
     /// folders it needs.
     pub(crate) fn write<T: Serialize>(
@@ -47,11 +90,19 @@ impl UserStore {
         name: &str,
         value: &T,
     ) -> Result<(), OrchestratorError> {
+        let mut text =
+            serde_json::to_string_pretty(value).map_err(|error| OrchestratorError::Ai {
+                message: format!("Die Einstellung konnte nicht gespeichert werden: {error}"),
+            })?;
+        text.push('\n');
+        self.write_text(name, &text)
+    }
+
+    /// Writes `text` as the file `name`, in place of the one before, and creates the
+    /// folders it needs.
+    pub(crate) fn write_text(&self, name: &str, text: &str) -> Result<(), OrchestratorError> {
         let file = self.root.join(name);
         let write = || -> Result<(), String> {
-            let mut text =
-                serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
-            text.push('\n');
             if let Some(folder) = file.parent() {
                 fs::create_dir_all(folder).map_err(|error| error.to_string())?;
             }

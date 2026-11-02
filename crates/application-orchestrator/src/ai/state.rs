@@ -1,6 +1,6 @@
 //! The AI providers the orchestrator knows, and where their keys are.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiProvider, MemorySecretStore, PageFetcher, SecretStore};
 
@@ -23,6 +23,13 @@ pub(crate) struct AiState {
     /// Why the Provenance Log of an AI Change Set finished meanwhile could not be written
     /// (#227), until the next decision, answer or order tells the user.
     pub(super) log_failure: Option<String>,
+    /// The conversation of the chat that is current (#281), per project; `None` until the
+    /// chat is first read.
+    pub(super) chat: Mutex<Option<super::chat::CurrentChat>>,
+    /// Whether the AI has the patch prototype `propose_patch` (#289); off by default.
+    pub(super) patch_prototype: bool,
+    /// The only tools the AI is offered, of those of its mode (#290); `None`: all of them.
+    pub(super) tool_limit: Option<Vec<String>>,
 }
 
 impl Default for AiState {
@@ -36,6 +43,9 @@ impl Default for AiState {
             clock: None,
             project: 0,
             log_failure: None,
+            chat: Mutex::new(None),
+            patch_prototype: false,
+            tool_limit: None,
         }
     }
 }
@@ -104,6 +114,23 @@ impl Orchestrator {
     /// to load.
     pub fn set_page_fetcher(&mut self, fetcher: Arc<dyn PageFetcher>) {
         self.ai.page_fetcher = Some(fetcher);
+    }
+
+    /// Turns the patch prototype of the AI (#289) on or off: while it is on, the AI also
+    /// gets the tool `propose_patch` in Approval and Full Access, which checks a JSON Patch
+    /// on a file of the project and applies nothing. It serves to measure the Testaufträge;
+    /// the app turns it on only in a debug build (`FORMWERK_E2E_AI_PATCH`).
+    pub fn set_ai_patch_prototype(&mut self, on: bool) {
+        self.ai.patch_prototype = on;
+    }
+
+    /// Offers the AI only the tools named in `tools`, of those its mode and the patch
+    /// prototype give it, and names only those in the system text; `None` offers all of them
+    /// again. Only for the run of the Testaufträge in their variants (#290, part of the
+    /// measurement of ADR 0012), so the variant `heute` sees the tools and the system text as
+    /// after M10; the app never sets it, and nothing else should.
+    pub fn set_ai_tool_limit(&mut self, tools: Option<&[&str]>) {
+        self.ai.tool_limit = tools.map(|tools| tools.iter().map(|tool| tool.to_string()).collect());
     }
 
     /// The loader of pages, if the app set one.

@@ -1,0 +1,452 @@
+//! Testaufträge der KI (#280) at Seam B (ADR 0001): the fixture `fixtures/ai-tasks/` holds a
+//! project as it stands before (`project/`, the Erdgeschoss with seven walls, one of them
+//! with an Assembly on a plinth) and the orders (`tasks.json`), each with its text,
+//! its AI Interaction Mode, the expectation about the project after it and a solution: the
+//! script of an AI that does it right. A task runs on a copy of the project of its own; in
+//! Approval every valid entry is accepted. The result of a task says whether the expectation
+//! is met and what the order took: the tool calls, tokens and AI Repair Attempts. In the
+//! variant `patch` (#289) the patch prototype is on; it applies nothing, so the run applies
+//! the valid patches to its copy after the order and checks the expectation there.
+//!
+//! The tests without network play the solutions to the scripted fake provider: each
+//! expectation holds after its solution and not on the project as it stands before, so the
+//! expectations themselves are right. The run against Claude plays the same orders to the
+//! real model; it lives in the crate `ai-tasks` (`crates/ai-tasks/tests/claude.rs`), so the
+//! test builds of the orchestrator have no network (ADR 0008). Both share the orders and the
+//! run in `support/ai_tasks.rs`.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use ai_provider::ScriptedProvider;
+use application_orchestrator::ai::AiMode;
+use project_kernel::ComponentKind;
+use serde_json::{Value, json};
+
+mod support;
+
+#[path = "support/ai_tasks.rs"]
+mod ai_tasks;
+use ai_tasks::{
+    Budget, Category, Run, Tokens, VARIANTS, parse_tasks, run_task, run_tasks, scripted,
+    scripted_in, select, tasks, variant,
+};
+
+#[test]
+fn every_task_has_a_milestone_and_a_category() {
+    let tasks = tasks();
+    for task in &tasks {
+        assert!(!task.milestone.trim().is_empty(), "{}", task.id);
+    }
+    // The 11 orders that were there when the milestones came.
+    assert!(tasks.iter().filter(|task| task.milestone == "M3.8").count() >= 11);
+
+    // A task without one of the two fails the catalog.
+    let task = |fields: &str| {
+        format!(
+            r#"{{ "tasks": [ {{ "id": "x", {fields} "text": "t", "mode": "ask",
+                 "expect": [ {{ "unchanged": true }} ], "solution": [] }} ] }}"#
+        )
+    };
+    let complete = task(r#""milestone": "M3.8", "category": "frage","#);
+    assert!(parse_tasks(&complete).is_ok());
+    let no_milestone = parse_tasks(&task(r#""category": "frage","#)).unwrap_err();
+    assert!(no_milestone.contains("milestone"), "{no_milestone}");
+    let no_category = parse_tasks(&task(r#""milestone": "M3.8","#)).unwrap_err();
+    assert!(no_category.contains("category"), "{no_category}");
+    let unknown = parse_tasks(&task(r#""milestone": "M3.8", "category": "kochen","#));
+    assert!(unknown.is_err());
+    let empty = parse_tasks(&task(r#""milestone": " ", "category": "frage","#)).unwrap_err();
+    assert!(empty.contains("milestone"), "{empty}");
+}
+
+#[test]
+fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
+    let ids = |tasks: &[ai_tasks::Task]| -> Vec<String> {
+        tasks.iter().map(|task| task.id.clone()).collect()
+    };
+    let every = ids(&tasks());
+
+    let by_milestone = select(tasks(), Some("M3.8"), None).unwrap();
+    assert_eq!(ids(&by_milestone.tasks), every);
+    assert_eq!(
+        serde_json::to_value(&by_milestone.selection).unwrap(),
+        serde_json::json!({ "milestone": "M3.8", "ids": every }),
+    );
+
+    // The order of the catalog counts, not the order of the ids, and spaces do not.
+    let by_ids = select(tasks(), None, Some(" wand-teilen, raum-4x5 ")).unwrap();
+    assert_eq!(ids(&by_ids.tasks), ["raum-4x5", "wand-teilen"]);
+    assert_eq!(
+        serde_json::to_value(&by_ids.selection).unwrap(),
+        serde_json::json!({ "milestone": null, "ids": ["raum-4x5", "wand-teilen"] }),
+    );
+}
+
+#[test]
+fn without_a_valid_selection_nothing_runs_and_the_message_names_what_there_is() {
+    for (milestone, task_ids, wrong) in [
+        (None, None, "Keine Auswahl"),
+        (Some(" "), Some(""), "Keine Auswahl"),
+        (Some("M99"), None, "M99"),
+        (None, Some("raum-4x5,gibt-es-nicht"), "gibt-es-nicht"),
+        (Some("M3.8"), Some("raum-4x5"), "nur eines"),
+    ] {
+        let message = select(tasks(), milestone, task_ids)
+            .err()
+            .unwrap_or_else(|| panic!("{milestone:?} {task_ids:?} must be refused"));
+        assert!(message.contains(wrong), "{message}");
+        assert!(message.contains("FORMWERK_AI_TASKS_MILESTONE"), "{message}");
+        assert!(message.contains("FORMWERK_AI_TASKS_IDS"), "{message}");
+        assert!(message.contains("M3.8"), "{message}");
+        assert!(message.contains("beschreibungen-setzen"), "{message}");
+    }
+}
+
+#[test]
+fn every_expectation_holds_after_its_solution_and_not_on_the_project_before() {
+    let tasks = tasks();
+    assert!(tasks.len() >= 10, "about ten orders");
+    let do_nothing: Value = serde_json::from_str(r#"[ { "text": "Erledigt." } ]"#).unwrap();
+    for task in &tasks {
+        let solved = scripted(task, &task.solution);
+        assert!(solved.success, "{}: {:#?}", task.id, solved);
+        let untouched = scripted(task, &do_nothing);
+        assert!(!untouched.success, "{}: {:#?}", task.id, untouched);
+    }
+}
+
+#[test]
+fn the_orders_test_only_what_the_app_has_now_and_so_no_window_or_door() {
+    // Windows and doors come with M5 (docs/plan.md); until then neither the project the
+    // orders start from nor an order names one (rule in docs/agents/workflow.md).
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai-tasks");
+    let snapshot = project_kernel::load_project(fixture.join("project")).unwrap();
+    let kinds: Vec<(&str, &ComponentKind)> = snapshot
+        .objects()
+        .iter()
+        .map(|object| (object.id(), object.kind()))
+        .collect();
+    assert!(
+        kinds.iter().all(|(_, kind)| **kind == ComponentKind::Wall),
+        "{kinds:?}"
+    );
+    let catalog = std::fs::read_to_string(fixture.join("tasks.json")).unwrap();
+    for word in ["window", "door", "Fenster", "Tür"] {
+        assert!(!catalog.contains(word), "tasks.json names {word}");
+    }
+}
+
+#[test]
+fn the_result_of_a_task_counts_the_tool_calls_tokens_and_repair_attempts_of_the_ai() {
+    let mut repaired = 0;
+    for task in &tasks() {
+        let answers = task.solution.as_array().expect("a script is a list");
+        let calls: Vec<&Value> = answers
+            .iter()
+            .filter_map(|answer| answer["toolCalls"].as_array())
+            .flatten()
+            .collect();
+        let tokens = |kind: &str| -> u64 {
+            answers
+                .iter()
+                .filter_map(|answer| answer["tokens"][kind].as_u64())
+                .sum()
+        };
+        let repairs = calls
+            .iter()
+            .filter(|call| call["arguments"]["replaces"].is_number())
+            .count() as u32;
+        repaired += repairs;
+
+        let solved = scripted(task, &task.solution);
+
+        let names: Vec<String> = calls
+            .iter()
+            .map(|call| call["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(solved.tool_calls, names, "{}", task.id);
+        assert_eq!(
+            solved.tokens,
+            Tokens {
+                input: tokens("input"),
+                output: tokens("output"),
+            },
+            "{}",
+            task.id
+        );
+        assert_eq!(solved.repair_attempts, repairs, "{}", task.id);
+    }
+    assert!(repaired > 0, "a solution has an AI Repair Attempt");
+}
+
+#[test]
+fn in_the_variant_patch_the_run_goes_on_with_the_state_its_valid_patches_checked() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "aussenwaende-30")
+        .unwrap();
+    // The AI patches the four outer walls to 30 cm; one more patch, on the wall locked for
+    // the AI, is blocked and must not count.
+    let patch = |wall: &str| {
+        serde_json::json!({ "toolCalls": [{
+            "name": "propose_patch",
+            "arguments": {
+                "path": format!("objects/{wall}/object.json"),
+                "patch": [{ "op": "replace", "path": "/parameters/thickness", "value": 0.3 }],
+            },
+        }] })
+    };
+    let mut answers: Vec<Value> = ["wall-001", "wall-002", "wall-003", "wall-004", "wall-005"]
+        .into_iter()
+        .map(patch)
+        .collect();
+    answers.push(serde_json::json!({ "text": "Erledigt." }));
+    let script = Value::Array(answers);
+
+    let patched = scripted_in(task, &script, variant("patch"));
+    let today = scripted(task, &script);
+
+    assert!(patched.success, "{patched:#?}");
+    assert_eq!(patched.tool_calls.len(), 5);
+    assert!(
+        !today.success,
+        "without the prototype a patch is no tool: {today:#?}"
+    );
+}
+
+#[test]
+fn each_variant_offers_its_tools_and_the_system_text_names_only_those() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "aussenwaende-hoeher")
+        .unwrap();
+    assert_eq!(task.mode, AiMode::Approval);
+    let reading = ["overview", "read_component", "select_by_criteria"];
+    let expected: [(&str, Vec<&str>); 3] = [
+        ("heute", [&reading[..], &["propose_change"]].concat()),
+        (
+            "lesen",
+            [
+                &reading[..],
+                &["read_project_file", "describe_type", "propose_change"],
+            ]
+            .concat(),
+        ),
+        (
+            "patch",
+            [&reading[..], &["propose_change", "propose_patch"]].concat(),
+        ),
+    ];
+    let names: Vec<&str> = VARIANTS.iter().map(|variant| variant.name).collect();
+    assert_eq!(names, ["heute", "lesen", "patch"]);
+
+    for (name, tools) in expected {
+        let provider =
+            Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Erledigt." }]"#).unwrap());
+        run_task(
+            task,
+            &Run {
+                provider_id: "fake",
+                provider: provider.clone(),
+                key: None,
+                model: None,
+                variant: variant(name),
+                budget: None,
+            },
+        );
+
+        let request = &provider.requests()[0];
+        let offered: Vec<&str> = request
+            .tools
+            .iter()
+            .map(|tool| tool.name.as_str())
+            .collect();
+        assert_eq!(offered, tools, "{name}");
+        // The system text names a tool only where the variant offers it, so `heute` measures
+        // the AI as after M10; the reading tools of M3.8 it names where they are offered.
+        for tool in ["read_project_file", "describe_type", "propose_patch"] {
+            if !tools.contains(&tool) {
+                assert!(
+                    !request.system.contains(tool),
+                    "{name}: {tool} in\n{}",
+                    request.system
+                );
+            }
+        }
+        for tool in ["read_project_file", "describe_type"] {
+            if tools.contains(&tool) {
+                assert!(request.system.contains(tool), "{name}: {tool}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_tasks() {
+    let tasks = tasks();
+    // At the price of claude-sonnet-5-5 (2 / 10 USD for a million tokens in / out) the answer
+    // of the first task costs 0.007 USD; the first answer of the second 0.012 USD more and so
+    // crosses the budget of 0.015 USD.
+    let provider = Arc::new(
+        ScriptedProvider::from_json(
+            r#"[
+                { "text": "Erledigt.", "tokens": { "input": 1000, "output": 500 } },
+                { "toolCalls": [{ "name": "overview" }], "tokens": { "input": 1000, "output": 1000 } },
+                { "text": "Erledigt.", "tokens": { "input": 1000, "output": 1000 } }
+            ]"#,
+        )
+        .unwrap(),
+    );
+    let budget = Arc::new(Budget::new(0.015));
+
+    let outcomes = run_tasks(
+        &tasks,
+        &Run {
+            provider_id: "fake",
+            provider: provider.clone(),
+            key: None,
+            model: Some("claude-sonnet-5-5"),
+            variant: variant("heute"),
+            budget: Some(budget.clone()),
+        },
+        |_| {},
+    );
+
+    assert_eq!(
+        provider.requests().len(),
+        2,
+        "no request after the answer that crosses the budget"
+    );
+    assert!(
+        (budget.spent_usd() - 0.019).abs() < 1e-9,
+        "{}",
+        budget.spent_usd()
+    );
+    let results = serde_json::to_value(&outcomes).unwrap();
+    let ids: Vec<&str> = results
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["id"].as_str().unwrap())
+        .collect();
+    let all: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
+    assert_eq!(ids, all, "every task has a result");
+    assert_eq!(results[0]["status"], "answered", "{:#}", results[0]);
+    assert_eq!(results[1]["success"], false, "{:#}", results[1]);
+    assert_eq!(results[1]["failure"], "Budget erreicht", "{:#}", results[1]);
+    for skipped in &results.as_array().unwrap()[2..] {
+        assert_eq!(skipped["status"], "skipped", "{skipped:#}");
+        assert_eq!(skipped["success"], false, "{skipped:#}");
+        assert_eq!(skipped["failure"], "nicht gelaufen (Budget)", "{skipped:#}");
+        assert_eq!(skipped["toolCalls"], serde_json::json!([]), "{skipped:#}");
+    }
+}
+
+#[test]
+fn the_orders_of_m3_8_have_at_least_two_of_each_new_category() {
+    let selected = select(tasks(), Some("M3.8"), None).unwrap();
+    for category in [
+        Category::Zeichnen,
+        Category::Raum,
+        Category::Masse,
+        Category::Aufbau,
+        Category::Bearbeiten,
+    ] {
+        let count = selected
+            .tasks
+            .iter()
+            .filter(|task| task.category == category)
+            .count();
+        assert!(count >= 2, "{category:?}: {count}");
+    }
+}
+
+/// Whether `check` holds on the project of the fixture as it stands before: a task in Ask
+/// with only that check, whose AI only answers.
+fn holds_before(check: Value) -> bool {
+    let fixture = json!({ "tasks": [{
+        "id": "pruefung", "milestone": "M3.8", "category": "frage", "text": "Prüfung",
+        "mode": "ask", "expect": [check], "solution": [],
+    }] });
+    let task = &parse_tasks(&fixture.to_string()).unwrap()[0];
+    scripted(task, &json!([{ "text": "Erledigt." }])).success
+}
+
+#[test]
+fn the_check_axis_near_holds_where_a_wall_axis_runs_along_the_points_within_the_tolerance() {
+    // The Gartenmauer runs from (11, -3) to (9, -1); its ends count in either order.
+    let wall = |points: Value| json!({ "axisNear": points, "wall": "wall-006" });
+    assert!(holds_before(wall(json!([[9.0, -1.0], [11.0, -3.0]]))));
+    assert!(holds_before(wall(json!([[11.005, -3.0], [9.0, -1.005]]))));
+    assert!(!holds_before(wall(json!([[11.0, -2.0], [9.0, 0.0]]))));
+    assert!(!holds_before(wall(json!([[11.05, -3.0], [9.0, -1.0]]))));
+    assert!(holds_before(json!({
+        "axisNear": [[11.05, -3.0], [9.0, -1.0]], "wall": "wall-006", "tolerance": 0.1,
+    })));
+    // By one point the axis passes it.
+    assert!(holds_before(wall(json!([[10.0, -2.0]]))));
+    assert!(!holds_before(wall(json!([[10.0, -1.0]]))));
+    // Without `wall` any wall counts: Aussenwand Süd runs from (0, 0) to (8, 0).
+    assert!(holds_before(
+        json!({ "axisNear": [[8.0, 0.0], [0.0, 0.0]] })
+    ));
+    assert!(!holds_before(
+        json!({ "axisNear": [[8.0, 8.0], [0.0, 8.0]] })
+    ));
+}
+
+#[test]
+fn the_check_axis_on_side_holds_where_the_axis_lies_on_that_face_of_the_wall() {
+    // Wand Anbau runs from east to west with its Reference Side right: its axis is its
+    // north face, the wall lies south of it.
+    let side = |sides: Value| json!({ "axisOnSide": sides });
+    assert!(holds_before(side(json!({ "wall-anbau-001": "north" }))));
+    assert!(!holds_before(side(json!({ "wall-anbau-001": "south" }))));
+    // A wall that runs along the direction has no face there.
+    assert!(!holds_before(side(json!({ "wall-anbau-001": "east" }))));
+    // The axis of Aussenwand Süd runs through its middle; every wall must meet its side.
+    assert!(!holds_before(side(json!({ "wall-001": "south" }))));
+    assert!(!holds_before(side(
+        json!({ "wall-anbau-001": "north", "wall-001": "south" })
+    )));
+}
+
+#[test]
+fn the_check_height_holds_for_the_bottom_and_top_over_the_project_origin() {
+    assert!(holds_before(
+        json!({ "heightOf": "wall-006", "bottom": 0.0, "top": 1.2 })
+    ));
+    assert!(!holds_before(json!({ "heightOf": "wall-006", "top": 1.5 })));
+    // Wand Anbau stands 0.35 m above the Erdgeschoss and is 2.50 m high.
+    assert!(holds_before(
+        json!({ "heightOf": "wall-anbau-001", "bottom": 0.35, "top": 2.85 })
+    ));
+    assert!(!holds_before(
+        json!({ "heightOf": "wall-anbau-001", "bottom": 0.0 })
+    ));
+    assert!(!holds_before(
+        json!({ "heightOf": "wall-999", "bottom": 0.0 })
+    ));
+}
+
+#[test]
+fn the_check_layers_holds_for_the_materials_from_the_named_face_to_the_other() {
+    // Wand Anbau has its cladding outside, to the north.
+    let outside_in = [
+        "material-holzschalung",
+        "material-mineralwolle",
+        "material-kalksandstein",
+        "material-kalkputz",
+    ];
+    let layers =
+        |wall: &str, from: &str| json!({ "layersOf": wall, "from": from, "order": outside_in });
+    assert!(holds_before(layers("wall-anbau-001", "north")));
+    assert!(!holds_before(layers("wall-anbau-001", "south")));
+    // A wall that runs along the direction has no face there.
+    assert!(!holds_before(layers("wall-anbau-001", "west")));
+    // A wall without Assembly has no layers.
+    assert!(!holds_before(layers("wall-001", "south")));
+}

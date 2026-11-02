@@ -1,10 +1,12 @@
 //! The context of an order: the system text with role, mode and rules, and the compact
 //! overview of the model the AI always gets.
 
-use project_kernel::{Object3d, ProjectSnapshot};
+use ai_provider::AiTool;
+use project_kernel::{Object3d, ProjectSnapshot, component_module, object_description};
 use serde_json::{Map, Value, json};
 
 use super::AiMode;
+use super::tools::{DESCRIBE_TYPE, READ_PROJECT_FILE};
 
 /// The rule of the mode Ask: the AI changes nothing, declines a wish to change and points to
 /// the Approval Mode (#229).
@@ -13,9 +15,26 @@ const ASK_RULES: &str = "Modus: Ask. Du beantwortest Fragen zum Projekt und änd
      Projekt, lehnst du ab und verweist auf den Approval Mode, in dem du Änderungen vorschlägst.";
 
 /// The system text of an order in `mode` on the project `snapshot`: role, mode and rules,
-/// then the overview of the model ([`overview`]). No parameters: the AI reads them with the
-/// tool `read_component`.
-pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
+/// then the overview of the model ([`overview`]). It has the Kennwerte, not all parameters:
+/// the AI reads those with the tool `read_component`. The reading tools of M3.8,
+/// `read_project_file` and `describe_type`, it names only if they are among the `offered`
+/// tools (#290).
+pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode, offered: &[AiTool]) -> String {
+    let offers = |name: &str| offered.iter().any(|tool| tool.name == name);
+    let mut reading = String::new();
+    if offers(READ_PROJECT_FILE) {
+        reading.push_str(
+            " Den Text einer Datei des Projekts (project.json, storeys.json, objects/, cad/ …) \
+             liest du mit dem Werkzeug read_project_file.",
+        );
+    }
+    if offers(DESCRIBE_TYPE) {
+        reading.push_str(
+            " Felder und Regeln einer Bauteilart, einer Attributart, von project und storeys \
+             oder eines Befehls und die Begriffe von Formwerk schlägst du mit dem Werkzeug \
+             describe_type nach.",
+        );
+    }
     let mode_rules = match mode {
         AiMode::Ask => ASK_RULES,
         AiMode::FullAccess => {
@@ -42,11 +61,15 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
          Regeln: Antworte knapp in der Sprache des Nutzers. Nenne Storeys und Bauteile mit \
          ihrer ID, z. B. #wall-001, einen Parameter als #wall-001.height; ebenso verweist der \
          Nutzer mit # auf Storeys, Bauteile und Parameter. Die Übersicht unten nennt Storeys \
-         und Bauteile mit ID, Typ, Name und Host-Baum (Subblöcke unter ihrem Host), aber keine \
-         Parameter; die Parameter eines Bauteils liest du mit dem Werkzeug read_component. Sollen \
+         und Bauteile mit ID, Typ, Name, Beschreibung und Host-Baum (Subblöcke unter ihrem Host) \
+         und je Bauteil die wichtigsten Kennwerte (keyValues); alle Parameter eines Bauteils \
+         liefert das Werkzeug read_component. Sollen \
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
          wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
-         Projekt. Längen sind in Metern.\n\
+         Projekt.{reading} Längen sind in Metern. Koordinatensystem: Im Grundriss zeigt +x nach \
+         rechts (Osten) und +y nach oben (Norden); z ist die Höhe über dem Projektnullpunkt, \
+         auch in Schnitt, Ansicht und 3D; Punkte nennst du als [x, y] in Metern, ein Storey liegt \
+         auf seiner Höhe (elevation).\n\
          Übersicht des Modells (JSON):\n{}",
         overview(snapshot)
     )
@@ -54,7 +77,8 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode) -> String {
 
 /// The compact overview of the model as JSON: the Storeys (ID, name, elevation, height) and
 /// the 3D Objects with ID, type, name and Storeys, each Subblock under its host
-/// (`subblocks`), without parameters.
+/// (`subblocks`); with the description and the Kennwerte (`keyValues`, from the module of the
+/// Component Kind) of each, but not all parameters.
 pub(crate) fn overview(snapshot: &ProjectSnapshot) -> String {
     let storeys: Vec<Value> = snapshot
         .storeys()
@@ -77,18 +101,34 @@ pub(crate) fn overview(snapshot: &ProjectSnapshot) -> String {
     let components: Vec<Value> = objects
         .iter()
         .filter(|object| !hosted(object))
-        .map(|object| component(object, objects))
+        .map(|object| component(snapshot, object, objects))
         .collect();
     json!({ "storeys": storeys, "components": components }).to_string()
 }
 
 /// `object` in the overview, with the Subblocks among `objects` hosted by it.
-fn component(object: &Object3d, objects: &[Object3d]) -> Value {
+fn component(snapshot: &ProjectSnapshot, object: &Object3d, objects: &[Object3d]) -> Value {
     let mut entry = Map::new();
     entry.insert("id".to_string(), json!(object.id()));
     entry.insert("type".to_string(), json!(object.object_type()));
     if let Some(name) = object.name() {
         entry.insert("name".to_string(), json!(name));
+    }
+    let json = snapshot
+        .record(object.record_path())
+        .and_then(|record| record.json());
+    if let Some(description) = json.and_then(object_description) {
+        entry.insert("description".to_string(), json!(description));
+    }
+    let key_values: Map<String, Value> = json
+        .zip(component_module(object.kind()))
+        .map(|(json, module)| module.key_values(snapshot, json))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value))
+        .collect();
+    if !key_values.is_empty() {
+        entry.insert("keyValues".to_string(), Value::Object(key_values));
     }
     if !object.storey_references().is_empty() {
         entry.insert("storeys".to_string(), json!(object.storey_references()));
@@ -96,7 +136,7 @@ fn component(object: &Object3d, objects: &[Object3d]) -> Value {
     let subblocks: Vec<Value> = objects
         .iter()
         .filter(|other| other.host_reference() == Some(object.id()))
-        .map(|other| component(other, objects))
+        .map(|other| component(snapshot, other, objects))
         .collect();
     if !subblocks.is_empty() {
         entry.insert("subblocks".to_string(), Value::Array(subblocks));

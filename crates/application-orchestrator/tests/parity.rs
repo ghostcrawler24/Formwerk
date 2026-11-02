@@ -296,3 +296,46 @@ fn attribute_aendern() {
         ],
     );
 }
+
+#[test]
+fn einstellungen_aendern() {
+    check_parity(
+        "einstellungen-aendern",
+        "„Einstellungen ändern“ mit der Beschreibung (#283): eine Beschreibung, eine mit mehr \
+         als 500 Zeichen (Meldung der Prüfung), eine Zahl (Fehler), dann die Dicke mit leerer \
+         Beschreibung, Rückgängig und Wiederholen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001"],
+                    [{ "key": "description", "value": "Aussenwand Süd, tragend" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001"],
+                    [{ "key": "description", "value": "ä".repeat(501) }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "description", "value": 42 }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001"],
+                    [
+                        { "key": "thickness", "value": 0.3 },
+                        { "key": "description", "value": "" }
+                    ]
+                ]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

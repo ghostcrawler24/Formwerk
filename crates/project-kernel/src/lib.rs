@@ -38,6 +38,7 @@ mod plan_attributes;
 pub mod plane;
 mod project_settings;
 mod provenance;
+mod record_replacement;
 mod reference_side_switch;
 mod representation;
 mod restoration;
@@ -68,10 +69,13 @@ pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewWall, ProjectChange,
     apply_change, apply_change_from, check_change,
 };
-pub use change_description::ChangeDescription;
+pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
+};
+pub use component::description::{
+    MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, component_module};
@@ -93,7 +97,8 @@ pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_ty
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
-    check_tool_setting, object_parameters, parameter_list, tool_standard_values,
+    check_tool_setting, object_parameters, parameter_list, parameter_record_path,
+    preset_parameter_list, tool_standard_values,
 };
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use plan_attributes::{
@@ -108,10 +113,11 @@ pub use provenance::{
     InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
     ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
+pub use record_replacement::RecordReplacement;
 pub use representation::{
-    AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex, ProjectIndexEntry,
-    ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot, ProvenanceLog, Storey,
-    View, ViewOverride, load_project,
+    AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,
+    ProjectIndexEntry, ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot,
+    ProvenanceLog, Storey, View, ViewOverride, load_project,
 };
 pub use restoration::RecordRestoration;
 pub use storey_change::StoreyEntry;

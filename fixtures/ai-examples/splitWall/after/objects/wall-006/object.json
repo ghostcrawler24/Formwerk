@@ -1,0 +1,38 @@
+{
+  "id": "wall-006",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Gartenmauer",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [
+        {
+          "wallRef": "wall-007",
+          "end": "start"
+        }
+      ]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [
+        11.0,
+        -3.0,
+        0.0
+      ],
+      [
+        10.5,
+        -3.0,
+        0.0
+      ]
+    ]
+  },
+  "parameters": {
+    "height": 1.2,
+    "thickness": 0.175
+  }
+}

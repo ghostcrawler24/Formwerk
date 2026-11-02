@@ -211,3 +211,40 @@ test("in einer laufenden Aktion hebt Alt nur den Punktfang auf: weder Pipette no
   expect(saveToolPresets).not.toHaveBeenCalled();
   expect(sprayToolPresets).not.toHaveBeenCalled();
 });
+
+test("die Pipette nimmt die Beschreibung einer Wand nicht auf, und die Spritze lässt die der Wand stehen (#283)", async () => {
+  const backend = musterhausBackend();
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  const plan = await openPlan(backend);
+  await backend.changeObjectParameters(
+    ["wall-001"],
+    [{ key: "description", value: "Aussenwand Süd" }],
+  );
+  await backend.changeObjectParameters(
+    ["wall-002"],
+    [
+      { key: "description", value: "Aussenwand Nord" },
+      { key: "thickness", value: 0.3 },
+    ],
+  );
+
+  fireEvent.click(plan, { ...at(plan, ON_WALL_001), altKey: true });
+
+  await waitFor(() => expect(saveToolPresets).toHaveBeenCalledOnce());
+  expect(saveToolPresets.mock.calls[0][1].map(({ key }) => key)).not.toContain("description");
+  const presets = await backend.toolPresets("wall");
+  expect(presets.status === "ok" && presets.data.map(({ key }) => key)).not.toContain(
+    "description",
+  );
+  fireEvent.click(toolButton("Auswahl"));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), altKey: true, ctrlKey: true });
+
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Spritze (Strg+Z)"),
+  );
+  const values = await backend.objectParameters(["wall-002"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((parameter) => parameter.key === key)?.value : null;
+  expect(value("thickness")).toBe(0.24);
+  expect(value("description")).toBe("Aussenwand Nord");
+});

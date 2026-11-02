@@ -117,6 +117,13 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M9 5.5v4M7 7.5h4" />
     </>
   ),
+  // A clock face (Verlauf: the earlier conversations of the chat).
+  history: (
+    <>
+      <circle cx="9" cy="9" r="6" />
+      <path d="M9 5.5V9l2.5 1.5" />
+    </>
+  ),
   // A window with a bar at its side (a panel without a symbol of its own).
   panel: <path d="M2.5 3.5h13v11h-13zM7 3.5v11" strokeLinejoin="round" />,
   // Three sheets stacked (Ebenen).

@@ -19,17 +19,34 @@
  * As in the other demos, everything lives in a temporary folder.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { panelSwitch } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, expectHistory, wallRecord } from "./support";
+import {
+  WAIT_TIMEOUT_MS,
+  axisOf,
+  bindDemo,
+  browser,
+  expectHistory,
+  lockButton,
+  messageField,
+  proposal,
+  proposalList,
+  proposeWall,
+  provenanceEntries,
+  provenanceFiles,
+  sendOrder,
+  wallCounter,
+  wallFile,
+  wallIds,
+  wallRecord,
+} from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M10";
@@ -199,111 +216,3 @@ test("the demo of M10: in the Approval Mode the AI proposes two walls, one is ac
 
   passed = true;
 });
-
-/** A call of „Änderung vorschlagen“ for a new straight wall on the Erdgeschoss. */
-function proposeWall(id: string, axis: { start: readonly number[]; end: readonly number[] }) {
-  return {
-    id,
-    name: "propose_change",
-    arguments: {
-      change: {
-        type: "createWall",
-        baseStorey: "storey-ground",
-        start: axis.start,
-        end: axis.end,
-        parameters: [
-          { key: "height", value: 2.8 },
-          { key: "thickness", value: 0.24 },
-        ],
-      },
-    },
-  };
-}
-
-/** The field of the chat for the order. */
-function messageField(): ChainablePromiseElement {
-  return browser().$('textarea[aria-label="Nachricht an die KI"]');
-}
-
-/** Types `text` into the chat and sends it, and waits until the order has ended. */
-async function sendOrder(text: string): Promise<void> {
-  await messageField().setValue(text);
-  await browser().$(".ai-chat").$("button=Senden").click();
-  await expect
-    .poll(() => browser().$('.ai-chat [role="status"]').getText(), { timeout: WAIT_TIMEOUT_MS })
-    .toBe("");
-  await expect
-    .poll(() => browser().$('[aria-label="Verlauf"]').getText(), { timeout: WAIT_TIMEOUT_MS })
-    .toContain(text);
-}
-
-/** The list „Vorschläge der KI“ of the open AI Change Set. */
-function proposalList(): ChainablePromiseElement {
-  return browser().$('[aria-label="Vorschläge der KI"]');
-}
-
-/** The item of entry `number` in „Vorschläge der KI“, with its buttons. */
-function proposal(number: number): ChainablePromiseElement {
-  return proposalList().$(`li:has(> button[aria-label^="Eintrag ${number}:"])`);
-}
-
-/**
- * The Schloss of the wall `entityId` in the panel „Bauteile“: a new wall is named „Wand“, so
- * the Schloss names it with its ID („Für KI gesperrt: Wand (wall-001)“).
- */
-function lockButton(entityId: string): ChainablePromiseElement {
-  return browser().$(`.component-list-lock[aria-label="Für KI gesperrt: Wand (${entityId})"]`);
-}
-
-/** The IDs of the walls in the project folder, sorted. */
-function wallIds(): string[] {
-  const objects = path.join(projectFolder, "objects");
-  if (!existsSync(objects)) {
-    return [];
-  }
-  return readdirSync(objects)
-    .filter((name) => name.startsWith("wall-") && existsSync(path.join(objects, name, "object.json")))
-    .sort();
-}
-
-/** The counter of the walls in `id-counters.json`; `undefined` before the first wall. */
-function wallCounter(): number | undefined {
-  const counters = JSON.parse(readFileSync(path.join(projectFolder, "id-counters.json"), "utf8")) as {
-    counters: Record<string, number>;
-  };
-  return counters.counters.wall;
-}
-
-/** The text of the file of the wall `entityId`, byte for byte. */
-function wallFile(entityId: string): string {
-  return readFileSync(path.join(projectFolder, "objects", entityId, "object.json"), "utf8");
-}
-
-/** One line of a Provenance Log of the AI, as far as the demo reads it. */
-interface ProvenanceEntry {
-  provider: string;
-  mode: string;
-  request: string;
-  result: { entries: { decision: string }[] };
-}
-
-/** The files under `provenance/ai/` in the project folder, sorted. */
-function provenanceFiles(): string[] {
-  const folder = path.join(projectFolder, "provenance", "ai");
-  if (!existsSync(folder)) {
-    return [];
-  }
-  return readdirSync(folder)
-    .filter((name) => name.endsWith(".jsonl"))
-    .sort();
-}
-
-/** The entries of all Provenance Logs of the AI, one line per file. */
-function provenanceEntries(): ProvenanceEntry[] {
-  return provenanceFiles().flatMap((name) =>
-    readFileSync(path.join(projectFolder, "provenance", "ai", name), "utf8")
-      .split("\n")
-      .filter((line) => line.trim() !== "")
-      .map((line) => JSON.parse(line) as ProvenanceEntry),
-  );
-}

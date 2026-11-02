@@ -1,0 +1,228 @@
+//! Beispiele je Befehl (#287): the example of each command of `propose_change` that
+//! `describe_type` shows, with the input as the AI sends it, the files it changes or deletes
+//! as they were before and the files the project has after it. They live in
+//! `fixtures/ai-examples/<befehl>/` (`input.json`, `previous/…`, `after/…`, `deleted.txt`),
+//! where the golden test `tests/ai_examples.rs` plays each of them over the orchestrator,
+//! and are included when building.
+//!
+//! A new command needs its folder there and a line in [`EXAMPLES`]; `tests/ai_examples.rs`
+//! asks for both, and that `describe_type` shows what the folders hold.
+
+/// The example of a command.
+pub(crate) struct Example {
+    /// The command, by the `type` of its input, e.g. `createWall`.
+    pub(crate) command: &'static str,
+    /// The input of `propose_change`, as the file holds it.
+    pub(crate) input: &'static str,
+    /// The files that are changed or deleted by the command, by their path in the project,
+    /// with their text before (Story 41).
+    pub(crate) previous: &'static [(&'static str, &'static str)],
+    /// The files that are new or changed after the command, by their path in the project,
+    /// with their text.
+    pub(crate) files: &'static [(&'static str, &'static str)],
+    /// The paths of the files the command deletes.
+    pub(crate) deleted: &'static [&'static str],
+}
+
+/// An [`Example`] from the folder `fixtures/ai-examples/<command>/`: `after/<path>` for each
+/// path of the files after, `previous/<path>` for each changed and each deleted path.
+macro_rules! example {
+    (
+        $command:literal,
+        after: [$($path:literal),* $(,)?]
+        $(, changed: [$($changed:literal),* $(,)?])?
+        $(, deleted: [$($gone:literal),* $(,)?])?
+        $(,)?
+    ) => {
+        Example {
+            command: $command,
+            input: include_str!(concat!("../../../../fixtures/ai-examples/", $command, "/input.json")),
+            previous: &[
+                $($((
+                    $changed,
+                    include_str!(concat!(
+                        "../../../../fixtures/ai-examples/", $command, "/previous/", $changed
+                    )),
+                ),)*)?
+                $($((
+                    $gone,
+                    include_str!(concat!(
+                        "../../../../fixtures/ai-examples/", $command, "/previous/", $gone
+                    )),
+                ),)*)?
+            ],
+            files: &[$((
+                $path,
+                include_str!(concat!(
+                    "../../../../fixtures/ai-examples/", $command, "/after/", $path
+                )),
+            )),*],
+            deleted: &[$($($gone),*)?],
+        }
+    };
+}
+
+/// The examples, one per command of `propose_change`: the files after, of those the ones
+/// that were there before (`changed`), and the deleted ones.
+const EXAMPLES: &[Example] = &[
+    example!(
+        "adjustWalls",
+        after: [
+            "objects/wall-002/object.json",
+            "objects/wall-003/object.json"
+        ],
+        changed: [
+            "objects/wall-002/object.json",
+            "objects/wall-003/object.json"
+        ]
+    ),
+    example!(
+        "changeObjectParameters",
+        after: ["objects/wall-002/object.json"],
+        changed: ["objects/wall-002/object.json"]
+    ),
+    example!(
+        "changeStoreys",
+        after: ["id-counters.json", "storeys.json"],
+        changed: ["id-counters.json", "storeys.json"]
+    ),
+    example!(
+        "createWall",
+        after: ["id-counters.json", "objects/wall-007/object.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "createWalls",
+        after: [
+            "id-counters.json",
+            "objects/wall-007/object.json",
+            "objects/wall-008/object.json"
+        ],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "curveWall",
+        after: ["objects/wall-006/object.json"],
+        changed: ["objects/wall-006/object.json"]
+    ),
+    example!(
+        "deleteObjects",
+        after: ["id-counters.json"],
+        changed: ["id-counters.json"],
+        deleted: ["objects/wall-006/object.json"]
+    ),
+    example!(
+        "joinCorners",
+        after: [
+            "objects/wall-003/object.json",
+            "objects/wall-004/object.json"
+        ],
+        changed: [
+            "objects/wall-003/object.json",
+            "objects/wall-004/object.json"
+        ]
+    ),
+    example!(
+        "moveCorner",
+        after: ["objects/wall-006/object.json"],
+        changed: ["objects/wall-006/object.json"]
+    ),
+    example!(
+        "moveObjects",
+        after: ["objects/wall-006/object.json"],
+        changed: ["objects/wall-006/object.json"]
+    ),
+    example!(
+        "moveToStoreys",
+        after: ["objects/wall-003/object.json"],
+        changed: ["objects/wall-003/object.json"]
+    ),
+    example!(
+        "offsetWall",
+        after: ["objects/wall-006/object.json"],
+        changed: ["objects/wall-006/object.json"]
+    ),
+    example!(
+        "splitObjects",
+        after: [
+            "id-counters.json",
+            "objects/wall-001/object.json",
+            "objects/wall-005/object.json"
+        ],
+        changed: ["id-counters.json", "objects/wall-001/object.json"]
+    ),
+    example!(
+        "splitWall",
+        after: [
+            "id-counters.json",
+            "objects/wall-006/object.json",
+            "objects/wall-007/object.json"
+        ],
+        changed: ["id-counters.json", "objects/wall-006/object.json"]
+    ),
+    example!(
+        "switchReferenceSides",
+        after: ["objects/wall-006/object.json"],
+        changed: ["objects/wall-006/object.json"]
+    ),
+    example!(
+        "transformObjects",
+        after: ["objects/wall-006/object.json"],
+        changed: ["objects/wall-006/object.json"]
+    ),
+    example!(
+        "trimWall",
+        after: [
+            "objects/wall-001/object.json",
+            "objects/wall-002/object.json"
+        ],
+        changed: [
+            "objects/wall-001/object.json",
+            "objects/wall-002/object.json"
+        ]
+    ),
+];
+
+/// All examples, one per command.
+pub(crate) fn all() -> &'static [Example] {
+    EXAMPLES
+}
+
+/// The example of the command `command`, if there is one.
+pub(crate) fn example(command: &str) -> Option<&'static Example> {
+    EXAMPLES.iter().find(|example| example.command == command)
+}
+
+/// The example as Markdown: the input of `propose_change`, the files before and the files
+/// after.
+pub(crate) fn describe(example: &Example) -> String {
+    let mut text = format!(
+        "## Beispiel\n\nEingabe von `propose_change`, so schickt sie die KI:\n\n```json\n{}\n```\n",
+        example.input.trim_end()
+    );
+    if !example.previous.is_empty() {
+        text.push_str("\nDateien vorher (geänderte und gelöschte, vollständig):\n");
+        push_files(&mut text, example.previous);
+    }
+    if !example.files.is_empty() {
+        text.push_str("\nDateien nachher (neue und geänderte, vollständig):\n");
+        push_files(&mut text, example.files);
+    }
+    if !example.deleted.is_empty() {
+        text.push_str("\nGelöschte Dateien:\n\n");
+        for path in example.deleted {
+            text.push_str(&format!("- `{path}`\n"));
+        }
+    }
+    text
+}
+
+/// Adds each of `files` to `text`: its path, then its text as a JSON block.
+fn push_files(text: &mut String, files: &[(&str, &str)]) {
+    for (path, content) in files {
+        text.push_str(&format!(
+            "\n`{path}`\n\n```json\n{}\n```\n",
+            content.trim_end()
+        ));
+    }
+}

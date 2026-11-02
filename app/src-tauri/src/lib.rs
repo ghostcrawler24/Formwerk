@@ -18,8 +18,8 @@
 //! keys in the keychain of the operating system ([`keyring_store`]).
 //!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
-//! dialog and the user-local data folder and give the app a scripted fake AI provider
-//! ([`TestOverrides`]).
+//! dialog and the user-local data folder, give the app a scripted fake AI provider and turn
+//! on the patch prototype of the AI ([`TestOverrides`]).
 
 use std::sync::{Arc, Mutex};
 
@@ -86,6 +86,7 @@ pub fn run() {
                     eprintln!("Formwerk: OpenAI is not available: {error}");
                 }
             }
+            orchestrator.set_ai_patch_prototype(overrides.ai_patch);
             orchestrator.set_secret_store(Arc::new(KeyringStore));
             // The links attached to an order (#230).
             match HttpPageFetcher::new() {

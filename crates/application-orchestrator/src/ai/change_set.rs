@@ -588,7 +588,7 @@ fn new_warnings(before: &ValidationReport, after: &ValidationReport) -> Vec<Stri
 
 /// The kernel's Change Entry `entry`, named after its component as the first of
 /// `snapshots` that has it shows it.
-fn entry_change(
+pub(super) fn entry_change(
     entry: &project_kernel::ChangeEntry,
     snapshots: &[&ProjectSnapshot],
 ) -> AiEntryChange {
@@ -621,7 +621,7 @@ fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
 }
 
 /// „Wand wall-004 erstellt“: a Change Entry for the AI.
-fn change_text(change: &AiEntryChange) -> String {
+pub(super) fn change_text(change: &AiEntryChange) -> String {
     let done = match change.operation {
         ChangeOperation::Created => "erstellt",
         ChangeOperation::Updated => "geändert",

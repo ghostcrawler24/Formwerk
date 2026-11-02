@@ -1,0 +1,369 @@
+# KI-Inventar: was die KI kann und was fehlt
+
+**Stand:** Inventar vor M3.8 (nach M10), angelegt mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280); was sich mit M3.8 am Kontext der KI geändert hat, steht unter [Lauf „nachher“](#lauf-nachher) ([#290](https://github.com/ghostcrawler24/Formwerk/issues/290)). Die Läufe „vorher“ und „nachher“ vom 01.11.2026 stehen unten, der Lauf der neuen Aufträge von M3.8 vom 02.11.2026 unter [Lauf „neue Aufträge von M3.8“](#lauf-neue-aufträge-von-m38) ([#299](https://github.com/ghostcrawler24/Formwerk/issues/299)); den Entscheid, wie die KI liest und schreibt, trifft mit ihnen [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md).
+
+Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun kann, wo sie an Grenzen stößt und wie gut sie die [Testaufträge](#testaufträge-und-lauf) erledigt. Wie Änderungen der KI geprüft und übernommen werden, steht im [KI-Änderungsablauf](ki-aenderungsablauf.md).
+
+## Was die KI kann
+
+### Modi
+
+| AI Interaction Mode | Werkzeuge | Was mit Vorschlägen geschieht |
+| --- | --- | --- |
+| **Ask** | nur die lesenden: `overview`, `read_component`, `select_by_criteria` | Keine Änderung, kein Provenance Log. Eine Änderungsbitte lehnt die KI ab und verweist auf den Approval Mode. |
+| **Approval** | die lesenden und `propose_change` | Das AI Change Set bleibt offen, die gültigen Einträge stehen als Vorschau im Modell; der Nutzer nimmt jeden an oder lehnt ihn ab. |
+| **Full Access** | die lesenden und `propose_change` | Die gültigen Einträge werden am Ende des Auftrags angewendet, zusammen ein Undo-Schritt „KI: <Auftrag gekürzt>“, mit Zusammenfassung im Chat. |
+
+### Werkzeuge
+
+| Werkzeug | Was es tut |
+| --- | --- |
+| `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Storeys und Host-Baum, **ohne Parameter**. Dieselbe Übersicht steht schon im Systemtext. |
+| `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad). |
+| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey`, `height`, `thickness`, `name`; Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
+| `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt). |
+
+### Befehle, die die KI vorschlagen kann
+
+Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-orchestrator/src/ai/proposal.rs`), mit denselben Eingabetypen wie die UI; das JSON-Schema entsteht aus diesen Typen:
+
+| `type` | Befehl |
+| --- | --- |
+| `createWall` | Wand anlegen |
+| `createWalls` | Wände anlegen (Reihe, Ring oder einzeln) |
+| `moveObjects` | Verschieben |
+| `moveCorner` | Ecke verschieben, mit Verknüpfung am Ziel |
+| `splitWall` | Wand teilen (neue Ecke auf der Achse) |
+| `deleteObjects` | Löschen |
+| `changeObjectParameters` | Einstellungen ändern |
+| `joinCorners` | Schnittpunkt |
+| `switchReferenceSides` | Bezugsseite umschalten |
+| `offsetWall` | Versetzen |
+| `moveToStoreys` | Auf Geschoss verschieben oder kopieren |
+| `transformObjects` | Transformieren (verschieben, drehen, anheben, spiegeln, Kopien) |
+| `trimWall` | Stutzen |
+| `splitObjects` | Teilen (entlang einer Linie) |
+| `curveWall` | Kante krümmen |
+| `adjustWalls` | Anpassen |
+| `changeStoreys` | Geschosse ändern |
+
+### Kontext eines Auftrags
+
+- **Systemtext:** Rolle, Regeln des Modus, die Schreibweise der Referenzen (`#wall-001`, `#wall-001.height`) und die Übersicht des Modells als JSON.
+- **Referenzen im Auftrag:** Je referenziertem Bauteil stehen Typ, Name und alle Parameter im Systemtext, je referenziertem Storey Name, Höhe und die Bauteile darauf.
+- **Anhänge:** Bilder, PDFs, Texte und Webseiten (per Link) als Kontext, nirgends gespeichert.
+- **Anbieter:** Claude, OpenAI und ein OpenAI-kompatibler lokaler Server (experimentell); Modell frei wählbar, Standardmodell je Anbieter.
+
+### Grenzen
+
+- **Höchstens 10 Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, dann endet er als fehlgeschlagen.
+- **Ein AI Repair Attempt** je ungültigem Eintrag; ein Verstoß gegen AI Access oder einen gesperrten Layer geht nicht an die Reparatur, sondern an die Nachfrage beim Nutzer.
+- **Gesperrte Bauteile** (AI Access `locked`, gesperrter Layer) ändert die KI nicht, auch nicht indirekt; lesen darf sie sie.
+- **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* und die Projekt-Einstellungen.
+- **Kein Streaming:** Eine Antwort kommt ganz (Claude: höchstens 16 000 Tokens).
+
+## Was fehlt
+
+- **Kein Gedächtnis zwischen Aufträgen:** Jeder Auftrag beginnt mit nur dem Text des Nutzers; frühere Aufträge und Antworten desselben Chats bekommt die KI nicht. Gespräche liegen auch nicht als Archiv vor.
+- **Übersicht ohne Kennwerte:** Länge, Höhe, Dicke, Verbindungen und Beschreibung eines Bauteils fehlen in der Übersicht. Für fast jede Änderung liest die KI darum erst Bauteile mit `read_component`, eins pro Aufruf.
+- **Keine Beschreibung am Bauteil:** Was ein Bauteil ist („tragend“, „Bestand“), kann nur sein Name sagen.
+- **Keine Erklärung der Begriffe und Befehle:** Was ein Subblock, eine Reference Side oder eine Assembly ist und wie ein Befehl wirkt, steht nur knapp in den Beschreibungen des Schemas; Beispiele je Befehl gibt es nicht.
+- **Keine Projektdateien lesen:** Die KI sieht die Records des Projekts nur über die Werkzeuge, nicht als Dateien.
+- **Keine Kataloge:** Kein Werkzeug listet Layer, Assemblies, Building Materials oder Surfaces; die KI kennt deren IDs nur, wenn ein Bauteil sie nennt.
+- **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge, Lage, Verbindungen noch ID; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Parametern selbst ableiten.
+- **Felder ohne eigenen Befehl** (z. B. eine Beschreibung oder einzelne Felder der Bauteil-Datei) kann die KI nicht ändern; einen Schreibweg über Patches gibt es nicht.
+- **Fenster und Türen anlegen** kann die KI nicht: Einen Befehl dafür gibt es noch nicht (M5).
+- **Fragen zur Software** aus der Doku von Formwerk beantwortet die KI nicht ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
+
+## Testaufträge und Lauf
+
+Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wiederholbarer Weg, zu messen, wie gut die KI arbeitet.
+
+**Fixture** `fixtures/ai-tasks/`:
+
+- `project/`: der Ausgangsstand, das Erdgeschoss (`storey-ground`) mit den vier verbundenen Aussenwänden Süd, Ost, Nord, West (`wall-001` bis `wall-004`, 8 × 6 m, 24 cm), der Innenwand `wall-005` (11,5 cm, **für die KI gesperrt**), der freien Gartenmauer `wall-006` (17,5 cm, 1,20 m hoch). Seit [#295](https://github.com/ghostcrawler24/Formwerk/issues/295) dazu die Wand `wall-anbau-001` („Wand Anbau“, von (8, 10) nach (0, 10), 2,50 m hoch, Bezugsseite rechts = aussen im Norden) mit dem Aufbau „Aussenwand gedämmt“ (`cad/assemblies.json`, von links nach rechts Kalkputz, Kalksandstein, Mineralwolle, Holzschalung) und den Baustoffen dazu; seit dem Nachtrag vom 02.11.2026 steht sie auf einem Sockel (`baseOffset` 0,35 m). Nur Wände: Die Haustür `door-001` und das Fenster `window-001` sind seit dem 02.11.2026 weg, weil es Fenster und Türen in der App erst mit M5 gibt (siehe [Nur Funktionen der aktuellen Version](#nur-funktionen-der-aktuellen-version)).
+- `tasks.json`: die Aufträge, je Auftrag `id`, `milestone` (der Meilenstein, in dem der Auftrag dazukam, z. B. `M3.8`), `category` (`zeichnen`, `raum`, `masse`, `aufbau`, `bearbeiten`, `auswahl`, `frage` oder `sperre`), `text`, `mode` (`ask`, `approval`, `fullAccess`), `expect` und `solution`. `milestone` und `category` sind Pflicht. `expect` ist eine Liste von Prüfungen über den Projektstand danach; alle müssen zutreffen:
+
+  | Prüfung | Trifft zu, wenn |
+  | --- | --- |
+  | `{ "criteria": [...], "storey"?: "...", "count": n }` | die Kriterien von `select_by_criteria` (mit `storey` nur auf diesem Base Storey) genau `n` Bauteile treffen |
+  | `{ "selected": [...] }` | die KI genau die Bauteile ausgewählt hat, die diese Kriterien treffen |
+  | `{ "connected": "wall-006", "to": ["wall-001", ...] }` | die Wand mit mindestens einer der Wände verbunden ist (`references.connections` einer der beiden Dateien) |
+  | `{ "answerContains": ["0,24", ...] }` | die Antwort der KI einen der Texte enthält |
+  | `{ "unchanged": true }` | die Dateien des Projekts (ohne `.git/`) wie vorher sind (`false`: geändert) |
+  | `{ "axisNear": [[x, y], ...], "wall"?: "...", "tolerance"?: m }` | die Achse der Wand (ohne `wall`: irgendeiner Wand) bis auf `tolerance` (sonst 1 cm) bei den Punkten liegt: bei einem Punkt geht sie an ihm vorbei, bei zwei liegen ihre Enden dort, in beliebiger Reihenfolge |
+  | `{ "axisOnSide": { "wall-001": "south", ... } }` | die Achse jeder Wand auf ihrer Längsseite zur Himmelsrichtung liegt (`north` +y, `east` +x, `south`, `west`), die Wand selbst auf der anderen Seite; eine Wand, die nicht quer zur Richtung läuft, trifft nicht zu |
+  | `{ "heightOf": "wall-006", "bottom"?: m, "top"?: m, "tolerance"?: m }` | Unter- und Oberkante des Bauteils so hoch über dem Projektnullpunkt liegen (Begrenzungsquader des Project Kernel) |
+  | `{ "layersOf": "wall-001", "from": "south", "order": ["material-…", ...] }` | die Schichten des Aufbaus der Wand, von ihrer Seite zur Himmelsrichtung `from` her, genau diese Baustoffe sind |
+
+  `solution` ist das Skript einer KI, die den Auftrag richtig erledigt (Format des `ScriptedProvider`). Ein neuer Auftrag ist ein Eintrag in `tasks.json`.
+
+**Tests ohne Netz** (`crates/application-orchestrator/tests/ai_tasks.rs`, Seam B): Jede Erwartung trifft nach ihrer `solution` zu und auf den Ausgangsstand nicht; so ist belegt, dass die Erwartungen selbst stimmen. Das Ergebnis eines Auftrags zählt Werkzeugaufrufe, Tokens und Reparaturversuche so, wie die Lösung sie hat.
+
+**Lauf gegen Claude** (`crates/ai-tasks/tests/claude.rs`, `#[ignore]`, läuft nicht in der CI): spielt jeden Auftrag auf einer eigenen Kopie des Ausgangsstands an den echten Claude-Adapter (Netz nur dort, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)). Das Test-Crate `ai-tasks` (`publish = false`) gibt es nur dafür, damit kein Testbau des Orchestrators `ai-claude` mit TLS baut; Aufträge, Varianten und Lauf teilt es mit den Tests ohne Netz (`application-orchestrator/tests/support/ai_tasks.rs`).
+
+- **Auswahl** (nötig; ohne gültige bricht der Lauf ab, bevor er etwas sendet): Je Meilenstein laufen nur die Aufträge, die in ihm neu dazukamen. Der Koordinator führt den Lauf am Ende jedes Meilensteins mit KI-Bezug durch (Regel in `docs/agents/workflow.md`, *KI-Testaufträge*).
+  - `FORMWERK_AI_TASKS_MILESTONE=M3.8` lässt alle Aufträge dieses Meilensteins laufen. **In M3.8 sind das alle 26:** Das Feld `milestone` kam mit M3.8, deshalb tragen auch die elf Aufträge von „vorher“ und „nachher“ `M3.8`. Die 15 neuen Aufträge vom 02.11.2026 wählt deshalb nur `FORMWERK_AI_TASKS_IDS` (Aufruf unten). Ab dem nächsten Meilenstein wählt sein Name genau seine neuen Aufträge.
+  - `FORMWERK_AI_TASKS_IDS=raum-4x5,wand-teilen` lässt genau diese laufen, auch aus früheren Meilensteinen (alte Aufträge nur auf ausdrücklichen Wunsch).
+  - Beide zusammen, keine von beiden, ein unbekannter Meilenstein oder eine unbekannte ID: Der Lauf bricht mit einer Meldung ab, die die Meilensteine und die IDs des Katalogs nennt. Tests ohne Netz (`ai_tasks.rs`) prüfen die Auswahl (`select` in `support/ai_tasks.rs`) und dass jeder Auftrag `milestone` und `category` hat; sie prüfen weiter alle Aufträge.
+  - Das Ergebnis-JSON nennt die Auswahl (`selection`: `milestone` oder `null`, `ids` in der Reihenfolge des Katalogs); jedes Ergebnis eines Auftrags trägt `milestone` und `category`.
+- **API-Key** aus der Umgebungsvariable `FORMWERK_AI_TASKS_KEY`; ohne sie bricht der Lauf vor jeder Anfrage mit einer Meldung ab.
+- **Modell** fest im Lauf: `claude-sonnet-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
+- **Kostengrenze** je Lauf: höchstens 5 USD, mit der Umgebungsvariable `FORMWERK_AI_TASKS_BUDGET_USD` überschreibbar. Gezählt wird nach jeder Antwort des Anbieters, aus ihren Tokens und dem Preis des Modells in der Preisliste des Orchestrators (`claude-sonnet-5-5`: 2 / 10 USD je Million Tokens ein / aus). Ist die Grenze erreicht, geht keine Anfrage mehr hinaus: Der laufende Auftrag scheitert mit `failure` „Budget erreicht“, die übrigen stehen mit `status: "skipped"` und `failure` „nicht gelaufen (Budget)“ im Ergebnis. Der Lauf gibt die Kosten nach jedem Auftrag aus. Ein Test ohne Netz (`a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_tasks`) prüft das.
+- **Variante** aus `FORMWERK_AI_VARIANT` (ohne sie `heute`): welche der Werkzeuge des Orchestrators die KI bekommt (ein Eintrag in `VARIANTS`). `heute` sind die Werkzeuge nach M10 (`overview`, `read_component`, `select_by_criteria`, `propose_change`); `lesen` ([#290](https://github.com/ghostcrawler24/Formwerk/issues/290)) sind dieselben und dazu `read_project_file` und `describe_type`; `patch` ([#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) sind die von `heute` und dazu `propose_patch`, mit eingeschaltetem Patch-Prototyp im Orchestrator; nach dem Auftrag wendet der Lauf die gültigen Patches in ihrer Reihenfolge auf seine Kopie des Projekts an, so dass die Erwartung auf dem geprüften Stand gilt. Die Werkzeuge beschränkt der Orchestrator selbst (`Orchestrator::set_ai_tool_limit`, nur für den Lauf, die App setzt es nie), und der **Systemtext nennt nur die angebotenen**: In `heute` und `patch` fehlen die Sätze zu `read_project_file` und `describe_type`. Ein Test ohne Netz (`each_variant_offers_its_tools_and_the_system_text_names_only_those`) bildet jede Variante auf ihre Werkzeuge ab.
+- Im **Approval Mode** nimmt der Lauf alle gültigen Einträge an. Danach öffnet er das Projekt neu, damit ein offenes Set verfällt und sein Provenance Log geschrieben ist.
+- **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen und der Grenze (`budgetUsd`, `costUsd` die tatsächlichen Kosten). Die Zusammenfassung trägt man von Hand hier ein.
+- **Kommentar der KI je Auftrag** (#300): Nach der Prüfung der Erwartung schickt der Lauf im Ask Mode (ohne Änderungen) eine feste Nachfrage (Konstante `COMMENT_REQUEST`) mit dem Auftrag, der Antwort und den Werkzeugaufrufen der KI und verlangt drei knappe Abschnitte: *Fundorte* (welche Information aus welcher Quelle: Werkzeug mit Bauteil, Pfad, Typname, Feldname), *Fehlte*, *Vorschlag*. Der Kommentar ändert den Erfolg des Auftrags nicht; seine Kosten zählen in die Kostengrenze, ist sie erreicht, entfällt er und das steht im Ergebnis (`commentNote`) und in der Datei. Er liegt in `testRun.comment` (Text, Tokens, Kosten der Nachfrage), im Markdown des Gesprächs unter „Kommentar der KI“ und je Lauf in `ai/tests/kommentare/<Lauf-ID>.md` im Benutzerordner (je Auftrag ID, Kategorie, Ergebnis, Kommentar); das Ergebnis-JSON nennt den Pfad (`comments`). Der Nutzer trägt die Kommentare von Hand zusammen; **ausgewertet werden sie erst mit dem AI Harness**, bis dahin wird nur gesammelt.
+
+Aufruf aus dem Worktree (Git Bash), hier die 15 neuen Aufträge von M3.8 wie im Lauf vom 02.11.2026 (Variante `lesen`), mit `frage-oberkante-wand-anbau` statt des gestrichenen `frage-oberkante-fenster`; am Ende eines späteren Meilensteins `FORMWERK_AI_TASKS_MILESTONE=<Mx>` statt `FORMWERK_AI_TASKS_IDS`:
+
+```sh
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_VARIANT=lesen \
+  FORMWERK_AI_TASKS_IDS=wand-parallel-nord,raum-3x4-oestlich,frage-ganz-rechts,gartenmauer-nach-norden,frage-oberkante-wand-anbau,gartenmauer-sockel,gartenmauer-verlaengern,gartenmauer-dicke-verdoppeln,gartenmauer-hoeher,bezugsseite-aussen,frage-schicht-aussen,aufbau-zuweisen,frage-innen-breite,gartenmauer-drei-einstellungen,aussenwaende-zwei-hoehen \
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
+```
+
+Der Lauf ändert im Benutzerordner nur das Archiv des Testprojekts (`ai/chats/project-ai-tasks/`), `ai/tests/project/` und die Kommentare (`ai/tests/kommentare/`): Jeder Auftrag läuft mit einem eigenen temporären Benutzerordner, so dass weder *Zuletzt geöffnet* noch der Verbrauch (`ai/usage.json`) sich ändern; danach kommt nur sein Gespräch ins Archiv. In der App ist ein Gespräch mit `testRun` nur zu lesen: Beim Öffnen des Testprojekts wird es nie das aktuelle Gespräch, es gilt das neueste ohne `testRun` oder ein neues leeres.
+
+### Nur Funktionen der aktuellen Version
+
+Vorgabe des Nutzers vom 02.11.2026: Testaufträge prüfen nur Werkzeuge, Befehle und Einstellungen, die die App in der aktuellen Version hat (die fertigen Meilensteine in `docs/plan.md` und die Werkzeuge der UI); was erst ein späterer Meilenstein bringt, wird erst dort getestet. Fenster und Türen kommen mit M5, deshalb hat das Startprojekt seit dem 02.11.2026 keine mehr, und kein Auftrag nennt sie (Test `the_orders_test_only_what_the_app_has_now_and_so_no_window_or_door`). Was bisher an Ergebnissen Fenster oder Türen betraf, gilt nicht mehr:
+
+- `frage-oberkante-fenster` (Oberkante des Fensters über dem Projektnullpunkt) aus dem Lauf vom 02.11.2026 ist gestrichen. An seiner Stelle fragt `frage-oberkante-wand-anbau` nach der Oberkante der Wand Anbau auf ihrem Sockel (0,35 m + 2,50 m = 2,85 m): dieselbe Rechnung aus Höhe des Storey, Versatz und Höhe, nur mit einer Wand.
+- `beschreibungen-setzen` aus den Läufen „nachher“ vom 01.11.2026: Der Teil mit dem Fenster („Dreifachverglasung“) gilt nicht mehr; der Auftrag gibt jetzt der Gartenmauer die Beschreibung „frei stehend“.
+
+Die Zahlen unten bleiben, wie sie gemessen wurden; sie liefen noch auf dem Startprojekt mit Tür und Fenster.
+
+## Lauf „vorher“
+
+Variante `heute`, Modell `claude-sonnet-5-5`, Datum: 01.11.2026. Stand des Codes: vor jedem Ticket von M3.8, das ändert, was die KI sieht.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 2 | 26 653 | 795 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 5 | 28 541 | 487 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | nein | 4 | 28 204 | 903 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | nein | 4 | 26 850 | 623 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 4 188 | 180 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 1 | 4 409 | 91 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | ja | 5 | 46 950 | 1 131 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 5 | 28 639 | 553 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 2 | 26 269 | 292 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 16 929 | 148 | 0 |
+| **Summe** | | **8 von 10** | **30** | **237 632** | **5 203** | **0** |
+
+## Lauf „nachher“
+
+Gebaut mit [#290](https://github.com/ghostcrawler24/Formwerk/issues/290). Drei Läufe, je Variante einer, Modell `claude-sonnet-5-5` wie „vorher“, Datum: 01.11.2026, höchstens 5 USD je Lauf. Stand des Codes: nach allen Tickets von M3.8, die ändern, was die KI sieht (#283 bis #289). Zu den zehn Aufträgen von „vorher“ kommt `beschreibungen-setzen` (#283); verglichen wird über die zehn gemeinsamen.
+
+### Was sich seit „vorher“ am Kontext der KI geändert hat
+
+In **allen** Varianten:
+
+- **Übersicht mit Beschreibung und Kennwerten** ([#284](https://github.com/ghostcrawler24/Formwerk/issues/284)): Im Systemtext und in `overview` stehen je Bauteil `description` und `keyValues`; bei der Wand `length`, `height`, `thickness` oder `assembly` (`id`, `name`), `referenceSide`, `connectedAtStart`, `connectedAtEnd`, bei Fenster und Tür `width`, `height`, `centerDistanceFromWallStart`. Der Systemtext sagt, dass die Übersicht die Kennwerte hat und `read_component` alle Parameter. Der Systemtext ist dadurch länger (Tokens ein je Runde).
+- **Feld `description`** ([#283](https://github.com/ghostcrawler24/Formwerk/issues/283)) an jedem 3D Object: `read_component` liest es bei jeder Bauteilart (vorher hatte nur die Wand Parameter), `changeObjectParameters` setzt es. Ein referenziertes Fenster bekommt im Kontext `parameters: {description: null}`.
+- **Schema von `propose_change`:** Jede Variante sagt in ihrem Doc-Kommentar mit „Blocked when …“, was sie blockiert ([#286](https://github.com/ghostcrawler24/Formwerk/issues/286)); das Schema geht als Werkzeug an die KI.
+- **Gesprächsarchiv** ([#281](https://github.com/ghostcrawler24/Formwerk/issues/281), [#282](https://github.com/ghostcrawler24/Formwerk/issues/282)): ändert am Kontext nichts; jeder Auftrag beginnt weiter nur mit dem Text des Nutzers.
+
+Nur in **`lesen`**:
+
+- `read_project_file` ([#285](https://github.com/ghostcrawler24/Formwerk/issues/285)): der Text von `project.json`, `storeys.json`, `objects/…`, `cad/…` aus dem Snapshot, `AGENTS.md` und `schema/…` so, wie Formwerk sie erzeugt.
+- `describe_type` ([#286](https://github.com/ghostcrawler24/Formwerk/issues/286)): Felder (mit Einheit, Grenzen, Standard), Regeln je Bauteilart, Befehle mit ihrem geprüften Beispiel ([#287](https://github.com/ghostcrawler24/Formwerk/issues/287)) und die Begriffe aus `GLOSSARY.md`.
+- Je ein Satz zu beiden Werkzeugen im Systemtext.
+
+Nur in **`patch`**: `propose_patch` ([#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) in Approval und Full Access; der Patch-Prototyp prüft und wendet nichts an, der Lauf wendet die gültigen Patches selbst an.
+
+### Aufruf je Variante
+
+Aus dem Worktree (Git Bash), je Variante ein Lauf; das Ergebnis liegt danach in `target/ai-tasks/<Variante>.json`. Die Läufe vom 01.11.2026 hatten die elf Aufträge von damals; heute wählt sie nur ihre Liste (`FORMWERK_AI_TASKS_MILESTONE=M3.8` wählt alle 26):
+
+```sh
+IDS=raum-4x5,aussenwaende-30,wand-an-ecke,wand-teilen,duenne-waende-auswaehlen,frage-dicke,gesperrte-wand,aussenwaende-hoeher,wand-anlegen,wand-loeschen,beschreibungen-setzen
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_IDS=$IDS FORMWERK_AI_VARIANT=heute \
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_IDS=$IDS FORMWERK_AI_VARIANT=lesen \
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
+FORMWERK_AI_TASKS_KEY=sk-ant-… FORMWERK_AI_TASKS_IDS=$IDS FORMWERK_AI_VARIANT=patch \
+  cargo test -p ai-tasks --test claude -- --ignored --nocapture tasks_run_against_claude
+```
+
+### Variante `heute`
+
+Werkzeuge wie nach M10, Kontext nach M3.8. `FORMWERK_AI_VARIANT=heute`, Datum: 01.11.2026.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 2 | 30 565 | 698 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 2 | 30 066 | 330 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ja | 4 | 32 314 | 1 198 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ja | 3 | 42 107 | 1 222 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 5 166 | 188 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 0 | 2 510 | 41 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | nein | 2 | 29 741 | 776 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 1 | 19 742 | 363 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 1 | 19 633 | 221 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 19 523 | 188 | 0 |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ja | 4 | 30 753 | 513 | 0 |
+| **Summe** (ohne `beschreibungen-setzen`) | | **9 von 10** | **17** | **231 367** | **5 225** | **0** |
+
+### Variante `lesen`
+
+Wie `heute`, dazu `read_project_file` und `describe_type`. `FORMWERK_AI_VARIANT=lesen`, Datum: 01.11.2026.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 3 | 37 361 | 877 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 2 | 32 012 | 333 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | ja | 6 | 46 614 | 700 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | ja | 4 | 48 893 | 815 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 6 434 | 177 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 0 | 3 144 | 41 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | nein | 2 | 31 793 | 849 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 1 | 20 998 | 416 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 1 | 20 901 | 285 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 20 791 | 201 | 0 |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ja | 5 | 39 814 | 606 | 0 |
+| **Summe** (ohne `beschreibungen-setzen`) | | **9 von 10** | **21** | **268 941** | **4 694** | **0** |
+
+### Variante `patch`
+
+Wie `heute`, dazu `propose_patch` (Patch-Prototyp an). `FORMWERK_AI_VARIANT=patch`, Datum: 01.11.2026.
+
+| Auftrag | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- |
+| `raum-4x5`: Raum 4 × 5 m aus Wänden anlegen | Full Access | ja | 2 | 32 264 | 873 | 0 |
+| `aussenwaende-30`: alle Aussenwände auf 30 cm | Full Access | ja | 2 | 31 745 | 343 | 0 |
+| `wand-an-ecke`: Gartenmauer an eine Ecke anschliessen | Full Access | nein | 38 | 137 195 | 4 605 | 0 |
+| `wand-teilen`: Aussenwand Nord in der Mitte teilen | Full Access | nein | 18 | 110 673 | 2 716 | 0 |
+| `duenne-waende-auswaehlen`: Wände dünner als 20 cm auswählen | Ask | ja | 1 | 5 166 | 175 | 0 |
+| `frage-dicke`: Frage nach der Dicke der Südwand | Ask | ja | 0 | 2 510 | 41 | 0 |
+| `gesperrte-wand`: Höhe aller Wände, die gesperrte Innenwand bleibt | Full Access | nein | 2 | 31 516 | 794 | 0 |
+| `aussenwaende-hoeher`: Aussenwände 3,20 m hoch | Approval | ja | 1 | 20 830 | 374 | 0 |
+| `wand-anlegen`: eine Wand mit Höhe und Dicke anlegen | Approval | ja | 2 | 31 897 | 369 | 0 |
+| `wand-loeschen`: Gartenmauer löschen | Approval | ja | 1 | 20 629 | 183 | 0 |
+| `beschreibungen-setzen`: Beschreibungen an Aussenwände und Fenster (neu) | Approval | ja | 4 | 32 422 | 536 | 0 |
+| **Summe** (ohne `beschreibungen-setzen`) | | **7 von 10** | **67** | **424 425** | **10 473** | **0** |
+
+In `patch` zählen die Werkzeugaufrufe `propose_patch` mit; ein Patch ist kein AI Repair Attempt (die Reparaturversuche kommen aus dem Provenance Log, den der Prototyp nicht schreibt).
+
+### Vergleich
+
+Summen über die zehn gemeinsamen Aufträge, Kosten nach der Preisliste von `claude-sonnet-5-5` (2 / 10 USD je Million Tokens ein / aus):
+
+| Lauf | Erfolg | Werkzeugaufrufe | davon `read_component` | Tokens ein | Tokens aus | Reparaturversuche | Kosten |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| vorher, `heute` | 8 von 10 | 30 | 20 | 237 632 | 5 203 | 0 | 0,53 USD |
+| nachher, `heute` | 9 von 10 | 17 | 6 | 231 367 | 5 225 | 0 | 0,52 USD |
+| nachher, `lesen` | 9 von 10 | 21 | 6 | 268 941 | 4 694 | 0 | 0,59 USD |
+| nachher, `patch` | 7 von 10 | 67 | 8 | 424 425 | 10 473 | 0 | 0,95 USD |
+
+`beschreibungen-setzen` erreichte in allen drei Varianten sein Ziel (4, 5 und 4 Werkzeugaufrufe). Alle vier Läufe zusammen kosteten 2,80 USD.
+
+- **Der reichere Kontext trägt** (`heute` vorher gegen nachher): Die Kennwerte ersetzen die meisten `read_component`-Aufrufe (20 → 6, Werkzeugaufrufe 30 → 17). Die längere Übersicht kostet dabei nichts: Die Tokens ein sinken leicht (−3 %), weil weniger Runden nötig sind. `wand-an-ecke` und `wand-teilen` gelingen jetzt; die KI sieht in `connectedAtStart` / `connectedAtEnd`, welche Wände an der Ecke hängen. Eine kürzere Übersicht ist nicht nötig.
+- **`gesperrte-wand` ist nachher in allen Varianten verfehlt.** Vorher las die KI jede Wand einzeln und änderte sie einzeln; die gesperrte Innenwand liess sie aus. Nachher kennt sie die Höhen aus der Übersicht und schlägt **einen** Eintrag für alle sechs Wände vor. Den blockiert AI Access als Ganzes, weil `wall-005` darin ist, und den Ersatz ohne `wall-005` lehnt die Regel der Reparaturversuche aus M10 ab. Das ist kein Fehler der neuen Werkzeuge, sondern das Zusammenspiel von reicherer Übersicht und der Regel für Reparaturen.
+- **`lesen` bringt bei diesen Aufträgen keinen Erfolg dazu** (9 von 10 wie `heute`), kostet aber 16 % mehr Tokens ein. Die KI nutzte `read_project_file` dreimal und `describe_type` zweimal. Die Aufträge fragen nach Geometrie und Befehlen, kaum nach Begriffen, Feldern oder Regeln; was `describe_type` erklärt, braucht keiner von ihnen.
+- **`patch` ist klar schlechter** (7 von 10, Werkzeugaufrufe ×4, Tokens ein +83 %). Bei `wand-an-ecke` (38 Aufrufe, Abbruch nach 10 Runden) und `wand-teilen` (18 Aufrufe) greift die KI zum Patch und versucht, eine Verknüpfung bzw. eine Teilung als Patches über mehrere Dateien zu bauen; beide scheitern an der Prüfung, während `heute` und `lesen` sie mit dem Befehl schaffen. Bei allen anderen Aufträgen, auch bei den einfachen Feldänderungen (`aussenwaende-30`, `beschreibungen-setzen`), wählt sie von sich aus `propose_change` und nie `propose_patch`. Der Patch wird also gerade dort gewählt, wo er am wenigsten taugt.
+- **Reparaturversuche:** in keinem Lauf einer. Gescheitert ist die KI nie an einer Fehlermeldung, die sie hätte reparieren können; gescheitert ist sie an fehlender Geometrie (vorher), an der Regel für Reparaturen (`gesperrte-wand`) und an Patches über mehrere Dateien.
+
+## Lauf „neue Aufträge von M3.8“
+
+Gebaut mit [#299](https://github.com/ghostcrawler24/Formwerk/issues/299), der erste Lauf nach der Regel „am Ende eines Meilensteins die neuen Aufträge“ (Auswahl, Gespräche im Archiv: [#294](https://github.com/ghostcrawler24/Formwerk/issues/294) bis [#297](https://github.com/ghostcrawler24/Formwerk/issues/297)). Die 15 neuen Aufträge von [#295](https://github.com/ghostcrawler24/Formwerk/issues/295) (`milestone: "M3.8"`), ausgewählt über ihre IDs (`FORMWERK_AI_TASKS_IDS`), Variante `lesen` (die Werkzeuge der App), Modell `claude-sonnet-5-5`, Datum: 02.11.2026, Lauf `lauf-1793626682`, Stand des Codes: nach #293 (Koordinaten in der Übersicht) und #295. Der Koordinator hat den Lauf gestartet; Ergebnis: **15 von 15 erreicht, 0,994 USD** (Grenze 5 USD), 40 Werkzeugaufrufe, 453 833 Tokens ein, 8 630 aus, kein Reparaturversuch. Die Gespräche liegen im Archiv des Testprojekts (`ai/tests/project/` im Benutzerordner der App) und lassen sich dort im *Verlauf* unter *Testläufe* lesen.
+
+**Mit „vorher“ und „nachher“ nur bedingt vergleichbar:** Die Läufe vom 01.11.2026 liefen auf dem Startprojekt **ohne** `wall-anbau-001` (samt Aufbau und Baustoffen); [#295](https://github.com/ghostcrawler24/Formwerk/issues/295) hat sie dazugenommen und deshalb die Zählerwartungen der alten Aufträge um 1 erhöht (die Übersicht ist um eine Wand länger, neue Wände bekommen `materialRef`). Dazu kam die Übersicht mit Koordinaten ([#293](https://github.com/ghostcrawler24/Formwerk/issues/293)) und ein Satz zum Koordinatensystem im Systemtext. Der Systemtext ist dadurch länger: Eine Frage ohne Werkzeugaufruf kostet jetzt 3 646 bzw. 3 673 Tokens ein (`frage-ganz-rechts`, `frage-innen-breite`), `frage-dicke` am 01.11.2026 in `lesen` 3 144. Die alten Aufträge laufen mit dem neuen Startprojekt anders als in den Tabellen oben; was sich zwischen den Läufen ändert, ändern auch die Aufträge, nicht nur die KI. Zahlen aus verschiedenen Läufen also nicht als Fortschritt oder Rückschritt der KI lesen, solange der Ausgangsstand nicht derselbe ist.
+
+### Je Auftrag
+
+| Auftrag | Kategorie | Modus | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Kosten (USD) | Reparaturversuche |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `wand-parallel-nord`: Wand 2 m nördlich der Aussenwand Nord, gleich lang, hoch und dick | zeichnen | Full Access | ja | 2 | 33 701 | 463 | 0,072 | 0 |
+| `raum-3x4-oestlich`: Raum 3 × 4 m östlich des Hauses, Südwand in der Flucht der Aussenwand Süd | zeichnen | Full Access | ja | 3 | 39 389 | 1 094 | 0,090 | 0 |
+| `frage-ganz-rechts`: Welche Wand liegt im Grundriss ganz rechts? | raum | Ask | ja | 0 | 3 646 | 331 | 0,011 | 0 |
+| `gartenmauer-nach-norden`: Gartenmauer 1 m nach Norden verschieben | raum | Full Access | ja | 1 | 21 733 | 144 | 0,045 | 0 |
+| `frage-oberkante-fenster`: Höhe der Oberkante des Fensters über dem Projektnullpunkt | raum | Ask | ja | 4 | 17 047 | 751 | 0,042 | 0 |
+| `gartenmauer-sockel`: Gartenmauer auf 30 cm Sockel: Unterkante 0,30 m, Oberkante 1,50 m | raum | Full Access | ja | 3 | 49 495 | 450 | 0,103 | 0 |
+| `gartenmauer-verlaengern`: Gartenmauer am nördlichen Ende um 1 m verlängern | masse | Full Access | ja | 1 | 21 984 | 417 | 0,048 | 0 |
+| `gartenmauer-dicke-verdoppeln`: Dicke der Gartenmauer verdoppeln, Achse bleibt | masse | Full Access | ja | 2 | 33 471 | 335 | 0,070 | 0 |
+| `gartenmauer-hoeher`: Gartenmauer 50 cm höher | masse | Full Access | ja | 1 | 21 769 | 201 | 0,046 | 0 |
+| `bezugsseite-aussen`: Bezugsseite der vier Aussenwände auf die Aussenseite, Wände bleiben | aufbau | Full Access | ja | 7 | 69 637 | 1 454 | 0,154 | 0 |
+| `frage-schicht-aussen`: Welche Schicht der Wand Anbau liegt aussen? | aufbau | Ask | ja | 5 | 21 455 | 886 | 0,052 | 0 |
+| `aufbau-zuweisen`: Aussenwand Süd den Aufbau „Aussenwand gedämmt“, Holzschalung aussen | aufbau | Approval | ja | 6 | 56 474 | 1 159 | 0,125 | 0 |
+| `frage-innen-breite`: Lichte Breite des Hauses innen | aufbau | Ask | ja | 0 | 3 673 | 294 | 0,010 | 0 |
+| `gartenmauer-drei-einstellungen`: Gartenmauer: Höhe 1,50 m, Dicke 20 cm, Beschreibung „Naturstein“ | bearbeiten | Full Access | ja | 3 | 38 214 | 354 | 0,080 | 0 |
+| `aussenwaende-zwei-hoehen`: Aussenwände Süd/Nord 3,00 m, Ost/West 2,70 m | bearbeiten | Approval | ja | 2 | 22 145 | 297 | 0,047 | 0 |
+| **Summe** | | | **15 von 15** | **40** | **453 833** | **8 630** | **0,994** | **0** |
+
+### Je Kategorie
+
+| Kategorie | Aufträge | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Kosten (USD) |
+| --- | --- | --- | --- | --- | --- | --- |
+| zeichnen | 2 | 2 von 2 | 5 | 73 090 | 1 557 | 0,162 |
+| raum | 4 | 4 von 4 | 8 | 91 921 | 1 676 | 0,201 |
+| masse | 3 | 3 von 3 | 4 | 77 224 | 953 | 0,164 |
+| aufbau | 4 | 4 von 4 | 18 | 151 239 | 3 793 | 0,340 |
+| bearbeiten | 2 | 2 von 2 | 5 | 60 359 | 651 | 0,127 |
+| **Summe** | **15** | **15 von 15** | **40** | **453 833** | **8 630** | **0,994** |
+
+Die Kategorien `auswahl`, `frage` und `sperre` kommen bei den neuen Aufträgen nicht vor (die Fragen stehen unter `raum` und `aufbau`; das Sperren decken die alten Aufträge ab).
+
+Werkzeuge der KI über alle Aufträge: `read_component` 12, `propose_change` 12, `describe_type` 12, `read_project_file` 3, `overview` 1. `describe_type` rief sie in 7 von 15 Aufträgen auf (alle vier Aufträge zu Aufbau und Bezugsseite, dazu `raum-3x4-oestlich`, `frage-oberkante-fenster`, `gartenmauer-sockel` und `gartenmauer-drei-einstellungen`), `read_project_file` in 3.
+
+### Folgerungen
+
+**Räumliches Verständnis und Koordinaten ([#293](https://github.com/ghostcrawler24/Formwerk/issues/293)).** Die Antworten zeigen, dass die KI die Koordinaten der Übersicht nutzt und mit ihnen rechnet:
+
+- **Ohne Werkzeug aus dem Systemtext:** `frage-ganz-rechts` und `frage-innen-breite` beantwortete sie mit 0 Werkzeugaufrufen und für je 0,01 USD. Bei der ersten nennt sie Start- und Endpunkt der Gartenmauer („[11, −3] nach [9, −1]“, also bis x = 11 m) und fügt an, dass die rechteste Wand des Hauses `wall-002` bei x = 8 m ist. Bei der zweiten rechnet sie aus den Achsen x = 0 und x = 8 und den Dicken 0,24 m auf 7,76 m und begründet das mit der Bezugsseite `center`. Vor #293 stand in der Übersicht keine Lage; im Lauf „nachher“ schrieb die KI bei `wand-an-ecke`, sie habe den Eckpunkt „aus dem Modell angenommen“.
+- **Ein Aufruf statt Lesen:** Die Aufträge zum Verschieben, Verlängern und Erhöhen der Gartenmauer (`gartenmauer-nach-norden`, `-verlaengern`, `-hoeher`) brauchten je **einen** Werkzeugaufruf, nur `propose_change`, kein `read_component`. Beim Verlängern rechnet sie das Ende von [9, −1] auf [8,293; −0,293] aus (Richtung unverändert, Länge 2,828 m auf 3,828 m); die Achse stimmt in der Prüfung auf einen Zentimeter.
+- **Aus Lage in Wände:** `raum-3x4-oestlich` gelingt im ersten Anlauf, mit vier Wänden im Kreis (10, 0), (13, 0), (13, 4), (10, 4); sie bemerkt, dass die Südwand in der Flucht von `wall-001` liegt und die Westwand 2 m östlich der Achse von `wall-002` (x = 8). `wand-parallel-nord` übernimmt Länge, Höhe, Dicke, Bezugsseite und Layer von `wall-003` (ein `read_component`) und setzt die Achse auf [8, 8] nach [0, 8].
+- **Himmelsrichtung und Seite:** Alle Aufträge, die „links“, „rechts“, „aussen“ oder „nördlich“ verlangen, erreichte sie. `frage-schicht-aussen` leitet aus der Wand Anbau von (8, 10) nach (0, 10) her, dass in Zeichenrichtung rechts Norden ist und die Aussenseite (laut Beschreibung im Norden) rechts, und nennt die Holzschalung. `aufbau-zuweisen` legt den Aufbau so, dass die Holzschalung aussen liegt, ohne die Wand zu spiegeln, und sagt dazu, dass die Wand dadurch 0,35 m dick wird und die Flächen bei Bezugsseite `center` um etwa 5,5 cm nach aussen rücken.
+- **Die Grenze liegt nicht im Rechnen, sondern im Prüfen und im Wissen um Regeln.** `bezugsseite-aussen` war mit 7 Aufrufen und 0,154 USD der teuerste Auftrag: Die KI las dreimal `describe_type`, schloss aus dem Umlaufsinn der vier Wände, dass die Aussenseite rechts ist, und schaltete mit *Bezugsseite umschalten* um. Sie schreibt aber selbst, sie habe nur an einem Beispiel gesehen, wie sich die Achse dabei verschiebt, und konnte das Ergebnis erst nach ihrer Antwort sehen, weil Full Access am Ende des Auftrags anwendet. Das Ziel wurde erreicht, aber nicht nachgeprüft; ob ein Lauf mit schlechterem Gespür scheitert, zeigt dieser Auftrag nicht. Bei `frage-schicht-aussen` nennt sie ausdrücklich, dass sie die Reihenfolge der Schichten „aus dem Feld `referenceOffset` („Abstand ab links“) abgeleitet“ habe und keine Angabe dazu fand; bei `frage-oberkante-fenster` nimmt sie an, die Brüstungshöhe werde von der Wandunterkante gemessen, das stehe nicht ausdrücklich in der Beschreibung der Bauteilart, und sie habe den Record des Fensters nicht lesen können. Beides ist richtig geraten, aber geraten: Die Beschreibung der Art `window` sollte sagen, wovon `sillHeight` gemessen wird, und die von `wall`, in welcher Richtung die Schichten eines Aufbaus stehen. **Nachgeführt** nach dem Code-Review: Die Regeln von `window` und `door` sagen, dass Brüstungs- und Schwellenhöhe von der Unterkante der Wand (Höhe ihrer Achse) gemessen werden; die Regeln von `wall` und das Glossar (*Reference Side*, *Assembly*) sagen, dass links und rechts in Richtung der Achse vom Anfang zum Ende gelten und die Schichten von links nach rechts liegen. `describe_type` und `AGENTS.md` nennen beides.
+
+**Kosten und Aufwand.** 0,994 USD für 15 Aufträge, im Schnitt 0,066 USD. Aufbau ist mit 18 von 40 Werkzeugaufrufen und 0,340 USD ein Drittel der Kosten; dort holt sich die KI die Regeln mit `describe_type`. Die vier Ask-Fragen kosteten zusammen 0,114 USD. Kein Auftrag brauchte einen Reparaturversuch, kein Eintrag wurde blockiert.
+
+**Zu leicht?** 15 von 15 erreicht heisst nicht, dass die KI alles kann; es kann auch heissen, dass die Aufträge zu leicht sind. Dafür spricht: Kein Reparaturversuch, kein blockierter Eintrag, kein Auftrag mit mehr als 7 Werkzeugaufrufen; fünf von 15 Aufträgen erledigte sie mit höchstens einem Aufruf. Jeder Auftrag hat genau eine richtige Lösung mit eindeutigen Zahlen (Meter, Zentimeter), und das Startprojekt ist klein (7 Wände, 2 Öffnungen), so dass die ganze Übersicht im Systemtext steht. Der Lauf misst deshalb vor allem, dass die Werkzeuge und Koordinaten tragen, und kaum, wo die KI an Grenzen kommt. Dagegen spricht nur, dass ältere Aufträge scheiterten (`gesperrte-wand` in allen Läufen „nachher“, `wand-an-ecke` und `wand-teilen` „vorher“); sie liefen hier nicht mit.
+
+**Vorschlag für schwerere Aufträge im nächsten Meilenstein.** Aufträge, bei denen die Antwort nicht aus einer Zahl der Übersicht folgt, so dass auch ein 100-%-Lauf noch etwas aussagt; Ziel ist, dass etwa jeder vierte in `heute` und `lesen` scheitern kann:
+
+- **Mehrdeutig und unvollständig:** „Mach die Wand dicker“ (welche, wie viel) und „Lege eine Wand an“ ohne Länge; erwartet wird eine Rückfrage statt einer Änderung (`unchanged`, Antwort stellt eine Frage). Heute misst kein Auftrag, ob die KI nachfragt.
+- **Schiefe und Bögen:** eine Wand im Winkel von 30° zur Nordrichtung mit gegebener Länge, ein Raum um die Ecke eines nicht rechtwinkligen Grundrisses, eine Bogenwand mit Sehne und Pfeilhöhe. Die Koordinaten helfen dort kaum, die KI muss rechnen.
+- **Mehrere Geschosse:** ein zweites Storey mit Wänden genau über denen des Erdgeschosses, Höhen und `baseOffset` über dem Projektnullpunkt (heute gibt es nur `storey-ground`).
+- **Öffnungen (erst ab M5, wenn die App Fenster und Türen hat):** ein Fenster mittig in einer neu angelegten Wand, eine Tür 50 cm von der Ecke; die Aussenwand Nord teilen, so dass das Fenster in der richtigen Hälfte bleibt.
+- **Verbindungen und Abhängigkeiten:** eine Wand in T-Verbindung an eine Aussenwand, die Ecke eines Raums schliessen, eine Wand verschieben, an der zwei andere hängen.
+- **Absichtlich ungültig:** Dicke 0, ein Fenster breiter als seine Wand, ein Aufbau, der die Wanddicke sprengt; erwartet wird eine Reparatur oder eine Erklärung statt einer Behauptung. Bisher hat kein Lauf einen **Reparaturversuch** ausgelöst, dieser Weg ist ungemessen.
+- **Regeln und Grenzen aus `describe_type`:** „so dünn wie erlaubt“, „so hoch wie erlaubt“, Aufträge, die eine Begriffsdefinition aus dem Glossar brauchen.
+- **Sperre mitten im Auftrag:** eine gesperrte Wand im Raum, den die KI verändern soll (der alte Fehler `gesperrte-wand` ist nicht gelöst), und ein Auftrag ohne Lösung, den sie ablehnen muss.
+- **Grösseres Projekt:** ein Startprojekt mit 30 Wänden und mehreren Storeys, damit die Übersicht nicht mehr in den Systemtext passt und `select_by_criteria` sowie `read_component` gebraucht werden.
+- **Dieselben Aufträge in `heute` und `lesen` laufen lassen**, einmal am Ende des nächsten Meilensteins: Ob `describe_type` und `read_project_file` die Aufbau-Aufträge tragen, belegt dieser Lauf nur für `lesen` (12 Aufrufe von `describe_type` in 7 Aufträgen), nicht gegen `heute`. Etwa 1 USD.
+
+### Geänderte Aufträge und erste Kommentare (02.11.2026)
+
+Nach der Vorgabe „nur Funktionen der aktuellen Version“ laufen die zwei geänderten Aufträge noch einmal, per IDs, Variante `lesen`, `claude-sonnet-5-5`, mit Kommentar der KI ([#300](https://github.com/ghostcrawler24/Formwerk/issues/300)):
+
+| Auftrag | Kategorie | Erfolg | Werkzeugaufrufe | Tokens ein | Tokens aus | Kosten mit Kommentar |
+| --- | --- | --- | --- | --- | --- | --- |
+| `frage-oberkante-wand-anbau` (ersetzt `frage-oberkante-fenster`) | raum | ja | 2 | 14 109 | 438 | 0,033 USD |
+| `beschreibungen-setzen` (nur Wände) | bearbeiten | ja | 4 | 38 811 | 815 | 0,115 USD |
+
+`frage-oberkante-wand-anbau` lief einmal (Lauf `lauf-1793642889`), `beschreibungen-setzen` zweimal: Im ersten Lauf hielt die KI in ihrem Kommentar die eigenen Beschreibungen für „schon gesetzt“, weil die Nachfrage im Orchestrator des Auftrags läuft und ihre Übersicht den Stand **nach** dem Auftrag zeigt, ohne dass sie das wusste. Seither sagt die Nachfrage es ausdrücklich (`COMMENT_STATE`); der zweite Lauf (`lauf-1793643265`) gibt einen stimmigen Kommentar. Die Kommentare liegen unter `ai/tests/kommentare/<Lauf-ID>.md` im Benutzerordner.
+
+Was die Kommentare schon zeigen (gesammelt, ausgewertet erst im AI Harness):
+
+- **Kennwerte:** `baseOffset` und `topOffset` fehlen in den Kennwerten der Wand. Für Höhenfragen braucht die KI deshalb `read_component`; sie schlägt absolute Höhen (`bottomElevation`, `topElevation`) vor.
+- **Rolle einer Wand:** Ob eine Wand aussen, innen oder frei stehend ist, leitet die KI aus Namen und Beschreibung ab. Ein Feld dafür würde die Zuordnung eindeutig machen.
+- **Kontext der Nachfrage:** Die Ergebnisse der Werkzeugaufrufe (z. B. die Antwort von `propose_change`) und der Stand vor dem Auftrag fehlen der Nachfrage. Ein echtes Fortsetzen des Gesprächs beim Anbieter gibt es im Orchestrator nicht; das gehört zum Harness.
+- **Schema der Befehle:** Das Format von `changeObjectParameters` leitete die KI aus dem Muster ab, statt es mit `describe_type` nachzuschlagen.
+
+## Folgerungen für den AI Harness
+
+**Beschluss 02.11.2026:** An der KI wird ausserhalb des AI Harness nichts mehr geändert; weitere Verbesserungen der KI kommen mit dem Harness. Er ersetzt die heutige Struktur (Kontext und Übersicht, Werkzeuge, AI Change Set, Testaufträge und ihr Lauf). Was M10 und M3.8 gebaut haben, dient ihm nur noch als Referenz und zur Optimierung. Die Punkte unten sind darum Material für den Harness, keine Aufgaben für einen Meilenstein davor.
+
+Der Entscheid zum Schreibweg steht in [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md): lesen direkt, schreiben über Befehle, der Patch bleibt Prototyp. Aus den Läufen folgt für den AI Harness:
+
+- **Die Regel der Reparaturversuche** muss einen Ersatz zulassen, der aus einem blockierten Eintrag die gesperrten Bauteile herausnimmt (`gesperrte-wand`). Heute verliert die KI damit einen Auftrag, den sie vorher mit mehr Aufrufen schaffte.
+- **Geometrie fehlt in der Übersicht:** Bei `wand-an-ecke` schreibt die KI, sie habe den Eckpunkt (8, 0) „aus dem Modell angenommen“, weil keine Koordinaten der Wandenden vorkommen. Das ging gut, ist aber geraten. Kennwerte mit Anfangs- und Endpunkt der Achse wären der nächste Schritt. **Erledigt** mit [#293](https://github.com/ghostcrawler24/Formwerk/issues/293); was die KI daraus macht, steht unter [Lauf „neue Aufträge von M3.8“](#lauf-neue-aufträge-von-m38).
+- **Die Testaufträge** messen Lesen von Doku und Format kaum. Für `describe_type` und `AGENTS.md` braucht der Harness Aufträge, die Begriffe, Grenzen oder Regeln verlangen (z. B. „mach die Wand so dünn wie erlaubt“).
+- **Patches** nur als Vorschlag für Felder ohne eigenen Befehl, nie für Verknüpfungen, Teilen oder anderes über mehrere Dateien.
+
+Unabhängig von den Zahlen gilt nach M3.8 für [Was fehlt](#was-fehlt):
+
+- **Erledigt:** Übersicht mit Kennwerten und Beschreibung, Feld `description`, Erklärung der Begriffe und Befehle mit Beispielen (`describe_type`), Projektdateien lesen (`read_project_file`), Gespräche als Archiv im Benutzerordner. Ein Schreibweg für Felder ohne eigenen Befehl gibt es nur als Prototyp (`propose_patch`, ohne Vorschau, Undo und Provenance).
+- **Weiter offen:** Gedächtnis zwischen Aufträgen (das Archiv geht nicht an die KI), Kataloge der CAD-Attribute, Kriterien mit Lage und Verbindungen, Fenster und Türen anlegen, Fragen zur Software ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).

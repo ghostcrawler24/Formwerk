@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "trimWall",
+    "wallId": "wall-001",
+    "point": [1.5, 0.0]
+  }
+}

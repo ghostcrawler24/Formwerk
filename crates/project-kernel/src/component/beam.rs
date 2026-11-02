@@ -19,6 +19,13 @@ impl ComponentModule for Beam {
         ComponentKind::Beam
     }
 
+    fn rules(&self) -> &'static [&'static str] {
+        &[
+            "Der Unterzug steht auf einem Base Storey des Projekts (references.baseStorey).",
+            "Der Unterzug liegt auf einem Layer des Projekts (layerRef).",
+        ]
+    }
+
     fn bounding_box(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let axis = json
             .get("placement")

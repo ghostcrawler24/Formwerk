@@ -85,7 +85,14 @@ pub enum AiOrderStatus {
 pub enum AiChatLine {
     /// What the user wrote, shown on the right. An order never adds it: the UI puts it in
     /// front of the lines of the order, and it is part of the saved chat (#220).
-    User { text: String },
+    User {
+        text: String,
+        /// The AI Interaction Mode the order was sent in (#281); left out in a chat from
+        /// before.
+        #[serde(default)]
+        #[specta(optional)]
+        mode: Option<AiMode>,
+    },
     /// A text of the AI, shown on the left.
     Ai { text: String },
     /// A line of the system: something done (`ok`, ✓) or failed (✗), e.g. a tool the AI

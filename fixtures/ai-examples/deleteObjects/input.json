@@ -1,0 +1,6 @@
+{
+  "change": {
+    "type": "deleteObjects",
+    "entityIds": ["wall-006"]
+  }
+}

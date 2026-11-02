@@ -6,7 +6,7 @@ use project_kernel::{
     CadAttributeKind, ChangeStatus, ParameterBound, ParameterCondition, ParameterGroup,
     ParameterKind, ParameterOption, ParameterSetting, ParameterValue, ProjectChange,
     ProjectKernelError, applicable_settings, apply_change, load_project, object_parameters,
-    parameter_list, tool_standard_values, validate_project_path,
+    parameter_list, preset_parameter_list, tool_standard_values, validate_project_path,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -151,6 +151,7 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("sideSurfaces.end", ParameterGroup::Surfaces),
             ("sideSurfaces.top", ParameterGroup::Surfaces),
             ("sideSurfaces.bottom", ParameterGroup::Surfaces),
+            ("description", ParameterGroup::General),
         ]
     );
     let parameter = |key: &str| list.iter().find(|parameter| parameter.key == key).unwrap();
@@ -319,6 +320,7 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("sideSurfaces.end".to_string(), None),
             ("sideSurfaces.top".to_string(), None),
             ("sideSurfaces.bottom".to_string(), None),
+            ("description".to_string(), None),
         ]
     );
     let wall_002 = values("wall-002");
@@ -768,7 +770,7 @@ fn what_the_parameter_list_does_not_allow_is_an_invalid_change() {
         (
             vec!["slab-direct-001"],
             vec![set("height", number(3.0))],
-            "slab-direct-001 has no parameter list",
+            "height is no parameter of a slab",
         ),
         (
             vec!["wall-001"],
@@ -816,7 +818,7 @@ fn the_standard_values_of_the_wall_tool_are_those_of_the_kernel_on_the_layer_wan
 
     let values = tool_standard_values(&snapshot, "wall").expect("the wall has a parameter list");
 
-    let keys = parameter_list("wall")
+    let keys = preset_parameter_list("wall")
         .unwrap()
         .into_iter()
         .map(|parameter| parameter.key)
@@ -827,7 +829,11 @@ fn the_standard_values_of_the_wall_tool_are_those_of_the_kernel_on_the_layer_wan
             .map(|setting| setting.key.clone())
             .collect::<Vec<_>>(),
         keys,
-        "one value per parameter, in the order of the list"
+        "one value per parameter of the presets, in the order of the list"
+    );
+    assert!(
+        !keys.iter().any(|key| key == "description"),
+        "the description belongs to one wall, not to the tool"
     );
     let value = |key: &str| {
         values

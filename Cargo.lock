@@ -61,6 +61,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ai-tasks"
+version = "0.1.0"
+dependencies = [
+ "ai-claude",
+ "ai-provider",
+ "application-orchestrator",
+ "geometry",
+ "git2",
+ "json-patch",
+ "project-kernel",
+ "serde",
+ "serde_json",
+ "version-control-git",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -105,6 +121,7 @@ dependencies = [
  "geometry",
  "geometry-occt",
  "git2",
+ "json-patch",
  "project-kernel",
  "serde",
  "serde_json",

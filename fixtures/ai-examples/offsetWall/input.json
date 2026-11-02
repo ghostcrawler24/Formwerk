@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "offsetWall",
+    "wallId": "wall-006",
+    "distance": 0.5
+  }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "ai-tasks"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Der Lauf der Testaufträge gegen Claude (#280, tests/claude.rs, `#[ignore]`): ein eigenes
+# Test-Crate, damit nur er den Adapter ai-claude mit dem HTTP-Client baut und kein Testbau
+# des Orchestrators Netz hat (ADR 0008). Die Aufträge, die Varianten und den Lauf teilt er
+# mit application-orchestrator/tests/ai_tasks.rs (tests/support/ai_tasks.rs per `#[path]`).
+# Die Bibliothek ist leer; nur das Testprogramm unter tests/, ohne Doctests.
+[lib]
+test = false
+doctest = false
+
+[dev-dependencies]
+application-orchestrator = { path = "../application-orchestrator" }
+project-kernel = { path = "../project-kernel" }
+geometry = { path = "../geometry" }
+ai-provider = { path = "../ai-provider" }
+ai-claude = { path = "../ai-claude" }
+version-control-git = { path = "../version-control-git" }
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
+json-patch = { version = "4", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

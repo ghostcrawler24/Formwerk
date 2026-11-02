@@ -9,7 +9,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { expect } from "vitest";
@@ -317,4 +317,115 @@ export function git(...args: string[]): string {
     throw new Error(`git ${args.join(" ")} failed (${result.status}): ${result.stderr.trim()}`);
   }
   return result.stdout;
+}
+
+// The chat „KI“ and the files of its orders (M10, #232), shared by the demos that talk to the
+// fake AI provider.
+
+/** The field of the chat for the order. */
+export function messageField(): ChainablePromiseElement {
+  return browser().$('textarea[aria-label="Nachricht an die KI"]');
+}
+
+/** Types `text` into the chat and sends it, and waits until the order has ended. */
+export async function sendOrder(text: string): Promise<void> {
+  await messageField().setValue(text);
+  await browser().$(".ai-chat").$("button=Senden").click();
+  await expect
+    .poll(() => browser().$('.ai-chat [role="status"]').getText(), { timeout: WAIT_TIMEOUT_MS })
+    .toBe("");
+  await expect
+    .poll(() => browser().$('ol[aria-label="Verlauf"]').getText(), { timeout: WAIT_TIMEOUT_MS })
+    .toContain(text);
+}
+
+/** The list „Vorschläge der KI“ of the open AI Change Set. */
+export function proposalList(): ChainablePromiseElement {
+  return browser().$('[aria-label="Vorschläge der KI"]');
+}
+
+/** The item of entry `number` in „Vorschläge der KI“, with its buttons. */
+export function proposal(number: number): ChainablePromiseElement {
+  return proposalList().$(`li:has(> button[aria-label^="Eintrag ${number}:"])`);
+}
+
+/**
+ * The Schloss of the wall `entityId` in the panel „Bauteile“: a new wall is named „Wand“, so
+ * the Schloss names it with its ID („Für KI gesperrt: Wand (wall-001)“).
+ */
+export function lockButton(entityId: string): ChainablePromiseElement {
+  return browser().$(`.component-list-lock[aria-label="Für KI gesperrt: Wand (${entityId})"]`);
+}
+
+/** The IDs of the walls in the project folder, sorted. */
+export function wallIds(): string[] {
+  const objects = path.join(bound().projectFolder(), "objects");
+  if (!existsSync(objects)) {
+    return [];
+  }
+  return readdirSync(objects)
+    .filter((name) => name.startsWith("wall-") && existsSync(path.join(objects, name, "object.json")))
+    .sort();
+}
+
+/** The counter of the walls in `id-counters.json`; `undefined` before the first wall. */
+export function wallCounter(): number | undefined {
+  const counters = JSON.parse(readFileSync(path.join(bound().projectFolder(), "id-counters.json"), "utf8")) as {
+    counters: Record<string, number>;
+  };
+  return counters.counters.wall;
+}
+
+/** The text of the file of the wall `entityId`, byte for byte. */
+export function wallFile(entityId: string): string {
+  return readFileSync(path.join(bound().projectFolder(), "objects", entityId, "object.json"), "utf8");
+}
+
+/** One line of a Provenance Log of the AI, as far as the demo reads it. */
+export interface ProvenanceEntry {
+  provider: string;
+  mode: string;
+  request: string;
+  result: { entries: { decision: string }[] };
+}
+
+/** The files under `provenance/ai/` in the project folder, sorted. */
+export function provenanceFiles(): string[] {
+  const folder = path.join(bound().projectFolder(), "provenance", "ai");
+  if (!existsSync(folder)) {
+    return [];
+  }
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".jsonl"))
+    .sort();
+}
+
+/** The entries of all Provenance Logs of the AI, one line per file. */
+export function provenanceEntries(): ProvenanceEntry[] {
+  return provenanceFiles().flatMap((name) =>
+    readFileSync(path.join(bound().projectFolder(), "provenance", "ai", name), "utf8")
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line) as ProvenanceEntry),
+  );
+}
+
+/** A call of „Änderung vorschlagen“ for a new straight wall on the Erdgeschoss. */
+export function proposeWall(id: string, axis: { start: readonly number[]; end: readonly number[] }) {
+  return {
+    id,
+    name: "propose_change",
+    arguments: {
+      change: {
+        type: "createWall",
+        baseStorey: "storey-ground",
+        start: axis.start,
+        end: axis.end,
+        parameters: [
+          { key: "height", value: 2.8 },
+          { key: "thickness", value: 0.24 },
+        ],
+      },
+    },
+  };
 }

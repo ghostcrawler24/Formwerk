@@ -20,6 +20,7 @@ use crate::deletion::delete_objects;
 use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
 use crate::project_settings::change_project_settings;
+use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
 use crate::split_objects::split_objects;
@@ -331,13 +332,29 @@ impl ProjectChange {
                 })
                 .exempt()
             }
+            Self::ReplaceRecords(replacements) => ChangeDescription::new(
+                "Records ersetzen",
+                "Die Records wurden nicht ersetzt",
+                move |snapshot| replace_records(snapshot, replacements),
+            )
+            .blocked_by_new_errors(),
         }
     }
 }
 
-/// Whether the report `after` has an error that the report `before` lacks, compared by path
-/// and message.
+/// Whether the report `after` has an error that the report `before` lacks (see
+/// [`new_errors`]).
 fn adds_errors(before: &ValidationReport, after: &ValidationReport) -> bool {
+    !new_errors(before, after).is_empty()
+}
+
+/// The errors of the report `after` that the report `before` lacks, compared by path and
+/// message, in the order of `after`: what blocks a change that is only blocked by new errors,
+/// e.g. „Records ersetzen“.
+pub fn new_errors<'a>(
+    before: &ValidationReport,
+    after: &'a ValidationReport,
+) -> Vec<&'a ValidationDiagnostic> {
     let key = |diagnostic: &ValidationDiagnostic| {
         (
             diagnostic.path().map(Path::to_path_buf),
@@ -350,5 +367,6 @@ fn adds_errors(before: &ValidationReport, after: &ValidationReport) -> bool {
         .collect::<BTreeSet<_>>();
     after
         .diagnostics_of(ValidationSeverity::Error)
-        .any(|diagnostic| !known.contains(&key(diagnostic)))
+        .filter(|diagnostic| !known.contains(&key(diagnostic)))
+        .collect()
 }

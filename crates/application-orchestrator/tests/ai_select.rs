@@ -115,9 +115,16 @@ fn the_tool_is_offered_in_ask_mode_after_the_reading_tools() {
         .iter()
         .map(|tool| tool.name.clone())
         .collect();
+    // „Typ beschreiben“ (#286) comes after it.
     assert_eq!(
         offered,
-        ["overview", "read_component", "select_by_criteria"]
+        [
+            "overview",
+            "read_component",
+            "select_by_criteria",
+            "read_project_file",
+            "describe_type"
+        ]
     );
 }
 

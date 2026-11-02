@@ -64,7 +64,7 @@ fn tool_results(request: &AiRequest) -> String {
 }
 
 #[test]
-fn an_order_in_ask_mode_gets_the_answer_with_the_overview_in_the_context_and_no_parameters() {
+fn an_order_in_ask_mode_gets_the_answer_with_the_overview_and_its_key_values_in_the_context() {
     let user_data = UserDataFolder::new();
     let provider = Arc::new(
         ScriptedProvider::from_json(r#"[{ "text": "Die Wand hat ein Fenster und eine Tür." }]"#)
@@ -99,10 +99,13 @@ fn an_order_in_ask_mode_gets_the_answer_with_the_overview_in_the_context_and_no_
             "the context should name {overview}:\n{context}"
         );
     }
-    for parameter in ["thickness", "0.24", "sillHeight", "centerDistanceAlongHost"] {
+    // #284: the overview has the Kennwerte (a wall's thickness), but not all parameters.
+    assert!(context.contains("keyValues"), "{context}");
+    assert!(context.contains("0.24"), "{context}");
+    for parameter in ["thresholdHeight", "centerDistanceAlongHost"] {
         assert!(
             !context.contains(parameter),
-            "the context should hold no parameter, holds {parameter}:\n{context}"
+            "the context should hold no other parameter, holds {parameter}:\n{context}"
         );
     }
 }
@@ -197,10 +200,16 @@ fn in_ask_mode_only_reading_tools_are_offered_and_no_file_is_written() {
         .iter()
         .map(|tool| tool.name.clone())
         .collect();
-    // Selecting changes nothing either (#229).
+    // Selecting changes nothing either (#229), nor does describing a type (#286).
     assert_eq!(
         offered,
-        ["overview", "read_component", "select_by_criteria"]
+        [
+            "overview",
+            "read_component",
+            "select_by_criteria",
+            "read_project_file",
+            "describe_type"
+        ]
     );
     let results = tool_results(&provider.requests()[1]);
     assert!(results.contains("window-001"), "{results}");

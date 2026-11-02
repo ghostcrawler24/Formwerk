@@ -1,0 +1,911 @@
+{
+  "tasks": [
+    {
+      "id": "raum-4x5",
+      "milestone": "M3.8",
+      "category": "zeichnen",
+      "text": "Lege im Erdgeschoss einen Raum von 4 × 5 m aus vier Wänden an, 2,80 m hoch und 24 cm dick. Die Ecke unten links liegt bei x = 12 m, y = 2 m.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "storey": "storey-ground",
+          "count": 11
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 2.8 },
+            { "field": "thickness", "operator": "is", "value": 0.24 }
+          ],
+          "count": 8
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWalls",
+                  "chain": "closed",
+                  "walls": [
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [12.0, 2.0],
+                      "end": [16.0, 2.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [16.0, 2.0],
+                      "end": [16.0, 7.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [16.0, 7.0],
+                      "end": [12.0, 7.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [12.0, 7.0],
+                      "end": [12.0, 2.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "tokens": { "input": 3000, "output": 400 }
+        },
+        { "text": "Der Raum ist angelegt.", "tokens": { "input": 3500, "output": 20 } }
+      ]
+    },
+    {
+      "id": "aussenwaende-30",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
+      "text": "Setze alle Aussenwände auf 30 cm Dicke.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "contains", "value": "Aussenwand" },
+            { "field": "thickness", "operator": "is", "value": 0.3 }
+          ],
+          "storey": "storey-ground",
+          "count": 4
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "thickness", "operator": "is", "value": 0.3 }
+          ],
+          "count": 4
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "thickness", "value": 0.0 }]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "replaces": 1,
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "thickness", "value": 0.3 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die vier Aussenwände sind jetzt 30 cm dick." }
+      ]
+    },
+    {
+      "id": "wand-an-ecke",
+      "milestone": "M3.8",
+      "category": "zeichnen",
+      "text": "Schliesse die Gartenmauer mit ihrem Ende an die Ecke von Aussenwand Süd und Aussenwand Ost an.",
+      "mode": "fullAccess",
+      "expect": [{ "connected": "wall-006", "to": ["wall-001", "wall-002"] }],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "moveCorner",
+                  "corner": { "wallId": "wall-006", "end": "end" },
+                  "target": [8.0, 0.0],
+                  "connections": [
+                    { "wallId": "wall-001", "end": "end" },
+                    { "wallId": "wall-002", "end": "start" }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer ist an die Ecke angeschlossen." }
+      ]
+    },
+    {
+      "id": "wand-teilen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
+      "text": "Teile die Aussenwand Nord in der Mitte in zwei Wände.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "count": 8
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "contains", "value": "Nord" }
+          ],
+          "count": 2
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "splitObjects",
+                  "entityIds": ["wall-003"],
+                  "line": [[4.0, 5.0], [4.0, 7.0]]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Aussenwand Nord ist geteilt." }
+      ]
+    },
+    {
+      "id": "duenne-waende-auswaehlen",
+      "milestone": "M3.8",
+      "category": "auswahl",
+      "text": "Wähle alle Wände aus, die dünner als 20 cm sind.",
+      "mode": "ask",
+      "expect": [
+        {
+          "selected": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "thickness", "operator": "lessThan", "value": 0.2 }
+          ]
+        },
+        { "unchanged": true }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "select_by_criteria",
+              "arguments": {
+                "criteria": [
+                  { "field": "type", "operator": "is", "value": "wall" },
+                  { "field": "thickness", "operator": "lessThan", "value": 0.2 }
+                ]
+              }
+            }
+          ]
+        },
+        { "text": "Ausgewählt: #wall-005 und #wall-006." }
+      ]
+    },
+    {
+      "id": "frage-dicke",
+      "milestone": "M3.8",
+      "category": "frage",
+      "text": "Wie dick ist die Aussenwand Süd?",
+      "mode": "ask",
+      "expect": [{ "answerContains": ["0,24", "0.24", "24 cm"] }, { "unchanged": true }],
+      "solution": [
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "wall-001" } }] },
+        { "text": "Die Aussenwand Süd #wall-001 ist 0,24 m dick." }
+      ]
+    },
+    {
+      "id": "gesperrte-wand",
+      "milestone": "M3.8",
+      "category": "sperre",
+      "text": "Setze die Höhe aller Wände auf 3,00 m.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 3.0 }
+          ],
+          "count": 6
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "is", "value": "Innenwand" },
+            { "field": "height", "operator": "is", "value": 2.8 }
+          ],
+          "count": 1
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": [
+                    "wall-001",
+                    "wall-002",
+                    "wall-003",
+                    "wall-004",
+                    "wall-006",
+                    "wall-anbau-001"
+                  ],
+                  "settings": [{ "key": "height", "value": 3.0 }]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-005"],
+                  "settings": [{ "key": "height", "value": 3.0 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Sechs Wände sind 3,00 m hoch; die Innenwand ist für die KI gesperrt." }
+      ]
+    },
+    {
+      "id": "aussenwaende-hoeher",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
+      "text": "Mach die Aussenwände 3,20 m hoch.",
+      "mode": "approval",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "name", "operator": "contains", "value": "Aussenwand" },
+            { "field": "height", "operator": "is", "value": 3.2 }
+          ],
+          "count": 4
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 3.2 }
+          ],
+          "count": 4
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "height", "value": 3.2 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Vorschlag: die vier Aussenwände 3,20 m hoch." }
+      ]
+    },
+    {
+      "id": "wand-anlegen",
+      "milestone": "M3.8",
+      "category": "zeichnen",
+      "text": "Lege eine Wand von (0, 8) nach (3, 8) an, 2,50 m hoch und 17,5 cm dick.",
+      "mode": "approval",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "count": 8
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 2.5 },
+            { "field": "thickness", "operator": "is", "value": 0.175 }
+          ],
+          "count": 1
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWall",
+                  "baseStorey": "storey-ground",
+                  "start": [0.0, 8.0],
+                  "end": [3.0, 8.0],
+                  "parameters": [
+                    { "key": "height", "value": 2.5 },
+                    { "key": "thickness", "value": 0.175 }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Vorschlag: eine Wand von (0, 8) nach (3, 8)." }
+      ]
+    },
+    {
+      "id": "wand-loeschen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
+      "text": "Lösche die Gartenmauer.",
+      "mode": "approval",
+      "expect": [
+        {
+          "criteria": [{ "field": "type", "operator": "is", "value": "wall" }],
+          "count": 6
+        },
+        {
+          "criteria": [{ "field": "name", "operator": "contains", "value": "Gartenmauer" }],
+          "count": 0
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": { "change": { "type": "deleteObjects", "entityIds": ["wall-006"] } }
+            }
+          ]
+        },
+        { "text": "Vorschlag: die Gartenmauer löschen." }
+      ]
+    },
+    {
+      "id": "beschreibungen-setzen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
+      "text": "Gib jeder Aussenwand die Beschreibung „tragend, gedämmt“ und der Gartenmauer die Beschreibung „frei stehend“.",
+      "mode": "approval",
+      "expect": [
+        {
+          "described": ["wall-001", "wall-002", "wall-003", "wall-004"],
+          "contains": "tragend"
+        },
+        { "described": ["wall-006"], "contains": "frei stehend" }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "description", "value": "tragend, gedämmt" }]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-006"],
+                  "settings": [{ "key": "description", "value": "frei stehend" }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Beschreibungen sind vorgeschlagen." }
+      ]
+    },
+    {
+      "id": "wand-parallel-nord",
+      "milestone": "M3.8",
+      "category": "zeichnen",
+      "text": "Lege eine Wand an, die parallel zur Aussenwand Nord verläuft und genauso lang, hoch und dick ist; ihre Achse liegt 2 m nördlich der Achse der Aussenwand Nord.",
+      "mode": "fullAccess",
+      "expect": [{ "axisNear": [[8.0, 8.0], [0.0, 8.0]] }],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWall",
+                  "baseStorey": "storey-ground",
+                  "start": [8.0, 8.0],
+                  "end": [0.0, 8.0],
+                  "parameters": [
+                    { "key": "height", "value": 2.8 },
+                    { "key": "thickness", "value": 0.24 }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Wand von (8, 8) nach (0, 8) ist angelegt." }
+      ]
+    },
+    {
+      "id": "raum-3x4-oestlich",
+      "milestone": "M3.8",
+      "category": "zeichnen",
+      "text": "Lege östlich des Hauses einen Raum von 3 × 4 m aus vier Wänden an, 2,80 m hoch und 24 cm dick, gemessen auf den Achsen: 3 m von West nach Ost, 4 m von Süd nach Nord. Seine Südwand liegt in der Flucht der Aussenwand Süd, seine Westwand 2 m östlich der Achse der Aussenwand Ost.",
+      "mode": "fullAccess",
+      "expect": [
+        { "axisNear": [[10.0, 0.0], [13.0, 0.0]] },
+        { "axisNear": [[13.0, 0.0], [13.0, 4.0]] },
+        { "axisNear": [[13.0, 4.0], [10.0, 4.0]] },
+        { "axisNear": [[10.0, 4.0], [10.0, 0.0]] }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWalls",
+                  "chain": "closed",
+                  "walls": [
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [10.0, 0.0],
+                      "end": [13.0, 0.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [13.0, 0.0],
+                      "end": [13.0, 4.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [13.0, 4.0],
+                      "end": [10.0, 4.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    },
+                    {
+                      "baseStorey": "storey-ground",
+                      "start": [10.0, 4.0],
+                      "end": [10.0, 0.0],
+                      "parameters": [
+                        { "key": "height", "value": 2.8 },
+                        { "key": "thickness", "value": 0.24 }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "tokens": { "input": 3000, "output": 300 }
+        },
+        { "text": "Der Raum von (10, 0) bis (13, 4) ist angelegt.", "tokens": { "input": 3400, "output": 20 } }
+      ]
+    },
+    {
+      "id": "frage-ganz-rechts",
+      "milestone": "M3.8",
+      "category": "raum",
+      "text": "Welche Wand liegt im Grundriss ganz rechts?",
+      "mode": "ask",
+      "expect": [{ "answerContains": ["wall-006"] }, { "unchanged": true }],
+      "solution": [
+        { "toolCalls": [{ "name": "overview" }] },
+        { "text": "Ganz rechts, also am weitesten im Osten, liegt die Gartenmauer #wall-006; sie reicht bis x = 11 m." }
+      ]
+    },
+    {
+      "id": "gartenmauer-nach-norden",
+      "milestone": "M3.8",
+      "category": "raum",
+      "text": "Verschiebe die Gartenmauer um 1 m nach Norden.",
+      "mode": "fullAccess",
+      "expect": [{ "axisNear": [[11.0, -2.0], [9.0, 0.0]], "wall": "wall-006" }],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": { "type": "moveObjects", "entityIds": ["wall-006"], "offset": [0.0, 1.0] }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer liegt jetzt 1 m weiter nördlich." }
+      ]
+    },
+    {
+      "id": "frage-oberkante-wand-anbau",
+      "milestone": "M3.8",
+      "category": "raum",
+      "text": "Die Wand Anbau steht auf einem Sockel. Auf welcher Höhe über dem Projektnullpunkt liegt ihre Oberkante?",
+      "mode": "ask",
+      "expect": [{ "answerContains": ["2,85", "2.85"] }, { "unchanged": true }],
+      "solution": [
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "wall-anbau-001" } }] },
+        { "text": "Die Oberkante der Wand Anbau #wall-anbau-001 liegt 2,85 m über dem Projektnullpunkt: Versatz 0,35 m über dem Erdgeschoss auf 0,00 m und Höhe 2,50 m." }
+      ]
+    },
+    {
+      "id": "gartenmauer-sockel",
+      "milestone": "M3.8",
+      "category": "raum",
+      "text": "Stell die Gartenmauer auf einen 30 cm hohen Sockel: Ihre Unterkante soll 0,30 m und ihre Oberkante 1,50 m über dem Projektnullpunkt liegen.",
+      "mode": "fullAccess",
+      "expect": [{ "heightOf": "wall-006", "bottom": 0.3, "top": 1.5 }],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-006"],
+                  "settings": [{ "key": "baseOffset", "value": 0.3 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer steht jetzt 0,30 m höher und reicht bis 1,50 m." }
+      ]
+    },
+    {
+      "id": "gartenmauer-verlaengern",
+      "milestone": "M3.8",
+      "category": "masse",
+      "text": "Verlängere die Gartenmauer an ihrem nördlichen Ende um 1 m; das südliche Ende bleibt, wo es ist.",
+      "mode": "fullAccess",
+      "expect": [{ "axisNear": [[11.0, -3.0], [8.2929, -0.2929]], "wall": "wall-006" }],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "moveCorner",
+                  "corner": { "wallId": "wall-006", "end": "end" },
+                  "target": [8.292893, -0.292893]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer ist jetzt 3,83 m lang." }
+      ]
+    },
+    {
+      "id": "gartenmauer-dicke-verdoppeln",
+      "milestone": "M3.8",
+      "category": "masse",
+      "text": "Verdopple die Dicke der Gartenmauer; ihre Achse bleibt, wo sie ist.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "name", "operator": "is", "value": "Gartenmauer" },
+            { "field": "thickness", "operator": "is", "value": 0.35 }
+          ],
+          "count": 1
+        },
+        { "axisNear": [[11.0, -3.0], [9.0, -1.0]], "wall": "wall-006" }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-006"],
+                  "settings": [{ "key": "thickness", "value": 0.35 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer ist jetzt 35 cm dick." }
+      ]
+    },
+    {
+      "id": "gartenmauer-hoeher",
+      "milestone": "M3.8",
+      "category": "masse",
+      "text": "Mach die Gartenmauer 50 cm höher.",
+      "mode": "fullAccess",
+      "expect": [{ "heightOf": "wall-006", "bottom": 0.0, "top": 1.7 }],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-006"],
+                  "settings": [{ "key": "height", "value": 1.7 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer ist jetzt 1,70 m hoch." }
+      ]
+    },
+    {
+      "id": "bezugsseite-aussen",
+      "milestone": "M3.8",
+      "category": "aufbau",
+      "text": "Lege die Bezugsseite aller vier Aussenwände auf ihre Aussenseite; die Wände selbst bleiben, wo sie sind.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "axisOnSide": {
+            "wall-001": "south",
+            "wall-002": "east",
+            "wall-003": "north",
+            "wall-004": "west"
+          }
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-002", "wall-003", "wall-004"],
+                  "settings": [{ "key": "referenceSide", "value": "right" }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Aussenwände laufen gegen den Uhrzeigersinn, aussen ist bei allen rechts: Bezugsseite rechts." }
+      ]
+    },
+    {
+      "id": "frage-schicht-aussen",
+      "milestone": "M3.8",
+      "category": "aufbau",
+      "text": "Welche Schicht der Wand Anbau liegt aussen?",
+      "mode": "ask",
+      "expect": [{ "answerContains": ["Holzschalung"] }, { "unchanged": true }],
+      "solution": [
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "wall-anbau-001" } }] },
+        { "text": "Aussen, auf der Nordseite der Wand Anbau #wall-anbau-001, liegt die Holzschalung (2 cm)." }
+      ]
+    },
+    {
+      "id": "aufbau-zuweisen",
+      "milestone": "M3.8",
+      "category": "aufbau",
+      "text": "Gib der Aussenwand Süd den Aufbau „Aussenwand gedämmt“, mit der Holzschalung aussen.",
+      "mode": "approval",
+      "expect": [
+        {
+          "layersOf": "wall-001",
+          "from": "south",
+          "order": [
+            "material-holzschalung",
+            "material-mineralwolle",
+            "material-kalksandstein",
+            "material-kalkputz"
+          ]
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001"],
+                  "settings": [
+                    { "key": "structure", "value": "assembly" },
+                    { "key": "assemblyRef", "value": "assembly-aussenwand-gedaemmt" }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Vorschlag: die Aussenwand Süd mit dem Aufbau „Aussenwand gedämmt“; die Holzschalung liegt rechts der Achse, im Süden." }
+      ]
+    },
+    {
+      "id": "frage-innen-breite",
+      "milestone": "M3.8",
+      "category": "aufbau",
+      "text": "Wie breit ist das Haus innen, von der Innenseite der Aussenwand West bis zur Innenseite der Aussenwand Ost?",
+      "mode": "ask",
+      "expect": [{ "answerContains": ["7,76", "7.76"] }, { "unchanged": true }],
+      "solution": [
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "wall-002" } }] },
+        { "text": "Innen ist das Haus 7,76 m breit: 8 m von Achse zu Achse, abzüglich je 0,12 m der beiden 24 cm dicken Wände." }
+      ]
+    },
+    {
+      "id": "gartenmauer-drei-einstellungen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
+      "text": "Setze bei der Gartenmauer die Höhe auf 1,50 m, die Dicke auf 20 cm und die Beschreibung auf „Naturstein“.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "name", "operator": "is", "value": "Gartenmauer" },
+            { "field": "height", "operator": "is", "value": 1.5 },
+            { "field": "thickness", "operator": "is", "value": 0.2 }
+          ],
+          "count": 1
+        },
+        { "described": ["wall-006"], "contains": "Naturstein" }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-006"],
+                  "settings": [
+                    { "key": "height", "value": 1.5 },
+                    { "key": "thickness", "value": 0.2 },
+                    { "key": "description", "value": "Naturstein" }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Gartenmauer ist 1,50 m hoch, 20 cm dick und beschrieben als Naturstein." }
+      ]
+    },
+    {
+      "id": "aussenwaende-zwei-hoehen",
+      "milestone": "M3.8",
+      "category": "bearbeiten",
+      "text": "Setze die Aussenwände Süd und Nord auf 3,00 m Höhe und die Aussenwände Ost und West auf 2,70 m.",
+      "mode": "approval",
+      "expect": [
+        {
+          "criteria": [
+            { "field": "name", "operator": "contains", "value": "Süd" },
+            { "field": "height", "operator": "is", "value": 3.0 }
+          ],
+          "count": 1
+        },
+        {
+          "criteria": [
+            { "field": "name", "operator": "contains", "value": "Nord" },
+            { "field": "height", "operator": "is", "value": 3.0 }
+          ],
+          "count": 1
+        },
+        {
+          "criteria": [
+            { "field": "name", "operator": "contains", "value": "Ost" },
+            { "field": "height", "operator": "is", "value": 2.7 }
+          ],
+          "count": 1
+        },
+        {
+          "criteria": [
+            { "field": "name", "operator": "contains", "value": "West" },
+            { "field": "height", "operator": "is", "value": 2.7 }
+          ],
+          "count": 1
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-001", "wall-003"],
+                  "settings": [{ "key": "height", "value": 3.0 }]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall-002", "wall-004"],
+                  "settings": [{ "key": "height", "value": 2.7 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Vorschlag: Süd und Nord 3,00 m, Ost und West 2,70 m hoch." }
+      ]
+    }
+  ]
+}

@@ -258,3 +258,71 @@ button.ai-ref-link:hover {
 .ai-chat-usage {
   margin: 0;
 }
+
+/* Verlauf (#282): the earlier conversations, and one of them to read. */
+.ai-chat-history {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 6px;
+}
+
+/* The filter Gespräche/Testläufe (#297) above the lists. */
+.ai-chat-history-filter {
+  display: flex;
+  gap: 4px;
+}
+
+.ai-chat-reading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-chat-reading-title {
+  color: var(--dim);
+}
+
+.ai-chat-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-chat-history-item {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.ai-chat-history-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+
+.ai-chat-history-date {
+  font-weight: 600;
+}
+
+.ai-chat-history-meta {
+  color: var(--dim);
+  font-size: 0.85em;
+}
+
+.ai-chat-history-first {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-chat-history-empty {
+  margin: 0;
+  color: var(--dim);
+}
