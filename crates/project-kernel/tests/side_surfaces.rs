@@ -166,7 +166,7 @@ fn the_wall_has_a_group_surfaces_with_all_sides_a_switch_and_one_optional_surfac
     assert_eq!(
         list.iter()
             .rev()
-            .find(|parameter| parameter.key != "description")
+            .find(|parameter| !matches!(parameter.key.as_str(), "description" | "renovationStatus"))
             .map(|parameter| parameter.key.as_str()),
         Some("sideSurfaces.bottom")
     );
