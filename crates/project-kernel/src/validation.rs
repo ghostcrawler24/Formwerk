@@ -480,6 +480,8 @@ fn validate_object_records(
         validate_host_relationship(record, json, snapshot, diagnostics);
         // The description, of every kind alike (#283).
         diagnostics.extend(crate::component::description::validate(record, json));
+        // The Renovation Status, of every kind alike (#319).
+        diagnostics.extend(crate::component::renovation::validate(record, json));
         // The checks of its kind, e.g. „Öffnung passt in die Wand“ (#261).
         if let Some(module) = component_module(&ComponentKind::of_record(json)) {
             diagnostics.extend(module.validate(snapshot, record, json));

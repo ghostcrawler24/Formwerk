@@ -214,6 +214,7 @@ function placedWall(
     referenceSide: values.referenceSide ?? "center",
     referenceLayerBoundary: values.referenceLayerBoundary ?? null,
     referenceOffset: values.referenceSide === "free" ? (values.referenceOffset ?? null) : null,
+    renovationStatus: values.renovationStatus ?? "new",
   });
   return {
     state: { ...state, project: changed, parameters },

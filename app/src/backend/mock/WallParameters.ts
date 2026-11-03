@@ -25,6 +25,7 @@ import {
   type MockAttributes,
 } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
+import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
@@ -189,7 +190,11 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
         condition: separately(false),
       }),
     ),
-    // Every kind has it, after the list of its own (#283).
+    // Every kind has them, after the list of its own: the Renovation Status (#319), then the
+    // description (#283).
+    parameter(MOCK_RENOVATION_STATUS, "Umbau-Status", "general", "choice", {
+      options: MOCK_RENOVATION_STATUSES,
+    }),
     parameter(MOCK_DESCRIPTION, "Beschreibung", "general", "text", { optional: true }),
   ];
 })();
@@ -227,6 +232,7 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
   layerRef: MOCK_LAYERS[0].value,
   hatchOrientation: "global",
   separateSides: false,
+  renovationStatus: "new",
 };
 
 /**
@@ -461,6 +467,7 @@ export function wallParameters(state: MockProjectState, wallId: string): MockWal
     referenceSide: side,
     referenceLayerBoundary: null,
     referenceOffset: side === "free" ? wall.referenceOffset : null,
+    renovationStatus: "new",
     description: null,
     ...given,
     height: roundCoordinate(height),

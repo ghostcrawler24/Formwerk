@@ -63,6 +63,7 @@ import {
   type MockIdCounters,
 } from "./mock/MockProject";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
+import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
 import {
   MOCK_DESCRIPTION,
@@ -452,6 +453,13 @@ export class MockBackendClient implements BackendClient {
     if (unknown !== undefined) {
       return error(`invalid change: ${unknown.key} is no parameter of a wall`);
     }
+    for (const setting of settings) {
+      const message =
+        setting.key === MOCK_RENOVATION_STATUS ? renovationStatusError(setting) : null;
+      if (message !== null) {
+        return error(message);
+      }
+    }
     const saved = { ...this.#toolPresets.get(tool) };
     for (const { key, value } of settings) {
       saved[key] = value;
@@ -593,6 +601,8 @@ export class MockBackendClient implements BackendClient {
                 height: typeof values.height === "number" ? values.height : null,
                 thickness: wall.thickness,
                 name: null,
+                renovationStatus:
+                  typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
               };
               return criteria.every((criterion) => criterionHolds(criterion, properties));
             })

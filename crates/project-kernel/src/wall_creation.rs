@@ -5,10 +5,12 @@
 use serde::Serialize;
 
 use crate::cad_attributes::wall_layer;
+use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::wall::write_new_wall;
 use crate::component_kind::ComponentKind;
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
 use crate::id_counters::IdAssignment;
+use crate::object_parameters::{ParameterValue, check_setting};
 use crate::representation::block_record_path;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::{ChangedRecord, NewWall, ProjectKernelError, ProjectSnapshot, Storey};
@@ -117,7 +119,22 @@ fn new_wall_record(
         parameters: serde_json::Map::new(),
     })
     .expect("the wall record struct serializes to JSON");
-    write_new_wall(snapshot, &mut json, id, &wall.parameters)?;
+    // The Renovation Status (#319) is no field of the wall module but of every kind.
+    let (status, parameters): (Vec<_>, Vec<_>) = wall
+        .parameters
+        .iter()
+        .cloned()
+        .partition(|setting| setting.key == RENOVATION_STATUS);
+    write_new_wall(snapshot, &mut json, id, &parameters)?;
+    if let Some(setting) = status.last() {
+        check_setting(&[renovation::definition()], setting, "a wall")?;
+        if let Some(ParameterValue::Text(text)) = &setting.value {
+            renovation::put(
+                &mut json,
+                (text != renovation::NEW).then_some(text.as_str()),
+            );
+        }
+    }
     Ok(json)
 }
 

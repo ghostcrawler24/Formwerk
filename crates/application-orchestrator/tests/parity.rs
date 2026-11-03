@@ -339,3 +339,43 @@ fn einstellungen_aendern() {
         ],
     );
 }
+
+#[test]
+fn einstellungen_aendern_umbau_status() {
+    let mut demolished = wall([0.0, 0.0], [4.0, 0.0]);
+    demolished["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "renovationStatus", "value": "demolish" }));
+    check_parity(
+        "einstellungen-aendern-umbau-status",
+        "„Einstellungen ändern“ mit dem Umbau-Status (#319): eine Wand mit Abbruch angelegt, \
+         dann Bestand für zwei Wände, ein Wert ausserhalb der drei (Fehler), eine leere Angabe \
+         (Fehler), Neu (das Feld entfällt), Rückgängig und Wiederholen.",
+        &[
+            call("createWall", json!([demolished])),
+            call("createWall", json!([wall([0.0, 1.0], [4.0, 1.0])])),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001", "wall-002"],
+                    [{ "key": "renovationStatus", "value": "existing" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "renovationStatus", "value": "ruin" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "renovationStatus", "value": null }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "renovationStatus", "value": "new" }]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

@@ -33,7 +33,8 @@ type CriterionField =
   | "storey"
   | "height"
   | "thickness"
-  | "name";
+  | "name"
+  | "renovationStatus";
 
 /** The operators of a criterion. */
 type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains";
@@ -46,6 +47,7 @@ type ValueKind =
   | { readonly kind: "type" }
   | { readonly kind: "attribute"; readonly attribute: CadAttributeKind }
   | { readonly kind: "storey" }
+  | { readonly kind: "status" }
   | { readonly kind: "length" }
   | { readonly kind: "text" };
 
@@ -89,6 +91,12 @@ const FIELDS: readonly {
     value: { kind: "length" },
   },
   { field: "name", label: "Name", operators: ["is", "isNot", "contains"], value: { kind: "text" } },
+  {
+    field: "renovationStatus",
+    label: "Umbau-Status",
+    operators: ["is", "isNot"],
+    value: { kind: "status" },
+  },
 ];
 
 const OPERATOR_LABELS: Readonly<Record<CriterionOperator, string>> = {
@@ -102,6 +110,13 @@ const OPERATOR_LABELS: Readonly<Record<CriterionOperator, string>> = {
 /** The object types a criterion on `type` can name: every component of M3.3 is a wall. */
 const TYPES: readonly { readonly value: string; readonly label: string }[] = [
   { value: "wall", label: "Wand" },
+];
+
+/** The Renovation Statuses (#319) a criterion on `renovationStatus` can name, as the kernel lists them. */
+const STATUSES: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "existing", label: "Bestand" },
+  { value: "demolish", label: "Abbruch" },
+  { value: "new", label: "Neu" },
 ];
 
 /** The option for none of a kind of CAD Attribute, value `null` (e.g. direct thickness). */
@@ -482,6 +497,8 @@ function optionsOf(
   switch (value.kind) {
     case "type":
       return TYPES;
+    case "status":
+      return STATUSES;
     case "storey":
       return choices.storeys.map((storey) => ({ value: storey.id, label: storey.name }));
     case "attribute":

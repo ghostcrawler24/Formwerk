@@ -151,6 +151,7 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("sideSurfaces.end", ParameterGroup::Surfaces),
             ("sideSurfaces.top", ParameterGroup::Surfaces),
             ("sideSurfaces.bottom", ParameterGroup::Surfaces),
+            ("renovationStatus", ParameterGroup::General),
             ("description", ParameterGroup::General),
         ]
     );
@@ -320,6 +321,7 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("sideSurfaces.end".to_string(), None),
             ("sideSurfaces.top".to_string(), None),
             ("sideSurfaces.bottom".to_string(), None),
+            ("renovationStatus".to_string(), Some(text("new"))),
             ("description".to_string(), None),
         ]
     );

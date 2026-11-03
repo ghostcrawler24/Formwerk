@@ -592,7 +592,15 @@ fn line_type_fields() -> Vec<SchemaField> {
 
 fn criteria_set_fields() -> Vec<SchemaField> {
     let field_labels: [&str; CRITERION_FIELDS.len()] = [
-        "Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name",
+        "Typ",
+        "Layer",
+        "Aufbau",
+        "Baustoff",
+        "Geschoss",
+        "Höhe",
+        "Dicke",
+        "Name",
+        "Umbau-Status",
     ];
     let operator_labels: [&str; CRITERION_OPERATORS.len()] =
         ["ist", "ist nicht", "kleiner als", "größer als", "enthält"];

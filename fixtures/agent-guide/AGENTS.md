@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 1 -->
+<!-- Version der Agent-Doku: 2 -->
 
 # Formwerk-Projekt für Agents
 
@@ -62,6 +62,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - `sideSurfaces.end` (Ende), im Record `parameters.sideSurfaces.end`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
 - `sideSurfaces.top` (Oben), im Record `parameters.sideSurfaces.top`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
 - `sideSurfaces.bottom` (Unten), im Record `parameters.sideSurfaces.bottom`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
 ### Regeln
@@ -78,9 +79,10 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -92,9 +94,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -105,9 +108,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -118,9 +122,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -133,9 +138,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -148,9 +154,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -283,7 +290,7 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
 
@@ -2336,12 +2343,20 @@ _Avoid_: Space, Room-Objekt
 Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
 _Avoid_: Hole, Aussparung
 
+**Empty Window (leeres Fenster)**:
+Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Keine Opening: Es sitzt nur in einer Wand und hat die Rechteckform eines Fensters.
+_Avoid_: Leere Öffnung
+
+**Slope Area (Gefällefläche)**:
+Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe.
+_Avoid_: Gefällezone
+
 **Solid Operation (Verschneidung)**:
 Gespeicherte Beziehung, in der ein Operator-Element den Körper eines Ziel-Elements verändert (abziehen, Schnittmenge, vereinigen) und bei jeder Änderung neu wirkt.
 _Avoid_: Trim, Boolean (für die Beziehung; Boolean ist der Node)
 
 **Renovation Status (Umbau-Status)**:
-Ob ein Bauteil Bestand, Abbruch oder Neu ist.
+Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. Das Feld `renovationStatus` steht am Rahmen der Bauteil-Datei jeder Bauteilart; fehlt es, gilt Neu, und Neu wird nie geschrieben. Es ist ein Parameter im gemeinsamen Teil der Parameterliste, ein Feld der Werkzeug-Voreinstellungen und ein Kriterium der Abfrage, unabhängig vom Layer. Die Darstellung folgt mit dem Umbau-Filter (M14).
 _Avoid_: Phase
 
 **CAD Attribute**:
@@ -2361,6 +2376,10 @@ Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes a
 **Assembly (Aufbau)**:
 CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
+
+**Window Type / Door Type (Fenstertyp, Türtyp)**:
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben.
+_Avoid_: Favorit, Vorlage
 
 **Layer Kind (Schichtart)**:
 Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`other`) oder Endbearbeitung (`finish`). An Anschlüssen gewinnt ein Kern gegen eine Endbearbeitung, sonst entscheidet die Verschneidungspriorität des Building Material.

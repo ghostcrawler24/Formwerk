@@ -6,8 +6,9 @@
 //! lives in the record, so reading the values of a component and „Einstellungen ändern“
 //! follow it too. Each list stands in the module of its Component Kind, which also reads and
 //! writes the values (`component/`, #261); so far the wall is the one kind with a list of its
-//! own. Every kind has the description (`description`, #283), which this layer adds to the
-//! list, reads and writes for all of them (`component/description.rs`).
+//! own. Every kind has the description (`description`, #283) and the Renovation Status
+//! (`renovationStatus`, #319), which this layer adds to the list, reads and writes for all of
+//! them (`component/description.rs`, `component/renovation.rs`).
 //!
 //! A value the list allows but the project may not have (a thickness of zero, a Layer that
 //! does not exist) is written, and validation blocks it; what the list does not allow (an
@@ -18,6 +19,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::description::{self, DESCRIPTION};
+use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::json_number;
@@ -229,7 +231,9 @@ pub fn check_tool_setting(
 /// to one component and so is never a preset, picked up by the Pipette or given by the
 /// Spritze. `None` for a tool without a list of its own kind, e.g. a window.
 pub fn preset_parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    component_module(&ComponentKind::from_record_text(tool))?.parameter_list()
+    let mut list = component_module(&ComponentKind::from_record_text(tool))?.parameter_list()?;
+    list.push(renovation::definition());
+    Some(list)
 }
 
 /// The standard value of each parameter of the Werkzeug-Voreinstellungen of the tool `tool`
@@ -240,7 +244,10 @@ pub fn tool_standard_values(
     snapshot: &ProjectSnapshot,
     tool: &str,
 ) -> Option<Vec<ParameterSetting>> {
-    component_module(&ComponentKind::from_record_text(tool))?.standard_values(snapshot)
+    let mut values =
+        component_module(&ComponentKind::from_record_text(tool))?.standard_values(snapshot)?;
+    values.push(renovation::standard_value());
+    Some(values)
 }
 
 /// The settings of `settings` for a new component of the tool `tool` that apply with the
@@ -288,16 +295,17 @@ pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
 /// for a tool of no known kind.
 pub fn parameter_record_path(tool: &str, key: &str) -> Option<String> {
     let module = component_module(&ComponentKind::from_record_text(tool))?;
-    if key == DESCRIPTION {
-        return Some(DESCRIPTION.to_string());
+    if key == DESCRIPTION || key == RENOVATION_STATUS {
+        return Some(key.to_string());
     }
     module.record_path(key)
 }
 
 /// The parameter list of the Main Node of a component of `module`: its own, if it has one,
-/// and then the description.
+/// then the Renovation Status and the description.
 fn main_node_list(module: &dyn ComponentModule) -> Vec<ParameterDefinition> {
     let mut list = module.parameter_list().unwrap_or_default();
+    list.push(renovation::definition());
     list.push(description::definition());
     list
 }
@@ -355,6 +363,8 @@ pub(crate) fn values_of(
             key: parameter.key.clone(),
             value: if parameter.key == DESCRIPTION {
                 description::read(json)
+            } else if parameter.key == RENOVATION_STATUS {
+                renovation::read(json)
             } else {
                 module.read(snapshot, json, &parameter.key)
             },
@@ -391,10 +401,10 @@ pub(crate) fn change_object_parameters(
         }
     }
     // The module writes the parameters of its kind; a kind without a list of its own has
-    // none but the description.
+    // none but the description and the Renovation Status.
     let own = settings
         .iter()
-        .filter(|setting| setting.key != DESCRIPTION)
+        .filter(|setting| setting.key != DESCRIPTION && setting.key != RENOVATION_STATUS)
         .cloned()
         .collect::<Vec<_>>();
     if own.is_empty() {
@@ -413,7 +423,8 @@ pub(crate) fn change_object_parameters(
             .collect::<Vec<_>>();
         records.extend(module.write(snapshot, &ids, &own)?);
     }
-    description::write(snapshot, entity_ids, settings, records)
+    let records = description::write(snapshot, entity_ids, settings, records)?;
+    renovation::write(snapshot, entity_ids, settings, records)
 }
 
 /// Whether `setting` names a parameter of `list`, the list of `owner` (e.g. „a wall“), with

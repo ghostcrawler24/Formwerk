@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
 use crate::derivation::wall_layers;
 use crate::numerical_interpretation::{resolved_wall_height, round_coordinate};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
@@ -16,10 +17,12 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 /// - `field`: `type` (the object type, e.g. `wall`), `layer` (`layerRef`), `assembly`
 ///   (`parameters.assemblyRef`), `buildingMaterial` (`parameters.materialRef` or the
 ///   Building Material of a layer of the Assembly), `storey` (the Base Storey), `height`
-///   and `thickness` (the total thickness), both in metres, and `name`.
+///   and `thickness` (the total thickness), both in metres, `name` and `renovationStatus`
+///   (a component without the field is `new`, #319).
 /// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
 ///   `height` and `thickness`; `contains` for `name`.
-/// - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
+/// - `value`: a text for `type`, `storey` and `name`; one of `existing`, `demolish` and `new`
+///   for `renovationStatus`; an ID for `layer`, `assembly` and
 ///   `buildingMaterial`, or `null` for none (e.g. `assembly is null`: direct thickness);
 ///   a number for `height` and `thickness`.
 ///
@@ -32,7 +35,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion, in the order the reasons name them.
-pub(crate) const FIELDS: [&str; 8] = [
+pub(crate) const FIELDS: [&str; 9] = [
     "type",
     "layer",
     "assembly",
@@ -41,6 +44,7 @@ pub(crate) const FIELDS: [&str; 8] = [
     "height",
     "thickness",
     "name",
+    RENOVATION_STATUS,
 ];
 
 /// The operators of a criterion, in the order the reasons name them.
@@ -123,6 +127,7 @@ struct Properties<'a> {
     height: Option<f64>,
     thickness: Option<f64>,
     name: Option<&'a str>,
+    renovation_status: Option<&'a str>,
 }
 
 impl<'a> Properties<'a> {
@@ -148,6 +153,7 @@ impl<'a> Properties<'a> {
             thickness: layers
                 .map(|layers| round_coordinate(layers.iter().map(|layer| layer.thickness()).sum())),
             name: object.name(),
+            renovation_status: json.and_then(renovation::status),
         }
     }
 }
@@ -176,6 +182,7 @@ enum TextField {
     Type,
     Storey,
     Name,
+    RenovationStatus,
 }
 
 #[derive(Clone, Copy)]
@@ -292,6 +299,19 @@ impl Condition {
             "type" => text(TextField::Type),
             "storey" => text(TextField::Storey),
             "name" => text(TextField::Name),
+            RENOVATION_STATUS => match value.as_str() {
+                Some(status) if STATUSES.iter().any(|(known, _)| *known == status) => {
+                    text(TextField::RenovationStatus)
+                }
+                _ => {
+                    let names = STATUSES.map(|(status, _)| status);
+                    Err(wrong_value(&format!(
+                        "{} or {}",
+                        names[..names.len() - 1].join(", "),
+                        names[names.len() - 1]
+                    )))
+                }
+            },
             "layer" => reference(ReferenceField::Layer),
             "assembly" => reference(ReferenceField::Assembly),
             "buildingMaterial" => reference(ReferenceField::BuildingMaterial),
@@ -313,6 +333,7 @@ impl Condition {
                     TextField::Type => Some(properties.object_type),
                     TextField::Storey => properties.storey,
                     TextField::Name => properties.name,
+                    TextField::RenovationStatus => properties.renovation_status,
                 };
                 match operator {
                     TextOperator::Is => actual == Some(value.as_str()),

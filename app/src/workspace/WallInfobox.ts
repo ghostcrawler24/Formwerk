@@ -357,6 +357,19 @@ export function wallFields(
       onNext: change.referenceSide,
     });
   }
+  // The Renovation Status of every component (#319), after the fields of the wall.
+  const status = parameterOf(source, "renovationStatus");
+  if (status !== undefined) {
+    const value = sourceValue(source, "renovationStatus");
+    fields.push({
+      kind: "choice",
+      id: "renovation-status",
+      label: status.label,
+      value: typeof value === "string" ? value : "",
+      options: status.options.map(({ value: option, label }) => ({ value: option, label })),
+      onChoose: (chosen) => change.parameter("renovationStatus", chosen),
+    });
+  }
   return fields;
 }
 

@@ -7,6 +7,7 @@ import type {
 } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
+import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
 import { rebuiltMesh } from "../Scene";
 import {
   MOCK_DESCRIPTION,
@@ -51,6 +52,12 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       )
     ) {
       return invalid(`invalid change: ${MOCK_DESCRIPTION} takes a text`);
+    }
+    for (const setting of settings) {
+      const message = setting.key === MOCK_RENOVATION_STATUS ? renovationStatusError(setting) : null;
+      if (message !== null) {
+        return invalid(message);
+      }
     }
     const after = new Map(state.parameters);
     for (const id of entityIds) {

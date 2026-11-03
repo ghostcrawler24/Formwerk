@@ -18,6 +18,7 @@ mod door;
 mod generic_object;
 mod opening;
 pub(crate) mod placement;
+pub(crate) mod renovation;
 mod shape;
 mod slab;
 mod thickness;

@@ -132,7 +132,7 @@ Gespeicherte Beziehung, in der ein Operator-Element den Körper eines Ziel-Eleme
 _Avoid_: Trim, Boolean (für die Beziehung; Boolean ist der Node)
 
 **Renovation Status (Umbau-Status)**:
-Ob ein Bauteil Bestand, Abbruch oder Neu ist.
+Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. Das Feld `renovationStatus` steht am Rahmen der Bauteil-Datei jeder Bauteilart; fehlt es, gilt Neu, und Neu wird nie geschrieben. Es ist ein Parameter im gemeinsamen Teil der Parameterliste, ein Feld der Werkzeug-Voreinstellungen und ein Kriterium der Abfrage, unabhängig vom Layer. Die Darstellung folgt mit dem Umbau-Filter (M14).
 _Avoid_: Phase
 
 ## CAD Attributes
