@@ -363,7 +363,8 @@ fn a_slab_in_slope_with_a_leaning_edge_matches_the_kernels_bounds_and_volume() {
 #[test]
 fn a_layer_in_slope_takes_the_layer_above_along_within_the_kernels_bounds() {
     // #314: the middle layer (0.2 m) falls 2 % along x from x = 0, so it is 0.16 m thick on
-    // average; the layer above follows it, the one below stays flat.
+    // average; the layer above follows it, the one below stays flat. Each layer holds the
+    // volume the kernel derives for it (#318).
     let fixture = project_with_a_slab(
         r#"{"assemblyRef":"assembly-exterior-wall","slopes":[{"start":[0.0,1.0],"direction":[1.0,0.0],"slope":0.02,"layer":2}]}"#,
     );
@@ -377,10 +378,12 @@ fn a_layer_in_slope_takes_the_layer_above_along_within_the_kernels_bounds() {
         .map(|mesh| mesh.as_ref().expect("every layer should become a mesh"))
         .collect();
     let volumes: Vec<f64> = meshes.iter().map(|mesh| signed_volume(mesh)).collect();
-    for (volume, expected) in volumes.iter().zip([0.18, 1.92, 0.18]) {
+    let expected = kernel_layer_volumes(&outputs, "slab-001");
+    assert_eq!(volumes.len(), expected.len());
+    for (volume, expected) in volumes.iter().zip(&expected) {
         assert!(
             (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
-            "{volumes:?}"
+            "{volumes:?} vs {expected:?}"
         );
     }
     for mesh in &meshes {
@@ -406,13 +409,34 @@ fn a_layer_in_slope_takes_the_layer_above_along_within_the_kernels_bounds() {
 }
 
 #[test]
+fn a_layer_in_slope_that_runs_out_to_no_thickness_is_reported_before_open_cascade() {
+    // The middle layer (0.2 m) falls 10 % along x from x = 0: from x = 2 on it has no
+    // thickness left; the kernel's validation reports it as well.
+    let fixture = project_with_a_slab(
+        r#"{"assemblyRef":"assembly-exterior-wall","slopes":[{"start":[0.0,1.0],"direction":[1.0,0.0],"slope":0.1,"layer":2}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    assert_eq!(
+        meshes,
+        [Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::LayerRunsOut,
+        })]
+    );
+}
+
+#[test]
 fn a_slab_with_two_slope_areas_and_a_leaning_edge_is_one_closed_body_within_the_kernels_bounds() {
     // #313 with #315: a valley at x = 2, both halves of the whole slab (0.25 m) fall 2 %
     // towards it from their far edge, and edge 1 along y = 0 leans 45° in at the bottom on
     // both slope areas. Its face goes through the edge at the height of the top where the
     // slopes start (0), so at a depth d below it the slab lacks a strip d wide: per metre
     // along x 0.25 × d0 + 0.25² / 2 with d0 = 0.02 × the distance from the far edge, in all
-    // 0.25 × 0.08 + 0.125 = 0.145 m³ of 12 m² × 0.25 m.
+    // 0.25 × 0.08 + 0.125 = 0.145 m³ of 12 m² × 0.25 m: 2.855 m³, as the kernel derives it
+    // (#318).
     let fixture = ProjectFixture::empty_project();
     fixture.write(
         "objects/slab-001/object.json",
@@ -426,9 +450,11 @@ fn a_slab_with_two_slope_areas_and_a_leaning_edge_is_one_closed_body_within_the_
     let mesh = mesh_for(&meshes, "slab-001");
     assert_closed_and_outward(mesh);
     let volume = signed_volume(mesh);
+    let expected = kernel_quantity(&outputs, "slab-001", "volumeNet");
+    assert!((expected - 2.855).abs() < 1e-6, "{expected}");
     assert!(
-        (volume - 2.855).abs() <= VOLUME_TOLERANCE * 2.855,
-        "{volume}"
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "{volume} vs {expected}"
     );
     let (min, max) = mesh_bounds(mesh);
     let kernel = outputs
@@ -461,7 +487,8 @@ fn a_slab_with_two_slope_areas_and_a_leaning_edge_is_one_closed_body_within_the_
 fn a_slab_with_two_slope_areas_is_one_closed_body_per_layer_within_the_kernels_bounds() {
     // #315: a valley at x = 2, both halves of the middle layer (0.2 m) fall 2 % towards it
     // from their far edge, so it is 0.16 m thick at the valley and 0.18 m on average; the
-    // layer above follows, the one below stays flat.
+    // layer above follows, the one below stays flat. Each layer holds the volume the kernel
+    // derives for it (#318).
     let fixture = project_with_a_slab(
         r#"{"assemblyRef":"assembly-exterior-wall","slopeDividers":[{"from":[2.0,0.0],"to":[2.0,3.0]}],"slopes":[{"start":[0.0,1.5],"direction":[1.0,0.0],"slope":0.02,"layer":2},{"start":[4.0,1.5],"direction":[-1.0,0.0],"slope":0.02,"layer":2}]}"#,
     );
@@ -475,10 +502,12 @@ fn a_slab_with_two_slope_areas_is_one_closed_body_per_layer_within_the_kernels_b
         .map(|mesh| mesh.as_ref().expect("every layer should become a mesh"))
         .collect();
     let volumes: Vec<f64> = meshes.iter().map(|mesh| signed_volume(mesh)).collect();
-    for (volume, expected) in volumes.iter().zip([0.18, 2.16, 0.18]) {
+    let expected = kernel_layer_volumes(&outputs, "slab-001");
+    assert_eq!(volumes.len(), expected.len());
+    for (volume, expected) in volumes.iter().zip(&expected) {
         assert!(
             (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
-            "{volumes:?}"
+            "{volumes:?} vs {expected:?}"
         );
     }
     for mesh in &meshes {
@@ -1664,6 +1693,29 @@ fn assert_valid_buffers(mesh: &DisplayMesh) {
             .all(|value| value.is_finite()),
         "positions and normals should be finite"
     );
+}
+
+/// The quantity `key` the kernel derives for the 3D Object `entity_id` (#318).
+fn kernel_quantity(outputs: &DerivedProjectOutputs, entity_id: &str, key: &str) -> f64 {
+    outputs
+        .quantity_summaries()
+        .iter()
+        .find(|summary| summary.entity_id() == entity_id)
+        .and_then(|summary| summary.quantity(key))
+        .unwrap_or_else(|| panic!("the kernel should derive {key} of {entity_id}"))
+}
+
+/// The volumes the kernel derives for the layers of the slab `entity_id`, from the top down
+/// (`layer<n>Volume`, #318).
+fn kernel_layer_volumes(outputs: &DerivedProjectOutputs, entity_id: &str) -> Vec<f64> {
+    let summary = outputs
+        .quantity_summaries()
+        .iter()
+        .find(|summary| summary.entity_id() == entity_id)
+        .expect("the kernel should derive the quantities of the slab");
+    (1..)
+        .map_while(|n| summary.quantity(&format!("layer{n}Volume")))
+        .collect()
 }
 
 /// Bounding box and volume of the mesh match what the kernel derives for the same
