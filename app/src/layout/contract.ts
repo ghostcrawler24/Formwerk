@@ -377,9 +377,9 @@ export interface LengthFormat {
 
 /**
  * A length, shown and typed as `format` says. Enter or leaving the field commits what was
- * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 and another
- * than `value`; anything else marks the field and commits nothing. Escape drops what was
- * typed. A field with `readOnly` only shows `value`.
+ * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 (any number
+ * with `signed`) and another than `value`; anything else marks the field and commits nothing.
+ * Escape drops what was typed. A field with `readOnly` only shows `value`.
  */
 export interface InfoboxLengthField {
   readonly kind: "length";
@@ -393,6 +393,8 @@ export interface InfoboxLengthField {
   /** Whether it cannot be changed here; `note` then says why, e.g. „Dicke aus dem Aufbau“. */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** Whether it takes 0 and less as well, e.g. „Versatz“ to the Storey. */
+  readonly signed?: boolean;
   /**
    * Changes the value to `metres`. The field keeps showing what was typed until the promise
    * settles, then the value of the project.

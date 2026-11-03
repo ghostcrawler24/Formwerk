@@ -47,8 +47,9 @@ const NEXT_REFERENCE_SIDE: Readonly<Record<string, string>> = {
  * The fields of the infobox for the slab `source`, in their order: „Aufbau“ (a choice of the
  * Assemblies for slabs with their previews, while the parameter list says it applies), „Dicke“
  * (read only with an Assembly), „Bezugsseite“ (the label of its option, with the button to
- * switch on), „Funktion“ and „Oberkante“ (the height of the top above the project zero, read
- * only, only for a slab of the project). A field whose parameter the list lacks is left out.
+ * switch on), „Versatz“ (to the Storey, also 0 and less), „Funktion“, „Oberkante“ (the height
+ * of the top above the project zero, read only, only for a slab of the project), „Layer“ and
+ * „Umbau-Status“. A field whose parameter the list lacks is left out.
  */
 export function slabFields(
   source: SlabSource,
@@ -105,6 +106,19 @@ export function slabFields(
       onNext: () => change.parameter("referenceSide", NEXT_REFERENCE_SIDE[String(current)] ?? "top"),
     });
   }
+  const offset = valueOf(source.parameters, "baseOffset");
+  const offsetValue = value("baseOffset");
+  if (offset !== undefined && typeof offsetValue === "number") {
+    fields.push({
+      kind: "length",
+      id: "slab-base-offset",
+      label: offset.label,
+      value: offsetValue,
+      format,
+      signed: true,
+      onCommit: (metres) => change.parameter("baseOffset", metres),
+    });
+  }
   const functionParameter = valueOf(source.parameters, "function");
   if (functionParameter !== undefined) {
     const chosen = value("function");
@@ -131,6 +145,26 @@ export function slabFields(
       note: "Höhe der Oberkante über Projektnull",
       onCommit: () => undefined,
     });
+  }
+  for (const [key, id] of [
+    ["layerRef", "slab-layer"],
+    ["renovationStatus", "slab-renovation-status"],
+  ] as const) {
+    const parameter = valueOf(source.parameters, key);
+    if (parameter !== undefined) {
+      const chosen = value(key);
+      fields.push({
+        kind: "choice",
+        id,
+        label: parameter.label,
+        value: typeof chosen === "string" ? chosen : "",
+        options: parameter.options.map(({ value: optionValue, label }) => ({
+          value: optionValue,
+          label,
+        })),
+        onChoose: (next) => change.parameter(key, next),
+      });
+    }
   }
   return fields;
 }

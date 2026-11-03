@@ -33,9 +33,10 @@ export function Infobox() {
 
 /**
  * A length as its `format` shows it. What is typed stays until Enter or leaving the field:
- * a number greater than 0, rounded to millimetres, goes to `onCommit` if it differs from the
- * value; anything else marks the field and goes nowhere. After the commit, after Escape and
- * whenever the value of the project changes, the field shows that value again.
+ * a number greater than 0 (any number with `signed`), rounded to millimetres, goes to
+ * `onCommit` if it differs from the value; anything else marks the field and goes nowhere.
+ * After the commit, after Escape and whenever the value of the project changes, the field
+ * shows that value again.
  */
 function LengthField({ field }: { field: InfoboxLengthField }) {
   const noteId = useId();
@@ -52,7 +53,7 @@ function LengthField({ field }: { field: InfoboxLengthField }) {
   const text = draft ?? shownText;
   const typed = draft === null ? field.value : field.format.parse(text);
   const metres = typed === null ? null : Math.round(typed * 1000) / 1000 + 0;
-  const valid = metres !== null && metres > 0;
+  const valid = metres !== null && (field.signed === true || metres > 0);
 
   async function commit() {
     if (draft === null || committing.current || field.readOnly === true) {

@@ -229,3 +229,32 @@ test("the Deckschraffur is chosen in the settings of the slab among the patterns
     ]),
   );
 });
+
+test("the infobox of the selected slab offers Umbau-Status, Layer and Versatz, and Versatz takes 0 and less", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  await selectInPanel("slab-001");
+
+  const status = await within(infobox()).findByRole("combobox", { name: "Umbau-Status" });
+  expect(status).toHaveValue("new");
+  expect(within(infobox()).getByRole("combobox", { name: "Layer" })).toHaveValue("layer-001");
+  const offset = (): HTMLElement => within(infobox()).getByRole("textbox", { name: "Versatz" });
+  expect(offset()).toHaveValue("0.00");
+
+  fireEvent.change(status, { target: { value: "existing" } });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "renovationStatus", value: "existing" }]),
+  );
+  fireEvent.change(offset(), { target: { value: "-0.1" } });
+  fireEvent.keyDown(offset(), { key: "Enter" });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "baseOffset", value: -0.1 }]),
+  );
+  await waitFor(() => expect(offset()).toHaveValue("-0.10"));
+  fireEvent.change(offset(), { target: { value: "0" } });
+  fireEvent.keyDown(offset(), { key: "Enter" });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "baseOffset", value: 0 }]),
+  );
+});
