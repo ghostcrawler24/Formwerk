@@ -1,7 +1,7 @@
-import type { SlabOutlineEdit } from "../../BackendClient";
+import type { EdgeAngleSetting, SceneSlab, SlabOutlineEdit } from "../../BackendClient";
 import { editedPoints, MAX_EDGE_ANGLE } from "../../../plan/EdgeAngles";
 import { crossesItself, enclosesArea, relation, signedArea, type Vertex } from "../../../plan/Polygon";
-import { invalid, type MockChange } from "../MockProject";
+import { invalid, type MockChange, type MockOutcome, type MockProjectState } from "../MockProject";
 import { slabsOf } from "../Slabs";
 import { indentation, placeCutout, verticesOf, withRings } from "./CreateSlabCutout";
 import { combinePolygon, drawnPolygon } from "./EditSlabPolygon";
@@ -44,6 +44,9 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
       return typeof combined === "string"
         ? invalid(combined)
         : withRings(state, slab, combined.outline ?? outline, combined.cutouts);
+    }
+    if (operation.kind === "setEdgeAngles") {
+      return setEdgeAngles(state, slab, operation.angles);
     }
     const points = ring.kind === "outline" ? slab.outline : slab.cutouts?.[ring.index];
     const edited = ring.kind === "outline" ? outline : cutouts[ring.index];
@@ -134,6 +137,48 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
       ? invalid(placed)
       : withRings(state, slab, placed.outline ?? outline, placed.cutouts, [angled]);
   };
+}
+
+/**
+ * „Kantenwinkel setzen“ for several edges of the outline and the cut-outs of `slab` at once
+ * (#322), like the kernel: all `angles` are set or none (an edge or cut-out the slab lacks, an
+ * angle beyond ±80° or at an arc is an error); no angle makes the edge upright.
+ */
+function setEdgeAngles(
+  state: MockProjectState,
+  slab: SceneSlab,
+  angles: readonly EdgeAngleSetting[],
+): MockOutcome {
+  const slabId = slab.entityId;
+  const outline = slab.outline.map((point) => ({ ...point }));
+  const cutouts = (slab.cutouts ?? []).map((cutout) => cutout.map((point) => ({ ...point })));
+  for (const { ring, edge, angle } of angles) {
+    const points = ring.kind === "outline" ? outline : cutouts[ring.index];
+    if (points === undefined) {
+      return invalid(`invalid change: ${slabId} has no cut-out ${ring.kind === "cutout" ? ring.index + 1 : 0}`);
+    }
+    const what =
+      ring.kind === "outline" ? `the outline of ${slabId}` : `cut-out ${ring.index + 1} of ${slabId}`;
+    const where = ring.kind === "outline" ? "its outline" : `its cut-out ${ring.index + 1}`;
+    if (edge >= points.length) {
+      return invalid(`invalid change: ${slabId} has no edge ${edge} in ${where}`);
+    }
+    const degrees = angle ?? 0;
+    if (!(Math.abs(degrees) <= MAX_EDGE_ANGLE)) {
+      return invalid(
+        `invalid change: the edge angle must lie between -${MAX_EDGE_ANGLE}° and ${MAX_EDGE_ANGLE}°, not ${degrees}°`,
+      );
+    }
+    if (points[edge].bulge !== 0) {
+      return invalid(`invalid change: edge ${edge} of ${what} is an arc: only a straight edge leans`);
+    }
+    if (degrees === 0) {
+      delete points[edge].edgeAngle;
+    } else {
+      points[edge].edgeAngle = degrees;
+    }
+  }
+  return withRings(state, slab, verticesOf(outline), cutouts.map(verticesOf), [outline, ...cutouts]);
 }
 
 /**

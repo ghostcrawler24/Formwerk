@@ -57,6 +57,19 @@ pub enum OutlineOperation {
     /// „Kantenwinkel setzen“ (#313): the face of edge `edge`, a straight one, leans by `angle`
     /// degrees (-80 to 80), positive where its top reaches farther out of the slab; 0 upright.
     SetEdgeAngle { edge: u32, angle: f64 },
+    /// „Kantenwinkel setzen“ for several edges at once (#322, the settings dialog of the slab):
+    /// all `angles` are set or none; the `ring` of the edit is not read.
+    SetEdgeAngles { angles: Vec<EdgeAngleSetting> },
+}
+
+/// One edge angle of [`OutlineOperation::SetEdgeAngles`]: edge `edge` of `ring` leans by
+/// `angle` degrees (-80 to 80), upright without one.
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeAngleSetting {
+    pub ring: OutlineRing,
+    pub edge: u32,
+    pub angle: Option<f64>,
 }
 
 impl From<OutlineRing> for project_kernel::OutlineRing {
@@ -100,6 +113,16 @@ impl From<OutlineOperation> for project_kernel::OutlineOperation {
             OutlineOperation::SetEdgeAngle { edge, angle } => Self::SetEdgeAngle {
                 edge: edge as usize,
                 angle,
+            },
+            OutlineOperation::SetEdgeAngles { angles } => Self::SetEdgeAngles {
+                angles: angles
+                    .into_iter()
+                    .map(|setting| project_kernel::EdgeAngleSetting {
+                        ring: setting.ring.into(),
+                        edge: setting.edge as usize,
+                        angle: setting.angle,
+                    })
+                    .collect(),
             },
         }
     }

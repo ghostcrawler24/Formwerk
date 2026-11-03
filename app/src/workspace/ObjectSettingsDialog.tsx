@@ -13,6 +13,7 @@ import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { changedAngles, edgeRows, initialEdgeTexts, SlabEdgeAngles, type EdgeRow, type EdgeTexts } from "./SlabEdgeAngles";
 import { useUnits } from "./Units";
 
 /** The id of the settings dialog with the layout contract. */
@@ -112,6 +113,9 @@ export function ObjectSettingsDialog({
   // Why the core did not change the settings, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The edges of the one slab selected (#322): their rows and what the fields hold.
+  const [edges, setEdges] = useState<readonly EdgeRow[]>([]);
+  const [edgeTexts, setEdgeTexts] = useState<EdgeTexts>({});
   const presets = target.entityIds.length === 0;
   const close = () => contract.closeDialog(presets ? TOOL_PRESETS_DIALOG : OBJECT_SETTINGS_DIALOG);
 
@@ -125,8 +129,12 @@ export function ObjectSettingsDialog({
         presets
           ? presetValues(backend, tool)
           : backend.objectParameters([...target.entityIds]),
+        // Edge angles belong to a single slab, not to the presets or several slabs.
+        !presets && tool === "slab" && target.entityIds.length === 1
+          ? slabRows(backend, target.entityIds[0])
+          : [],
       ]);
-    })().then(([parameters, values]) => {
+    })().then(([parameters, values, rows]) => {
       if (!current) {
         return;
       }
@@ -141,6 +149,8 @@ export function ObjectSettingsDialog({
           : parameters.data;
         setLoaded({ parameters: fields, values: shown });
         setForm(initialForm(fields, shown, units));
+        setEdges(rows);
+        setEdgeTexts(initialEdgeTexts(rows));
       }
     });
     return () => {
@@ -150,13 +160,14 @@ export function ObjectSettingsDialog({
 
   const settings =
     loaded === null ? null : changedSettings(loaded.parameters, loaded.values, form, units);
+  const angles = changedAngles(edges, edgeTexts);
 
   async function confirm(event: FormEvent) {
     event.preventDefault();
-    if (busy || settings === null) {
+    if (busy || settings === null || angles === null) {
       return;
     }
-    if (settings.length === 0) {
+    if (settings.length === 0 && angles.length === 0) {
       close();
       return;
     }
@@ -179,10 +190,24 @@ export function ObjectSettingsDialog({
     try {
       // The core's message stays in the dialog, not in a toast.
       const handleChange = changeHandler(onChanged, setRefusal);
-      const result = await backend.changeObjectParameters([...target.entityIds], settings);
-      if (handleChange(result) === "accepted") {
-        close();
+      if (settings.length > 0) {
+        const result = await backend.changeObjectParameters([...target.entityIds], settings);
+        if (handleChange(result) !== "accepted") {
+          return;
+        }
       }
+      // The edge angles are one Undo Step „Kantenwinkel setzen“ of their own.
+      if (angles.length > 0) {
+        const result = await backend.editSlabOutline({
+          slabId: target.entityIds[0],
+          ring: { kind: "outline" },
+          operation: { kind: "setEdgeAngles", angles },
+        });
+        if (handleChange(result) !== "accepted") {
+          return;
+        }
+      }
+      close();
     } finally {
       setBusy(false);
     }
@@ -198,13 +223,20 @@ export function ObjectSettingsDialog({
           onEdit={(key, text) => setForm((current) => editedForm(current, key, text))}
         />
       )}
+      {edges.length === 0 ? null : (
+        <SlabEdgeAngles
+          rows={edges}
+          texts={edgeTexts}
+          onEdit={(key, text) => setEdgeTexts((current) => ({ ...current, [key]: text }))}
+        />
+      )}
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
           {refusal}
         </p>
       )}
       <div className="dialog-buttons">
-        <button type="submit" className="btn primary" disabled={busy || settings === null}>
+        <button type="submit" className="btn primary" disabled={busy || settings === null || angles === null}>
           OK
         </button>
         <button type="button" className="btn" onClick={close}>
@@ -226,6 +258,16 @@ async function toolOf(backend: BackendClient, entityIds: readonly string[]): Pro
       ? components.data.find((component) => component.id === entityIds[0])
       : undefined;
   return first?.objectType === "slab" ? "slab" : "wall";
+}
+
+/** The rows of the edges of the slab `slabId` in the project, none if it has no scene. */
+async function slabRows(backend: BackendClient, slabId: string): Promise<EdgeRow[]> {
+  const state = await backend.projectState();
+  const slab =
+    state.status === "ok"
+      ? state.data.scenes.flatMap((scene) => scene.slabs ?? []).find((candidate) => candidate.entityId === slabId)
+      : undefined;
+  return slab === undefined ? [] : edgeRows(slab);
 }
 
 /** The Werkzeug-Voreinstellungen of `tool` as the values of the dialog, never „verschieden“. */

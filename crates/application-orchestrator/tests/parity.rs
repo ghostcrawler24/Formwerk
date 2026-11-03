@@ -965,6 +965,59 @@ fn kantenwinkel_setzen() {
 }
 
 #[test]
+fn kantenwinkel_setzen_im_dialog() {
+    check_parity(
+        "kantenwinkel-setzen-im-dialog",
+        "„Kantenwinkel setzen“ (#322) aus dem Einstellungsdialog in einer Decke von 6 × 4 m mit          einer Aussparung: 30° und -20° an Kanten des Umrisses und 15° an einer Kante der          Aussparung in einer Änderung, dann die 30° ohne Winkel (wieder senkrecht) und ein Winkel          von 85° dazu (Fehler, nichts ändert sich), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngles", "angles": [
+                        { "ring": { "kind": "outline" }, "edge": 1, "angle": 30.0 },
+                        { "ring": { "kind": "outline" }, "edge": 3, "angle": -20.0 },
+                        { "ring": { "kind": "cutout", "index": 0 }, "edge": 2, "angle": 15.0 }
+                    ] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngles", "angles": [
+                        { "ring": { "kind": "outline" }, "edge": 1, "angle": null }
+                    ] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngles", "angles": [
+                        { "ring": { "kind": "outline" }, "edge": 0, "angle": 10.0 },
+                        { "ring": { "kind": "outline" }, "edge": 2, "angle": 85.0 }
+                    ] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn aussparung_mit_boegen() {
     check_parity(
         "aussparung-mit-boegen",

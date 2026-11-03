@@ -50,6 +50,9 @@ export function editedRing(ring: readonly Vertex[], operation: OutlineOperation)
     case "setEdgeAngle":
       // The ring stays as it is; the angle is in `editedPoints` (`EdgeAngles.ts`, #313).
       return operation.edge < ring.length ? [...ring] : null;
+    case "setEdgeAngles":
+      // Several rings at once: not a change of one ring (`EditSlabOutline.ts`, #322).
+      return null;
   }
 }
 

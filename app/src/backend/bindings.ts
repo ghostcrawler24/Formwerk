@@ -2035,6 +2035,11 @@ export type DiagnosticSeverity =
  */
 "warning"
 /**
+ * One edge angle of [`OutlineOperation::SetEdgeAngles`]: edge `edge` of `ring` leans by
+ * `angle` degrees (-80 to 80), upright without one.
+ */
+export type EdgeAngleSetting = { ring: OutlineRing; edge: number; angle: number | null }
+/**
  * Why an operation did not take place, as the UI gets it: the UI shows the message and
  * needs nothing else of the error.
  */
@@ -2303,7 +2308,12 @@ export type OutlineOperation =
  * „Kantenwinkel setzen“ (#313): the face of edge `edge`, a straight one, leans by `angle`
  * degrees (-80 to 80), positive where its top reaches farther out of the slab; 0 upright.
  */
-{ kind: "setEdgeAngle"; edge: number; angle: number }
+{ kind: "setEdgeAngle"; edge: number; angle: number } | 
+/**
+ * „Kantenwinkel setzen“ for several edges at once (#322, the settings dialog of the slab):
+ * all `angles` are set or none; the `ring` of the edit is not read.
+ */
+{ kind: "setEdgeAngles"; angles: EdgeAngleSetting[] }
 /**
  * One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
  * piece from it to the next point, the tangent of a quarter of the arc's central angle (0

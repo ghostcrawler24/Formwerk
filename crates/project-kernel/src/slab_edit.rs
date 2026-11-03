@@ -82,6 +82,20 @@ pub enum OutlineOperation {
     /// degrees from upright, positive where its top reaches farther out of the slab than its
     /// bottom; 0 makes it upright (the point keeps no `edgeAngle`).
     SetEdgeAngle { edge: usize, angle: f64 },
+    /// „Kantenwinkel setzen“ for several edges of the outline and the cut-outs at once, as the
+    /// settings dialog of the slab does (#322): every setting is checked like
+    /// [`Self::SetEdgeAngle`] and all are done or none. The `ring` of the edit is not read;
+    /// each setting names its own.
+    SetEdgeAngles { angles: Vec<EdgeAngleSetting> },
+}
+
+/// One edge angle of [`OutlineOperation::SetEdgeAngles`]: edge `edge` of `ring` leans by
+/// `angle` degrees, upright for `None` (or 0).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EdgeAngleSetting {
+    pub ring: OutlineRing,
+    pub edge: usize,
+    pub angle: Option<f64>,
 }
 
 impl OutlineOperation {
@@ -98,7 +112,7 @@ impl OutlineOperation {
             Self::OffsetEdge { .. } => ("Kante versetzen", "Die Kante wurde nicht versetzt"),
             Self::OffsetAll { .. } => ("Alle Kanten versetzen", "Die Kanten wurden nicht versetzt"),
             Self::CurveEdge { .. } => ("Kante krümmen", "Die Kante wurde nicht gekrümmt"),
-            Self::SetEdgeAngle { .. } => (
+            Self::SetEdgeAngle { .. } | Self::SetEdgeAngles { .. } => (
                 "Kantenwinkel setzen",
                 "Der Kantenwinkel wurde nicht gesetzt",
             ),
@@ -140,6 +154,44 @@ pub(crate) fn edit_slab_outline(
             "the outline or the cut-outs of {slab_id} cannot be read"
         )));
     };
+    if let OutlineOperation::SetEdgeAngles { angles } = operation {
+        let (mut outline, mut cutouts) = (outline, cutouts);
+        for &EdgeAngleSetting { ring, edge, angle } in angles {
+            let (points, where_, what) = match ring {
+                OutlineRing::Outline => (
+                    &mut outline,
+                    "its outline".to_string(),
+                    format!("the outline of {slab_id}"),
+                ),
+                OutlineRing::Cutout(index) => (
+                    cutouts.get_mut(index).ok_or_else(|| {
+                        invalid(format!("{slab_id} has no cut-out {}", index + 1))
+                    })?,
+                    format!("its cut-out {}", index + 1),
+                    format!("cut-out {} of {slab_id}", index + 1),
+                ),
+            };
+            let angle = angle.unwrap_or(0.0);
+            let point = points
+                .get_mut(edge)
+                .ok_or_else(|| invalid(format!("{slab_id} has no edge {edge} in {where_}")))?;
+            check_edge_angle(angle, point.bulge, &what, edge)?;
+            point.edge_angle = (angle != 0.0).then_some(angle);
+        }
+        write_rings_after(
+            json,
+            Some(&vertices(&outline)),
+            &cutouts
+                .iter()
+                .map(|cutout| vertices(cutout))
+                .collect::<Vec<_>>(),
+            &[outline.clone()]
+                .into_iter()
+                .chain(cutouts)
+                .collect::<Vec<_>>(),
+        );
+        return Ok(edits.into_changed_records());
+    }
     let points = match ring {
         OutlineRing::Outline => outline.clone(),
         OutlineRing::Cutout(index) => cutouts
@@ -203,6 +255,7 @@ pub(crate) fn edit_slab_outline(
         OutlineOperation::AddPolygon { .. } | OutlineOperation::SubtractPolygon { .. } => {
             unreachable!("polygons are combined above")
         }
+        OutlineOperation::SetEdgeAngles { .. } => unreachable!("angles are set above"),
         OutlineOperation::OffsetEdge { edge, distance } => {
             finite_distance(distance)?;
             if edge >= edited.len() {
@@ -241,16 +294,7 @@ pub(crate) fn edit_slab_outline(
             if edge >= edited.len() {
                 return Err(invalid(format!("{slab_id} has no edge {edge} in {where_}")));
             }
-            if !(-MAX_EDGE_ANGLE..=MAX_EDGE_ANGLE).contains(&angle) {
-                return Err(invalid(format!(
-                    "the edge angle must lie between -{MAX_EDGE_ANGLE}° and {MAX_EDGE_ANGLE}°, not {angle}°"
-                )));
-            }
-            if edited[edge].bulge != 0.0 {
-                return Err(invalid(format!(
-                    "edge {edge} of {what} is an arc: only a straight edge leans"
-                )));
-            }
+            check_edge_angle(angle, edited[edge].bulge, &what, edge)?;
             angles[edge] = (angle != 0.0).then_some(angle);
             edited.clone()
         }
@@ -294,6 +338,27 @@ pub(crate) fn edit_slab_outline(
     };
     write_rings_after(json, new_outline.as_deref(), &cutouts, &[angled]);
     Ok(edits.into_changed_records())
+}
+
+/// An error unless `angle` lies within ±[`MAX_EDGE_ANGLE`] and the edge `edge` of `what`, whose
+/// first point has `bulge`, is straight.
+fn check_edge_angle(
+    angle: f64,
+    bulge: f64,
+    what: &str,
+    edge: usize,
+) -> Result<(), ProjectKernelError> {
+    if !(-MAX_EDGE_ANGLE..=MAX_EDGE_ANGLE).contains(&angle) {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "the edge angle must lie between -{MAX_EDGE_ANGLE}° and {MAX_EDGE_ANGLE}°, not {angle}°"
+        )));
+    }
+    if bulge != 0.0 {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "edge {edge} of {what} is an arc: only a straight edge leans"
+        )));
+    }
+    Ok(())
 }
 
 /// `ring` with each piece `i` offset by `distances[i]` (see [`offset_each`]), and `angles`,

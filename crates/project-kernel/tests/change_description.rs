@@ -435,6 +435,16 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Kantenwinkel wurde nicht gesetzt",
             false,
         ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::SetEdgeAngles { angles: Vec::new() },
+            }),
+            "Kantenwinkel setzen",
+            "Der Kantenwinkel wurde nicht gesetzt",
+            false,
+        ),
     ]
 }
 

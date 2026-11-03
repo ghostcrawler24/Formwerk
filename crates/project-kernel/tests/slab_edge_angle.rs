@@ -4,9 +4,9 @@
 //! operation of „Umriss bearbeiten“; the other operations keep the angle with its edge.
 
 use project_kernel::{
-    ChangeOutcome, ChangeStatus, ObjectTransform, OutlineOperation, OutlinePoint, OutlineRing,
-    ProjectChange, ProjectKernelError, SlabOutlineEdit, Transformation, ValidationSeverity,
-    apply_change, derive_project_outputs, load_project, validate_project,
+    ChangeOutcome, ChangeStatus, EdgeAngleSetting, ObjectTransform, OutlineOperation, OutlinePoint,
+    OutlineRing, ProjectChange, ProjectKernelError, SlabOutlineEdit, Transformation,
+    ValidationSeverity, apply_change, derive_project_outputs, load_project, validate_project,
 };
 use serde_json::Value;
 
@@ -451,4 +451,88 @@ fn the_volume_and_bounding_box_of_a_slab_follow_its_leaning_edges() {
     assert!((bounds.min()[0] + outward).abs() < 1e-9, "{bounds:?}");
     assert_eq!(bounds.max(), &[6.0, 4.0, 0.0]);
     assert_eq!(bounds.min()[2], -0.25);
+}
+
+/// „Kantenwinkel setzen“ for all of `settings` at once (the ring of the edit is not read).
+fn set_angles(settings: &[(OutlineRing, usize, Option<f64>)]) -> ProjectChange {
+    edit(
+        OutlineRing::Outline,
+        OutlineOperation::SetEdgeAngles {
+            angles: settings
+                .iter()
+                .map(|&(ring, edge, angle)| EdgeAngleSetting { ring, edge, angle })
+                .collect(),
+        },
+    )
+}
+
+#[test]
+fn several_edge_angles_of_the_outline_and_a_cut_out_are_set_in_one_change() {
+    let fixture = project_with_outline(
+        RECTANGLE,
+        r#"[[{"point":[2.0,1.0],"bulge":0.0},{"point":[3.0,1.0],"bulge":0.0},{"point":[3.0,2.0],"bulge":0.0},{"point":[2.0,2.0],"bulge":0.0}]]"#,
+    );
+
+    accept(
+        &fixture,
+        &set_angles(&[
+            (OutlineRing::Outline, 1, Some(30.0)),
+            (OutlineRing::Outline, 3, Some(-20.0)),
+            (OutlineRing::Cutout(0), 2, Some(15.0)),
+        ]),
+    );
+
+    let record = slab(&fixture);
+    assert_eq!(
+        angles(&record["placement"]["outline"]),
+        [None, Some(30.0), None, Some(-20.0)]
+    );
+    assert_eq!(
+        angles(&record["placement"]["cutouts"][0]),
+        [None, None, Some(15.0), None]
+    );
+    assert_eq!(errors(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn no_angle_in_a_setting_makes_the_edge_upright_and_removes_its_field() {
+    let fixture = project_with_outline(LEANING_RECTANGLE, "[]");
+
+    accept(
+        &fixture,
+        &set_angles(&[
+            (OutlineRing::Outline, 1, None),
+            (OutlineRing::Outline, 2, Some(10.0)),
+        ]),
+    );
+
+    let outline = &slab(&fixture)["placement"]["outline"];
+    assert_eq!(angles(outline), [None, None, Some(10.0), Some(-20.0)]);
+}
+
+#[test]
+fn settings_with_one_invalid_angle_change_nothing() {
+    let fixture = project_with_outline(
+        r#"[{"point":[0.0,0.0],"bulge":0.0},{"point":[6.0,0.0],"bulge":0.5},{"point":[6.0,4.0],"bulge":0.0},{"point":[0.0,4.0],"bulge":0.0}]"#,
+        "[]",
+    );
+    let before = slab(&fixture);
+
+    for bad in [
+        (OutlineRing::Outline, 1, Some(20.0)),   // an arc
+        (OutlineRing::Outline, 2, Some(80.5)),   // beyond 80°
+        (OutlineRing::Outline, 3, Some(-81.0)),  // beyond -80°
+        (OutlineRing::Outline, 9, Some(10.0)),   // no such edge
+        (OutlineRing::Cutout(0), 0, Some(10.0)), // no such cut-out
+    ] {
+        let refused = apply_change(
+            fixture.path(),
+            &set_angles(&[(OutlineRing::Outline, 0, Some(10.0)), bad]),
+        );
+        assert!(
+            matches!(refused, Err(ProjectKernelError::InvalidChange { .. })),
+            "{bad:?}: {refused:?}"
+        );
+        assert_eq!(slab(&fixture), before);
+    }
 }

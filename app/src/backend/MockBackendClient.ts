@@ -769,6 +769,7 @@ export class MockBackendClient implements BackendClient {
       offsetAll: ["Alle Kanten versetzen", "Die Kanten wurden nicht versetzt"],
       curveEdge: ["Kante krümmen", "Die Kante wurde nicht gekrümmt"],
       setEdgeAngle: ["Kantenwinkel setzen", "Der Kantenwinkel wurde nicht gesetzt"],
+      setEdgeAngles: ["Kantenwinkel setzen", "Der Kantenwinkel wurde nicht gesetzt"],
     }[edit.operation.kind];
     return this.#apply(editSlabOutline(edit), title, failure);
   }

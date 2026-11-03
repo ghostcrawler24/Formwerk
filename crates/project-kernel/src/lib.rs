@@ -132,7 +132,7 @@ pub use representation::{
 };
 pub use restoration::RecordRestoration;
 pub use slab_cutout::NewSlabCutout;
-pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
+pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use storey_change::StoreyEntry;

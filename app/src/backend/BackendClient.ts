@@ -14,6 +14,7 @@ export type {
   CornerMove,
   Criterion,
   DiagnosticSeverity,
+  EdgeAngleSetting,
   ErrorMessage,
   GeometryHint,
   ModelCommit,

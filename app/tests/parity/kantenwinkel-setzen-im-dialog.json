@@ -1,0 +1,1084 @@
+{
+  "about": "„Kantenwinkel setzen“ (#322) aus dem Einstellungsdialog in einer Decke von 6 × 4 m mit          einer Aussparung: 30° und -20° an Kanten des Umrisses und 15° an einer Kante der          Aussparung in einer Änderung, dann die 30° ohne Winkel (wieder senkrecht) und ein Winkel          von 85° dazu (Fehler, nichts ändert sich), Rückgängig und Wiederholen.",
+  "folder": "kantenwinkel-setzen-im-dialog",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "kantenwinkel-setzen-im-dialog",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                4.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                4.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "kantenwinkel-setzen-im-dialog",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSlabCutout",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": [
+            {
+              "point": [
+                1.0,
+                1.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                2.0,
+                1.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                2.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                1.0,
+                2.0
+              ],
+              "bulge": 0.0
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "kantenwinkel-setzen-im-dialog",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Aussparung anlegen",
+            "undoSteps": [
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "setEdgeAngles",
+            "angles": [
+              {
+                "ring": {
+                  "kind": "outline"
+                },
+                "edge": 1,
+                "angle": 30.0
+              },
+              {
+                "ring": {
+                  "kind": "outline"
+                },
+                "edge": 3,
+                "angle": -20.0
+              },
+              {
+                "ring": {
+                  "kind": "cutout",
+                  "index": 0
+                },
+                "edge": 2,
+                "angle": 15.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "kantenwinkel-setzen-im-dialog",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kantenwinkel setzen",
+            "undoSteps": [
+              "Kantenwinkel setzen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0,
+                        "edgeAngle": 30.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0,
+                        "edgeAngle": -20.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0,
+                          "edgeAngle": 15.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "setEdgeAngles",
+            "angles": [
+              {
+                "ring": {
+                  "kind": "outline"
+                },
+                "edge": 1,
+                "angle": null
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "kantenwinkel-setzen-im-dialog",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kantenwinkel setzen",
+            "undoSteps": [
+              "Kantenwinkel setzen",
+              "Kantenwinkel setzen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0,
+                        "edgeAngle": -20.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0,
+                          "edgeAngle": 15.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "setEdgeAngles",
+            "angles": [
+              {
+                "ring": {
+                  "kind": "outline"
+                },
+                "edge": 0,
+                "angle": 10.0
+              },
+              {
+                "ring": {
+                  "kind": "outline"
+                },
+                "edge": 2,
+                "angle": 85.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the edge angle must lie between -80° and 80°, not 85°"
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "kantenwinkel-setzen-im-dialog",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kantenwinkel setzen",
+            "undoSteps": [
+              "Kantenwinkel setzen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": "Kantenwinkel setzen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0,
+                        "edgeAngle": 30.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0,
+                        "edgeAngle": -20.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0,
+                          "edgeAngle": 15.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "kantenwinkel-setzen-im-dialog",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kantenwinkel setzen",
+            "undoSteps": [
+              "Kantenwinkel setzen",
+              "Kantenwinkel setzen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0,
+                        "edgeAngle": -20.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0,
+                          "edgeAngle": 15.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
