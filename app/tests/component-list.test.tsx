@@ -476,3 +476,53 @@ test("a slab shows its net area and its volume under its row, a wall nothing (#3
   ).toBeTruthy();
   expect(within(region).getAllByText(/Fläche netto/)).toHaveLength(1);
 });
+
+test("the line of quantities of a slab opens all its quantities, layer by layer (US 68/69)", async () => {
+  const slab = {
+    id: "slab-001",
+    objectType: "slab",
+    name: "Decke EG",
+    storeyId: "storey-ground",
+    quantities: {
+      areaGross: 12.5,
+      areaNet: 11.25,
+      perimeter: 14,
+      edgeArea: 3.5,
+      volumeNet: 2.8125,
+      layer1Area: 11.25,
+      layer1Volume: 2.25,
+      layer2Area: 11.25,
+      layer2Volume: 0.5625,
+    },
+  };
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: { project: musterhaus(), components: [...COMPONENTS, slab] },
+    },
+  });
+  await openPlan(backend);
+  const region = await panel();
+  const line = await within(region).findByRole("button", {
+    name: "Fläche netto 11,25 m² · Volumen 2,81 m³",
+  });
+  expect(line).toHaveAttribute("aria-expanded", "false");
+  expect(within(region).queryByRole("term")).toBeNull();
+
+  fireEvent.click(line);
+
+  expect(line).toHaveAttribute("aria-expanded", "true");
+  expect(
+    within(region)
+      .getAllByRole("term")
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
+  ).toEqual([
+    ["Fläche brutto", "12,50 m²"],
+    ["Fläche netto", "11,25 m²"],
+    ["Umfang", "14,00 m"],
+    ["Kantenfläche", "3,50 m²"],
+    ["Volumen netto", "2,81 m³"],
+    ["Schicht 1", "Fläche 11,25 m² · Volumen 2,25 m³"],
+    ["Schicht 2", "Fläche 11,25 m² · Volumen 0,56 m³"],
+  ]);
+});
