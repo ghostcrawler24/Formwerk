@@ -26,6 +26,21 @@ Die allgemeine Operation *Extrusion* bekommt einen **Namen je Kante des Profils 
 
 Die Stücke einer ausgesparten Schicht tragen dieselben Namen; das Mesh der Schicht hat also eine Gruppe `left` über alle Stücke. `left`, `right`, `start`, `end`, `top` und `bottom` sind die Seiten, die `sideSurfaces` überschreibt (#187); `boundary-<n>` und `notch` liegen innen und behalten die Oberfläche des Baustoffs.
 
+## Namen der Decke
+
+`SlabBody::layer_solids` benennt die Flächen jeder Schicht einer Decke nach ihrem Umriss ([ADR 0013](0013-decke-als-umriss-mit-bulges.md)):
+
+| Name | Fläche |
+| --- | --- |
+| `top`, `bottom` | Oberseite der obersten, Unterseite der untersten Schicht, auch geneigt im Gefälle |
+| `edge-<n>` | Kante *n* des Umrisses, vom Punkt *n* zum nächsten, ab 1 gezählt; auch geneigt mit Kantenwinkel und auf jedem Teil einer Gefällefläche |
+| `cutout-<k>-edge-<n>` | Kante *n* der Aussparung *k*, beide ab 1 gezählt |
+| `boundary-<n>` | Grenze zwischen Schicht `n` und `n + 1`, gezählt ab 1 von oben; in beiden Schichten derselbe Name |
+| `slope-divider` | die Seiten eines Teils an einer Teilungslinie (#315); sie liegen im Inneren der Vereinigung der Teile |
+| `notch` | die Schnittflächen, wo eine Wand die Decke trifft und eine Schicht kürzt (#316), in Wand wie Decke |
+
+`top`, `bottom`, `edge-<n>` und `cutout-<k>-edge-<n>` liegen außen; `boundary-<n>`, `slope-divider` und `notch` liegen innen bzw. am Verschnitt und behalten die Oberfläche des Baustoffs.
+
 ## Zuordnung in `OpenCascadeEngine`
 
 opencascade-rs liefert für Extrusion und Boolesche Operationen keine History der Flächen, und sein Mesh ist eine flache Liste von Dreiecken. Jede Fläche des gebauten Körpers liegt aber auf einer Fläche einer seiner Extrusionen (eine Boolesche Operation zerschneidet Flächen, erzeugt aber keine eigenen), und die Triangulierung legt die Ecken jedes Dreiecks auf die Fläche, die es bedeckt. Die Engine gibt deshalb jedem Dreieck den Namen der Extrusionsfläche, auf der seine drei Ecken liegen (`geometry-occt/src/names.rs`): unter den Flächen, deren Normale entlang der Normale des Dreiecks läuft (bis 60°), die mit dem kleinsten Abstand der am weitesten entfernten Ecke, gemessen in der Ebene des Profils vom Segment bzw. von der Fläche des Profils und entlang des Vektors von den Enden der Fläche. Die Normale trennt Boden und Deckel von der Seite eines Bogens, die ihre Ecken ebenfalls berühren. Die Ebene eines Schnitts zählt als Fläche ohne Grenzen mit der Normale der Ebene. Fallen Flächen zusammen, gewinnt die erste: die Flächen der Extrusionen in der Reihenfolge des Baums, danach die Ebenen der Schnitte. Die Zuordnung ist eine Sache der Engine; der Vertrag hängt nicht an ihr.

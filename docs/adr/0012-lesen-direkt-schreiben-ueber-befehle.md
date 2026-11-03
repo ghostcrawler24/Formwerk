@@ -47,3 +47,12 @@ Gelaufen am 01.11.2026 mit `claude-sonnet-5-5`. Die Tabellen je Auftrag stehen i
 - Ein neuer Befehl des Kernels braucht weiterhin eine Variante von `ProposedChange` mit Beispiel ([#287](https://github.com/ghostcrawler24/Formwerk/issues/287)), damit die KI ihn hat.
 - **Beschluss 02.11.2026:** An der KI wird ausserhalb des AI Harness nichts mehr geändert; weitere Verbesserungen der KI kommen mit dem Harness. Er ersetzt die heutige Struktur (Kontext und Übersicht, Werkzeuge, AI Change Set, Testaufträge und ihr Lauf). Was M10 und M3.8 gebaut haben, dient ihm nur noch als Referenz und zur Optimierung. Dieses ADR hält fest, was die Messung von M3.8 ergab, und ist für den Harness Referenz, keine Vorgabe.
 - Die Folgerungen für den AI Harness stehen im [KI-Inventar](../../Documentation/software-architektur/ki-inventar.md#folgerungen-für-den-ai-harness).
+
+## Ausnahmen in M5
+
+Zwei Folgen von M5 gelten nicht als Änderung an der KI im Sinn des Beschlusses vom 02.11.2026, bestätigt vom Nutzer am 03.11.2026 ([#301](https://github.com/ghostcrawler24/Formwerk/issues/301)):
+
+- **Generierte Doku folgt den Parameterlisten.** `ai/docs.rs` und das Golden `fixtures/agent-guide/AGENTS.md` beschreiben die Bauteilarten aus ihren Parameterlisten; kommt dort ein Feld dazu (z. B. der Umbau-Status, #319, oder die Felder der Decke), ändert sich die Doku mit, ohne dass jemand die KI anfasst. `AGENT_GUIDE_VERSION` bleibt in M5 bei 2.
+- **Kennwerte einer Bauteilart sind Daten.** Was `key_values` eines Moduls liefert (bei der Decke Fläche netto und Volumen netto aus den Mengen, #318), steht in der Übersicht, weil das Modul es so ableitet; es ist kein neues Werkzeug, kein Systemtext und kein Testauftrag.
+
+Neue Befehle des Kernels aus M5 (Decke anlegen, Umriss bearbeiten, Gefälle …) kommen dagegen nicht in `ProposedChange`; das bleibt Sache des AI Harness.
