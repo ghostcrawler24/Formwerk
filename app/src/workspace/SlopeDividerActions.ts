@@ -1,9 +1,10 @@
 /*
  * The Edit Actions of the slope dividers of a slab (#315): „Teilungslinie“ on the body of one
  * selected slab draws one with two clicks; at the line of a slope divider of a selected slab
- * „Verschieben“ moves it and „Löschen“ deletes it. Each sends an operation of „Gefälle“
- * (`editSlabSlope` of `BackendClient`): „Teilungslinie setzen“, „Teilungslinie verschieben“,
- * „Teilungslinie löschen“.
+ * „Verschieben“ moves it, „Drehen“ turns it about one of its ends (US 50) and „Löschen“
+ * deletes it. Each sends an operation of „Gefälle“ (`editSlabSlope` of `BackendClient`):
+ * „Teilungslinie setzen“, „Teilungslinie verschieben“, „Teilungslinie drehen“, „Teilungslinie
+ * löschen“.
  */
 
 import { useMemo, useState } from "react";
@@ -55,6 +56,19 @@ export const SLOPE_DIVIDER_MOVE_ACTION: EditActionDescription = {
   shortcut: null,
   hotspots: ["slopeDivider"],
   use: useSlopeDividerMoveAction,
+};
+
+/**
+ * The Edit Action „Drehen“ of a slope divider (US 50), on the line of a slope divider of a
+ * selected slab (see {@link useSlopeDividerTurnAction}).
+ */
+export const SLOPE_DIVIDER_TURN_ACTION: EditActionDescription = {
+  id: "slope-divider-turn",
+  name: "Drehen",
+  icon: "rotate",
+  shortcut: null,
+  hotspots: ["slopeDivider"],
+  use: useSlopeDividerTurnAction,
 };
 
 /**
@@ -345,6 +359,109 @@ function useSlopeDividerMoveAction({
       const { point } = drawingAid({ pointer: from.pointer, walls, aids }).point;
       setMoving({ divider, reference: point });
       setPointer(point);
+    },
+    onPointer,
+    cancel,
+  };
+}
+
+/** A turn of a slope divider: the line clicked and the end it turns about. */
+interface Turning {
+  readonly divider: ClickedDivider;
+  readonly centre: ProjectPoint;
+}
+
+/**
+ * The Edit Action „Drehen“ of a slope divider (US 50), like „Drehen“ of a slope arrow: the
+ * slope divider turns about its end farther from the click on its line, and the next click,
+ * set by the drawing aid among `walls` from that end (see {@link drawingAid}), is its new
+ * other end („Neues Ende der Teilungslinie klicken, Escape bricht ab.“), which goes through
+ * „Teilungslinie drehen“ of `BackendClient`; one that ends in the open the kernel blocks with
+ * its message. A click on the end it turns about turns nothing. The preview shows the line
+ * towards the pointer. The answer of the backend goes to `handleChange`.
+ */
+function useSlopeDividerTurnAction({
+  walls,
+  slabs = [],
+  aids,
+  handleChange,
+}: EditActionContext): SlopeDividerAction {
+  const backend = useBackend();
+  const units = useUnits();
+  const [turning, setTurning] = useState<Turning | null>(null);
+  const [pointer, setPointer] = useState<ProjectPoint | null>(null);
+  const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
+  const [live, setLive] = useState<string | null>(null);
+  const active = turning !== null;
+
+  const cancel = () => {
+    setTurning(null);
+    setPointer(null);
+    setAidPreview([]);
+    setLive(null);
+    return active;
+  };
+
+  async function turn(current: Turning, to: ProjectPoint): Promise<void> {
+    handleChange(
+      await backend.editSlabSlope({
+        slabId: current.divider.slabId,
+        operation: {
+          kind: "turnDivider",
+          index: current.divider.index,
+          centre: [current.centre.x, current.centre.y],
+          to: [to.x, to.y],
+        },
+      }),
+    );
+  }
+
+  const onPointer = (event: ViewportPointer) => {
+    if (turning === null) {
+      return;
+    }
+    const { centre } = turning;
+    const aid = drawingAid({ pointer: event, walls, origin: centre, aids, units });
+    const { point } = aid.point;
+    if (event.kind === "move") {
+      setPointer(point);
+      setAidPreview(aid.preview);
+      setLive(aid.live?.text ?? null);
+      return;
+    }
+    if (point.x === centre.x && point.y === centre.y) {
+      return;
+    }
+    cancel();
+    void turn(turning, point);
+  };
+
+  const preview = useMemo((): readonly PreviewShape[] => {
+    if (turning === null || pointer === null) {
+      return [];
+    }
+    return [{ kind: "line", start: turning.centre, end: pointer }, ...aidPreview];
+  }, [turning, pointer, aidPreview]);
+
+  return {
+    active,
+    preview,
+    hint: active ? "Neues Ende der Teilungslinie klicken, Escape bricht ab." : null,
+    live: active ? live : null,
+    start: (from) => {
+      const divider = clickedDivider(from, slabs);
+      if (from === null || divider === null) {
+        return;
+      }
+      const { point } = drawingAid({ pointer: from.pointer, walls, aids }).point;
+      const [start, end] = [divider.divider.from, divider.divider.to].map(
+        ([x, y]): ProjectPoint => ({ x, y }),
+      );
+      const away = (at: ProjectPoint) => Math.hypot(at.x - point.x, at.y - point.y);
+      setTurning({ divider, centre: away(start) >= away(end) ? start : end });
+      setPointer(null);
+      setAidPreview([]);
+      setLive(null);
     },
     onPointer,
     cancel,

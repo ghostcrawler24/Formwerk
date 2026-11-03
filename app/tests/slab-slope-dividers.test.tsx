@@ -210,6 +210,7 @@ test("a click on the valley of the selected slab opens the Pet Palette with Vers
       .map((entry) => [entry.getAttribute("aria-label"), entry.getAttribute("aria-pressed")]),
   ).toEqual([
     ["Verschieben", "true"],
+    ["Drehen", "false"],
     ["Löschen", "false"],
   ]);
   fireEvent.click(plan, at(plan, { x: 3.5, y: 1.6 }));
@@ -222,6 +223,33 @@ test("a click on the valley of the selected slab opens the Pet Palette with Vers
   // The slab stays selected, with its valley.
   expect(viewportContent(plan)?.highlightedIds).toEqual(["slab-001"]);
   expect(slabLines(plan)).toHaveLength(2);
+});
+
+test("Drehen at the valley turns it about its end farther from the click: the next click is its new other end", async () => {
+  const backend = backendOf(musterhaus(DIVIDED));
+  const editSlabSlope = vi.spyOn(backend, "editSlabSlope");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, at(plan, IN_SLAB));
+  // Nearer to the end at (3, 1): it moves, the valley turns about (3, 3).
+  fireEvent.click(plan, at(plan, ON_VALLEY));
+
+  fireEvent.click(within(palette()).getByRole("button", { name: "Drehen" }));
+  expect(screen.getByRole("contentinfo")).toHaveTextContent(
+    "Neues Ende der Teilungslinie klicken, Escape bricht ab.",
+  );
+  fireEvent.click(plan, at(plan, { x: 4, y: 1 }));
+
+  expect(editSlabSlope).toHaveBeenCalledExactlyOnceWith({
+    slabId: "slab-001",
+    operation: {
+      kind: "turnDivider",
+      index: 0,
+      centre: [3, 3],
+      to: [expect.closeTo(4, 6), expect.closeTo(1, 6)],
+    },
+  });
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Teilungslinie drehen (Strg+Z)"));
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["slab-001"]);
 });
 
 test("Löschen at the valley deletes it at once: the plan shows the slab without it", async () => {

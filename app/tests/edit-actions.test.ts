@@ -63,9 +63,10 @@ test("the Pet Palette offers the Edit Actions of the list on each kind of hotspo
     null,
     "Nur an einer Decke lässt sich ein Gefälle setzen.",
   ]);
-  // #315: at the line of a slope divider of a selected slab.
+  // #315: at the line of a slope divider of a selected slab; „Drehen“ since US 50.
   expect(shown(petPaletteActions("slopeDivider", new Set(["slab-001"]), WALLS))).toEqual([
     ["Verschieben", null, null],
+    ["Drehen", null, null],
     ["Löschen", null, null],
   ]);
   // #314: at the shaft of a slope arrow of a selected slab.

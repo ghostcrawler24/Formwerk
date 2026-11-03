@@ -1716,3 +1716,130 @@ fn teilungslinie_setzen() {
         ],
     );
 }
+
+/// `slab-001` of 4 × 2 m from the origin with a valley across it at x = 2.
+fn slab_with_a_valley() -> [(String, serde_json::Value); 2] {
+    [
+        call(
+            "createSlab",
+            json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+        ),
+        call(
+            "editSlabSlope",
+            slope_operation(json!({
+                "kind": "setDivider", "index": null, "from": [2.0, 0.0], "to": [2.0, 2.0]
+            })),
+        ),
+    ]
+}
+
+#[test]
+fn teilungslinie_verschieben() {
+    let [slab, valley] = slab_with_a_valley();
+    check_parity(
+        "teilungslinie-verschieben",
+        "„Teilungslinie verschieben“ (#315): die Kehle um 0,5 m (gültig), dann über den Umriss \
+         hinaus (Fehler der Prüfung), eine Teilungslinie, die die Decke nicht hat (Fehler), \
+         Rückgängig und Wiederholen.",
+        &[
+            slab,
+            valley,
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "moveDivider", "index": 0, "offset": [0.5, 0.0] })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "moveDivider", "index": 0, "offset": [5.0, 0.0] })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "moveDivider", "index": 1, "offset": [0.5, 0.0] })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn teilungslinie_loeschen() {
+    let [slab, valley] = slab_with_a_valley();
+    check_parity(
+        "teilungslinie-loeschen",
+        "„Teilungslinie löschen“ (#315): eine zweite Teilungslinie, die auf der Kehle endet; \
+         die Kehle löschen lässt sie im Freien enden (Fehler der Prüfung), erst die zweite, \
+         dann die Kehle löschen (gültig), eine Teilungslinie, die die Decke nicht mehr hat \
+         (Fehler), Rückgängig und Wiederholen.",
+        &[
+            slab,
+            valley,
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [0.0, 1.0], "to": [2.0, 1.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 1 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn teilungslinie_drehen() {
+    let [slab, valley] = slab_with_a_valley();
+    check_parity(
+        "teilungslinie-drehen",
+        "„Teilungslinie drehen“ (US 50): die Kehle um ihren Anfang, ihr Ende geht an eine \
+         andere Stelle des Umrisses (gültig), dann um ihr Ende über den Umriss hinaus (Fehler \
+         der Prüfung), um einen Punkt, der kein Ende ist (Fehler), und ohne Länge (Fehler), \
+         Rückgängig und Wiederholen.",
+        &[
+            slab,
+            valley,
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [2.0, 0.0], "to": [3.0, 2.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [3.0, 2.0], "to": [5.0, 0.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [1.0, 1.0], "to": [1.0, 2.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [2.0, 0.0], "to": [2.0, 0.0]
+                })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

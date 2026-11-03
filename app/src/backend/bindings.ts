@@ -2467,7 +2467,12 @@ recordPath: string | null;
 /**
  * Message of the kernel in its wording (English in M1).
  */
-message: string }
+message: string; 
+/**
+ * What kind of diagnostic it is, for the UI to tell it apart without its wording, e.g.
+ * `smallSlope` for the warning of a small slope (#314); left out for most.
+ */
+code?: string | null }
 /**
  * A Pen Set of the open project, to choose for a floor plan.
  */
@@ -3145,6 +3150,11 @@ export type SlopeOperation =
  * `[dx, dy]` in metres.
  */
 { kind: "moveDivider"; index: number; offset: [number, number] } | 
+/**
+ * „Teilungslinie drehen“: the slope divider `index` turns about its end at `centre`,
+ * `[x, y]` in metres, which stays; its other end goes to `to`.
+ */
+{ kind: "turnDivider"; index: number; centre: [number, number]; to: [number, number] } | 
 /**
  * „Teilungslinie löschen“: the slope divider `index` goes.
  */

@@ -425,6 +425,75 @@ fn setting_moving_and_deleting_a_slope_divider_write_only_the_slab() {
 }
 
 #[test]
+fn turning_a_slope_divider_keeps_the_end_it_turns_about_and_takes_the_other_to_the_new_point() {
+    let fixture = project_with_a_slab(json!({"slopeDividers": valley()}));
+
+    let outcome = accept(
+        &fixture,
+        &edit(SlopeOperation::TurnDivider {
+            index: 0,
+            centre: [2.0, 0.0],
+            to: [3.0, 3.0],
+        }),
+    );
+    assert_eq!(
+        outcome
+            .changed_records()
+            .iter()
+            .map(|record| record.path().to_string_lossy().replace('\\', "/"))
+            .collect::<Vec<_>>(),
+        [SLAB_001]
+    );
+    assert_eq!(
+        dividers(&fixture),
+        json!([{"from": [2.0, 0.0], "to": [3.0, 3.0]}])
+    );
+
+    accept(
+        &fixture,
+        &edit(SlopeOperation::TurnDivider {
+            index: 0,
+            centre: [3.0, 3.0],
+            to: [1.0, 0.0],
+        }),
+    );
+    assert_eq!(
+        dividers(&fixture),
+        json!([{"from": [1.0, 0.0], "to": [3.0, 3.0]}])
+    );
+
+    for (operation, reason) in [
+        (
+            SlopeOperation::TurnDivider {
+                index: 1,
+                centre: [1.0, 0.0],
+                to: [1.0, 3.0],
+            },
+            "slab-001 has no slope divider 2",
+        ),
+        (
+            SlopeOperation::TurnDivider {
+                index: 0,
+                centre: [2.0, 1.0],
+                to: [1.0, 3.0],
+            },
+            "the slope divider turns about one of its ends",
+        ),
+        (
+            SlopeOperation::TurnDivider {
+                index: 0,
+                centre: [1.0, 0.0],
+                to: [1.0, 0.0],
+            },
+            "the slope divider must have some length",
+        ),
+    ] {
+        let error = apply_change(fixture.path(), &edit(operation.clone())).unwrap_err();
+        assert!(error.to_string().contains(reason), "{operation:?}: {error}");
+    }
+}
+
+#[test]
 fn the_titles_name_the_slope_divider() {
     let titles: Vec<(&str, &str)> = [
         SlopeOperation::SetDivider {
@@ -437,6 +506,11 @@ fn the_titles_name_the_slope_divider() {
             offset: [0.5, 0.0],
         },
         SlopeOperation::DeleteDivider { index: 0 },
+        SlopeOperation::TurnDivider {
+            index: 0,
+            centre: [2.0, 0.0],
+            to: [3.0, 3.0],
+        },
     ]
     .into_iter()
     .map(|operation| {
@@ -460,6 +534,10 @@ fn the_titles_name_the_slope_divider() {
             (
                 "Teilungslinie löschen",
                 "Die Teilungslinie wurde nicht gelöscht"
+            ),
+            (
+                "Teilungslinie drehen",
+                "Die Teilungslinie wurde nicht gedreht"
             ),
         ]
     );

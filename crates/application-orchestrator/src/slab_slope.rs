@@ -1,8 +1,8 @@
 //! „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“ and „Gefälle löschen“ (#314) on
 //! the open project, on the common path of every change ([`Orchestrator::apply`] in
 //! `changes.rs`): one operation on the slope arrows of a slab, one change and one Undo Step;
-//! „Teilungslinie setzen“, „Teilungslinie verschieben“ and „Teilungslinie löschen“ (#315) are
-//! operations of the same change on its slope dividers.
+//! „Teilungslinie setzen“, „Teilungslinie verschieben“, „Teilungslinie drehen“ and
+//! „Teilungslinie löschen“ (#315) are operations of the same change on its slope dividers.
 
 use project_kernel::ProjectChange;
 use serde::Deserialize;
@@ -45,6 +45,13 @@ pub enum SlopeOperation {
     /// „Teilungslinie verschieben“: both ends of the slope divider `index` move by `offset`,
     /// `[dx, dy]` in metres.
     MoveDivider { index: u32, offset: [f64; 2] },
+    /// „Teilungslinie drehen“: the slope divider `index` turns about its end at `centre`,
+    /// `[x, y]` in metres, which stays; its other end goes to `to`.
+    TurnDivider {
+        index: u32,
+        centre: [f64; 2],
+        to: [f64; 2],
+    },
     /// „Teilungslinie löschen“: the slope divider `index` goes.
     DeleteDivider { index: u32 },
 }
@@ -107,6 +114,15 @@ impl From<SlopeOperation> for project_kernel::SlopeOperation {
             SlopeOperation::MoveDivider { index: at, offset } => Self::MoveDivider {
                 index: index(at),
                 offset,
+            },
+            SlopeOperation::TurnDivider {
+                index: at,
+                centre,
+                to,
+            } => Self::TurnDivider {
+                index: index(at),
+                centre,
+                to,
             },
             SlopeOperation::DeleteDivider { index: at } => Self::DeleteDivider { index: index(at) },
         }

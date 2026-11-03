@@ -14,7 +14,7 @@ import { slabsOf } from "../Slabs";
 /** The operations on the slope dividers of a slab (#315). */
 type DividerOperation = Extract<
   SlopeOperation,
-  { kind: "setDivider" | "moveDivider" | "deleteDivider" }
+  { kind: "setDivider" | "moveDivider" | "turnDivider" | "deleteDivider" }
 >;
 
 /**
@@ -23,8 +23,8 @@ type DividerOperation = Extract<
  * the scene data of the slab (`slopes`, left out without one). Coordinates are rounded to
  * 1e-9, a direction scaled to unit length; „Gefälle setzen“ without an index adds the arrow at
  * the end, with one it replaces that arrow. „Teilungslinie setzen“, „Teilungslinie
- * verschieben“ and „Teilungslinie löschen“ (#315) do the same to the slope dividers
- * (`slopeDividers`). The kernel's invalid changes come in its wording and order; what the
+ * verschieben“, „Teilungslinie drehen“ and „Teilungslinie löschen“ (#315) do the same to the
+ * slope dividers (`slopeDividers`). The kernel's invalid changes come in its wording and order; what the
  * kernel's validation reports blocks it (see `slopeErrors`). The mesh stays flat: the mock
  * builds no body in slope.
  */
@@ -66,7 +66,10 @@ function editedSlab(slab: SceneSlab, operation: SlopeOperation): SceneSlab | Moc
   const dividers = slab.slopeDividers ?? [];
   const kind = operation.kind;
   const edited =
-    kind === "setDivider" || kind === "moveDivider" || kind === "deleteDivider"
+    kind === "setDivider" ||
+    kind === "moveDivider" ||
+    kind === "turnDivider" ||
+    kind === "deleteDivider"
       ? { slopes, dividers: editedDividers(slab.entityId, dividers, operation) }
       : { slopes: editedSlopes(slab.entityId, slopes, operation), dividers };
   if (!Array.isArray(edited.slopes)) {
@@ -134,6 +137,26 @@ function editedDividers(
         from: rounded([from[0] + dx, from[1] + dy]),
         to: rounded([to[0] + dx, to[1] + dy]),
       };
+      return after;
+    }
+    case "turnDivider": {
+      const { centre, to } = operation;
+      const refused = notFinite([...centre, ...to]) ?? missing(operation.index);
+      if (refused !== null) {
+        return refused;
+      }
+      const divider = after[operation.index];
+      const near = ([x, y]: readonly [number, number]) =>
+        Math.hypot(x - centre[0], y - centre[1]) <= 1e-9;
+      // The end that goes to `to`: the other one than that at the centre.
+      const moved = near(divider.from) ? "to" : near(divider.to) ? "from" : null;
+      if (moved === null) {
+        return invalid("invalid change: the slope divider turns about one of its ends");
+      }
+      if (!(Math.hypot(to[0] - centre[0], to[1] - centre[1]) > 1e-9)) {
+        return invalid("invalid change: the slope divider must have some length");
+      }
+      after[operation.index] = { ...divider, [moved]: rounded(to) };
       return after;
     }
     case "deleteDivider": {

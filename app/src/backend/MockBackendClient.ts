@@ -181,6 +181,7 @@ const SLOPE_WORDING: Readonly<Record<SlopeOperation["kind"], readonly [string, s
   delete: ["Gefälle löschen", "Das Gefälle wurde nicht gelöscht"],
   setDivider: ["Teilungslinie setzen", "Die Teilungslinie wurde nicht gesetzt"],
   moveDivider: ["Teilungslinie verschieben", "Die Teilungslinie wurde nicht verschoben"],
+  turnDivider: ["Teilungslinie drehen", "Die Teilungslinie wurde nicht gedreht"],
   deleteDivider: ["Teilungslinie löschen", "Die Teilungslinie wurde nicht gelöscht"],
 };
 

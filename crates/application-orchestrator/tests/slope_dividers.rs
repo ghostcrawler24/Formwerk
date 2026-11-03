@@ -206,6 +206,22 @@ fn a_slope_divider_outside_the_outline_is_blocked_and_one_inside_moves_and_goes(
             to: [2.5, 3.0],
         }])
     );
+    let turned = orchestrator
+        .edit_slab_slope(&edit(SlopeOperation::TurnDivider {
+            index: 0,
+            centre: [2.5, 0.0],
+            to: [3.0, 3.0],
+        }))
+        .unwrap();
+    assert_accepted(&turned);
+    assert_eq!(turned.state.undo.as_deref(), Some("Teilungslinie drehen"));
+    assert_eq!(
+        dividers(&turned.state),
+        Some(vec![SceneSlopeDivider {
+            from: [2.5, 0.0],
+            to: [3.0, 3.0],
+        }])
+    );
 
     let deleted = orchestrator
         .edit_slab_slope(&edit(SlopeOperation::DeleteDivider { index: 0 }))

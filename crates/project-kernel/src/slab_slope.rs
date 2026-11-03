@@ -3,9 +3,9 @@
 //! `parameters.slopes` of its record and nothing else. The UI turns a value in % or ° into
 //! the ratio; the kernel stores only the ratio and a direction of unit length. Whether a
 //! slope may be there (its layer, the one slope without slope dividers) is validation's.
-//! „Teilungslinie setzen“, „Teilungslinie verschieben“ and „Teilungslinie löschen“ (#315) are
-//! operations of the same change on `parameters.slopeDividers`; whether a slope divider
-//! divides the outline is validation's too.
+//! „Teilungslinie setzen“, „Teilungslinie verschieben“, „Teilungslinie drehen“ and
+//! „Teilungslinie löschen“ (#315) are operations of the same change on
+//! `parameters.slopeDividers`; whether a slope divider divides the outline is validation's too.
 
 use serde_json::{Map, Value, json};
 
@@ -50,6 +50,13 @@ pub enum SlopeOperation {
     /// „Teilungslinie verschieben“: both ends of the slope divider `index` move by `offset`
     /// [dx, dy].
     MoveDivider { index: usize, offset: [f64; 2] },
+    /// „Teilungslinie drehen“ (US 50): the slope divider `index` turns about its end at
+    /// `centre` [x, y], which stays; its other end goes to `to` [x, y].
+    TurnDivider {
+        index: usize,
+        centre: [f64; 2],
+        to: [f64; 2],
+    },
     /// „Teilungslinie löschen“: the slope divider `index` goes; with the last one
     /// `parameters.slopeDividers`.
     DeleteDivider { index: usize },
@@ -74,6 +81,10 @@ impl SlopeOperation {
             Self::DeleteDivider { .. } => (
                 "Teilungslinie löschen",
                 "Die Teilungslinie wurde nicht gelöscht",
+            ),
+            Self::TurnDivider { .. } => (
+                "Teilungslinie drehen",
+                "Die Teilungslinie wurde nicht gedreht",
             ),
         }
     }
@@ -118,6 +129,7 @@ pub(crate) fn edit_slab_slope(
         .expect("a slab of the snapshot has a JSON record");
     if let SlopeOperation::SetDivider { .. }
     | SlopeOperation::MoveDivider { .. }
+    | SlopeOperation::TurnDivider { .. }
     | SlopeOperation::DeleteDivider { .. } = operation
     {
         edit_dividers(json, slab_id, operation)?;
@@ -202,6 +214,7 @@ pub(crate) fn edit_slab_slope(
         }
         SlopeOperation::SetDivider { .. }
         | SlopeOperation::MoveDivider { .. }
+        | SlopeOperation::TurnDivider { .. }
         | SlopeOperation::DeleteDivider { .. } => unreachable!("slope dividers are edited apart"),
     }
     if slopes.is_empty() {
@@ -277,6 +290,33 @@ fn edit_dividers(
                 ];
                 divider[end] = point(moved);
             }
+        }
+        SlopeOperation::TurnDivider { index, centre, to } => {
+            finite(&[centre[0], centre[1], to[0], to[1]])?;
+            let divider = &mut dividers[entry(index)?];
+            let end_at = |end: &str| {
+                let at = &divider[end];
+                [
+                    at[0].as_f64().unwrap_or_default(),
+                    at[1].as_f64().unwrap_or_default(),
+                ]
+            };
+            // The end that goes to `to`: the other one than that at the centre.
+            let moved = if distance(end_at("from"), centre) <= TOLERANCE {
+                "to"
+            } else if distance(end_at("to"), centre) <= TOLERANCE {
+                "from"
+            } else {
+                return Err(invalid(
+                    "the slope divider turns about one of its ends".to_string(),
+                ));
+            };
+            if distance(centre, to) <= TOLERANCE {
+                return Err(invalid(
+                    "the slope divider must have some length".to_string(),
+                ));
+            }
+            divider[moved] = point(to);
         }
         SlopeOperation::DeleteDivider { index } => {
             dividers.remove(entry(index)?);

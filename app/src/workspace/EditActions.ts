@@ -48,6 +48,7 @@ import {
   SLOPE_DIVIDER_ACTION,
   SLOPE_DIVIDER_DELETE_ACTION,
   SLOPE_DIVIDER_MOVE_ACTION,
+  SLOPE_DIVIDER_TURN_ACTION,
 } from "./SlopeDividerActions";
 import { SLOPE_DELETE_ACTION } from "./SlopeDeleteAction";
 import { SLOPE_MOVE_ACTION } from "./SlopeMoveAction";
@@ -100,6 +101,7 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   SLOPE_TURN_ACTION,
   SLOPE_DELETE_ACTION,
   SLOPE_DIVIDER_MOVE_ACTION,
+  SLOPE_DIVIDER_TURN_ACTION,
   SLOPE_DIVIDER_DELETE_ACTION,
 ];
 
