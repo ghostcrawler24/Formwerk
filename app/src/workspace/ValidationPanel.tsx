@@ -16,18 +16,17 @@ export function shownDiagnostics(
     : diagnostics.filter((diagnostic) => !isSmallSlopeHint(diagnostic));
 }
 
+/** The code of the warning of a small slope, as the kernel gives it (#314). */
+export const SMALL_SLOPE_CODE = "smallSlope";
+
 /**
  * Whether `diagnostic` is the warning that the slope of a flat roof lies below the minimum
  * slope of the Project Settings (#314), e.g. „slab slab-001 slope 1 of 1 % is below the
- * minimum slope of 1.5 % for flat roofs“. Told by its wording: the kernel sends a diagnostic
- * with its level, record and message only, without a code of its kind
- * (`validate_slopes` in `crates/project-kernel/src/component/slab/slopes.rs`).
+ * minimum slope of 1.5 % for flat roofs“. Told by its code, {@link SMALL_SLOPE_CODE}, not by
+ * its wording (`validate_slopes` in `crates/project-kernel/src/component/slab/slopes.rs`).
  */
 export function isSmallSlopeHint(diagnostic: ProjectDiagnostic): boolean {
-  return (
-    diagnostic.severity === "warning" &&
-    / is below the minimum slope of .* for flat roofs$/.test(diagnostic.message)
-  );
+  return diagnostic.severity === "warning" && diagnostic.code === SMALL_SLOPE_CODE;
 }
 
 /**

@@ -702,7 +702,8 @@
               "severity": "warning",
               "entityId": "slab-001",
               "recordPath": "objects/slab-001/object.json",
-              "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+              "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs",
+              "code": "smallSlope"
             }
           ],
           "message": null,
@@ -738,7 +739,8 @@
                 "severity": "warning",
                 "entityId": "slab-001",
                 "recordPath": "objects/slab-001/object.json",
-                "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+                "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs",
+                "code": "smallSlope"
               }
             ],
             "geometryHints": [],
@@ -978,7 +980,8 @@
               "severity": "warning",
               "entityId": "slab-001",
               "recordPath": "objects/slab-001/object.json",
-              "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+              "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs",
+              "code": "smallSlope"
             }
           ],
           "message": null,
@@ -1014,7 +1017,8 @@
                 "severity": "warning",
                 "entityId": "slab-001",
                 "recordPath": "objects/slab-001/object.json",
-                "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+                "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs",
+                "code": "smallSlope"
               }
             ],
             "geometryHints": [],

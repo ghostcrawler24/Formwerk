@@ -88,6 +88,11 @@ pub struct ProjectDiagnostic {
     pub record_path: Option<String>,
     /// Message of the kernel in its wording (English in M1).
     pub message: String,
+    /// What kind of diagnostic it is, for the UI to tell it apart without its wording, e.g.
+    /// `smallSlope` for the warning of a small slope (#314); left out for most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub code: Option<String>,
 }
 
 /// Level of a [`ProjectDiagnostic`].
@@ -138,6 +143,7 @@ impl ProjectState {
                             entity_id: None,
                             record_path: Some(crate::agent_guide::GUIDE_FILE.to_string()),
                             message: message.clone(),
+                            code: None,
                         }),
                 )
                 .collect(),
@@ -171,6 +177,7 @@ impl From<&ValidationDiagnostic> for ProjectDiagnostic {
             entity_id: diagnostic.project_entity_id().map(str::to_string),
             record_path: diagnostic.path().map(format_project_record_path),
             message: diagnostic.message().to_string(),
+            code: diagnostic.code().map(str::to_string),
         }
     }
 }

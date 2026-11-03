@@ -101,7 +101,7 @@ export function slabSlopeErrors(state: MockProjectState, slab: SceneSlab): Proje
 /**
  * The kernel's Validation Warnings of the slopes of every slab of `state`, in the order of
  * the scenes: a slope of a slab with the function `flatRoof` below the minimum slope of the
- * Project Settings, in per cent.
+ * Project Settings, in per cent, with the code the UI tells it by (`smallSlope`).
  */
 export function slopeWarnings(state: MockProjectState): ProjectDiagnostic[] {
   const minimum = Number(state.projectInfo.minimumSlope ?? MOCK_MINIMUM_SLOPE);
@@ -112,11 +112,14 @@ export function slopeWarnings(state: MockProjectState): ProjectDiagnostic[] {
     return (slopes ?? []).flatMap(({ slope }, index) =>
       slope * 100 < minimum - 1e-9
         ? [
-            slabDiagnostic(
-              entityId,
-              "warning",
-              `slab ${entityId} slope ${index + 1} of ${perCent(slope * 100)} % is below the minimum slope of ${perCent(minimum)} % for flat roofs`,
-            ),
+            {
+              ...slabDiagnostic(
+                entityId,
+                "warning",
+                `slab ${entityId} slope ${index + 1} of ${perCent(slope * 100)} % is below the minimum slope of ${perCent(minimum)} % for flat roofs`,
+              ),
+              code: "smallSlope",
+            },
           ]
         : [],
     );

@@ -478,6 +478,7 @@ fn a_project_with_a_validation_error_opens_and_its_state_holds_the_error() {
             entity_id: Some("wall-001".to_string()),
             record_path: Some("objects/wall-001/object.json".to_string()),
             message: "wall wall-001 must declare parameters.height".to_string(),
+            code: None,
         }]
     );
     assert_eq!(orchestrator.project_state(), Ok(state));

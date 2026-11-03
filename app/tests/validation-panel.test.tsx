@@ -156,9 +156,12 @@ test("a new project state after a change replaces the list and the counters", as
   ]);
 });
 
-test("with „Hinweis bei kleinem Gefälle“ off in „Arbeitsumgebung“, the panel „Prüfung“ and the counters leave out the warning of a small slope (#314)", async () => {
-  const slope =
-    "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs";
+test("with „Hinweis bei kleinem Gefälle“ off in „Arbeitsumgebung“, the panel „Prüfung“ and the counters leave out the warning of a small slope by its code, whatever its wording (#314)", async () => {
+  // The warning is told by its code `smallSlope`, not by its text: another wording is left
+  // out all the same, and a warning of that wording without the code stays.
+  const slope = "slab slab-001 slope 1 lies below the minimum slope";
+  const lookalike =
+    "slab slab-002 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs";
   const orphaned = "view view-001 is orphaned: related 3D Object wall-009 is missing";
   await openMusterhaus(
     musterhausBackend({
@@ -169,6 +172,13 @@ test("with „Hinweis bei kleinem Gefälle“ off in „Arbeitsumgebung“, the 
           entityId: "slab-001",
           recordPath: "objects/slab-001/object.json",
           message: slope,
+          code: "smallSlope",
+        },
+        {
+          severity: "warning",
+          entityId: "slab-002",
+          recordPath: "objects/slab-002/object.json",
+          message: lookalike,
         },
         {
           severity: "warning",
@@ -180,8 +190,8 @@ test("with „Hinweis bei kleinem Gefälle“ off in „Arbeitsumgebung“, the 
     }),
   );
   await screen.findByRole("region", { name: "Prüfung" });
-  expect(rows()).toHaveLength(3);
-  expect(counters()).toBe("0 Fehler · 2 Warnungen");
+  expect(rows()).toHaveLength(4);
+  expect(counters()).toBe("0 Fehler · 3 Warnungen");
 
   await chooseFromMenu("Einstellungen", "Arbeitsumgebung");
   const dialog = await screen.findByRole("dialog", { name: "Arbeitsumgebung" });
@@ -190,9 +200,10 @@ test("with „Hinweis bei kleinem Gefälle“ off in „Arbeitsumgebung“, the 
   fireEvent.click(hint);
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(counters()).toBe("0 Fehler · 1 Warnung"));
+  await waitFor(() => expect(counters()).toBe("0 Fehler · 2 Warnungen"));
   expect(rows()).toEqual([
     ["Stufe", "Bauteil-ID", "Meldung"],
+    ["Warnung", "slab-002", lookalike],
     ["Warnung", "view-001", orphaned],
   ]);
 });

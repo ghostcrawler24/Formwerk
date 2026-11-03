@@ -41,6 +41,10 @@ const HEIGHT_TOLERANCE: f64 = 1e-6;
 /// The least thickness a layer in slope keeps over its slope area (metres).
 const LEAST_THICKNESS: f64 = 1e-6;
 
+/// The code of the warning of a slope of a flat roof below the minimum slope, by which the UI
+/// tells it apart (its switch under Arbeitsumgebung › Hinweise).
+const SMALL_SLOPE: &str = "smallSlope";
+
 /// One slope arrow of `parameters.slopes` as the file has it, its direction of any length.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct SlopeEntry {
@@ -435,15 +439,18 @@ pub(super) fn validate_slopes(
         if !(slope.slope >= 0.0 && slope.slope.is_finite()) {
             error(format!("slab {id} slope {number} must not be negative"));
         } else if flat_roof && slope.slope * 100.0 < minimum - TOLERANCE {
-            warnings.push(ValidationDiagnostic::warning(
-                path(),
-                format!(
-                    "slab {id} slope {number} of {} % is below the minimum slope of {} % \
-                     for flat roofs",
-                    per_cent(slope.slope * 100.0),
-                    per_cent(minimum)
-                ),
-            ));
+            warnings.push(
+                ValidationDiagnostic::warning(
+                    path(),
+                    format!(
+                        "slab {id} slope {number} of {} % is below the minimum slope of {} % \
+                         for flat roofs",
+                        per_cent(slope.slope * 100.0),
+                        per_cent(minimum)
+                    ),
+                )
+                .with_code(SMALL_SLOPE),
+            );
         }
         if let (Some(layer), Some(count)) = (slope.layer, layers)
             && !(1..=count).contains(&(layer as usize))

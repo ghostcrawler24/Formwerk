@@ -428,6 +428,14 @@ fn a_slope_of_a_flat_roof_below_the_minimum_slope_is_a_warning_and_no_error() {
         messages(&below, ValidationSeverity::Warning),
         ["slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"]
     );
+    // The UI tells it by its code, not by its wording.
+    let snapshot = load_project(below.path()).unwrap();
+    let report = validate_project(&snapshot);
+    let codes: Vec<Option<&str>> = report
+        .diagnostics_of(ValidationSeverity::Warning)
+        .map(|diagnostic| diagnostic.code())
+        .collect();
+    assert_eq!(codes, [Some("smallSlope")]);
 
     // As steep as the minimum, or the slab is no flat roof: no warning.
     for parameters in [

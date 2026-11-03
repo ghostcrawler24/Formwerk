@@ -118,6 +118,9 @@ pub struct ValidationDiagnostic {
     /// Whether the Project Entity is looked up from `path` once all rules have run.
     entity_from_path: bool,
     message: String,
+    /// What kind of diagnostic it is, for the UI to tell it apart without its wording, e.g.
+    /// `smallSlope`; most have none.
+    code: Option<&'static str>,
 }
 
 impl ValidationDiagnostic {
@@ -128,6 +131,7 @@ impl ValidationDiagnostic {
             project_entity_id: None,
             entity_from_path: true,
             message: message.into(),
+            code: None,
         }
     }
 
@@ -138,6 +142,7 @@ impl ValidationDiagnostic {
             project_entity_id: None,
             entity_from_path: true,
             message: message.into(),
+            code: None,
         }
     }
 
@@ -154,6 +159,7 @@ impl ValidationDiagnostic {
             project_entity_id: storey_id.map(str::to_string),
             entity_from_path: false,
             message: message.into(),
+            code: None,
         }
     }
 
@@ -192,6 +198,7 @@ impl ValidationDiagnostic {
             project_entity_id: Some(entity_id.to_string()),
             entity_from_path: false,
             message: message.into(),
+            code: None,
         }
     }
 
@@ -219,6 +226,18 @@ impl ValidationDiagnostic {
 
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// What kind of diagnostic it is (see [`Self::with_code`]); `None` for most.
+    pub fn code(&self) -> Option<&str> {
+        self.code
+    }
+
+    /// The diagnostic with the code `code`, by which the UI tells its kind apart without its
+    /// wording, e.g. the warning of a small slope (`smallSlope`, #314).
+    pub(crate) fn with_code(mut self, code: &'static str) -> Self {
+        self.code = Some(code);
+        self
     }
 }
 
