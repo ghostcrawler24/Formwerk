@@ -201,6 +201,28 @@ impl Piece {
         on_it && self.contains(point)
     }
 
+    /// The length of the piece (#318).
+    pub fn length(&self) -> f64 {
+        match *self {
+            Self::Line { from, to } => distance(from, to),
+            Self::Arc { arc, .. } => arc.radius * arc.sweep.abs(),
+        }
+    }
+
+    /// The point along the piece where a linear function of the plan has its mean: the middle
+    /// of a straight piece, the centroid of an arc (#318).
+    pub fn mean_point(&self) -> Point {
+        match *self {
+            Self::Line { from, to } => scale(add(from, to), 0.5),
+            Self::Arc { arc, .. } => {
+                let half = arc.sweep.abs() / 2.0;
+                let reach = arc.radius * half.sin() / half;
+                let middle = arc.start_angle + arc.sweep / 2.0;
+                add(arc.centre, [reach * middle.cos(), reach * middle.sin()])
+            }
+        }
+    }
+
     /// The direction the piece leaves its start in (not of unit length).
     pub fn leaving(&self) -> Point {
         match *self {
@@ -430,6 +452,44 @@ pub fn signed_area(vertices: &[Vertex]) -> f64 {
             }
         })
         .sum()
+}
+
+/// The area and the first moments of the ring `vertices` as `[area, ∫x, ∫y]` (#318): the area
+/// signed as [`signed_area`], the moments of the area by x and y about the origin, so that
+/// the integral of a function `a + b·x + c·y` over the ring is `a·area + b·∫x + c·∫y`. A ring
+/// turned round counts negative, which lets a hole cancel; arcs are counted exactly (the
+/// triangle from the origin to each chord and the circular segment of each arc).
+pub fn moments(vertices: &[Vertex]) -> [f64; 3] {
+    let mut total = [0.0; 3];
+    if vertices.len() < 2 {
+        return total;
+    }
+    for piece in ring_pieces(vertices) {
+        let (from, to) = (piece.from(), piece.to());
+        let triangle = cross(from, to) / 2.0;
+        total[0] += triangle;
+        total[1] += triangle * (from[0] + to[0]) / 3.0;
+        total[2] += triangle * (from[1] + to[1]) / 3.0;
+        if let Piece::Arc { arc, .. } = piece {
+            let angle = arc.sweep.abs();
+            let segment = arc.radius * arc.radius / 2.0 * (arc.sweep - arc.sweep.sin());
+            let reach = if angle - angle.sin() < 1e-12 {
+                arc.radius
+            } else {
+                4.0 * arc.radius * (angle / 2.0).sin().powi(3) / (3.0 * (angle - angle.sin()))
+            };
+            let middle = arc.start_angle + arc.sweep / 2.0;
+            total[0] += segment;
+            total[1] += segment * (arc.centre[0] + reach * middle.cos());
+            total[2] += segment * (arc.centre[1] + reach * middle.sin());
+        }
+    }
+    total
+}
+
+/// The length of the ring `vertices` along its pieces, arcs by their length (#318).
+pub fn perimeter(vertices: &[Vertex]) -> f64 {
+    ring_pieces(vertices).iter().map(Piece::length).sum()
 }
 
 /// Whether the ring `vertices` encloses an area at all: it has an arc, or three corners that

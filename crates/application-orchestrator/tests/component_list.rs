@@ -21,6 +21,7 @@ fn entry(
         storey_id: storey_id.map(str::to_string),
         host_id: host_id.map(str::to_string),
         ai_access: AiAccess::Free,
+        quantities: None,
     }
 }
 
@@ -98,4 +99,32 @@ fn a_subblock_names_its_host_and_has_no_storey_of_its_own() {
     assert!(list.iter().any(|entry| entry.id == "window-001"
         && entry.object_type == "window"
         && entry.host_id.as_deref() == Some("wall-001")));
+}
+
+#[test]
+fn a_slab_lists_its_quantities_and_a_wall_none() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+
+    let list = orchestrator.component_list().unwrap();
+
+    let slab = list
+        .iter()
+        .find(|entry| entry.id == "slab-direct-001")
+        .expect("the slab should be listed");
+    let quantities = slab.quantities.as_ref().expect("a slab lists quantities");
+    // 1 × 1 m, 0.3 m thick: derived, nothing of it stored.
+    assert_eq!(quantities.get("areaGross"), Some(&1.0));
+    assert_eq!(quantities.get("areaNet"), Some(&1.0));
+    assert_eq!(quantities.get("perimeter"), Some(&4.0));
+    assert_eq!(quantities.get("edgeArea"), Some(&1.2));
+    assert_eq!(quantities.get("volumeNet"), Some(&0.3));
+    assert_eq!(quantities.get("layer1Volume"), Some(&0.3));
+    assert!(
+        list.iter()
+            .filter(|entry| entry.object_type != "slab")
+            .all(|entry| entry.quantities.is_none())
+    );
 }

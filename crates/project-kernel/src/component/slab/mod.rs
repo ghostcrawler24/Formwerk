@@ -11,8 +11,10 @@ pub(crate) mod cover_hatch;
 pub(crate) mod cutouts;
 pub(crate) mod edge_angle;
 mod fields;
+mod leaning_volume;
 pub(crate) mod outline;
 mod parameters;
+mod quantities;
 pub(crate) mod reference;
 pub(crate) mod slopes;
 pub(crate) mod typed;
@@ -22,7 +24,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::ComponentModule;
-use super::shape::{aabb_from_points, round_quantity};
+use super::shape::aabb_from_points;
 use super::thickness::{object_thickness, validate_thickness};
 use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
@@ -32,9 +34,9 @@ use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 use crate::polygon::outer_points;
-use cutouts::{slab_cutouts, validate_cutouts};
-use edge_angle::{prism_volume, ring_at_depth, validate_edge_angles};
-use outline::{outline_area, outline_extent, slab_outline, validate_outline, vertices};
+use cutouts::validate_cutouts;
+use edge_angle::{ring_at_depth, validate_edge_angles};
+use outline::{outline_extent, slab_outline, validate_outline, vertices};
 pub(crate) use parameters::write_new_slab;
 use typed::slab_top;
 
@@ -57,6 +59,16 @@ impl ComponentModule for Slab {
             "Teilungslinien (parameters.slopeDividers, je from [x, y] und to [x, y]) sind Strecken innerhalb des Umrisses, die auf dem Umriss oder einer anderen Teilungslinie enden; sie teilen den Umriss in Gefälleflächen. Der Startpunkt jedes Pfeils liegt in der Decke, jede Gefällefläche hat höchstens einen Pfeil (ohne Pfeil liegt sie eben, bis sie ihren bekommt), und benachbarte Gefälleflächen mit Pfeil treffen sich an ihrer Teilungslinie auf gleicher Höhe.",
             "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
         ]
+    }
+
+    /// The net area and the net volume of the slab (#318), what the overview of the AI names
+    /// of it: the AI reads the quantities this way, nothing of it is stored.
+    fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+        let quantities = quantities::slab_quantities(snapshot, json);
+        ["areaNet", "volumeNet"]
+            .into_iter()
+            .filter_map(|name| Some((name, serde_json::json!(*quantities.get(name)?))))
+            .collect()
     }
 
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
@@ -148,30 +160,10 @@ impl ComponentModule for Slab {
         Some(aabb_from_points(&points))
     }
 
+    /// The quantities of `quantities.rs` (#318): `areaGross`, `areaNet`, `perimeter`,
+    /// `edgeArea`, `volumeNet`, per layer `layer<n>Area` and `layer<n>Volume`, and the older
+    /// `area`, `thickness` and `volume`.
     fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
-        let mut quantities = BTreeMap::new();
-        let Some(outline) = slab_outline(json) else {
-            return quantities;
-        };
-        let cutouts = slab_cutouts(json).unwrap_or_default();
-        // Without the cut-outs, which lie inside the outline apart from each other.
-        let area = outline_area(&outline)
-            - cutouts
-                .iter()
-                .map(|cutout| outline_area(cutout))
-                .sum::<f64>();
-        quantities.insert("area".to_string(), round_quantity(area));
-
-        if let Some(thickness) = object_thickness(snapshot, json) {
-            quantities.insert("thickness".to_string(), round_quantity(thickness));
-            // The prisms with their edges leaning (#313), upright the area times the thickness.
-            let volume = prism_volume(&outline, thickness, false)
-                - cutouts
-                    .iter()
-                    .map(|cutout| prism_volume(cutout, thickness, true))
-                    .sum::<f64>();
-            quantities.insert("volume".to_string(), round_quantity(volume));
-        }
-        quantities
+        quantities::slab_quantities(snapshot, json)
     }
 }

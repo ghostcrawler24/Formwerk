@@ -4,9 +4,16 @@ import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
-import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
+import {
+  componentLabel,
+  groupComponents,
+  type ComponentRow,
+} from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
-import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import {
+  useCurrentSelectionTarget,
+  type SelectionTargets,
+} from "./SelectionTarget";
 import "./ComponentListPanel.css";
 
 /** The id of the panel „Bauteile“ in the layout contract. */
@@ -89,7 +96,10 @@ export function ComponentListPanel({
   const select = (entityId: string) => target?.select([entityId], "replace");
   const lock = (entry: ComponentEntry) =>
     void backend
-      .changeAiAccess([entry.id], entry.aiAccess === "locked" ? "free" : "locked")
+      .changeAiAccess(
+        [entry.id],
+        entry.aiAccess === "locked" ? "free" : "locked",
+      )
       .then(handleChange);
   const actions = { selected: selected ?? NOTHING, select, lock };
 
@@ -127,7 +137,13 @@ interface RowActions {
 }
 
 /** A component with the list of its Subblocks, indented under it. */
-function ComponentItem({ row, actions }: { row: ComponentRow; actions: RowActions }) {
+function ComponentItem({
+  row,
+  actions,
+}: {
+  row: ComponentRow;
+  actions: RowActions;
+}) {
   return (
     <li className="component-list-item">
       <ComponentButton entry={row.entry} actions={actions} />
@@ -148,43 +164,95 @@ function ComponentItem({ row, actions }: { row: ComponentRow; actions: RowAction
  * The row of one component: its name, else its ID, with its ID and type as the tooltip; then
  * its Schloss, pressed while the component is locked for the AI.
  */
-function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: RowActions }) {
+function ComponentButton({
+  entry,
+  actions,
+}: {
+  entry: ComponentEntry;
+  actions: RowActions;
+}) {
   // Names repeat (a new wall is „Wand“): with its ID the Schloss is unique.
   const name = componentLabel(entry);
   const label = `Für KI gesperrt: ${name === entry.id ? name : `${name} (${entry.id})`}`;
   return (
-    <div className="component-list-line">
-      <button
-        type="button"
-        className="component-list-row"
-        aria-pressed={actions.selected.has(entry.id)}
-        title={`${entry.id} (${entry.objectType})`}
-        onClick={() => actions.select(entry.id)}
-      >
-        {componentLabel(entry)}
-      </button>
-      <button
-        type="button"
-        className="component-list-lock"
-        aria-label={label}
-        title={label}
-        aria-pressed={entry.aiAccess === "locked"}
-        onClick={() => actions.lock(entry)}
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-          <rect x="2.5" y="6" width="9" height="6.5" rx="1" fill="none" stroke="currentColor" />
-          <path d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" />
-        </svg>
-      </button>
+    <>
+      <div className="component-list-line">
+        <button
+          type="button"
+          className="component-list-row"
+          aria-pressed={actions.selected.has(entry.id)}
+          title={`${entry.id} (${entry.objectType})`}
+          onClick={() => actions.select(entry.id)}
+        >
+          {componentLabel(entry)}
+        </button>
+        <button
+          type="button"
+          className="component-list-lock"
+          aria-label={label}
+          title={label}
+          aria-pressed={entry.aiAccess === "locked"}
+          onClick={() => actions.lock(entry)}
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <rect
+              x="2.5"
+              y="6"
+              width="9"
+              height="6.5"
+              rx="1"
+              fill="none"
+              stroke="currentColor"
+            />
+            <path
+              d="M4.5 6V4.2a2.5 2.5 0 0 1 5 0V6"
+              fill="none"
+              stroke="currentColor"
+            />
+          </svg>
+        </button>
+      </div>
+      <ComponentQuantities entry={entry} />
+    </>
+  );
+}
+
+/**
+ * The quantities of a component under its row (#318): of a slab its net area and its net
+ * volume, as the core derives them (`areaNet`, `volumeNet`); nothing for a component without.
+ */
+function ComponentQuantities({ entry }: { entry: ComponentEntry }) {
+  const area = entry.quantities?.areaNet;
+  const volume = entry.quantities?.volumeNet;
+  if (area === undefined || volume === undefined) {
+    return null;
+  }
+  return (
+    <div
+      className="component-list-quantities"
+      title={`${entry.id}: Fläche netto, Volumen`}
+    >
+      Fläche netto {formatQuantity(area)} m² · Volumen {formatQuantity(volume)}{" "}
+      m³
     </div>
   );
+}
+
+/** A quantity with two decimals, in German notation. */
+function formatQuantity(value: number): string {
+  return value.toLocaleString("de-DE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 /**
  * The components of the open project, loaded anew whenever `project` is a new state: after
  * every change, which can add, delete or rename components.
  */
-export function useComponentList(project: ProjectState): readonly ComponentEntry[] {
+export function useComponentList(
+  project: ProjectState,
+): readonly ComponentEntry[] {
   const backend = useBackend();
   const [entries, setEntries] = useState<readonly ComponentEntry[]>([]);
   useEffect(() => {

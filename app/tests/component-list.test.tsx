@@ -1,9 +1,22 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { ComponentEntry, ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import type {
+  ComponentEntry,
+  ProjectState,
+} from "../src/backend/BackendClient";
+import {
+  MockBackendClient,
+  mockProject,
+  mockStoreyScene,
+} from "../src/backend/MockBackendClient";
 import type { Registration } from "../src/layout/contract";
 import { viewportContent } from "../src/viewport";
 import {
@@ -49,17 +62,38 @@ function musterhaus(): ProjectState {
 
 /** What the core lists for Musterhaus: wall-002 and wall-004 have no name. */
 const COMPONENTS: ComponentEntry[] = [
-  { id: "wall-001", objectType: "wall", name: "Südwand", storeyId: "storey-ground" },
-  { id: "window-001", objectType: "window", name: "Fenster Süd", hostId: "wall-001" },
+  {
+    id: "wall-001",
+    objectType: "wall",
+    name: "Südwand",
+    storeyId: "storey-ground",
+  },
+  {
+    id: "window-001",
+    objectType: "window",
+    name: "Fenster Süd",
+    hostId: "wall-001",
+  },
   { id: "wall-002", objectType: "wall", storeyId: "storey-ground" },
-  { id: "wall-003", objectType: "wall", name: "Ostwand", storeyId: "storey-ground" },
+  {
+    id: "wall-003",
+    objectType: "wall",
+    name: "Ostwand",
+    storeyId: "storey-ground",
+  },
   { id: "door-001", objectType: "door", name: "Tür Ost", hostId: "wall-003" },
   { id: "wall-004", objectType: "wall", storeyId: "storey-upper" },
 ];
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
     folders: { [FOLDER]: { project: musterhaus(), components: COMPONENTS } },
   });
 }
@@ -68,7 +102,9 @@ function musterhausBackend(): MockBackendClient {
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const plan = await screen.findByRole("img", {
+    name: "Grundriss Erdgeschoss",
+  });
   await findToolButton("Wand");
   return plan;
 }
@@ -87,7 +123,9 @@ async function panel(): Promise<HTMLElement> {
  */
 function rowNames(list: HTMLElement): string[] {
   return within(list)
-    .getAllByRole("button", { name: (name) => !name.startsWith("Für KI gesperrt") })
+    .getAllByRole("button", {
+      name: (name) => !name.startsWith("Für KI gesperrt"),
+    })
     .map((button) => button.textContent ?? "");
 }
 
@@ -106,10 +144,11 @@ test("without a selection the components stand by Storey, with the Subblocks ind
   await openPlan(backend);
   const region = await panel();
 
-  expect(within(region).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-    "Erdgeschoss",
-    "Obergeschoss",
-  ]);
+  expect(
+    within(region)
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent),
+  ).toEqual(["Erdgeschoss", "Obergeschoss"]);
   // The name, else the ID.
   expect(rowNames(group(region, "Erdgeschoss"))).toEqual([
     "Südwand",
@@ -120,22 +159,33 @@ test("without a selection the components stand by Storey, with the Subblocks ind
   ]);
   expect(rowNames(group(region, "Obergeschoss"))).toEqual(["wall-004"]);
   // A Subblock is in the list of its host.
-  const south = within(group(region, "Erdgeschoss")).getByRole("button", { name: "Südwand" });
+  const south = within(group(region, "Erdgeschoss")).getByRole("button", {
+    name: "Südwand",
+  });
   const southItem = south.closest("li");
   expect(southItem).not.toBeNull();
   expect(
-    within(southItem as HTMLElement).getByRole("button", { name: "Fenster Süd" }),
+    within(southItem as HTMLElement).getByRole("button", {
+      name: "Fenster Süd",
+    }),
   ).toBeInTheDocument();
-  expect(within(region).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+  expect(
+    within(region).queryAllByRole("button", { pressed: true }),
+  ).toHaveLength(0);
 });
 
 test("the Schloss of a row locks the component for the AI as an Undo Step, and frees it again (#225)", async () => {
   const backend = musterhausBackend();
   await openPlan(backend);
   const region = await panel();
-  const undo = () => within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
+  const undo = () =>
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "Rückgängig",
+    });
 
-  const lock = within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" });
+  const lock = within(region).getByRole("button", {
+    name: "Für KI gesperrt: Fenster Süd (window-001)",
+  });
   expect(lock).toHaveAttribute("aria-pressed", "false");
   // Without a name, the row names the ID.
   expect(
@@ -146,36 +196,59 @@ test("the Schloss of a row locks the component for the AI as an Undo Step, and f
 
   await waitFor(() =>
     expect(
-      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }),
+      within(region).getByRole("button", {
+        name: "Für KI gesperrt: Fenster Süd (window-001)",
+      }),
     ).toHaveAttribute("aria-pressed", "true"),
   );
-  expect(undo()).toHaveAttribute("title", expect.stringContaining("Für KI sperren"));
+  expect(undo()).toHaveAttribute(
+    "title",
+    expect.stringContaining("Für KI sperren"),
+  );
   const listed = await backend.componentList();
   expect(
-    listed.status === "ok" && listed.data.find(({ id }) => id === "window-001")?.aiAccess,
+    listed.status === "ok" &&
+      listed.data.find(({ id }) => id === "window-001")?.aiAccess,
   ).toBe("locked");
 
-  fireEvent.click(within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }));
+  fireEvent.click(
+    within(region).getByRole("button", {
+      name: "Für KI gesperrt: Fenster Süd (window-001)",
+    }),
+  );
 
   await waitFor(() =>
     expect(
-      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }),
+      within(region).getByRole("button", {
+        name: "Für KI gesperrt: Fenster Süd (window-001)",
+      }),
     ).toHaveAttribute("aria-pressed", "false"),
   );
-  expect(undo()).toHaveAttribute("title", expect.stringContaining("Für KI freigeben"));
+  expect(undo()).toHaveAttribute(
+    "title",
+    expect.stringContaining("Für KI freigeben"),
+  );
 
   // Rückgängig locks it again.
   fireEvent.click(undo());
   await waitFor(() =>
     expect(
-      within(region).getByRole("button", { name: "Für KI gesperrt: Fenster Süd (window-001)" }),
+      within(region).getByRole("button", {
+        name: "Für KI gesperrt: Fenster Süd (window-001)",
+      }),
     ).toHaveAttribute("aria-pressed", "true"),
   );
 });
 
 test("a component the core lists as locked has its Schloss pressed, and the scene carries it (#225)", async () => {
   const backend = new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
     folders: {
       [FOLDER]: {
         project: musterhaus(),
@@ -189,15 +262,19 @@ test("a component the core lists as locked has its Schloss pressed, and the scen
   const region = await panel();
 
   expect(
-    within(region).getByRole("button", { name: "Für KI gesperrt: Südwand (wall-001)" }),
+    within(region).getByRole("button", {
+      name: "Für KI gesperrt: Südwand (wall-001)",
+    }),
   ).toHaveAttribute("aria-pressed", "true");
   const state = await backend.projectState();
   const walls = state.status === "ok" ? state.data.scenes[0].walls : [];
-  expect(walls.map((wall) => [wall.entityId, wall.aiAccess ?? "free"])).toEqual([
-    ["wall-001", "locked"],
-    ["wall-002", "free"],
-    ["wall-003", "free"],
-  ]);
+  expect(walls.map((wall) => [wall.entityId, wall.aiAccess ?? "free"])).toEqual(
+    [
+      ["wall-001", "locked"],
+      ["wall-002", "free"],
+      ["wall-003", "free"],
+    ],
+  );
 });
 
 test("a click on a row selects the component in the view shown, and the selected ones move to the top with their Subblocks", async () => {
@@ -207,17 +284,29 @@ test("a click on a row selects the component in the view shown, and the selected
 
   fireEvent.click(within(region).getByRole("button", { name: "Ostwand" }));
 
-  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]));
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]),
+  );
   expect(
-    within(region).getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+    within(region)
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent),
   ).toEqual(["Auswahl", "Erdgeschoss", "Obergeschoss"]);
   expect(rowNames(group(region, "Auswahl"))).toEqual(["Ostwand", "Tür Ost"]);
-  expect(rowNames(group(region, "Erdgeschoss"))).toEqual(["Südwand", "Fenster Süd", "wall-002"]);
-  expect(within(region).getByRole("button", { name: "Ostwand", pressed: true })).toBeInTheDocument();
+  expect(rowNames(group(region, "Erdgeschoss"))).toEqual([
+    "Südwand",
+    "Fenster Süd",
+    "wall-002",
+  ]);
+  expect(
+    within(region).getByRole("button", { name: "Ostwand", pressed: true }),
+  ).toBeInTheDocument();
 
   // Another click selects the other one instead.
   fireEvent.click(within(region).getByRole("button", { name: "wall-004" }));
-  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual([]));
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual([]),
+  );
 });
 
 test("a selection in the view moves its components to the top, and without it the list is by Storey again", async () => {
@@ -228,14 +317,20 @@ test("a selection in the view moves its components to the top, and without it th
   // The panel „Suchen & Auswählen“ (tab „Panels“) selects every wall of the floor plan.
   await showOtherPanels();
   fireEvent.click(
-    within(screen.getByRole("region", { name: "Suchen & Auswählen" })).getByRole("button", {
+    within(
+      screen.getByRole("region", { name: "Suchen & Auswählen" }),
+    ).getByRole("button", {
       name: "Auswählen",
     }),
   );
   await showAiTab();
 
   await waitFor(() =>
-    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+    expect(viewportContent(plan)?.highlightedIds).toEqual([
+      "wall-001",
+      "wall-002",
+      "wall-003",
+    ]),
   );
   await waitFor(() =>
     expect(rowNames(group(region, "Auswahl"))).toEqual([
@@ -247,7 +342,9 @@ test("a selection in the view moves its components to the top, and without it th
     ]),
   );
   expect(rowNames(group(region, "Obergeschoss"))).toEqual(["wall-004"]);
-  expect(within(region).queryByRole("heading", { name: "Erdgeschoss" })).toBeNull();
+  expect(
+    within(region).queryByRole("heading", { name: "Erdgeschoss" }),
+  ).toBeNull();
 });
 
 test("the panel is switched on and off in the topbar, without a key, and keeps its place above or below the chat as a setting of the session", async () => {
@@ -280,7 +377,8 @@ test("the list stands directly above or below the panel of the KI-Chat, and keep
     place: "right",
     component: <span />,
   });
-  const ids = (registrations: readonly Registration[]) => registrations.map(({ id }) => id);
+  const ids = (registrations: readonly Registration[]) =>
+    registrations.map(({ id }) => id);
   const withChat = [
     panel("validation"),
     panel(AI_CHAT_PANEL),
@@ -306,13 +404,29 @@ test("the list stands directly above or below the panel of the KI-Chat, and keep
 
 test("components of the same name have a Schloss each, told apart by their IDs", async () => {
   const backend = new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
     folders: {
       [FOLDER]: {
         project: musterhaus(),
         components: [
-          { id: "wall-001", objectType: "wall", name: "Wand", storeyId: "storey-ground" },
-          { id: "wall-002", objectType: "wall", name: "Wand", storeyId: "storey-ground" },
+          {
+            id: "wall-001",
+            objectType: "wall",
+            name: "Wand",
+            storeyId: "storey-ground",
+          },
+          {
+            id: "wall-002",
+            objectType: "wall",
+            name: "Wand",
+            storeyId: "storey-ground",
+          },
           { id: "wall-003", objectType: "wall", storeyId: "storey-ground" },
         ],
       },
@@ -323,9 +437,42 @@ test("components of the same name have a Schloss each, told apart by their IDs",
   const region = within(right).getByRole("region", { name: "Bauteile" });
 
   expect(
-    await within(region).findByRole("button", { name: "Für KI gesperrt: Wand (wall-001)" }),
+    await within(region).findByRole("button", {
+      name: "Für KI gesperrt: Wand (wall-001)",
+    }),
   ).toHaveAttribute("title", "Für KI gesperrt: Wand (wall-001)");
-  within(region).getByRole("button", { name: "Für KI gesperrt: Wand (wall-002)" });
+  within(region).getByRole("button", {
+    name: "Für KI gesperrt: Wand (wall-002)",
+  });
   // Without a name, the ID alone says it.
   within(region).getByRole("button", { name: "Für KI gesperrt: wall-003" });
+});
+
+test("a slab shows its net area and its volume under its row, a wall nothing (#318)", async () => {
+  const slab = {
+    id: "slab-001",
+    objectType: "slab",
+    name: "Decke EG",
+    storeyId: "storey-ground",
+    quantities: { areaGross: 12.5, areaNet: 11.25, volumeNet: 2.8125 },
+  };
+  const backend = new MockBackendClient({
+    recentProjects: [
+      {
+        folder: FOLDER,
+        name: "Musterhaus",
+        lastOpened: "2026-10-18T09:30:00Z",
+      },
+    ],
+    folders: {
+      [FOLDER]: { project: musterhaus(), components: [...COMPONENTS, slab] },
+    },
+  });
+  await openPlan(backend);
+  const region = await panel();
+
+  expect(
+    await within(region).findByText("Fläche netto 11,25 m² · Volumen 2,81 m³"),
+  ).toBeTruthy();
+  expect(within(region).getAllByText(/Fläche netto/)).toHaveLength(1);
 });

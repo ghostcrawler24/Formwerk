@@ -481,7 +481,13 @@ fn degenerate_and_malformed_numerical_inputs_preserve_partial_results_and_defaul
     assert!(find_bounds(&outputs, "slab-malformed-numbers").is_none());
     assert_quantities(
         find_quantities(&outputs, "slab-malformed-numbers"),
-        &[("area", 1.0), ("count", 1.0)],
+        &[
+            ("area", 1.0),
+            ("areaGross", 1.0),
+            ("areaNet", 1.0),
+            ("count", 1.0),
+            ("perimeter", 4.0),
+        ],
     );
 
     assert_bounds(

@@ -5,7 +5,7 @@
 //! and the mock compute by the same rules (`app/src/plan/Polygon.ts`), checked against each
 //! other by the golden files of the parity seam.
 
-use project_kernel::polygon::{Vertex, difference, union};
+use project_kernel::polygon::{Vertex, difference, moments, perimeter, union};
 
 /// tan(π/8): the bulge of a quarter circle.
 const QUARTER: f64 = 0.414_213_562_373_095_03;
@@ -330,4 +330,54 @@ fn union_and_difference_cut_arcs_exactly_in_the_special_cases() {
         };
         assert_rings(&format!("{name}, {case}"), &rings, &expected);
     }
+}
+
+// Mengen der Decke (#318): Fläche und erste Momente eines Rings, Umfang.
+
+fn close(actual: f64, expected: f64) {
+    assert!(
+        (actual - expected).abs() < 1e-9,
+        "{actual} should be {expected}"
+    );
+}
+
+#[test]
+fn the_moments_of_a_square_are_its_area_and_the_area_times_its_centre() {
+    // 2 × 2 m from (1, 3): area 4, centre (2, 4), moments 8 and 16.
+    let [area, x, y] = moments(&square(1.0, 3.0, 2.0));
+    close(area, 4.0);
+    close(x, 8.0);
+    close(y, 16.0);
+}
+
+#[test]
+fn the_moments_of_a_circle_and_of_a_half_circle_count_the_arcs_exactly() {
+    // Radius 1 round (3, 2): area pi, moments 3 pi and 2 pi.
+    let [area, x, y] = moments(&circle(3.0, 2.0, 1.0));
+    close(area, std::f64::consts::PI);
+    close(x, 3.0 * std::f64::consts::PI);
+    close(y, 2.0 * std::f64::consts::PI);
+    // The half circle above the chord from (-1, 0) to (1, 0), the arc counter-clockwise
+    // back: area pi / 2, its centre 4 / (3 pi) above the chord.
+    let half = vec![vertex(1.0, 0.0, 1.0), vertex(-1.0, 0.0, 0.0)];
+    let [area, x, y] = moments(&half);
+    close(area, std::f64::consts::PI / 2.0);
+    close(x, 0.0);
+    close(y, 2.0 / 3.0);
+}
+
+#[test]
+fn the_moments_of_a_ring_turned_round_are_negative_and_of_a_hole_they_cancel() {
+    let [area, x, _] = moments(&straight(&[[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]]));
+    close(area, -1.0);
+    close(x, -0.5);
+}
+
+#[test]
+fn the_perimeter_counts_the_length_of_arcs() {
+    close(perimeter(&square(0.0, 0.0, 2.0)), 8.0);
+    close(
+        perimeter(&circle(0.0, 0.0, 1.5)),
+        3.0 * std::f64::consts::PI,
+    );
 }

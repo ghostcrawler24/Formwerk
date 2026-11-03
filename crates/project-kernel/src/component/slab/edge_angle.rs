@@ -88,22 +88,6 @@ pub(crate) fn leans(ring: &[OutlinePoint]) -> bool {
     ring.iter().any(|point| lean(point) != 0.0)
 }
 
-/// The volume of the prism of `ring`, the outline or a cut-out, from the top face down by
-/// `thickness` with its faces leaning: the integral of its area over the depth. Exact for
-/// straight pieces, whose area grows with the square of the depth (Simpson's rule); a ring
-/// whose pieces cannot be offset counts as upright.
-pub(crate) fn prism_volume(ring: &[OutlinePoint], thickness: f64, cutout: bool) -> f64 {
-    let area = |depth: f64| {
-        ring_at_depth(ring, depth, cutout)
-            .map_or_else(|| signed_area(&vertices(ring)), |ring| signed_area(&ring))
-            .abs()
-    };
-    if !leans(ring) {
-        return area(0.0) * thickness;
-    }
-    thickness / 6.0 * (area(0.0) + 4.0 * area(thickness / 2.0) + area(thickness))
-}
-
 /// The Validation Errors of the edge angles of `record`, the slab `json` `thickness` metres
 /// thick (if known): each angle that is no number between -[`MAX_EDGE_ANGLE`] and
 /// [`MAX_EDGE_ANGLE`], in the order of the outline and then the cut-outs; then each ring that

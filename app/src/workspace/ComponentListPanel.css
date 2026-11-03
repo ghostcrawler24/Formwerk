@@ -85,3 +85,10 @@
 .component-list-lock:hover {
   border-color: var(--line);
 }
+
+/* Mengen unter der Zeile (#318). */
+.component-list-quantities {
+  padding: 0 6px 2px;
+  font-size: 11px;
+  color: var(--dim);
+}

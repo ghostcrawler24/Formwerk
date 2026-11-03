@@ -1968,7 +1968,14 @@ hostId?: string | null;
  * Whether the AI may change the component (#225), switched by the Schloss of its row.
  * Optional in TypeScript, so that a component without it is free.
  */
-aiAccess?: AiAccess }
+aiAccess?: AiAccess; 
+/**
+ * The quantities of the component by name (#318), derived and never stored; so far only
+ * those of a slab: `areaGross`, `areaNet`, `perimeter`, `edgeArea`, `volumeNet` and per
+ * layer `layer<n>Area` and `layer<n>Volume` (and `count`, `area`, `thickness`,
+ * `volume`). Without any, none.
+ */
+quantities?: Partial<{ [key in string]: number }> | null }
 /**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */
