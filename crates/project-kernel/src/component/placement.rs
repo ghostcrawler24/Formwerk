@@ -36,11 +36,35 @@ pub(crate) fn has_plan_points(json: &Value) -> bool {
 
 /// The points in plan of the 3D Object record `json`, `[x, y]` or `[x, y, z]`, for a plan
 /// transformation to change in place: the points of `placement.axis`, of `placement.outline`
-/// and of every ring of `placement.cutouts` (#306). An entry that is no list stays out, for
-/// validation to report.
+/// and of every ring of `placement.cutouts` (#306), and the three points of a distorted cover
+/// hatch, `parameters.coverHatchFrame` (#320), so that the hatch goes along with the slab. An
+/// entry that is no list stays out, for validation to report.
 pub(crate) fn plan_points_mut(json: &mut Value) -> Vec<&mut Vec<Value>> {
     let mut points = Vec::new();
-    let Some(placement) = json.get_mut("placement").and_then(Value::as_object_mut) else {
+    let Some(record) = json.as_object_mut() else {
+        return points;
+    };
+    for (key, value) in record.iter_mut() {
+        match key.as_str() {
+            "placement" => points.extend(placement_points_mut(value)),
+            "parameters" => points.extend(
+                value
+                    .get_mut("coverHatchFrame")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_array_mut),
+            ),
+            _ => {}
+        }
+    }
+    points
+}
+
+/// The points in plan of `placement`, the `placement` of a record; see [`plan_points_mut`].
+fn placement_points_mut(placement: &mut Value) -> Vec<&mut Vec<Value>> {
+    let mut points = Vec::new();
+    let Some(placement) = placement.as_object_mut() else {
         return points;
     };
     for (key, value) in placement.iter_mut() {

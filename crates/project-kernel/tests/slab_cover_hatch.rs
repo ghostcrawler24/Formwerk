@@ -4,9 +4,9 @@
 //! (`parameters.coverHatchFrame`, three points).
 
 use project_kernel::{
-    ChangeStatus, NewSlab, OutlinePoint, ParameterKind, ParameterSetting, ParameterValue,
-    ProjectChange, ValidationSeverity, apply_change, derive_slab_parameters, load_project,
-    object_parameters, parameter_list,
+    ChangeStatus, NewSlab, ObjectTransform, OutlinePoint, ParameterKind, ParameterSetting,
+    ParameterValue, ProjectChange, Transformation, ValidationSeverity, apply_change,
+    derive_slab_parameters, load_project, object_parameters, parameter_list,
 };
 use serde_json::{Value, json};
 
@@ -403,4 +403,65 @@ fn another_orientation_removes_the_points() {
             .get("coverHatchFrame")
             .is_none()
     );
+}
+
+/// Applies `change` to the project of `fixture` and expects it accepted.
+fn apply(fixture: &ProjectFixture, change: ProjectChange) {
+    let outcome = apply_change(fixture.path(), &change).unwrap();
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+}
+
+/// The points of a distorted cover hatch, rounded to 1e-9.
+fn frame(fixture: &ProjectFixture) -> Vec<[f64; 2]> {
+    let round = |value: &Value| (value.as_f64().unwrap() * 1e9).round() / 1e9;
+    record(fixture)["parameters"]["coverHatchFrame"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|point| [round(&point[0]), round(&point[1])])
+        .collect()
+}
+
+#[test]
+fn the_points_of_a_distorted_hatch_go_along_when_the_slab_is_moved_or_rotated() {
+    let fixture = project();
+    create_slab(&fixture, SLANTED, thickness());
+    accept(
+        &fixture,
+        vec![
+            text("coverHatchRef", "hatch-parquet"),
+            text("coverHatchOrientation", "distorted"),
+        ],
+    );
+
+    apply(
+        &fixture,
+        ProjectChange::MoveObjects {
+            entity_ids: vec!["slab-001".to_string()],
+            offset: [2.0, 1.0],
+        },
+    );
+
+    // Still the first corner, the next one and the last one of the outline.
+    assert_eq!(frame(&fixture), [[3.0, 1.0], [7.0, 2.0], [2.0, 4.0]]);
+
+    apply(
+        &fixture,
+        ProjectChange::TransformObjects(ObjectTransform {
+            entity_ids: vec!["slab-001".to_string()],
+            transformation: Transformation::Rotate {
+                centre: [0.0, 0.0],
+                angle: 90.0,
+            },
+            copies: 0,
+        }),
+    );
+
+    assert_eq!(frame(&fixture), [[-1.0, 3.0], [-2.0, 7.0], [-4.0, 2.0]]);
+    assert!(errors(&fixture).is_empty(), "{:?}", errors(&fixture));
 }
