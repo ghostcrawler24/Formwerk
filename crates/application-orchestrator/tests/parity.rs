@@ -557,6 +557,175 @@ fn circle_cutout(slab_id: &str, centre: [f64; 2], radius: f64) -> serde_json::Va
     })
 }
 
+/// „Umriss bearbeiten“ of slab-001 on `ring` (`null` the outline, else the cut-out at that
+/// index) with `operation`, as the Pet Palette sends it.
+fn outline_edit(ring: Option<u32>, operation: serde_json::Value) -> serde_json::Value {
+    let ring = match ring {
+        None => json!({ "kind": "outline" }),
+        Some(index) => json!({ "kind": "cutout", "index": index }),
+    };
+    json!({ "slabId": "slab-001", "ring": ring, "operation": operation })
+}
+
+#[test]
+fn punkt_einfuegen() {
+    check_parity(
+        "punkt-einfuegen",
+        "„Punkt einfügen“ (#309) in einer Decke von 6 × 4 m mit einer Aussparung: in eine Kante \
+         des Umrisses, in eine Kante der Aussparung, in eine Kante, die es nicht gibt (Fehler), \
+         Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "insertPoint", "edge": 1, "point": [7.0, 2.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "insertPoint", "edge": 0, "point": [1.5, 0.5] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "insertPoint", "edge": 9, "point": [1.0, 1.0] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn punkt_verschieben() {
+    check_parity(
+        "punkt-verschieben",
+        "„Punkt verschieben“ (#309) in einer Decke von 6 × 4 m mit zwei Aussparungen: ein Punkt \
+         einer Aussparung über den Rand (Einbuchtung), ein Punkt der anderen Aussparung, ein \
+         Punkt des Umrisses, einer, der den Umriss sich schneiden ließe (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[4.0, 1.0], [5.0, 1.0], [5.0, 3.0], [4.0, 3.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "movePoint", "index": 1, "to": [7.0, 1.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "movePoint", "index": 2, "to": [2.5, 2.5] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "movePoint", "index": 0, "to": [-1.0, -1.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "movePoint", "index": 2, "to": [3.0, -2.0] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn punkt_loeschen() {
+    check_parity(
+        "punkt-loeschen",
+        "„Punkt löschen“ (#309) in einer Decke mit fünf Punkten und einer Aussparung: ein Punkt \
+         des Umrisses, ein Punkt der Aussparung, einer der letzten drei (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[
+                    [0.0, 0.0],
+                    [6.0, 0.0],
+                    [7.0, 2.0],
+                    [6.0, 4.0],
+                    [0.0, 4.0]
+                ])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "deletePoint", "index": 2 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "deletePoint", "index": 0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "deletePoint", "index": 0 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn aussparung_mit_boegen() {
     check_parity(

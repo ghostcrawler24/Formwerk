@@ -13,7 +13,12 @@
 
 import { useEffect, useState } from "react";
 
-import type { ProjectState, ProjectStorey, SceneWall } from "../backend/BackendClient";
+import type {
+  ProjectState,
+  ProjectStorey,
+  SceneSlab,
+  SceneWall,
+} from "../backend/BackendClient";
 import type { ActionIcon } from "../layout/contract";
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import type { ViewportHotspot, ViewportPointer } from "../viewport";
@@ -40,6 +45,10 @@ import { SPLIT_ACTION } from "./SplitAction";
 import { SPLIT_LINE_ACTION } from "./SplitLineAction";
 import { STOREY_MOVE_ACTION } from "./StoreyMoveDialog";
 import type { EditAction, ToolEdits } from "./ToolRegistry";
+import { VERTEX_DELETE_ACTION, VERTEX_INSERT_ACTION, VERTEX_MOVE_ACTION } from "./VertexActions";
+
+/** No slabs, the same list on every render. */
+const NO_SLABS: readonly SceneSlab[] = [];
 
 /**
  * The Edit Actions in their order, which is the order of the Pet Palette on each kind of
@@ -63,6 +72,9 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   REFERENCE_SIDE_ACTION,
   INTERSECTION_ACTION,
   STOREY_MOVE_ACTION,
+  VERTEX_MOVE_ACTION,
+  VERTEX_DELETE_ACTION,
+  VERTEX_INSERT_ACTION,
 ];
 
 /**
@@ -90,11 +102,13 @@ export interface EditActionDescription {
   readonly hotspots: readonly HotspotKind[];
   /**
    * Why it is not possible on `selection` among `walls`, e.g. „Nur eine Wand auf einmal lässt
-   * sich versetzen.“; `null` or missing if it is.
+   * sich versetzen.“, and at `place`, the hotspot of the Pet Palette with the slabs of the
+   * view (missing from a key or the context menu); `null` or missing if it is.
    */
   readonly refusal?: (
     selection: ReadonlySet<string>,
     walls: readonly SceneWall[],
+    place?: RefusalPlace,
   ) => string | null;
   /** The action of „Multiplizieren“ whose row it lays out (see {@link EditActionInstance.multiply}). */
   readonly multiply?: MultiplyAction;
@@ -106,6 +120,15 @@ export interface EditActionDescription {
    */
   readonly topbarOrder?: number;
   readonly use: (context: EditActionContext) => EditActionInstance;
+}
+
+/**
+ * Where the Pet Palette asks an Edit Action whether it is possible (#309): the hotspot it opened
+ * at and the slabs of the view, e.g. for the number of points of the ring at a point.
+ */
+export interface RefusalPlace {
+  readonly hotspot: ViewportHotspot;
+  readonly slabs: readonly SceneSlab[];
 }
 
 /** A click on a hotspot of the selection, from which an Edit Action starts. */
@@ -135,6 +158,8 @@ export interface EditActionContext {
   readonly selection: Selection;
   /** The walls of the Storey of the view, which the points snap to. */
   readonly walls: readonly SceneWall[];
+  /** The slabs of the Storey of the view (#309), e.g. whose points the Pet Palette edits. */
+  readonly slabs?: readonly SceneSlab[];
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;
   /** Takes the answer of the backend to its change, the end of a tool, which clears the track. */
@@ -167,30 +192,37 @@ export interface OfferedEditAction {
   readonly reason: string | null;
 }
 
-/** `actions` offered for `selection` among `walls`. */
+/** `actions` offered for `selection` among `walls`, at `place` if given. */
 function offered(
   actions: readonly EditActionDescription[],
   selection: ReadonlySet<string>,
   walls: readonly SceneWall[],
+  place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
-  return actions.map((action) => ({ action, reason: action.refusal?.(selection, walls) ?? null }));
+  return actions.map((action) => ({
+    action,
+    reason: action.refusal?.(selection, walls, place) ?? null,
+  }));
 }
 
 /**
  * What the Pet Palette offers on a hotspot of the kind `kind` of `selection` among `walls`:
  * the Edit Actions of `actions` (default {@link EDIT_ACTIONS}) that start there, in their
- * order, the one a click there starts at once first.
+ * order, the one a click there starts at once first; refused as at `place`, the hotspot with
+ * the slabs of the view, if given.
  */
 export function petPaletteActions(
   kind: HotspotKind,
   selection: ReadonlySet<string>,
   walls: readonly SceneWall[],
   actions: readonly EditActionDescription[] = EDIT_ACTIONS,
+  place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
   return offered(
     actions.filter((action) => action.hotspots.includes(kind)),
     selection,
     walls,
+    place,
   );
 }
 
@@ -273,12 +305,14 @@ export interface EditActions {
  * „Multiplizieren“ starts in the Edit Action of its action (see
  * {@link EditActionDescription.multiply}).
  *
- * `handleChange`, `handleCommand`, the walls, the input aids, the Storeys and `onChanged` go to
- * every one in its {@link EditActionContext}.
+ * `handleChange`, `handleCommand`, the walls, the slabs, the input aids, the Storeys and
+ * `onChanged` go to every one in its {@link EditActionContext}; the Pet Palette asks each with
+ * its hotspot and the slabs whether it is possible there (see {@link RefusalPlace}).
  */
 export function useEditActions({
   selection,
   walls,
+  slabs = NO_SLABS,
   aids,
   handleChange,
   handleCommand,
@@ -293,6 +327,7 @@ export function useEditActions({
   const context: EditActionContext = {
     selection,
     walls,
+    slabs,
     aids,
     handleChange,
     handleCommand,
@@ -364,7 +399,10 @@ export function useEditActions({
   const petPalette =
     palette === null
       ? null
-      : petPaletteActions(palette.click.hotspot.kind, selection.ids, walls).map(
+      : petPaletteActions(palette.click.hotspot.kind, selection.ids, walls, EDIT_ACTIONS, {
+          hotspot: palette.click.hotspot,
+          slabs,
+        }).map(
           ({ action, reason }, index): PetPaletteEntry => ({
             name: action.name,
             icon: action.icon,
@@ -398,7 +436,10 @@ export function useEditActions({
     cancel,
     startAt: (pointer, hotspot) => {
       const click = { pointer, hotspot };
-      const [first] = petPaletteActions(hotspot.kind, selection.ids, walls);
+      const [first] = petPaletteActions(hotspot.kind, selection.ids, walls, EDIT_ACTIONS, {
+        hotspot,
+        slabs,
+      });
       const started = first !== undefined && first.reason === null;
       if (started) {
         instanceOf(first.action).start(click);

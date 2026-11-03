@@ -590,6 +590,25 @@ async createSlabCutout(cutout: NewSlabCutout) : Promise<Result<ChangeResult, Err
 }
 },
 /**
+ * „Umriss bearbeiten“: does `edit.operation` to the ring `edit.ring` (the outline or the
+ * cut-out at `index`, from 0) of the slab `edit.slabId`: insert a point after point
+ * `edge` („Punkt einfügen“), move point `index` to `to` („Punkt verschieben“) or delete
+ * it while three stay („Punkt löschen“); points `[x, y]` in metres in plan, counted from
+ * 0. A cut-out brought onto or beyond the outline becomes an indentation of it.
+ * Accepted, it is one Undo Step named after the operation and writes only the slab's
+ * record. An error means there is no open project, the ID is no slab, the slab lacks the
+ * ring, point or edge, the ring would cross itself or lose one of its last three points,
+ * or the project folder could not be read or written.
+ */
+async editSlabOutline(edit: SlabOutlineEdit) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("edit_slab_outline", { edit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2175,6 +2194,23 @@ export type OutlineKind =
  */
 "view"
 /**
+ * What „Umriss bearbeiten“ does to a ring, by its `kind`. Points and edges are counted from 0
+ * in the order of the ring; edge `i` runs from point `i` to the next one.
+ */
+export type OutlineOperation = 
+/**
+ * „Punkt einfügen“: a new point after point `edge`, at `point`, `[x, y]`.
+ */
+{ kind: "insertPoint"; edge: number; point: [number, number] } | 
+/**
+ * „Punkt verschieben“: point `index` goes to `to`, `[x, y]`.
+ */
+{ kind: "movePoint"; index: number; to: [number, number] } | 
+/**
+ * „Punkt löschen“: point `index` goes, while three stay.
+ */
+{ kind: "deletePoint"; index: number }
+/**
  * One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
  * piece from it to the next point, the tangent of a quarter of the arc's central angle (0
  * straight, the only one so far).
@@ -2188,6 +2224,11 @@ point: [number, number];
  * The bulge of the piece to the next point, 0 for a straight one.
  */
 bulge: number }
+/**
+ * A ring of a slab, by its `kind`: its outline, or the cut-out at `index` of
+ * `placement.cutouts`, from 0 (cut-out k = index + 1).
+ */
+export type OutlineRing = { kind: "outline" } | { kind: "cutout"; index: number }
 /**
  * A lower or upper bound of a number.
  */
@@ -2863,6 +2904,22 @@ aiAccess?: AiAccess;
  * Left out in the scenes of the project.
  */
 proposed?: AiProposed | null }
+/**
+ * Input of „Umriss bearbeiten“, as the UI sends it; lengths in metres.
+ */
+export type SlabOutlineEdit = { 
+/**
+ * ID of the slab, e.g. `slab-001`.
+ */
+slabId: string; 
+/**
+ * The ring edited: the outline or a cut-out.
+ */
+ring: OutlineRing; 
+/**
+ * What is done to the ring.
+ */
+operation: OutlineOperation }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */

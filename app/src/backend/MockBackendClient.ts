@@ -35,6 +35,7 @@ import type {
   ProjectState,
   RecentProject,
   Result,
+  SlabOutlineEdit,
   StoreyEntry,
   WallAdjust,
   WallChain,
@@ -100,6 +101,7 @@ import {
 import { createWall, createWalls } from "./mock/changes/CreateWall";
 import { curveWall } from "./mock/changes/CurveWall";
 import { deleteObjects } from "./mock/changes/DeleteObjects";
+import { editSlabOutline } from "./mock/changes/EditSlabOutline";
 import { joinCorners } from "./mock/changes/JoinCorners";
 import { moveCorner } from "./mock/changes/MoveCorner";
 import { moveObjects } from "./mock/changes/MoveObjects";
@@ -733,6 +735,16 @@ export class MockBackendClient implements BackendClient {
       "Aussparung anlegen",
       "Die Aussparung wurde nicht angelegt",
     );
+  }
+
+  /** „Umriss bearbeiten“ (#309), named after its operation, see {@link editSlabOutline}. */
+  editSlabOutline(edit: SlabOutlineEdit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const [title, failure] = {
+      insertPoint: ["Punkt einfügen", "Der Punkt wurde nicht eingefügt"],
+      movePoint: ["Punkt verschieben", "Der Punkt wurde nicht verschoben"],
+      deletePoint: ["Punkt löschen", "Der Punkt wurde nicht gelöscht"],
+    }[edit.operation.kind];
+    return this.#apply(editSlabOutline(edit), title, failure);
   }
 
   /** „Wände anlegen“, see {@link createWalls}. */

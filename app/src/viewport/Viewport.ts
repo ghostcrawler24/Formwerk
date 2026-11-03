@@ -93,6 +93,7 @@ import type {
   ViewportPointerTool,
   ViewportReferenceLine,
   ViewportScene,
+  ViewportSlab,
   ViewportWall,
 } from "./ViewportTypes";
 
@@ -151,6 +152,8 @@ export class Viewport {
   #bodies: HitBody[] = [];
   /** The walls of the scene in plan, whose end points a click can hit. */
   #walls: readonly ViewportWall[] = [];
+  /** The slabs of the scene in plan, whose points and edges a click can hit (#309). */
+  #slabs: readonly ViewportSlab[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
   readonly #highlightFillMaterial: MeshBasicMaterial;
@@ -179,7 +182,7 @@ export class Viewport {
   readonly #handleMaterial: PointsMaterial;
   /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
   #plan:
-    | (Required<Omit<ViewportScene, "meshes" | "walls" | "lines">> & {
+    | (Required<Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines">> & {
         readonly lines: readonly ViewportLine[] | null;
       })
     | null = null;
@@ -356,6 +359,7 @@ export class Viewport {
    */
   setScene(scene: ViewportScene): void {
     this.#walls = structuredClone(scene.walls ?? []);
+    this.#slabs = structuredClone(scene.slabs ?? []);
     if (scene.outlines !== undefined) {
       this.#plan = structuredClone({
         cutPolygons: scene.cutPolygons ?? [],
@@ -581,6 +585,7 @@ export class Viewport {
         .filter((id) => this.#highlighted.has(id)),
       proposed: this.#proposed.content(),
       referenceLines: this.#referenceLines(),
+      slabHandles: this.#slabHandles(),
       plan: this.#planContent,
       grid: this.#gridContent,
       pointer: this.#pointer.shape(),
@@ -920,8 +925,14 @@ export class Viewport {
    * components there, see {@link hitTest}; of the walls only those with a display mesh.
    */
   #hitAt(point: ProjectPoint): Hit {
-    const shapes = { walls: this.#shownWalls(), bodies: this.#bodies };
+    const shapes = { walls: this.#shownWalls(), slabs: this.#shownSlabs(), bodies: this.#bodies };
     return hitTest(shapes, point, this.#pixelsPerMetre);
+  }
+
+  /** The slabs of the scene that are shown; one without shows nothing to hit. */
+  #shownSlabs(): ViewportSlab[] {
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    return this.#slabs.filter((slab) => shown.has(slab.entityId));
   }
 
   /** Reports `entityIds` to {@link ViewportOptions.onHover} if they are other than before. */
@@ -1354,6 +1365,27 @@ export class Viewport {
         overScene(new Points(handles, this.#handleMaterial)),
       );
     }
+    for (const { points } of this.#slabHandles()) {
+      const handles = new BufferGeometry().setFromPoints(
+        points.map((point) => new Vector3(point.x, point.y, 0)),
+      );
+      this.#referenceShapes.add(overScene(new Points(handles, this.#handleMaterial)));
+    }
+  }
+
+  /**
+   * The handles of the highlighted slabs that have a display mesh (#309): the points of the
+   * outline, then of the cut-outs.
+   */
+  #slabHandles(): { entityId: string; points: ProjectPoint[] }[] {
+    return this.#shownSlabs()
+      .filter((slab) => this.#highlighted.has(slab.entityId))
+      .map((slab) => ({
+        entityId: slab.entityId,
+        points: [slab.outline, ...(slab.cutouts ?? [])].flatMap((ring) =>
+          ring.map(({ point: [x, y] }) => ({ x, y })),
+        ),
+      }));
   }
 
   #clearReferenceLines(): void {

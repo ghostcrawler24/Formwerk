@@ -25,6 +25,7 @@ use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
 use crate::slab_creation::create_slab;
 use crate::slab_cutout::create_slab_cutout;
+use crate::slab_edit::edit_slab_outline;
 use crate::split_objects::split_objects;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
@@ -350,6 +351,12 @@ impl ProjectChange {
                 "Die Aussparung wurde nicht angelegt",
                 move |snapshot| create_slab_cutout(snapshot, cutout),
             ),
+            Self::EditSlabOutline(edit) => {
+                let (title, failure) = edit.operation.title_and_failure();
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    edit_slab_outline(snapshot, edit)
+                })
+            }
         }
     }
 }

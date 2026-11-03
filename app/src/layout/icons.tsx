@@ -232,4 +232,23 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <circle cx="9" cy="9" r="1.4" fill="currentColor" stroke="none" />
     </>
   ),
+  // The Pet Palette at a point and an edge of a slab (#309).
+  // An edge between two corners with a new corner in its middle and a plus (Punkt einfügen).
+  "vertex-insert": (
+    <>
+      <path d="M2.5 13.5h13M12.5 3.5v5M10 6h5" />
+      <circle cx="2.5" cy="13.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="13.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="13.5" r="1.6" />
+    </>
+  ),
+  // Two edges meeting in a corner that is crossed out (Punkt löschen).
+  "vertex-delete": (
+    <>
+      <path d="M2.5 14.5L9 8l6.5 6.5" strokeLinejoin="round" />
+      <path d="M6.5 2.5l5 5M11.5 2.5l-5 5" />
+      <circle cx="2.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
 };

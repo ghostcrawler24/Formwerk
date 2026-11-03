@@ -82,73 +82,135 @@ pub(crate) fn create_slab_cutout(
     };
     let outline = vertices(&outline);
     let mut cutouts: Vec<Vec<Vertex>> = cutouts.iter().map(|cutout| vertices(cutout)).collect();
+    let at = cutouts.len();
+    let new_outline = place_cutout(slab_id, &outline, &mut cutouts, drawn, at, Beyond::Refused)?;
+    write_rings(json, new_outline.as_deref(), &cutouts);
+    Ok(edits.into_changed_records())
+}
 
-    let mut merged = drawn.clone();
+/// What becomes of a cut-out that reaches beyond the outline: „Aussparung anlegen“ refuses
+/// it, „Umriss bearbeiten“ (`slab_edit.rs`) cuts it out of the outline like one that touches
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Beyond {
+    Refused,
+    Indents,
+}
+
+/// Places `ring` as the cut-out at `at` among `cutouts` (the others, `at` = their number for
+/// a new one) of the slab `slab_id` with the outline `outline`: a ring that overlaps or
+/// touches cut-outs merges with them into the place of the first of it and them, running like
+/// the one there; one that touches the outline (merged or not), or reaches beyond it with
+/// [`Beyond::Indents`], is cut out of it, and the cut-outs it merged with go. The new outline
+/// in that case, else `None`.
+///
+/// A ring outside the outline, reaching beyond it with [`Beyond::Refused`], taking the slab
+/// away, cutting it in pieces or leaving a cut-out or outline that touches itself in a point
+/// is a [`ProjectKernelError::InvalidChange`]. Arcs are cut exactly (#308).
+pub(crate) fn place_cutout(
+    slab_id: &str,
+    outline: &[Vertex],
+    cutouts: &mut Vec<Vec<Vertex>>,
+    ring: Vec<Vertex>,
+    at: usize,
+    beyond: Beyond,
+) -> Result<Option<Vec<Vertex>>, ProjectKernelError> {
+    let invalid = |reason: String| ProjectKernelError::invalid_change(reason);
+
+    let mut merged = ring.clone();
     let mut absorbed = Vec::new();
     for (index, other) in cutouts.iter().enumerate() {
         let lying = relation(&merged, other);
         let around = relation(other, &merged);
         if lying.touches || lying.inside || around.inside {
+            // The number the cut-out has in the record, the ring at `at` counted.
+            let number = index + 1 + usize::from(index >= at);
             merged = one_ring(union(&merged, other)).ok_or_else(|| {
                 invalid(format!(
-                    "the cut-out and cut-out {} of {slab_id} would not make one cut-out: they \
-                     touch in a point or enclose part of the slab",
-                    index + 1
+                    "the cut-out and cut-out {number} of {slab_id} would not make one cut-out: \
+                     they touch in a point or enclose part of the slab"
                 ))
             })?;
             absorbed.push(index);
         }
     }
 
-    let lying = relation(&merged, &outline);
-    if lying.outside {
+    let lying = relation(&merged, outline);
+    if lying.outside && (!lying.inside || beyond == Beyond::Refused) {
         return Err(invalid(if lying.inside {
             format!("the cut-out reaches beyond the outline of {slab_id}")
         } else {
             format!("the cut-out lies outside {slab_id}")
         }));
     }
-    let mut new_outline = None;
-    if lying.touches {
-        let rest = difference(&outline, &merged);
-        let pieces = rest.iter().filter(|ring| signed_area(ring) > 0.0).count();
-        let indented = match pieces {
-            0 => {
-                return Err(invalid(format!(
-                    "the cut-out would take away all of {slab_id}"
-                )));
-            }
-            1 => one_ring(rest),
-            _ => {
-                return Err(invalid(format!(
-                    "the cut-out would cut {slab_id} in pieces"
-                )));
-            }
-        }
-        .ok_or_else(|| {
-            invalid(format!(
-                "the cut-out touches the outline of {slab_id} in a point only"
-            ))
-        })?;
-        new_outline = Some(like(indented, &outline));
+    if lying.touches || lying.outside {
+        let indented = indentation(slab_id, outline, &merged)?;
         for index in absorbed.into_iter().rev() {
             cutouts.remove(index);
         }
-    } else if let Some((&first, others)) = absorbed.split_first() {
-        cutouts[first] = like(merged, &cutouts[first]);
-        for &index in others.iter().rev() {
-            cutouts.remove(index);
-        }
-    } else {
-        cutouts.push(drawn);
+        return Ok(Some(indented));
     }
+    match absorbed.split_first() {
+        Some((&first, others)) => {
+            let place = first.min(at);
+            let original = if first < at {
+                cutouts[first].clone()
+            } else {
+                ring
+            };
+            for &index in std::iter::once(&first).chain(others).rev() {
+                cutouts.remove(index);
+            }
+            cutouts.insert(place, like(merged, &original));
+        }
+        None => cutouts.insert(at, ring),
+    }
+    Ok(None)
+}
 
+/// The outline `outline` of the slab `slab_id` with `ring`, which touches it or reaches beyond
+/// it, cut out of it: an indentation, running like the outline from its first point.
+///
+/// A ring that would take the slab away, cut it in pieces or touches the outline in a point
+/// only is a [`ProjectKernelError::InvalidChange`].
+pub(crate) fn indentation(
+    slab_id: &str,
+    outline: &[Vertex],
+    ring: &[Vertex],
+) -> Result<Vec<Vertex>, ProjectKernelError> {
+    let invalid = |reason: String| ProjectKernelError::invalid_change(reason);
+    let rest = difference(outline, ring);
+    let pieces = rest.iter().filter(|ring| signed_area(ring) > 0.0).count();
+    let indented = match pieces {
+        0 => {
+            return Err(invalid(format!(
+                "the cut-out would take away all of {slab_id}"
+            )));
+        }
+        1 => one_ring(rest),
+        _ => {
+            return Err(invalid(format!(
+                "the cut-out would cut {slab_id} in pieces"
+            )));
+        }
+    }
+    .ok_or_else(|| {
+        invalid(format!(
+            "the cut-out touches the outline of {slab_id} in a point only"
+        ))
+    })?;
+    Ok(like(indented, outline))
+}
+
+/// Writes `outline`, if given, and `cutouts` into `placement` of the slab `json`; without
+/// cut-outs the field goes.
+pub(crate) fn write_rings(json: &mut Value, outline: Option<&[Vertex]>, cutouts: &[Vec<Vertex>]) {
     let placement = json
         .get_mut("placement")
         .and_then(Value::as_object_mut)
         .expect("a slab with an outline has a placement");
-    if let Some(outline) = new_outline {
-        placement.insert("outline".into(), ring_json(&outline));
+    if let Some(outline) = outline {
+        placement.insert("outline".into(), ring_json(outline));
     }
     if cutouts.is_empty() {
         placement.shift_remove("cutouts");
@@ -158,19 +220,18 @@ pub(crate) fn create_slab_cutout(
             Value::Array(cutouts.iter().map(|cutout| ring_json(cutout)).collect()),
         );
     }
-    Ok(edits.into_changed_records())
 }
 
 /// The one ring of `rings` if it runs counter-clockwise round an area and does not touch
 /// itself.
-fn one_ring(mut rings: Vec<Vec<Vertex>>) -> Option<Vec<Vertex>> {
+pub(crate) fn one_ring(mut rings: Vec<Vec<Vertex>>) -> Option<Vec<Vertex>> {
     let ring = rings.pop()?;
     (rings.is_empty() && signed_area(&ring) > 0.0 && !crosses_itself(&ring)).then_some(ring)
 }
 
 /// The ring `ring`, a result of the plan math, running the way `original` runs and starting
 /// at its first point if it has that point, its coordinates rounded to 1e-9 m.
-fn like(ring: Vec<Vertex>, original: &[Vertex]) -> Vec<Vertex> {
+pub(crate) fn like(ring: Vec<Vertex>, original: &[Vertex]) -> Vec<Vertex> {
     let mut ring = if (signed_area(&ring) < 0.0) == (signed_area(original) < 0.0) {
         ring
     } else {
@@ -192,7 +253,7 @@ fn like(ring: Vec<Vertex>, original: &[Vertex]) -> Vec<Vertex> {
 }
 
 /// The ring `ring` as stored in a slab record: `[{ point, bulge }]`.
-fn ring_json(ring: &[Vertex]) -> Value {
+pub(crate) fn ring_json(ring: &[Vertex]) -> Value {
     serde_json::to_value(
         ring.iter()
             .map(|vertex| OutlinePoint {

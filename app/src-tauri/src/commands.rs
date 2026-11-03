@@ -20,8 +20,8 @@ use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
     Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, ObjectParameter,
     ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
-    ProjectState, RecentProject, StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit,
-    WallTrim,
+    ProjectState, RecentProject, SlabOutlineEdit, StoreyEntry, WallAdjust, WallChain, WallCurve,
+    WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -439,6 +439,18 @@ backend_commands! {
     /// yet), or the project folder could not be read or written.
     fn create_slab_cutout(cutout: NewSlabCutout) -> Result<ChangeResult, ErrorMessage>
         => create_slab_cutout(&cutout);
+
+    /// „Umriss bearbeiten“: does `edit.operation` to the ring `edit.ring` (the outline or the
+    /// cut-out at `index`, from 0) of the slab `edit.slabId`: insert a point after point
+    /// `edge` („Punkt einfügen“), move point `index` to `to` („Punkt verschieben“) or delete
+    /// it while three stay („Punkt löschen“); points `[x, y]` in metres in plan, counted from
+    /// 0. A cut-out brought onto or beyond the outline becomes an indentation of it.
+    /// Accepted, it is one Undo Step named after the operation and writes only the slab's
+    /// record. An error means there is no open project, the ID is no slab, the slab lacks the
+    /// ring, point or edge, the ring would cross itself or lose one of its last three points,
+    /// or the project folder could not be read or written.
+    fn edit_slab_outline(edit: SlabOutlineEdit) -> Result<ChangeResult, ErrorMessage>
+        => edit_slab_outline(&edit);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

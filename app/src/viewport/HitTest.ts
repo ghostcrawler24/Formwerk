@@ -2,7 +2,8 @@
  * The hit test of the floor plan: what lies under a point, from plain shapes, the point and
  * the scale of the view, and what a rectangle of a drag finds. It knows neither three.js nor
  * the DOM; the viewport hands it the walls and the bodies of its scene and reports what it
- * finds. A new kind of component, e.g. the slab, adds its polygons as bodies.
+ * finds. A new kind of component, e.g. the slab, adds its polygons as bodies; the points and
+ * edges of the rings of a slab are hotspots like the ends and reference line of a wall (#309).
  */
 
 import {
@@ -20,7 +21,15 @@ import {
   facesAcrossAxis,
   pointBeside,
 } from "../plan/WallPlan";
-import type { ProjectPoint, ViewportHotspot, ViewportWall } from "./ViewportTypes";
+import { ringPieces, type Piece } from "../plan/Polygon";
+import type {
+  ProjectPoint,
+  ViewportHotspot,
+  ViewportRing,
+  ViewportRingPoint,
+  ViewportSlab,
+  ViewportWall,
+} from "./ViewportTypes";
 
 /** A click as close as this to an end point of an axis, in px on the screen, hits it. */
 export const HOTSPOT_PIXELS = 6;
@@ -60,6 +69,8 @@ export type HitBody =
 export interface HitShapes {
   /** The walls in plan whose hotspots a click can hit: those the view shows. */
   readonly walls: readonly ViewportWall[];
+  /** The slabs in plan whose points and edges a click can hit: those the view shows (#309). */
+  readonly slabs?: readonly ViewportSlab[];
   /** The bodies, in the order of the scene. */
   readonly bodies: readonly HitBody[];
 }
@@ -84,9 +95,12 @@ export function hitTest(shapes: HitShapes, point: ProjectPoint, pixelsPerMetre: 
   const under = bodiesAt(shapes.bodies, point);
   const beside = besideEdges(shapes.walls, point, EDGE_PIXELS / pixelsPerMetre);
   const bodies = under.length > 0 ? under : beside;
+  const slabs = shapes.slabs ?? [];
   const hotspots = [
     ...endpoints(shapes.walls, point, HOTSPOT_PIXELS / pixelsPerMetre),
+    ...slabVertices(slabs, point, HOTSPOT_PIXELS / pixelsPerMetre),
     ...referenceLinesAt(shapes.walls, point, REFERENCE_LINE_PIXELS / pixelsPerMetre),
+    ...slabEdges(slabs, point, HOTSPOT_PIXELS / pixelsPerMetre, EDGE_PIXELS / pixelsPerMetre),
     ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
   ];
   return {
@@ -221,6 +235,100 @@ function referenceLinesAt(
     }
   }
   return lines.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/** The rings of `slab`, the outline first, then its cut-outs in their order. */
+function ringsOf(slab: ViewportSlab): [ViewportRing, readonly ViewportRingPoint[]][] {
+  return [
+    [{ kind: "outline" }, slab.outline],
+    ...(slab.cutouts ?? []).map(
+      (cutout, index): [ViewportRing, readonly ViewportRingPoint[]] => [
+        { kind: "cutout", index },
+        cutout,
+      ],
+    ),
+  ];
+}
+
+/** The points of the rings of `slabs` within `radius` of `point`, the nearest first. */
+function slabVertices(
+  slabs: readonly ViewportSlab[],
+  point: Point,
+  radius: number,
+): ViewportHotspot[] {
+  const found: [number, ViewportHotspot][] = [];
+  for (const slab of slabs) {
+    for (const [ring, points] of ringsOf(slab)) {
+      for (const [index, { point: [x, y] }] of points.entries()) {
+        const away = distance(point, { x, y });
+        if (away <= radius) {
+          found.push([
+            away,
+            { kind: "vertex", entityId: slab.entityId, ring, index, point: { x, y } },
+          ]);
+        }
+      }
+    }
+  }
+  return found.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/**
+ * The edges of the rings of `slabs` within `strip` of `point`, farther than `radius` from
+ * their ends (there are the points), the nearest first, each with `point` projected onto it:
+ * onto the line of a straight edge between its ends, onto the circle of an arc within it.
+ */
+function slabEdges(
+  slabs: readonly ViewportSlab[],
+  point: Point,
+  radius: number,
+  strip: number,
+): ViewportHotspot[] {
+  const found: [number, ViewportHotspot][] = [];
+  for (const slab of slabs) {
+    for (const [ring, points] of ringsOf(slab)) {
+      for (const [edge, piece] of ringPieces(points).entries()) {
+        const [from, to] = [piece.from, piece.to].map(([x, y]) => ({ x, y }));
+        const on = closestOnPiece(piece, point);
+        const away = on === null ? Infinity : distance(point, on);
+        if (
+          on !== null &&
+          away <= strip &&
+          distance(on, from) > radius &&
+          distance(on, to) > radius
+        ) {
+          found.push([away, { kind: "edge", entityId: slab.entityId, ring, edge, point: on }]);
+        }
+      }
+    }
+  }
+  return found.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/**
+ * The point of `piece` closest to `point` if it lies strictly between the ends: the foot on
+ * a straight piece, the point of the circle towards `point` on an arc; else `null`.
+ */
+function closestOnPiece(piece: Piece, point: Point): Point | null {
+  const [from, to] = [piece.from, piece.to].map(([x, y]) => ({ x, y }));
+  const { arc } = piece;
+  if (arc === null) {
+    const along = { x: to.x - from.x, y: to.y - from.y };
+    const span = dot(along, along);
+    const share = span > 0 ? dot({ x: point.x - from.x, y: point.y - from.y }, along) / span : -1;
+    return share > 0 && share < 1
+      ? { x: from.x + share * along.x, y: from.y + share * along.y }
+      : null;
+  }
+  const [cx, cy] = arc.centre;
+  const angle = Math.atan2(point.y - cy, point.x - cx);
+  // How far the angle of the point lies along the arc from its start, in its direction.
+  const turned =
+    ((((angle - arc.startAngle) * Math.sign(arc.sweep)) % (2 * Math.PI)) + 2 * Math.PI) %
+    (2 * Math.PI);
+  return turned > 0 && turned < Math.abs(arc.sweep)
+    ? { x: cx + arc.radius * Math.cos(angle), y: cy + arc.radius * Math.sin(angle) }
+    : null;
 }
 
 /**

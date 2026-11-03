@@ -319,7 +319,10 @@ export type ActionIcon =
   | "slab"
   | "polygon"
   // The method Kreis of the tool *Decke* (#304).
-  | "circle";
+  | "circle"
+  // The Pet Palette at a point and an edge of a slab (#309).
+  | "vertex-insert"
+  | "vertex-delete";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

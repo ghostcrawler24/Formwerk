@@ -11,7 +11,13 @@ import {
   type Vertex,
 } from "../../../plan/Polygon";
 import { roundCoordinate } from "../../../plan/WallPlan";
-import { changedTo, invalid, type MockChange } from "../MockProject";
+import {
+  changedTo,
+  invalid,
+  type MockChange,
+  type MockOutcome,
+  type MockProjectState,
+} from "../MockProject";
 import { slabMesh, slabsOf } from "../Slabs";
 
 /**
@@ -25,15 +31,14 @@ import { slabMesh, slabsOf } from "../Slabs";
  */
 export function createSlabCutout({ slabId, ring }: NewSlabCutout): MockChange {
   return (state) => {
-    const { project } = state;
-    const slab = project.scenes.flatMap(slabsOf).find((candidate) => candidate.entityId === slabId);
+    const slab = state.project.scenes.flatMap(slabsOf).find((candidate) => candidate.entityId === slabId);
     if (slab === undefined) {
       return invalid(`invalid change: ${slabId} is no slab`);
     }
     if (ring.some(({ point, bulge }) => ![...point, bulge].every(Number.isFinite))) {
       return invalid("invalid change: the points of the cut-out must be finite");
     }
-    const drawn: Vertex[] = ring.map(({ point, bulge }) => ({ point, bulge }));
+    const drawn = verticesOf(ring);
     const arc = drawn.some(({ bulge }) => bulge !== 0);
     if (drawn.length < 3 && !(drawn.length === 2 && arc)) {
       return invalid("invalid change: the cut-out must have at least 3 points");
@@ -44,73 +49,138 @@ export function createSlabCutout({ slabId, ring }: NewSlabCutout): MockChange {
     if (crossesItself(drawn)) {
       return invalid("invalid change: the cut-out crosses itself");
     }
-    const outline: Vertex[] = slab.outline.map(({ point, bulge }) => ({ point, bulge }));
-    const cutouts: Vertex[][] = (slab.cutouts ?? []).map((cutout) =>
-      cutout.map(({ point, bulge }) => ({ point, bulge })),
-    );
-
-    let merged = drawn;
-    const absorbed: number[] = [];
-    for (const [index, other] of cutouts.entries()) {
-      const [lying, around] = [relation(merged, other), relation(other, merged)];
-      if (lying.touches || lying.inside || around.inside) {
-        const one = oneRing(union(merged, other));
-        if (one === null) {
-          return invalid(
-            `invalid change: the cut-out and cut-out ${index + 1} of ${slabId} would not make one cut-out: they touch in a point or enclose part of the slab`,
-          );
-        }
-        merged = one;
-        absorbed.push(index);
-      }
+    const outline = verticesOf(slab.outline);
+    const cutouts = (slab.cutouts ?? []).map(verticesOf);
+    const placed = placeCutout(slabId, outline, cutouts, drawn, cutouts.length, "refused");
+    if (typeof placed === "string") {
+      return invalid(placed);
     }
-
-    const lying = relation(merged, outline);
-    if (lying.outside) {
-      return invalid(
-        lying.inside
-          ? `invalid change: the cut-out reaches beyond the outline of ${slabId}`
-          : `invalid change: the cut-out lies outside ${slabId}`,
-      );
-    }
-    let newOutline = outline;
-    let newCutouts = cutouts;
-    if (lying.touches) {
-      const rest = difference(outline, merged);
-      const pieces = rest.filter((piece) => signedArea(piece) > 0).length;
-      if (pieces === 0) {
-        return invalid(`invalid change: the cut-out would take away all of ${slabId}`);
-      }
-      if (pieces > 1) {
-        return invalid(`invalid change: the cut-out would cut ${slabId} in pieces`);
-      }
-      const indented = oneRing(rest);
-      if (indented === null) {
-        return invalid(`invalid change: the cut-out touches the outline of ${slabId} in a point only`);
-      }
-      newOutline = like(indented, outline);
-      newCutouts = cutouts.filter((_, index) => !absorbed.includes(index));
-    } else if (absorbed.length > 0) {
-      const [first] = absorbed;
-      newCutouts = cutouts.flatMap((cutout, index) =>
-        index === first ? [like(merged, cutout)] : absorbed.includes(index) ? [] : [cutout],
-      );
-    } else {
-      newCutouts = [...cutouts, drawn];
-    }
-
-    const changed: SceneSlab = { ...slab, outline: stored(newOutline) };
-    delete changed.cutouts;
-    if (newCutouts.length > 0) {
-      changed.cutouts = newCutouts.map(stored);
-    }
-    const scenes = project.scenes.map((scene) => ({
-      ...scene,
-      meshes: scene.meshes.map((mesh) => (mesh.entityId === slabId ? slabMesh(changed) : mesh)),
-      slabs: scene.slabs?.map((candidate) => (candidate.entityId === slabId ? changed : candidate)),
-    }));
-    return changedTo({ ...state, project: { ...project, scenes } });
+    return withRings(state, slab, placed.outline ?? outline, placed.cutouts);
   };
+}
+
+/** The ring `ring` of a slab of the scene as a ring of the plan math. */
+export function verticesOf(ring: readonly OutlinePoint[]): Vertex[] {
+  return ring.map(({ point, bulge }) => ({ point, bulge }));
+}
+
+/**
+ * What becomes of a cut-out that reaches beyond the outline, like the kernel's `Beyond`:
+ * „Aussparung anlegen“ refuses it, „Umriss bearbeiten“ cuts it out of the outline.
+ */
+export type Beyond = "refused" | "indents";
+
+/**
+ * `ring` placed as the cut-out at `at` among `cutouts` (the others) of the slab `slabId` with
+ * `outline`, like the kernel (`place_cutout` in `slab_cutout.rs`): a ring that overlaps or
+ * touches cut-outs merges with them into the place of the first of it and them; one that
+ * touches the outline, or reaches beyond it with `"indents"`, is cut out of it (`outline`
+ * the indentation) and the cut-outs it merged with go. The kernel's text of the error if
+ * it is refused.
+ */
+export function placeCutout(
+  slabId: string,
+  outline: readonly Vertex[],
+  cutouts: readonly Vertex[][],
+  ring: Vertex[],
+  at: number,
+  beyond: Beyond,
+): { outline: Vertex[] | null; cutouts: Vertex[][] } | string {
+  let merged = ring;
+  const absorbed: number[] = [];
+  for (const [index, other] of cutouts.entries()) {
+    const [lying, around] = [relation(merged, other), relation(other, merged)];
+    if (lying.touches || lying.inside || around.inside) {
+      const one = oneRing(union(merged, other));
+      if (one === null) {
+        // The number the cut-out has in the record, the ring at `at` counted.
+        const number = index + 1 + (index >= at ? 1 : 0);
+        return `invalid change: the cut-out and cut-out ${number} of ${slabId} would not make one cut-out: they touch in a point or enclose part of the slab`;
+      }
+      merged = one;
+      absorbed.push(index);
+    }
+  }
+
+  const lying = relation(merged, outline);
+  if (lying.outside && (!lying.inside || beyond === "refused")) {
+    return lying.inside
+      ? `invalid change: the cut-out reaches beyond the outline of ${slabId}`
+      : `invalid change: the cut-out lies outside ${slabId}`;
+  }
+  if (lying.touches || lying.outside) {
+    const indented = indentation(slabId, outline, merged);
+    if (typeof indented === "string") {
+      return indented;
+    }
+    return {
+      outline: indented,
+      cutouts: cutouts.filter((_, index) => !absorbed.includes(index)),
+    };
+  }
+  if (absorbed.length === 0) {
+    return { outline: null, cutouts: [...cutouts.slice(0, at), ring, ...cutouts.slice(at)] };
+  }
+  const [first] = absorbed;
+  const place = Math.min(first, at);
+  const placed = like(merged, first < at ? cutouts[first] : ring);
+  const kept = cutouts.filter((_, index) => !absorbed.includes(index));
+  // Before the first absorbed and the place of the ring no cut-out went.
+  return { outline: null, cutouts: [...kept.slice(0, place), placed, ...kept.slice(place)] };
+}
+
+/**
+ * `outline` of the slab `slabId` with `ring`, which touches it or reaches beyond it, cut out
+ * of it, like the kernel (`indentation`): running like the outline from its first point. The
+ * kernel's text of the error if it would take the slab away, cut it in pieces or touch it in
+ * a point only.
+ */
+export function indentation(
+  slabId: string,
+  outline: readonly Vertex[],
+  ring: readonly Vertex[],
+): Vertex[] | string {
+  const rest = difference(outline, ring);
+  const pieces = rest.filter((piece) => signedArea(piece) > 0).length;
+  if (pieces === 0) {
+    return `invalid change: the cut-out would take away all of ${slabId}`;
+  }
+  if (pieces > 1) {
+    return `invalid change: the cut-out would cut ${slabId} in pieces`;
+  }
+  const indented = oneRing(rest);
+  if (indented === null) {
+    return `invalid change: the cut-out touches the outline of ${slabId} in a point only`;
+  }
+  return like(indented, outline);
+}
+
+/**
+ * The project `state` with the slab `slab` of its scenes given `outline` and `cutouts` (none:
+ * the field goes), its mesh built anew without the holes, which no test compares.
+ */
+export function withRings(
+  state: MockProjectState,
+  slab: SceneSlab,
+  outline: readonly Vertex[],
+  cutouts: readonly Vertex[][],
+): MockOutcome {
+  const { project } = state;
+  const changed: SceneSlab = { ...slab, outline: stored(outline) };
+  delete changed.cutouts;
+  if (cutouts.length > 0) {
+    changed.cutouts = cutouts.map(stored);
+  }
+  const scenes = project.scenes.map((scene) => ({
+    ...scene,
+    meshes: scene.meshes.map((mesh) =>
+      mesh.entityId === slab.entityId ? slabMesh(changed) : mesh,
+    ),
+    slabs: scene.slabs?.map((candidate) =>
+      candidate.entityId === slab.entityId ? changed : candidate,
+    ),
+  }));
+  return changedTo({ ...state, project: { ...project, scenes } });
 }
 
 /** The ring `ring` as the scene holds it. */
@@ -119,7 +189,7 @@ function stored(ring: readonly Vertex[]): OutlinePoint[] {
 }
 
 /** The one ring of `rings` if it runs counter-clockwise round an area and does not touch itself. */
-function oneRing(rings: readonly Vertex[][]): Vertex[] | null {
+export function oneRing(rings: readonly Vertex[][]): Vertex[] | null {
   if (rings.length !== 1) {
     return null;
   }
@@ -131,7 +201,7 @@ function oneRing(rings: readonly Vertex[][]): Vertex[] | null {
  * The ring `ring`, a result of the plan math, running the way `original` runs and starting at
  * its first point if it has that point, its coordinates rounded to 1e-9 m, like the kernel.
  */
-function like(ring: readonly Vertex[], original: readonly Vertex[]): Vertex[] {
+export function like(ring: readonly Vertex[], original: readonly Vertex[]): Vertex[] {
   let turned =
     signedArea(ring) < 0 === signedArea(original) < 0 ? [...ring] : reversed(ring);
   const first = original[0];

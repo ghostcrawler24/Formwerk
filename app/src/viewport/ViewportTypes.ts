@@ -42,6 +42,32 @@ export interface ViewportWall extends PlanWall {
 }
 
 /**
+ * A slab in plan (#309), whose points and edges a click can hit while it is selected: its
+ * outline and its cut-outs, closed rings of points each with the bulge of the piece to the
+ * next one (ADR 0013). A `SceneSlab` of `BackendClient` is one.
+ */
+export interface ViewportSlab {
+  /** ID of the slab (a Project Entity ID). */
+  readonly entityId: string;
+  readonly outline: readonly ViewportRingPoint[];
+  readonly cutouts?: readonly (readonly ViewportRingPoint[])[] | null;
+}
+
+/** A point of a ring of a slab and the bulge of the piece to the next one (0 straight). */
+export interface ViewportRingPoint {
+  readonly point: readonly [number, number];
+  readonly bulge: number;
+}
+
+/**
+ * A ring of a slab: its outline, or the cut-out at `index`, from 0. An `OutlineRing` of
+ * `BackendClient` is one.
+ */
+export type ViewportRing =
+  | { readonly kind: "outline" }
+  | { readonly kind: "cutout"; readonly index: number };
+
+/**
  * A cut area of the floor plan with its fill: the polygon of a layer, or of neighbouring
  * layers of the same Building Material, of a component. A `SceneCutPolygon` of
  * `BackendClient` is one.
@@ -216,6 +242,8 @@ export interface ViewportPlanLine {
 export interface ViewportScene {
   readonly meshes: readonly ViewportMesh[];
   readonly walls?: readonly ViewportWall[];
+  /** The slabs in plan, whose points and edges a click hits while they are shown (#309). */
+  readonly slabs?: readonly ViewportSlab[] | null;
   readonly cutPolygons?: readonly ViewportCutPolygon[];
   readonly outlines?: readonly ViewportOutline[];
   /** The hatch patterns the cut polygons name. */
@@ -236,12 +264,29 @@ export interface ViewportScene {
  * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
  * a long edge of a wall that is not its reference line); an end point of the axis of a wall
  * (`"endpoint"`, `end` `"start"` or `"end"`); the reference line of a wall between its ends
- * (`"referenceLine"`, with `point`, the click projected onto the line).
+ * (`"referenceLine"`, with `point`, the click projected onto the line); a point of a ring of a
+ * slab (`"vertex"`, the point `index` of `ring`, from 0, at `point`) and an edge of it between
+ * its points (`"edge"`, the edge `edge` from point `edge` to the next, with `point`, the click
+ * projected onto it), #309.
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
   | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
-  | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint };
+  | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint }
+  | {
+      readonly kind: "vertex";
+      readonly entityId: string;
+      readonly ring: ViewportRing;
+      readonly index: number;
+      readonly point: ProjectPoint;
+    }
+  | {
+      readonly kind: "edge";
+      readonly entityId: string;
+      readonly ring: ViewportRing;
+      readonly edge: number;
+      readonly point: ProjectPoint;
+    };
 
 /**
  * A line of the preview, e.g. the axis of the wall the wall tool would create; with an
@@ -586,6 +631,12 @@ export interface ViewportContent {
    * a display mesh, in the order of its walls.
    */
   readonly referenceLines: readonly ViewportReferenceLine[];
+  /**
+   * The handles at the points of the highlighted slabs that have a display mesh (#309), one
+   * entry per slab with the points of its outline and then of its cut-outs, in the order of
+   * its slabs.
+   */
+  readonly slabHandles: readonly { readonly entityId: string; readonly points: readonly ProjectPoint[] }[];
   /**
    * The floor plan's cut as drawn at the current zoom, in the order of the scene: the cut
    * areas with a known pattern and the outlines; `null` for a scene without it.

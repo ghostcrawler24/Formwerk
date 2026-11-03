@@ -8,7 +8,8 @@ export type HotspotOf<Kind extends HotspotKind> = Extract<
 
 /**
  * A kind of hotspot of a selected component: an end point of a wall's axis (`endpoint`), its
- * reference line between the ends (`referenceLine`) or its body (`body`). Like in ArchiCAD,
+ * reference line between the ends (`referenceLine`) or its body (`body`); a point of a ring of
+ * a slab (`vertex`) or an edge of it (`edge`, #309). Like in ArchiCAD,
  * the body moves and the end points and the reference line manipulate; which Edit Actions
  * start on each, and which first, says the list of the Edit Actions (see `EditActions.ts`).
  */

@@ -1,0 +1,262 @@
+//! „Umriss bearbeiten“ (#309, ADR 0013): one change for every edit of a ring of a slab, the
+//! outline or a cut-out, with the operation as data ([`OutlineOperation`]); its Undo Step is
+//! named after the operation. Only the slab's record changes. The result is normalised like a
+//! new cut-out (`slab_cutout.rs`): a cut-out that overlaps or touches another merges with it,
+//! one that touches the outline or reaches beyond it becomes an indentation of it, and so
+//! does one the edited outline touches or crosses.
+//!
+//! Each operation is one function here; #310 (Polygon addieren/abziehen), #311 (Kante
+//! versetzen/krümmen) and #313 (Kantenwinkel) add theirs as further variants.
+
+use crate::component::slab::cutouts::slab_cutouts;
+use crate::component::slab::outline::{slab_outline, vertices};
+use crate::component_kind::ComponentKind;
+use crate::connection::RecordEdits;
+use crate::plane::{Point, sub};
+use crate::polygon::{Vertex, crosses_itself, encloses_area, relation};
+use crate::slab_cutout::{Beyond, indentation, place_cutout, write_rings};
+use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
+
+/// Input of „Umriss bearbeiten“: which ring of which slab, and what is done to it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlabOutlineEdit {
+    /// ID of the slab.
+    pub slab_id: String,
+    /// The ring edited: the outline or a cut-out.
+    pub ring: OutlineRing,
+    /// What is done to the ring.
+    pub operation: OutlineOperation,
+}
+
+/// A ring of a slab: its outline (`placement.outline`) or a cut-out (`placement.cutouts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutlineRing {
+    Outline,
+    /// The cut-out at this index of `placement.cutouts`, from 0: cut-out `k` = index + 1, with
+    /// the faces `cutout-<k>-edge-<n>`.
+    Cutout(usize),
+}
+
+/// What „Umriss bearbeiten“ does to a ring. Points and edges are counted from 0 in the order
+/// of the ring: edge `i` runs from point `i` to the next one, the last back to the first (the
+/// face `edge-<i + 1>`). Lengths in metres.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OutlineOperation {
+    /// „Punkt einfügen“: a new point after point `edge`, at `point`. A straight edge becomes two
+    /// straight ones; an arc becomes two arcs of the circle through its ends and the point.
+    InsertPoint { edge: usize, point: Point },
+    /// „Punkt verschieben“: point `index` goes to `to`; the edges at it keep their bulges.
+    MovePoint { index: usize, to: Point },
+    /// „Punkt löschen“: point `index` goes, while at least three stay; the edges at it become
+    /// one whose arc spans both their central angles (straight for two straight ones).
+    DeletePoint { index: usize },
+}
+
+impl OutlineOperation {
+    /// The title of its Undo Step and the start of its message when blocked.
+    pub(crate) fn title_and_failure(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::InsertPoint { .. } => ("Punkt einfügen", "Der Punkt wurde nicht eingefügt"),
+            Self::MovePoint { .. } => ("Punkt verschieben", "Der Punkt wurde nicht verschoben"),
+            Self::DeletePoint { .. } => ("Punkt löschen", "Der Punkt wurde nicht gelöscht"),
+        }
+    }
+}
+
+/// The record of „Umriss bearbeiten“ `edit`: the slab with the operation done to its ring,
+/// then normalised (see the module).
+///
+/// An ID that is no slab, a ring, point or edge the slab lacks, a point that is not finite, a
+/// ring that would have fewer than three points (two joined by an arc are enough), enclose no
+/// area or cross itself, a cut-out that would lie outside the outline, and a normalisation
+/// that would take the slab away, cut it in pieces or leave rings touching in a point are a
+/// [`ProjectKernelError::InvalidChange`]. Arcs are cut exactly (#308).
+pub(crate) fn edit_slab_outline(
+    snapshot: &ProjectSnapshot,
+    edit: &SlabOutlineEdit,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let SlabOutlineEdit {
+        slab_id,
+        ring,
+        operation,
+    } = edit;
+    let invalid = |reason: String| ProjectKernelError::invalid_change(reason);
+    if snapshot
+        .first_object(slab_id)
+        .is_none_or(|object| object.kind() != &ComponentKind::Slab)
+    {
+        return Err(invalid(format!("{slab_id} is no slab")));
+    }
+    let mut edits = RecordEdits::new(snapshot);
+    let json = edits
+        .object_mut(slab_id)
+        .expect("a slab of the snapshot has a JSON record");
+    let (Some(outline), Some(cutouts)) = (slab_outline(json), slab_cutouts(json)) else {
+        return Err(invalid(format!(
+            "the outline or the cut-outs of {slab_id} cannot be read"
+        )));
+    };
+    let outline = vertices(&outline);
+    let mut cutouts: Vec<Vec<Vertex>> = cutouts.iter().map(|cutout| vertices(cutout)).collect();
+    let (edited, what) = match ring {
+        OutlineRing::Outline => (&outline, format!("the outline of {slab_id}")),
+        OutlineRing::Cutout(index) => (
+            cutouts
+                .get(*index)
+                .ok_or_else(|| invalid(format!("{slab_id} has no cut-out {}", index + 1)))?,
+            format!("cut-out {} of {slab_id}", index + 1),
+        ),
+    };
+    let where_ = match ring {
+        OutlineRing::Outline => "its outline".to_string(),
+        OutlineRing::Cutout(index) => format!("its cut-out {}", index + 1),
+    };
+    let changed = match *operation {
+        OutlineOperation::InsertPoint { edge, point } => {
+            finite(point)?;
+            insert_point(edited, edge, point)
+                .ok_or_else(|| invalid(format!("{slab_id} has no edge {edge} in {where_}")))?
+        }
+        OutlineOperation::MovePoint { index, to } => {
+            finite(to)?;
+            move_point(edited, index, to)
+                .ok_or_else(|| invalid(format!("{slab_id} has no point {index} in {where_}")))?
+        }
+        OutlineOperation::DeletePoint { index } => {
+            if index >= edited.len() {
+                return Err(invalid(format!(
+                    "{slab_id} has no point {index} in {where_}"
+                )));
+            }
+            if edited.len() <= 3 {
+                return Err(invalid(format!("at least 3 points must stay in {what}")));
+            }
+            delete_point(edited, index)
+        }
+    };
+    if !encloses_area(&changed) {
+        return Err(invalid(format!("{what} would enclose no area")));
+    }
+    if crosses_itself(&changed) {
+        return Err(invalid(format!("{what} would cross itself")));
+    }
+
+    let new_outline = match ring {
+        OutlineRing::Outline => Some(fit_cutouts(slab_id, changed, &mut cutouts)?),
+        OutlineRing::Cutout(index) => {
+            cutouts.remove(*index);
+            place_cutout(
+                slab_id,
+                &outline,
+                &mut cutouts,
+                changed,
+                *index,
+                Beyond::Indents,
+            )?
+        }
+    };
+    write_rings(json, new_outline.as_deref(), &cutouts);
+    Ok(edits.into_changed_records())
+}
+
+/// An error unless both coordinates of `point` are finite.
+fn finite(point: Point) -> Result<(), ProjectKernelError> {
+    if point.iter().all(|value| value.is_finite()) {
+        Ok(())
+    } else {
+        Err(ProjectKernelError::invalid_change(format!(
+            "the point must be finite, not ({}, {})",
+            point[0], point[1]
+        )))
+    }
+}
+
+/// The new outline `outline` of the slab `slab_id` with the cut-outs `cutouts` fitted in: a
+/// cut-out that the outline touches or crosses is cut out of it, an indentation, and goes from
+/// the list. A cut-out that would lie wholly outside is a [`ProjectKernelError::InvalidChange`].
+fn fit_cutouts(
+    slab_id: &str,
+    mut outline: Vec<Vertex>,
+    cutouts: &mut Vec<Vec<Vertex>>,
+) -> Result<Vec<Vertex>, ProjectKernelError> {
+    let mut index = 0;
+    let mut number = 1;
+    while index < cutouts.len() {
+        let lying = relation(&cutouts[index], &outline);
+        if lying.outside && !lying.inside {
+            return Err(ProjectKernelError::invalid_change(format!(
+                "cut-out {number} would lie outside the outline of {slab_id}"
+            )));
+        }
+        if lying.touches || lying.outside {
+            outline = indentation(slab_id, &outline, &cutouts[index])?;
+            cutouts.remove(index);
+        } else {
+            index += 1;
+        }
+        number += 1;
+    }
+    Ok(outline)
+}
+
+/// `ring` with a new point after point `edge`, at `point`; `None` without that edge.
+fn insert_point(ring: &[Vertex], edge: usize, point: Point) -> Option<Vec<Vertex>> {
+    let from = *ring.get(edge)?;
+    let to = ring[(edge + 1) % ring.len()];
+    let (before, after) = if from.bulge == 0.0 {
+        (0.0, 0.0)
+    } else {
+        // The arc through both ends and the point: the bulge of each part is the tangent of
+        // half the inscribed angle at the other end (a quarter of its central angle).
+        (
+            round_bulge(
+                (angle_between(sub(from.point, to.point), sub(point, to.point)) / 2.0).tan(),
+            ),
+            round_bulge(
+                (angle_between(sub(point, from.point), sub(to.point, from.point)) / 2.0).tan(),
+            ),
+        )
+    };
+    let mut changed = ring.to_vec();
+    changed[edge].bulge = before;
+    changed.insert(
+        edge + 1,
+        Vertex {
+            point,
+            bulge: after,
+        },
+    );
+    Some(changed)
+}
+
+/// `ring` with point `index` at `to`; `None` without that point.
+fn move_point(ring: &[Vertex], index: usize, to: Point) -> Option<Vec<Vertex>> {
+    let mut changed = ring.to_vec();
+    changed.get_mut(index)?.point = to;
+    Some(changed)
+}
+
+/// `ring` without point `index`, which it has: the edge before it runs on to the next point,
+/// its central angle the sum of both.
+fn delete_point(ring: &[Vertex], index: usize) -> Vec<Vertex> {
+    let mut changed = ring.to_vec();
+    let removed = changed.remove(index);
+    let before = (index + changed.len() - 1) % changed.len();
+    let joined = changed[before].bulge.atan() + removed.bulge.atan();
+    changed[before].bulge = if joined == 0.0 {
+        0.0
+    } else {
+        round_bulge(joined.tan())
+    };
+    changed
+}
+
+/// The angle from `a` to `b`, counter-clockwise positive, in (−π, π].
+fn angle_between(a: Point, b: Point) -> f64 {
+    (a[0] * b[1] - a[1] * b[0]).atan2(a[0] * b[0] + a[1] * b[1])
+}
+
+/// `bulge` rounded to 12 places, like the UI (`bulgeOfArcAngle` in `app/src/plan/Polygon.ts`).
+fn round_bulge(bulge: f64) -> f64 {
+    (bulge * 1e12).round() / 1e12 + 0.0
+}

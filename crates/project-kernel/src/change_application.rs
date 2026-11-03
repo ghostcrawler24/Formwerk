@@ -23,6 +23,7 @@ use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
 use crate::restoration::undo_and_redo;
 use crate::slab_cutout::NewSlabCutout;
+use crate::slab_edit::SlabOutlineEdit;
 use crate::storey_change::StoreyEntry;
 use crate::transform::ObjectTransform;
 use crate::wall_adjust::WallAdjust;
@@ -231,6 +232,13 @@ pub enum ProjectChange {
     /// indentation of it. A ring outside the slab or reaching beyond its outline is an
     /// invalid change.
     CreateSlabCutout(NewSlabCutout),
+    /// „Umriss bearbeiten“ (#309): an operation on the outline or a cut-out of a slab (see
+    /// [`SlabOutlineEdit`]), written into its record only; the Undo Step is named after the
+    /// operation, e.g. „Punkt einfügen“. The result is normalised like a new cut-out: a
+    /// cut-out the edit brings onto or beyond the outline becomes an indentation of it. A
+    /// point, edge or cut-out the slab lacks, a ring that would cross itself and deleting one
+    /// of the last three points are an invalid change.
+    EditSlabOutline(SlabOutlineEdit),
 }
 
 /// Input of „Wand anlegen“, in metres.

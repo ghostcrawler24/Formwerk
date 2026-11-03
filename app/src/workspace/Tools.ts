@@ -265,6 +265,7 @@ export function useTools({
   } = useEditActions({
     selection,
     walls: scene.walls,
+    slabs: scene.slabs ?? undefined,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,

@@ -3,9 +3,9 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, CornerMove, NewSlab, NewSlabCutout, NewWall, ObjectTransform, ProjectChange,
-    RecordReplacement, StoreyEntry, Transformation, WallAdjust, WallChain, WallConnections,
-    WallCurve, WallEnd, WallEndRef, WallSplit, WallTrim,
+    AiAccess, CornerMove, NewSlab, NewSlabCutout, NewWall, ObjectTransform, OutlineOperation,
+    OutlineRing, ProjectChange, RecordReplacement, SlabOutlineEdit, StoreyEntry, Transformation,
+    WallAdjust, WallChain, WallConnections, WallCurve, WallEnd, WallEndRef, WallSplit, WallTrim,
 };
 
 /// One change per variant of [`ProjectChange`], and per value its description depends on,
@@ -296,6 +296,42 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Aussparung wurde nicht angelegt",
             false,
         ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::InsertPoint {
+                    edge: 0,
+                    point: [1.0, 0.0],
+                },
+            }),
+            "Punkt einfügen",
+            "Der Punkt wurde nicht eingefügt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::MovePoint {
+                    index: 0,
+                    to: [1.0, 0.0],
+                },
+            }),
+            "Punkt verschieben",
+            "Der Punkt wurde nicht verschoben",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::DeletePoint { index: 0 },
+            }),
+            "Punkt löschen",
+            "Der Punkt wurde nicht gelöscht",
+            false,
+        ),
     ]
 }
 
@@ -328,10 +364,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::ReplaceRecords(_) => 22,
         ProjectChange::CreateSlab(_) => 23,
         ProjectChange::CreateSlabCutout(_) => 24,
+        ProjectChange::EditSlabOutline(_) => 25,
     }
 }
 
-const VARIANTS: usize = 25;
+const VARIANTS: usize = 26;
 
 #[test]
 fn every_variant_is_described() {
