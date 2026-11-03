@@ -172,7 +172,7 @@ const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
 /**
  * The Undo Step of each operation on the slopes of a slab (#314) or on its slope dividers
  * (#315) and the start of its message when blocked, as in the core
- * (`SlopeOperation::wording`).
+ * (`SlopeOperation::title_and_failure`).
  */
 const SLOPE_WORDING: Readonly<Record<SlopeOperation["kind"], readonly [string, string]>> = {
   set: ["Gefälle setzen", "Das Gefälle wurde nicht gesetzt"],

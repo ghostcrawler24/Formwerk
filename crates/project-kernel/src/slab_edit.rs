@@ -18,7 +18,6 @@
 use crate::component::slab::cutouts::slab_cutouts;
 use crate::component::slab::edge_angle::MAX_EDGE_ANGLE;
 use crate::component::slab::outline::{OutlinePoint, slab_outline, vertices};
-use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::plane::{Point, TOLERANCE, cross, dot, sub};
 use crate::polygon::{Vertex, crosses_itself, encloses_area, offset_each, relation, signed_area};
@@ -139,16 +138,8 @@ pub(crate) fn edit_slab_outline(
         operation,
     } = edit;
     let invalid = |reason: String| ProjectKernelError::invalid_change(reason);
-    if snapshot
-        .first_object(slab_id)
-        .is_none_or(|object| object.kind() != &ComponentKind::Slab)
-    {
-        return Err(invalid(format!("{slab_id} is no slab")));
-    }
     let mut edits = RecordEdits::new(snapshot);
-    let json = edits
-        .object_mut(slab_id)
-        .expect("a slab of the snapshot has a JSON record");
+    let json = edits.slab_mut(slab_id)?;
     let (Some(outline), Some(cutouts)) = (slab_outline(json), slab_cutouts(json)) else {
         return Err(invalid(format!(
             "the outline or the cut-outs of {slab_id} cannot be read"

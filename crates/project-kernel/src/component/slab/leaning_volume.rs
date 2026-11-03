@@ -13,7 +13,7 @@ use super::outline::{OutlinePoint, vertices};
 use super::slopes::SlabSlope;
 use crate::plane::{Point, dot};
 use crate::polygon::{
-    Piece, Vertex, arc_middle, difference, offset_each, outer_points, ring_pieces, signed_area,
+    Vertex, difference, offset_each, outer_points, pieces_along, signed_area,
 };
 
 /// The number of steps (even) the area of the slices of a layer is integrated in.
@@ -144,17 +144,9 @@ pub(super) struct LeaningPart<'a> {
 /// How far each piece of `ring`, a part of `outline`, moves out per metre down: that of the
 /// piece of the outline it lies on, 0 along a slope divider.
 pub(super) fn part_shifts(ring: &[Vertex], outline: &[OutlinePoint]) -> Vec<f64> {
-    let pieces = ring_pieces(&vertices(outline));
-    let shifts: Vec<f64> = outline.iter().map(|point| -lean(point)).collect();
-    (0..ring.len())
-        .map(|index| {
-            let Vertex { point: from, bulge } = ring[index];
-            let middle = arc_middle(from, ring[(index + 1) % ring.len()].point, bulge);
-            pieces
-                .iter()
-                .position(|piece: &Piece| piece.runs_through(middle))
-                .map_or(0.0, |piece| shifts[piece])
-        })
+    pieces_along(ring, &vertices(outline))
+        .into_iter()
+        .map(|piece| piece.map_or(0.0, |piece| -lean(&outline[piece])))
         .collect()
 }
 

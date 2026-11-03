@@ -224,32 +224,32 @@ export function useSlabDrawing({
   const { typed, field } = typing;
 
   // The point at the pointer is set with the Segmentart chosen now.
-  const context: WallMethodContext = {
-    walls,
-    previous: pointerWalls,
-    segments: [...segments, segment],
-  };
+  const context = useMemo(
+    (): WallMethodContext => ({ walls, previous: pointerWalls, segments: [...segments, segment] }),
+    [walls, pointerWalls, segments, segment],
+  );
   const at = typed?.point.point ?? pointer;
   // The edges of the outline up to the pointer, for the preview.
   const planned = useMemo(
     () =>
       points.length === 0 || at === null
         ? null
-        : rule.walls([...points, { point: at, connections: [] }], false, {
-            walls,
-            previous: pointerWalls,
-            segments: [...segments, segment],
-          }),
-    [points, at, rule, walls, pointerWalls, segments, segment],
+        : rule.walls([...points, { point: at, connections: [] }], false, context),
+    [points, at, rule, context],
   );
 
-  const cancel = () => {
+  /** Drops the points drawn so far, as a cancel and the finished outline do. */
+  const reset = () => {
     setPoints([]);
     setSegments([]);
     setSegment("straight");
     setPointerWalls(null);
     setPointer(null);
     typing.close();
+  };
+
+  const cancel = () => {
+    reset();
     setAidPreview((shapes) => shapes.filter((shape) => shape.kind !== "guideLine"));
     return drawing;
   };
@@ -333,12 +333,7 @@ export function useSlabDrawing({
 
   /** Hands on the outline the method makes of `ended`, a polygon closed back to its first point. */
   const finish = (ended: readonly ConnectedPoint[]) => {
-    setPoints([]);
-    setSegments([]);
-    setSegment("straight");
-    setPointerWalls(null);
-    setPointer(null);
-    typing.close();
+    reset();
     const outline = outlineOf(rule.walls(ended, true, context).walls);
     if (outline.length >= 2) {
       onFinished(outline);

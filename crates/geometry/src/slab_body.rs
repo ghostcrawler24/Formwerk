@@ -28,10 +28,10 @@
 //! height of the top face where the slope starts, and the extrusion with its wedges reaches
 //! from below the lowest to above the highest point of the part before the slope cuts it.
 
-use project_kernel::SlabParameters;
+use project_kernel::{SlabParameters, outline_vertices as vertices};
 use project_kernel::polygon::{
-    Piece, Vertex, arc_middle, crosses_itself, difference, encloses_area, offset_each, ring_pieces,
-    signed_area,
+    Piece, Vertex, arc_middle, crosses_itself, difference, encloses_area, offset_each,
+    pieces_along, ring_pieces, signed_area,
 };
 
 use crate::solid::{FaceNames, Plane, Profile, Segment, Solid};
@@ -297,14 +297,7 @@ impl SlabBody {
     /// For each piece of `ring`, a part of the outline, the index of the piece of the outline
     /// it lies on; `None` for a piece inside the outline (#315).
     fn outline_pieces_of(&self, ring: &[Vertex]) -> Vec<Option<usize>> {
-        let outline = ring_pieces(&self.outline);
-        (0..ring.len())
-            .map(|index| {
-                let Vertex { point: from, bulge } = ring[index];
-                let middle = arc_middle(from, ring[(index + 1) % ring.len()].point, bulge);
-                outline.iter().position(|piece| piece.runs_through(middle))
-            })
-            .collect()
+        pieces_along(ring, &self.outline)
     }
 
     /// The lowest and the highest point of each layer, from the top down: its underside and
@@ -701,17 +694,6 @@ fn heights_on(ring: &[Vertex], plane: &Plane) -> [f64; 2] {
         .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], &point| {
             [low.min(height(point)), high.max(height(point))]
         })
-}
-
-/// The ring `points` of the Project Kernel as vertices with their bulges.
-fn vertices(points: &[project_kernel::OutlinePoint]) -> Vec<Vertex> {
-    points
-        .iter()
-        .map(|point| Vertex {
-            point: point.point,
-            bulge: point.bulge,
-        })
-        .collect()
 }
 
 /// The slab of the Project Kernel's typed slab parameters, with the same ID, outline and

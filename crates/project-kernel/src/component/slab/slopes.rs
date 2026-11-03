@@ -438,14 +438,14 @@ pub(super) fn validate_slopes(
         }
         if !(slope.slope >= 0.0 && slope.slope.is_finite()) {
             error(format!("slab {id} slope {number} must not be negative"));
-        } else if flat_roof && slope.slope * 100.0 < minimum - TOLERANCE {
+        } else if flat_roof && per_cent_of(slope.slope) < minimum - TOLERANCE {
             warnings.push(
                 ValidationDiagnostic::warning(
                     path(),
                     format!(
                         "slab {id} slope {number} of {} % is below the minimum slope of {} % \
                          for flat roofs",
-                        per_cent(slope.slope * 100.0),
+                        per_cent(per_cent_of(slope.slope)),
                         per_cent(minimum)
                     ),
                 )
@@ -699,4 +699,9 @@ fn number(value: f64) -> String {
 /// `value` per cent as text, rounded to 1e-6 and without trailing zeros, e.g. „1.5“.
 fn per_cent(value: f64) -> String {
     number(value)
+}
+
+/// The slope `ratio` (0.02) in per cent (2), as `minimumSlope` of the Project Settings has it.
+fn per_cent_of(ratio: f64) -> f64 {
+    ratio * 100.0
 }

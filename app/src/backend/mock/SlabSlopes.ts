@@ -110,13 +110,13 @@ export function slopeWarnings(state: MockProjectState): ProjectDiagnostic[] {
       return [];
     }
     return (slopes ?? []).flatMap(({ slope }, index) =>
-      slope * 100 < minimum - 1e-9
+      perCentOf(slope) < minimum - 1e-9
         ? [
             {
               ...slabDiagnostic(
                 entityId,
                 "warning",
-                `slab ${entityId} slope ${index + 1} of ${perCent(slope * 100)} % is below the minimum slope of ${perCent(minimum)} % for flat roofs`,
+                `slab ${entityId} slope ${index + 1} of ${perCent(perCentOf(slope))} % is below the minimum slope of ${perCent(minimum)} % for flat roofs`,
               ),
               code: "smallSlope",
             },
@@ -138,4 +138,9 @@ function slabDiagnostic(
 /** `value` per cent as text like the kernel: rounded to 1e-6, without trailing zeros. */
 function perCent(value: number): string {
   return String(Math.round(value * 1e6) / 1e6 + 0);
+}
+
+/** The slope `ratio` (0.02) in per cent (2), as the minimum slope of the Project Settings. */
+function perCentOf(ratio: number): number {
+  return ratio * 100;
 }

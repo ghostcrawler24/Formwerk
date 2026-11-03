@@ -111,8 +111,9 @@ pub(super) fn read_outline(outline: &Value) -> Option<Vec<OutlinePoint>> {
         .collect()
 }
 
-/// `outline` as a ring of the plan math, its corners with their bulges.
-pub(crate) fn vertices(outline: &[OutlinePoint]) -> Vec<Vertex> {
+/// `outline` as a ring of the plan math, its corners with their bulges; for the geometry as
+/// `project_kernel::outline_vertices`.
+pub fn vertices(outline: &[OutlinePoint]) -> Vec<Vertex> {
     outline
         .iter()
         .map(|point| Vertex {

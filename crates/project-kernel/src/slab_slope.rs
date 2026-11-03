@@ -10,7 +10,6 @@
 use serde_json::{Map, Value, json};
 
 use crate::component::slab::slopes::{slab_dividers, slab_slopes, unit};
-use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::plane::{TOLERANCE, distance};
@@ -64,7 +63,7 @@ pub enum SlopeOperation {
 
 impl SlopeOperation {
     /// The title of the change and the start of its message when blocked.
-    pub(crate) fn wording(&self) -> (&'static str, &'static str) {
+    pub(crate) fn title_and_failure(&self) -> (&'static str, &'static str) {
         match self {
             Self::Set { .. } => ("Gefälle setzen", "Das Gefälle wurde nicht gesetzt"),
             Self::Move { .. } => ("Gefälle verschieben", "Das Gefälle wurde nicht verschoben"),
@@ -117,16 +116,8 @@ pub(crate) fn edit_slab_slope(
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let SlabSlopeEdit { slab_id, operation } = edit;
     let invalid = |reason: String| ProjectKernelError::invalid_change(reason);
-    if snapshot
-        .first_object(slab_id)
-        .is_none_or(|object| object.kind() != &ComponentKind::Slab)
-    {
-        return Err(invalid(format!("{slab_id} is no slab")));
-    }
     let mut edits = RecordEdits::new(snapshot);
-    let json = edits
-        .object_mut(slab_id)
-        .expect("a slab of the snapshot has a JSON record");
+    let json = edits.slab_mut(slab_id)?;
     if let SlopeOperation::SetDivider { .. }
     | SlopeOperation::MoveDivider { .. }
     | SlopeOperation::TurnDivider { .. }

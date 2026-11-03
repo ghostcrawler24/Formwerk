@@ -30,7 +30,9 @@ use crate::component::shape::round_quantity;
 use crate::component::thickness::object_thickness;
 use crate::derivation::wall_layers;
 use crate::plane::{Point, dot};
-use crate::polygon::{Piece, Vertex, difference, moments, perimeter, ring_pieces, signed_area};
+use crate::polygon::{
+    Vertex, difference, moments, perimeter, pieces_along, ring_pieces, signed_area,
+};
 
 /// `[area, ∫x, ∫y]` of a region, see [`moments`].
 type Moments = [f64; 3];
@@ -207,18 +209,12 @@ fn area_at_depth(
 /// the outline, its length times the thickness of the slab along it over the cosine of the
 /// edge angle of that piece of the outline.
 fn edge_area(outline: &[OutlinePoint], parts: &[Part], thickness: f64) -> f64 {
-    let outline_pieces = ring_pieces(&vertices(outline));
+    let outline_vertices = vertices(outline);
     let mut area = 0.0;
     for part in parts {
-        for piece in ring_pieces(&part.ring) {
-            let middle = match piece {
-                Piece::Line { from, to } => [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0],
-                Piece::Arc { arc, .. } => arc.point_at(arc.start_angle + arc.sweep / 2.0),
-            };
-            let Some(index) = outline_pieces
-                .iter()
-                .position(|other| other.runs_through(middle))
-            else {
+        let along_outline = pieces_along(&part.ring, &outline_vertices);
+        for (piece, on) in ring_pieces(&part.ring).iter().zip(along_outline) {
+            let Some(index) = on else {
                 continue;
             };
             let along = thickness + extra_thickness(part.slope, piece.mean_point());

@@ -359,8 +359,8 @@ impl ProjectChange {
                     edit_slab_outline(snapshot, edit)
                 })
             }
-            Self::CreateSlabFromWalls(wand) => {
-                let (title, failure) = if wand.slab_id.is_some() {
+            Self::CreateSlabFromWalls(from_walls) => {
+                let (title, failure) = if from_walls.slab_id.is_some() {
                     (
                         "Aussparung aus Wänden",
                         "Die Aussparung wurde nicht angelegt",
@@ -369,11 +369,11 @@ impl ProjectChange {
                     ("Decke aus Wänden", "Die Decke wurde nicht angelegt")
                 };
                 ChangeDescription::new(title, failure, move |snapshot| {
-                    create_slab_from_walls(snapshot, wand)
+                    create_slab_from_walls(snapshot, from_walls)
                 })
             }
             Self::EditSlabSlope(edit) => {
-                let (title, failure) = edit.operation.wording();
+                let (title, failure) = edit.operation.title_and_failure();
                 ChangeDescription::new(title, failure, move |snapshot| {
                     edit_slab_slope(snapshot, edit)
                 })

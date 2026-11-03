@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { difference, union, type Vertex } from "../src/plan/Polygon";
+import { difference, perimeter, union, type Vertex } from "../src/plan/Polygon";
 
 // Polygonrechnung mit Bögen (#308): dieselbe Tabelle der Sonderfälle wie am Kernel
 // (`crates/project-kernel/tests/polygon.rs`), damit Mock und Vorschau genau so rechnen.
@@ -176,4 +176,13 @@ const CASES: [string, "union" | "difference", Vertex[], Vertex[], Vertex[][]][] 
 test.each(CASES)("%s: %s cuts arcs exactly like the kernel", (_, operation, a, b, expected) => {
   const rings = operation === "union" ? union(a, b) : difference(a, b);
   expect(comparable(rings)).toEqual(comparable(expected));
+});
+
+test("the perimeter of a ring counts its straight pieces by their length and its arcs along the arc, like the kernel's (#318)", () => {
+  expect(perimeter(square(0, 0, 2))).toBeCloseTo(8, 12);
+  expect(perimeter(circle(0, 0, 1))).toBeCloseTo(2 * Math.PI, 12);
+  // A half circle of radius 1 on the right side of a 2 × 2 square instead of its edge.
+  expect(
+    perimeter([vertex(0, 0, 0), vertex(2, 0, 1), vertex(2, 2, 0), vertex(0, 2, 0)]),
+  ).toBeCloseTo(6 + Math.PI, 12);
 });

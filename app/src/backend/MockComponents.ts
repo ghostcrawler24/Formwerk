@@ -4,7 +4,7 @@ import type {
   ProjectState,
   SceneSlab,
 } from "./BackendClient";
-import { ringPieces, signedArea } from "../plan/Polygon";
+import { perimeter as ringPerimeter, pieceLength, ringPieces, signedArea } from "../plan/Polygon";
 
 /**
  * The Bauteil-Liste of the mock (#224): `listed`, what the folder says the core lists (it has
@@ -62,8 +62,10 @@ function aiAccessOf(id: string, lockedForAi: ReadonlySet<string>): AiAccess {
 }
 
 /**
- * The quantities of a slab in the mock (#318): the plan areas, the perimeter, the volume with
- * its thickness and the one layer, upright and without a slope (the core computes those).
+ * The quantities of a slab in the mock (#318): the plan areas, the perimeter, the edge area
+ * like the core's (each piece of the outline by its length times the thickness over the cosine
+ * of its edge angle, an arc upright), the volume with its thickness and the one layer, without
+ * a slope and without the leaning edges in the volume (the core computes those).
  */
 export function mockSlabQuantities(slab: SceneSlab): Record<string, number> {
   const ring = (points: SceneSlab["outline"]) =>
@@ -75,14 +77,12 @@ export function mockSlabQuantities(slab: SceneSlab): Record<string, number> {
       (sum, cutout) => sum + Math.abs(signedArea(ring(cutout))),
       0,
     );
-  const perimeter = ringPieces(ring(slab.outline)).reduce(
-    (sum, { from, to, arc }) =>
-      sum +
-      (arc === null
-        ? Math.hypot(to[0] - from[0], to[1] - from[1])
-        : arc.radius * Math.abs(arc.sweep)),
-    0,
-  );
+  const perimeter = ringPerimeter(ring(slab.outline));
+  const edgeArea = ringPieces(ring(slab.outline)).reduce((sum, piece, index) => {
+    const { bulge, edgeAngle } = slab.outline[index];
+    const cosine = bulge === 0 && edgeAngle != null ? Math.cos((edgeAngle * Math.PI) / 180) : 1;
+    return sum + (pieceLength(piece) * slab.thickness) / cosine;
+  }, 0);
   const volume = net * slab.thickness;
   return {
     count: 1,
@@ -90,7 +90,7 @@ export function mockSlabQuantities(slab: SceneSlab): Record<string, number> {
     areaNet: net,
     area: net,
     perimeter,
-    edgeArea: perimeter * slab.thickness,
+    edgeArea,
     thickness: slab.thickness,
     volumeNet: volume,
     volume,

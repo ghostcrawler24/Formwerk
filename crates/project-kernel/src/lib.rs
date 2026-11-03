@@ -85,7 +85,7 @@ pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
 pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
-pub use component::slab::outline::OutlinePoint;
+pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;
 pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
 pub use component::wall::fields::wall_fields;

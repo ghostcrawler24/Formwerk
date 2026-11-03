@@ -377,6 +377,24 @@ impl<'a> RecordEdits<'a> {
         Some(&mut self.edited[index].json)
     }
 
+    /// The record of the slab `slab_id` for editing, for the changes on a slab („Aussparung
+    /// anlegen“, „Umriss bearbeiten“, „Gefälle“); an ID that is no slab is a
+    /// [`ProjectKernelError::InvalidChange`] „<ID> is no slab“.
+    pub(crate) fn slab_mut(&mut self, slab_id: &str) -> Result<&mut Value, ProjectKernelError> {
+        if self
+            .snapshot
+            .first_object(slab_id)
+            .is_none_or(|object| object.kind() != &ComponentKind::Slab)
+        {
+            return Err(ProjectKernelError::invalid_change(format!(
+                "{slab_id} is no slab"
+            )));
+        }
+        Ok(self
+            .object_mut(slab_id)
+            .expect("a slab of the snapshot has a JSON record"))
+    }
+
     /// The connections of the wall `wall_id` as edited so far; none if it is no wall or
     /// they are unreadable.
     pub(crate) fn connections(&self, wall_id: &str) -> WallConnections {

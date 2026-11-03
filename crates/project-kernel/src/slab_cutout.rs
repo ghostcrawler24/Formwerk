@@ -9,7 +9,6 @@ use serde_json::Value;
 use crate::component::slab::cutouts::slab_cutouts;
 use crate::component::slab::edge_angle::angles_along;
 use crate::component::slab::outline::{OutlinePoint, slab_outline, vertices};
-use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::round_coordinate;
 use crate::plane::{TOLERANCE, distance};
@@ -45,12 +44,8 @@ pub(crate) fn create_slab_cutout(
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let NewSlabCutout { slab_id, ring } = cutout;
     let invalid = |reason: String| ProjectKernelError::invalid_change(reason);
-    if snapshot
-        .first_object(slab_id)
-        .is_none_or(|object| object.kind() != &ComponentKind::Slab)
-    {
-        return Err(invalid(format!("{slab_id} is no slab")));
-    }
+    let mut edits = RecordEdits::new(snapshot);
+    let json = edits.slab_mut(slab_id)?;
     if ring.iter().any(|point| {
         !(point.point.iter().all(|value| value.is_finite()) && point.bulge.is_finite())
     }) {
@@ -72,10 +67,6 @@ pub(crate) fn create_slab_cutout(
         return Err(invalid("the cut-out crosses itself".to_string()));
     }
 
-    let mut edits = RecordEdits::new(snapshot);
-    let json = edits
-        .object_mut(slab_id)
-        .expect("a slab of the snapshot has a JSON record");
     let (Some(outline), Some(cutouts)) = (slab_outline(json), slab_cutouts(json)) else {
         return Err(invalid(format!(
             "the outline or the cut-outs of {slab_id} cannot be read"

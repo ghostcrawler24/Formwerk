@@ -281,6 +281,19 @@ export function signedArea(vertices: readonly Vertex[]): number {
   }, 0);
 }
 
+/** The length of `piece`: of its arc along the arc. */
+export function pieceLength({ from, to, arc }: Piece): number {
+  return arc === null ? distance(from, to) : arc.radius * Math.abs(arc.sweep);
+}
+
+/**
+ * The length of the ring `vertices` along its pieces, arcs by their length, like the kernel's
+ * `polygon::perimeter` (#318).
+ */
+export function perimeter(vertices: readonly Vertex[]): number {
+  return ringPieces(vertices).reduce((sum, piece) => sum + pieceLength(piece), 0);
+}
+
 /** Whether the ring `vertices` has an arc, or three corners that do not lie on one line. */
 export function enclosesArea(vertices: readonly Vertex[]): boolean {
   if (vertices.length >= 2 && ringPieces(vertices).some((piece) => piece.arc !== null)) {

@@ -258,7 +258,7 @@ impl Piece {
     }
 
     /// The point halfway along the piece.
-    fn middle(&self) -> Point {
+    pub(crate) fn middle(&self) -> Point {
         match *self {
             Self::Line { from, to } => scale(add(from, to), 0.5),
             Self::Arc { arc, .. } => arc.point_at(arc.start_angle + arc.sweep / 2.0),
@@ -373,6 +373,21 @@ pub fn ring_pieces(vertices: &[Vertex]) -> Vec<Piece> {
                 vertices[(index + 1) % count].point,
                 vertex.bulge,
             )
+        })
+        .collect()
+}
+
+/// For each piece of `ring`, a part of the ring `outline` (e.g. a slope area, #315), the index
+/// of the piece of `outline` it lies on: the one its middle runs through. `None` for a piece
+/// inside `outline`, e.g. along a slope divider. A part takes the values of that piece of the
+/// outline, its edge name, edge angle and lean (#313, #315).
+pub fn pieces_along(ring: &[Vertex], outline: &[Vertex]) -> Vec<Option<usize>> {
+    let outline = ring_pieces(outline);
+    ring_pieces(ring)
+        .iter()
+        .map(|piece| {
+            let middle = piece.middle();
+            outline.iter().position(|other| other.runs_through(middle))
         })
         .collect()
 }
