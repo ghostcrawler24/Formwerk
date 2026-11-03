@@ -5,15 +5,17 @@
 //!
 //! The contract tessellates a few [`Solid`]s, one per operation and kind of profile:
 //! extrusions upwards and oblique, a profile with arcs, a profile running clockwise, a
-//! union and a difference. It checks every display mesh: it carries the given entity ID,
+//! union, a difference and two trims (a box cut by a slope across its top and by a plane
+//! cutting off a corner). It checks every display mesh: it carries the given entity ID,
 //! every index points at a vertex, every normal has unit length, and its bounding box and
 //! enclosed volume are the solid's. Its triangles are grouped by the names of the faces
 //! they lie on: exactly one group per name in the order of [`Solid::face_names`], every
 //! triangle in one group, each group with the area and centroid of the faces of its name;
-//! a union and a difference keep the names of both solids. The expected values are worked
-//! out by hand for each solid, those of plane faces from the corners of the profile.
+//! a union and a difference keep the names of both solids, a trim those of the faces it
+//! keeps and the name of its cut face, whose normals are the plane's. The expected values
+//! are worked out by hand for each solid, those of plane faces from their corners.
 
-use crate::{DisplayMesh, FaceNames, GeometryEngine, Profile, Segment, Solid};
+use crate::{DisplayMesh, FaceNames, GeometryEngine, Plane, Profile, Segment, Solid};
 
 /// Allowed deviation of the `f32` vertices from a bounding box with plane faces only
 /// (metres).
@@ -89,13 +91,15 @@ impl ContractSolid {
 }
 
 /// A group of a contract solid's display mesh: the name, the area of the faces of that
-/// name, their centroid and how far the area of the group's triangles may miss it.
+/// name, their centroid, how far the area of the group's triangles may miss it and, for
+/// the cut face of a trim, the unit normal of each of its vertices.
 #[derive(Debug, Clone)]
 struct ExpectedGroup {
     name: String,
     area: f64,
     centroid: [f64; 3],
     area_tolerance: f64,
+    normal: Option<[f64; 3]>,
 }
 
 impl ExpectedGroup {
@@ -106,6 +110,30 @@ impl ExpectedGroup {
             area,
             centroid,
             area_tolerance: AREA_TOLERANCE * area,
+            normal: None,
+        }
+    }
+
+    /// A group of one convex plane face with the given corners.
+    fn polygon(name: &str, corners: &[[f64; 3]]) -> Self {
+        let (mut area, mut moment) = (0.0, [0.0; 3]);
+        for pair in corners[1..].windows(2) {
+            let [a, b, c] = [corners[0], pair[0], pair[1]];
+            let triangle_area = length(cross(difference(b, a), difference(c, a))) / 2.0;
+            area += triangle_area;
+            moment = [0, 1, 2]
+                .map(|axis| moment[axis] + triangle_area * (a[axis] + b[axis] + c[axis]) / 3.0);
+        }
+        Self::plane(name, area, moment.map(|value| value / area))
+    }
+
+    /// The cut face of a trim by `plane`, one convex face with the given corners: its
+    /// vertices carry the plane's unit normal.
+    fn cut_face(name: &str, corners: &[[f64; 3]], plane: &Plane) -> Self {
+        let normal = plane.normal.map(|value| value / length(plane.normal));
+        Self {
+            normal: Some(normal),
+            ..Self::polygon(name, corners)
         }
     }
 }
@@ -181,6 +209,7 @@ fn merged(mut first: Vec<ExpectedGroup>, second: Vec<ExpectedGroup>) -> Vec<Expe
                 });
                 other.area = area;
                 other.area_tolerance += group.area_tolerance;
+                other.normal = other.normal.or(group.normal);
             }
             None => first.push(group),
         }
@@ -247,6 +276,7 @@ fn contract_solids() -> Vec<ContractSolid> {
         area,
         centroid,
         area_tolerance: CHORD_TOLERANCE * arc_lengths,
+        normal: None,
     };
     let half_ring_groups = vec![
         curved(
@@ -309,6 +339,98 @@ fn contract_solids() -> Vec<ContractSolid> {
         ),
     );
 
+    // A 4 × 2 × 3 box trimmed by a slope of 50 % falling towards +x, 3.5 m high at x = 0:
+    // it cuts the top at x = 1 and the face at x = 4 at 1.5 m. The box loses a wedge of
+    // 3 × 2 × 1.5 / 2 above the slope.
+    let slope = Plane {
+        point: [0.0, 0.0, 3.5],
+        normal: [0.5, 0.0, 1.0],
+    };
+    let (slope_box, _) = cuboid([0.0, 0.0, 0.0], [4.0, 2.0, 3.0], numbered.clone());
+    let slope_side = |y: f64| {
+        [
+            [0.0, y, 0.0],
+            [4.0, y, 0.0],
+            [4.0, y, 1.5],
+            [1.0, y, 3.0],
+            [0.0, y, 3.0],
+        ]
+    };
+    let slope_groups = vec![
+        ExpectedGroup::polygon("side-0", &slope_side(0.0)),
+        ExpectedGroup::polygon(
+            "side-1",
+            &[
+                [4.0, 0.0, 0.0],
+                [4.0, 2.0, 0.0],
+                [4.0, 2.0, 1.5],
+                [4.0, 0.0, 1.5],
+            ],
+        ),
+        ExpectedGroup::polygon("side-2", &slope_side(2.0)),
+        ExpectedGroup::plane("side-3", 2.0 * 3.0, [0.0, 1.0, 1.5]),
+        ExpectedGroup::plane("bottom", 4.0 * 2.0, [2.0, 1.0, 0.0]),
+        ExpectedGroup::plane("top", 1.0 * 2.0, [0.5, 1.0, 3.0]),
+        ExpectedGroup::cut_face(
+            "slope",
+            &[
+                [1.0, 0.0, 3.0],
+                [4.0, 0.0, 1.5],
+                [4.0, 2.0, 1.5],
+                [1.0, 2.0, 3.0],
+            ],
+            &slope,
+        ),
+    ];
+    // The same box with its corner at (4, 2, 3) cut off by the plane through the points
+    // 1 m from it along each edge: a tetrahedron of 1/6 m³ goes, and the cut face is an
+    // equilateral triangle facing (1, 1, 1).
+    let chamfer = Plane {
+        point: [4.0, 2.0, 2.0],
+        normal: [1.0, 1.0, 1.0],
+    };
+    let (chamfer_box, _) = cuboid([0.0, 0.0, 0.0], [4.0, 2.0, 3.0], numbered.clone());
+    let chamfer_groups = vec![
+        ExpectedGroup::plane("side-0", 4.0 * 3.0, [2.0, 0.0, 1.5]),
+        ExpectedGroup::polygon(
+            "side-1",
+            &[
+                [4.0, 0.0, 0.0],
+                [4.0, 2.0, 0.0],
+                [4.0, 2.0, 2.0],
+                [4.0, 1.0, 3.0],
+                [4.0, 0.0, 3.0],
+            ],
+        ),
+        ExpectedGroup::polygon(
+            "side-2",
+            &[
+                [0.0, 2.0, 0.0],
+                [4.0, 2.0, 0.0],
+                [4.0, 2.0, 2.0],
+                [3.0, 2.0, 3.0],
+                [0.0, 2.0, 3.0],
+            ],
+        ),
+        ExpectedGroup::plane("side-3", 2.0 * 3.0, [0.0, 1.0, 1.5]),
+        ExpectedGroup::plane("bottom", 4.0 * 2.0, [2.0, 1.0, 0.0]),
+        ExpectedGroup::polygon(
+            "top",
+            &[
+                [0.0, 0.0, 3.0],
+                [4.0, 0.0, 3.0],
+                [4.0, 1.0, 3.0],
+                [3.0, 2.0, 3.0],
+                [0.0, 2.0, 3.0],
+            ],
+        ),
+        ExpectedGroup::cut_face(
+            "chamfer",
+            &[[3.0, 2.0, 3.0], [4.0, 1.0, 3.0], [4.0, 2.0, 2.0]],
+            &chamfer,
+        ),
+    ];
+
     vec![
         ContractSolid::plane(
             "extrude-upwards",
@@ -354,6 +476,28 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.0, 0.0, 0.0], [4.0, 2.0, 3.0]],
             4.0 * 2.0 * 3.0 - 2.0 * 1.0 * 1.0,
             merged(kept_groups, cavity_groups),
+        ),
+        ContractSolid::plane(
+            "trim-slope",
+            Solid::Trim {
+                solid: Box::new(slope_box),
+                plane: slope,
+                name: "slope".to_string(),
+            },
+            [[0.0, 0.0, 0.0], [4.0, 2.0, 3.0]],
+            4.0 * 2.0 * 3.0 - 3.0 * 2.0 * 1.5 / 2.0,
+            slope_groups,
+        ),
+        ContractSolid::plane(
+            "trim-corner",
+            Solid::Trim {
+                solid: Box::new(chamfer_box),
+                plane: chamfer,
+                name: "chamfer".to_string(),
+            },
+            [[0.0, 0.0, 0.0], [4.0, 2.0, 3.0]],
+            4.0 * 2.0 * 3.0 - 1.0 / 6.0,
+            chamfer_groups,
         ),
     ]
 }
@@ -507,6 +651,19 @@ fn assert_groups(mesh: &DisplayMesh, expected: &ContractSolid) {
             "centroid of group `{name}` of `{entity_id}` is {centroid:?}, its faces' is {:?}",
             expected_group.centroid
         );
+        if let Some(expected_normal) = expected_group.normal {
+            let normals: Vec<[f64; 3]> = vectors(&mesh.normals).collect();
+            for &index in indices {
+                let normal = normals[index as usize];
+                assert!(
+                    (0..3).all(
+                        |axis| (normal[axis] - expected_normal[axis]).abs() <= NORMAL_TOLERANCE
+                    ),
+                    "normals of group `{name}` of `{entity_id}` should be {expected_normal:?}, \
+                     one is {normal:?}"
+                );
+            }
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 //! Seam G of ADR 0001: `geometry-occt` with fixture project, for the checks before
-//! OpenCascade (ADR 0002), one per operation of a solid (ADR 0006). Load a project through the Project Kernel, build display
+//! OpenCascade (ADR 0002), one per operation of a solid (ADR 0006), the trim among them. Load a project through the Project Kernel, build display
 //! meshes with `OpenCascadeEngine` from the kernel's typed wall parameters (ADR 0004) and
 //! check them against what the kernel derives for the same walls. Expected values come
 //! from `derive_project_outputs`. A wall the engine cannot build yields an error value for
@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Profile, Segment, Solid,
-    SolidDefect, WallBody, contract, wall_meshes,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile, Segment,
+    Solid, SolidDefect, WallBody, contract, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -698,6 +698,139 @@ fn extrusion_without_one_name_per_segment_is_reported_before_open_cascade() {
 }
 
 #[test]
+fn plane_of_a_trim_without_normal_is_reported_before_open_cascade() {
+    assert_invalid(
+        trimmed(extrusion(rectangle()), [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]),
+        SolidDefect::ZeroNormal,
+    );
+}
+
+#[test]
+fn plane_of_a_trim_beyond_any_building_is_reported_before_open_cascade() {
+    for (name, point, normal) in [
+        ("point", [0.0, f64::NAN, 1.0], [0.0, 0.0, 1.0]),
+        ("point", [0.0, 0.0, 1e7], [0.0, 0.0, 1.0]),
+        ("normal", [0.0, 0.0, 1.0], [0.0, f64::INFINITY, 1.0]),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(
+                &trimmed(extrusion(rectangle()), point, normal),
+                "wall-invalid"
+            ),
+            Err(invalid(SolidDefect::OutOfRange)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn trim_that_cuts_the_whole_solid_away_is_reported_before_open_cascade() {
+    for (name, point, normal) in [
+        (
+            "plane below the solid, facing up",
+            [0.0, 0.0, -1.0],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "plane on the bottom, facing up",
+            [2.0, 0.1, 0.0],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "plane less than the smallest dimension above the bottom",
+            [0.0, 0.0, 1e-7],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "plane beyond the end, facing back",
+            [4.5, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(
+                &trimmed(extrusion(rectangle()), point, normal),
+                "wall-invalid"
+            ),
+            Err(invalid(SolidDefect::TrimmedAway)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn trim_that_keeps_only_the_bulge_of_an_arc_is_built() {
+    // A semicircle of radius 2 bulging towards +y, trimmed at y = 1.9: only the cap of the
+    // arc beyond the plane stays, though both ends of the arc lie on its front. Beyond
+    // y = 2.1 nothing stays.
+    let half_disc = || {
+        extrusion(Profile {
+            z: 0.0,
+            start: [2.0, 0.0],
+            segments: vec![
+                Segment::Arc {
+                    through: [0.0, 2.0],
+                    end: [-2.0, 0.0],
+                },
+                Segment::Line { end: [2.0, 0.0] },
+            ],
+        })
+    };
+
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &trimmed(half_disc(), [0.0, 1.9, 0.0], [0.0, -1.0, 0.0]),
+            "wall-arc",
+        )
+        .expect("the cap of the arc should stay");
+    let (min, max) = mesh_bounds(&mesh);
+    assert!(
+        (min.y - 1.9).abs() < 1e-5 && (max.y - 2.0).abs() < contract::CHORD_TOLERANCE,
+        "the mesh should reach from the plane to the arc, reaches from {min} to {max}"
+    );
+    assert_eq!(
+        OpenCascadeEngine.tessellate(
+            &trimmed(half_disc(), [0.0, 2.1, 0.0], [0.0, -1.0, 0.0]),
+            "wall-invalid"
+        ),
+        Err(invalid(SolidDefect::TrimmedAway))
+    );
+}
+
+#[test]
+fn trim_whose_plane_misses_the_solid_keeps_it_whole() {
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &trimmed(extrusion(rectangle()), [0.0, 0.0, 5.0], [0.0, 0.0, 1.0]),
+            "wall-whole",
+        )
+        .expect("the whole solid should stay");
+
+    assert!((signed_volume(&mesh) - 4.0 * 0.24 * 2.8).abs() < 1e-5);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["side-0", "side-1", "side-2", "side-3", "bottom", "top"],
+        "the cut face should have no group"
+    );
+}
+
+#[test]
+fn invalid_solid_of_a_trim_is_reported_before_open_cascade() {
+    let mut profile = rectangle();
+    profile.segments.pop();
+
+    assert_invalid(
+        trimmed(extrusion(profile), [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]),
+        SolidDefect::NotClosed,
+    );
+}
+
+#[test]
 fn through_wall_of_a_t_joint_keeps_its_sides_over_both_pieces_of_its_layer() {
     // The through wall along x from 0 to 6, 0.2 thick around its axis; the butting wall of
     // higher priority comes up from (2, -3) and reaches through it, so the through wall's
@@ -830,6 +963,16 @@ fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
         ),
         [0.0, 0.0, max[2] - min[2]],
     )
+}
+
+/// The solid trimmed by the plane through `point` with the normal `normal`, its cut face
+/// named `cut`.
+fn trimmed(solid: Solid, point: [f64; 3], normal: [f64; 3]) -> Solid {
+    Solid::Trim {
+        solid: Box::new(solid),
+        plane: Plane { point, normal },
+        name: "cut".to_string(),
+    }
 }
 
 fn invalid(defect: SolidDefect) -> GeometryError {

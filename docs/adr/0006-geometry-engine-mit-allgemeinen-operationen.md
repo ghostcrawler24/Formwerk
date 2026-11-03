@@ -10,10 +10,11 @@ pub trait GeometryEngine {
 }
 ```
 
-`wall_mesh(&WallBody)` entfällt. Der Baum `Solid` hat drei Operationen:
+`wall_mesh(&WallBody)` entfällt. Der Baum `Solid` hat vier Operationen:
 
 - **`Extrude { profile, vector }`:** ein geschlossenes 2D-Profil (`Profile`) in einer waagerechten Ebene auf Höhe `z`, entlang eines Vektors extrudiert: senkrecht für normale Wände, schräg für geneigte. Das Profil beginnt bei `start`, jedes Segment (`Segment::Line { end }` oder `Segment::Arc { through, end }`) läuft vom Ende des vorigen zu seinem `end`, und das letzte endet wieder bei `start`. Es darf im oder gegen den Uhrzeigersinn laufen.
 - **`Union` und `Difference`** zweier Körper: in M3 nur über die Vertragstests belegt, gebraucht ab M5 für Öffnungen.
+- **`Trim { solid, plane, name }`, Schnitt mit einer Ebene:** behält den Teil des Körpers hinter der Ebene `Plane { point, normal }`, also auf der Seite, von der die Normale wegzeigt. Die Normale darf jede Länge außer 0 haben. Wo die Ebene den Körper schneidet, entsteht eine neue Fläche, die Schnittfläche; sie heißt `name` ([ADR 0007](0007-flaechen-tragen-namen.md)) und ihre Normale ist die der Ebene. Die übrigen Flächen behalten ihre Namen; eine Ebene, die den Körper verfehlt, behält ihn ganz (die Schnittfläche hat dann keine Gruppe). Grundlage für Kantenwinkel und Gefälle der Decke (Spec [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)), schrägen Sturz und schräge Brüstung von Fenster und Tür (Spec [#302](https://github.com/ghostcrawler24/Formwerk/issues/302)), später Dach und 3D-Schnitt. `Plane::signed_distance` gibt den Abstand eines Punkts von der Ebene, positiv davor. Nachgetragen im Ticket [#312](https://github.com/ghostcrawler24/Formwerk/issues/312).
 
 Exakte Geometrie für IFC und STEP kann später als zweite Methode auf demselben Baum dazukommen; sie ist damit nicht mehr an Typen von OpenCascade gebunden.
 
@@ -33,7 +34,17 @@ Wie in [ADR 0002](0002-opencascade-binding-und-build.md) bricht eine Ausnahme vo
 | `NotClosed` | das letzte Segment endet genau bei `start` |
 | `SelfIntersecting` | Segmente, die keine Ecke teilen, liegen mindestens `MIN_DIMENSION` auseinander; Segmente mit gemeinsamer Ecke treffen sich sonst nirgends und laufen an der Ecke nicht zurück (Winkel unter 1e-9 rad) |
 
-Die Abstände rechnet die Prüfung für Linien und Bögen exakt (Schnittpunkte und kritische Punkte), ohne die Bögen zu zerlegen. Seam G (`geometry-occt/tests/display_mesh.rs`) belegt jede Prüfung mit ungültiger Eingabe.
+Die Abstände rechnet die Prüfung für Linien und Bögen exakt (Schnittpunkte und kritische Punkte), ohne die Bögen zu zerlegen.
+
+Ein Schnitt mit einer Ebene (`Trim`) scheitert zuerst an seinem Körper, dann an seiner Ebene in dieser Reihenfolge:
+
+| Mangel | Regel |
+| --- | --- |
+| `OutOfRange` | jede Koordinate von `point` und jede Komponente von `normal` endlich und höchstens `MAX_EXTENT` |
+| `ZeroNormal` | die Normale hat eine Länge (lässt sich normieren) |
+| `TrimmedAway` | der Körper reicht mindestens `MIN_DIMENSION` hinter die Ebene, es bleibt also etwas von ihm |
+
+Wie weit der Körper reicht, rechnet die Prüfung für Extrusionen exakt, mit dem äußersten Punkt jedes Bogens; eine Differenz zählt wie ihr erster Körper und ein geschachtelter Schnitt wie der Körper, den er schneidet. Dort ist die Prüfung großzügig: Bleibt doch nichts, meldet die Engine `GeometryError::Engine` („the solid is empty“), ohne dass OpenCascade abbricht. `OpenCascadeEngine` zieht vom Körper einen Quader ab, der mit einer Fläche auf der Ebene liegt und den Hüllquader des Körpers vor der Ebene ganz bedeckt; reicht der Körper weniger als `MIN_DIMENSION` vor die Ebene, baut sie ihn ohne Schnitt. Seam G (`geometry-occt/tests/display_mesh.rs`) belegt jede Prüfung mit ungültiger Eingabe.
 
 Eine geneigte Achse (Endpunkte unterschiedlich hoch) hat bis zur geneigten Wand in M3 keinen Körper: `WallBody::solid` meldet `GeometryError::InclinedWallAxis`, wie der Kernel einen Validation Error. `GeometryError::InvalidWall` mit `WallDimension` entfällt; eine Wand ohne Dicke oder Länge ergibt jetzt `Degenerate`, eine ohne Höhe `NotUpward`.
 
@@ -50,7 +61,7 @@ Eine geneigte Achse (Endpunkte unterschiedlich hoch) hat bis zur geneigten Wand 
 
 ## Consequences
 
-- **Neue Engine:** setzt `tessellate` für die drei Operationen um und besteht die Vertragstests in `geometry::contract`: Extrusion senkrecht, schräg, mit Bögen und mit Profil im Uhrzeigersinn, eine Vereinigung und eine Differenz, je mit Hüllquader, Volumen, Normalen, Indizes und ID. Bei Bögen darf das Mesh Hüllquader und Volumen um `contract::CHORD_TOLERANCE` (1 mm Sehnenabstand) verfehlen. `geometry` erfüllt den Vertrag mit einer Test-Engine ohne OpenCascade (`tests/contract.rs`), die Booleans nur für die Fälle des Vertrags kann.
+- **Neue Engine:** setzt `tessellate` für die vier Operationen um und besteht die Vertragstests in `geometry::contract`: Extrusion senkrecht, schräg, mit Bögen und mit Profil im Uhrzeigersinn, eine Vereinigung, eine Differenz und zwei Schnitte mit einer Ebene (ein Quader unter einem Gefälle, das den Deckel schneidet, und einer mit abgeschnittener Ecke), je mit Hüllquader, Volumen, Normalen, Indizes und ID; bei den Schnitten tragen die Eckpunkte der Schnittfläche die Normale der Ebene. Bei Bögen darf das Mesh Hüllquader und Volumen um `contract::CHORD_TOLERANCE` (1 mm Sehnenabstand) verfehlen. `geometry` erfüllt den Vertrag mit einer Test-Engine ohne OpenCascade (`tests/contract.rs`), die Booleans nur für die Fälle des Vertrags kann und Schnitte nur für Ebenen, die durch keine Ecke gehen und jede Fläche in einem Stück und ohne Loch lassen.
 - **Neues Bauteil:** neuer neutraler Code in `geometry`, der einen `Solid` baut, in eigener Datei neben dem Körper der Wand (`wall_body.rs`, seit M3.6); keine Engine ändert sich, solange die Operationen reichen. Schnitte von Linien und Kreisen im Grundriss rechnet er mit der gemeinsamen 2D-Mathematik des Kernels (`project_kernel::plane`, eine Toleranz `plane::TOLERANCE`), wie der Kernel selbst.
 - **Tests des Orchestrators:** `FakeEngine` bekommt einen `Solid` statt einer Wand und prüft, wo der Grundriss liegt (`last_built_footprint`).
 - **Normalen:** `OpenCascadeEngine` gibt jedem Eckpunkt den flächengewichteten Mittelwert der Normalen seiner Dreiecke: exakt auf ebenen Flächen, glatt auf gekrümmten.

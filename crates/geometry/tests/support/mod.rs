@@ -2,17 +2,26 @@
 //! contract of every engine (`tests/contract.rs`) and builds the display meshes of the
 //! neutral wall code.
 
-use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Profile, Solid, contract};
+use geometry::{
+    DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Plane, Profile, Solid, contract,
+};
+
+/// Largest distance between two points of a trim's cut that count as one corner of its cut
+/// face (metres).
+const CORNER_TOLERANCE: f64 = 1e-9;
 
 /// Engine without OpenCascade. An extrusion becomes a prism over the profile, its arcs
 /// split into chords no farther than a tenth of [`contract::CHORD_TOLERANCE`] from the
 /// arc: one rectangle or parallelogram per chord, in the group of its segment's name, then
-/// the bottom face and the top face (triangulated by ear clipping). Every face has its own
-/// vertices, corners run counter-clockwise seen from outside and normals point outwards.
+/// the bottom face and the top face. Every face has its own vertices, corners run
+/// counter-clockwise seen from outside, normals point outwards, and each face is
+/// triangulated by ear clipping.
 ///
 /// Booleans only for the cases of the contract: a union of solids that do not touch
 /// keeps both meshes, and a difference whose subtracted solid lies inside the other adds
-/// the subtracted mesh turned inside out, as the faces of a cavity.
+/// the subtracted mesh turned inside out, as the faces of a cavity. A trim clips every face
+/// at the plane and closes the cut with the cut face, for planes through no corner of the
+/// solid that leave every face in one piece and cut it without a hole.
 pub struct PrismEngine;
 
 impl GeometryEngine for PrismEngine {
@@ -23,10 +32,24 @@ impl GeometryEngine for PrismEngine {
                 .collect(),
             ..GroupedMesh::default()
         };
-        add_solid(&mut mesh, solid, false, contract::CHORD_TOLERANCE / 10.0);
+        let mut faces = Vec::new();
+        add_solid(&mut faces, solid, false, contract::CHORD_TOLERANCE / 10.0);
+        for face in &faces {
+            mesh.add_face(face);
+        }
         Ok(mesh.finish(entity_id))
     }
 }
+
+/// A plane face of the solid: the name of its group and its corners, counter-clockwise
+/// seen from outside.
+struct Face {
+    name: String,
+    corners: Vec<[f64; 3]>,
+}
+
+/// A straight edge from its first point to its second.
+type Edge = ([f64; 3], [f64; 3]);
 
 /// A display mesh being built: its vertices and, per name in the order of
 /// [`Solid::face_names`], the triangles of that name.
@@ -38,6 +61,27 @@ struct GroupedMesh {
 }
 
 impl GroupedMesh {
+    /// Adds a plane face with its own vertices and the normal of its corner order to the
+    /// group of its name; a face without area adds nothing.
+    fn add_face(&mut self, face: &Face) {
+        let Some(normal) = try_unit(newell_normal(&face.corners)) else {
+            return;
+        };
+        let first = (self.positions.len() / 3) as u32;
+        for corner in &face.corners {
+            self.positions.extend(corner.map(|value| value as f32));
+            self.normals.extend(normal.map(|value| value as f32));
+        }
+        let (_, triangles) = self
+            .groups
+            .iter_mut()
+            .find(|(other, _)| *other == face.name)
+            .expect("every name of the solid has a group");
+        for triangle in ear_clipping(&projected(&face.corners, normal)) {
+            triangles.extend(triangle.map(|corner| first + corner as u32));
+        }
+    }
+
     /// The display mesh with the triangles one group after the other, without empty
     /// groups.
     fn finish(self, entity_id: &str) -> DisplayMesh {
@@ -64,8 +108,8 @@ impl GroupedMesh {
     }
 }
 
-/// Adds the faces of `solid` to `mesh`, turned inside out if `inverted`.
-fn add_solid(mesh: &mut GroupedMesh, solid: &Solid, inverted: bool, chord_tolerance: f64) {
+/// Adds the faces of `solid` to `faces`, turned inside out if `inverted`.
+fn add_solid(faces: &mut Vec<Face>, solid: &Solid, inverted: bool, chord_tolerance: f64) {
     match solid {
         Solid::Extrude {
             profile,
@@ -97,63 +141,137 @@ fn add_solid(mesh: &mut GroupedMesh, solid: &Solid, inverted: bool, chord_tolera
             }
             let bottom: Vec<[f64; 3]> = corners.iter().map(|&[x, y]| [x, y, profile.z]).collect();
             let top: Vec<[f64; 3]> = bottom.iter().map(|&corner| add(corner, *vector)).collect();
+            let mut add_face = |name: &str, mut corners: Vec<[f64; 3]>| {
+                if inverted {
+                    corners.reverse();
+                }
+                faces.push(Face {
+                    name: name.to_string(),
+                    corners,
+                });
+            };
             for corner in 0..corners.len() {
                 let next = (corner + 1) % corners.len();
                 add_face(
-                    mesh,
                     &names.edges[segments[corner]],
-                    &[bottom[corner], bottom[next], top[next], top[corner]],
-                    inverted,
+                    vec![bottom[corner], bottom[next], top[next], top[corner]],
                 );
             }
-            for triangle in ear_clipping(&corners) {
-                let [a, b, c] = triangle.map(|corner| bottom[corner]);
-                add_face(mesh, &names.bottom, &[a, c, b], inverted);
-            }
-            for triangle in ear_clipping(&corners) {
-                add_face(
-                    mesh,
-                    &names.top,
-                    &triangle.map(|corner| top[corner]),
-                    inverted,
-                );
-            }
+            add_face(&names.bottom, bottom.iter().rev().copied().collect());
+            add_face(&names.top, top);
         }
         Solid::Union(first, second) => {
-            add_solid(mesh, first, inverted, chord_tolerance);
-            add_solid(mesh, second, inverted, chord_tolerance);
+            add_solid(faces, first, inverted, chord_tolerance);
+            add_solid(faces, second, inverted, chord_tolerance);
         }
         Solid::Difference(kept, subtracted) => {
-            add_solid(mesh, kept, inverted, chord_tolerance);
-            add_solid(mesh, subtracted, !inverted, chord_tolerance);
+            add_solid(faces, kept, inverted, chord_tolerance);
+            add_solid(faces, subtracted, !inverted, chord_tolerance);
+        }
+        Solid::Trim { solid, plane, name } => {
+            let mut trimmed = Vec::new();
+            add_solid(&mut trimmed, solid, inverted, chord_tolerance);
+            // The cut runs along the plane from where a face leaves the kept side to where
+            // it comes back; the cut face runs the other way round along the same edges.
+            let mut cut_edges = Vec::new();
+            for face in trimmed {
+                let (corners, edges) = clipped(&face.corners, plane);
+                cut_edges.extend(
+                    edges
+                        .into_iter()
+                        .map(|(leaving, entering)| (entering, leaving)),
+                );
+                if corners.len() >= 3 {
+                    faces.push(Face { corners, ..face });
+                }
+            }
+            for corners in loops(cut_edges) {
+                faces.push(Face {
+                    name: name.clone(),
+                    corners,
+                });
+            }
         }
     }
 }
 
-/// Adds a plane face with its own vertices and the normal of its corner order to the
-/// group `name`.
-fn add_face(mesh: &mut GroupedMesh, name: &str, face: &[[f64; 3]], inverted: bool) {
-    let mut face = face.to_vec();
-    if inverted {
-        face.reverse();
+/// The part of the face with the given corners behind the plane (Sutherland–Hodgman), and
+/// the edges of that part on the plane, each from where the face leaves the kept side to
+/// where it comes back.
+fn clipped(corners: &[[f64; 3]], plane: &Plane) -> (Vec<[f64; 3]>, Vec<Edge>) {
+    let distances: Vec<f64> = corners
+        .iter()
+        .map(|&corner| plane.signed_distance(corner))
+        .collect();
+    // Starting at a kept corner, the face leaves the kept side before it comes back.
+    let Some(first) = distances.iter().position(|&distance| distance < 0.0) else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut kept = Vec::new();
+    let (mut leaving, mut edges) = (None, Vec::new());
+    for step in 0..corners.len() {
+        let index = (first + step) % corners.len();
+        let next = (index + 1) % corners.len();
+        let (a, b) = (corners[index], corners[next]);
+        let (da, db) = (distances[index], distances[next]);
+        if da <= 0.0 {
+            kept.push(a);
+        }
+        if (da < 0.0 && db > 0.0) || (da > 0.0 && db < 0.0) {
+            let crossing = [0, 1, 2].map(|axis| a[axis] + (b[axis] - a[axis]) * da / (da - db));
+            kept.push(crossing);
+            if da < 0.0 {
+                leaving = Some(crossing);
+            } else if let Some(from) = leaving.take() {
+                edges.push((from, crossing));
+            }
+        }
     }
-    let normal = unit(cross(
-        difference(face[1], face[0]),
-        difference(face[2], face[0]),
-    ));
-    let first = (mesh.positions.len() / 3) as u32;
-    for corner in &face {
-        mesh.positions.extend(corner.map(|value| value as f32));
-        mesh.normals.extend(normal.map(|value| value as f32));
+    (kept, edges)
+}
+
+/// The closed loops the edges form, each as its corners.
+fn loops(mut edges: Vec<Edge>) -> Vec<Vec<[f64; 3]>> {
+    let mut loops = Vec::new();
+    while let Some((start, mut end)) = edges.pop() {
+        let mut corners = vec![start];
+        while distance(end, start) > CORNER_TOLERANCE {
+            let next = edges
+                .iter()
+                .position(|&(from, _)| distance(from, end) <= CORNER_TOLERANCE)
+                .expect("the cut of a closed solid is closed");
+            corners.push(end);
+            end = edges.swap_remove(next).1;
+        }
+        loops.push(corners);
     }
-    let (_, triangles) = mesh
-        .groups
-        .iter_mut()
-        .find(|(other, _)| other == name)
-        .expect("every name of the solid has a group");
-    for corner in 1..face.len() as u32 - 1 {
-        triangles.extend([first, first + corner, first + corner + 1]);
+    loops
+}
+
+/// The corners of a plane face in 2D, seen against its normal so that they run
+/// counter-clockwise: the coordinate axis the normal runs along most is dropped.
+fn projected(corners: &[[f64; 3]], normal: [f64; 3]) -> Vec<[f64; 2]> {
+    let dropped = (0..3)
+        .max_by(|&a, &b| normal[a].abs().total_cmp(&normal[b].abs()))
+        .unwrap_or(2);
+    let (mut first, mut second) = ((dropped + 1) % 3, (dropped + 2) % 3);
+    if normal[dropped] < 0.0 {
+        std::mem::swap(&mut first, &mut second);
     }
+    corners
+        .iter()
+        .map(|corner| [corner[first], corner[second]])
+        .collect()
+}
+
+/// Normal of a plane polygon (Newell's method), as long as twice its area.
+fn newell_normal(corners: &[[f64; 3]]) -> [f64; 3] {
+    let mut normal = [0.0; 3];
+    for (index, &a) in corners.iter().enumerate() {
+        let b = corners[(index + 1) % corners.len()];
+        normal = add(normal, cross(a, b));
+    }
+    normal
 }
 
 /// Triangles of a simple polygon running counter-clockwise, as corner indices.
@@ -206,10 +324,6 @@ fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-fn difference(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -218,7 +332,16 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-fn unit(vector: [f64; 3]) -> [f64; 3] {
+fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    [0, 1, 2]
+        .map(|axis| (a[axis] - b[axis]).powi(2))
+        .iter()
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// The vector with unit length, or `None` if it has no length.
+fn try_unit(vector: [f64; 3]) -> Option<[f64; 3]> {
     let length = vector.iter().map(|value| value * value).sum::<f64>().sqrt();
-    vector.map(|value| value / length)
+    (length > 0.0).then(|| vector.map(|value| value / length))
 }

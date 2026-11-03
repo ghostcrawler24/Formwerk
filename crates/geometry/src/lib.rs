@@ -35,7 +35,7 @@ mod solid;
 mod wall_body;
 
 pub use plan_lines::{PlanLine, PlanLineKind};
-pub use solid::{FaceNames, Profile, Segment, Solid, circle_through};
+pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 
 /// Height of the floor plan's cut plane above the elevation of its Storey (metres); fixed
@@ -124,8 +124,8 @@ pub enum GeometryError {
 /// What makes a [`Solid`] invalid for an engine ([`GeometryError::InvalidSolid`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SolidDefect {
-    /// A coordinate of a profile or an extrusion vector is not a number or beyond the
-    /// largest extent the engine builds.
+    /// A coordinate of a profile, an extrusion vector or a trim's plane is not a number or
+    /// beyond the largest extent the engine builds.
     OutOfRange,
     /// A profile has no segment, a segment is shorter than the smallest dimension the
     /// engine builds, or an arc's three points (nearly) lie on one line.
@@ -139,6 +139,11 @@ pub enum SolidDefect {
     NotUpward,
     /// An extrusion does not have one name per segment of its profile ([`FaceNames`]).
     Unnamed,
+    /// The normal of a trim's plane has no length ([`Plane`]).
+    ZeroNormal,
+    /// A trim's plane cuts away all of the solid, or all but less than the smallest
+    /// dimension the engine builds.
+    TrimmedAway,
 }
 
 impl fmt::Display for SolidDefect {
@@ -150,6 +155,8 @@ impl fmt::Display for SolidDefect {
             Self::SelfIntersecting => "a profile crosses or touches itself",
             Self::NotUpward => "an extrusion does not point upwards",
             Self::Unnamed => "an extrusion does not have one name per profile segment",
+            Self::ZeroNormal => "the plane of a trim has a normal without length",
+            Self::TrimmedAway => "the plane of a trim cuts the whole solid away",
         })
     }
 }

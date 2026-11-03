@@ -5,8 +5,8 @@
 //! notices it.
 
 use geometry::{
-    DisplayMesh, FaceGroup, FaceNames, GeometryEngine, GeometryError, Profile, Segment, Solid,
-    contract,
+    DisplayMesh, FaceGroup, FaceNames, GeometryEngine, GeometryError, Plane, Profile, Segment,
+    Solid, contract,
 };
 
 mod support;
@@ -126,6 +126,51 @@ fn mesh_with_the_top_face_in_the_bottom_group_breaks_the_contract() {
     }));
 }
 
+#[test]
+#[should_panic(expected = "volume of `trim-slope`")]
+fn engine_that_ignores_the_plane_of_a_trim_breaks_the_contract() {
+    contract::assert_fulfilled_by(&TrimEngine(|plane| Plane {
+        point: [0.0, 0.0, 1e3],
+        ..plane
+    }));
+}
+
+#[test]
+#[should_panic(expected = "bounding box of `trim-slope`")]
+fn engine_that_keeps_the_front_of_a_trim_breaks_the_contract() {
+    contract::assert_fulfilled_by(&TrimEngine(|plane| Plane {
+        normal: plane.normal.map(|value| -value),
+        ..plane
+    }));
+}
+
+#[test]
+#[should_panic(expected = "normals of group `slope` of `trim-slope`")]
+fn mesh_with_normals_against_the_plane_of_a_trim_breaks_the_contract() {
+    contract::assert_fulfilled_by(&BrokenEngine(|mesh| {
+        let Some(slope) = mesh.groups.iter().find(|group| group.name == "slope") else {
+            return;
+        };
+        let indices = &mesh.indices[slope.start as usize..(slope.start + slope.count) as usize];
+        for &index in indices {
+            let at = index as usize * 3;
+            mesh.normals[at] *= -1.0;
+        }
+    }));
+}
+
+#[test]
+#[should_panic(expected = "named after the faces")]
+fn mesh_whose_cut_face_keeps_the_name_of_the_top_breaks_the_contract() {
+    contract::assert_fulfilled_by(&BrokenEngine(|mesh| {
+        for group in &mut mesh.groups {
+            if group.name == "slope" {
+                group.name = "top".to_string();
+            }
+        }
+    }));
+}
+
 /// [`PrismEngine`] with one change to every display mesh.
 struct BrokenEngine(fn(&mut DisplayMesh));
 
@@ -134,6 +179,23 @@ impl GeometryEngine for BrokenEngine {
         let mut mesh = PrismEngine.tessellate(solid, entity_id)?;
         (self.0)(&mut mesh);
         Ok(mesh)
+    }
+}
+
+/// [`PrismEngine`] that trims by another plane, made from the trim's plane.
+struct TrimEngine(fn(Plane) -> Plane);
+
+impl GeometryEngine for TrimEngine {
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
+        let solid = match solid {
+            Solid::Trim { solid, plane, name } => Solid::Trim {
+                solid: solid.clone(),
+                plane: (self.0)(*plane),
+                name: name.clone(),
+            },
+            other => other.clone(),
+        };
+        PrismEngine.tessellate(&solid, entity_id)
     }
 }
 
@@ -218,6 +280,11 @@ fn map_extrusions(solid: &Solid, change: &dyn Fn(&Solid) -> Solid) -> Solid {
             Box::new(map_extrusions(kept, change)),
             Box::new(map_extrusions(subtracted, change)),
         ),
+        Solid::Trim { solid, plane, name } => Solid::Trim {
+            solid: Box::new(map_extrusions(solid, change)),
+            plane: *plane,
+            name: name.clone(),
+        },
     }
 }
 
