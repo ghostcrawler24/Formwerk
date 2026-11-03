@@ -168,7 +168,13 @@ function raiseObjects(
   const slabIds = new Set(project.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
   for (const id of entityIds) {
     if (slabIds.has(id)) {
-      // The offset of a slab is its top in the scene.
+      // The offset of a slab is its top in the scene, and its setting once it has its
+      // parameters (#305).
+      const values = state.parameters.get(id);
+      if (values !== undefined) {
+        const offset = typeof values.baseOffset === "number" ? values.baseOffset : 0;
+        parameters.set(id, { ...values, baseOffset: roundCoordinate(offset + difference) });
+      }
       continue;
     }
     const values = wallParameters(state, id);

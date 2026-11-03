@@ -50,7 +50,8 @@ export function useObjectSettingsDialog(
     title: "Einstellungen",
     component: (target) => <ObjectSettingsDialog target={target} onChanged={onChanged} />,
   });
-  return (entityIds) => open({ tool: "wall", entityIds });
+  // The tool is the type of the components, resolved by the dialog (walls and slabs).
+  return (entityIds) => open({ tool: "", entityIds });
 }
 
 /**
@@ -116,12 +117,16 @@ export function ObjectSettingsDialog({
 
   useEffect(() => {
     let current = true;
-    void Promise.all([
-      backend.parameterList(target.tool),
-      presets
-        ? presetValues(backend, target.tool)
-        : backend.objectParameters([...target.entityIds]),
-    ]).then(([parameters, values]) => {
+    void (async () => {
+      const tool =
+        target.tool !== "" ? target.tool : await toolOf(backend, target.entityIds);
+      return Promise.all([
+        backend.parameterList(tool),
+        presets
+          ? presetValues(backend, tool)
+          : backend.objectParameters([...target.entityIds]),
+      ]);
+    })().then(([parameters, values]) => {
       if (!current) {
         return;
       }
@@ -208,6 +213,19 @@ export function ObjectSettingsDialog({
       </div>
     </form>
   );
+}
+
+/**
+ * The tool whose parameter list the components `entityIds` have: `slab` if the first one is
+ * a slab of the Bauteil-Liste (#305), else `wall`.
+ */
+async function toolOf(backend: BackendClient, entityIds: readonly string[]): Promise<string> {
+  const components = await backend.componentList();
+  const first =
+    components.status === "ok"
+      ? components.data.find((component) => component.id === entityIds[0])
+      : undefined;
+  return first?.objectType === "slab" ? "slab" : "wall";
 }
 
 /** The Werkzeug-Voreinstellungen of `tool` as the values of the dialog, never „verschieden“. */

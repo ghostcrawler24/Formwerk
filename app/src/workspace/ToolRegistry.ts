@@ -7,7 +7,13 @@
  * which tool that is by name. A new tool is a file with its description and an entry here.
  */
 
-import type { SceneMesh, SceneWall } from "../backend/BackendClient";
+import type {
+  ErrorMessage,
+  ParameterSetting,
+  Result,
+  SceneMesh,
+  SceneWall,
+} from "../backend/BackendClient";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
 import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
@@ -127,6 +133,12 @@ export interface ToolInstance extends EditAction {
    */
   readonly presets?: ToolPresets;
   /**
+   * The Werkzeug-Voreinstellungen of the tool *Decke* (#305): Strg+T without a selection and a
+   * double click on its action open them. Apart from {@link ToolInstance.presets}, which the
+   * infobox of the wall and the Pipette of walls hang on.
+   */
+  readonly slabPresets?: SlabToolPresets;
+  /**
    * Takes a length in metres measured by a tool laid over it (see
    * {@link ToolDescription.liesOver}); `null` or missing while it takes none.
    */
@@ -136,6 +148,16 @@ export interface ToolInstance extends EditAction {
 /** The Werkzeug-Voreinstellungen of a tool (see {@link ToolInstance.presets}). */
 export interface ToolPresets
   extends Pick<WallTool, "presets" | "savePresets" | "method" | "chooseMethod" | "activeLayer"> {
+  /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
+  readonly open: () => void;
+}
+
+/** The Werkzeug-Voreinstellungen of the tool *Decke* (see {@link ToolInstance.slabPresets}). */
+export interface SlabToolPresets {
+  /** The presets as saved, `null` until loaded. */
+  readonly parameters: readonly ParameterSetting[] | null;
+  /** Saves `settings` into the presets and loads them anew (no change to the project). */
+  readonly savePresets: (settings: ParameterSetting[]) => Promise<Result<null, ErrorMessage>>;
   /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
   readonly open: () => void;
 }

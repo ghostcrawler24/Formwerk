@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { ParameterSetting, SceneWall } from "../backend/BackendClient";
+import type { ParameterSetting, SceneSlab, SceneWall } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
@@ -22,8 +22,9 @@ export function eyedropperAction(
   keys: Pick<ViewportPointer, "alt" | "ctrl">,
   walls: readonly SceneWall[],
   pickedUp: boolean,
+  slabs: readonly SceneSlab[] = [],
 ): EyedropperAction | null {
-  return altClick(entityId, keys, walls, pickedUp)?.action ?? null;
+  return altClick(entityId, keys, walls, pickedUp, slabs)?.action ?? null;
 }
 
 /**
@@ -37,12 +38,19 @@ function altClick(
   keys: Pick<ViewportPointer, "alt" | "ctrl">,
   walls: readonly SceneWall[],
   pickedUp: boolean,
-): { wall: SceneWall; action: EyedropperAction | null } | null {
+  slabs: readonly SceneSlab[] = [],
+): { wall: SceneWall | SceneSlab; tool: "wall" | "slab"; action: EyedropperAction | null } | null {
   const wall = keys.alt ? walls.find((candidate) => candidate.entityId === entityId) : undefined;
-  if (wall === undefined) {
+  const slab = keys.alt ? slabs.find((candidate) => candidate.entityId === entityId) : undefined;
+  const found = wall ?? slab;
+  if (found === undefined) {
     return null;
   }
-  return { wall, action: !keys.ctrl ? "eyedropper" : pickedUp ? "syringe" : null };
+  return {
+    wall: found,
+    tool: wall !== undefined ? "wall" : "slab",
+    action: !keys.ctrl ? "eyedropper" : pickedUp ? "syringe" : null,
+  };
 }
 
 /** Pipette and Spritze of the floor plan, see {@link useEyedropper}. */
@@ -90,13 +98,19 @@ export interface Eyedropper {
  */
 export function useEyedropper({
   walls,
+  slabs = [],
   savePresets,
+  saveSlabPresets,
   onPicked,
   handleChange,
 }: {
   walls: readonly SceneWall[];
+  /** The slabs of the view: Pipette and Spritze work on them too (#305). */
+  slabs?: readonly SceneSlab[];
   savePresets: WallTool["savePresets"];
-  onPicked: () => void;
+  /** Saves the presets of the tool *Decke*; without it the Pipette does nothing on a slab. */
+  saveSlabPresets?: WallTool["savePresets"];
+  onPicked: (tool: "wall" | "slab") => void;
   handleChange: ChangeHandler;
 }): Eyedropper {
   const backend = useBackend();
@@ -109,21 +123,23 @@ export function useEyedropper({
   });
   useEffect(() => {
     let current = true;
-    void backend.hasSavedToolPresets("wall").then((saved) => {
-      if (current && saved.status === "ok" && saved.data) {
-        setPickedUp(true);
-      }
-    });
+    for (const tool of ["wall", "slab"]) {
+      void backend.hasSavedToolPresets(tool).then((saved) => {
+        if (current && saved.status === "ok" && saved.data) {
+          setPickedUp(true);
+        }
+      });
+    }
     return () => {
       current = false;
     };
   }, [backend]);
 
-  async function pick(wallId: string): Promise<void> {
+  async function pick(wallId: string, tool: "wall" | "slab"): Promise<void> {
     const [list, values, presets] = await Promise.all([
-      backend.parameterList("wall"),
+      backend.parameterList(tool),
       backend.objectParameters([wallId]),
-      backend.toolPresets("wall"),
+      backend.toolPresets(tool),
     ]);
     if (list.status === "error") {
       handleChange(list);
@@ -144,13 +160,16 @@ export function useEyedropper({
         ? [{ key, value }]
         : [];
     });
-    const saved = await savePresets(settings);
+    const saved = await (tool === "slab" ? saveSlabPresets : savePresets)?.(settings);
+    if (saved === undefined) {
+      return;
+    }
     if (saved.status === "error") {
       handleChange(saved);
       return;
     }
     setPickedUp(true);
-    onPicked();
+    onPicked(tool);
   }
 
   /**
@@ -181,7 +200,7 @@ export function useEyedropper({
   }
 
   return {
-    actionFor: (entityId) => eyedropperAction(entityId, held, walls, pickedUp),
+    actionFor: (entityId) => eyedropperAction(entityId, held, walls, pickedUp, slabs),
     wallUnderPointer: held.wallId,
     onPointer: (pointer) => {
       if (pointer.kind !== "move") {
@@ -196,17 +215,17 @@ export function useEyedropper({
     },
     markPickedUp: () => setPickedUp(true),
     onPick: (entityId, pointer) => {
-      const click = altClick(entityId, pointer, walls, pickedUp);
+      const click = altClick(entityId, pointer, walls, pickedUp, slabs);
       if (click === null) {
         return false;
       }
-      const { wall, action } = click;
+      const { wall, action, tool } = click;
       if (action === "syringe" && wall.locked) {
         void refuseLocked(wall.entityId);
       } else if (action === "syringe") {
         void backend.sprayToolPresets(wall.entityId).then(handleChange);
       } else if (action === "eyedropper") {
-        void pick(wall.entityId);
+        void pick(wall.entityId, tool);
       }
       return true;
     },

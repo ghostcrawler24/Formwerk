@@ -14,15 +14,22 @@ export function mockComponentList(
   const entries =
     listed !== undefined
       ? structuredClone([...listed])
-      : project.scenes.flatMap((scene) =>
-          scene.walls.map(
+      : project.scenes.flatMap((scene) => [
+          ...scene.walls.map(
             (wall): ComponentEntry => ({
               id: wall.entityId,
               objectType: "wall",
               storeyId: scene.storeyId,
             }),
           ),
-        );
+          ...(scene.slabs ?? []).map(
+            (slab): ComponentEntry => ({
+              id: slab.entityId,
+              objectType: "slab",
+              storeyId: scene.storeyId,
+            }),
+          ),
+        ]);
   return entries.map((entry) => ({ ...entry, aiAccess: aiAccessOf(entry.id, lockedForAi) }));
 }
 

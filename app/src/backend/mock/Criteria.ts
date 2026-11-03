@@ -21,6 +21,7 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   thickness: ["is", "isNot", "lessThan", "greaterThan"],
   name: ["is", "isNot", "contains"],
   renovationStatus: ["is", "isNot"],
+  function: ["is", "isNot"],
 };
 
 /** Why `criterion` is invalid, in the core's words; `null` if it is valid. */

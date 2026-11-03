@@ -569,3 +569,59 @@ fn decke_spiegeln() {
         ],
     );
 }
+
+#[test]
+fn einstellungen_aendern_decke() {
+    let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
+    check_parity(
+        "einstellungen-aendern-decke",
+        "„Einstellungen ändern“ an der Decke (#305): zwei Decken angelegt, eine neue Bezugsseite \
+         (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine \
+         Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call("createSlab", json!([slab(&rectangle)])),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-001"], [{ "key": "referenceSide", "value": "bottom" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001", "slab-002"],
+                    [{ "key": "function", "value": "flatRoof" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-002"],
+                    [
+                        { "key": "referenceSide", "value": "layer" },
+                        { "key": "referenceLayerBoundary", "value": 1 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-002"],
+                    [
+                        { "key": "referenceSide", "value": "free" },
+                        { "key": "referenceOffset", "value": 0.5 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-002"], [{ "key": "thickness", "value": 0.4 }]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

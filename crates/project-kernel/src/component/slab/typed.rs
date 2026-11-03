@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 use super::outline::{OutlinePoint, outline_area, slab_outline};
+use super::reference::slab_reference_offset;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_derivation_input,
@@ -35,6 +36,7 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                 entity_id: object.id().to_string(),
                 base_storey: base_storey.to_string(),
                 height: slab_height(snapshot, json),
+                reference_offset: slab_reference_offset(snapshot, json).unwrap_or(0.0),
                 outline: slab_outline(json)?,
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
                 layers,
@@ -69,6 +71,13 @@ pub(super) fn slab_height(snapshot: &ProjectSnapshot, json: &Value) -> f64 {
     elevation + base_offset
 }
 
+/// The height of the top face of the slab `json`: its reference line plus the distance of
+/// that line below the top (see [`slab_reference_offset`]; 0 where the slab has no valid
+/// Reference Side, which validation blocks).
+pub(super) fn slab_top(snapshot: &ProjectSnapshot, json: &Value) -> f64 {
+    slab_height(snapshot, json) + slab_reference_offset(snapshot, json).unwrap_or(0.0)
+}
+
 /// Parameters of a slab as the kernel interprets its Project Record and the CAD Attributes
 /// it references. `metadata().cache_key()` is the slab's ID plus the hash of its Project
 /// Record's text, of the entries of its Assembly, Building Materials and their Surfaces, of
@@ -80,6 +89,7 @@ pub struct SlabParameters {
     entity_id: String,
     base_storey: String,
     height: f64,
+    reference_offset: f64,
     outline: Vec<OutlinePoint>,
     thickness: f64,
     layers: Vec<WallLayer>,
@@ -102,10 +112,10 @@ impl SlabParameters {
         self.height
     }
 
-    /// Where the reference line lies, as the distance below the top face (metres): 0, the top,
-    /// until the slab has a Reference Side (#305).
+    /// Where the reference line lies, as the distance below the top face (metres): 0 for the
+    /// Reference Side `top`, the thickness for `bottom`; 0 where the Reference Side is invalid.
     pub fn reference_offset(&self) -> f64 {
-        0.0
+        self.reference_offset
     }
 
     /// Height of the top face: the reference line plus [`SlabParameters::reference_offset`].

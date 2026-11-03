@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { BackendClient, NewSlab, ParameterSetting, ProjectUnits } from "../backend/BackendClient";
+import type {
+  BackendClient,
+  NewSlab,
+  ParameterDefinition,
+  ParameterSetting,
+  ProjectUnits,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
@@ -10,8 +16,12 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import { usePointerField } from "./PointerField";
+import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
+import { slabFields } from "./SlabInfobox";
+import { infoboxLengthFormat } from "./WallInfobox";
+import { useOpenDialog } from "../layout/contract";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
-import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
+import type { SlabToolPresets, ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 import {
   nextSegmentStep,
@@ -150,6 +160,11 @@ function useSlabInstance({
   const drawing = last !== null;
   const chain = rule.points === null;
   const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
+  // The parameter list of the slab, for the fields of the infobox.
+  const [list, setList] = useState<readonly ParameterDefinition[]>([]);
+  const [reloads, setReloads] = useState(0);
+  const openPresetsDialog = useOpenDialog<SettingsTarget>(TOOL_PRESETS_DIALOG);
+  const format = useMemo(() => infoboxLengthFormat(units), [units]);
   // The presets being loaded, which the next slab waits for.
   const loading = useRef<Promise<readonly ParameterSetting[]> | null>(null);
 
@@ -166,10 +181,24 @@ function useSlabInstance({
         setPresets(loaded);
       }
     });
+    void backend.parameterList("slab").then((parameters) => {
+      if (current && parameters.status === "ok") {
+        setList(parameters.data);
+      }
+    });
     return () => {
       current = false;
     };
-  }, [active, backend]);
+  }, [active, backend, reloads]);
+
+  /** Saves `settings` into the presets of the tool and loads them anew. */
+  const savePresets: SlabToolPresets["savePresets"] = async (settings) => {
+    const saved = await backend.saveToolPresets("slab", settings);
+    if (saved.status === "ok") {
+      setReloads((count) => count + 1);
+    }
+    return saved;
+  };
 
   const typing = usePointerField({
     active,
@@ -380,10 +409,46 @@ function useSlabInstance({
     hint,
     live: drawing && active ? (typed?.live?.text ?? live) : null,
     field,
-    infobox: active ? [methodField(method, (next) => {
-      cancel();
-      setMethod(next);
-    })] : [],
+    infobox: active
+      ? [
+          methodField(method, (next) => {
+            cancel();
+            setMethod(next);
+          }),
+          // The values of the next slab, from its Werkzeug-Voreinstellungen: a change saves
+          // them (no change to the project, no Undo Step).
+          ...(presets === null || list.length === 0
+            ? []
+            : slabFields(
+                {
+                  parameters: list,
+                  values: presets.map(({ key, value }) => ({ key, value, varied: false })),
+                  thickness: presetThickness(presets),
+                  top: null,
+                  attributes: null,
+                },
+                format,
+                {
+                  parameter: async (key, value) => {
+                    const saved = await savePresets([{ key, value }]);
+                    if (saved.status === "error") {
+                      handleChange(saved);
+                    }
+                  },
+                },
+              )),
+        ]
+      : [],
+    slabPresets: {
+      parameters: presets,
+      savePresets,
+      open: () =>
+        openPresetsDialog({
+          tool: "slab",
+          entityIds: [],
+          onPresetsSaved: () => setReloads((count) => count + 1),
+        }),
+    },
     palette: active && chain && drawing ? { chosen: segment, choose: chooseSegment } : null,
     pointerTool: null,
     onPointer,
@@ -438,6 +503,13 @@ function methodField(method: SlabMethod, onChoose: (method: SlabMethod) => void)
       }
     },
   };
+}
+
+/** The thickness of the presets as the infobox shows it; `null` with an Assembly (unknown here). */
+function presetThickness(presets: readonly ParameterSetting[]): number | null {
+  const value = (key: string) => presets.find((setting) => setting.key === key)?.value;
+  const thickness = value("thickness");
+  return value("structure") !== "assembly" && typeof thickness === "number" ? thickness : null;
 }
 
 /** The Werkzeug-Voreinstellungen of the slab from `backend`; none if it has none. */

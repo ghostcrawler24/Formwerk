@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::changes::ChangeResult;
 use crate::projects::kernel_error;
-use crate::tool_presets::new_wall_parameters;
+use crate::tool_presets::{new_slab_parameters, new_wall_parameters};
 use crate::{Orchestrator, OrchestratorError};
 
 /// One parameter of a Main Node, from which the UI builds its field.
@@ -290,9 +290,11 @@ impl Orchestrator {
         self.apply(&change)
     }
 
-    /// „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen
-    /// of the wall (see [`Orchestrator::tool_presets`]), without its place and geometry: its
-    /// axis, its arc angle and its Storeys with their offsets stay. A field of the presets
+    /// „Spritze“: gives the wall or slab `entity_id` of the open project the
+    /// Werkzeug-Voreinstellungen of its tool (see [`Orchestrator::tool_presets`]), without its
+    /// place and geometry: of a wall its axis, its arc angle and its Storeys with their
+    /// offsets stay, of a slab its outline, its Base Storey and the offset from it (#305). A
+    /// field of the presets
     /// that does not apply to the wall as it then is (e.g. the height of a wall with a Top
     /// Storey, a thickness beside an Assembly) is left out, and a reference the project lacks
     /// falls back as for „Wand anlegen“, with [`ChangeResult::notice`] saying which. Only
@@ -308,10 +310,21 @@ impl Orchestrator {
         &mut self,
         entity_id: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let presets = self.tool_presets("wall")?;
+        let tool = match self
+            .current_project()?
+            .snapshot
+            .objects()
+            .iter()
+            .find(|object| object.id() == entity_id)
+            .map(|object| object.kind())
+        {
+            Some(project_kernel::ComponentKind::Slab) => "slab",
+            _ => "wall",
+        };
+        let presets = self.tool_presets(tool)?;
         let snapshot = &self.current_project()?.snapshot;
-        let list = project_kernel::parameter_list("wall").expect("the wall has a parameter list");
-        // Neither the arc nor the Storeys and the offsets from them, which give the axis.
+        let list = project_kernel::parameter_list(tool).expect("the tool has a parameter list");
+        // Neither the arc nor the Storeys and the offsets from them, which give the place.
         let transferred = |key: &str| {
             list.iter().any(|parameter| {
                 parameter.key == key
@@ -323,7 +336,11 @@ impl Orchestrator {
             .into_iter()
             .filter(|setting| transferred(&setting.key))
             .collect();
-        let (presets, notice) = new_wall_parameters(snapshot, &presets);
+        let (presets, notice) = if tool == "slab" {
+            new_slab_parameters(snapshot, &presets)
+        } else {
+            new_wall_parameters(snapshot, &presets)
+        };
         let current = project_kernel::object_parameters(snapshot, entity_id)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
         // The wall as it would be: its values, with those of the presets in their place.
@@ -337,7 +354,7 @@ impl Orchestrator {
             })
             .collect();
         // Only what changes: an unchanged Reference Side moves no axis.
-        let settings = project_kernel::applicable_settings("wall", &merged)
+        let settings = project_kernel::applicable_settings(tool, &merged)
             .into_iter()
             .filter(|setting| presets.iter().any(|preset| preset.key == setting.key))
             .filter(|setting| !current.contains(setting))

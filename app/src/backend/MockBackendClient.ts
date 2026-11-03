@@ -83,7 +83,17 @@ import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
 import { changeParameters, sprayToolPresets } from "./mock/changes/ChangeParameters";
 import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
-import { createSlab, MOCK_SLAB_THICKNESS } from "./mock/changes/CreateSlab";
+import { createSlab } from "./mock/changes/CreateSlab";
+import {
+  MOCK_SLAB_PARAMETERS,
+  MOCK_SLAB_PRESET_PARAMETERS,
+  MOCK_SLAB_PRESETS,
+  changeSlabs,
+  isSlab,
+  slabParameters,
+  spraySlab,
+  type MockSlabParameters,
+} from "./mock/SlabParameters";
 import { createWall, createWalls } from "./mock/changes/CreateWall";
 import { curveWall } from "./mock/changes/CurveWall";
 import { deleteObjects } from "./mock/changes/DeleteObjects";
@@ -277,6 +287,9 @@ export class MockBackendClient implements BackendClient {
    */
   parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
     return this.#query((project) => {
+      if (tool === "slab") {
+        return structuredClone(MOCK_SLAB_PARAMETERS);
+      }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
       }
@@ -294,8 +307,11 @@ export class MockBackendClient implements BackendClient {
   objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
     return this.#query((project) => {
       const walls: MockWallParameters[] = [];
+      const slab = entityIds.length > 0 && entityIds.every((id) => isSlab(project.state, id));
       for (const id of entityIds) {
-        const values = wallParameters(project.state, id);
+        const values = slab
+          ? (slabParameters(project.state, id) as MockSlabParameters | null)
+          : wallParameters(project.state, id);
         if (values === null) {
           return failure(`invalid change: ${id} is no 3D Object of the project`);
         }
@@ -304,7 +320,7 @@ export class MockBackendClient implements BackendClient {
       if (walls.length === 0) {
         return [];
       }
-      return MOCK_WALL_PARAMETERS.map(({ key }): ObjectParameter => {
+      return (slab ? MOCK_SLAB_PARAMETERS : MOCK_WALL_PARAMETERS).map(({ key }): ObjectParameter => {
         const values = walls.map((wall) => wall[key] ?? null);
         const varied = values.some((value) => value !== values[0]);
         return { key, value: varied ? null : (values[0] ?? null), varied };
@@ -317,8 +333,12 @@ export class MockBackendClient implements BackendClient {
     entityIds: string[],
     settings: ParameterSetting[],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const slabs =
+      entityIds.length > 0 &&
+      this.#project !== null &&
+      entityIds.every((id) => isSlab(this.#project!.state, id));
     return this.#apply(
-      changeParameters(entityIds, settings),
+      slabs ? changeSlabs(entityIds, settings) : changeParameters(entityIds, settings),
       "Einstellungen ändern",
       "Die Einstellungen wurden nicht geändert",
     );
@@ -326,6 +346,13 @@ export class MockBackendClient implements BackendClient {
 
   /** „Spritze“ with the saved presets of the wall, see {@link sprayToolPresets}. */
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && isSlab(this.#project.state, entityId)) {
+      return this.#apply(
+        spraySlab(entityId, this.#toolPresets.get("slab") ?? {}),
+        "Spritze",
+        "Die Voreinstellung wurde nicht übertragen",
+      );
+    }
     return this.#apply(
       sprayToolPresets(entityId, this.#toolPresets.get("wall") ?? {}),
       "Spritze",
@@ -417,13 +444,11 @@ export class MockBackendClient implements BackendClient {
   toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>> {
     return this.#query(() => {
       if (tool === "slab") {
-        return [
-          { key: "structure", value: "thickness" },
-          { key: "thickness", value: MOCK_SLAB_THICKNESS },
-          { key: "materialRef", value: null },
-          { key: "assemblyRef", value: null },
-          { key: "layerRef", value: "layer-001" },
-        ];
+        const saved = this.#toolPresets.get(tool) ?? {};
+        return MOCK_SLAB_PRESET_PARAMETERS.map(({ key }) => ({
+          key,
+          value: key in saved ? (saved[key] ?? null) : (MOCK_SLAB_PRESETS[key] ?? null),
+        }));
       }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
@@ -438,7 +463,7 @@ export class MockBackendClient implements BackendClient {
 
   /** Whether presets of `tool` are saved in the mock, from its state or by `saveToolPresets`. */
   hasSavedToolPresets(tool: string): Promise<Result<boolean, ErrorMessage>> {
-    if (tool !== "wall") {
+    if (tool !== "wall" && tool !== "slab") {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
     }
     return Promise.resolve({
@@ -452,19 +477,21 @@ export class MockBackendClient implements BackendClient {
    * unknown key are an error.
    */
   saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
-    if (tool !== "wall") {
+    if (tool !== "wall" && tool !== "slab") {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
     }
+    const slab = tool === "slab";
     if (settings.some(({ key }) => key === MOCK_DESCRIPTION)) {
       return error(
         `invalid change: ${MOCK_DESCRIPTION} belongs to one component and is no preset of a wall`,
       );
     }
     const unknown = settings.find(
-      (setting) => !MOCK_WALL_PARAMETERS.some(({ key }) => key === setting.key),
+      (setting) =>
+        !(slab ? MOCK_SLAB_PARAMETERS : MOCK_WALL_PARAMETERS).some(({ key }) => key === setting.key),
     );
     if (unknown !== undefined) {
-      return error(`invalid change: ${unknown.key} is no parameter of a wall`);
+      return error(`invalid change: ${unknown.key} is no parameter of a ${slab ? "slab" : "wall"}`);
     }
     for (const setting of settings) {
       const message =
@@ -616,10 +643,39 @@ export class MockBackendClient implements BackendClient {
                 name: null,
                 renovationStatus:
                   typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
+                function: null,
               };
               return criteria.every((criterion) => criterionHolds(criterion, properties));
             })
-            .map((wall) => wall.entityId),
+            .map((wall) => wall.entityId)
+            .concat(
+              (scene.slabs ?? [])
+                .filter((slab) => {
+                  const values = slabParameters(state, slab.entityId) ?? {};
+                  const assembly =
+                    values.structure === "assembly" && typeof values.assemblyRef === "string"
+                      ? values.assemblyRef
+                      : null;
+                  const properties: CriterionProperties = {
+                    type: "slab",
+                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
+                    assembly,
+                    buildingMaterial:
+                      assembly === null && typeof values.materialRef === "string"
+                        ? values.materialRef
+                        : null,
+                    storey: scene.storeyId,
+                    height: null,
+                    thickness: slab.thickness,
+                    name: null,
+                    renovationStatus:
+                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
+                    function: typeof values.function === "string" ? values.function : "floor",
+                  };
+                  return criteria.every((criterion) => criterionHolds(criterion, properties));
+                })
+                .map((slab) => slab.entityId),
+            ),
         );
     });
   }

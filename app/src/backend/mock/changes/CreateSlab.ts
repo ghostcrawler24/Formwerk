@@ -1,18 +1,25 @@
 import type { NewSlab, ProjectDiagnostic, SceneSlab } from "../../BackendClient";
 import { crossesItself, enclosesArea, ringPolyline } from "../../../plan/Polygon";
-import { MOCK_ASSEMBLIES } from "../Attributes";
+import {
+  MOCK_SLAB_THICKNESS,
+  newSlabValues,
+  slabReferenceError,
+  slabReferenceOffset,
+  slabLayers,
+  type MockSlabParameters,
+} from "../SlabParameters";
 import {
   blockedBy,
   changedTo,
   entityIdsOf,
   highestNumber,
+  invalid,
   numberedId,
   type MockChange,
 } from "../MockProject";
 import { mockSlabMesh } from "../Scene";
 
-/** Thickness of a new slab without Werkzeug-Voreinstellungen, as in the core (metres). */
-export const MOCK_SLAB_THICKNESS = 0.25;
+export { MOCK_SLAB_THICKNESS };
 
 /**
  * „Decke anlegen“ (#303, arcs #304) like the core: the next slab ID, the outline as sent, its top on the
@@ -26,19 +33,24 @@ export function createSlab(slab: NewSlab): MockChange {
     const { project } = state;
     const slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab) + 1;
     const entityId = numberedId("slab", slabNumber);
-    const value = (key: string) => slab.parameters.find((setting) => setting.key === key)?.value;
-    const assembly = MOCK_ASSEMBLIES.find(({ value: id }) => id === value("assemblyRef"));
-    const given = value("thickness");
-    const thickness =
-      value("structure") === "assembly" && assembly !== undefined
-        ? assembly.thickness
-        : typeof given === "number"
-          ? given
-          : MOCK_SLAB_THICKNESS;
+    const given = newSlabValues(slab.parameters);
+    const status = given.renovationStatus;
+    if (status != null && !["existing", "demolish", "new"].includes(String(status))) {
+      return invalid("invalid change: renovationStatus takes one of existing, demolish, new");
+    }
+    const values: MockSlabParameters = {
+      ...given,
+      ...(given.structure === "assembly"
+        ? {}
+        : { thickness: given.thickness ?? MOCK_SLAB_THICKNESS }),
+    };
+    const thickness = Math.round(slabLayers(values).reduce((a, b) => a + b, 0) * 1e9) / 1e9;
+    const referenceError = slabReferenceError(entityId, values);
     const storey = project.storeys.find((candidate) => candidate.id === slab.baseStorey);
     const errors = [
       ...(storey === undefined ? [`baseStorey references missing Storey ${slab.baseStorey}`] : []),
       ...outlineErrors(entityId, slab),
+      ...(referenceError === null ? [] : [referenceError]),
     ];
     if (errors.length > 0 || storey === undefined) {
       return blockedBy(
@@ -54,11 +66,16 @@ export function createSlab(slab: NewSlab): MockChange {
     }
     // The mesh of the outline with its arcs split into chords, as the contour of the plan.
     const corners = ringPolyline(slab.outline);
+    const top =
+      Math.round(
+        (storey.elevation + Number(values.baseOffset ?? 0) + (slabReferenceOffset(values) ?? 0)) *
+          1e9,
+      ) / 1e9;
     const added: SceneSlab = {
       entityId,
       outline: slab.outline.map(({ point, bulge }) => ({ point, bulge })),
       thickness,
-      top: storey.elevation,
+      top,
     };
     const scenes = project.scenes.map((scene) =>
       scene.storeyId === storey.id
@@ -66,14 +83,18 @@ export function createSlab(slab: NewSlab): MockChange {
             ...scene,
             meshes: [
               ...scene.meshes,
-              mockSlabMesh(entityId, corners, storey.elevation, thickness),
+              mockSlabMesh(entityId, corners, top, thickness),
             ],
             slabs: [...(scene.slabs ?? []), added],
           }
         : scene,
     );
     return changedTo(
-      { ...state, project: { ...project, scenes } },
+      {
+        ...state,
+        project: { ...project, scenes },
+        parameters: new Map(state.parameters).set(entityId, values),
+      },
       { numbers: { slab: slabNumber } },
     );
   };

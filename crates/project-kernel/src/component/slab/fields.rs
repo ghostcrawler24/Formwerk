@@ -5,13 +5,14 @@
 //! and the standard values of a new slab, which the Werkzeug-Voreinstellungen of the tool
 //! *Decke* start with, go through it.
 //!
-//! So far „Dicke oder Aufbau“ and the Layer; the outline is no parameter but the placement
-//! (`outline.rs`). Reference Side, offset, function and the cover hatch follow with the
-//! settings of the slab (#305), each one entry here.
+//! „Dicke oder Aufbau“, Reference Side (`reference.rs`), offset to the Base Storey, function
+//! and the Layer (#305); the outline is no parameter but the placement (`outline.rs`). The
+//! cover hatch follows with #320, each one entry here.
 
 use serde_json::Value;
 
 use super::super::thickness::thickness;
+use super::reference::{reference_layer_boundary, reference_offset};
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::general_material::GENERAL_MATERIAL_NAME;
@@ -28,6 +29,16 @@ const STANDARD_SLAB_THICKNESS: f64 = 0.25;
 /// Key of the slab's choice between direct thickness and Assembly. It is no field of the
 /// record: a slab with `parameters.assemblyRef` has `assembly`, every other `thickness`.
 const STRUCTURE: &str = "structure";
+
+/// Key of the Reference Side of the slab, `parameters.referenceSide`: `top` without one.
+const REFERENCE_SIDE: &str = "referenceSide";
+
+/// Key of the offset of the slab's reference line from its Base Storey,
+/// `parameters.baseOffset`.
+pub(super) const BASE_OFFSET: &str = "baseOffset";
+
+/// Key of the function of the slab, `parameters.function`: `floor` without one.
+const FUNCTION: &str = "function";
 
 /// How a field of the slab is read from the record `json`.
 type Read = fn(&SchemaField, &Value) -> Option<ParameterValue>;
@@ -114,8 +125,81 @@ fn fields() -> Vec<SlabField> {
             negated: false,
         })
     };
+    let only_with_side = |value: &str| {
+        Some(ParameterCondition {
+            key: REFERENCE_SIDE.to_string(),
+            values: vec![Some(text(value))],
+            negated: false,
+        })
+    };
     let parameter = ParameterDefinition::new;
+    let zero = ParameterValue::Number(0.0);
+    let top = text("top");
+    let floor = text("floor");
     vec![
+        // Which line lies on the height; the body stays where it is when it changes, the
+        // `baseOffset` follows (see `parameters.rs`).
+        SlabField::new(
+            SchemaField::new(parameter(
+                REFERENCE_SIDE,
+                "Bezugsseite",
+                ParameterGroup::Geometry,
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("top", "Oben"),
+                    ParameterOption::new("bottom", "Unten"),
+                    ParameterOption::new("center", "Mitte"),
+                    ParameterOption::new("layer", "Schicht"),
+                    ParameterOption::new("free", "Frei"),
+                ]),
+            ))
+            .at("parameters.referenceSide")
+            .standard(top.clone())
+            .initial(InitialValue::Value(top)),
+        ),
+        SlabField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with_side("layer"),
+                ..reference_layer_boundary()
+            })
+            .at("parameters.referenceLayerBoundary"),
+        ),
+        SlabField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with_side("free"),
+                ..reference_offset()
+            })
+            .at("parameters.referenceOffset"),
+        ),
+        // The height of the reference line above its Base Storey; the slab follows a new
+        // height of the Storey because it is never stored.
+        SlabField::new(
+            SchemaField::new(parameter(
+                BASE_OFFSET,
+                "Versatz",
+                ParameterGroup::Storeys,
+                ParameterKind::Length,
+            ))
+            .at("parameters.baseOffset")
+            .standard(zero.clone())
+            .initial(InitialValue::Value(zero)),
+        ),
+        // Only for filtering (and later the IFC export).
+        SlabField::new(
+            SchemaField::new(parameter(
+                FUNCTION,
+                "Funktion",
+                ParameterGroup::General,
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("floor", "Boden"),
+                    ParameterOption::new("ceiling", "Decke"),
+                    ParameterOption::new("baseSlab", "Bodenplatte"),
+                    ParameterOption::new("flatRoof", "Flachdach"),
+                ]),
+            ))
+            .at("parameters.function")
+            .standard(floor.clone())
+            .initial(InitialValue::Value(floor)),
+        ),
         // No field of the record (see `STRUCTURE`).
         SlabField {
             in_record: false,

@@ -34,7 +34,8 @@ type CriterionField =
   | "height"
   | "thickness"
   | "name"
-  | "renovationStatus";
+  | "renovationStatus"
+  | "function";
 
 /** The operators of a criterion. */
 type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains";
@@ -48,6 +49,7 @@ type ValueKind =
   | { readonly kind: "attribute"; readonly attribute: CadAttributeKind }
   | { readonly kind: "storey" }
   | { readonly kind: "status" }
+  | { readonly kind: "function" }
   | { readonly kind: "length" }
   | { readonly kind: "text" };
 
@@ -97,6 +99,20 @@ const FIELDS: readonly {
     operators: ["is", "isNot"],
     value: { kind: "status" },
   },
+  {
+    field: "function",
+    label: "Funktion",
+    operators: ["is", "isNot"],
+    value: { kind: "function" },
+  },
+];
+
+/** The functions of a slab (#305) a criterion on `function` can name, as the kernel lists them. */
+const FUNCTIONS: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "floor", label: "Boden" },
+  { value: "ceiling", label: "Decke" },
+  { value: "baseSlab", label: "Bodenplatte" },
+  { value: "flatRoof", label: "Flachdach" },
 ];
 
 const OPERATOR_LABELS: Readonly<Record<CriterionOperator, string>> = {
@@ -110,6 +126,7 @@ const OPERATOR_LABELS: Readonly<Record<CriterionOperator, string>> = {
 /** The object types a criterion on `type` can name: every component of M3.3 is a wall. */
 const TYPES: readonly { readonly value: string; readonly label: string }[] = [
   { value: "wall", label: "Wand" },
+  { value: "slab", label: "Decke" },
 ];
 
 /** The Renovation Statuses (#319) a criterion on `renovationStatus` can name, as the kernel lists them. */
@@ -497,6 +514,8 @@ function optionsOf(
   switch (value.kind) {
     case "type":
       return TYPES;
+    case "function":
+      return FUNCTIONS;
     case "status":
       return STATUSES;
     case "storey":

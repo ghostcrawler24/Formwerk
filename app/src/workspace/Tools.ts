@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { ProjectState, ProjectStorey, SceneMesh, SceneWall } from "../backend/BackendClient";
+import type { ProjectState, ProjectStorey, SceneMesh, SceneSlab, SceneWall } from "../backend/BackendClient";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -37,6 +37,7 @@ import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginAction } from "./UserOriginAction";
 import { useWallInfobox } from "./WallInfobox";
+import { useSlabInfobox } from "./SlabInfobox";
 
 export type { SegmentChoice } from "./ToolRegistry";
 
@@ -201,6 +202,8 @@ export function useTools({
   scene: SelectableScene & {
     readonly meshes: readonly SceneMesh[];
     readonly walls: readonly SceneWall[];
+    /** The slabs of the view (#303); none where the scene has none. */
+    readonly slabs?: readonly SceneSlab[] | null;
   };
   cancelInputSignal: number;
   /**
@@ -322,6 +325,13 @@ export function useTools({
     latestInstances.current.findIndex((instance) => instance.presets !== undefined);
   const eyedropper = useEyedropper({
     walls: scene.walls,
+    slabs: scene.slabs ?? [],
+    saveSlabPresets: (settings) => {
+      const presets = latestInstances.current.find((instance) => instance.slabPresets)?.slabPresets;
+      return presets === undefined
+        ? Promise.resolve({ status: "ok", data: null })
+        : presets.savePresets(settings);
+    },
     savePresets: (settings) => {
       const presets = latestInstances.current[pipetteTarget()]?.presets;
       if (presets === undefined) {
@@ -329,7 +339,13 @@ export function useTools({
       }
       return presets.savePresets(settings);
     },
-    onPicked: () => latestSwitchTo.current(REGISTRY[pipetteTarget()].id as ToolId),
+    onPicked: (tool) =>
+      latestSwitchTo.current(
+        (tool === "slab"
+          ? REGISTRY[latestInstances.current.findIndex((instance) => instance.slabPresets)]
+          : REGISTRY[pipetteTarget()]
+        ).id as ToolId,
+      ),
     handleChange,
   });
   // The component under the pointer, as the last move reported it (#199).
@@ -415,7 +431,7 @@ export function useTools({
   // The list never changes, so the actions are offered in the same order on every render.
   for (const [index, description] of REGISTRY.entries()) {
     const id = description.id as ToolId;
-    const { presets } = instances[index];
+    const presets = instances[index].presets ?? instances[index].slabPresets;
     useAction({
       ...description.action,
       group: "tool",
@@ -503,7 +519,7 @@ export function useTools({
       if (selection.ids.size > 0) {
         openSettings([...selection.ids]);
       } else {
-        current.presets?.open();
+        (current.presets ?? current.slabPresets)?.open();
       }
     },
   });
@@ -544,6 +560,14 @@ export function useTools({
     wallTool: current.presets ?? null,
     onChange: cancelEdit,
     switchReferenceSide: () => runEditAction(REFERENCE_SIDE_ACTION),
+    handleChange,
+  });
+
+  // The fields of the infobox for the selected slab (#305).
+  useSlabInfobox({
+    selection,
+    slabs: scene.slabs,
+    onChange: cancelEdit,
     handleChange,
   });
 

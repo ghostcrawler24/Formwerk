@@ -79,6 +79,11 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 
 ### Felder
 
+- `referenceSide` (Bezugsseite), im Record `parameters.referenceSide`: eins von `top` (Oben), `bottom` (Unten), `center` (Mitte), `layer` (Schicht), `free` (Frei)
+- `referenceLayerBoundary` (Schichtgrenze), im Record `parameters.referenceLayerBoundary`: ganze Zahl; Grenzen: ≥ 1; nur mit referenceSide = layer
+- `referenceOffset` (Abstand ab Oberkante), im Record `parameters.referenceOffset`: Länge in m; Grenzen: ≥ 0; nur mit referenceSide = free
+- `baseOffset` (Versatz), im Record `parameters.baseOffset`: Länge in m
+- `function` (Funktion), im Record `parameters.function`: eins von `floor` (Boden), `ceiling` (Decke), `baseSlab` (Bodenplatte), `flatRoof` (Flachdach)
 - `structure` (Dicke oder Aufbau), kein Feld des Records (folgt aus anderen Feldern): eins von `thickness` (Dicke), `assembly` (Aufbau)
 - `thickness` (Dicke), im Record `parameters.thickness`: Länge in m; Grenzen: > 0; nur mit structure = thickness
 - `materialRef` (Baustoff), im Record `parameters.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit structure = thickness
@@ -89,7 +94,8 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 
 ### Regeln
 
-- Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Oberkante liegt auf dessen Höhe plus baseOffset.
+- Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.
+- Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.
 - Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.
 - Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.
 - Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.
@@ -294,7 +300,7 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
 

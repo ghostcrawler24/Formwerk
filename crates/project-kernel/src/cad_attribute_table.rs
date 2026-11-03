@@ -601,6 +601,7 @@ fn criteria_set_fields() -> Vec<SchemaField> {
         "Dicke",
         "Name",
         "Umbau-Status",
+        "Funktion",
     ];
     let operator_labels: [&str; CRITERION_OPERATORS.len()] =
         ["ist", "ist nicht", "kleiner als", "größer als", "enthält"];

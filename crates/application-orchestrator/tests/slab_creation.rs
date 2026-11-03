@@ -160,6 +160,11 @@ fn the_presets_of_the_slab_start_with_the_standard_values_and_live_in_the_user_f
     assert_eq!(
         presets,
         [
+            set("referenceSide", text("top")),
+            set("referenceLayerBoundary", None),
+            set("referenceOffset", None),
+            set("baseOffset", Some(ParameterValue::Number(0.0))),
+            set("function", text("floor")),
             set("structure", text("thickness")),
             set("thickness", Some(ParameterValue::Number(0.25))),
             set("materialRef", text("material-006")),
@@ -224,6 +229,11 @@ fn a_reference_of_the_presets_the_project_lacks_falls_back_with_a_notice() {
     assert_eq!(record["layerRef"], "layer-001");
     assert_eq!(
         record["parameters"],
-        serde_json::json!({ "thickness": 0.25 })
+        serde_json::json!({
+            "referenceSide": "top",
+            "baseOffset": 0.0,
+            "function": "floor",
+            "thickness": 0.25
+        })
     );
 }

@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
+use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
 use crate::numerical_interpretation::{resolved_wall_height, round_coordinate};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
@@ -17,12 +18,13 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 /// - `field`: `type` (the object type, e.g. `wall`), `layer` (`layerRef`), `assembly`
 ///   (`parameters.assemblyRef`), `buildingMaterial` (`parameters.materialRef` or the
 ///   Building Material of a layer of the Assembly), `storey` (the Base Storey), `height`
-///   and `thickness` (the total thickness), both in metres, `name` and `renovationStatus`
-///   (a component without the field is `new`, #319).
+///   and `thickness` (the total thickness), both in metres, `name`, `renovationStatus`
+///   (a component without the field is `new`, #319) and `function` (the function of a slab,
+///   `parameters.function`: `floor` without one; none for any other object).
 /// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
 ///   `height` and `thickness`; `contains` for `name`.
-/// - `value`: a text for `type`, `storey` and `name`; one of `existing`, `demolish` and `new`
-///   for `renovationStatus`; an ID for `layer`, `assembly` and
+/// - `value`: a text for `type`, `storey`, `name` and `function`; one of `existing`,
+///   `demolish` and `new` for `renovationStatus`; an ID for `layer`, `assembly` and
 ///   `buildingMaterial`, or `null` for none (e.g. `assembly is null`: direct thickness);
 ///   a number for `height` and `thickness`.
 ///
@@ -35,7 +37,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion, in the order the reasons name them.
-pub(crate) const FIELDS: [&str; 9] = [
+pub(crate) const FIELDS: [&str; 10] = [
     "type",
     "layer",
     "assembly",
@@ -45,6 +47,7 @@ pub(crate) const FIELDS: [&str; 9] = [
     "thickness",
     "name",
     RENOVATION_STATUS,
+    "function",
 ];
 
 /// The operators of a criterion, in the order the reasons name them.
@@ -128,6 +131,7 @@ struct Properties<'a> {
     thickness: Option<f64>,
     name: Option<&'a str>,
     renovation_status: Option<&'a str>,
+    function: Option<&'a str>,
 }
 
 impl<'a> Properties<'a> {
@@ -154,6 +158,9 @@ impl<'a> Properties<'a> {
                 .map(|layers| round_coordinate(layers.iter().map(|layer| layer.thickness()).sum())),
             name: object.name(),
             renovation_status: json.and_then(renovation::status),
+            function: parameters
+                .and_then(|parameters| string_field(parameters, "function"))
+                .or((object.kind() == &ComponentKind::Slab).then_some("floor")),
         }
     }
 }
@@ -183,6 +190,7 @@ enum TextField {
     Storey,
     Name,
     RenovationStatus,
+    Function,
 }
 
 #[derive(Clone, Copy)]
@@ -312,6 +320,7 @@ impl Condition {
                     )))
                 }
             },
+            "function" => text(TextField::Function),
             "layer" => reference(ReferenceField::Layer),
             "assembly" => reference(ReferenceField::Assembly),
             "buildingMaterial" => reference(ReferenceField::BuildingMaterial),
@@ -334,6 +343,7 @@ impl Condition {
                     TextField::Storey => properties.storey,
                     TextField::Name => properties.name,
                     TextField::RenovationStatus => properties.renovation_status,
+                    TextField::Function => properties.function,
                 };
                 match operator {
                     TextOperator::Is => actual == Some(value.as_str()),
