@@ -30,6 +30,8 @@ fn slab(layer_thicknesses: Vec<f64>) -> SlabBody {
         top: 3.0,
         layer_thicknesses,
         cutouts: Vec::new(),
+        layer_priorities: Vec::new(),
+        layer_kinds: Vec::new(),
     }
 }
 
@@ -121,6 +123,8 @@ fn a_circle_of_two_points_with_bulge_1_becomes_two_half_circles_and_its_area() {
         top: 3.0,
         layer_thicknesses: vec![0.25],
         cutouts: Vec::new(),
+        layer_priorities: Vec::new(),
+        layer_kinds: Vec::new(),
     };
 
     let solids = circle.layer_solids();

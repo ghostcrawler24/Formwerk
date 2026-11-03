@@ -13,7 +13,10 @@
 //! At an L corner ([`WallCorner`]) and a T joint ([`WallTee`]) the layers of both walls are
 //! cut against each other by the intersection priority of their Building Materials, also on
 //! arc walls, before solids and plan cut are made from them; a core layer wins against a
-//! finish whatever their priorities ([`LayerKind`]).
+//! finish whatever their priorities ([`LayerKind`]). Where the foot or head of a wall lies in
+//! a slab, their layers are cut against each other by the same rules, the slab's layer
+//! running through at the same rank (#316, [`WallBody::layer_solids_meeting`],
+//! [`SlabBody::layer_solids_meeting`]).
 //!
 //! Every face of a solid carries a name through the engine, and the display mesh groups
 //! its triangles by them (ADR 0007): the faces of a wall's layers are named after the
@@ -33,6 +36,7 @@ pub mod contract;
 mod corner;
 mod plan_lines;
 mod slab_body;
+mod slab_joint;
 mod solid;
 mod wall_body;
 
@@ -195,39 +199,47 @@ pub trait GeometryEngine {
 }
 
 /// Builds every wall the Project Kernel offers typed wall parameters for and returns the
-/// display mesh of each of its layers, cut at its L corners, or one error for a wall that
-/// fails, in the order of the snapshot's 3D Objects. A wall without readable parameters is
-/// left out; the kernel
+/// display mesh of each of its layers, cut at its L corners and by the slabs it meets (#316),
+/// or one error for a wall that fails, in the order of the snapshot's 3D Objects. A wall
+/// without readable parameters is left out; the kernel
 /// reports it as a Validation Error.
 pub fn wall_meshes(
     engine: &dyn GeometryEngine,
     snapshot: &ProjectSnapshot,
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
     let walls = derive_wall_parameters(snapshot);
+    let slabs = derive_slab_parameters(snapshot);
     walls
         .iter()
-        .flat_map(
-            |wall| match WallBody::joined(wall, &walls).display_meshes(engine) {
+        .flat_map(|wall| {
+            match WallBody::joined(wall, &walls)
+                .display_meshes_meeting(&SlabBody::meeting(wall, &slabs), engine)
+            {
                 Ok(meshes) => meshes.into_iter().map(Ok).collect(),
                 Err(error) => vec![Err(error)],
-            },
-        )
+            }
+        })
         .collect()
 }
 
 /// Builds every slab the Project Kernel offers typed slab parameters for and returns the
-/// display mesh of each of its layers, or one error for a slab that fails, in the order of the
-/// snapshot's 3D Objects (#303). A slab without readable parameters is left out; the kernel
-/// reports it as a Validation Error.
+/// display mesh of each of its layers, cut by the walls that meet it (#316), or one error for
+/// a slab that fails, in the order of the snapshot's 3D Objects (#303). A slab without
+/// readable parameters is left out; the kernel reports it as a Validation Error.
 pub fn slab_meshes(
     engine: &dyn GeometryEngine,
     snapshot: &ProjectSnapshot,
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
+    let walls = derive_wall_parameters(snapshot);
     derive_slab_parameters(snapshot)
         .iter()
-        .flat_map(|slab| match SlabBody::from(slab).display_meshes(engine) {
-            Ok(meshes) => meshes.into_iter().map(Ok).collect(),
-            Err(error) => vec![Err(error)],
+        .flat_map(|slab| {
+            match SlabBody::from(slab)
+                .display_meshes_meeting(&WallBody::meeting(slab, &walls), engine)
+            {
+                Ok(meshes) => meshes.into_iter().map(Ok).collect(),
+                Err(error) => vec![Err(error)],
+            }
         })
         .collect()
 }

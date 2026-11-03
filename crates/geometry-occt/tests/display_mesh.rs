@@ -184,6 +184,106 @@ fn slabs_with_an_arc_and_as_a_circle_match_the_area_of_their_outline_times_their
 }
 
 #[test]
+fn where_a_wall_stands_in_a_slab_the_layer_of_lower_priority_is_cut_by_the_other() {
+    // #316: a wall 3 m long, 0.2 m thick and 2.8 m high stands with its foot 0.1 m deep in a
+    // slab of 4 × 3 m, 0.25 m thick, raised by 0.1 m. Plaster (200) against concrete (900):
+    // the plaster loses the 3 × 0.2 × 0.1 m in the other, its cut faces named `notch`.
+    let wall_alone = 3.0 * 0.2 * 2.8;
+    let slab_alone = 4.0 * 3.0 * 0.25;
+    let overlap = 3.0 * 0.2 * 0.1;
+    for (about, wall_material, slab_material, wall_volume, slab_volume) in [
+        (
+            "plaster wall in a concrete slab",
+            "material-white-plaster",
+            "material-concrete",
+            wall_alone - overlap,
+            slab_alone,
+        ),
+        (
+            "concrete wall in a plaster slab",
+            "material-concrete",
+            "material-white-plaster",
+            wall_alone,
+            slab_alone - overlap,
+        ),
+    ] {
+        let fixture = ProjectFixture::empty_project();
+        for kind in [
+            "pen-sets",
+            "hatch-patterns",
+            "surfaces",
+            "building-materials",
+        ] {
+            let path = format!("cad/{kind}.json");
+            let text = std::fs::read_to_string(fixture_path("valid-thickness-rules").join(&path))
+                .expect("fixture file should be readable");
+            fixture.write(&path, text);
+        }
+        fixture.write(
+            "objects/wall-001/object.json",
+            json!({
+                "id": "wall-001", "recordSchemaVersion": 1, "type": "wall", "role": "block",
+                "layerRef": "layer-001",
+                "references": { "baseStorey": "storey-ground" },
+                "placement": {
+                    "coordinateFrame": "project",
+                    "axis": [[0.5, 1.0, 0.0], [3.5, 1.0, 0.0]]
+                },
+                "parameters": { "height": 2.8, "thickness": 0.2, "materialRef": wall_material }
+            })
+            .to_string(),
+        );
+        let outline: Vec<Value> = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+            .iter()
+            .map(|point| json!({ "point": point, "bulge": 0.0 }))
+            .collect();
+        fixture.write(
+            "objects/slab-001/object.json",
+            json!({
+                "id": "slab-001", "recordSchemaVersion": 1, "type": "slab", "role": "block",
+                "layerRef": "layer-001",
+                "references": { "baseStorey": "storey-ground" },
+                "placement": { "coordinateFrame": "project", "outline": outline },
+                "parameters": { "thickness": 0.25, "materialRef": slab_material, "baseOffset": 0.1 }
+            })
+            .to_string(),
+        );
+        let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+        let walls = wall_meshes(&OpenCascadeEngine, &snapshot);
+        let slabs = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+        for (mesh, volume, cut) in [
+            (
+                mesh_for(&walls, "wall-001"),
+                wall_volume,
+                wall_volume < wall_alone,
+            ),
+            (
+                mesh_for(&slabs, "slab-001"),
+                slab_volume,
+                slab_volume < slab_alone,
+            ),
+        ] {
+            assert_closed_and_outward(mesh);
+            let measured = signed_volume(mesh);
+            assert!(
+                (measured - volume).abs() < VOLUME_TOLERANCE * volume,
+                "{about}: {} should hold {volume} m³, holds {measured}",
+                mesh.entity_id
+            );
+            assert_eq!(
+                mesh.groups.iter().any(|group| group.name == "notch"),
+                cut,
+                "{about}: {} has a cut face named notch only where it is cut: {:?}",
+                mesh.entity_id,
+                mesh.groups
+            );
+        }
+    }
+}
+
+#[test]
 fn wall_001_is_closed_and_faces_outward() {
     let snapshot =
         load_project(fixture_path("minimal-valid-project")).expect("fixture should load");

@@ -1,9 +1,13 @@
 //! The slab as a component of the scene (Bauteil-Quelle, #303): one body per layer from the
-//! Project Kernel's typed slab parameters, its contour in the floor plan and the data of the
-//! slab the tools work with.
+//! Project Kernel's typed slab parameters, cut by the walls that meet it (#316), its contour
+//! in the floor plan and the data of the slab the tools work with.
 
-use geometry::{GeometryEngine, SlabBody};
-use project_kernel::{ProjectSnapshot, SlabParameters, derive_slab_parameters};
+use std::rc::Rc;
+
+use geometry::{GeometryEngine, SlabBody, WallBody};
+use project_kernel::{
+    ProjectSnapshot, SlabParameters, WallParameters, derive_slab_parameters, derive_wall_parameters,
+};
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
@@ -18,15 +22,22 @@ const SLAB_CONTOUR_PEN: u32 = 1;
 
 /// The slabs of `snapshot` as components of the scene, in the kernel's order.
 pub(super) fn slab_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
+    let walls: Rc<[WallParameters]> = derive_wall_parameters(snapshot).into();
     derive_slab_parameters(snapshot)
         .into_iter()
-        .map(|slab| Box::new(SlabSource { slab }) as Box<dyn ComponentSource>)
+        .map(|slab| {
+            Box::new(SlabSource {
+                slab,
+                walls: Rc::clone(&walls),
+            }) as Box<dyn ComponentSource>
+        })
         .collect()
 }
 
-/// A slab of the scene.
+/// A slab of the scene, cut by the walls among `walls` that meet it.
 struct SlabSource {
     slab: SlabParameters,
+    walls: Rc<[WallParameters]>,
 }
 
 impl ComponentSource for SlabSource {
@@ -44,11 +55,11 @@ impl ComponentSource for SlabSource {
     }
 
     /// One display mesh per layer, from the top down, each with the Surface of its Building
-    /// Material.
+    /// Material, cut by the walls that meet the slab.
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
         let slab = &self.slab;
         SlabBody::from(slab)
-            .display_meshes(engine)
+            .display_meshes_meeting(&WallBody::meeting(slab, &self.walls), engine)
             .map(|meshes| {
                 meshes
                     .into_iter()

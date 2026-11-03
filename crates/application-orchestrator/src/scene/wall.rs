@@ -1,12 +1,14 @@
 //! The wall as a component of the scene (Bauteil-Quelle): its body joined at its corners
 //! with the walls of its Storeys, from the Project Kernel's typed wall parameters (ADR
-//! 0004), as display meshes and as pieces of the floor plan, and the data of the wall the
-//! tools work with.
+//! 0004), as display meshes, cut by the slabs it meets (#316), and as pieces of the floor
+//! plan, and the data of the wall the tools work with.
 
 use std::rc::Rc;
 
-use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, WallBody};
-use project_kernel::{ProjectSnapshot, WallParameters, derive_wall_parameters};
+use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, SlabBody, WallBody};
+use project_kernel::{
+    ProjectSnapshot, SlabParameters, WallParameters, derive_slab_parameters, derive_wall_parameters,
+};
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
@@ -30,20 +32,25 @@ pub(super) fn wall_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentS
                 .any(|storey| storey.id() == wall.base_storey())
         })
         .collect();
+    // The slabs a wall meets cut its layers, whatever their Storey (#316).
+    let slabs: Rc<[SlabParameters]> = derive_slab_parameters(snapshot).into();
     (0..all_walls.len())
         .map(|index| {
             Box::new(WallSource {
                 index,
                 all_walls: Rc::clone(&all_walls),
+                slabs: Rc::clone(&slabs),
             }) as Box<dyn ComponentSource>
         })
         .collect()
 }
 
-/// A wall of the scene, the one at `index` of `all_walls`, joined with the others.
+/// A wall of the scene, the one at `index` of `all_walls`, joined with the others and cut by
+/// the slabs among `slabs` it meets.
 struct WallSource {
     index: usize,
     all_walls: Rc<[WallParameters]>,
+    slabs: Rc<[SlabParameters]>,
 }
 
 impl WallSource {
@@ -71,11 +78,11 @@ impl ComponentSource for WallSource {
         self.wall().metadata().cache_key()
     }
 
-    /// One display mesh per layer.
+    /// One display mesh per layer, cut by the slabs the wall meets.
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
         let wall = self.wall();
         self.body()
-            .display_meshes(engine)
+            .display_meshes_meeting(&SlabBody::meeting(wall, &self.slabs), engine)
             .map(|meshes| {
                 meshes
                     .into_iter()

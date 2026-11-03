@@ -5,10 +5,10 @@ use std::fs;
 
 use application_orchestrator::{AiAccess, LineKind, SceneHatchOrientation, SceneLine};
 use application_orchestrator::{
-    CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind,
-    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneEmission, SceneFaceGroup,
-    SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
-    WallConnections, WallEnd, WallEndRef,
+    CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewSlab, NewWall,
+    OutlineKind, OutlinePoint, ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon,
+    SceneEmission, SceneFaceGroup, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
+    ScenePen, SceneSurface, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
@@ -1137,4 +1137,72 @@ fn a_wall_below_the_cut_plane_shows_its_view_line_closed() {
             line_type: None,
         }]
     );
+}
+
+#[test]
+fn a_wall_standing_in_a_slab_of_concrete_shows_its_cut_layer_and_is_built_again_with_the_slab() {
+    // #316: a slab of concrete, 0.25 m thick, its top raised to 0.1 m, and a wall of the
+    // general material whose foot lies in it.
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.create_project(project.path()).unwrap();
+    let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+        .map(|point| OutlinePoint { point, bulge: 0.0 })
+        .to_vec();
+    let slab = orchestrator
+        .create_slab(&NewSlab {
+            base_storey: "storey-ground".to_string(),
+            outline,
+            parameters: vec![
+                ParameterSetting::number("thickness", 0.25),
+                ParameterSetting {
+                    key: "materialRef".to_string(),
+                    value: Some(ParameterValue::Text("material-001".to_string())),
+                },
+                ParameterSetting::number("baseOffset", 0.1),
+            ],
+        })
+        .unwrap();
+    assert_eq!(slab.status, ChangeStatus::Accepted, "{:?}", slab.report);
+
+    let result = orchestrator
+        .create_wall(&wall_from([0.5, 1.0], [3.5, 1.0]))
+        .unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    let face_names = |state: &ProjectState, entity_id: &str| -> Vec<String> {
+        state.scenes[0]
+            .meshes
+            .iter()
+            .filter(|mesh| mesh.entity_id == entity_id)
+            .flat_map(|mesh| mesh.groups.iter().map(|group| group.name.clone()))
+            .collect()
+    };
+    let notch = "notch".to_string();
+    assert!(
+        face_names(&result.state, "wall-001").contains(&notch),
+        "the wall is cut by the concrete: {:?}",
+        face_names(&result.state, "wall-001")
+    );
+    assert!(
+        !face_names(&result.state, "slab-001").contains(&notch),
+        "the concrete runs through: {:?}",
+        face_names(&result.state, "slab-001")
+    );
+    let built = engine.built_walls().len();
+
+    // By hand: the slab gets thicker; the wall it cuts is built again with it.
+    let slab_001 = fs::read_to_string(project.path().join("objects/slab-001/object.json")).unwrap();
+    assert_eq!(slab_001.matches("0.25").count(), 1, "{slab_001}");
+    project.write(
+        "objects/slab-001/object.json",
+        slab_001.replace("0.25", "0.3"),
+    );
+    orchestrator.open_project(project.path()).unwrap();
+
+    let mut rebuilt = engine.built_walls()[built..].to_vec();
+    rebuilt.dedup();
+    assert_eq!(rebuilt, ["wall-001", "slab-001"]);
 }

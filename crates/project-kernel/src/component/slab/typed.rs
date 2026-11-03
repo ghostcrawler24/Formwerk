@@ -10,9 +10,9 @@ use super::reference::slab_reference_offset;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_derivation_input,
-    storey_derivation_input, total_thickness, wall_layers,
+    met_derivation_input, storey_derivation_input, total_thickness, wall_layers,
 };
-use crate::intersection_group::layer_derivation_input;
+use crate::intersection_group::{intersected_walls, join_bodies, layer_derivation_input};
 use crate::numerical_interpretation::number_field;
 use crate::representation::{ProjectSnapshot, Storey, string_field};
 
@@ -22,6 +22,7 @@ use crate::representation::{ProjectSnapshot, Storey, string_field};
 /// with an optional Building Material, or an Assembly whose entries exist). Validity is not
 /// required; a slab with Validation Errors keeps its parameters as long as they are readable.
 pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters> {
+    let walls = join_bodies(snapshot, &ComponentKind::Wall);
     snapshot
         .objects()
         .iter()
@@ -33,6 +34,7 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                 .get("references")
                 .and_then(|references| string_field(references, "baseStorey"))?;
             let layers = wall_layers(snapshot, json)?;
+            let intersected_walls = intersected_walls(snapshot, json, &walls);
             Some(SlabParameters {
                 entity_id: object.id().to_string(),
                 base_storey: base_storey.to_string(),
@@ -46,13 +48,15 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                     object.id(),
                     DerivedOutputKind::SlabParameters,
                     &format!(
-                        "{}{}{}{}",
+                        "{}{}{}{}{}",
                         record.text(),
                         cad_derivation_input(snapshot, json),
                         storey_derivation_input(snapshot, json),
                         layer_derivation_input(snapshot, json),
+                        met_derivation_input(snapshot, &intersected_walls),
                     ),
                 ),
+                intersected_walls,
             })
         })
         .collect()
@@ -84,8 +88,9 @@ pub(super) fn slab_top(snapshot: &ProjectSnapshot, json: &Value) -> f64 {
 /// it references. `metadata().cache_key()` is the slab's ID plus the hash of its Project
 /// Record's text, of the entries of its Assembly, Building Materials and their Surfaces, of
 /// the ID and elevation of its Base Storey and of the intersection group and visibility of
-/// its Layer: it changes whenever one of them changes, and only then, not with another
-/// component.
+/// its Layer, and since #316 of the same of every wall it meets
+/// ([`SlabParameters::intersected_walls`]) and of the walls connected to it: it changes
+/// whenever one of them changes, and only then, not with another component.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlabParameters {
     entity_id: String,
@@ -97,6 +102,7 @@ pub struct SlabParameters {
     thickness: f64,
     layers: Vec<WallLayer>,
     metadata: DerivedOutputMetadata,
+    intersected_walls: Vec<String>,
 }
 
 impl SlabParameters {
@@ -164,5 +170,12 @@ impl SlabParameters {
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {
         &self.metadata
+    }
+
+    /// IDs of the walls the slab is cut against, in the order of the snapshot's 3D Objects
+    /// (#316): the walls that are cut against it
+    /// (`WallParameters::intersected_slabs`). Nothing of it is stored.
+    pub fn intersected_walls(&self) -> &[String] {
+        &self.intersected_walls
     }
 }

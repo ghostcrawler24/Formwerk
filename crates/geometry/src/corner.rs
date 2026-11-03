@@ -940,12 +940,24 @@ fn corner_cut(
 /// cell: a core layer wins against a finish whatever their priorities (#179), otherwise the
 /// higher intersection priority wins; `Equal` for the same priority.
 fn precedence(wall: &WallBody, layer: usize, other: &WallBody, other_layer: usize) -> Ordering {
-    match (wall.layer_kind(layer), other.layer_kind(other_layer)) {
+    layer_precedence(
+        (wall.layer_kind(layer), wall.layer_priority(layer)),
+        (
+            other.layer_kind(other_layer),
+            other.layer_priority(other_layer),
+        ),
+    )
+}
+
+/// How a layer of the Schichtart and intersection priority `layer` ranks against one of
+/// `other`: a core layer wins against a finish whatever their priorities (#179), otherwise
+/// the higher priority wins; `Equal` for the same priority. Also where a wall meets a slab
+/// (#316).
+pub(crate) fn layer_precedence(layer: (LayerKind, u32), other: (LayerKind, u32)) -> Ordering {
+    match (layer.0, other.0) {
         (LayerKind::Core, LayerKind::Finish) => Ordering::Greater,
         (LayerKind::Finish, LayerKind::Core) => Ordering::Less,
-        _ => wall
-            .layer_priority(layer)
-            .cmp(&other.layer_priority(other_layer)),
+        _ => layer.1.cmp(&other.1),
     }
 }
 

@@ -10,7 +10,7 @@ use project_kernel::SlabParameters;
 use project_kernel::polygon::{Vertex, arc_middle};
 
 use crate::solid::{FaceNames, Profile, Segment, Solid};
-use crate::{CHORD_TOLERANCE, DisplayMesh, GeometryEngine, GeometryError};
+use crate::{CHORD_TOLERANCE, DisplayMesh, GeometryEngine, GeometryError, LayerKind};
 
 /// How far the body of a cut-out reaches beyond the layer it is taken out of, above and
 /// below (metres), so that no face of the two coincides.
@@ -32,12 +32,32 @@ pub struct SlabBody {
     /// The cut-outs in plan, rings like the outline inside it, each a hole through all
     /// layers.
     pub cutouts: Vec<Vec<Vertex>>,
+    /// Intersection priority of each layer's Building Material (0–999), in the order of
+    /// `layer_thicknesses`; 0 for a layer beyond the end of the list. Where a wall meets the
+    /// slab it decides which layer is cut (#316).
+    pub layer_priorities: Vec<u32>,
+    /// Schichtart of each layer, in the order of `layer_thicknesses`; [`LayerKind::Other`]
+    /// for a layer beyond the end of the list. It decides before the priority (#179, #316).
+    pub layer_kinds: Vec<LayerKind>,
 }
 
 impl SlabBody {
     /// Total thickness: the sum of the layers' thicknesses.
     pub fn thickness(&self) -> f64 {
         self.layer_thicknesses.iter().sum()
+    }
+
+    /// Intersection priority of the layer `index`; 0 beyond the end of `layer_priorities`.
+    pub fn layer_priority(&self, index: usize) -> u32 {
+        self.layer_priorities.get(index).copied().unwrap_or(0)
+    }
+
+    /// Schichtart of the layer `index`; [`LayerKind::Other`] beyond the end of `layer_kinds`.
+    pub fn layer_kind(&self, index: usize) -> LayerKind {
+        self.layer_kinds
+            .get(index)
+            .copied()
+            .unwrap_or(LayerKind::Other)
     }
 
     /// One extrusion per layer, from the top down: the outline at the layer's underside,
@@ -155,7 +175,7 @@ fn profile(ring: &[Vertex], z: f64) -> Profile {
 }
 
 /// The slab of the Project Kernel's typed slab parameters, with the same ID, outline and
-/// cut-outs with their bulges, top and layer thicknesses.
+/// cut-outs with their bulges, top and layer thicknesses, priorities and Schichtarten.
 impl From<&SlabParameters> for SlabBody {
     fn from(slab: &SlabParameters) -> Self {
         Self {
@@ -185,6 +205,12 @@ impl From<&SlabParameters> for SlabBody {
                         })
                         .collect()
                 })
+                .collect(),
+            layer_priorities: slab.layers().iter().map(|layer| layer.priority()).collect(),
+            layer_kinds: slab
+                .layers()
+                .iter()
+                .map(|layer| layer.kind().into())
                 .collect(),
         }
     }
