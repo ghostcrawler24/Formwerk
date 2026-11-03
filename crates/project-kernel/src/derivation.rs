@@ -652,6 +652,7 @@ pub enum DerivedOutputKind {
     GeneratedViewGeometry,
     QuantitySummary,
     WallParameters,
+    SlabParameters,
 }
 
 impl DerivedOutputKind {
@@ -661,6 +662,7 @@ impl DerivedOutputKind {
             DerivedOutputKind::GeneratedViewGeometry => "generated-view-geometry",
             DerivedOutputKind::QuantitySummary => "quantity-summary",
             DerivedOutputKind::WallParameters => "wall-parameters",
+            DerivedOutputKind::SlabParameters => "slab-parameters",
         }
     }
 }

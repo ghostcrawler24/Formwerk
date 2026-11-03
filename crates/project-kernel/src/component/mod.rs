@@ -20,7 +20,7 @@ mod opening;
 pub(crate) mod placement;
 pub(crate) mod renovation;
 mod shape;
-mod slab;
+pub(crate) mod slab;
 mod thickness;
 pub(crate) mod wall;
 mod window;

@@ -5,6 +5,7 @@ import type {
   ErrorMessage,
   ProjectState,
   Result,
+  SceneSlab,
   SceneWall,
   StoreyScene,
 } from "../src/backend/BackendClient";
@@ -15,8 +16,8 @@ import { MockBackendClient } from "../src/backend/MockBackendClient";
  * spielen Aufrufe von `BackendClient` in einem neuen Projekt und halten die Antworten als
  * Golden Files in `tests/parity/` fest. Dieser Test spielt dieselben Aufrufe gegen den Mock und
  * vergleicht, was beide gleich antworten müssen: Status, Meldung, Hinweis, Bericht, Change
- * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände und die
- * Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
+ * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände, die
+ * Decken (wo es welche gibt) und die Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
  * Geometrie), ebenso der Projektordner; Werte, die TypeScript als optional nimmt, fehlen, wenn
  * sie der Standard sind. Zahlen gelten auf acht Nachkommastellen als gleich (Kern und Mock
  * runden Koordinaten auf 1e-9 m, aber an verschiedenen Stellen). Neu schreiben: `app/README.md`.
@@ -214,6 +215,8 @@ function stateView(state: ProjectState): unknown {
       storeyId: scene.storeyId,
       walls: scene.walls.map(wallView),
       outlines: scene.outlines.map(outlineView),
+      // The slabs only where there are some, as in the Golden Files (#303).
+      ...((scene.slabs ?? []).length > 0 ? { slabs: (scene.slabs ?? []).map(slabView) } : {}),
     })),
   };
 }
@@ -234,6 +237,15 @@ function wallView({ locked, aiAccess, proposed, connections, ...wall }: SceneWal
       end,
       ...Object.fromEntries(Object.entries(tees).filter(([, ends]) => ends.length > 0)),
     },
+  };
+}
+
+/** A slab of a scene without `locked` and `aiAccess` while they are the standard (#303). */
+function slabView({ locked, aiAccess, ...slab }: SceneSlab): unknown {
+  return {
+    ...slab,
+    ...(locked === true ? { locked } : {}),
+    ...(aiAccess === undefined || aiAccess === "free" ? {} : { aiAccess }),
   };
 }
 

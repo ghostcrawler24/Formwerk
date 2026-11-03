@@ -3,9 +3,9 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, CornerMove, NewWall, ObjectTransform, ProjectChange, RecordReplacement, StoreyEntry,
-    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEnd, WallEndRef,
-    WallSplit, WallTrim,
+    AiAccess, CornerMove, NewSlab, NewWall, ObjectTransform, ProjectChange, RecordReplacement,
+    StoreyEntry, Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEnd,
+    WallEndRef, WallSplit, WallTrim,
 };
 
 /// One change per variant of [`ProjectChange`], and per value its description depends on,
@@ -277,6 +277,16 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Records wurden nicht ersetzt",
             false,
         ),
+        (
+            ProjectChange::CreateSlab(NewSlab {
+                base_storey: "storey-ground".to_string(),
+                outline: Vec::new(),
+                parameters: Vec::new(),
+            }),
+            "Decke anlegen",
+            "Die Decke wurde nicht angelegt",
+            false,
+        ),
     ]
 }
 
@@ -307,10 +317,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::AdjustWalls(_) => 20,
         ProjectChange::ChangeAiAccess { .. } => 21,
         ProjectChange::ReplaceRecords(_) => 22,
+        ProjectChange::CreateSlab(_) => 23,
     }
 }
 
-const VARIANTS: usize = 23;
+const VARIANTS: usize = 24;
 
 #[test]
 fn every_variant_is_described() {

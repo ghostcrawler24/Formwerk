@@ -208,4 +208,19 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   multiply: <path d="M2 6.5h3.5v5H2zM7.3 6.5h3.5v5H7.3zM12.5 6.5H16v5h-3.5z" strokeLinejoin="round" />,
   // A straight line bent into an arc (Kante krümmen).
   curve: <path d="M2.5 14C5 4 13 4 15.5 14M2.5 14h13" strokeDasharray="1.5 1.5" />,
+
+  // The tool Decke and its method Polygon (#303).
+  // A slab seen at an angle: a flat plate with its thickness (Decke).
+  slab: <path d="M2.5 9.5l6-4 7 2.5-6 4zM2.5 9.5v2.5l7 2.5 6-4V8M9.5 12v2.5" strokeLinejoin="round" />,
+  // A closed outline of five corners with a dot on each (Polygon).
+  polygon: (
+    <>
+      <path d="M3 13l1.5-8 6.5-2 4 6-5 5.5z" strokeLinejoin="round" />
+      <circle cx="3" cy="13" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="11" cy="3" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
 };

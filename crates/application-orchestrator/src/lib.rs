@@ -10,7 +10,8 @@
 //! UI, never a panic. Each group of operations has its own module with an `impl
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
-//! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen),
+//! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
+//! `slab_creation.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -57,6 +58,7 @@ mod project_settings;
 mod projects;
 mod recent_projects;
 mod scene;
+mod slab_creation;
 mod state;
 mod storey_change;
 mod storey_move;
@@ -93,12 +95,13 @@ pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
-    SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
+    SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSlab,
     SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
+pub use slab_creation::{NewSlab, OutlinePoint};
 pub use state::ProjectPenSet;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;

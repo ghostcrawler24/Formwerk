@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::AiAccess;
 use crate::ai::AiProposed;
+use crate::{AiAccess, OutlinePoint};
 
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
 /// use.
@@ -53,6 +53,55 @@ pub struct StoreyScene {
     /// TypeScript, so that a scene without it is drawn with the first.
     #[specta(optional)]
     pub pen_set_id: Option<String>,
+    /// The data of each slab of the Storey with typed slab parameters (#303), in the order
+    /// of the project's 3D Objects; also of a slab the engine rejects. Their meshes stand in
+    /// `meshes`, their contours in `outlines` and `lines`. Optional in TypeScript, so that a
+    /// scene without it has no slabs; the core always sends it.
+    #[specta(optional)]
+    pub slabs: Option<Vec<SceneSlab>>,
+}
+
+/// A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,
+/// the hotspots of the viewport work with them.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSlab {
+    /// ID of the slab's 3D Object.
+    pub entity_id: String,
+    /// The outline in plan, a closed ring of points with the bulge of the piece to the next
+    /// one (ADR 0013).
+    pub outline: Vec<OutlinePoint>,
+    /// Total thickness (metres).
+    pub thickness: f64,
+    /// Height of the top face (metres): the elevation of the Base Storey plus the slab's
+    /// offset, as the Project Kernel derives it.
+    pub top: f64,
+    /// Whether the slab's Layer is locked (#171). Optional in TypeScript, so that a slab
+    /// without it is open.
+    #[specta(optional)]
+    pub locked: bool,
+    /// Whether the AI may change the slab (#225). Optional in TypeScript, so that a slab
+    /// without it is free.
+    #[specta(optional)]
+    pub ai_access: AiAccess,
+}
+
+impl SceneSlab {
+    /// This slab, locked if its ID is among `locked`.
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+
+    /// This slab, locked for the AI if its ID is among `locked_for_ai` (#225).
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
 }
 
 /// A line of the floor plan, drawn with a pen.

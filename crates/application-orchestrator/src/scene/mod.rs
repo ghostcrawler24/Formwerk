@@ -23,6 +23,7 @@
 
 mod mesh_cache;
 mod plan;
+mod slab;
 mod source;
 mod types;
 mod wall;
@@ -35,5 +36,6 @@ pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
     OutlineKind, SceneCutPolygon, SceneDash, SceneEmission, SceneFaceGroup, SceneHatchLine,
     SceneHatchOrientation, SceneHatchPattern, SceneLine, SceneLineType, SceneMesh, SceneOutline,
-    ScenePen, SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    ScenePen, SceneSlab, SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd,
+    WallEndRef,
 };

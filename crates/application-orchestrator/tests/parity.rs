@@ -379,3 +379,56 @@ fn einstellungen_aendern_umbau_status() {
         ],
     );
 }
+
+/// A slab of the slab tool on the ground Storey through `points`, 0.25 m thick, as the UI
+/// sends it.
+fn slab(points: &[[f64; 2]]) -> serde_json::Value {
+    let outline: Vec<serde_json::Value> = points
+        .iter()
+        .map(|point| json!({ "point": point, "bulge": 0.0 }))
+        .collect();
+    json!({
+        "baseStorey": "storey-ground",
+        "outline": outline,
+        "parameters": [
+            { "key": "structure", "value": "thickness" },
+            { "key": "thickness", "value": 0.25 },
+            { "key": "layerRef", "value": "layer-001" },
+        ],
+    })
+}
+
+#[test]
+fn decke_anlegen() {
+    check_parity(
+        "decke-anlegen",
+        "„Decke anlegen“ (#303): ein Polygon (L), ein Rechteck und ein gedrehtes Rechteck, dann ein Umriss, der sich selbst schneidet (Meldung der Prüfung), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[
+                    [0.0, 0.0],
+                    [4.0, 0.0],
+                    [4.0, 2.0],
+                    [2.0, 2.0],
+                    [2.0, 3.0],
+                    [0.0, 3.0]
+                ])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[12.0, 0.0], [15.0, 3.0], [13.0, 5.0], [10.0, 2.0]])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 6.0], [4.0, 9.0], [4.0, 6.0], [0.0, 9.0]])]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

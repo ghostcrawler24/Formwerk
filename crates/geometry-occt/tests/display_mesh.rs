@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use geometry::{
     DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile, Segment,
-    Solid, SolidDefect, WallBody, contract, wall_meshes,
+    Solid, SolidDefect, WallBody, contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -61,6 +61,37 @@ fn wall_001_matches_kernel_bounds_and_volume() {
     let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
 
     assert_matches_kernel(mesh_for(&meshes, "wall-001"), &outputs);
+}
+
+#[test]
+fn a_slab_becomes_its_outline_times_its_thickness_with_named_faces() {
+    // #303: an L of 10 m², 0.25 m thick, its top on the ground Storey.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0},{"point":[4.0,0.0],"bulge":0.0},{"point":[4.0,2.0],"bulge":0.0},{"point":[2.0,2.0],"bulge":0.0},{"point":[2.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]},"parameters":{"thickness":0.25}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    assert_eq!(meshes.len(), 1);
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "bottom", "edge-1", "edge-2", "edge-3", "edge-4", "edge-5", "edge-6", "top"
+        ]
+    );
 }
 
 #[test]

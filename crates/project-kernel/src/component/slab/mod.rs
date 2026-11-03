@@ -1,0 +1,103 @@
+//! Decke (`slab`): its outline as a ring of points with bulges (`outline.rs`, ADR 0013),
+//! „Dicke oder Aufbau“ like a wall (see `thickness.rs`) and its Layer as a table of fields
+//! (`fields.rs`), „Decke anlegen“ (`parameters.rs`) and the typed slab parameters for the
+//! geometry (`typed.rs`, like the wall's of ADR 0004). The top lies on its Base Storey plus
+//! `parameters.baseOffset`; the old rectangle `parameters.size` still reads as an outline
+//! from the origin.
+
+mod fields;
+pub(crate) mod outline;
+mod parameters;
+pub(crate) mod typed;
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use super::ComponentModule;
+use super::shape::{aabb_from_points, round_quantity};
+use super::thickness::{object_thickness, validate_thickness};
+use crate::component_kind::ComponentKind;
+use crate::derived_outputs::BoundingBox;
+use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::validation::ValidationDiagnostic;
+use crate::{ProjectRecord, ProjectSnapshot};
+
+use outline::{outline_area, slab_outline, validate_outline};
+pub(crate) use parameters::write_new_slab;
+use typed::slab_height;
+
+pub(super) struct Slab;
+
+impl ComponentModule for Slab {
+    fn kind(&self) -> ComponentKind {
+        ComponentKind::Slab
+    }
+
+    fn rules(&self) -> &'static [&'static str] {
+        &[
+            "Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Oberkante liegt auf dessen Höhe plus baseOffset.",
+            "Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge (vorerst 0, gerade), der sich nicht selbst schneidet; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.",
+            "Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.",
+            "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
+        ]
+    }
+
+    fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
+        Some(fields::slab_fields().parameter_list())
+    }
+
+    fn record_path(&self, key: &str) -> Option<String> {
+        fields::record_path(key)
+    }
+
+    fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
+        Some(fields::standard_values(snapshot))
+    }
+
+    fn read(&self, _snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
+        fields::value_of(key, json)
+    }
+
+    /// „Dicke oder Aufbau“, then the outline.
+    fn validate(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        record: &ProjectRecord,
+        json: &Value,
+    ) -> Vec<ValidationDiagnostic> {
+        let mut diagnostics = Vec::new();
+        validate_thickness(record, json, &self.kind(), &mut diagnostics);
+        validate_outline(record, json, &mut diagnostics);
+        diagnostics
+    }
+
+    /// The outline in plan, from the top on the Base Storey down by the thickness.
+    fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
+        let thickness = object_thickness(snapshot, json)?;
+        let top = slab_height(snapshot, json);
+        let points: Vec<[f64; 3]> = slab_outline(json)?
+            .iter()
+            .flat_map(|point| {
+                let [x, y] = point.point;
+                [[x, y, top], [x, y, top - thickness]]
+            })
+            .collect();
+        Some(aabb_from_points(&points))
+    }
+
+    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+        let mut quantities = BTreeMap::new();
+        let Some(outline) = slab_outline(json) else {
+            return quantities;
+        };
+        let area = outline_area(&outline);
+        quantities.insert("area".to_string(), round_quantity(area));
+
+        if let Some(thickness) = object_thickness(snapshot, json) {
+            quantities.insert("thickness".to_string(), round_quantity(thickness));
+            quantities.insert("volume".to_string(), round_quantity(area * thickness));
+        }
+        quantities
+    }
+}

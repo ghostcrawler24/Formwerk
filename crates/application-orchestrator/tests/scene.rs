@@ -331,6 +331,9 @@ fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surf
             ("wall-assembly-001", 1, Some("surface-concrete")),
             ("wall-assembly-001", 2, Some("surface-plaster")),
             ("wall-direct-001", 0, Some("surface-plaster")),
+            // The slabs of the fixture since #303, each the old 1 × 1 m of concrete.
+            ("slab-assembly-001", 0, Some("surface-concrete")),
+            ("slab-direct-001", 0, Some("surface-concrete")),
         ],
         "the exterior wall assembly has three layers, the wall with direct thickness one"
     );
@@ -433,14 +436,17 @@ fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine
             "wall-assembly-001",
             "wall-assembly-001",
             "wall-assembly-001",
-            "wall-direct-001"
+            "wall-direct-001",
+            "slab-assembly-001",
+            "slab-direct-001"
         ],
         "one solid per layer"
     );
     let materials =
         include_str!("../../../fixtures/valid-thickness-rules/cad/building-materials.json");
 
-    // By hand: concrete, only in the assembly of wall-assembly-001, gets another priority.
+    // By hand: concrete, among the walls only in the assembly of wall-assembly-001, gets
+    // another priority; both slabs are of concrete (#303).
     project.write(
         "cad/building-materials.json",
         materials.replace(r#""priority": 900"#, r#""priority": 950"#),
@@ -448,11 +454,13 @@ fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine
     orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(
-        engine.built_walls()[4..],
+        engine.built_walls()[6..],
         [
             "wall-assembly-001",
             "wall-assembly-001",
-            "wall-assembly-001"
+            "wall-assembly-001",
+            "slab-assembly-001",
+            "slab-direct-001"
         ]
     );
 }
@@ -502,8 +510,9 @@ fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_m
             },
         }
     );
+    // The outlines of the walls first, then those of the slabs (#303).
     assert_eq!(
-        scene.outlines.last(),
+        scene.outlines.get(3),
         Some(&SceneOutline {
             entity_id: "wall-direct-001".to_string(),
             points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
@@ -512,7 +521,8 @@ fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_m
         }),
         "each cut polygon has its outline in the contour pen, 1 without `cutContourPen`"
     );
-    assert_eq!(scene.outlines.len(), 4);
+    // Four of the walls' cut areas, then one view line of each slab.
+    assert_eq!(scene.outlines.len(), 6);
     assert_eq!(
         scene.hatch_patterns,
         [
@@ -781,6 +791,9 @@ fn the_scene_of_all_storeys_holds_one_mesh_per_layer_and_the_table_of_the_surfac
             ("wall-assembly-001", 1, Some("surface-concrete")),
             ("wall-assembly-001", 2, Some("surface-plaster")),
             ("wall-direct-001", 0, Some("surface-plaster")),
+            // The slabs of the fixture since #303, each the old 1 × 1 m of concrete.
+            ("slab-assembly-001", 0, Some("surface-concrete")),
+            ("slab-direct-001", 0, Some("surface-concrete")),
         ]
     );
     assert_eq!(
@@ -1060,6 +1073,9 @@ fn the_floor_plan_holds_the_lines_of_each_wall_by_kind_and_layer_in_its_contour_
         "wall-direct-001",
         &["Contour None", "Contour None", "End Some(0)", "End Some(0)"],
     ));
+    // The slabs of the fixture since #303, below the cut plane.
+    expected.extend(of("slab-assembly-001", &["View None"]));
+    expected.extend(of("slab-direct-001", &["View None"]));
     expected.sort();
     assert_eq!(kinds, expected);
 

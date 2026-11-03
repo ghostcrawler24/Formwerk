@@ -1,6 +1,6 @@
 # Decke / Boden (`slab`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Prototyp (vereinfacht); für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)), nicht gebaut
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Prototyp (vereinfacht); für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Umriss als Polygon mit geraden Kanten, Werkzeug und Darstellung gebaut mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303) (siehe [Gebaut in M5](#gebaut-in-m5))
 
 - **Umriss:** 2D-Polygon, **auch mit Bögen** (beschlossen am 13.10.2026), gespeichert wie bei der Polylinie als *Bulge* pro Abschnitt (siehe [2D-Annotationen](2d-annotationen.md#werkzeuge)).
 - **Eingabe** (beschlossen am 13.10.2026), wie in ArchiCAD: Polygon (Punkt für Punkt, mit Bögen), Rechteck, gedrehtes Rechteck, Kreis. Dieselben Methoden gelten für Aussparungen. Den **Kreis** hat Archicad bei der Decke nicht; er bleibt (bestätigt am 02.11.2026), z. B. für den Durchbruch einer Rundstütze, und wird als Polygon aus zwei Bögen gespeichert.
@@ -15,7 +15,19 @@
 - **Gefälle** (beschlossen am 13.10.2026, im MVP): für die ganze Decke **oder für einzelne Schichten**. Beispiel Flachdach: Die Dämmung liegt im Gefälle, die Kiesschicht darüber gleicht es wieder aus. Wie man es eingibt: siehe [Gefälle](#gefälle) (seit 02.11.2026).
 - **Verknüpfung** mit anderen Elementen wie bei allen Werkzeugen (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)).
 - **Nodes:** Die Parameter oben bilden den Haupt-Node (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#decke--boden)).
-- **Prototyp:** Er rechnet vereinfacht nur mit einem Rechteck aus `size` [Breite, Tiefe].
+- **Prototyp:** Er rechnete vereinfacht nur mit einem Rechteck aus `size` [Breite, Tiefe]; das gilt beim Lesen weiter (siehe [Gebaut in M5](#gebaut-in-m5)).
+
+## Gebaut in M5
+
+**Stand:** Gebaut am 03.11.2026 mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303) (Tracer Bullet), siehe [ADR 0013](../../docs/adr/0013-decke-als-umriss-mit-bulges.md)
+
+- **Umriss** `placement.outline: [{ "point": [x, y], "bulge": 0 }, …]`: ein geschlossener Ring im Bezugssystem des Projekts, der letzte Punkt schließt an den ersten an. Der `bulge` gilt für den Abschnitt zum nächsten Punkt; in #303 nur 0 (gerade), Bögen und Kreis kommen mit #304, der Kantenwinkel `edgeAngle` mit #313, Aussparungen `placement.cutouts` mit #307.
+- **Prüfung** (Validation Error): weniger als drei Punkte, keine Fläche, Umriss schneidet oder berührt sich selbst, `size` und `outline` zusammen. Das alte Rechteck aus `parameters.size` gilt beim Lesen weiter als Umriss ab dem Ursprung.
+- **Höhe:** Die Oberkante liegt auf der Höhe des Base Storey plus `parameters.baseOffset` (fehlt: 0); die Schichten liegen darunter, von oben nach unten. Bezugsseite, Funktion und Versatz als Einstellung kommen mit #305.
+- **„Decke anlegen“** (ein Arm der Befehls-Beschreibung, ADR 0011): neue ID `slab-NNN` über `id-counters.json`, eine Datei, ein Undo-Schritt „Decke anlegen“; Fehlertext „Die Decke wurde nicht angelegt“.
+- **Werkzeug-Voreinstellung *Decke*** (`tool-presets.json`, Werkzeug `slab`): Dicke oder Aufbau (Standard 0,25 m mit dem Baustoff „Allgemein“), Layer (Standard „Wand“). Ein Layer, Aufbau oder Baustoff, den das Projekt nicht hat, fällt mit Hinweis zurück.
+- **Werkzeug *Decke*** in der Werkzeugleiste (Symbol `slab`, Taste F) mit den Methoden **Polygon** (Symbol `polygon`), **Rechteck** und **gedrehtes Rechteck** als Symbol-Knöpfe der Infobox. Polygon: Punkt für Punkt; Klick auf den ersten Punkt, Doppelklick oder Enter schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab. Fang, Tracker und Vorschau wie bei der Wand.
+- **Darstellung:** im Grundriss die Kontur in Stift 1 (unter der Schnittebene als Ansichtslinie), in 3D ein Körper je Schicht mit den Flächen `top`, `bottom`, `edge-<n>` und `boundary-<n>` zwischen den Schichten.
 
 ## Aussparungen (Deckenausschnitt)
 
@@ -65,6 +77,6 @@ Berechnet, nie gespeichert: **Fläche brutto** (Außenumriss) und **netto** (ohn
 
 ## Offen
 
-- **Beim Bauen festzulegen:** Feldnamen für Bezugsseite (Schicht, frei), Versatz, Funktion, Gefälle, Teilungslinien, Kantenwinkel und Aussparungen.
+- **Feldnamen**, bestätigt am 03.11.2026 (Spec [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)): `placement.outline` (gebaut, #303), `placement.cutouts`, `parameters.slopes`, `parameters.slopeDividers`, `parameters.referenceSide`, `parameters.referenceLayerBoundary`, `parameters.referenceOffset`, `parameters.baseOffset`, `parameters.function`, `parameters.coverHatchRef`, `coverForegroundPen`, `coverBackgroundPen`, `coverHatchOrientation`, `renovationStatus` am Rahmen.
 
 Quellen: ADR [0073](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0073-mvp-slabs-store-profile-and-thickness-not-explicit-solids.md), [0074](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0074-mvp-slabs-use-one-outer-profile-without-holes.md), [0079](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0079-mvp-slabs-support-direct-thickness-and-assembly-reference.md), [0080](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0080-mvp-slabs-use-explicit-vertical-reference-side.md) · Beispiel: [`fixtures/valid-thickness-rules`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-thickness-rules/objects/)

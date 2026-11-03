@@ -16,6 +16,7 @@ use crate::ai_access::{AiAccess, LockedForAi, locked_for_ai};
 use crate::cad_attribute_change::CadAttributeEdit;
 use crate::change_description::ChangeWork;
 use crate::change_summary::{ChangeEntry, change_summary};
+use crate::component::slab::outline::OutlinePoint;
 use crate::connection::WallConnections;
 use crate::corner_move::CornerMove;
 use crate::layer_lock::locked_object_error;
@@ -217,6 +218,12 @@ pub enum ProjectChange {
     /// apply, and only a Validation Error the project lacks before blocks it. A path
     /// without a record and `id-counters.json` are an invalid change.
     ReplaceRecords(Vec<RecordReplacement>),
+    /// „Decke anlegen“ (#303): a new slab with its outline standing on a Storey (see
+    /// [`NewSlab`]), with a new ID, in [`ChangeOutcome::new_entity_ids`]. An outline with
+    /// fewer than three points, without area or crossing itself, and a Base Storey the
+    /// project lacks are Validation Errors that block it; an unknown key or a value of the
+    /// wrong kind is an invalid change.
+    CreateSlab(NewSlab),
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -241,6 +248,21 @@ pub struct NewWall {
     /// the through wall between its ends, or a partner that is no wall, is a Validation
     /// Error.
     pub connections: WallConnections,
+}
+
+/// Input of „Decke anlegen“, in metres.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewSlab {
+    /// ID of the Base Storey. The top of the slab lies on its elevation.
+    pub base_storey: String,
+    /// The outline in plan, a closed ring of points in the project's frame, the last one
+    /// joined back to the first (`placement.outline`, ADR 0013).
+    pub outline: Vec<OutlinePoint>,
+    /// The parameters of the slab's Main Node, by the keys of its parameter list (see
+    /// [`crate::parameter_list`]), written in this order, e.g. `thickness`, or `structure`
+    /// `assembly` with `assemblyRef`. Without `layerRef` the slab goes on the Layer „Wand“,
+    /// else on the first.
+    pub parameters: Vec<ParameterSetting>,
 }
 
 /// Whether a change reached the project folder.

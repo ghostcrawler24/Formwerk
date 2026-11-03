@@ -1,0 +1,143 @@
+//! Typisierte Deckenparameter (#303, like the wall's of ADR 0004): what the geometry and the
+//! scene build a slab from, without reading Project Records, with the cache key under which
+//! its bodies are kept.
+
+use serde_json::Value;
+
+use super::outline::{OutlinePoint, outline_area, slab_outline};
+use crate::component_kind::ComponentKind;
+use crate::derivation::{
+    DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_derivation_input,
+    storey_derivation_input, total_thickness, wall_layers,
+};
+use crate::intersection_group::layer_derivation_input;
+use crate::numerical_interpretation::number_field;
+use crate::representation::{ProjectSnapshot, Storey, string_field};
+
+/// Typed slab parameters of every slab whose values are readable, in the order of the
+/// snapshot's 3D Objects. Readable means: a `references.baseStorey`, an outline (see
+/// [`SlabParameters::outline`]) and layers like those of a wall (`parameters.thickness`
+/// with an optional Building Material, or an Assembly whose entries exist). Validity is not
+/// required; a slab with Validation Errors keeps its parameters as long as they are readable.
+pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters> {
+    snapshot
+        .objects()
+        .iter()
+        .filter(|object| object.kind() == &ComponentKind::Slab)
+        .filter_map(|object| {
+            let record = snapshot.record(object.record_path())?;
+            let json = record.json()?;
+            let base_storey = json
+                .get("references")
+                .and_then(|references| string_field(references, "baseStorey"))?;
+            let layers = wall_layers(snapshot, json)?;
+            Some(SlabParameters {
+                entity_id: object.id().to_string(),
+                base_storey: base_storey.to_string(),
+                height: slab_height(snapshot, json),
+                outline: slab_outline(json)?,
+                thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
+                layers,
+                metadata: DerivedOutputMetadata::new(
+                    object.id(),
+                    DerivedOutputKind::SlabParameters,
+                    &format!(
+                        "{}{}{}{}",
+                        record.text(),
+                        cad_derivation_input(snapshot, json),
+                        storey_derivation_input(snapshot, json),
+                        layer_derivation_input(snapshot, json),
+                    ),
+                ),
+            })
+        })
+        .collect()
+}
+
+/// The height of the reference line of the slab `json`: the elevation of its Base Storey
+/// (0 for one the project lacks) plus `parameters.baseOffset` (0 without one).
+pub(super) fn slab_height(snapshot: &ProjectSnapshot, json: &Value) -> f64 {
+    let base_offset = json
+        .get("parameters")
+        .and_then(|parameters| number_field(parameters, "baseOffset"))
+        .unwrap_or(0.0);
+    let elevation = json
+        .pointer("/references/baseStorey")
+        .and_then(Value::as_str)
+        .and_then(|id| snapshot.first_storey(id))
+        .map_or(0.0, Storey::elevation);
+    elevation + base_offset
+}
+
+/// Parameters of a slab as the kernel interprets its Project Record and the CAD Attributes
+/// it references. `metadata().cache_key()` is the slab's ID plus the hash of its Project
+/// Record's text, of the entries of its Assembly, Building Materials and their Surfaces, of
+/// the ID and elevation of its Base Storey and of the intersection group and visibility of
+/// its Layer: it changes whenever one of them changes, and only then, not with another
+/// component.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlabParameters {
+    entity_id: String,
+    base_storey: String,
+    height: f64,
+    outline: Vec<OutlinePoint>,
+    thickness: f64,
+    layers: Vec<WallLayer>,
+    metadata: DerivedOutputMetadata,
+}
+
+impl SlabParameters {
+    pub fn entity_id(&self) -> &str {
+        &self.entity_id
+    }
+
+    /// ID of the Base Storey.
+    pub fn base_storey(&self) -> &str {
+        &self.base_storey
+    }
+
+    /// Height of the reference line: the elevation of the Base Storey plus
+    /// `parameters.baseOffset` (metres).
+    pub fn height(&self) -> f64 {
+        self.height
+    }
+
+    /// Where the reference line lies, as the distance below the top face (metres): 0, the top,
+    /// until the slab has a Reference Side (#305).
+    pub fn reference_offset(&self) -> f64 {
+        0.0
+    }
+
+    /// Height of the top face: the reference line plus [`SlabParameters::reference_offset`].
+    pub fn top(&self) -> f64 {
+        self.height + self.reference_offset()
+    }
+
+    /// The outline in plan, a closed ring: `placement.outline`, else the rectangle of
+    /// `parameters.size` from the origin, else 1 × 1 m.
+    pub fn outline(&self) -> &[OutlinePoint] {
+        &self.outline
+    }
+
+    /// The area the outline encloses (square metres).
+    pub fn area(&self) -> f64 {
+        outline_area(&self.outline)
+    }
+
+    /// Total thickness: the sum of the layers' thicknesses (metres).
+    pub fn thickness(&self) -> f64 {
+        self.thickness
+    }
+
+    /// The layers from the top to the bottom, with their Building Materials resolved: of a
+    /// slab with direct thickness one core layer, else those of its Assembly in its order.
+    /// Typed like those of a wall; their lines in plan and their hatch orientation are those
+    /// of a wall layer and mean nothing for a slab yet.
+    pub fn layers(&self) -> &[WallLayer] {
+        &self.layers
+    }
+
+    pub fn metadata(&self) -> &DerivedOutputMetadata {
+        &self.metadata
+    }
+}

@@ -107,6 +107,11 @@ impl MeshCache {
                         .filter_map(|component| component.scene_wall())
                         .map(|wall| wall.with_lock(&locked).with_ai_access(&locked_for_ai))
                         .collect();
+                    let slabs = of_storey
+                        .iter()
+                        .filter_map(|component| component.scene_slab())
+                        .map(|slab| slab.with_lock(&locked).with_ai_access(&locked_for_ai))
+                        .collect();
                     let shown: Vec<&dyn ComponentSource> = of_storey
                         .into_iter()
                         .filter(|component| built(*component).is_ok())
@@ -126,6 +131,7 @@ impl MeshCache {
                         storey_id: storey.id().to_string(),
                         surfaces: surfaces_of(&meshes, &surfaces),
                         walls,
+                        slabs: Some(slabs),
                         meshes,
                     }
                 })

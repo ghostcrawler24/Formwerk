@@ -314,7 +314,10 @@ export type ActionIcon =
   | "raise"
   | "offset"
   | "multiply"
-  | "curve";
+  | "curve"
+  // The tool *Decke* and its method Polygon (#303).
+  | "slab"
+  | "polygon";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

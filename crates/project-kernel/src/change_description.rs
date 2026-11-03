@@ -23,6 +23,7 @@ use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
+use crate::slab_creation::create_slab;
 use crate::split_objects::split_objects;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
@@ -338,6 +339,11 @@ impl ProjectChange {
                 move |snapshot| replace_records(snapshot, replacements),
             )
             .blocked_by_new_errors(),
+            Self::CreateSlab(slab) => ChangeDescription::new(
+                "Decke anlegen",
+                "Die Decke wurde nicht angelegt",
+                move |snapshot| create_slab(snapshot, slab),
+            ),
         }
     }
 }

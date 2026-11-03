@@ -15,6 +15,7 @@ import type {
   StoreyScene,
 } from "../BackendClient";
 import type { Point } from "../../plan/Plane";
+import { signedArea } from "../../plan/Polygon";
 import { footprint } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import type { MockProjectState } from "./MockProject";
@@ -226,32 +227,103 @@ export const MOCK_EMPTY_PLAN = {
 const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
 
 /**
- * `scene` with its floor plan as the mock cuts it: every mesh is cut, without Building
- * Material, so each shows the outline of its plan (the convex hull of its vertices seen from
- * above, which a straight wall is) in pen 1, and there are no cut polygons. Its lines are
- * the outlines as contour, each closed.
+ * `scene` with its floor plan as the mock cuts it: every mesh of a wall is cut, without
+ * Building Material, so each shows the outline of its plan (the convex hull of its vertices
+ * seen from above, which a straight wall is) in pen 1, and there are no cut polygons. Its
+ * lines are the outlines as contour, each closed. A slab (#303) lies below the cut plane, as
+ * in the core: its outline seen from above (`view`), after the walls.
  */
 export function withMockPlan(scene: StoreyScene): StoreyScene {
-  const outlines = scene.meshes.map((mesh) => ({
-    entityId: mesh.entityId,
-    points: convexHull(mesh.positions),
-    pen: MOCK_CONTOUR_PEN.number,
-    kind: "cut" as const,
-  }));
+  const slabs = scene.slabs ?? [];
+  const slabIds = new Set(slabs.map((slab) => slab.entityId));
+  const outlines = [
+    ...scene.meshes
+      .filter((mesh) => !slabIds.has(mesh.entityId))
+      .map((mesh) => ({
+        entityId: mesh.entityId,
+        points: convexHull(mesh.positions),
+        pen: MOCK_CONTOUR_PEN.number,
+        kind: "cut" as "cut" | "view",
+      })),
+    ...slabs.map((slab) => ({
+      entityId: slab.entityId,
+      points: slab.outline.map(({ point }) => point),
+      pen: MOCK_CONTOUR_PEN.number,
+      kind: "view" as const,
+    })),
+  ];
   return {
     ...structuredClone(scene),
     ...MOCK_EMPTY_PLAN,
     outlines,
     pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
-    lines: outlines.map(({ entityId, points, pen }) => ({
+    lines: outlines.map(({ entityId, points, pen, kind }) => ({
       entityId,
       points: [...points, ...points.slice(0, 1)],
       pen,
-      kind: "contour" as const,
+      kind: kind === "view" ? ("view" as const) : ("contour" as const),
       layer: null,
       lineType: null,
     })),
   };
+}
+
+/**
+ * The display mesh of a slab with `outline` (its corners in plan), its top at `top` and
+ * `thickness` thick, as the geometry engine sends it for its one layer: top and bottom as a
+ * fan from the first corner (right for the convex and star-shaped outlines of the tests),
+ * a rectangle per edge. For scenes of the mock (#303).
+ */
+export function mockSlabMesh(
+  entityId: string,
+  outline: readonly (readonly [number, number])[],
+  top: number,
+  thickness: number,
+): SceneMesh {
+  const bottom = top - thickness;
+  const mesh: SceneMesh = {
+    entityId,
+    positions: [],
+    normals: [],
+    indices: [],
+    layerIndex: 0,
+    surfaceId: null,
+    wireframe: false,
+    groups: [],
+  };
+  const face = (corners: [number, number, number][], normal: [number, number, number]) => {
+    const first = mesh.positions.length / 3;
+    for (const corner of corners) {
+      mesh.positions.push(...corner);
+      mesh.normals.push(...normal);
+    }
+    for (let index = 1; index + 1 < corners.length; index++) {
+      mesh.indices.push(first, first + index, first + index + 1);
+    }
+  };
+  const ccw = signedArea(outline) >= 0 ? [...outline] : [...outline].reverse();
+  face(
+    ccw.map(([x, y]) => [x, y, top]),
+    [0, 0, 1],
+  );
+  face(
+    [...ccw].reverse().map(([x, y]) => [x, y, bottom]),
+    [0, 0, -1],
+  );
+  ccw.forEach(([fromX, fromY], index) => {
+    const [toX, toY] = ccw[(index + 1) % ccw.length];
+    const side = Math.hypot(toX - fromX, toY - fromY);
+    face(
+      [
+        [fromX, fromY, bottom],
+        [toX, toY, bottom],
+        [toX, toY, top],
+        [fromX, fromY, top],
+      ],
+      [(toY - fromY) / side, -(toX - fromX) / side, 0],
+    );
+  });
+  return mesh;
 }
 
 /**

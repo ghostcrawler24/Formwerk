@@ -1,0 +1,228 @@
+//! „Decke anlegen“ (#303) at Seam B (ADR 0001): a slab through the orchestrator, its scene
+//! with the slab beside the walls and its contour in the floor plan, Rückgängig and
+//! Wiederholen, and the Werkzeug-Voreinstellungen of the tool *Decke* with their fallback.
+
+use application_orchestrator::{
+    ChangeStatus, LineKind, NewSlab, OutlineKind, OutlinePoint, ParameterSetting, ParameterValue,
+    ProjectState, StoreyScene,
+};
+
+mod support;
+use support::{FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with};
+
+/// A ring of straight pieces through `points`.
+fn outline(points: &[[f64; 2]]) -> Vec<OutlinePoint> {
+    points
+        .iter()
+        .map(|&point| OutlinePoint { point, bulge: 0.0 })
+        .collect()
+}
+
+/// A slab on the ground Storey through `points` with `parameters`.
+fn slab(points: &[[f64; 2]], parameters: Vec<ParameterSetting>) -> NewSlab {
+    NewSlab {
+        base_storey: "storey-ground".to_string(),
+        outline: outline(points),
+        parameters,
+    }
+}
+
+fn set(key: &str, value: Option<ParameterValue>) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value,
+    }
+}
+
+fn text(value: &str) -> Option<ParameterValue> {
+    Some(ParameterValue::Text(value.to_string()))
+}
+
+const RECTANGLE: [[f64; 2]; 4] = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
+
+fn ground(state: &ProjectState) -> &StoreyScene {
+    state
+        .scenes
+        .iter()
+        .find(|scene| scene.storey_id == "storey-ground")
+        .expect("the ground Storey has a scene")
+}
+
+/// The IDs of the slabs of the ground Storey's scene.
+fn slab_ids(state: &ProjectState) -> Vec<&str> {
+    ground(state)
+        .slabs
+        .iter()
+        .flatten()
+        .map(|slab| slab.entity_id.as_str())
+        .collect()
+}
+
+#[test]
+fn a_slab_created_through_the_orchestrator_stands_in_the_scene_with_its_contour() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let presets = orchestrator.tool_presets("slab").unwrap();
+
+    let result = orchestrator
+        .create_slab(&slab(&RECTANGLE, presets))
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(result.state.undo.as_deref(), Some("Decke anlegen"));
+    let scene = ground(&result.state);
+    let slabs = scene.slabs.as_ref().expect("the scene has its slabs");
+    assert_eq!(slabs.len(), 1);
+    assert_eq!(slabs[0].entity_id, "slab-001");
+    assert_eq!(slabs[0].outline, outline(&RECTANGLE));
+    assert_eq!(slabs[0].thickness, 0.25);
+    assert_eq!(slabs[0].top, 0.0);
+    // One mesh for its one layer.
+    assert!(
+        scene.meshes.iter().any(|mesh| mesh.entity_id == "slab-001"),
+        "{:?}",
+        scene.meshes
+    );
+    // Below the cut plane: its outline seen from above in the contour pen, closed.
+    let outlines: Vec<_> = scene
+        .outlines
+        .iter()
+        .filter(|outline| outline.entity_id == "slab-001")
+        .collect();
+    assert_eq!(outlines.len(), 1);
+    assert_eq!(outlines[0].kind, OutlineKind::View);
+    assert_eq!(outlines[0].points, RECTANGLE);
+    assert_eq!(outlines[0].pen, 1);
+    let lines: Vec<_> = scene
+        .lines
+        .iter()
+        .filter(|line| line.entity_id == "slab-001")
+        .collect();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].kind, LineKind::View);
+    assert_eq!(lines[0].points.len(), 5);
+    assert_eq!(lines[0].points.first(), lines[0].points.last());
+}
+
+#[test]
+fn undo_and_redo_take_the_slab_out_of_the_scene_and_back() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let presets = orchestrator.tool_presets("slab").unwrap();
+    orchestrator
+        .create_slab(&slab(&RECTANGLE, presets))
+        .unwrap();
+
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(slab_ids(&undone.state), Vec::<&str>::new());
+    assert!(!folder.path().join("objects/slab-001").exists());
+
+    let redone = orchestrator.redo().unwrap();
+    assert_eq!(slab_ids(&redone.state), ["slab-001"]);
+    assert_eq!(redone.state.undo.as_deref(), Some("Decke anlegen"));
+}
+
+#[test]
+fn an_outline_that_crosses_itself_is_blocked_with_the_reason() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let presets = orchestrator.tool_presets("slab").unwrap();
+
+    let result = orchestrator
+        .create_slab(&slab(
+            &[[0.0, 0.0], [4.0, 3.0], [4.0, 0.0], [0.0, 3.0]],
+            presets,
+        ))
+        .unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Blocked);
+    assert_eq!(
+        result.message.as_deref(),
+        Some("Die Decke wurde nicht angelegt: slab slab-001 placement.outline crosses itself.")
+    );
+}
+
+#[test]
+fn the_presets_of_the_slab_start_with_the_standard_values_and_live_in_the_user_folder() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    let presets = orchestrator.tool_presets("slab").unwrap();
+
+    assert_eq!(
+        presets,
+        [
+            set("structure", text("thickness")),
+            set("thickness", Some(ParameterValue::Number(0.25))),
+            set("materialRef", text("material-006")),
+            set("assemblyRef", None),
+            set("layerRef", text("layer-001")),
+        ]
+    );
+    orchestrator
+        .save_tool_presets(
+            "slab",
+            &[set("thickness", Some(ParameterValue::Number(0.3)))],
+        )
+        .unwrap();
+    let restarted = orchestrator_with(FakeEngine::new(), &user_data);
+    assert_eq!(restarted.has_saved_tool_presets("slab"), Ok(true));
+    // The wall's are not the slab's.
+    assert_eq!(restarted.has_saved_tool_presets("wall"), Ok(false));
+}
+
+#[test]
+fn a_reference_of_the_presets_the_project_lacks_falls_back_with_a_notice() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .save_tool_presets(
+            "slab",
+            &[
+                set("structure", text("assembly")),
+                set("assemblyRef", text("assembly-099")),
+                set("layerRef", text("layer-099")),
+            ],
+        )
+        .unwrap();
+    let presets = orchestrator.tool_presets("slab").unwrap();
+
+    let result = orchestrator
+        .create_slab(&slab(&RECTANGLE, presets))
+        .unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    assert_eq!(
+        result.notice.as_deref(),
+        Some(
+            "Den Aufbau „assembly-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Decke hat die Dicke 0,25 m ohne Baustoff. \
+             Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Decke liegt auf „Wand“."
+        )
+    );
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(folder.path().join("objects/slab-001/object.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["layerRef"], "layer-001");
+    assert_eq!(
+        record["parameters"],
+        serde_json::json!({ "thickness": 0.25 })
+    );
+}

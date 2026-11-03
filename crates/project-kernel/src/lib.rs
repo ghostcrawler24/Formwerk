@@ -36,6 +36,7 @@ mod parameter_schema;
 mod pen_sets;
 mod plan_attributes;
 pub mod plane;
+pub mod polygon;
 mod project_settings;
 mod provenance;
 mod record_replacement;
@@ -43,6 +44,7 @@ mod reference_side_switch;
 mod representation;
 mod restoration;
 mod side_surfaces;
+mod slab_creation;
 mod split_objects;
 mod storey_change;
 mod storey_move;
@@ -66,8 +68,8 @@ pub use cad_attribute_change::{
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
-    ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewWall, ProjectChange,
-    apply_change, apply_change_from, check_change,
+    ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
+    ProjectChange, apply_change, apply_change_from, check_change,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
@@ -77,6 +79,8 @@ pub use change_summary::{
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
+pub use component::slab::outline::OutlinePoint;
+pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, component_module};
 pub use component_kind::ComponentKind;

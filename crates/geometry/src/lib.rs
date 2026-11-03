@@ -19,22 +19,25 @@
 //! its triangles by them (ADR 0007): the faces of a wall's layers are named after the
 //! wall's Element Sides (`left`, `right`, `start`, `end`, `top`, `bottom`).
 //!
-//! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]);
-//! this crate reads no Project Records (ADR 0004).
+//! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]), the
+//! slabs from its typed slab parameters ([`SlabBody`], one extrusion per layer of the
+//! outline); this crate reads no Project Records (ADR 0004).
 
 use std::error::Error;
 use std::fmt;
 
-use project_kernel::{ProjectSnapshot, derive_wall_parameters};
+use project_kernel::{ProjectSnapshot, derive_slab_parameters, derive_wall_parameters};
 
 mod buffer_geometry;
 pub mod contract;
 mod corner;
 mod plan_lines;
+mod slab_body;
 mod solid;
 mod wall_body;
 
 pub use plan_lines::{PlanLine, PlanLineKind};
+pub use slab_body::SlabBody;
 pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 
@@ -209,5 +212,22 @@ pub fn wall_meshes(
                 Err(error) => vec![Err(error)],
             },
         )
+        .collect()
+}
+
+/// Builds every slab the Project Kernel offers typed slab parameters for and returns the
+/// display mesh of each of its layers, or one error for a slab that fails, in the order of the
+/// snapshot's 3D Objects (#303). A slab without readable parameters is left out; the kernel
+/// reports it as a Validation Error.
+pub fn slab_meshes(
+    engine: &dyn GeometryEngine,
+    snapshot: &ProjectSnapshot,
+) -> Vec<Result<DisplayMesh, GeometryError>> {
+    derive_slab_parameters(snapshot)
+        .iter()
+        .flat_map(|slab| match SlabBody::from(slab).display_meshes(engine) {
+            Ok(meshes) => meshes.into_iter().map(Ok).collect(),
+            Err(error) => vec![Err(error)],
+        })
         .collect()
 }

@@ -23,6 +23,7 @@ import type {
   Criterion,
   ErrorMessage,
   ModelCommit,
+  NewSlab,
   NewWall,
   ObjectParameter,
   ObjectTransform,
@@ -82,6 +83,7 @@ import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
 import { changeParameters, sprayToolPresets } from "./mock/changes/ChangeParameters";
 import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
+import { createSlab, MOCK_SLAB_THICKNESS } from "./mock/changes/CreateSlab";
 import { createWall, createWalls } from "./mock/changes/CreateWall";
 import { curveWall } from "./mock/changes/CurveWall";
 import { deleteObjects } from "./mock/changes/DeleteObjects";
@@ -170,6 +172,7 @@ export class MockBackendClient implements BackendClient {
   /** The IDs given out, like `id-counters.json`; they outlast closing the project. */
   readonly #counters: MockIdCounters = {
     walls: new Map(),
+    slabs: new Map(),
     storeys: new Map(),
     attributes: new Map(),
   };
@@ -408,10 +411,20 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * The Werkzeug-Voreinstellungen of the wall, as saved in the mock, else the core's standard
-   * values (2.80 m high, 0.24 m thick, centre, straight, on `layer-001`).
+   * values (2.80 m high, 0.24 m thick, centre, straight, on `layer-001`); those of the slab
+   * (#303) are the core's standard values, 0.25 m thick on `layer-001`.
    */
   toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>> {
     return this.#query(() => {
+      if (tool === "slab") {
+        return [
+          { key: "structure", value: "thickness" },
+          { key: "thickness", value: MOCK_SLAB_THICKNESS },
+          { key: "materialRef", value: null },
+          { key: "assemblyRef", value: null },
+          { key: "layerRef", value: "layer-001" },
+        ];
+      }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
       }
@@ -647,6 +660,11 @@ export class MockBackendClient implements BackendClient {
   /** „Anpassen“, see {@link adjustWalls}. */
   adjustWalls(adjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(adjustWalls(adjust), "Anpassen", "Die Wände wurden nicht angepasst");
+  }
+
+  /** „Decke anlegen“ (#303), see {@link createSlab}. */
+  createSlab(slab: NewSlab): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(createSlab(slab), "Decke anlegen", "Die Decke wurde nicht angelegt");
   }
 
   /** „Wände anlegen“, see {@link createWalls}. */

@@ -550,6 +550,28 @@ async createWalls(walls: NewWall[], chain: WallChain) : Promise<Result<ChangeRes
 }
 },
 /**
+ * „Decke anlegen“ (#303): creates a slab in the open project on the Storey
+ * `slab.baseStorey`, its top on the Storey's elevation, with the outline `slab.outline`
+ * (a closed ring of points `[x, y]` in metres with the bulge of the piece to the next
+ * point, 0 straight) and the parameters `slab.parameters` of its Main Node, e.g. the
+ * Werkzeug-Voreinstellungen of the tool `slab` (`tool_presets`). A reference the project
+ * lacks falls back instead of blocking the slab (a Layer to the first Layer, an Assembly
+ * to the standard thickness without Building Material, a Building Material to none), and
+ * `notice` says so. Accepted, it is the Undo Step „Decke anlegen“; an outline with fewer
+ * than three points, without area or crossing itself is `blocked`, nothing is written,
+ * and `message` reads „Die Decke wurde nicht angelegt: …“. An error means there is no
+ * open project, a parameter is unknown or of the wrong kind, or the project folder could
+ * not be read or written.
+ */
+async createSlab(slab: NewSlab) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_slab", { slab }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2037,6 +2059,23 @@ export type ModelCommit = {
  */
 commitId: string }
 /**
+ * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewSlab = { 
+/**
+ * ID of the Base Storey, e.g. `storey-ground`: the top of the slab lies on its elevation.
+ */
+baseStorey: string; 
+/**
+ * The outline in plan, a closed ring of points, the last one joined back to the first.
+ */
+outline: OutlinePoint[]; 
+/**
+ * The parameters of the slab's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: thickness or Assembly, Layer.
+ */
+parameters: ParameterSetting[] }
+/**
  * Input of „Wand anlegen“, as the UI sends it; lengths in metres.
  */
 export type NewWall = { 
@@ -2105,6 +2144,20 @@ export type OutlineKind =
  * The outline of a wall below the cut plane, seen from above.
  */
 "view"
+/**
+ * One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
+ * piece from it to the next point, the tangent of a quarter of the arc's central angle (0
+ * straight, the only one so far).
+ */
+export type OutlinePoint = { 
+/**
+ * `[x, y]` in metres, in the project's frame.
+ */
+point: [number, number]; 
+/**
+ * The bulge of the piece to the next point, 0 for a straight one.
+ */
+bulge: number }
 /**
  * A lower or upper bound of a number.
  */
@@ -2644,6 +2697,39 @@ color: string;
  */
 width: number }
 /**
+ * A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,
+ * the hotspots of the viewport work with them.
+ */
+export type SceneSlab = { 
+/**
+ * ID of the slab's 3D Object.
+ */
+entityId: string; 
+/**
+ * The outline in plan, a closed ring of points with the bulge of the piece to the next
+ * one (ADR 0013).
+ */
+outline: OutlinePoint[]; 
+/**
+ * Total thickness (metres).
+ */
+thickness: number; 
+/**
+ * Height of the top face (metres): the elevation of the Base Storey plus the slab's
+ * offset, as the Project Kernel derives it.
+ */
+top: number; 
+/**
+ * Whether the slab's Layer is locked (#171). Optional in TypeScript, so that a slab
+ * without it is open.
+ */
+locked?: boolean; 
+/**
+ * Whether the AI may change the slab (#225). Optional in TypeScript, so that a slab
+ * without it is free.
+ */
+aiAccess?: AiAccess }
+/**
  * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
  */
 export type SceneSurface = { 
@@ -2827,7 +2913,14 @@ lineTypes: SceneLineType[];
  * Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
  * TypeScript, so that a scene without it is drawn with the first.
  */
-penSetId?: string | null }
+penSetId?: string | null; 
+/**
+ * The data of each slab of the Storey with typed slab parameters (#303), in the order
+ * of the project's 3D Objects; also of a slab the engine rejects. Their meshes stand in
+ * `meshes`, their contours in `outlines` and `lines`. Optional in TypeScript, so that a
+ * scene without it has no slabs; the core always sends it.
+ */
+slabs?: SceneSlab[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */

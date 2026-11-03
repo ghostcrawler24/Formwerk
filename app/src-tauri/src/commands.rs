@@ -18,9 +18,9 @@ use application_orchestrator::ai::{
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
-    Criterion, ErrorMessage, ModelCommit, NewWall, ObjectParameter, ObjectTransform, Orchestrator,
-    ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState, RecentProject,
-    StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    Criterion, ErrorMessage, ModelCommit, NewSlab, NewWall, ObjectParameter, ObjectTransform,
+    Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
+    RecentProject, StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -413,6 +413,20 @@ backend_commands! {
     /// kernel's text („invalid change: …“), and nothing is written.
     fn create_walls(walls: Vec<NewWall>, chain: WallChain) -> Result<ChangeResult, ErrorMessage>
         => create_walls(&walls, chain);
+
+    /// „Decke anlegen“ (#303): creates a slab in the open project on the Storey
+    /// `slab.baseStorey`, its top on the Storey's elevation, with the outline `slab.outline`
+    /// (a closed ring of points `[x, y]` in metres with the bulge of the piece to the next
+    /// point, 0 straight) and the parameters `slab.parameters` of its Main Node, e.g. the
+    /// Werkzeug-Voreinstellungen of the tool `slab` (`tool_presets`). A reference the project
+    /// lacks falls back instead of blocking the slab (a Layer to the first Layer, an Assembly
+    /// to the standard thickness without Building Material, a Building Material to none), and
+    /// `notice` says so. Accepted, it is the Undo Step „Decke anlegen“; an outline with fewer
+    /// than three points, without area or crossing itself is `blocked`, nothing is written,
+    /// and `message` reads „Die Decke wurde nicht angelegt: …“. An error means there is no
+    /// open project, a parameter is unknown or of the wrong kind, or the project folder could
+    /// not be read or written.
+    fn create_slab(slab: NewSlab) -> Result<ChangeResult, ErrorMessage> => create_slab(&slab);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

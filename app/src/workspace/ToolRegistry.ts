@@ -18,6 +18,7 @@ import { MARQUEE_TOOL } from "./Marquee";
 import { MEASURE_TOOL, type MeasureOver } from "./MeasureTool";
 import type { PointerField } from "./PointerField";
 import { SELECTION_TOOL } from "./SelectionTool";
+import { SLAB_TOOL } from "./SlabTool";
 import type { SelectableScene, Selection } from "./Selection";
 import { WALL_TOOL, type WallTool, type WallSegment } from "./WallTool";
 
@@ -25,7 +26,7 @@ import { WALL_TOOL, type WallTool, type WallSegment } from "./WallTool";
  * The tools of a view in the order of the toolbar; exactly one is on, the first at the start
  * („Auswahl“), and Escape goes back to it.
  */
-export const TOOLS = [SELECTION_TOOL, WALL_TOOL, MEASURE_TOOL, MARQUEE_TOOL] as const;
+export const TOOLS = [SELECTION_TOOL, WALL_TOOL, SLAB_TOOL, MEASURE_TOOL, MARQUEE_TOOL] as const;
 
 /** The ID of a tool of {@link TOOLS}, e.g. `"wall"`. */
 export type ToolId = (typeof TOOLS)[number]["id"];
