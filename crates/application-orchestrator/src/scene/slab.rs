@@ -104,7 +104,8 @@ impl ComponentSource for SlabSource {
     /// The contour of the slab, its outline with its arcs as chords (#304), in pen 1: seen from above (`view`) below the cut
     /// plane, as the contour of its cut where the plane cuts it; nothing above it. Each
     /// cut-out is one more closed line in the same pen (#307). With a cover hatch whose Hatch
-    /// Pattern exists, the outline is hatched (#320). No cut fill yet (#305).
+    /// Pattern exists, the outline is hatched (#320), without the cut-outs. No cut fill yet
+    /// (#305).
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let slab = &self.slab;
         let top = slab.top();
@@ -132,8 +133,9 @@ impl ComponentSource for SlabSource {
             layer: None,
             line_type: None,
         };
+        let cutouts = body.plan_cutouts();
         let mut lines = vec![line(&points)];
-        lines.extend(body.plan_cutouts().iter().map(|cutout| line(cutout)));
+        lines.extend(cutouts.iter().map(|cutout| line(cutout)));
         let cut_polygons = slab
             .cover_hatch()
             .filter(|cover| attributes.hatch_pattern(cover.hatch_pattern()).is_some())
@@ -142,7 +144,7 @@ impl ComponentSource for SlabSource {
                 SceneCutPolygon {
                     entity_id: slab.entity_id().to_string(),
                     layers: Vec::new(),
-                    points: points.clone(),
+                    points: with_holes(&points, &cutouts),
                     hatch_pattern_id: cover.hatch_pattern().to_string(),
                     foreground_pen: cover.foreground_pen(),
                     background_pen: cover.background_pen(),
@@ -184,4 +186,64 @@ impl ComponentSource for SlabSource {
             ai_access: AiAccess::Free,
         })
     }
+}
+
+/// The polygon `outline` with the `holes` inside it as one ring, which the even-odd rule of
+/// the plan (and a triangulation) fills like the outline without the holes: each hole hangs
+/// on the ring by a bridge there and back, from its leftmost corner straight to the left to the
+/// nearest edge of the ring so far, and runs against the outline. The holes are taken from
+/// left to right, so no bridge crosses a hole still to come. A hole whose bridge meets no edge
+/// (one not inside the outline) stays out.
+fn with_holes(outline: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> Vec<[f64; 2]> {
+    let area = |ring: &[[f64; 2]]| {
+        ring.iter()
+            .zip(ring.iter().cycle().skip(1))
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum::<f64>()
+    };
+    let leftmost = |ring: &[[f64; 2]]| {
+        (0..ring.len())
+            .min_by(|&a, &b| {
+                ring[a][0]
+                    .total_cmp(&ring[b][0])
+                    .then(ring[a][1].total_cmp(&ring[b][1]))
+            })
+            .unwrap_or(0)
+    };
+    let mut holes: Vec<&Vec<[f64; 2]>> = holes.iter().filter(|hole| hole.len() >= 3).collect();
+    holes.sort_by(|a, b| a[leftmost(a)][0].total_cmp(&b[leftmost(b)][0]));
+    let outer = area(outline);
+    let mut ring = outline.to_vec();
+    for hole in holes {
+        let mut hole = hole.clone();
+        if area(&hole) * outer > 0.0 {
+            hole.reverse();
+        }
+        let start = leftmost(&hole);
+        let corner = hole[start];
+        // The nearest crossing of the line to the left of the corner with an edge of the ring;
+        // an edge counts from its first point on, without its last.
+        let mut nearest: Option<(f64, usize, [f64; 2])> = None;
+        for index in 0..ring.len() {
+            let (a, b) = (ring[index], ring[(index + 1) % ring.len()]);
+            if (a[1] > corner[1]) == (b[1] > corner[1]) {
+                continue;
+            }
+            let x = a[0] + (corner[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            let distance = corner[0] - x;
+            if distance >= 0.0 && nearest.is_none_or(|(nearest, ..)| distance < nearest) {
+                nearest = Some((distance, index, [x, corner[1]]));
+            }
+        }
+        let Some((_, index, bridge)) = nearest else {
+            continue;
+        };
+        let mut joined = ring[..=index].to_vec();
+        joined.push(bridge);
+        joined.extend(hole[start..].iter().chain(&hole[..start]));
+        joined.extend([corner, bridge]);
+        joined.extend(&ring[index + 1..]);
+        ring = joined;
+    }
+    ring
 }

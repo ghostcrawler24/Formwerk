@@ -4,8 +4,8 @@
 //! none.
 
 use application_orchestrator::{
-    ChangeResult, ChangeStatus, NewSlab, OutlinePoint, ParameterSetting, ParameterValue,
-    ProjectState, SceneHatchOrientation,
+    ChangeResult, ChangeStatus, NewSlab, NewSlabCutout, OutlinePoint, ParameterSetting,
+    ParameterValue, ProjectState, SceneHatchOrientation,
 };
 
 mod support;
@@ -171,4 +171,86 @@ fn assert_orientation(actual: &SceneHatchOrientation, expected: SceneHatchOrient
             && close(actual.y_axis, expected.y_axis),
         "{actual:?} instead of {expected:?}"
     );
+}
+
+/// Whether `point` lies inside `polygon` by the even-odd rule the plan fills hatches with.
+fn even_odd_inside(polygon: &[[f64; 2]], point: [f64; 2]) -> bool {
+    let mut inside = false;
+    for (index, a) in polygon.iter().enumerate() {
+        let b = polygon[(index + 1) % polygon.len()];
+        if (a[1] > point[1]) != (b[1] > point[1])
+            && point[0] < a[0] + (point[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+        {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+#[test]
+fn the_cover_hatch_leaves_out_the_cut_outs_of_the_slab() {
+    // #307: a slab of 6 × 4 m with a hole of 1 × 2 m and one of 1 × 1 m, hatched.
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    let ring = |points: [[f64; 2]; 4]| -> Vec<OutlinePoint> {
+        points
+            .iter()
+            .map(|&point| OutlinePoint { point, bulge: 0.0 })
+            .collect()
+    };
+    orchestrator
+        .create_slab(&NewSlab {
+            outline: ring([[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]]),
+            ..slab()
+        })
+        .unwrap();
+    for points in [
+        [[2.0, 1.0], [3.0, 1.0], [3.0, 3.0], [2.0, 3.0]],
+        [[4.0, 1.0], [5.0, 1.0], [5.0, 2.0], [4.0, 2.0]],
+    ] {
+        let result = orchestrator
+            .create_slab_cutout(&NewSlabCutout {
+                slab_id: "slab-001".to_string(),
+                ring: ring(points),
+            })
+            .unwrap();
+        assert_eq!(
+            result.status,
+            ChangeStatus::Accepted,
+            "{:?}",
+            result.message
+        );
+    }
+
+    let result = change(
+        &mut orchestrator,
+        &[set("coverHatchRef", text("hatch-diagonal"))],
+    );
+
+    let hatches = cover_hatches(&result.state);
+    assert_eq!(hatches.len(), 1);
+    let points = &hatches[0].points;
+    let area = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum::<f64>()
+        .abs()
+        / 2.0;
+    assert!((area - 21.0).abs() < 1e-9, "{area}: {points:?}");
+    for (point, inside) in [
+        ([1.0, 2.0], true),
+        ([3.5, 1.5], true),
+        ([5.5, 3.5], true),
+        ([2.5, 2.0], false),
+        ([4.5, 1.5], false),
+    ] {
+        assert_eq!(
+            even_odd_inside(points, point),
+            inside,
+            "{point:?}: {points:?}"
+        );
+    }
 }
