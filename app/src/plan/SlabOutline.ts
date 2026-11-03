@@ -31,6 +31,10 @@ export function editedRing(ring: readonly Vertex[], operation: OutlineOperation)
     }
     case "deletePoint":
       return operation.index < ring.length ? deletePoint(ring, operation.index) : null;
+    case "addPolygon":
+    case "subtractPolygon":
+      // Not a change of the ring alone: it also closes or opens cut-outs (`EditSlabPolygon.ts`).
+      return null;
   }
 }
 

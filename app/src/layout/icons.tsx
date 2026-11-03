@@ -259,4 +259,18 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M12.5 1.5v3M12.5 8.5v3M8 6h3M14 6h3M9.5 3l1.2 1.2M14.3 7.8l1.2 1.2M15.5 3l-1.2 1.2" strokeLinecap="round" />
     </>
   ),
+  // A pentagon with a plus sign beside it (Polygon addieren).
+  "polygon-add": (
+    <>
+      <path d="M6 3l4.5 3.3-1.7 5.2H3.2L1.5 6.3z" strokeLinejoin="round" />
+      <path d="M14 10v6M11 13h6" />
+    </>
+  ),
+  // The same pentagon with a minus sign (Polygon abziehen).
+  "polygon-subtract": (
+    <>
+      <path d="M6 3l4.5 3.3-1.7 5.2H3.2L1.5 6.3z" strokeLinejoin="round" />
+      <path d="M11 13h6" />
+    </>
+  ),
 };

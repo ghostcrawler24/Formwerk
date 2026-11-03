@@ -990,3 +990,179 @@ fn decke_aus_waenden() {
         ],
     );
 }
+
+/// The polygon `points` as „Polygon addieren/abziehen“ sends it, each `(point, bulge of the
+/// piece to the next one)`.
+fn polygon_operation(kind: &str, points: &[([f64; 2], f64)]) -> serde_json::Value {
+    let ring: Vec<serde_json::Value> = points
+        .iter()
+        .map(|(point, bulge)| json!({ "point": point, "bulge": bulge }))
+        .collect();
+    json!({ "kind": kind, "ring": ring })
+}
+
+#[test]
+fn polygon_addieren() {
+    check_parity(
+        "polygon-addieren",
+        "„Polygon addieren“ (#310) in einer Decke von 6 × 4 m mit einer Aussparung: ein Anbau mit \
+         Halbkreis am Rand, ein Polygon über der Aussparung (schließt sie teilweise), ein Polygon \
+         an der Aussparung (vergrößert sie), eines abseits (Fehler, die Decke bliebe nicht ein \
+         Stück), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation("addPolygon", &[([6.0, 1.0], 1.0), ([6.0, 3.0], 0.0)])
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "addPolygon",
+                        &[
+                            ([2.0, 1.5], 0.0),
+                            ([4.0, 1.5], 0.0),
+                            ([4.0, 2.5], 0.0),
+                            ([2.0, 2.5], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    polygon_operation(
+                        "addPolygon",
+                        &[
+                            ([1.0, 0.5], 0.0),
+                            ([1.5, 0.5], 0.0),
+                            ([1.5, 1.5], 0.0),
+                            ([1.0, 1.5], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "addPolygon",
+                        &[([8.0, 0.0], 0.0), ([9.0, 0.0], 0.0), ([9.0, 1.0], 0.0)]
+                    )
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn polygon_abziehen() {
+    check_parity(
+        "polygon-abziehen",
+        "„Polygon abziehen“ (#310) in einer Decke von 6 × 4 m: ein Rücksprung am Rand, ein Kreis \
+         ganz innen (Aussparung), ein Polygon an dieser Aussparung (verkleinert sie), ein \
+         Halbkreis am Rand, ein Polygon, das die Decke teilt (Fehler), eines, das sie ganz \
+         wegnähme (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([4.0, -1.0], 0.0),
+                            ([7.0, -1.0], 0.0),
+                            ([7.0, 1.0], 0.0),
+                            ([4.0, 1.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation("subtractPolygon", &[([1.0, 2.0], 1.0), ([3.0, 2.0], 1.0)])
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([2.0, 1.0], 0.0),
+                            ([4.0, 1.0], 0.0),
+                            ([4.0, 3.0], 0.0),
+                            ([2.0, 3.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation("subtractPolygon", &[([2.0, 4.0], 1.0), ([4.0, 4.0], 0.0)])
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([3.5, -1.0], 0.0),
+                            ([4.5, -1.0], 0.0),
+                            ([4.5, 5.0], 0.0),
+                            ([3.5, 5.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([-1.0, -1.0], 0.0),
+                            ([7.0, -1.0], 0.0),
+                            ([7.0, 5.0], 0.0),
+                            ([-1.0, 5.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

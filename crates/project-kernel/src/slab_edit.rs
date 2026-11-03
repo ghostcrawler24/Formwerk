@@ -9,12 +9,13 @@
 //! versetzen/krümmen) and #313 (Kantenwinkel) add theirs as further variants.
 
 use crate::component::slab::cutouts::slab_cutouts;
-use crate::component::slab::outline::{slab_outline, vertices};
+use crate::component::slab::outline::{OutlinePoint, slab_outline, vertices};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::plane::{Point, sub};
 use crate::polygon::{Vertex, crosses_itself, encloses_area, relation};
 use crate::slab_cutout::{Beyond, indentation, place_cutout, write_rings};
+use crate::slab_polygon::{Combine, combine_polygon, drawn_polygon};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// Input of „Umriss bearbeiten“: which ring of which slab, and what is done to it.
@@ -50,6 +51,14 @@ pub enum OutlineOperation {
     /// „Punkt löschen“: point `index` goes, while at least three stay; the edges at it become
     /// one whose arc spans both their central angles (straight for two straight ones).
     DeletePoint { index: usize },
+    /// „Polygon addieren“ (#310): the polygon `ring`, drawn over the slab, is united with the
+    /// ring, arcs included. On the outline it widens it and closes the cut-outs it covers; on
+    /// a cut-out it makes it bigger.
+    AddPolygon { ring: Vec<OutlinePoint> },
+    /// „Polygon abziehen“ (#310): the polygon `ring` is taken from the ring. On the outline it
+    /// makes a recess, or a new cut-out where it lies wholly inside; on a cut-out it makes it
+    /// smaller.
+    SubtractPolygon { ring: Vec<OutlinePoint> },
 }
 
 impl OutlineOperation {
@@ -59,6 +68,10 @@ impl OutlineOperation {
             Self::InsertPoint { .. } => ("Punkt einfügen", "Der Punkt wurde nicht eingefügt"),
             Self::MovePoint { .. } => ("Punkt verschieben", "Der Punkt wurde nicht verschoben"),
             Self::DeletePoint { .. } => ("Punkt löschen", "Der Punkt wurde nicht gelöscht"),
+            Self::AddPolygon { .. } => ("Polygon addieren", "Das Polygon wurde nicht addiert"),
+            Self::SubtractPolygon { .. } => {
+                ("Polygon abziehen", "Das Polygon wurde nicht abgezogen")
+            }
         }
     }
 }
@@ -98,6 +111,18 @@ pub(crate) fn edit_slab_outline(
     };
     let outline = vertices(&outline);
     let mut cutouts: Vec<Vec<Vertex>> = cutouts.iter().map(|cutout| vertices(cutout)).collect();
+    if let OutlineOperation::AddPolygon { ring: polygon }
+    | OutlineOperation::SubtractPolygon { ring: polygon } = operation
+    {
+        let how = match operation {
+            OutlineOperation::AddPolygon { .. } => Combine::Add,
+            _ => Combine::Subtract,
+        };
+        let drawn = drawn_polygon(polygon)?;
+        let new_outline = combine_polygon(slab_id, *ring, &outline, &mut cutouts, drawn, how)?;
+        write_rings(json, new_outline.as_deref(), &cutouts);
+        return Ok(edits.into_changed_records());
+    }
     let (edited, what) = match ring {
         OutlineRing::Outline => (&outline, format!("the outline of {slab_id}")),
         OutlineRing::Cutout(index) => (
@@ -132,6 +157,9 @@ pub(crate) fn edit_slab_outline(
                 return Err(invalid(format!("at least 3 points must stay in {what}")));
             }
             delete_point(edited, index)
+        }
+        OutlineOperation::AddPolygon { .. } | OutlineOperation::SubtractPolygon { .. } => {
+            unreachable!("polygons are combined above")
         }
     };
     if !encloses_area(&changed) {
@@ -174,7 +202,7 @@ fn finite(point: Point) -> Result<(), ProjectKernelError> {
 /// The new outline `outline` of the slab `slab_id` with the cut-outs `cutouts` fitted in: a
 /// cut-out that the outline touches or crosses is cut out of it, an indentation, and goes from
 /// the list. A cut-out that would lie wholly outside is a [`ProjectKernelError::InvalidChange`].
-fn fit_cutouts(
+pub(crate) fn fit_cutouts(
     slab_id: &str,
     mut outline: Vec<Vertex>,
     cutouts: &mut Vec<Vec<Vertex>>,

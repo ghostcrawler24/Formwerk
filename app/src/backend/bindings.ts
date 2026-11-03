@@ -2227,7 +2227,16 @@ export type OutlineOperation =
 /**
  * „Punkt löschen“: point `index` goes, while three stay.
  */
-{ kind: "deletePoint"; index: number }
+{ kind: "deletePoint"; index: number } | 
+/**
+ * „Polygon addieren“ (#310): the polygon `ring`, in the format of the outline, is united
+ * with the ring.
+ */
+{ kind: "addPolygon"; ring: OutlinePoint[] } | 
+/**
+ * „Polygon abziehen“ (#310): the polygon `ring` is taken from the ring.
+ */
+{ kind: "subtractPolygon"; ring: OutlinePoint[] }
 /**
  * One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
  * piece from it to the next point, the tangent of a quarter of the arc's central angle (0

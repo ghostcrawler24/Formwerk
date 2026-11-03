@@ -5,6 +5,7 @@
 use project_kernel::ProjectChange;
 use serde::Deserialize;
 
+use crate::slab_creation::OutlinePoint;
 use crate::{ChangeResult, Orchestrator, OrchestratorError};
 
 /// Input of „Umriss bearbeiten“, as the UI sends it; lengths in metres.
@@ -30,7 +31,7 @@ pub enum OutlineRing {
 
 /// What „Umriss bearbeiten“ does to a ring, by its `kind`. Points and edges are counted from 0
 /// in the order of the ring; edge `i` runs from point `i` to the next one.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum OutlineOperation {
     /// „Punkt einfügen“: a new point after point `edge`, at `point`, `[x, y]`.
@@ -39,6 +40,11 @@ pub enum OutlineOperation {
     MovePoint { index: u32, to: [f64; 2] },
     /// „Punkt löschen“: point `index` goes, while three stay.
     DeletePoint { index: u32 },
+    /// „Polygon addieren“ (#310): the polygon `ring`, in the format of the outline, is united
+    /// with the ring.
+    AddPolygon { ring: Vec<OutlinePoint> },
+    /// „Polygon abziehen“ (#310): the polygon `ring` is taken from the ring.
+    SubtractPolygon { ring: Vec<OutlinePoint> },
 }
 
 impl From<OutlineRing> for project_kernel::OutlineRing {
@@ -64,6 +70,12 @@ impl From<OutlineOperation> for project_kernel::OutlineOperation {
             OutlineOperation::DeletePoint { index } => Self::DeletePoint {
                 index: index as usize,
             },
+            OutlineOperation::AddPolygon { ring } => Self::AddPolygon {
+                ring: ring.iter().map(Into::into).collect(),
+            },
+            OutlineOperation::SubtractPolygon { ring } => Self::SubtractPolygon {
+                ring: ring.iter().map(Into::into).collect(),
+            },
         }
     }
 }
@@ -71,7 +83,8 @@ impl From<OutlineOperation> for project_kernel::OutlineOperation {
 impl Orchestrator {
     /// Does the operation of `edit` to a ring of its slab through „Änderung anwenden“ of the
     /// Project Kernel, then reloads the project through the kernel: one Undo Step named after
-    /// the operation („Punkt einfügen“, „Punkt verschieben“, „Punkt löschen“) that writes only
+    /// the operation („Punkt einfügen“, „Punkt verschieben“, „Punkt löschen“, „Polygon addieren“,
+    /// „Polygon abziehen“) that writes only
     /// the slab's record. The kernel normalises the result like a new cut-out: a cut-out
     /// brought onto or beyond the outline becomes an indentation of it.
     ///
@@ -87,7 +100,7 @@ impl Orchestrator {
             project_kernel::SlabOutlineEdit {
                 slab_id: edit.slab_id.clone(),
                 ring: edit.ring.into(),
-                operation: edit.operation.into(),
+                operation: edit.operation.clone().into(),
             },
         ))
     }

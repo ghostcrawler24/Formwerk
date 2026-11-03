@@ -95,6 +95,9 @@ test("a click on the body of a selected wall starts the move at once and opens t
     { name: "Versetzen", active: false },
     // #148
     { name: "Multiplizieren", active: false },
+    // #310
+    { name: "Polygon addieren", active: false },
+    { name: "Polygon abziehen", active: false },
   ]);
   // Beside the click, in px from the top left corner of the plan.
   expect(palette()).toHaveStyle({ left: "560px", top: "305px" });

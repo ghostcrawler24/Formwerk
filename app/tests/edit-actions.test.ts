@@ -51,6 +51,9 @@ test("the Pet Palette offers the Edit Actions of the list on each kind of hotspo
     ["Erhöhen", null, null],
     ["Versetzen", null, "Nur eine Wand auf einmal lässt sich versetzen."],
     ["Multiplizieren", "Ctrl+U", null],
+    // #310: refused beyond a slab only where the hotspot is known.
+    ["Polygon addieren", null, "Nur an einer Decke."],
+    ["Polygon abziehen", null, "Nur an einer Decke."],
   ]);
   expect(shown(petPaletteActions("endpoint", BOTH, WALLS)).at(-1)).toEqual([
     "Schnittpunkt",

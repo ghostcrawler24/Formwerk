@@ -48,6 +48,7 @@ mod slab_creation;
 mod slab_cutout;
 mod slab_edit;
 mod slab_from_walls;
+mod slab_polygon;
 mod split_objects;
 mod storey_change;
 mod storey_move;

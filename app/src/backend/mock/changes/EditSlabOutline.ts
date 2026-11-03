@@ -4,6 +4,7 @@ import { editedRing } from "../../../plan/SlabOutline";
 import { invalid, type MockChange } from "../MockProject";
 import { slabsOf } from "../Slabs";
 import { indentation, placeCutout, verticesOf, withRings } from "./CreateSlabCutout";
+import { combinePolygon, drawnPolygon } from "./EditSlabPolygon";
 
 /**
  * „Umriss bearbeiten“ (#309) like the kernel (`slab_edit.rs`): the operation done to the
@@ -24,6 +25,23 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
     }
     const outline = verticesOf(slab.outline);
     const cutouts = (slab.cutouts ?? []).map(verticesOf);
+    if (operation.kind === "addPolygon" || operation.kind === "subtractPolygon") {
+      const drawn = drawnPolygon(operation.ring);
+      if (typeof drawn === "string") {
+        return invalid(drawn);
+      }
+      const combined = combinePolygon(
+        slabId,
+        ring.kind === "outline" ? null : ring.index,
+        outline,
+        cutouts,
+        drawn,
+        operation.kind === "addPolygon" ? "add" : "subtract",
+      );
+      return typeof combined === "string"
+        ? invalid(combined)
+        : withRings(state, slab, combined.outline ?? outline, combined.cutouts);
+    }
     const edited = ring.kind === "outline" ? outline : cutouts[ring.index];
     if (edited === undefined) {
       return invalid(
@@ -74,7 +92,7 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
  * (`fit_cutouts`): a cut-out that the outline touches or crosses is cut out of it and goes; the
  * kernel's text of the error for one wholly outside.
  */
-function fitCutouts(
+export function fitCutouts(
   slabId: string,
   outline: Vertex[],
   cutouts: readonly Vertex[][],

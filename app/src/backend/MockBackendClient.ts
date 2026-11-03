@@ -745,6 +745,8 @@ export class MockBackendClient implements BackendClient {
       insertPoint: ["Punkt einfügen", "Der Punkt wurde nicht eingefügt"],
       movePoint: ["Punkt verschieben", "Der Punkt wurde nicht verschoben"],
       deletePoint: ["Punkt löschen", "Der Punkt wurde nicht gelöscht"],
+      addPolygon: ["Polygon addieren", "Das Polygon wurde nicht addiert"],
+      subtractPolygon: ["Polygon abziehen", "Das Polygon wurde nicht abgezogen"],
     }[edit.operation.kind];
     return this.#apply(editSlabOutline(edit), title, failure);
   }

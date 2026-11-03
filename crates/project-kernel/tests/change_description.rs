@@ -327,6 +327,26 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             ProjectChange::EditSlabOutline(SlabOutlineEdit {
                 slab_id: "slab-001".to_string(),
                 ring: OutlineRing::Outline,
+                operation: OutlineOperation::AddPolygon { ring: Vec::new() },
+            }),
+            "Polygon addieren",
+            "Das Polygon wurde nicht addiert",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::SubtractPolygon { ring: Vec::new() },
+            }),
+            "Polygon abziehen",
+            "Das Polygon wurde nicht abgezogen",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
                 operation: OutlineOperation::DeletePoint { index: 0 },
             }),
             "Punkt löschen",

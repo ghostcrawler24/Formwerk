@@ -45,6 +45,7 @@ import { SPLIT_ACTION } from "./SplitAction";
 import { SPLIT_LINE_ACTION } from "./SplitLineAction";
 import { STOREY_MOVE_ACTION } from "./StoreyMoveDialog";
 import type { EditAction, ToolEdits } from "./ToolRegistry";
+import { POLYGON_ADD_ACTION, POLYGON_SUBTRACT_ACTION } from "./SlabPolygonActions";
 import { VERTEX_DELETE_ACTION, VERTEX_INSERT_ACTION, VERTEX_MOVE_ACTION } from "./VertexActions";
 
 /** No slabs, the same list on every render. */
@@ -75,6 +76,8 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   VERTEX_MOVE_ACTION,
   VERTEX_DELETE_ACTION,
   VERTEX_INSERT_ACTION,
+  POLYGON_ADD_ACTION,
+  POLYGON_SUBTRACT_ACTION,
 ];
 
 /**

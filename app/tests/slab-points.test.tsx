@@ -132,11 +132,16 @@ test("the Pet Palette at a point offers Punkt verschieben and Punkt löschen, at
   const plan = await planWithSelectedSlab(backendOf(musterhaus(SLAB)));
 
   fireEvent.click(plan, at(plan, { x: 5, y: 3 }));
-  expect(entryNames()).toEqual(["Punkt verschieben", "Punkt löschen"]);
+  expect(entryNames()).toEqual([
+    "Punkt verschieben",
+    "Punkt löschen",
+    "Polygon addieren",
+    "Polygon abziehen",
+  ]);
   fireEvent.keyDown(document.body, { key: "Escape" });
 
   fireEvent.click(plan, at(plan, { x: 3, y: 1 }));
-  expect(entryNames()).toEqual(["Punkt einfügen"]);
+  expect(entryNames()).toEqual(["Punkt einfügen", "Polygon addieren", "Polygon abziehen"]);
 });
 
 test("Punkt verschieben moves a point of the outline through the backend, one Undo Step", async () => {

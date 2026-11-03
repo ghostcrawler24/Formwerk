@@ -324,7 +324,10 @@ export type ActionIcon =
   | "vertex-insert"
   | "vertex-delete"
   // The method Zauberstab of the tool *Decke* (#317).
-  | "magic-wand";
+  | "magic-wand"
+  // The Pet Palette at a slab: add a polygon to its outline, take one from it (#310).
+  | "polygon-add"
+  | "polygon-subtract";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
