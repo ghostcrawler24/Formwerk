@@ -346,6 +346,40 @@ fn a_layer_the_assembly_lacks_is_a_validation_error_that_blocks_setting_it() {
 }
 
 #[test]
+fn a_layer_in_slope_that_runs_out_to_no_thickness_is_a_validation_error_that_blocks_setting_it()
+{
+    // Layer 2 of 0.2 m falls 10 % along x from x = 0: 2 m on it has no thickness left, and
+    // the layer above would press into the one below.
+    let fixture = project_with_a_slab(assembly());
+
+    let outcome = apply_change(
+        fixture.path(),
+        &set(slope([0.0, 1.0], [1.0, 0.0], 0.1, Some(2))),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    let errors: Vec<&str> = outcome
+        .report()
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| diagnostic.message())
+        .collect();
+    assert_eq!(
+        errors,
+        ["slab slab-001 slope 1 lets layer 2 of 0.2 m run out to no thickness 2 m from its start"]
+    );
+    // 4 % leaves it 0.04 m at x = 4; the whole slab in slope keeps its thickness anyway.
+    accept(&fixture, &set(slope([0.0, 1.0], [1.0, 0.0], 0.04, Some(2))));
+    accept(
+        &fixture,
+        &edit(SlopeOperation::Set {
+            index: Some(0),
+            slope: slope([0.0, 1.0], [1.0, 0.0], 0.1, None),
+        }),
+    );
+}
+
+#[test]
 fn slopes_in_the_file_that_cannot_be_built_are_validation_errors() {
     for (slopes, error) in [
         (

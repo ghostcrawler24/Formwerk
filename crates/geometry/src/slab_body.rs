@@ -54,6 +54,10 @@ const ALONG_TOLERANCE: f64 = 1e-6;
 /// where the part of the neighbouring slope area meets it.
 pub const SLOPE_DIVIDER: &str = "slope-divider";
 
+/// The least thickness a layer in slope keeps over its slope area (metres), as the Project
+/// Kernel checks it.
+const LEAST_THICKNESS: f64 = 1e-6;
+
 /// A slab as the geometry builds it: its outline in plan, the height of its top face and the
 /// thicknesses of its layers from the top down.
 #[derive(Debug, Clone, PartialEq)]
@@ -367,17 +371,38 @@ impl SlabBody {
     }
 
     /// A slope whose plane is upright, so that it runs along the extrusion and cuts no top
-    /// off it, as [`SolidDefect::PlaneAlongExtrusion`] (#314); `Ok` for any other slab.
+    /// off it, as [`SolidDefect::PlaneAlongExtrusion`] (#314), and a layer in slope whose top
+    /// comes down to its underside anywhere in its slope area as [`SolidDefect::LayerRunsOut`];
+    /// `Ok` for any other slab.
     pub(crate) fn check_slope(&self) -> Result<(), GeometryError> {
+        let invalid = |defect| {
+            Err(GeometryError::InvalidSolid {
+                entity_id: self.entity_id.clone(),
+                defect,
+            })
+        };
         for SlabSlope { plane, .. } in &self.slopes {
             let [nx, ny, nz] = plane.normal;
             let least = (nx * nx + ny * ny + nz * nz).sqrt() * 1e-9;
             // Upright, or not a number.
             if nz.partial_cmp(&least) != Some(std::cmp::Ordering::Greater) {
-                return Err(GeometryError::InvalidSolid {
-                    entity_id: self.entity_id.clone(),
-                    defect: SolidDefect::PlaneAlongExtrusion,
-                });
+                return invalid(SolidDefect::PlaneAlongExtrusion);
+            }
+        }
+        for slope in &self.slopes {
+            let Some(layer) = slope.layer else {
+                // The whole slab follows the plane and keeps its thickness.
+                continue;
+            };
+            let (Some(top_plane), _) = self.sloped_faces(Some(slope), layer) else {
+                continue;
+            };
+            let Some(above) = self.layer_thicknesses.get(..=layer) else {
+                continue;
+            };
+            let underside = self.top - above.iter().sum::<f64>();
+            if heights_on(&slope.area, &top_plane)[0] <= underside + LEAST_THICKNESS {
+                return invalid(SolidDefect::LayerRunsOut);
             }
         }
         Ok(())

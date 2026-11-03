@@ -154,6 +154,10 @@ pub enum SolidDefect {
     /// The plane of a slope of a slab runs along the extrusion of its layers, so that it
     /// cuts no top face off them (#314).
     PlaneAlongExtrusion,
+    /// The top of a layer in slope of a slab reaches its underside somewhere in its slope
+    /// area, so that the layer runs out to no thickness and the layers above it would press
+    /// into those below.
+    LayerRunsOut,
 }
 
 impl fmt::Display for SolidDefect {
@@ -168,6 +172,7 @@ impl fmt::Display for SolidDefect {
             Self::ZeroNormal => "the plane of a trim has a normal without length",
             Self::TrimmedAway => "the plane of a trim cuts the whole solid away",
             Self::PlaneAlongExtrusion => "the plane of a slope runs along the extrusion",
+            Self::LayerRunsOut => "a layer in slope runs out to no thickness",
         })
     }
 }

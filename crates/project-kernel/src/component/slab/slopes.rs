@@ -38,6 +38,9 @@ const ASIDE: f64 = 1e-6;
 /// How far apart two slope areas may lie at their slope divider and still meet (metres).
 const HEIGHT_TOLERANCE: f64 = 1e-6;
 
+/// The least thickness a layer in slope keeps over its slope area (metres).
+const LEAST_THICKNESS: f64 = 1e-6;
+
 /// One slope arrow of `parameters.slopes` as the file has it, its direction of any length.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct SlopeEntry {
@@ -392,10 +395,11 @@ pub(crate) fn z_extent(
 /// slab `json`: no list of slopes; per slope, in this order, a direction without length, a
 /// negative slope, a layer the slab lacks; no list of slope dividers; per slope divider no
 /// length, a part outside the outline and an end in the open (#315); a slope that starts
-/// outside the slab; without slope dividers more than one slope, with them two slopes in one
-/// slope area and neighbouring slope areas that do not meet at the same height at their slope
-/// divider. A slope of a flat roof (`function` `flatRoof`) below `minimumSlope` of the
-/// Project Settings is a warning.
+/// outside the slab; a slope of a layer that lets it run out to no thickness in its slope
+/// area; without slope dividers more than one slope, with them two slopes in one slope area
+/// and neighbouring slope areas that do not meet at the same height at their slope divider.
+/// A slope of a flat roof (`function` `flatRoof`) below `minimumSlope` of the Project
+/// Settings is a warning.
 pub(super) fn validate_slopes(
     record: &ProjectRecord,
     json: &Value,
@@ -514,13 +518,40 @@ pub(super) fn validate_slopes(
                 Placed::Area(_) | Placed::Taken(_) => {}
             }
         }
+        let thicknesses: Vec<f64> = wall_layers(snapshot, json)
+            .unwrap_or_default()
+            .iter()
+            .map(|layer| layer.thickness())
+            .collect();
+        // A layer in slope keeps some thickness over its slope area; the whole slab in slope
+        // keeps its own everywhere.
+        for (&(index, start, direction), place) in numbered.iter().zip(&places) {
+            let (Placed::Area(area), Some(layer)) = (*place, slopes[index].layer) else {
+                continue;
+            };
+            let ratio = slopes[index].slope;
+            let Some(&thickness) = (layer as usize)
+                .checked_sub(1)
+                .and_then(|layer| thicknesses.get(layer))
+            else {
+                continue;
+            };
+            if !(ratio > 0.0 && ratio.is_finite()) {
+                continue;
+            }
+            let [_, far] = reach_along(&areas[area], start, direction);
+            if ratio * far >= thickness - LEAST_THICKNESS {
+                error(format!(
+                    "slab {id} slope {} lets layer {layer} of {} m run out to no thickness {} m \
+                     from its start",
+                    index + 1,
+                    number(thickness),
+                    number(thickness / ratio)
+                ));
+            }
+        }
         if !dividers.is_empty() {
             let top = slab_top(snapshot, json);
-            let thicknesses: Vec<f64> = wall_layers(snapshot, json)
-                .unwrap_or_default()
-                .iter()
-                .map(|layer| layer.thickness())
-                .collect();
             // The number of the slope that slopes each slope area and the slope as the typed
             // parameters resolve it; `None` for a flat slope area.
             let mut slope_of: Vec<Option<(usize, SlabSlope)>> = vec![None; areas.len()];

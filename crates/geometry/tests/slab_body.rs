@@ -357,6 +357,27 @@ fn a_slope_whose_plane_is_upright_is_reported_before_the_engine() {
     );
 }
 
+#[test]
+fn a_layer_in_slope_that_runs_out_to_no_thickness_is_reported_before_the_engine() {
+    // The middle layer of 0.05 m falls 2 % along x from x = 0: at x = 2.5 it has no
+    // thickness left, at x = 4 its top lies 0.03 m below its underside.
+    let slab = sloped(0.0, vec![0.015, 0.05, 0.015], 0.0, -0.015, Some(1));
+
+    assert_eq!(
+        slab.display_meshes(&PrismEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::LayerRunsOut,
+        })
+    );
+    // The whole slab in slope keeps its thickness everywhere.
+    assert!(
+        sloped(0.0, vec![0.05], 0.0, 0.0, None)
+            .display_meshes(&PrismEngine)
+            .is_ok()
+    );
+}
+
 // --- slope areas (#315) ---------------------------------------------------------------------
 
 /// The slab of [`sloped`] with a valley at x = 2: both halves fall 2 % towards it from their
