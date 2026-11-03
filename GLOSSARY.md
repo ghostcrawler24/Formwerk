@@ -124,7 +124,7 @@ Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, w
 _Avoid_: Leere Öffnung
 
 **Slope Area (Gefällefläche)**:
-Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe.
+Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe. Gespeichert werden nur die Teilungslinien und je Gefällefläche ein Pfeil, nie die Fläche selbst; ohne Pfeil liegt sie eben.
 _Avoid_: Gefällezone
 
 **Solid Operation (Verschneidung)**:

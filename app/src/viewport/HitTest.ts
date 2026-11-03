@@ -112,6 +112,7 @@ export function hitTest(shapes: HitShapes, point: ProjectPoint, pixelsPerMetre: 
     ...referenceLinesAt(shapes.walls, point, REFERENCE_LINE_PIXELS / pixelsPerMetre),
     ...slabEdges(slabs, point, HOTSPOT_PIXELS / pixelsPerMetre, EDGE_PIXELS / pixelsPerMetre),
     ...slopeArrowsAt(shapes.slabs ?? [], point, SLOPE_ARROW_PIXELS / pixelsPerMetre),
+    ...slopeDividersAt(shapes.slabs ?? [], point, SLOPE_ARROW_PIXELS / pixelsPerMetre),
     ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
   ];
   return {
@@ -362,6 +363,27 @@ function slopeArrowsAt(
     });
   }
   return arrows.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/**
+ * The slope dividers of `slabs` whose line lies within `strip` of `point`, the nearest first
+ * (#315), by the strip of a slope arrow.
+ */
+function slopeDividersAt(
+  slabs: readonly ViewportSlab[],
+  point: Point,
+  strip: number,
+): ViewportHotspot[] {
+  const dividers: [number, ViewportHotspot][] = [];
+  for (const slab of slabs) {
+    (slab.slopeDividers ?? []).forEach(({ from, to }, index) => {
+      const away = segmentDistance(point, { x: from[0], y: from[1] }, { x: to[0], y: to[1] });
+      if (away <= strip) {
+        dividers.push([away, { kind: "slopeDivider", entityId: slab.entityId, index }]);
+      }
+    });
+  }
+  return dividers.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
 }
 
 /** How far `point` lies from the segment from `a` to `b`. */

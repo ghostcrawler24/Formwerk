@@ -191,6 +191,16 @@ impl Piece {
         }
     }
 
+    /// Whether `point` lies on the piece, within [`TOLERANCE`] of it: on its line or circle
+    /// and between its ends.
+    pub fn runs_through(&self, point: Point) -> bool {
+        let on_it = match *self {
+            Self::Line { from, to } => distance_from_line(from, to, point) <= TOLERANCE,
+            Self::Arc { arc, .. } => (distance(point, arc.centre) - arc.radius).abs() <= TOLERANCE,
+        };
+        on_it && self.contains(point)
+    }
+
     /// The direction the piece leaves its start in (not of unit length).
     pub fn leaving(&self) -> Point {
         match *self {
@@ -829,6 +839,61 @@ pub fn difference(a: &[Vertex], b: &[Vertex]) -> Vec<Vec<Vertex>> {
     rings(kept)
 }
 
+/// Whether the ring `vertices`, which does not cross itself, encloses `point` or has it on its
+/// boundary, within [`TOLERANCE`].
+pub fn holds(vertices: &[Vertex], point: Point) -> bool {
+    ring_pieces(vertices)
+        .iter()
+        .any(|piece| piece.runs_through(point))
+        || encloses(vertices, point)
+}
+
+/// Whether the straight line from `from` to `to` lies inside the ring `vertices`, which does
+/// not cross itself: no part of it outside the ring or along its boundary; its ends and the
+/// points where it touches the boundary may lie on it (#315).
+pub fn line_inside(vertices: &[Vertex], from: Point, to: Point) -> bool {
+    let line = Piece::Line { from, to };
+    line.cut_at(
+        ring_pieces(vertices)
+            .iter()
+            .flat_map(|piece| crossings(&line, piece)),
+    )
+    .iter()
+    .all(|part| side(part, vertices) == Side::Inside)
+}
+
+/// The areas the ring `vertices`, which does not cross itself, is divided into by the
+/// straight `lines` (#315), each inside it from a point of its boundary or of another line to
+/// another such point: rings counter-clockwise, each without a corner where a piece goes on
+/// along the same line or circle, as with [`union`]; the ring itself, counter-clockwise,
+/// without lines. The boundary and the lines are cut where they meet, each line taken both
+/// ways, and every area is the ring that turns farthest to the left at each corner. A line
+/// that ends in the open makes no area of its own but a spike into the one around it.
+pub fn split(vertices: &[Vertex], lines: &[[Point; 2]]) -> Vec<Vec<Vertex>> {
+    let boundary = ring_pieces(&counter_clockwise(vertices));
+    let lines: Vec<Piece> = lines
+        .iter()
+        .map(|&[from, to]| Piece::Line { from, to })
+        .collect();
+    let mut pieces: Vec<Piece> = boundary
+        .iter()
+        .flat_map(|piece| piece.cut_at(lines.iter().flat_map(|line| crossings(piece, line))))
+        .collect();
+    for (index, line) in lines.iter().enumerate() {
+        let others = boundary.iter().chain(
+            lines
+                .iter()
+                .enumerate()
+                .filter(|&(other, _)| other != index)
+                .map(|(_, other)| other),
+        );
+        for part in line.cut_at(others.flat_map(|other| crossings(line, other))) {
+            pieces.extend([part, part.reversed()]);
+        }
+    }
+    rings(pieces)
+}
+
 /// Where a piece of one ring lies to another ring: inside or outside it, or on its boundary,
 /// running the same way as it ([`Side::Along`]) or the other way ([`Side::Against`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -936,8 +1001,10 @@ fn seen_under(piece: &Piece, point: Point) -> f64 {
 /// ends. Where several do, the one that turns farthest to the left, so that each ring goes
 /// round one piece of the area on its left: by the direction it leaves in; in the same
 /// direction, the one that bends farther to the left; one that leaves back the way the piece
-/// before came lies on the side it bends to. Every ring starts with the first of its pieces in
-/// `pieces` and loses the corners where a piece goes on along the same line or circle.
+/// before came lies on the side it bends to, and one that runs back along it on the same line
+/// or circle (a slope divider taken both ways, #315) is the last choice. Every ring starts
+/// with the first of its pieces in `pieces` and loses the corners where a piece goes on along
+/// the same line or circle.
 fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
     let mut used = vec![false; pieces.len()];
     let mut rings = Vec::new();
@@ -972,16 +1039,17 @@ fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
 /// How `a` and `b`, two pieces that start where `last` ends, turn from it, the one that turns
 /// farther to the left greater ([`rings`]): by the direction they leave in; in the same
 /// direction, the one that bends farther to the left; one that leaves back the way `last` came
-/// lies on the side it bends to.
+/// lies on the side it bends to, and one that runs back along it on the same line or circle (a
+/// slope divider taken both ways, #315) is the last choice.
 fn farther_left(last: &Piece, a: &Piece, b: &Piece) -> Ordering {
     let turn = |next: &Piece| {
         let (before, after) = (last.arriving(), next.leaving());
         let angle = cross(before, after).atan2(dot(before, after));
         if PI - angle.abs() > TOLERANCE {
             angle
-        } else if next.curvature() > -last.curvature() {
-            // Back along `last`, bending to the left of it run backwards: to the right of the
-            // way `last` came.
+        } else if next.curvature() >= -last.curvature() {
+            // Back along `last`, bending to the left of it run backwards or running along it:
+            // to the right of the way `last` came.
             -PI
         } else {
             PI

@@ -37,7 +37,8 @@ fn slab(layer_thicknesses: Vec<f64>) -> SlabBody {
         layer_kinds: Vec::new(),
         edge_angles: Vec::new(),
         cutout_edge_angles: Vec::new(),
-        slope: None,
+        slopes: Vec::new(),
+        flat_areas: Vec::new(),
     }
 }
 
@@ -133,7 +134,8 @@ fn a_circle_of_two_points_with_bulge_1_becomes_two_half_circles_and_its_area() {
         layer_kinds: Vec::new(),
         edge_angles: Vec::new(),
         cutout_edge_angles: Vec::new(),
-        slope: None,
+        slopes: Vec::new(),
+        flat_areas: Vec::new(),
     };
 
     let solids = circle.layer_solids();
@@ -234,11 +236,10 @@ fn sloped(
     height: f64,
     layer: Option<usize>,
 ) -> SlabBody {
+    let outline = rectangle([0.0, 4.0]);
     SlabBody {
         entity_id: "slab-001".to_string(),
-        outline: [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
-            .map(|point| Vertex { point, bulge: 0.0 })
-            .to_vec(),
+        outline: outline.clone(),
         top,
         layer_thicknesses,
         cutouts: Vec::new(),
@@ -246,14 +247,23 @@ fn sloped(
         layer_kinds: Vec::new(),
         edge_angles: Vec::new(),
         cutout_edge_angles: Vec::new(),
-        slope: Some(SlabSlope {
+        slopes: vec![SlabSlope {
+            area: outline,
             plane: Plane {
                 point: [x, 1.0, height],
                 normal: [0.02, 0.0, 1.0],
             },
             layer,
-        }),
+        }],
+        flat_areas: Vec::new(),
     }
+}
+
+/// The rectangle from `x[0]` to `x[1]` along x and from 0 to 3 m along y, counter-clockwise.
+fn rectangle(x: [f64; 2]) -> Vec<Vertex> {
+    [[x[0], 0.0], [x[1], 0.0], [x[1], 3.0], [x[0], 3.0]]
+        .map(|point| Vertex { point, bulge: 0.0 })
+        .to_vec()
 }
 
 /// The volume a closed mesh encloses, from its triangles.
@@ -333,13 +343,10 @@ fn a_layer_in_slope_takes_the_layers_above_along_and_leaves_those_below_flat() {
 #[test]
 fn a_slope_whose_plane_is_upright_is_reported_before_the_engine() {
     let mut slab = sloped(0.0, vec![0.25], 0.0, 0.0, None);
-    slab.slope = Some(SlabSlope {
-        plane: Plane {
-            point: [0.0, 1.0, 0.0],
-            normal: [1.0, 0.0, 0.0],
-        },
-        layer: None,
-    });
+    slab.slopes[0].plane = Plane {
+        point: [0.0, 1.0, 0.0],
+        normal: [1.0, 0.0, 0.0],
+    };
 
     assert_eq!(
         slab.display_meshes(&PrismEngine),
@@ -348,4 +355,83 @@ fn a_slope_whose_plane_is_upright_is_reported_before_the_engine() {
             defect: SolidDefect::PlaneAlongExtrusion,
         })
     );
+}
+
+// --- slope areas (#315) ---------------------------------------------------------------------
+
+/// The slab of [`sloped`] with a valley at x = 2: both halves fall 2 % towards it from their
+/// far edge, where their top lies at `top`, for the layer `layer` or the whole slab.
+fn with_a_valley(top: f64, layer_thicknesses: Vec<f64>, layer: Option<usize>) -> SlabBody {
+    let falling = |area: Vec<Vertex>, x: f64, normal: [f64; 3]| SlabSlope {
+        area,
+        plane: Plane {
+            point: [x, 1.0, top],
+            normal,
+        },
+        layer,
+    };
+    SlabBody {
+        slopes: vec![
+            falling(rectangle([0.0, 2.0]), 0.0, [0.02, 0.0, 1.0]),
+            falling(rectangle([2.0, 4.0]), 4.0, [-0.02, 0.0, 1.0]),
+        ],
+        ..sloped(top, layer_thicknesses, 0.0, top, layer)
+    }
+}
+
+#[test]
+fn a_slab_with_two_slope_areas_is_the_union_of_its_parts_each_cut_by_its_own_slope() {
+    // A single layer in slope: 0.25 m thick at the edges and 0.21 m at the valley, 0.23 m on
+    // average over 12 m².
+    let slab = with_a_valley(0.0, vec![0.25], Some(0));
+
+    let solids = slab.layer_solids();
+    let Solid::Union(left, right) = &solids[0] else {
+        panic!(
+            "the layer should be the union of its two parts: {:?}",
+            solids[0]
+        );
+    };
+    for part in [left, right] {
+        let Solid::Trim { solid, name, .. } = part.as_ref() else {
+            panic!("each part should be cut by its slope: {part:?}");
+        };
+        assert_eq!(name, "top");
+        let Solid::Extrude { names, .. } = solid.as_ref() else {
+            panic!("each part should be an extrusion of its slope area: {solid:?}");
+        };
+        assert!(
+            names.edges.iter().any(|name| name == "slope-divider")
+                && names
+                    .edges
+                    .iter()
+                    .any(|name| name == "edge-2" || name == "edge-4"),
+            "{:?}",
+            names.edges
+        );
+    }
+
+    let meshes = slab
+        .display_meshes(&PrismEngine)
+        .expect("the slab with two slope areas should become display meshes");
+    assert_close(&[volume(&meshes[0])], &[12.0 * 0.23], 1e-5);
+    assert_close(&z_range(&meshes), &[-0.25, 0.0], 1e-5);
+}
+
+#[test]
+fn a_flat_slope_area_is_a_part_of_its_own() {
+    // The left half rises 2 % towards the valley from 0.04 m below the top, the right one lies
+    // flat: 0.25 m thick, the left one 0.23 m on average.
+    let mut slab = with_a_valley(0.0, vec![0.25], None);
+    slab.slopes[0].plane = Plane {
+        point: [2.0, 1.0, 0.0],
+        normal: [-0.02, 0.0, 1.0],
+    };
+    slab.flat_areas = vec![slab.slopes.remove(1).area];
+
+    let meshes = slab
+        .display_meshes(&PrismEngine)
+        .expect("the slab with a flat slope area should become display meshes");
+    assert_close(&[volume(&meshes[0])], &[6.0 * 0.25 + 6.0 * 0.25], 1e-5);
+    assert_close(&z_range(&meshes), &[-0.29, 0.0], 1e-5);
 }

@@ -98,7 +98,8 @@ test("a click on the body of a selected wall starts the move at once and opens t
     // #310
     { name: "Polygon addieren", active: false },
     { name: "Polygon abziehen", active: false },
-    // #314, greyed out at a wall.
+    // #315 and #314, greyed out at a wall.
+    { name: "Teilungslinie", active: false },
     { name: "Gefälle", active: false },
   ]);
   // Beside the click, in px from the top left corner of the plan.

@@ -8,7 +8,8 @@
  * ({@link relation}), their {@link union} and their {@link difference} (#307, #308) cut each
  * ring where the other meets it, arcs exactly: a part of an arc keeps its circle. A ring or one
  * of its pieces offset ({@link offsetRing}, {@link offsetEdge}, #311) moves straight pieces in
- * parallel and arcs round their centres and finds its corners anew.
+ * parallel and arcs round their centres and finds its corners anew. The slope areas of a slab
+ * (#315) are a ring {@link split} by straight lines.
  */
 
 import { PLANE_TOLERANCE } from "./Plane";
@@ -711,6 +712,64 @@ function samePiece(a: Piece, b: Piece): boolean {
   return ends && near(middleOf(a), middleOf(b));
 }
 
+/**
+ * Whether `point` lies on `piece`, on its line or circle and between its ends, like
+ * `Piece::runs_through`.
+ */
+export function runsThrough(piece: Piece, point: Corner): boolean {
+  const onIt =
+    piece.arc === null
+      ? distanceFromLine(piece.from, piece.to, point) <= PLANE_TOLERANCE
+      : Math.abs(distance(point, piece.arc.centre) - piece.arc.radius) <= PLANE_TOLERANCE;
+  return onIt && pieceContains(piece, point);
+}
+
+/**
+ * Whether the ring `vertices`, which does not cross itself, encloses `point` or has it on its
+ * boundary, like `polygon::holds`.
+ */
+export function holds(vertices: readonly Vertex[], point: Corner): boolean {
+  return ringPieces(vertices).some((piece) => runsThrough(piece, point)) || encloses(vertices, point);
+}
+
+/**
+ * Whether the straight line from `from` to `to` lies inside the ring `vertices`: no part of it
+ * outside or along the boundary, like `polygon::line_inside` (#315).
+ */
+export function lineInside(vertices: readonly Vertex[], from: Corner, to: Corner): boolean {
+  const line: Piece = { from, to, arc: null };
+  return cutAt(
+    line,
+    ringPieces(vertices).flatMap((piece) => crossings(line, piece)),
+  ).every((part) => side(part, vertices) === "inside");
+}
+
+/**
+ * The areas the ring `vertices` is divided into by the straight `lines` inside it, each from a
+ * point of its boundary or of another line to another such point, like `polygon::split`
+ * (#315): rings counter-clockwise; the ring itself, counter-clockwise, without lines.
+ */
+export function split(vertices: readonly Vertex[], lines: readonly (readonly [Corner, Corner])[]): Vertex[][] {
+  const boundary = ringPieces(counterClockwise(vertices));
+  const straight = lines.map(([from, to]): Piece => ({ from, to, arc: null }));
+  const pieces = boundary.flatMap((piece) =>
+    cutAt(
+      piece,
+      straight.flatMap((line) => crossings(piece, line)),
+    ),
+  );
+  straight.forEach((line, index) => {
+    const others = [...boundary, ...straight.filter((_, other) => other !== index)];
+    for (const part of cutAt(
+      line,
+      others.flatMap((other) => crossings(line, other)),
+    )) {
+      pieces.push(part, reversedPiece(part));
+    }
+  });
+  return rings(pieces);
+}
+
 /** Where a piece of one ring lies to another ring. */
 type Side = "inside" | "outside" | "along" | "against";
 
@@ -883,7 +942,8 @@ function rings(pieces: readonly Piece[]): Vertex[][] {
 /**
  * Whether `a` turns farther to the left from `last` than `b`, two pieces that start where it
  * ends, like `polygon::farther_left`: by the direction they leave in, then by how much they bend
- * to the left, one back the way `last` came on the side it bends to.
+ * to the left, one back the way `last` came on the side it bends to, one back along it on the
+ * same line or circle (a slope divider taken both ways, #315) last.
  */
 function fartherLeft(last: Piece, a: Piece, b: Piece): boolean {
   const before = arriving(last);
@@ -893,7 +953,7 @@ function fartherLeft(last: Piece, a: Piece, b: Piece): boolean {
     if (Math.PI - Math.abs(angle) > PLANE_TOLERANCE) {
       return angle;
     }
-    return curvature(next) > -curvature(last) ? -Math.PI : Math.PI;
+    return curvature(next) >= -curvature(last) ? -Math.PI : Math.PI;
   };
   const [first, second] = [turn(a), turn(b)];
   return Math.abs(first - second) <= PLANE_TOLERANCE ? curvature(a) > curvature(b) : first > second;

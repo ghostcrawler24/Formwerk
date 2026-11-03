@@ -442,9 +442,12 @@ backend_commands! {
     /// „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
     /// the operation `edit.operation` (`kind` `set`, `move`, `turn` or `delete`) on the slope
     /// arrows of the slab `edit.slabId`, one Undo Step named after it that writes only the
-    /// slab's record. A slope naming a layer the slab lacks is `blocked` („Das Gefälle wurde
-    /// nicht gesetzt: …“); an error means there is no open project, the ID is no slab, the
-    /// index names no slope, the direction has no length or the slope is negative.
+    /// slab's record; „Teilungslinie setzen“, „Teilungslinie verschieben“, „Teilungslinie
+    /// löschen“ (#315, `kind` `setDivider`, `moveDivider`, `deleteDivider`) on its slope
+    /// dividers. A slope naming a layer the slab lacks or a slope divider outside the outline
+    /// is `blocked` („Das Gefälle wurde nicht gesetzt: …“); an error means there is no open
+    /// project, the ID is no slab, the index names no slope or slope divider, the direction
+    /// or the slope divider has no length or the slope is negative.
     fn edit_slab_slope(edit: SlabSlopeEdit) -> Result<ChangeResult, ErrorMessage>
         => edit_slab_slope(&edit);
 

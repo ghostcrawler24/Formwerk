@@ -38,8 +38,9 @@ pub(crate) fn has_plan_points(json: &Value) -> bool {
 /// transformation to change in place: the points of `placement.axis`, of `placement.outline`
 /// and of every ring of `placement.cutouts` (#306), and the three points of a distorted cover
 /// hatch, `parameters.coverHatchFrame` (#320), so that the hatch goes along with the slab, and
-/// the start of every slope arrow `parameters.slopes[].start` (#314). An entry that is no
-/// list stays out, for validation to report.
+/// the start of every slope arrow `parameters.slopes[].start` (#314) and both ends of every
+/// slope divider `parameters.slopeDividers[].from`/`to` (#315). An entry that is no list stays
+/// out, for validation to report.
 pub(crate) fn plan_points_mut(json: &mut Value) -> Vec<&mut Vec<Value>> {
     let mut points = Vec::new();
     let Some(record) = json.as_object_mut() else {
@@ -56,8 +57,8 @@ pub(crate) fn plan_points_mut(json: &mut Value) -> Vec<&mut Vec<Value>> {
 }
 
 /// The points in plan of `parameters`, the `parameters` of a record: the three points of
-/// `coverHatchFrame` (#320) and the start of every slope arrow (#314); see
-/// [`plan_points_mut`].
+/// `coverHatchFrame` (#320), the start of every slope arrow (#314) and both ends of every
+/// slope divider (#315); see [`plan_points_mut`].
 fn parameter_points_mut(parameters: &mut Value) -> Vec<&mut Vec<Value>> {
     let mut points = Vec::new();
     let Some(parameters) = parameters.as_object_mut() else {
@@ -73,6 +74,19 @@ fn parameter_points_mut(parameters: &mut Value) -> Vec<&mut Vec<Value>> {
                     .filter_map(Value::as_array_mut),
             ),
             "slopes" => points.extend(slope_fields_mut(Some(value), "start")),
+            "slopeDividers" => points.extend(
+                value
+                    .as_array_mut()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_object_mut)
+                    .flat_map(|divider| {
+                        divider
+                            .iter_mut()
+                            .filter(|(end, _)| matches!(end.as_str(), "from" | "to"))
+                            .filter_map(|(_, point)| point.as_array_mut())
+                    }),
+            ),
             _ => {}
         }
     }

@@ -593,9 +593,12 @@ async createSlabCutout(cutout: NewSlabCutout) : Promise<Result<ChangeResult, Err
  * „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
  * the operation `edit.operation` (`kind` `set`, `move`, `turn` or `delete`) on the slope
  * arrows of the slab `edit.slabId`, one Undo Step named after it that writes only the
- * slab's record. A slope naming a layer the slab lacks is `blocked` („Das Gefälle wurde
- * nicht gesetzt: …“); an error means there is no open project, the ID is no slab, the
- * index names no slope, the direction has no length or the slope is negative.
+ * slab's record; „Teilungslinie setzen“, „Teilungslinie verschieben“, „Teilungslinie
+ * löschen“ (#315, `kind` `setDivider`, `moveDivider`, `deleteDivider`) on its slope
+ * dividers. A slope naming a layer the slab lacks or a slope divider outside the outline
+ * is `blocked` („Das Gefälle wurde nicht gesetzt: …“); an error means there is no open
+ * project, the ID is no slab, the index names no slope or slope divider, the direction
+ * or the slope divider has no length or the slope is negative.
  */
 async editSlabSlope(edit: SlabSlopeEdit) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
@@ -2898,7 +2901,12 @@ aiAccess?: AiAccess;
  * The slope arrows (#314), in the order of `parameters.slopes`, as far as the slab may
  * have them; left out (`None`) when there are none, so that a slab without it has none.
  */
-slopes?: SceneSlope[] | null }
+slopes?: SceneSlope[] | null; 
+/**
+ * The slope dividers (#315), in the order of `parameters.slopeDividers`; left out
+ * (`None`) when there are none, so that a slab without it has none.
+ */
+slopeDividers?: SceneSlopeDivider[] | null }
 /**
  * A slope arrow of a slab (#314), as the floor plan shows it and the Edit Actions at the
  * arrow change it.
@@ -2921,6 +2929,19 @@ slope: number;
  * slab.
  */
 layer?: number | null }
+/**
+ * A slope divider of a slab (#315), a ridge or a valley between two slope areas, as the
+ * floor plan shows it and the Edit Actions at the line change it.
+ */
+export type SceneSlopeDivider = { 
+/**
+ * One end in plan, `[x, y]` in metres.
+ */
+from: [number, number]; 
+/**
+ * The other end in plan, `[x, y]` in metres.
+ */
+to: [number, number] }
 /**
  * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
  */
@@ -3074,8 +3095,9 @@ slabId: string;
  */
 operation: SlopeOperation }
 /**
- * An operation on the slope arrows of a slab, by its `kind`; `index` counts the entries of
- * `parameters.slopes` from 0.
+ * An operation on the slope arrows of a slab, or on its slope dividers (#315), by its
+ * `kind`; `index` counts the entries of `parameters.slopes`, or of
+ * `parameters.slopeDividers`, from 0.
  */
 export type SlopeOperation = 
 /**
@@ -3095,7 +3117,21 @@ export type SlopeOperation =
 /**
  * „Gefälle löschen“: the arrow `index` goes.
  */
-{ kind: "delete"; index: number }
+{ kind: "delete"; index: number } | 
+/**
+ * „Teilungslinie setzen“: the slope divider from `from` to `to`, `[x, y]` in metres, as a
+ * new last one, or in place of the slope divider `index`.
+ */
+{ kind: "setDivider"; index: number | null; from: [number, number]; to: [number, number] } | 
+/**
+ * „Teilungslinie verschieben“: both ends of the slope divider `index` move by `offset`,
+ * `[dx, dy]` in metres.
+ */
+{ kind: "moveDivider"; index: number; offset: [number, number] } | 
+/**
+ * „Teilungslinie löschen“: the slope divider `index` goes.
+ */
+{ kind: "deleteDivider"; index: number }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */

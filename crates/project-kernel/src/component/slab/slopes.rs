@@ -5,18 +5,38 @@
 //! does. The arrow points the way the slab falls. At the start the slab lies where its
 //! Base Storey, offset and Reference Side put it; from there its sloped face falls along the
 //! direction and rises against it. The layers above a layer in slope follow it, those below
-//! stay flat; for the whole slab every layer follows. Without slope dividers (#315) a slab
-//! has at most one slope.
+//! stay flat; for the whole slab every layer follows.
+//!
+//! Slope dividers (#315): `parameters.slopeDividers`, a list of straight lines `{ from, to }`
+//! inside the outline (ridges and valleys), each from a point of the outline or of another
+//! slope divider to another such point. They divide the outline into slope areas
+//! (Gefälleflächen); each slope arrow slopes the slope area its start lies in, and a slope
+//! area without an arrow lies flat. Without slope dividers the outline is the one slope area,
+//! and a slab has at most one slope. Neighbouring slope areas meet at the same height along
+//! their slope divider.
 
 use serde_json::Value;
 
+use super::outline::{slab_outline, vertices};
+use super::typed::slab_top;
 use crate::derivation::wall_layers;
-use crate::plane::{Point, TOLERANCE, dot};
-use crate::polygon::{Arc, Piece, Vertex, ring_pieces};
+use crate::numerical_interpretation::round_coordinate;
+use crate::plane::{Point, TOLERANCE, add, distance, dot, scale, sub};
+use crate::polygon::{
+    Arc, Piece, Vertex, crosses_itself, crossings, encloses_area, holds, line_inside, ring_pieces,
+    split,
+};
 use crate::project_settings::project_settings;
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
+
+/// How far beside a slope divider, or ahead of the start of an arrow on one, a point lies
+/// that tells which slope area is on which side (metres).
+const ASIDE: f64 = 1e-6;
+
+/// How far apart two slope areas may lie at their slope divider and still meet (metres).
+const HEIGHT_TOLERANCE: f64 = 1e-6;
 
 /// One slope arrow of `parameters.slopes` as the file has it, its direction of any length.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,9 +61,10 @@ pub(crate) fn unit(direction: Point) -> Option<Point> {
         .then(|| [direction[0] / length, direction[1] / length])
 }
 
-/// A slope of a slab as the typed slab parameters resolve it (#314): its arrow and the
-/// height of its sloped face at the start, the top of the slab or of its layer `layer`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// A slope of a slab as the typed slab parameters resolve it (#314): its arrow, the height of
+/// its sloped face at the start, the top of the slab or of its layer `layer`, and the slope
+/// area it slopes (#315).
+#[derive(Debug, Clone, PartialEq)]
 pub struct SlabSlope {
     /// Start of the arrow in plan, `[x, y]`.
     pub start: Point,
@@ -57,6 +78,11 @@ pub struct SlabSlope {
     /// Height of the sloped face at the start (metres): the top of the slab, or of the layer
     /// `layer`, where the slab lies without slope.
     pub height: f64,
+    /// The slope area (Gefällefläche) the arrow slopes (#315), the one its start lies in: a
+    /// ring counter-clockwise, without slope dividers the outline itself. `None` for an arrow
+    /// that slopes none, one outside the slab or after another in its slope area, which
+    /// validation reports.
+    pub area: Option<Vec<Vertex>>,
 }
 
 impl SlabSlope {
@@ -112,18 +138,20 @@ fn farthest_on(arc: &Arc, direction: Point) -> Vec<Point> {
         .collect()
 }
 
+/// `[x, y]` of two numbers.
+fn pair(value: &Value) -> Option<Point> {
+    let [x, y] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    Some([x.as_f64()?, y.as_f64()?])
+}
+
 /// The slope arrows of the slab `json`: none without `parameters.slopes`; `None` unless it is
 /// a list of entries each with `start` and `direction` of two numbers, a number `slope` and,
 /// if there, a whole number `layer` of 0 or more.
 pub(crate) fn slab_slopes(json: &Value) -> Option<Vec<SlopeEntry>> {
     let Some(slopes) = json.pointer("/parameters/slopes") else {
         return Some(Vec::new());
-    };
-    let pair = |value: &Value| -> Option<Point> {
-        let [x, y] = value.as_array()?.as_slice() else {
-            return None;
-        };
-        Some([x.as_f64()?, y.as_f64()?])
     };
     slopes
         .as_array()?
@@ -143,44 +171,207 @@ pub(crate) fn slab_slopes(json: &Value) -> Option<Vec<SlopeEntry>> {
         .collect()
 }
 
-/// The slopes of the slab `json` as the typed slab parameters have them, with `top`, the
-/// height of its top face where it lies without slope, and the thicknesses of its layers
-/// from the top: each with a direction of length, a slope of 0 or more and a layer the slab
-/// has; the others are left out, for validation to report.
-pub(crate) fn typed_slopes(json: &Value, top: f64, thicknesses: &[f64]) -> Vec<SlabSlope> {
-    slab_slopes(json)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|entry| {
-            let direction = entry.unit_direction()?;
-            if !(entry.slope >= 0.0 && entry.slope.is_finite()) {
-                return None;
+/// The slope dividers of the slab `json` (#315), each `[from, to]`: none without
+/// `parameters.slopeDividers`; `None` unless it is a list of entries each with `from` and `to`
+/// of two numbers.
+pub(crate) fn slab_dividers(json: &Value) -> Option<Vec<[Point; 2]>> {
+    let Some(dividers) = json.pointer("/parameters/slopeDividers") else {
+        return Some(Vec::new());
+    };
+    dividers
+        .as_array()?
+        .iter()
+        .map(|entry| Some([pair(entry.get("from")?)?, pair(entry.get("to")?)?]))
+        .collect()
+}
+
+/// What is wrong with a slope divider (#315).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DividerDefect {
+    /// Its ends are one point.
+    NoLength,
+    /// Part of it lies outside the outline or along it.
+    Outside,
+    /// One of its ends lies neither on the outline nor on another slope divider.
+    OpenEnd,
+}
+
+/// What is wrong with each of `dividers`, the slope dividers of a slab with the outline
+/// `outline` (a ring that does not cross itself), in their order: the first of no length,
+/// outside the outline and an end in the open; `None` for a slope divider that divides.
+fn divider_defects(outline: &[Vertex], dividers: &[[Point; 2]]) -> Vec<Option<DividerDefect>> {
+    let boundary = ring_pieces(outline);
+    let long = |[from, to]: [Point; 2]| distance(from, to) > TOLERANCE;
+    dividers
+        .iter()
+        .enumerate()
+        .map(|(index, &[from, to])| {
+            if !long([from, to]) {
+                return Some(DividerDefect::NoLength);
             }
-            let above = match entry.layer {
-                None => 0.0,
-                Some(layer) => {
-                    let index = usize::try_from(layer).ok()?.checked_sub(1)?;
-                    if index >= thicknesses.len() {
-                        return None;
-                    }
-                    thicknesses[..index].iter().sum()
-                }
+            if !line_inside(outline, from, to) {
+                return Some(DividerDefect::Outside);
+            }
+            let ends_on = |end: Point| {
+                boundary.iter().any(|piece| piece.runs_through(end))
+                    || dividers.iter().enumerate().any(|(other, &divider)| {
+                        let [a, b] = divider;
+                        other != index
+                            && long(divider)
+                            && Piece::Line { from: a, to: b }.runs_through(end)
+                    })
             };
-            Some(SlabSlope {
-                start: entry.start,
-                direction,
-                slope: entry.slope,
-                layer: entry.layer,
-                height: top - above,
-            })
+            (!(ends_on(from) && ends_on(to))).then_some(DividerDefect::OpenEnd)
         })
         .collect()
 }
 
+/// Whether slope dividers can divide the outline `outline`: it encloses an area and does not
+/// cross itself; validation reports any other.
+fn divides(outline: &[Vertex]) -> bool {
+    encloses_area(outline) && !crosses_itself(outline)
+}
+
+/// The slope areas of a slab with the outline `outline` and the slope dividers `dividers`
+/// (#315): the outline itself without slope dividers, or with slope dividers that cannot
+/// divide it (validation reports them); else the areas they divide it into,
+/// counter-clockwise, their corners rounded to 1e-9 so that neighbours share them exactly.
+fn slope_areas(outline: &[Vertex], dividers: &[[Point; 2]]) -> Vec<Vec<Vertex>> {
+    if dividers.is_empty()
+        || !divides(outline)
+        || divider_defects(outline, dividers)
+            .iter()
+            .any(Option::is_some)
+    {
+        return vec![outline.to_vec()];
+    }
+    split(outline, dividers)
+        .into_iter()
+        .map(|ring| {
+            ring.into_iter()
+                .map(|Vertex { point, bulge }| Vertex {
+                    point: point.map(round_coordinate),
+                    bulge,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Where an arrow lies among the slope areas of its slab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placed {
+    /// It slopes the slope area of this index.
+    Area(usize),
+    /// Its start lies in no slope area.
+    Outside,
+    /// Its slope area is sloped by the arrow of this index before it.
+    Taken(usize),
+}
+
+/// Where each of `arrows`, each a start and a direction of unit length, lies among `areas`:
+/// in the slope area that holds its start or, of several that have it on their common
+/// boundary, the one its direction points into; an arrow whose slope area an arrow before it
+/// slopes is [`Placed::Taken`].
+fn placed(areas: &[Vec<Vertex>], arrows: &[(Point, Point)]) -> Vec<Placed> {
+    let mut sloped_by: Vec<Option<usize>> = vec![None; areas.len()];
+    arrows
+        .iter()
+        .enumerate()
+        .map(|(index, &(start, direction))| {
+            let holding: Vec<usize> = (0..areas.len())
+                .filter(|&area| holds(&areas[area], start))
+                .collect();
+            let ahead = add(start, scale(direction, ASIDE));
+            let area = holding
+                .iter()
+                .copied()
+                .find(|&area| holding.len() > 1 && holds(&areas[area], ahead))
+                .or(holding.first().copied());
+            match area {
+                None => Placed::Outside,
+                Some(area) => match sloped_by[area] {
+                    Some(before) => Placed::Taken(before),
+                    None => {
+                        sloped_by[area] = Some(index);
+                        Placed::Area(area)
+                    }
+                },
+            }
+        })
+        .collect()
+}
+
+/// The slopes of the slab `json` with the outline `outline` as the typed slab parameters have
+/// them, with `top`, the height of its top face where it lies without slope, and the
+/// thicknesses of its layers from the top: each with a direction of length, a slope of 0 or
+/// more and a layer the slab has (the others are left out, for validation to report) and with
+/// the slope area it slopes (#315); then the slope areas no slope slopes, which lie flat.
+pub(crate) fn typed_slopes(
+    json: &Value,
+    outline: &[Vertex],
+    top: f64,
+    thicknesses: &[f64],
+) -> (Vec<SlabSlope>, Vec<Vec<Vertex>>) {
+    let mut slopes: Vec<SlabSlope> = slab_slopes(json)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| resolved(entry, top, thicknesses))
+        .collect();
+    let areas = slope_areas(outline, &slab_dividers(json).unwrap_or_default());
+    let arrows: Vec<(Point, Point)> = slopes
+        .iter()
+        .map(|slope| (slope.start, slope.direction))
+        .collect();
+    let mut sloped = vec![false; areas.len()];
+    for (slope, place) in slopes.iter_mut().zip(placed(&areas, &arrows)) {
+        if let Placed::Area(area) = place {
+            sloped[area] = true;
+            slope.area = Some(areas[area].clone());
+        }
+    }
+    let flat = areas
+        .into_iter()
+        .zip(sloped)
+        .filter_map(|(area, sloped)| (!sloped).then_some(area))
+        .collect();
+    (slopes, flat)
+}
+
+/// The slope `entry` of a slab whose top face lies at `top` without slope, with the
+/// thicknesses of its layers from the top, as the typed slab parameters have it, without its
+/// slope area; `None` for a direction without length, a negative slope or a layer the slab
+/// lacks.
+fn resolved(entry: &SlopeEntry, top: f64, thicknesses: &[f64]) -> Option<SlabSlope> {
+    let direction = entry.unit_direction()?;
+    if !(entry.slope >= 0.0 && entry.slope.is_finite()) {
+        return None;
+    }
+    let above = match entry.layer {
+        None => 0.0,
+        Some(layer) => {
+            let index = usize::try_from(layer).ok()?.checked_sub(1)?;
+            if index >= thicknesses.len() {
+                return None;
+            }
+            thicknesses[..index].iter().sum()
+        }
+    };
+    Some(SlabSlope {
+        start: entry.start,
+        direction,
+        slope: entry.slope,
+        layer: entry.layer,
+        height: top - above,
+        area: None,
+    })
+}
+
 /// The lowest and the highest point of the slab whose top face lies at `top` without slope,
-/// `thickness` thick and with the outline `vertices`, in `slope`: the face in slope reaches
-/// from its height at the far end to that at the near end, and so do the layers that follow
-/// it; for a layer in slope the bottom stays where it is.
+/// `thickness` thick, over the ring `vertices` (its outline, or the slope area of the slope),
+/// in `slope`: the face in slope reaches from its height at the far end to that at the near
+/// end, and so do the layers that follow it; for a layer in slope the bottom stays where it
+/// is.
 pub(crate) fn z_extent(
     slope: &SlabSlope,
     vertices: &[Vertex],
@@ -197,11 +388,14 @@ pub(crate) fn z_extent(
     [low, high]
 }
 
-/// The Validation Errors and Warnings of the slopes of `record`, the slab `json`: no list of
-/// slopes; per slope, in this order, a direction without length, a negative slope, a layer
-/// the slab lacks; more than one slope (there are no slope dividers yet, #315). A slope of a
-/// flat roof (`function` `flatRoof`) below `minimumSlope` of the Project Settings is a
-/// warning.
+/// The Validation Errors and Warnings of the slopes and the slope dividers of `record`, the
+/// slab `json`: no list of slopes; per slope, in this order, a direction without length, a
+/// negative slope, a layer the slab lacks; no list of slope dividers; per slope divider no
+/// length, a part outside the outline and an end in the open (#315); a slope that starts
+/// outside the slab; without slope dividers more than one slope, with them two slopes in one
+/// slope area and neighbouring slope areas that do not meet at the same height at their slope
+/// divider. A slope of a flat roof (`function` `flatRoof`) below `minimumSlope` of the
+/// Project Settings is a warning.
 pub(super) fn validate_slopes(
     record: &ProjectRecord,
     json: &Value,
@@ -210,13 +404,13 @@ pub(super) fn validate_slopes(
 ) {
     let id = string_field(json, "id").unwrap_or("<unknown>");
     let path = || Some(record.relative_path().to_path_buf());
+    let mut error = |message: String| {
+        diagnostics.push(ValidationDiagnostic::error(path(), message));
+    };
     let Some(slopes) = slab_slopes(json) else {
-        diagnostics.push(ValidationDiagnostic::error(
-            path(),
-            format!(
-                "slab {id} parameters.slopes must be a list of slopes, each with start [x, y], \
-                 direction [dx, dy], slope and an optional layer"
-            ),
+        error(format!(
+            "slab {id} parameters.slopes must be a list of slopes, each with start [x, y], \
+             direction [dx, dy], slope and an optional layer"
         ));
         return;
     };
@@ -226,21 +420,18 @@ pub(super) fn validate_slopes(
         .and_then(|parameters| string_field(parameters, "function"))
         == Some("flatRoof");
     let minimum = project_settings(snapshot).minimum_slope;
+    let mut warnings = Vec::new();
     for (index, slope) in slopes.iter().enumerate() {
         let number = index + 1;
         if slope.unit_direction().is_none() {
-            diagnostics.push(ValidationDiagnostic::error(
-                path(),
-                format!("slab {id} slope {number} must have a direction of some length"),
+            error(format!(
+                "slab {id} slope {number} must have a direction of some length"
             ));
         }
         if !(slope.slope >= 0.0 && slope.slope.is_finite()) {
-            diagnostics.push(ValidationDiagnostic::error(
-                path(),
-                format!("slab {id} slope {number} must not be negative"),
-            ));
+            error(format!("slab {id} slope {number} must not be negative"));
         } else if flat_roof && slope.slope * 100.0 < minimum - TOLERANCE {
-            diagnostics.push(ValidationDiagnostic::warning(
+            warnings.push(ValidationDiagnostic::warning(
                 path(),
                 format!(
                     "slab {id} slope {number} of {} % is below the minimum slope of {} % \
@@ -253,28 +444,221 @@ pub(super) fn validate_slopes(
         if let (Some(layer), Some(count)) = (slope.layer, layers)
             && !(1..=count).contains(&(layer as usize))
         {
-            diagnostics.push(ValidationDiagnostic::error(
-                path(),
-                format!(
-                    "slab {id} slope {number} names layer {layer}, but the slab has {count} {}",
-                    if count == 1 { "layer" } else { "layers" }
-                ),
+            error(format!(
+                "slab {id} slope {number} names layer {layer}, but the slab has {count} {}",
+                if count == 1 { "layer" } else { "layers" }
             ));
         }
     }
-    if slopes.len() > 1 {
-        diagnostics.push(ValidationDiagnostic::error(
-            path(),
-            format!(
-                "slab {id} has {} slopes, but without slope dividers it may have one",
-                slopes.len()
-            ),
+
+    let Some(dividers) = slab_dividers(json) else {
+        error(format!(
+            "slab {id} parameters.slopeDividers must be a list of slope dividers, each with \
+             from [x, y] and to [x, y]"
+        ));
+        diagnostics.extend(warnings);
+        return;
+    };
+    // The slope areas need an outline that encloses an area without crossing itself;
+    // validation of the outline reports any other.
+    let outline = slab_outline(json)
+        .map(|outline| vertices(&outline))
+        .filter(|outline| divides(outline));
+    let mut divided = true;
+    if let Some(outline) = &outline {
+        for (index, defect) in divider_defects(outline, &dividers).iter().enumerate() {
+            let number = index + 1;
+            let Some(defect) = defect else {
+                continue;
+            };
+            divided = false;
+            error(match defect {
+                DividerDefect::NoLength => {
+                    format!("slab {id} slope divider {number} must have some length")
+                }
+                DividerDefect::Outside => {
+                    format!("slab {id} slope divider {number} must lie inside the outline")
+                }
+                DividerDefect::OpenEnd => format!(
+                    "slab {id} slope divider {number} must end on the outline or on another \
+                     slope divider"
+                ),
+            });
+        }
+    }
+
+    if let Some(outline) = outline.filter(|_| divided) {
+        let areas = slope_areas(&outline, &dividers);
+        let numbered: Vec<(usize, Point, Point)> = slopes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slope)| Some((index, slope.start, slope.unit_direction()?)))
+            .collect();
+        let arrows: Vec<(Point, Point)> = numbered
+            .iter()
+            .map(|&(_, start, direction)| (start, direction))
+            .collect();
+        let places = placed(&areas, &arrows);
+        for (&(index, ..), place) in numbered.iter().zip(&places) {
+            match *place {
+                Placed::Outside => error(format!(
+                    "slab {id} slope {} starts outside the slab",
+                    index + 1
+                )),
+                Placed::Taken(before) if !dividers.is_empty() => error(format!(
+                    "slab {id} slope {} and slope {} lie in one slope area, which may have \
+                     one slope",
+                    numbered[before].0 + 1,
+                    index + 1
+                )),
+                Placed::Area(_) | Placed::Taken(_) => {}
+            }
+        }
+        if !dividers.is_empty() {
+            let top = slab_top(snapshot, json);
+            let thicknesses: Vec<f64> = wall_layers(snapshot, json)
+                .unwrap_or_default()
+                .iter()
+                .map(|layer| layer.thickness())
+                .collect();
+            // The number of the slope that slopes each slope area and the slope as the typed
+            // parameters resolve it; `None` for a flat slope area.
+            let mut slope_of: Vec<Option<(usize, SlabSlope)>> = vec![None; areas.len()];
+            for (&(index, ..), place) in numbered.iter().zip(&places) {
+                if let Placed::Area(area) = *place
+                    && let Some(slope) = resolved(&slopes[index], top, &thicknesses)
+                {
+                    slope_of[area] = Some((index + 1, slope));
+                }
+            }
+            check_heights(&outline, &dividers, &areas, &slope_of, top, |message| {
+                error(format!("slab {id} {message}"));
+            });
+        }
+    }
+
+    if dividers.is_empty() && slopes.len() > 1 {
+        error(format!(
+            "slab {id} has {} slopes, but without slope dividers it may have one",
+            slopes.len()
+        ));
+    }
+    diagnostics.extend(warnings);
+}
+
+/// Reports to `report` each slope divider of `dividers` along which two of `areas`, the slope
+/// areas of a slab with the outline `outline` and the top `top` without slope, both sloped by
+/// a slope of `slope_of` (with its number), do not meet at the same height: the height of the
+/// top of the slab over each at the ends of each part of the slope divider between the points
+/// where others meet it. A slope area without a slope lies flat until it gets its arrow and
+/// is not compared, so that the arrows can be set one after the other. One message per slope
+/// divider, at its first point apart, the slope of the lower number first.
+fn check_heights(
+    outline: &[Vertex],
+    dividers: &[[Point; 2]],
+    areas: &[Vec<Vertex>],
+    slope_of: &[Option<(usize, SlabSlope)>],
+    top: f64,
+    mut report: impl FnMut(String),
+) {
+    let mut reported = vec![false; dividers.len()];
+    for (index, part) in divider_parts(outline, dividers) {
+        if reported[index] {
+            continue;
+        }
+        let Some([Some(first), Some(second)]) =
+            beside(areas, &part).map(|sides| sides.map(|area| slope_of[area].as_ref()))
+        else {
+            continue;
+        };
+        let [(first, a), (second, b)] = if first.0 <= second.0 {
+            [first, second]
+        } else {
+            [second, first]
+        };
+        // The top of the slab follows the face in slope with the layers above it.
+        let height = |slope: &SlabSlope, point: Point| slope.height_at(point) + top - slope.height;
+        let Some(point) = [part.from(), part.to()]
+            .into_iter()
+            .find(|&point| (height(a, point) - height(b, point)).abs() > HEIGHT_TOLERANCE)
+        else {
+            continue;
+        };
+        reported[index] = true;
+        report(format!(
+            "slope areas of slope {first} and slope {second} do not meet at the same height at \
+             slope divider {} ({} m and {} m at [{}, {}])",
+            index + 1,
+            number(height(a, point)),
+            number(height(b, point)),
+            number(point[0]),
+            number(point[1]),
         ));
     }
 }
 
-/// `value` per cent as text, rounded to 1e-6 and without trailing zeros, e.g. „1.5“.
-fn per_cent(value: f64) -> String {
+/// The parts of each of `dividers` between the points where the outline `outline` or another
+/// slope divider meets it, each with the index of its slope divider, in their order.
+fn divider_parts(outline: &[Vertex], dividers: &[[Point; 2]]) -> Vec<(usize, Piece)> {
+    let boundary = ring_pieces(outline);
+    let lines: Vec<Piece> = dividers
+        .iter()
+        .map(|&[from, to]| Piece::Line { from, to })
+        .collect();
+    let mut parts = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        let (from, to) = (line.from(), line.to());
+        let along = sub(to, from);
+        let squared = dot(along, along);
+        let mut shares: Vec<f64> = boundary
+            .iter()
+            .chain(
+                lines
+                    .iter()
+                    .enumerate()
+                    .filter(|&(other, _)| other != index)
+                    .map(|(_, other)| other),
+            )
+            .flat_map(|other| crossings(line, other))
+            .map(|point| dot(sub(point, from), along) / squared)
+            .filter(|&share| share > 0.0 && share < 1.0)
+            .chain([0.0, 1.0])
+            .collect();
+        shares.sort_by(f64::total_cmp);
+        shares.dedup_by(|a, b| (*a - *b).abs() * squared.sqrt() <= TOLERANCE);
+        parts.extend(shares.windows(2).map(|ends| {
+            (
+                index,
+                Piece::Line {
+                    from: add(from, scale(along, ends[0])),
+                    to: add(from, scale(along, ends[1])),
+                },
+            )
+        }));
+    }
+    parts
+}
+
+/// The indices of the slope areas among `areas` left and right of the straight `part` of a
+/// slope divider, found [`ASIDE`] of its middle; `None` where a side has none or both the
+/// same.
+fn beside(areas: &[Vec<Vertex>], part: &Piece) -> Option<[usize; 2]> {
+    let (from, to) = (part.from(), part.to());
+    let along = sub(to, from);
+    let middle = scale(add(from, to), 0.5);
+    let left = scale([-along[1], along[0]], ASIDE / distance(from, to));
+    let area_at = |point: Point| (0..areas.len()).find(|&area| holds(&areas[area], point));
+    let sides = [area_at(add(middle, left))?, area_at(sub(middle, left))?];
+    (sides[0] != sides[1]).then_some(sides)
+}
+
+/// `value` as text, rounded to 1e-6 and without trailing zeros, e.g. „-0.04“ or „2“.
+fn number(value: f64) -> String {
     let rounded = (value * 1e6).round() / 1e6 + 0.0;
     format!("{rounded}")
+}
+
+/// `value` per cent as text, rounded to 1e-6 and without trailing zeros, e.g. „1.5“.
+fn per_cent(value: f64) -> String {
+    number(value)
 }

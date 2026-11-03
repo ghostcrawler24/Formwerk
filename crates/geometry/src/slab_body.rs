@@ -9,20 +9,24 @@
 //! A slope (#314) tilts the faces of the slab that follow it: each such layer is extruded
 //! from below its lowest to above its highest point and cut with the plane of its sloped
 //! faces ([`Solid::Trim`]), once at its top and, if its underside follows too, once at its
-//! underside; the cut faces keep the names of the faces they replace.
+//! underside; the cut faces keep the names of the faces they replace. With slope dividers
+//! (#315) every slope area is such a part of each layer, cut with the plane of its own slope
+//! or flat, and the layer is the union of its parts ([`Solid::Union`]); the faces of a part
+//! along the outline are named after the piece of the outline they lie on, those along a
+//! slope divider [`SLOPE_DIVIDER`], and lie inside the union where its neighbours meet.
 //!
 //! A straight piece with an edge angle (#313) leans: its face is the plane through the piece
 //! on the top face of the slab, tilted into the slab's material by the angle (see
-//! `project_kernel`'s `component/slab/edge_angle.rs`). Each layer is then the extrusion of
-//! the ring with every leaning piece as far out as its face reaches within the layer, less a
-//! wedge per leaning piece: the strip its face sweeps, cut with [`Solid::Trim`] at the plane
-//! of the face so that what lies outside it goes. Where two pieces meet at an inner corner,
-//! the wedge of one is cut at the face of the other as well. The face of the cut keeps the
-//! name of the piece, `edge-<n>` or `cutout-<k>-edge-<n>`.
-//!
-//! With a slope as well, the leaning faces stay planes through their pieces at the height of
-//! the top face where the slope starts, and the extrusion with its wedges reaches from below
-//! the lowest to above the highest point of the layer before the slope cuts it.
+//! `project_kernel`'s `component/slab/edge_angle.rs`). Each part of a layer is then the
+//! extrusion of its ring with every leaning piece as far out as its face reaches within the
+//! layer, less a wedge per leaning piece: the strip its face sweeps, cut with [`Solid::Trim`]
+//! at the plane of the face so that what lies outside it goes. Where two pieces meet at an
+//! inner corner, the wedge of one is cut at the face of the other as well. The face of the
+//! cut keeps the name of the piece, `edge-<n>` or `cutout-<k>-edge-<n>`. A piece of a slope
+//! area on the outline leans like the piece of the outline it lies on, one along a slope
+//! divider is upright. With a slope the leaning faces stay planes through their pieces at the
+//! height of the top face where the slope starts, and the extrusion with its wedges reaches
+//! from below the lowest to above the highest point of the part before the slope cuts it.
 
 use project_kernel::SlabParameters;
 use project_kernel::polygon::{
@@ -45,6 +49,10 @@ const SLOPE_MARGIN: f64 = 0.01;
 /// How far a piece of a wedge may lie off a piece of the ring and still be named after it
 /// (metres).
 const ALONG_TOLERANCE: f64 = 1e-6;
+
+/// The name of the faces of a part of a layer along a slope divider (#315): inside the layer,
+/// where the part of the neighbouring slope area meets it.
+pub const SLOPE_DIVIDER: &str = "slope-divider";
 
 /// A slab as the geometry builds it: its outline in plan, the height of its top face and the
 /// thicknesses of its layers from the top down.
@@ -76,14 +84,21 @@ pub struct SlabBody {
     /// The edge angles of the pieces of each cut-out, like [`edge_angles`](Self::edge_angles)
     /// in the order of `cutouts`.
     pub cutout_edge_angles: Vec<Vec<f64>>,
-    /// The slope of the slab or of one of its layers (#314); `None` for a flat slab.
-    pub slope: Option<SlabSlope>,
+    /// The slopes of the slab or of its layers (#314), each over its slope area (#315); none
+    /// for a flat slab.
+    pub slopes: Vec<SlabSlope>,
+    /// The slope areas of a slab in slope that no slope slopes (#315), rings like the outline
+    /// that lie flat; with `slopes` they make up the outline. None for a flat slab.
+    pub flat_areas: Vec<Vec<Vertex>>,
 }
 
-/// A slope of a slab as the geometry builds it (#314): the plane of the face in slope and the
-/// layer whose top it is.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// A slope of a slab as the geometry builds it (#314): the plane of the face in slope, the
+/// layer whose top it is and the slope area it slopes (#315).
+#[derive(Debug, Clone, PartialEq)]
 pub struct SlabSlope {
+    /// The slope area in plan (#315), a ring like the outline inside it: without slope
+    /// dividers the outline itself.
+    pub area: Vec<Vertex>,
     /// The plane of the face in slope, its normal pointing up: the top face of the slab, or
     /// of the layer `layer`, as the Project Kernel resolves it.
     pub plane: Plane,
@@ -119,11 +134,13 @@ impl SlabBody {
     /// extrusion and of each cut-out's, which reaches [`CUTOUT_MARGIN`] beyond it above and
     /// below and whose caps are named like the layer's. A face that follows the slope is the
     /// cut with the plane of the slope, shifted up or down by the layers in between, the
-    /// extrusion reaching beyond it (#314). Leaning pieces (#313) take their wedges away from
-    /// these extrusions before the slope cuts them (see the module).
+    /// extrusion reaching beyond it (#314). A slab with several slope areas has one such
+    /// extrusion per slope area and layer, cut with the plane of its slope or flat, and each
+    /// layer is their union before the cut-outs are taken out (#315). Leaning pieces (#313)
+    /// take their wedges away from these extrusions before a slope cuts them (see the module).
     pub fn layer_solids(&self) -> Vec<Solid> {
         let count = self.layer_thicknesses.len();
-        let extents = self.layer_extents();
+        let parts = self.parts();
         let slab_top = self.top;
         let outline_shifts = outward_per_depth(&self.outline, &self.edge_angles, false);
         let mut upper = self.top;
@@ -131,24 +148,6 @@ impl SlabBody {
             .map(|index| {
                 let thickness = self.layer_thicknesses[index];
                 let lower = upper - thickness;
-                let (top_plane, bottom_plane) = self.sloped_faces(index);
-                // A face in slope: the extrusion reaches beyond the plane that cuts it.
-                let [low, high] = extents[index];
-                let low = if bottom_plane.is_some() {
-                    low - SLOPE_MARGIN
-                } else {
-                    lower
-                };
-                let high = if top_plane.is_some() {
-                    high + SLOPE_MARGIN
-                } else {
-                    upper
-                };
-                let height = if top_plane.is_none() && bottom_plane.is_none() {
-                    thickness
-                } else {
-                    high - low
-                };
                 let bottom = if index + 1 == count {
                     "bottom".to_string()
                 } else {
@@ -159,34 +158,65 @@ impl SlabBody {
                 } else {
                     format!("boundary-{index}")
                 };
-                let mut layer = leaning_prism(
-                    &self.outline,
-                    &outline_shifts,
-                    [slab_top, low, height],
-                    &FaceNames {
-                        edges: edge_names("edge", self.outline.len()),
-                        bottom: bottom.clone(),
-                        top: top.clone(),
-                    },
-                );
-                if let Some(plane) = top_plane {
-                    layer = Solid::Trim {
-                        solid: Box::new(layer),
-                        plane,
-                        name: top.clone(),
-                    };
-                }
-                if let Some(Plane { point, normal }) = bottom_plane {
-                    layer = Solid::Trim {
-                        solid: Box::new(layer),
-                        plane: Plane {
-                            point,
-                            normal: normal.map(|value| -value),
-                        },
-                        name: bottom.clone(),
-                    };
-                }
+                let pieces: Vec<(Solid, [f64; 2])> = parts
+                    .iter()
+                    .map(|&(ring, slope)| {
+                        let (top_plane, bottom_plane) = self.sloped_faces(slope, index);
+                        // A face in slope: the extrusion reaches beyond the plane that cuts it.
+                        let low = match bottom_plane {
+                            Some(plane) => heights_on(ring, &plane)[0] - SLOPE_MARGIN,
+                            None => lower,
+                        };
+                        let high = match top_plane {
+                            Some(plane) => heights_on(ring, &plane)[1] + SLOPE_MARGIN,
+                            None => upper,
+                        };
+                        let height = if top_plane.is_none() && bottom_plane.is_none() {
+                            thickness
+                        } else {
+                            high - low
+                        };
+                        let mut piece = leaning_prism(
+                            ring,
+                            &self.shifts_of(ring, &outline_shifts),
+                            [slab_top, low, height],
+                            &FaceNames {
+                                edges: self.edge_names_of(ring),
+                                bottom: bottom.clone(),
+                                top: top.clone(),
+                            },
+                        );
+                        if let Some(plane) = top_plane {
+                            piece = Solid::Trim {
+                                solid: Box::new(piece),
+                                plane,
+                                name: top.clone(),
+                            };
+                        }
+                        if let Some(Plane { point, normal }) = bottom_plane {
+                            piece = Solid::Trim {
+                                solid: Box::new(piece),
+                                plane: Plane {
+                                    point,
+                                    normal: normal.map(|value| -value),
+                                },
+                                name: bottom.clone(),
+                            };
+                        }
+                        (piece, [low, low + height])
+                    })
+                    .collect();
                 upper = lower;
+                let [low, high] = pieces
+                    .iter()
+                    .map(|&(_, extent)| extent)
+                    .reduce(|[low, high], [l, h]| [low.min(l), high.max(h)])
+                    .expect("a slab has at least one part");
+                let layer = pieces
+                    .into_iter()
+                    .map(|(piece, _)| piece)
+                    .reduce(|union, piece| Solid::Union(Box::new(union), Box::new(piece)))
+                    .expect("a slab has at least one part");
                 self.cutouts
                     .iter()
                     .enumerate()
@@ -195,7 +225,11 @@ impl SlabBody {
                         let cutout = leaning_prism(
                             ring,
                             &outward_per_depth(ring, angles.map_or(&[], Vec::as_slice), true),
-                            [slab_top, low - CUTOUT_MARGIN, height + 2.0 * CUTOUT_MARGIN],
+                            [
+                                slab_top,
+                                low - CUTOUT_MARGIN,
+                                high - low + 2.0 * CUTOUT_MARGIN,
+                            ],
                             &FaceNames {
                                 edges: edge_names(
                                     &format!("cutout-{}-edge", index + 1),
@@ -211,30 +245,99 @@ impl SlabBody {
             .collect()
     }
 
+    /// The parts every layer is built of, each a ring in plan and the slope over it: the
+    /// outline of a flat slab; else each slope over its slope area, then the flat slope areas
+    /// (#315).
+    fn parts(&self) -> Vec<(&[Vertex], Option<&SlabSlope>)> {
+        if self.slopes.is_empty() {
+            return vec![(&self.outline, None)];
+        }
+        self.slopes
+            .iter()
+            .map(|slope| (slope.area.as_slice(), Some(slope)))
+            .chain(self.flat_areas.iter().map(|area| (area.as_slice(), None)))
+            .collect()
+    }
+
+    /// The names of the faces along the pieces of `ring`, a part of the outline: those of
+    /// the outline itself; else `edge-<n>` after the piece of the outline that a piece lies
+    /// on, and [`SLOPE_DIVIDER`] for one inside the outline (#315).
+    fn edge_names_of(&self, ring: &[Vertex]) -> Vec<String> {
+        if ring == self.outline.as_slice() {
+            return edge_names("edge", ring.len());
+        }
+        self.outline_pieces_of(ring)
+            .into_iter()
+            .map(|piece| {
+                piece.map_or_else(
+                    || SLOPE_DIVIDER.to_string(),
+                    |piece| format!("edge-{}", piece + 1),
+                )
+            })
+            .collect()
+    }
+
+    /// How far each piece of `ring`, a part of the outline, moves out of it per metre down
+    /// (#313): like the piece of the outline it lies on among `outline_shifts`, 0 along a
+    /// slope divider.
+    fn shifts_of(&self, ring: &[Vertex], outline_shifts: &[f64]) -> Vec<f64> {
+        if ring == self.outline.as_slice() {
+            return outline_shifts.to_vec();
+        }
+        self.outline_pieces_of(ring)
+            .into_iter()
+            .map(|piece| piece.map_or(0.0, |piece| outline_shifts[piece]))
+            .collect()
+    }
+
+    /// For each piece of `ring`, a part of the outline, the index of the piece of the outline
+    /// it lies on; `None` for a piece inside the outline (#315).
+    fn outline_pieces_of(&self, ring: &[Vertex]) -> Vec<Option<usize>> {
+        let outline = ring_pieces(&self.outline);
+        (0..ring.len())
+            .map(|index| {
+                let Vertex { point: from, bulge } = ring[index];
+                let middle = arc_middle(from, ring[(index + 1) % ring.len()].point, bulge);
+                outline.iter().position(|piece| piece.runs_through(middle))
+            })
+            .collect()
+    }
+
     /// The lowest and the highest point of each layer, from the top down: its underside and
-    /// its top, or, where a face follows the slope, how low and how high it reaches over the
-    /// outline (#314).
+    /// its top, or, where a face follows a slope, how low and how high it reaches over the
+    /// slope area (#314, #315).
     pub(crate) fn layer_extents(&self) -> Vec<[f64; 2]> {
+        let parts = self.parts();
         let mut upper = self.top;
         (0..self.layer_thicknesses.len())
             .map(|index| {
                 let lower = upper - self.layer_thicknesses[index];
-                let (top_plane, bottom_plane) = self.sloped_faces(index);
-                let extent = [
-                    bottom_plane.map_or(lower, |plane| self.heights_on(&plane)[0]),
-                    top_plane.map_or(upper, |plane| self.heights_on(&plane)[1]),
-                ];
+                let extent = parts
+                    .iter()
+                    .map(|&(ring, slope)| {
+                        let (top_plane, bottom_plane) = self.sloped_faces(slope, index);
+                        [
+                            bottom_plane.map_or(lower, |plane| heights_on(ring, &plane)[0]),
+                            top_plane.map_or(upper, |plane| heights_on(ring, &plane)[1]),
+                        ]
+                    })
+                    .reduce(|[low, high], [l, h]| [low.min(l), high.max(h)])
+                    .expect("a slab has at least one part");
                 upper = lower;
                 extent
             })
             .collect()
     }
 
-    /// The planes of the top and of the underside of the layer `index` where they follow the
-    /// slope: the plane of the slope shifted up or down to where the face lies at the slope's
-    /// start. `None` for a flat face.
-    fn sloped_faces(&self, index: usize) -> (Option<Plane>, Option<Plane>) {
-        let Some(SlabSlope { plane, layer }) = self.slope else {
+    /// The planes of the top and of the underside of the layer `index` where they follow
+    /// `slope`: the plane of the slope shifted up or down to where the face lies at the
+    /// slope's start. `None` for a flat face.
+    fn sloped_faces(
+        &self,
+        slope: Option<&SlabSlope>,
+        index: usize,
+    ) -> (Option<Plane>, Option<Plane>) {
+        let Some(&SlabSlope { plane, layer, .. }) = slope else {
             return (None, None);
         };
         // How far the top of each layer lies below the top of the slab, then the underside
@@ -263,44 +366,10 @@ impl SlabBody {
         }
     }
 
-    /// The lowest and the highest height of `plane`, which is not upright, over the outline:
-    /// at its corners or at the points of its arcs farthest along the plane's fall.
-    fn heights_on(&self, plane: &Plane) -> [f64; 2] {
-        let [nx, ny, nz] = plane.normal;
-        let height = |[x, y]: [f64; 2]| {
-            plane.point[2] - (nx * (x - plane.point[0]) + ny * (y - plane.point[1])) / nz
-        };
-        let mut points: Vec<[f64; 2]> = self.outline.iter().map(|vertex| vertex.point).collect();
-        let fall = nx.hypot(ny);
-        if fall > 0.0 {
-            let direction = [nx / fall, ny / fall];
-            for piece in ring_pieces(&self.outline) {
-                if let Piece::Arc { arc, .. } = piece {
-                    points.extend(
-                        [1.0, -1.0]
-                            .map(|sign| {
-                                [
-                                    arc.centre[0] + sign * arc.radius * direction[0],
-                                    arc.centre[1] + sign * arc.radius * direction[1],
-                                ]
-                            })
-                            .into_iter()
-                            .filter(|&point| arc.contains(point)),
-                    );
-                }
-            }
-        }
-        points
-            .iter()
-            .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], &point| {
-                [low.min(height(point)), high.max(height(point))]
-            })
-    }
-
     /// A slope whose plane is upright, so that it runs along the extrusion and cuts no top
     /// off it, as [`SolidDefect::PlaneAlongExtrusion`] (#314); `Ok` for any other slab.
     pub(crate) fn check_slope(&self) -> Result<(), GeometryError> {
-        if let Some(SlabSlope { plane, .. }) = self.slope {
+        for SlabSlope { plane, .. } in &self.slopes {
             let [nx, ny, nz] = plane.normal;
             let least = (nx * nx + ny * ny + nz * nz).sqrt() * 1e-9;
             // Upright, or not a number.
@@ -575,54 +644,89 @@ fn profile(ring: &[Vertex], z: f64) -> Profile {
     }
 }
 
+/// The lowest and the highest height of `plane`, which is not upright, over the ring
+/// `ring`: at its corners or at the points of its arcs farthest along the plane's fall.
+fn heights_on(ring: &[Vertex], plane: &Plane) -> [f64; 2] {
+    let [nx, ny, nz] = plane.normal;
+    let height = |[x, y]: [f64; 2]| {
+        plane.point[2] - (nx * (x - plane.point[0]) + ny * (y - plane.point[1])) / nz
+    };
+    let mut points: Vec<[f64; 2]> = ring.iter().map(|vertex| vertex.point).collect();
+    let fall = nx.hypot(ny);
+    if fall > 0.0 {
+        let direction = [nx / fall, ny / fall];
+        for piece in ring_pieces(ring) {
+            if let Piece::Arc { arc, .. } = piece {
+                points.extend(
+                    [1.0, -1.0]
+                        .map(|sign| {
+                            [
+                                arc.centre[0] + sign * arc.radius * direction[0],
+                                arc.centre[1] + sign * arc.radius * direction[1],
+                            ]
+                        })
+                        .into_iter()
+                        .filter(|&point| arc.contains(point)),
+                );
+            }
+        }
+    }
+    points
+        .iter()
+        .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], &point| {
+            [low.min(height(point)), high.max(height(point))]
+        })
+}
+
+/// The ring `points` of the Project Kernel as vertices with their bulges.
+fn vertices(points: &[project_kernel::OutlinePoint]) -> Vec<Vertex> {
+    points
+        .iter()
+        .map(|point| Vertex {
+            point: point.point,
+            bulge: point.bulge,
+        })
+        .collect()
+}
+
 /// The slab of the Project Kernel's typed slab parameters, with the same ID, outline and
 /// cut-outs with their bulges, top and layer thicknesses, priorities and Schichtarten, and the
-/// plane of its first slope.
+/// plane of each slope that slopes a slope area, over that area, with the flat slope areas
+/// beside them (#315).
 impl From<&SlabParameters> for SlabBody {
     fn from(slab: &SlabParameters) -> Self {
+        let slopes: Vec<SlabSlope> = slab
+            .slopes()
+            .iter()
+            .filter_map(|slope| {
+                Some(SlabSlope {
+                    area: slope.area.clone()?,
+                    plane: Plane {
+                        point: [slope.start[0], slope.start[1], slope.height],
+                        normal: slope.normal(),
+                    },
+                    layer: slope
+                        .layer
+                        .and_then(|layer| usize::try_from(layer).ok()?.checked_sub(1)),
+                })
+            })
+            .collect();
         Self {
             entity_id: slab.entity_id().to_string(),
-            outline: slab
-                .outline()
-                .iter()
-                .map(|point| Vertex {
-                    point: point.point,
-                    bulge: point.bulge,
-                })
-                .collect(),
+            outline: vertices(slab.outline()),
             top: slab.top(),
             layer_thicknesses: slab
                 .layers()
                 .iter()
                 .map(|layer| layer.thickness())
                 .collect(),
-            cutouts: slab
-                .cutouts()
-                .iter()
-                .map(|ring| {
-                    ring.iter()
-                        .map(|point| Vertex {
-                            point: point.point,
-                            bulge: point.bulge,
-                        })
-                        .collect()
-                })
-                .collect(),
+            cutouts: slab.cutouts().iter().map(|ring| vertices(ring)).collect(),
             layer_priorities: slab.layers().iter().map(|layer| layer.priority()).collect(),
             layer_kinds: slab
                 .layers()
                 .iter()
                 .map(|layer| layer.kind().into())
                 .collect(),
-            slope: slab.slopes().first().map(|slope| SlabSlope {
-                plane: Plane {
-                    point: [slope.start[0], slope.start[1], slope.height],
-                    normal: slope.normal(),
-                },
-                layer: slope
-                    .layer
-                    .and_then(|layer| usize::try_from(layer).ok()?.checked_sub(1)),
-            }),
             edge_angles: slab
                 .outline()
                 .iter()
@@ -637,6 +741,12 @@ impl From<&SlabParameters> for SlabBody {
                         .collect()
                 })
                 .collect(),
+            flat_areas: if slopes.is_empty() {
+                Vec::new()
+            } else {
+                slab.flat_areas().to_vec()
+            },
+            slopes,
         }
     }
 }

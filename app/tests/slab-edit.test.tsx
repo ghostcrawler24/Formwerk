@@ -152,7 +152,8 @@ test("the Pet Palette on the body of a selected slab offers the commands, Verset
     "Multiplizieren",
     "Polygon addieren",
     "Polygon abziehen",
-    // #314
+    // #315, #314
+    "Teilungslinie",
     "Gefälle",
   ]);
   const offset = within(palette()!).getByRole("button", { name: "Versetzen" });

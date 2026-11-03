@@ -54,6 +54,7 @@ impl ComponentModule for Slab {
             "Die Deckschraffur (coverHatchRef) nennt ein Schraffur-Muster für Deckschraffur (useWith cover); coverForegroundPen und coverBackgroundPen (Nummer oder null) sind ihre Stifte, coverHatchOrientation ist global, element oder distorted, und distorted braucht parameters.coverHatchFrame, drei Punkte [Ursprung, Punkt der x-Achse, Punkt der y-Achse], die nicht auf einer Geraden liegen.",
             "Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.",
             "Ein Gefälle (parameters.slopes, höchstens eines ohne Teilungslinien) ist ein Pfeil mit start [x, y], direction [dx, dy] (Länge > 0, die Richtung, in die die Decke fällt), slope als Verhältnis ab 0 (0.02 = 2 %) und optional layer, der Nummer der Schicht von oben, die im Gefälle liegt (ohne: die ganze Decke); am Startpunkt liegt die Decke wie ohne Gefälle. Bei einem Flachdach (function flatRoof) unter minimumSlope der Projekt-Einstellungen gibt es eine Warnung.",
+            "Teilungslinien (parameters.slopeDividers, je from [x, y] und to [x, y]) sind Strecken innerhalb des Umrisses, die auf dem Umriss oder einer anderen Teilungslinie enden; sie teilen den Umriss in Gefälleflächen. Der Startpunkt jedes Pfeils liegt in der Decke, jede Gefällefläche hat höchstens einen Pfeil (ohne Pfeil liegt sie eben, bis sie ihren bekommt), und benachbarte Gefälleflächen mit Pfeil treffen sich an ihrer Teilungslinie auf gleicher Höhe.",
             "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
         ]
     }
@@ -108,9 +109,9 @@ impl ComponentModule for Slab {
     }
 
     /// The outline in plan with its arcs, from the top on the Base Storey down by the
-    /// thickness; with a slope (#314) from the lowest to the highest point of the slab in it;
-    /// as far as its edges lean out (#313) at the bottom and, where the slope lifts it above
-    /// the top, at the top.
+    /// thickness; with a slope (#314) from the lowest to the highest point of the slab in it,
+    /// each slope over its slope area (#315); as far as its edges lean out (#313) at the bottom
+    /// and, where a slope lifts it above the top, at the top.
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let thickness = object_thickness(snapshot, json)?;
         let top = slab_top(snapshot, json);
@@ -120,10 +121,19 @@ impl ComponentModule for Slab {
             .iter()
             .map(|layer| layer.thickness())
             .collect();
-        let [low, high] = slopes::typed_slopes(json, top, &thicknesses)
-            .first()
-            .map_or([top - thickness, top], |slope| {
-                slopes::z_extent(slope, &vertices(&outline), top, thickness)
+        let (slopes, flat_areas) =
+            slopes::typed_slopes(json, &vertices(&outline), top, &thicknesses);
+        // Each slope over its slope area (#315), a flat slope area or a slab without slope
+        // from its top down by the thickness.
+        let [low, high] = slopes
+            .iter()
+            .filter_map(|slope| {
+                let area = slope.area.as_ref()?;
+                Some(slopes::z_extent(slope, area, top, thickness))
+            })
+            .chain((!flat_areas.is_empty()).then_some([top - thickness, top]))
+            .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], [l, h]| {
+                [low.min(l), high.max(h)]
             });
         // The plane of a leaning face goes through its edge on the top (#313).
         let extent_at = |height: f64| {

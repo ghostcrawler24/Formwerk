@@ -94,6 +94,22 @@ pub struct SceneSlab {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub slopes: Option<Vec<SceneSlope>>,
+    /// The slope dividers (#315), in the order of `parameters.slopeDividers`; left out
+    /// (`None`) when there are none, so that a slab without it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub slope_dividers: Option<Vec<SceneSlopeDivider>>,
+}
+
+/// A slope divider of a slab (#315), a ridge or a valley between two slope areas, as the
+/// floor plan shows it and the Edit Actions at the line change it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSlopeDivider {
+    /// One end in plan, `[x, y]` in metres.
+    pub from: [f64; 2],
+    /// The other end in plan, `[x, y]` in metres.
+    pub to: [f64; 2],
 }
 
 /// A slope arrow of a slab (#314), as the floor plan shows it and the Edit Actions at the

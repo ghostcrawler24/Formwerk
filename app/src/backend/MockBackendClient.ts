@@ -170,14 +170,18 @@ const MAX_RECENT_PROJECTS = 10;
 const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
 
 /**
- * The Undo Step of each operation on the slopes of a slab (#314) and the participle of „Das
- * Gefälle wurde nicht …“, as in the core (`SlopeOperation::wording`).
+ * The Undo Step of each operation on the slopes of a slab (#314) or on its slope dividers
+ * (#315) and the start of its message when blocked, as in the core
+ * (`SlopeOperation::wording`).
  */
 const SLOPE_WORDING: Readonly<Record<SlopeOperation["kind"], readonly [string, string]>> = {
-  set: ["Gefälle setzen", "gesetzt"],
-  move: ["Gefälle verschieben", "verschoben"],
-  turn: ["Gefälle drehen", "gedreht"],
-  delete: ["Gefälle löschen", "gelöscht"],
+  set: ["Gefälle setzen", "Das Gefälle wurde nicht gesetzt"],
+  move: ["Gefälle verschieben", "Das Gefälle wurde nicht verschoben"],
+  turn: ["Gefälle drehen", "Das Gefälle wurde nicht gedreht"],
+  delete: ["Gefälle löschen", "Das Gefälle wurde nicht gelöscht"],
+  setDivider: ["Teilungslinie setzen", "Die Teilungslinie wurde nicht gesetzt"],
+  moveDivider: ["Teilungslinie verschieben", "Die Teilungslinie wurde nicht verschoben"],
+  deleteDivider: ["Teilungslinie löschen", "Die Teilungslinie wurde nicht gelöscht"],
 };
 
 /**
@@ -786,7 +790,7 @@ export class MockBackendClient implements BackendClient {
    */
   editSlabSlope(edit: SlabSlopeEdit): Promise<Result<ChangeResult, ErrorMessage>> {
     const [step, notDone] = SLOPE_WORDING[edit.operation.kind];
-    return this.#apply(editSlabSlope(edit), step, `Das Gefälle wurde nicht ${notDone}`);
+    return this.#apply(editSlabSlope(edit), step, notDone);
   }
 
   /** „Wände anlegen“, see {@link createWalls}. */

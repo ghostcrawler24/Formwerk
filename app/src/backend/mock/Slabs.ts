@@ -52,6 +52,15 @@ export function transformedSlab(slab: SceneSlab, transformation: Transformation)
             }),
           ),
         }),
+    // The slope dividers go like the outline (#315).
+    ...(slab.slopeDividers == null
+      ? {}
+      : {
+          slopeDividers: slab.slopeDividers.map(({ from, to }) => ({
+            from: transformedPoint(transformation, ...from),
+            to: transformedPoint(transformation, ...to),
+          })),
+        }),
   };
 }
 

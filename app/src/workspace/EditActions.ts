@@ -44,6 +44,11 @@ import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
 import { ROTATE_ACTION } from "./RotateAction";
 import type { Selection } from "./Selection";
 import { SLOPE_ACTION } from "./SlopeAction";
+import {
+  SLOPE_DIVIDER_ACTION,
+  SLOPE_DIVIDER_DELETE_ACTION,
+  SLOPE_DIVIDER_MOVE_ACTION,
+} from "./SlopeDividerActions";
 import { SLOPE_DELETE_ACTION } from "./SlopeDeleteAction";
 import { SLOPE_MOVE_ACTION } from "./SlopeMoveAction";
 import { SLOPE_TURN_ACTION } from "./SlopeTurnAction";
@@ -88,10 +93,14 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   EDGE_OFFSET_ALL_ACTION,
   EDGE_CURVE_ACTION,
   EDGE_ANGLE_ACTION,
+  // #315: before „Gefälle“, which stays the last at the body of a slab.
+  SLOPE_DIVIDER_ACTION,
   SLOPE_ACTION,
   SLOPE_MOVE_ACTION,
   SLOPE_TURN_ACTION,
   SLOPE_DELETE_ACTION,
+  SLOPE_DIVIDER_MOVE_ACTION,
+  SLOPE_DIVIDER_DELETE_ACTION,
 ];
 
 /**

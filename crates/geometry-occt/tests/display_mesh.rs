@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile, Segment,
-    Solid, SolidDefect, WallBody, contract, slab_meshes, wall_meshes,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
+    SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -198,7 +198,8 @@ fn an_edge_angle_that_would_lay_the_face_flat_is_reported_before_open_cascade() 
         layer_kinds: Vec::new(),
         edge_angles: vec![0.0, 90.0],
         cutout_edge_angles: Vec::new(),
-        slope: None,
+        slopes: Vec::new(),
+        flat_areas: Vec::new(),
     };
 
     assert_eq!(
@@ -384,6 +385,110 @@ fn a_layer_in_slope_takes_the_layer_above_along_within_the_kernels_bounds() {
     }
     for mesh in &meshes {
         assert_closed_and_outward(mesh);
+    }
+    let (min, max) = meshes.iter().map(|mesh| mesh_bounds(mesh)).fold(
+        (DVec3::INFINITY, DVec3::NEG_INFINITY),
+        |(min, max), (low, high)| (min.min(low), max.max(high)),
+    );
+    let kernel = outputs
+        .bounding_geometry()
+        .iter()
+        .find(|geometry| geometry.entity_id() == "slab-001")
+        .expect("the kernel should derive the slab's bounding box")
+        .bounding_box();
+    assert!(
+        (min - DVec3::from(*kernel.min())).abs().max_element() <= COORDINATE_TOLERANCE
+            && (max - DVec3::from(*kernel.max())).abs().max_element() <= COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}, kernel {:?}..{:?}",
+        kernel.min(),
+        kernel.max()
+    );
+}
+
+#[test]
+fn a_slab_with_two_slope_areas_and_a_leaning_edge_is_one_closed_body_within_the_kernels_bounds() {
+    // #313 with #315: a valley at x = 2, both halves of the whole slab (0.25 m) fall 2 %
+    // towards it from their far edge, and edge 1 along y = 0 leans 45° in at the bottom on
+    // both slope areas. Its face goes through the edge at the height of the top where the
+    // slopes start (0), so at a depth d below it the slab lacks a strip d wide: per metre
+    // along x 0.25 × d0 + 0.25² / 2 with d0 = 0.02 × the distance from the far edge, in all
+    // 0.25 × 0.08 + 0.125 = 0.145 m³ of 12 m² × 0.25 m.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0,"edgeAngle":45.0},{"point":[4.0,0.0],"bulge":0.0},{"point":[4.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]},"parameters":{"thickness":0.25,"slopeDividers":[{"from":[2.0,0.0],"to":[2.0,3.0]}],"slopes":[{"start":[0.0,1.5],"direction":[1.0,0.0],"slope":0.02},{"start":[4.0,1.5],"direction":[-1.0,0.0],"slope":0.02}]}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_closed_and_outward(mesh);
+    let volume = signed_volume(mesh);
+    assert!(
+        (volume - 2.855).abs() <= VOLUME_TOLERANCE * 2.855,
+        "{volume}"
+    );
+    let (min, max) = mesh_bounds(mesh);
+    let kernel = outputs
+        .bounding_geometry()
+        .iter()
+        .find(|geometry| geometry.entity_id() == "slab-001")
+        .expect("the kernel should derive the slab's bounding box")
+        .bounding_box();
+    assert!(
+        (min - DVec3::from(*kernel.min())).abs().max_element() <= COORDINATE_TOLERANCE
+            && (max - DVec3::from(*kernel.max())).abs().max_element() <= COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}, kernel {:?}..{:?}",
+        kernel.min(),
+        kernel.max()
+    );
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(
+        names,
+        ["bottom", "edge-1", "edge-2", "edge-3", "edge-4", "top"]
+    );
+}
+
+#[test]
+fn a_slab_with_two_slope_areas_is_one_closed_body_per_layer_within_the_kernels_bounds() {
+    // #315: a valley at x = 2, both halves of the middle layer (0.2 m) fall 2 % towards it
+    // from their far edge, so it is 0.16 m thick at the valley and 0.18 m on average; the
+    // layer above follows, the one below stays flat.
+    let fixture = project_with_a_slab(
+        r#"{"assemblyRef":"assembly-exterior-wall","slopeDividers":[{"from":[2.0,0.0],"to":[2.0,3.0]}],"slopes":[{"start":[0.0,1.5],"direction":[1.0,0.0],"slope":0.02,"layer":2},{"start":[4.0,1.5],"direction":[-1.0,0.0],"slope":0.02,"layer":2}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let meshes: Vec<&DisplayMesh> = meshes
+        .iter()
+        .map(|mesh| mesh.as_ref().expect("every layer should become a mesh"))
+        .collect();
+    let volumes: Vec<f64> = meshes.iter().map(|mesh| signed_volume(mesh)).collect();
+    for (volume, expected) in volumes.iter().zip([0.18, 2.16, 0.18]) {
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "{volumes:?}"
+        );
+    }
+    for mesh in &meshes {
+        assert_closed_and_outward(mesh);
+        // The faces along the valley lie inside the union and are gone.
+        assert!(
+            mesh.groups.iter().all(|group| group.name != SLOPE_DIVIDER),
+            "{:?}",
+            mesh.groups
+        );
     }
     let (min, max) = meshes.iter().map(|mesh| mesh_bounds(mesh)).fold(
         (DVec3::INFINITY, DVec3::NEG_INFINITY),

@@ -2,7 +2,8 @@
 //! Project Kernel's typed slab parameters, cut by the walls that meet it (#316), its contour
 //! in the floor plan and the data of the slab the tools work with. A slope arrow (#314) shows
 //! in plan as two lines in the contour pen: its shaft, [`SLOPE_ARROW_LENGTH`] long from its
-//! start along its direction, and its head at the far end.
+//! start along its direction, and its head at the far end; a slope divider (#315) as a line
+//! in the contour pen from one end to the other.
 
 use std::rc::Rc;
 
@@ -16,7 +17,7 @@ use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
     GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline, SceneSlab, SceneSlope,
+    SceneLine, SceneMesh, SceneOutline, SceneSlab, SceneSlope, SceneSlopeDivider,
 };
 use crate::AiAccess;
 
@@ -149,6 +150,11 @@ impl ComponentSource for SlabSource {
             slab.slopes()
                 .iter()
                 .flat_map(arrow_lines)
+                .chain(
+                    slab.slope_dividers()
+                        .iter()
+                        .map(|&[from, to]| vec![from, to]),
+                )
                 .map(|points| SceneLine {
                     entity_id: slab.entity_id().to_string(),
                     points,
@@ -215,6 +221,12 @@ impl ComponentSource for SlabSource {
                         slope: slope.slope,
                         layer: slope.layer,
                     })
+                    .collect()
+            }),
+            slope_dividers: (!slab.slope_dividers().is_empty()).then(|| {
+                slab.slope_dividers()
+                    .iter()
+                    .map(|&[from, to]| SceneSlopeDivider { from, to })
                     .collect()
             }),
         })

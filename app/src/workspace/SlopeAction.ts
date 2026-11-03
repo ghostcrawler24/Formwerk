@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 
+import type { SceneSlab } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { placed, slopeAreas } from "../plan/SlopeAreas";
+import { unitDirection } from "../plan/SlopeArrow";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import { drawingAid } from "./DrawingAid";
 import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
@@ -68,6 +71,26 @@ type Phase =
       readonly invalid: ReadonlySet<TrackerField>;
     };
 
+/**
+ * The index of the arrow of `slab` that a new one from `start` along `direction` replaces: the
+ * one that slopes the slope area the new one would lie in (#315), by the rule of the kernel
+ * (see `placed` in `plan/SlopeAreas.ts`); `null` where none does, for a new arrow.
+ */
+function replacedArrow(
+  slab: SceneSlab,
+  start: ProjectPoint,
+  direction: ProjectPoint,
+): number | null {
+  const unit = unitDirection([direction.x, direction.y]);
+  if (unit === null) {
+    return null;
+  }
+  const areas = slopeAreas(slab.outline, slab.slopeDividers ?? []);
+  const arrows = [...(slab.slopes ?? []), { start: [start.x, start.y] as const, direction: unit }];
+  const place = placed(areas, arrows).at(-1);
+  return place?.kind === "taken" ? place.by : null;
+}
+
 /** The tracker of „Gefälle“ offers the slope and the layer in slope, in the order of Tab. */
 const SLOPE_FIELDS = ["slope", "layer"] as const satisfies readonly TrackerField[];
 
@@ -93,9 +116,11 @@ function layerOf(text: string): number | null | undefined {
  * fields „Gefälle“, in per cent, or in degrees with „°“ after the value (see
  * {@link slopeRatio}), and „Schicht“, empty for the whole slab or the number of the layer
  * from the top whose top lies in slope; Tab goes from one to the other. Enter sends „Gefälle
- * setzen“ through `BackendClient`: in place of the slab's first arrow if it has one, else as
- * a new one, since without slope dividers a slab has only one. A value that is no slope or no
- * layer marks its field; a layer the slab lacks the kernel blocks with its message.
+ * setzen“ through `BackendClient`: in place of the arrow of the slab that slopes the slope
+ * area the start lies in, else as a new one (see {@link replacedArrow}); without slope
+ * dividers the outline is the one slope area, so a second slope replaces the first, with
+ * them (#315) each slope area gets its own arrow. A value that is no slope or no layer marks
+ * its field; a layer the slab lacks the kernel blocks with its message.
  * Escape and a click in the plan while the field is open cancel it. The preview shows the
  * arrow as the floor plan draws it. The answer of the backend goes to `handleChange`.
  */
@@ -136,7 +161,7 @@ function useSlopeAction({
         slabId,
         operation: {
           kind: "set",
-          index: (slab?.slopes ?? []).length > 0 ? 0 : null,
+          index: slab === undefined ? null : replacedArrow(slab, start, direction),
           slope: {
             start: [start.x, start.y],
             direction: [direction.x, direction.y],

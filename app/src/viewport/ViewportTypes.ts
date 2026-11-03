@@ -44,8 +44,9 @@ export interface ViewportWall extends PlanWall {
 /**
  * A slab in plan (#309), whose points and edges a click can hit while it is selected: its
  * outline and its cut-outs, closed rings of points each with the bulge of the piece to the
- * next one (ADR 0013), and its slope arrows (#314), each with its start and its direction
- * of unit length, in metres; none if it has none. A `SceneSlab` of `BackendClient` is one.
+ * next one (ADR 0013), its slope arrows (#314), each with its start and its direction
+ * of unit length, and its slope dividers (#315), each with its two ends, in metres; none if
+ * it has none. A `SceneSlab` of `BackendClient` is one.
  */
 export interface ViewportSlab {
   /** ID of the slab (a Project Entity ID). */
@@ -53,6 +54,13 @@ export interface ViewportSlab {
   readonly outline: readonly ViewportRingPoint[];
   readonly cutouts?: readonly (readonly ViewportRingPoint[])[] | null;
   readonly slopes?: readonly ViewportSlope[] | null;
+  readonly slopeDividers?: readonly ViewportSlopeDivider[] | null;
+}
+
+/** A slope divider of a slab in plan (#315): its two ends. */
+export interface ViewportSlopeDivider {
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
 }
 
 /** A slope arrow of a slab in plan (#314): its start and its direction of unit length. */
@@ -279,7 +287,8 @@ export interface ViewportScene {
  * slab (`"vertex"`, the point `index` of `ring`, from 0, at `point`) and an edge of it between
  * its points (`"edge"`, the edge `edge` from point `edge` to the next, with `point`, the click
  * projected onto it), #309; the shaft of a slope arrow of a slab (`"slopeArrow"`, #314, with
- * `index`, its place in `parameters.slopes` from 0).
+ * `index`, its place in `parameters.slopes` from 0); the line of a slope divider of a slab
+ * (`"slopeDivider"`, #315, with `index`, its place in `parameters.slopeDividers` from 0).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
@@ -299,7 +308,8 @@ export type ViewportHotspot =
       readonly edge: number;
       readonly point: ProjectPoint;
     }
-  | { readonly kind: "slopeArrow"; readonly entityId: string; readonly index: number };
+  | { readonly kind: "slopeArrow"; readonly entityId: string; readonly index: number }
+  | { readonly kind: "slopeDivider"; readonly entityId: string; readonly index: number };
 
 /**
  * A line of the preview, e.g. the axis of the wall the wall tool would create; with an

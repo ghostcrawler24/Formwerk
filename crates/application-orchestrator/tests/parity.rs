@@ -1601,3 +1601,65 @@ fn gefaelle_loeschen() {
         ],
     );
 }
+
+#[test]
+fn teilungslinie_setzen() {
+    check_parity(
+        "teilungslinie-setzen",
+        "„Teilungslinie setzen“ (#315): eine Kehle quer durch die Decke, je Hälfte ein Pfeil zur \
+         Kehle hin (gültig), ein steilerer zweiter Pfeil (ungleiche Höhe an der Teilungslinie, \
+         Fehler), eine Teilungslinie über den Umriss hinaus und eine im Freien endende \
+         (Fehler), eine ohne Länge (Fehler), dann wandert die Teilungslinie mit dem Verschieben \
+         der Decke; Löschen der Teilungslinie mit zwei Pfeilen (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [2.0, 0.0], "to": [2.0, 2.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [0.0, 1.0], [1.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [4.0, 1.0], [-1.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(Some(1), [4.0, 1.0], [-1.0, 0.0], 0.03, None),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [1.0, 0.0], "to": [1.0, 3.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [3.0, 0.0], "to": [3.0, 1.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [1.0, 1.0], "to": [1.0, 1.0]
+                })),
+            ),
+            call("moveObjects", json!([["slab-001"], [1.0, 0.5]])),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

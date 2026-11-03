@@ -1,6 +1,8 @@
 //! „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“ and „Gefälle löschen“ (#314) on
 //! the open project, on the common path of every change ([`Orchestrator::apply`] in
-//! `changes.rs`): one operation on the slope arrows of a slab, one change and one Undo Step.
+//! `changes.rs`): one operation on the slope arrows of a slab, one change and one Undo Step;
+//! „Teilungslinie setzen“, „Teilungslinie verschieben“ and „Teilungslinie löschen“ (#315) are
+//! operations of the same change on its slope dividers.
 
 use project_kernel::ProjectChange;
 use serde::Deserialize;
@@ -17,8 +19,9 @@ pub struct SlabSlopeEdit {
     pub operation: SlopeOperation,
 }
 
-/// An operation on the slope arrows of a slab, by its `kind`; `index` counts the entries of
-/// `parameters.slopes` from 0.
+/// An operation on the slope arrows of a slab, or on its slope dividers (#315), by its
+/// `kind`; `index` counts the entries of `parameters.slopes`, or of
+/// `parameters.slopeDividers`, from 0.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SlopeOperation {
@@ -32,6 +35,18 @@ pub enum SlopeOperation {
     Turn { index: u32, direction: [f64; 2] },
     /// „Gefälle löschen“: the arrow `index` goes.
     Delete { index: u32 },
+    /// „Teilungslinie setzen“: the slope divider from `from` to `to`, `[x, y]` in metres, as a
+    /// new last one, or in place of the slope divider `index`.
+    SetDivider {
+        index: Option<u32>,
+        from: [f64; 2],
+        to: [f64; 2],
+    },
+    /// „Teilungslinie verschieben“: both ends of the slope divider `index` move by `offset`,
+    /// `[dx, dy]` in metres.
+    MoveDivider { index: u32, offset: [f64; 2] },
+    /// „Teilungslinie löschen“: the slope divider `index` goes.
+    DeleteDivider { index: u32 },
 }
 
 /// A slope arrow as „Gefälle setzen“ gets it; the UI turns a value in % or ° into the ratio.
@@ -80,6 +95,20 @@ impl From<SlopeOperation> for project_kernel::SlopeOperation {
                 direction,
             },
             SlopeOperation::Delete { index: at } => Self::Delete { index: index(at) },
+            SlopeOperation::SetDivider {
+                index: at,
+                from,
+                to,
+            } => Self::SetDivider {
+                index: at.map(index),
+                from,
+                to,
+            },
+            SlopeOperation::MoveDivider { index: at, offset } => Self::MoveDivider {
+                index: index(at),
+                offset,
+            },
+            SlopeOperation::DeleteDivider { index: at } => Self::DeleteDivider { index: index(at) },
         }
     }
 }
@@ -90,7 +119,9 @@ impl Orchestrator {
     /// after the operation, e.g. „Gefälle setzen“, that writes only the slab's record.
     ///
     /// A slope the kernel blocks, e.g. one naming a layer the slab lacks, is a result with
-    /// [`crate::ChangeStatus::Blocked`] and the message „Das Gefälle wurde nicht gesetzt: …“.
+    /// [`crate::ChangeStatus::Blocked`] and the message „Das Gefälle wurde nicht gesetzt: …“;
+    /// so is a slope divider outside the outline (#315), „Die Teilungslinie wurde nicht
+    /// gesetzt: …“.
     /// An error means there is no open project, the ID is no slab, the index names no slope,
     /// the direction has no length or the slope is negative (the kernel's reason in the
     /// message), or the kernel could not read or write the project folder.

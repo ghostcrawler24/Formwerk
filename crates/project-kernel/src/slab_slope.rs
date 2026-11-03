@@ -3,13 +3,17 @@
 //! `parameters.slopes` of its record and nothing else. The UI turns a value in % or ° into
 //! the ratio; the kernel stores only the ratio and a direction of unit length. Whether a
 //! slope may be there (its layer, the one slope without slope dividers) is validation's.
+//! „Teilungslinie setzen“, „Teilungslinie verschieben“ and „Teilungslinie löschen“ (#315) are
+//! operations of the same change on `parameters.slopeDividers`; whether a slope divider
+//! divides the outline is validation's too.
 
 use serde_json::{Map, Value, json};
 
-use crate::component::slab::slopes::{slab_slopes, unit};
+use crate::component::slab::slopes::{slab_dividers, slab_slopes, unit};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::{json_number, round_coordinate};
+use crate::plane::{TOLERANCE, distance};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// Input of the change on the slopes of a slab.
@@ -21,8 +25,8 @@ pub struct SlabSlopeEdit {
     pub operation: SlopeOperation,
 }
 
-/// An operation on the slope arrows of a slab; `index` counts the entries of
-/// `parameters.slopes` from 0.
+/// An operation on the slope arrows of a slab, or on its slope dividers (#315); `index`
+/// counts the entries of `parameters.slopes`, or of `parameters.slopeDividers`, from 0.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SlopeOperation {
     /// „Gefälle setzen“: `slope` as a new last entry, or in place of the entry `index`.
@@ -36,6 +40,19 @@ pub enum SlopeOperation {
     Turn { index: usize, direction: [f64; 2] },
     /// „Gefälle löschen“: the arrow `index` goes; with the last one `parameters.slopes`.
     Delete { index: usize },
+    /// „Teilungslinie setzen“: the slope divider from `from` to `to` [x, y] as a new last entry,
+    /// or in place of the entry `index`.
+    SetDivider {
+        index: Option<usize>,
+        from: [f64; 2],
+        to: [f64; 2],
+    },
+    /// „Teilungslinie verschieben“: both ends of the slope divider `index` move by `offset`
+    /// [dx, dy].
+    MoveDivider { index: usize, offset: [f64; 2] },
+    /// „Teilungslinie löschen“: the slope divider `index` goes; with the last one
+    /// `parameters.slopeDividers`.
+    DeleteDivider { index: usize },
 }
 
 impl SlopeOperation {
@@ -46,6 +63,18 @@ impl SlopeOperation {
             Self::Move { .. } => ("Gefälle verschieben", "Das Gefälle wurde nicht verschoben"),
             Self::Turn { .. } => ("Gefälle drehen", "Das Gefälle wurde nicht gedreht"),
             Self::Delete { .. } => ("Gefälle löschen", "Das Gefälle wurde nicht gelöscht"),
+            Self::SetDivider { .. } => (
+                "Teilungslinie setzen",
+                "Die Teilungslinie wurde nicht gesetzt",
+            ),
+            Self::MoveDivider { .. } => (
+                "Teilungslinie verschieben",
+                "Die Teilungslinie wurde nicht verschoben",
+            ),
+            Self::DeleteDivider { .. } => (
+                "Teilungslinie löschen",
+                "Die Teilungslinie wurde nicht gelöscht",
+            ),
         }
     }
 }
@@ -64,11 +93,13 @@ pub struct NewSlope {
     pub layer: Option<u32>,
 }
 
-/// The record of the slab of `edit` with its slopes changed by the operation: coordinates
-/// rounded to 1e-9, the direction scaled to unit length; with the last slope deleted,
-/// without `parameters.slopes`. An ID that is no slab, slopes the record has that cannot be
-/// read, an index without a slope, a direction without length, a negative slope and a
-/// coordinate that is not finite are a [`ProjectKernelError::InvalidChange`].
+/// The record of the slab of `edit` with its slopes or its slope dividers changed by the
+/// operation: coordinates rounded to 1e-9, the direction scaled to unit length; with the
+/// last slope deleted, without `parameters.slopes`, with the last slope divider, without
+/// `parameters.slopeDividers`. An ID that is no slab, slopes or slope dividers the record has
+/// that cannot be read, an index without a slope or slope divider, a direction without
+/// length, a negative slope, a slope divider without length and a coordinate that is not
+/// finite are a [`ProjectKernelError::InvalidChange`].
 pub(crate) fn edit_slab_slope(
     snapshot: &ProjectSnapshot,
     edit: &SlabSlopeEdit,
@@ -85,6 +116,13 @@ pub(crate) fn edit_slab_slope(
     let json = edits
         .object_mut(slab_id)
         .expect("a slab of the snapshot has a JSON record");
+    if let SlopeOperation::SetDivider { .. }
+    | SlopeOperation::MoveDivider { .. }
+    | SlopeOperation::DeleteDivider { .. } = operation
+    {
+        edit_dividers(json, slab_id, operation)?;
+        return Ok(edits.into_changed_records());
+    }
     let count = slab_slopes(json)
         .ok_or_else(|| invalid(format!("the slopes of {slab_id} cannot be read")))?
         .len();
@@ -162,11 +200,96 @@ pub(crate) fn edit_slab_slope(
         SlopeOperation::Delete { index } => {
             slopes.remove(entry(index)?);
         }
+        SlopeOperation::SetDivider { .. }
+        | SlopeOperation::MoveDivider { .. }
+        | SlopeOperation::DeleteDivider { .. } => unreachable!("slope dividers are edited apart"),
     }
     if slopes.is_empty() {
         parameters.remove("slopes");
     }
     Ok(edits.into_changed_records())
+}
+
+/// `json`, the record of the slab `slab_id`, with its slope dividers changed by `operation`,
+/// one of the operations on them (#315), as [`edit_slab_slope`] says.
+fn edit_dividers(
+    json: &mut Value,
+    slab_id: &str,
+    operation: &SlopeOperation,
+) -> Result<(), ProjectKernelError> {
+    let invalid = |reason: String| ProjectKernelError::invalid_change(reason);
+    let count = slab_dividers(json)
+        .ok_or_else(|| invalid(format!("the slope dividers of {slab_id} cannot be read")))?
+        .len();
+    let entry = |index: usize| {
+        if index < count {
+            Ok(index)
+        } else {
+            Err(invalid(format!(
+                "{slab_id} has no slope divider {}",
+                index + 1
+            )))
+        }
+    };
+    let finite = |values: &[f64]| {
+        if values.iter().all(|value| value.is_finite()) {
+            Ok(())
+        } else {
+            Err(invalid(
+                "the slope divider must have finite numbers".to_string(),
+            ))
+        }
+    };
+    let parameters = json
+        .as_object_mut()
+        .expect("a slab record is an object")
+        .entry("parameters")
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| invalid(format!("the parameters of {slab_id} are no object")))?;
+    let dividers = parameters
+        .entry("slopeDividers")
+        .or_insert_with(|| Value::Array(Vec::new()))
+        .as_array_mut()
+        .expect("readable slope dividers are a list");
+    match *operation {
+        SlopeOperation::SetDivider { index, from, to } => {
+            finite(&[from[0], from[1], to[0], to[1]])?;
+            if distance(from, to) <= TOLERANCE {
+                return Err(invalid(
+                    "the slope divider must have some length".to_string(),
+                ));
+            }
+            let value = json!({ "from": point(from), "to": point(to) });
+            match index {
+                None => dividers.push(value),
+                Some(index) => dividers[entry(index)?] = value,
+            }
+        }
+        SlopeOperation::MoveDivider { index, offset } => {
+            finite(&offset)?;
+            let divider = &mut dividers[entry(index)?];
+            for end in ["from", "to"] {
+                let at = &divider[end];
+                let moved = [
+                    at[0].as_f64().unwrap_or_default() + offset[0],
+                    at[1].as_f64().unwrap_or_default() + offset[1],
+                ];
+                divider[end] = point(moved);
+            }
+        }
+        SlopeOperation::DeleteDivider { index } => {
+            dividers.remove(entry(index)?);
+        }
+        SlopeOperation::Set { .. }
+        | SlopeOperation::Move { .. }
+        | SlopeOperation::Turn { .. }
+        | SlopeOperation::Delete { .. } => unreachable!("only slope dividers are edited here"),
+    }
+    if dividers.is_empty() {
+        parameters.remove("slopeDividers");
+    }
+    Ok(())
 }
 
 /// `[x, y]` rounded to 1e-9 as a JSON list.

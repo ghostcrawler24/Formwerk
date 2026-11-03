@@ -236,8 +236,8 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * seen from above, which a straight wall is) in pen 1, and there are no cut polygons. Its
  * lines are the outlines as contour, each closed. A slab (#303) lies below the cut plane, as
  * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
- * the walls; each of its cut-outs is one more line (#307), and its slope arrows (#314) are
- * lines of it after all the outlines.
+ * the walls; each of its cut-outs is one more line (#307), and its slope arrows (#314) and
+ * slope dividers (#315) are lines of it after all the outlines.
  */
 export function withMockPlan(scene: StoreyScene): StoreyScene {
   const slabs = scene.slabs ?? [];
@@ -282,10 +282,12 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
         layer: null,
         lineType: null,
       })),
-      // The slope arrows (#314), shaft and head, in the pen and kind of the slab's contour.
-      ...slabs.flatMap(({ entityId, slopes }) =>
+      // The slope arrows (#314), shaft and head, then the slope dividers (#315), in the pen
+      // and kind of the slab's contour.
+      ...slabs.flatMap(({ entityId, slopes, slopeDividers }) =>
         (slopes ?? [])
           .flatMap(({ start, direction }) => slopeArrowLines(start, direction))
+          .concat((slopeDividers ?? []).map(({ from, to }) => [from, to]))
           .map((points) => ({
             entityId,
             points,

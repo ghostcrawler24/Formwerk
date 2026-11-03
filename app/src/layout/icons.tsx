@@ -295,4 +295,13 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M11.5 9.5A3 3 0 0 0 13 9.1" />
     </>
   ),
+  // The Edit Action „Teilungslinie“ of a slab (#315).
+  // A slab in plan, divided by a line from edge to edge, an arrow falling to it on each side.
+  "slope-divider": (
+    <>
+      <rect x="2" y="3" width="14" height="12" rx="0.5" />
+      <path d="M9 3v12" strokeDasharray="2 1.5" />
+      <path d="M4 9h3.5M6 7.5L7.5 9 6 10.5M14 9h-3.5M12 7.5L10.5 9l1.5 1.5" strokeLinejoin="round" />
+    </>
+  ),
 };

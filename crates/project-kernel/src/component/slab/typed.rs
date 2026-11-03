@@ -6,9 +6,9 @@ use serde_json::Value;
 
 use super::cover_hatch::{CoverHatch, read_cover_hatch};
 use super::cutouts::slab_cutouts;
-use super::outline::{OutlinePoint, outline_area, slab_outline};
+use super::outline::{OutlinePoint, outline_area, slab_outline, vertices};
 use super::reference::slab_reference_offset;
-use super::slopes::{SlabSlope, typed_slopes};
+use super::slopes::{SlabSlope, slab_dividers, typed_slopes};
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_derivation_input,
@@ -16,6 +16,8 @@ use crate::derivation::{
 };
 use crate::intersection_group::{intersected_walls, join_bodies, layer_derivation_input};
 use crate::numerical_interpretation::number_field;
+use crate::plane::Point;
+use crate::polygon::Vertex;
 use crate::representation::{ProjectSnapshot, Storey, string_field};
 
 /// Typed slab parameters of every slab whose values are readable, in the order of the
@@ -39,8 +41,16 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
             let outline = slab_outline(json)?;
             let intersected_walls = intersected_walls(snapshot, json, &walls);
             let thicknesses: Vec<f64> = layers.iter().map(WallLayer::thickness).collect();
+            let (slopes, flat_areas) = typed_slopes(
+                json,
+                &vertices(&outline),
+                slab_top(snapshot, json),
+                &thicknesses,
+            );
             Some(SlabParameters {
-                slopes: typed_slopes(json, slab_top(snapshot, json), &thicknesses),
+                slopes,
+                flat_areas,
+                slope_dividers: slab_dividers(json).unwrap_or_default(),
                 entity_id: object.id().to_string(),
                 base_storey: base_storey.to_string(),
                 height: slab_height(snapshot, json),
@@ -109,6 +119,8 @@ pub struct SlabParameters {
     layers: Vec<WallLayer>,
     cover_hatch: Option<CoverHatch>,
     slopes: Vec<SlabSlope>,
+    flat_areas: Vec<Vec<Vertex>>,
+    slope_dividers: Vec<[Point; 2]>,
     metadata: DerivedOutputMetadata,
     intersected_walls: Vec<String>,
 }
@@ -182,10 +194,23 @@ impl SlabParameters {
     }
 
     /// The slopes (#314) with a direction of length, a slope of 0 or more and a layer the
-    /// slab has, in the order of `parameters.slopes`; at most one is valid without slope
-    /// dividers.
+    /// slab has, in the order of `parameters.slopes`, each with the slope area it slopes
+    /// ([`SlabSlope::area`], #315); without slope dividers only the first has one.
     pub fn slopes(&self) -> &[SlabSlope] {
         &self.slopes
+    }
+
+    /// The slope areas no slope slopes (#315), which lie flat at [`SlabParameters::top`]:
+    /// rings counter-clockwise; without slope dividers the outline of a slab without slope.
+    /// The slope areas of [`SlabParameters::slopes`] and these make up the outline.
+    pub fn flat_areas(&self) -> &[Vec<Vertex>] {
+        &self.flat_areas
+    }
+
+    /// The slope dividers (#315), `parameters.slopeDividers`, each `[from, to]` in plan, in
+    /// their order; none where the list cannot be read.
+    pub fn slope_dividers(&self) -> &[[Point; 2]] {
+        &self.slope_dividers
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

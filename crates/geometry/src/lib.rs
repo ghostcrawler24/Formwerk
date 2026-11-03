@@ -41,7 +41,7 @@ mod solid;
 mod wall_body;
 
 pub use plan_lines::{PlanLine, PlanLineKind};
-pub use slab_body::{SlabBody, SlabSlope};
+pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 

@@ -400,8 +400,10 @@ export function changeSlabs(entityIds: string[], settings: ParameterSetting[]): 
         });
       }
       // A slope arrow may name a layer the new structure lacks (#314).
-      const slopes = findSlab(state, id)?.slab.slopes ?? [];
-      errors.push(...slopeErrors(id, slopes, slabLayers(next).length));
+      const slab = findSlab(state, id)?.slab;
+      if (slab !== undefined) {
+        errors.push(...slopeErrors(slab, slabLayers(next).length));
+      }
     }
     if (errors.length > 0) {
       return blockedBy(errors);

@@ -333,7 +333,9 @@ export type ActionIcon =
   // The Edit Action „Gefälle“ of a slab (#314).
   | "slope"
   // „Kantenwinkel setzen“ at an edge of a slab (#313).
-  | "edge-angle";
+  | "edge-angle"
+  // The Edit Action „Teilungslinie“ of a slab (#315).
+  | "slope-divider";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

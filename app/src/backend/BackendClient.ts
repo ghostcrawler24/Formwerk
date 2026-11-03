@@ -44,6 +44,7 @@ export type {
   SceneMesh,
   SceneSlab,
   SceneSlope,
+  SceneSlopeDivider,
   SceneSurface,
   SceneWall,
   SlabFromWalls,
