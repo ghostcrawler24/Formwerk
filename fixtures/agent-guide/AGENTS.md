@@ -89,6 +89,10 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - `materialRef` (Baustoff), im Record `parameters.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit structure = thickness
 - `assemblyRef` (Aufbau), im Record `parameters.assemblyRef`: ID eines Eintrags Assembly für slab; nur mit structure = assembly
 - `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `coverHatchRef` (Deckschraffur), im Record `parameters.coverHatchRef`: ID eines Eintrags Hatch Pattern für cover; darf leer sein
+- `coverForegroundPen` (Vordergrundstift), im Record `parameters.coverForegroundPen`: Nummer eines Stifts, ganze Zahl; Grenzen: ≥ 1, ≤ 255
+- `coverBackgroundPen` (Hintergrundstift), im Record `parameters.coverBackgroundPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `coverHatchOrientation` (Ausrichtung der Deckschraffur), im Record `parameters.coverHatchOrientation`: eins von `global` (Global), `element` (Am Element), `distorted` (Verzerrt)
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
@@ -98,6 +102,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.
 - Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.
 - Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.
+- Die Deckschraffur (coverHatchRef) nennt ein Schraffur-Muster für Deckschraffur (useWith cover); coverForegroundPen und coverBackgroundPen (Nummer oder null) sind ihre Stifte, coverHatchOrientation ist global, element oder distorted, und distorted braucht parameters.coverHatchFrame, drei Punkte [Ursprung, Punkt der x-Achse, Punkt der y-Achse], die nicht auf einer Geraden liegen.
 - Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.
 - Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.
 

@@ -7,6 +7,7 @@
 //! slab that is; the old rectangle `parameters.size` still reads as an outline
 //! from the origin.
 
+pub(crate) mod cover_hatch;
 pub(crate) mod cutouts;
 mod fields;
 pub(crate) mod outline;
@@ -45,6 +46,7 @@ impl ComponentModule for Slab {
             "Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.",
             "Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.",
             "Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.",
+            "Die Deckschraffur (coverHatchRef) nennt ein Schraffur-Muster für Deckschraffur (useWith cover); coverForegroundPen und coverBackgroundPen (Nummer oder null) sind ihre Stifte, coverHatchOrientation ist global, element oder distorted, und distorted braucht parameters.coverHatchFrame, drei Punkte [Ursprung, Punkt der x-Achse, Punkt der y-Achse], die nicht auf einer Geraden liegen.",
             "Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.",
             "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
         ]
@@ -75,7 +77,8 @@ impl ComponentModule for Slab {
         parameters::write_settings(snapshot, entity_ids, settings)
     }
 
-    /// „Dicke oder Aufbau“, the Reference Side, then the outline, then the cut-outs.
+    /// „Dicke oder Aufbau“, the Reference Side, the outline, the cut-outs, then the cover
+    /// hatch.
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,
@@ -87,6 +90,7 @@ impl ComponentModule for Slab {
         reference::validate_reference_side(record, json, snapshot, &mut diagnostics);
         validate_outline(record, json, &mut diagnostics);
         validate_cutouts(record, json, &mut diagnostics);
+        cover_hatch::validate_cover_hatch(record, json, snapshot, &mut diagnostics);
         diagnostics
     }
 

@@ -128,7 +128,7 @@ impl PlanAttributes {
             .filter(|fill| self.hatch_pattern(fill.hatch_pattern()).is_some())
     }
 
-    fn hatch_pattern(&self, id: &str) -> Option<&project_kernel::HatchPattern> {
+    pub(super) fn hatch_pattern(&self, id: &str) -> Option<&project_kernel::HatchPattern> {
         self.hatch_patterns
             .iter()
             .find(|pattern| pattern.id() == id)

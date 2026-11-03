@@ -170,6 +170,11 @@ fn the_presets_of_the_slab_start_with_the_standard_values_and_live_in_the_user_f
             set("materialRef", text("material-006")),
             set("assemblyRef", None),
             set("layerRef", text("layer-001")),
+            // No cover hatch, and pen 1, no background and global without one (#320).
+            set("coverHatchRef", None),
+            set("coverForegroundPen", None),
+            set("coverBackgroundPen", None),
+            set("coverHatchOrientation", None),
             set("renovationStatus", text("new")),
         ]
     );

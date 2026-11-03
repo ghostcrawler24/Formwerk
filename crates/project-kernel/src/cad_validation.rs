@@ -236,7 +236,7 @@ fn side_surface_errors(subject: &str, sides: &Value, snapshot: &ProjectSnapshot)
 }
 
 /// Whether `id` names a CAD Attribute entry of `kind`.
-fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> bool {
+pub(crate) fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> bool {
     snapshot
         .cad_attributes()
         .iter()
@@ -246,7 +246,7 @@ fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> boo
 /// The end of the message, e.g. `hatch-004 is no Hatch Pattern used with cut`, if `id`
 /// names an entry of `kind` that is not for the use `use_with` (#181); `None` if it is, or if
 /// there is no such entry.
-fn not_used_with(
+pub(crate) fn not_used_with(
     snapshot: &ProjectSnapshot,
     id: &str,
     kind: CadAttributeKind,
@@ -263,7 +263,7 @@ fn not_used_with(
 /// A pen number: an integer within the bounds of the pen numbers of a Pen Set, from 1 to
 /// 255. Every Pen Set has each of them (#184), so a pen number names a pen whichever Pen
 /// Set draws.
-fn pen_number(value: &Value) -> Option<u64> {
+pub(crate) fn pen_number(value: &Value) -> Option<u64> {
     let definition = pen_number_definition();
     value
         .as_u64()

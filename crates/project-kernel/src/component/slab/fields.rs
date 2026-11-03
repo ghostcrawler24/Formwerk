@@ -7,13 +7,18 @@
 //!
 //! „Dicke oder Aufbau“, Reference Side (`reference.rs`), offset to the Base Storey, function
 //! and the Layer (#305); the outline is no parameter but the placement (`outline.rs`). The
-//! cover hatch follows with #320, each one entry here.
+//! cover hatch (#320, `cover_hatch.rs`) has four entries after the Layer; the three points of
+//! its distorted orientation are no parameter but a field of the record.
 
 use serde_json::Value;
 
 use super::super::thickness::thickness;
+use super::cover_hatch::{
+    CoverHatchOrientation, ORIENTATION, STANDARD_FOREGROUND_PEN, after_orientation_written,
+};
 use super::reference::{reference_layer_boundary, reference_offset};
 use crate::ProjectSnapshot;
+use crate::cad_attribute_table::pen;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::general_material::GENERAL_MATERIAL_NAME;
 use crate::object_parameters::{
@@ -276,7 +281,65 @@ fn fields() -> Vec<SlabField> {
                 wall_layer(snapshot).map(ParameterValue::Text)
             })),
         ),
+        // The cover hatch in plan (#320): none without a pattern, pen 1 and a transparent
+        // background without pens, global without an orientation.
+        SlabField::new(
+            SchemaField::new(ParameterDefinition {
+                optional: true,
+                use_with: Some("cover".to_string()),
+                ..parameter(
+                    "coverHatchRef",
+                    "Deckschraffur",
+                    ParameterGroup::Display,
+                    ParameterKind::CadAttribute(CadAttributeKind::HatchPattern),
+                )
+            })
+            .at("parameters.coverHatchRef"),
+        ),
+        SlabField::new(
+            SchemaField::new(ParameterDefinition {
+                ..pen("coverForegroundPen", "Vordergrundstift")
+            })
+            .at("parameters.coverForegroundPen")
+            .standard(ParameterValue::Number(f64::from(STANDARD_FOREGROUND_PEN))),
+        ),
+        SlabField::new(
+            SchemaField::new(ParameterDefinition {
+                optional: true,
+                ..pen("coverBackgroundPen", "Hintergrundstift")
+            })
+            .at("parameters.coverBackgroundPen"),
+        ),
+        SlabField::new(
+            SchemaField::new(ParameterDefinition {
+                ..parameter(
+                    ORIENTATION,
+                    "Ausrichtung der Deckschraffur",
+                    ParameterGroup::Display,
+                    ParameterKind::Choice(
+                        CoverHatchOrientation::ALL
+                            .map(|orientation| {
+                                ParameterOption::new(orientation.key(), orientation.label())
+                            })
+                            .to_vec(),
+                    ),
+                )
+            })
+            .at("parameters.coverHatchOrientation")
+            .standard(text(CoverHatchOrientation::Global.key())),
+        )
+        .written_by(write_orientation),
     ]
+}
+
+/// The orientation, and with it the points of a distorted one (see `cover_hatch.rs`).
+fn write_orientation(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
+    write_at_path(field, json, value);
+    let key = match value {
+        Some(ParameterValue::Text(key)) => Some(key.as_str()),
+        _ => None,
+    };
+    after_orientation_written(json, key);
 }
 
 fn text(text: &str) -> ParameterValue {

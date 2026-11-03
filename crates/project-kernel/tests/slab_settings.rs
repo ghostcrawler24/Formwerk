@@ -197,6 +197,10 @@ fn the_parameter_list_of_the_slab_is_its_table_in_the_order_of_the_dialog() {
             "materialRef",
             "assemblyRef",
             "layerRef",
+            "coverHatchRef",
+            "coverForegroundPen",
+            "coverBackgroundPen",
+            "coverHatchOrientation",
             "renovationStatus",
             "description",
         ]

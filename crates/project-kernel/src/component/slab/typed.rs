@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 
+use super::cover_hatch::{CoverHatch, read_cover_hatch};
 use super::cutouts::slab_cutouts;
 use super::outline::{OutlinePoint, outline_area, slab_outline};
 use super::reference::slab_reference_offset;
@@ -34,13 +35,15 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                 .get("references")
                 .and_then(|references| string_field(references, "baseStorey"))?;
             let layers = wall_layers(snapshot, json)?;
+            let outline = slab_outline(json)?;
             let intersected_walls = intersected_walls(snapshot, json, &walls);
             Some(SlabParameters {
                 entity_id: object.id().to_string(),
                 base_storey: base_storey.to_string(),
                 height: slab_height(snapshot, json),
                 reference_offset: slab_reference_offset(snapshot, json).unwrap_or(0.0),
-                outline: slab_outline(json)?,
+                cover_hatch: read_cover_hatch(json, &outline),
+                outline,
                 cutouts: slab_cutouts(json)?,
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
                 layers,
@@ -101,6 +104,7 @@ pub struct SlabParameters {
     cutouts: Vec<Vec<OutlinePoint>>,
     thickness: f64,
     layers: Vec<WallLayer>,
+    cover_hatch: Option<CoverHatch>,
     metadata: DerivedOutputMetadata,
     intersected_walls: Vec<String>,
 }
@@ -166,6 +170,11 @@ impl SlabParameters {
     /// of a wall layer and mean nothing for a slab yet.
     pub fn layers(&self) -> &[WallLayer] {
         &self.layers
+    }
+
+    /// The cover hatch of the slab in plan (#320); `None` without a `coverHatchRef`.
+    pub fn cover_hatch(&self) -> Option<&CoverHatch> {
+        self.cover_hatch.as_ref()
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

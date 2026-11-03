@@ -89,6 +89,7 @@ import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
 import {
   MOCK_SLAB_PARAMETERS,
   MOCK_SLAB_PRESET_PARAMETERS,
+  slabParameterList,
   MOCK_SLAB_PRESETS,
   changeSlabs,
   isSlab,
@@ -290,7 +291,7 @@ export class MockBackendClient implements BackendClient {
   parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
     return this.#query((project) => {
       if (tool === "slab") {
-        return structuredClone(MOCK_SLAB_PARAMETERS);
+        return slabParameterList(project.state.attributes);
       }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);

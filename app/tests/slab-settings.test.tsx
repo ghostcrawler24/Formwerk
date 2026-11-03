@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { findToolButton, showAiTab } from "./shellButtons";
 
@@ -25,7 +26,7 @@ const OUTLINE: [number, number][] = [
 ];
 
 /** Musterhaus with the slab slab-001 (0.25 m thick, its top on the ground) and slab-002. */
-function musterhausBackend(): MockBackendClient {
+function musterhausBackend(state: ConstructorParameters<typeof MockBackendClient>[0] = {}): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   const scene = mockStoreyScene("storey-ground", []);
   const slabs = ["slab-001", "slab-002"].map((entityId, index) => ({
@@ -49,6 +50,7 @@ function musterhausBackend(): MockBackendClient {
     },
   ];
   return new MockBackendClient({
+    ...state,
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-11-03T09:30:00Z" }],
     folders: { [FOLDER]: { project } },
   });
@@ -180,4 +182,50 @@ test("the Spritze gives a slab the presets of the tool, as the Undo Step „Spri
     "ceiling",
   );
   expect(values.status === "ok" && values.data.find((v) => v.key === "thickness")?.value).toBe(0.3);
+});
+
+test("the Deckschraffur is chosen in the settings of the slab among the patterns used with Deckschraffur", async () => {
+  const pattern = (id: string, name: string, cover: boolean) => ({
+    id,
+    values: { name, kind: "solid", scale: "paper", foregroundPen: 1, backgroundPen: null, opacity: 100, "useWith.cover": cover },
+  });
+  const backend = musterhausBackend({
+    attributes: {
+      ...MOCK_ATTRIBUTES,
+      hatchPattern: [pattern("hatch-001", "Parkett", true), pattern("hatch-002", "Nur Schnitt", false)],
+    },
+  });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  await selectInPanel("slab-001");
+
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+
+  const dialog = await settingsDialog();
+  const hatch = within(dialog).getByRole("combobox", { name: "Deckschraffur" });
+  const names = within(hatch)
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+  expect(names).toContain("Parkett");
+  expect(names).not.toContain("Nur Schnitt");
+  const orientation = within(dialog).getByRole("combobox", { name: "Ausrichtung der Deckschraffur" });
+  expect(orientation).toHaveValue("global");
+  expect(
+    within(orientation)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Global", "Am Element", "Verzerrt"]);
+
+  fireEvent.change(hatch, { target: { value: "hatch-001" } });
+  fireEvent.change(orientation, { target: { value: "distorted" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["slab-001"],
+    expect.arrayContaining([
+      { key: "coverHatchRef", value: "hatch-001" },
+      { key: "coverHatchOrientation", value: "distorted" },
+    ]),
+  );
 });

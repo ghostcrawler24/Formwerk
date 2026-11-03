@@ -12,8 +12,8 @@ use project_kernel::{
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneFaceGroup, SceneLine, SceneMesh, SceneOutline,
-    SceneSlab,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
+    SceneLine, SceneMesh, SceneOutline, SceneSlab,
 };
 use crate::AiAccess;
 
@@ -103,9 +103,9 @@ impl ComponentSource for SlabSource {
 
     /// The contour of the slab, its outline with its arcs as chords (#304), in pen 1: seen from above (`view`) below the cut
     /// plane, as the contour of its cut where the plane cuts it; nothing above it. Each
-    /// cut-out is one more closed line in the same pen (#307). No cut fill and no cover
-    /// hatch yet (#305, #320).
-    fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
+    /// cut-out is one more closed line in the same pen (#307). With a cover hatch whose Hatch
+    /// Pattern exists, the outline is hatched (#320). No cut fill yet (#305).
+    fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let slab = &self.slab;
         let top = slab.top();
         let bottom = top - slab.thickness();
@@ -134,8 +134,29 @@ impl ComponentSource for SlabSource {
         };
         let mut lines = vec![line(&points)];
         lines.extend(body.plan_cutouts().iter().map(|cutout| line(cutout)));
+        let cut_polygons = slab
+            .cover_hatch()
+            .filter(|cover| attributes.hatch_pattern(cover.hatch_pattern()).is_some())
+            .map(|cover| {
+                let frame = cover.frame();
+                SceneCutPolygon {
+                    entity_id: slab.entity_id().to_string(),
+                    layers: Vec::new(),
+                    points: points.clone(),
+                    hatch_pattern_id: cover.hatch_pattern().to_string(),
+                    foreground_pen: cover.foreground_pen(),
+                    background_pen: cover.background_pen(),
+                    hatch_orientation: SceneHatchOrientation {
+                        origin: frame.origin,
+                        x_axis: frame.x_axis,
+                        y_axis: frame.y_axis,
+                    },
+                }
+            })
+            .into_iter()
+            .collect();
         PlanPieces {
-            cut_polygons: Vec::new(),
+            cut_polygons,
             outlines: vec![SceneOutline {
                 entity_id: slab.entity_id().to_string(),
                 points,

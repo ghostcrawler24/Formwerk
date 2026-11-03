@@ -14,7 +14,8 @@ import type {
   SceneSlab,
 } from "../BackendClient";
 import { roundCoordinate } from "../../plan/WallPlan";
-import { MOCK_ASSEMBLIES, MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
+import type { MockAttributes } from "./Attributes";
+import { isMockUsedWith, MOCK_ASSEMBLIES, MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
 import type { MockChange, MockProjectState } from "./MockProject";
 import { blockedBy, changedTo, invalid, noChange } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES, renovationStatusError } from "./RenovationStatus";
@@ -107,12 +108,51 @@ export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
+    // The cover hatch (#320): its pattern is one used with `cover`, none without a pattern.
+    parameter("coverHatchRef", "Deckschraffur", "display", "cadAttribute", {
+      attributeKind: "hatchPattern",
+      options: [],
+      optional: true,
+    }),
+    parameter("coverForegroundPen", "Vordergrundstift", "display", "pen", {
+      min: { value: 1, inclusive: true },
+      max: { value: 255, inclusive: true },
+    }),
+    parameter("coverBackgroundPen", "Hintergrundstift", "display", "pen", {
+      optional: true,
+      min: { value: 1, inclusive: true },
+      max: { value: 255, inclusive: true },
+    }),
+    parameter("coverHatchOrientation", "Ausrichtung der Deckschraffur", "display", "choice", {
+      options: [
+        { value: "global", label: "Global" },
+        { value: "element", label: "Am Element" },
+        { value: "distorted", label: "Verzerrt" },
+      ],
+    }),
     parameter(MOCK_RENOVATION_STATUS, "Umbau-Status", "general", "choice", {
       options: MOCK_RENOVATION_STATUSES,
     }),
     parameter("description", "Beschreibung", "general", "text", { optional: true }),
   ];
 })();
+
+/**
+ * The parameter list of the slab with the Hatch Patterns of `attributes` that are used with
+ * `cover` as the options of the cover hatch (#320), like the kernel's.
+ */
+export function slabParameterList(attributes: MockAttributes): ParameterDefinition[] {
+  return structuredClone(MOCK_SLAB_PARAMETERS).map((parameter) =>
+    parameter.key === "coverHatchRef"
+      ? {
+          ...parameter,
+          options: attributes.hatchPattern
+            .filter((entry) => isMockUsedWith(entry, "cover"))
+            .map((entry) => ({ value: entry.id, label: String(entry.values.name ?? "") })),
+        }
+      : parameter,
+  );
+}
 
 /** The parameters of the Werkzeug-Voreinstellungen of the slab: without the description. */
 export const MOCK_SLAB_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_SLAB_PARAMETERS.filter(
@@ -131,6 +171,10 @@ export const MOCK_SLAB_PRESETS: MockSlabParameters = {
   materialRef: null,
   assemblyRef: null,
   layerRef: MOCK_LAYERS[0].value,
+  coverHatchRef: null,
+  coverForegroundPen: 1,
+  coverBackgroundPen: null,
+  coverHatchOrientation: "global",
   renovationStatus: "new",
 };
 
