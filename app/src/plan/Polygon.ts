@@ -6,11 +6,13 @@
  * (`crates/project-kernel/src/polygon.rs`) and the same tolerance; change both together. The
  * mock of the backend checks a new slab with it. How two rings lie to each other
  * ({@link relation}), their {@link union} and their {@link difference} (#307, #308) cut each
- * ring where the other meets it, arcs exactly: a part of an arc keeps its circle.
+ * ring where the other meets it, arcs exactly: a part of an arc keeps its circle. A ring or one
+ * of its pieces offset ({@link offsetRing}, {@link offsetEdge}, #311) moves straight pieces in
+ * parallel and arcs round their centres and finds its corners anew.
  */
 
 import { PLANE_TOLERANCE } from "./Plane";
-import { CHORD_TOLERANCE } from "./WallPlan";
+import { CHORD_TOLERANCE, roundCoordinate } from "./WallPlan";
 
 type Corner = readonly [number, number];
 
@@ -364,6 +366,139 @@ export function reversed(vertices: readonly Vertex[]): Vertex[] {
     point: vertices[(count - index) % count].point,
     bulge: -vertices[(2 * count - index - 1) % count].bulge + 0,
   }));
+}
+
+/**
+ * The ring `vertices` with all its pieces offset by `distance` metres (#311), away from the
+ * area it encloses for a positive distance, like `polygon::offset`; see {@link offsetEdge}.
+ * `null` where an arc would shrink to its centre or vanish.
+ */
+export function offsetRing(vertices: readonly Vertex[], distance: number): Vertex[] | null {
+  return offsetPieces(vertices, () => distance);
+}
+
+/**
+ * The ring `vertices` with its piece `edge` offset by `distance` metres (#311), away from the
+ * area it encloses for a positive distance, like `polygon::offset_edge`: a straight piece in
+ * parallel, an arc concentrically. Each corner of the piece goes to where the line or circle of
+ * its neighbour crosses it now, nearest to both; without a crossing, or where the neighbour went
+ * on from it without a kink, a straight piece joins them, right before the corner it leads to.
+ * Coordinates rounded to 1e-9 m, bulges to 12 places. `null` without that piece or where an arc
+ * would shrink to its centre or vanish.
+ */
+export function offsetEdge(vertices: readonly Vertex[], edge: number, distance: number): Vertex[] | null {
+  return edge < vertices.length ? offsetPieces(vertices, (index) => (index === edge ? distance : 0)) : null;
+}
+
+function offsetPieces(vertices: readonly Vertex[], shift: (index: number) => number): Vertex[] | null {
+  const count = vertices.length;
+  // Away from the area is to the right of a ring running counter-clockwise.
+  const outwards = signedArea(vertices) < 0 ? 1 : -1;
+  const shifts = vertices.map((_, index) => shift(index) * outwards);
+  const originals = ringPieces(vertices);
+  const pieces: Piece[] = [];
+  for (const [index, piece] of originals.entries()) {
+    const moved = shifted(piece, shifts[index]);
+    if (moved === null) {
+      return null;
+    }
+    pieces.push(moved);
+  }
+  // The corners each piece starts at: one, or the end of the piece before and the start of this
+  // one with a straight piece between them.
+  const corners = vertices.map((vertex, index): Corner[] => {
+    const before = (index + count - 1) % count;
+    return shifts[before] === 0 && shifts[index] === 0
+      ? [vertex.point]
+      : cornerOf(pieces[before], pieces[index], goesOn(originals[before], originals[index]));
+  });
+  const rounded = (point: Corner): Corner => [roundCoordinate(point[0]), roundCoordinate(point[1])];
+  const ring: Vertex[] = [];
+  for (const [index, piece] of pieces.entries()) {
+    const starts = corners[index];
+    if (starts.length === 2) {
+      ring.push({ point: rounded(starts[0]), bulge: 0 });
+    }
+    const from = starts[starts.length - 1];
+    const to = corners[(index + 1) % count][0];
+    let bulge = 0;
+    if (piece.arc !== null) {
+      const same =
+        from[0] === piece.from[0] && from[1] === piece.from[1] && to[0] === piece.to[0] && to[1] === piece.to[1];
+      const between = same ? vertices[index].bulge : sweepBetween(piece.arc, from, to);
+      if (between === null) {
+        return null;
+      }
+      bulge = between;
+    }
+    ring.push({ point: rounded(from), bulge });
+  }
+  return ring;
+}
+
+/** `piece` moved `left` metres to its left, like `polygon::shifted`; `null` where an arc would reach its centre. */
+function shifted(piece: Piece, left: number): Piece | null {
+  if (left === 0) {
+    return piece;
+  }
+  if (piece.arc === null) {
+    const along = sub(piece.to, piece.from);
+    const across = scale([-along[1], along[0]], left / Math.hypot(along[0], along[1]));
+    return { from: add(piece.from, across), to: add(piece.to, across), arc: null };
+  }
+  // Left of an arc running counter-clockwise is towards its centre.
+  const radius = piece.arc.radius - left * Math.sign(piece.arc.sweep);
+  if (radius <= PLANE_TOLERANCE) {
+    return null;
+  }
+  const arc = { ...piece.arc, radius };
+  return { from: pointAt(arc, arc.startAngle), to: pointAt(arc, arc.startAngle + arc.sweep), arc };
+}
+
+/** Whether `next` leaves the corner where `before` ends in the direction `before` arrived in. */
+function goesOn(before: Piece, next: Piece): boolean {
+  const [a, b] = [arriving(before), leaving(next)];
+  return Math.abs(cross(a, b)) <= PLANE_TOLERANCE * length(a) * length(b) && dot(a, b) > 0;
+}
+
+/** The corner between the moved pieces `before` and `after`, like `polygon::corner`. */
+function cornerOf(before: Piece, after: Piece, tangent: boolean): Corner[] {
+  const [end, start] = [before.to, after.from];
+  if (distance(end, start) <= PLANE_TOLERANCE) {
+    return [end];
+  }
+  if (tangent) {
+    return [end, start];
+  }
+  let candidates: Corner[];
+  if (before.arc === null && after.arc === null) {
+    const share = lineShares(before.from, before.to, after.from, after.to);
+    candidates = share === null ? [] : [add(before.from, scale(sub(before.to, before.from), share))];
+  } else if (before.arc === null || after.arc === null) {
+    const line = before.arc === null ? before : after;
+    candidates = lineCircleCrossings(line.from, line.to, (before.arc ?? after.arc) as Arc);
+  } else {
+    candidates = circleCrossings(before.arc, after.arc);
+  }
+  const near = scale(add(end, start), 0.5);
+  const nearest = candidates.reduce<Corner | null>(
+    (best, candidate) => (best === null || distance(candidate, near) < distance(best, near) ? candidate : best),
+    null,
+  );
+  return nearest === null ? [end, start] : [nearest];
+}
+
+/**
+ * The bulge of the part of the circle of `arc` from `from` to `to` that runs its way and sweeps
+ * nearest to its sweep, like `polygon::sweep_between`; `null` where the arc vanished.
+ */
+function sweepBetween(arc: Arc, from: Corner, to: Corner): number | null {
+  const angle = (point: Corner) => Math.atan2(point[1] - arc.centre[1], point[0] - arc.centre[0]);
+  const change = angle(to) - angle(from) - arc.sweep;
+  const sweep = arc.sweep + (change - TAU * Math.round(change / TAU));
+  return sweep * arc.sweep > 0 && Math.abs(sweep) < TAU - PLANE_TOLERANCE
+    ? Math.round(Math.tan(sweep / 4) * 1e12) / 1e12 + 0
+    : null;
 }
 
 /** How the ring `a` lies to the ring `b`, see {@link relation}. */

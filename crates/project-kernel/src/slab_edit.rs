@@ -5,15 +5,21 @@
 //! one that touches the outline or reaches beyond it becomes an indentation of it, and so
 //! does one the edited outline touches or crosses.
 //!
-//! Each operation is one function here; #310 (Polygon addieren/abziehen), #311 (Kante
-//! versetzen/krümmen) and #313 (Kantenwinkel) add theirs as further variants.
+//! Each operation is one function here, of the plan math (`polygon.rs`) or of
+//! `slab_polygon.rs` (Polygon addieren/abziehen, #310); #313 (Kantenwinkel) adds its own as
+//! further variants. The operations
+//! at the edges (#311) keep the points of the ring in their order, point `i` of the result
+//! being point `i` of the ring (but for the straight pieces an offset edge may need to reach
+//! its neighbour), so that what a point carries can stay with it.
 
 use crate::component::slab::cutouts::slab_cutouts;
 use crate::component::slab::outline::{OutlinePoint, slab_outline, vertices};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
-use crate::plane::{Point, sub};
-use crate::polygon::{Vertex, crosses_itself, encloses_area, relation};
+use crate::plane::{Point, TOLERANCE, cross, dot, sub};
+use crate::polygon::{
+    Vertex, crosses_itself, encloses_area, offset, offset_edge, relation, signed_area,
+};
 use crate::slab_cutout::{Beyond, indentation, place_cutout, write_rings};
 use crate::slab_polygon::{Combine, combine_polygon, drawn_polygon};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
@@ -59,6 +65,17 @@ pub enum OutlineOperation {
     /// makes a recess, or a new cut-out where it lies wholly inside; on a cut-out it makes it
     /// smaller.
     SubtractPolygon { ring: Vec<OutlinePoint> },
+    /// „Kante versetzen“ (#311): edge `edge` goes `distance` across itself, away from the area
+    /// the ring encloses for a positive distance (a cut-out grows), straight in parallel and an
+    /// arc concentrically; its neighbours follow along their own line or circle to the new
+    /// corners (see [`crate::polygon::offset_edge`]).
+    OffsetEdge { edge: usize, distance: f64 },
+    /// „Alle Kanten versetzen“ (#311): every edge of the ring goes `distance` across itself as
+    /// with [`Self::OffsetEdge`], so that the ring grows (positive) or shrinks (negative).
+    OffsetAll { distance: f64 },
+    /// „Kante krümmen“ (#311): edge `edge` becomes the arc through its ends and `through`, or
+    /// straight for a point on the chord between them; its ends stay.
+    CurveEdge { edge: usize, through: Point },
 }
 
 impl OutlineOperation {
@@ -72,6 +89,9 @@ impl OutlineOperation {
             Self::SubtractPolygon { .. } => {
                 ("Polygon abziehen", "Das Polygon wurde nicht abgezogen")
             }
+            Self::OffsetEdge { .. } => ("Kante versetzen", "Die Kante wurde nicht versetzt"),
+            Self::OffsetAll { .. } => ("Alle Kanten versetzen", "Die Kanten wurden nicht versetzt"),
+            Self::CurveEdge { .. } => ("Kante krümmen", "Die Kante wurde nicht gekrümmt"),
         }
     }
 }
@@ -161,11 +181,48 @@ pub(crate) fn edit_slab_outline(
         OutlineOperation::AddPolygon { .. } | OutlineOperation::SubtractPolygon { .. } => {
             unreachable!("polygons are combined above")
         }
+        OutlineOperation::OffsetEdge { edge, distance } => {
+            finite_distance(distance)?;
+            if edge >= edited.len() {
+                return Err(invalid(format!("{slab_id} has no edge {edge} in {where_}")));
+            }
+            offset_edge(edited, edge, distance).ok_or_else(|| {
+                invalid(format!(
+                    "{what} cannot be offset by {distance} m: an arc would shrink to nothing"
+                ))
+            })?
+        }
+        OutlineOperation::OffsetAll { distance } => {
+            finite_distance(distance)?;
+            offset(edited, distance).ok_or_else(|| {
+                invalid(format!(
+                    "{what} cannot be offset by {distance} m: an arc would shrink to nothing"
+                ))
+            })?
+        }
+        OutlineOperation::CurveEdge { edge, through } => {
+            finite(through)?;
+            if edge >= edited.len() {
+                return Err(invalid(format!("{slab_id} has no edge {edge} in {where_}")));
+            }
+            curve_edge(edited, edge, through).ok_or_else(|| {
+                invalid(format!(
+                    "no arc of edge {edge} in {what} runs through ({}, {}): it lies on the line \
+                     of the edge, but not between its ends",
+                    through[0], through[1]
+                ))
+            })?
+        }
     };
     if !encloses_area(&changed) {
         return Err(invalid(format!("{what} would enclose no area")));
     }
-    if crosses_itself(&changed) {
+    // An offset that pulls a ring through itself turns it round without its pieces meeting.
+    let turned = matches!(
+        operation,
+        OutlineOperation::OffsetEdge { .. } | OutlineOperation::OffsetAll { .. }
+    ) && (signed_area(&changed) < 0.0) != (signed_area(edited) < 0.0);
+    if turned || crosses_itself(&changed) {
         return Err(invalid(format!("{what} would cross itself")));
     }
 
@@ -195,6 +252,17 @@ fn finite(point: Point) -> Result<(), ProjectKernelError> {
         Err(ProjectKernelError::invalid_change(format!(
             "the point must be finite, not ({}, {})",
             point[0], point[1]
+        )))
+    }
+}
+
+/// An error unless `distance` is finite.
+fn finite_distance(distance: f64) -> Result<(), ProjectKernelError> {
+    if distance.is_finite() {
+        Ok(())
+    } else {
+        Err(ProjectKernelError::invalid_change(format!(
+            "the distance must be finite, not {distance}"
         )))
     }
 }
@@ -277,6 +345,36 @@ fn delete_point(ring: &[Vertex], index: usize) -> Vec<Vertex> {
         round_bulge(joined.tan())
     };
     changed
+}
+
+/// `ring` with edge `edge`, which it has, on the arc through its ends and `through`, or
+/// straight for a point on the chord between them, within [`TOLERANCE`]; `None` for a point on
+/// the line of the edge but not between its ends, through which no arc runs. Only the bulge
+/// of the edge's first point changes.
+fn curve_edge(ring: &[Vertex], edge: usize, through: Point) -> Option<Vec<Vertex>> {
+    let from = ring[edge].point;
+    let to = ring[(edge + 1) % ring.len()].point;
+    let chord = sub(to, from);
+    let length = chord[0].hypot(chord[1]);
+    let towards = sub(through, from);
+    let across = cross(chord, towards) / length;
+    let along = dot(chord, towards) / length;
+    let bulge = if across.abs() > TOLERANCE {
+        // A quarter of the central angle is half the sum of the inscribed angles at both ends.
+        round_bulge(
+            ((angle_between(sub(from, to), sub(through, to))
+                + angle_between(sub(through, from), chord))
+                / 2.0)
+                .tan(),
+        )
+    } else if along > TOLERANCE && along < length - TOLERANCE {
+        0.0
+    } else {
+        return None;
+    };
+    let mut changed = ring.to_vec();
+    changed[edge].bulge = bulge;
+    Some(changed)
 }
 
 /// The angle from `a` to `b`, counter-clockwise positive, in (−π, π].

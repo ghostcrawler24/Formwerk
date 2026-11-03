@@ -273,4 +273,13 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M11 13h6" />
     </>
   ),
+  // „Alle Kanten versetzen“ at an edge of a slab (#311).
+  // A square inside a larger one with an arrow out from it (Alle Kanten versetzen).
+  "offset-all": (
+    <>
+      <path d="M6 6h6v6H6z" strokeLinejoin="round" />
+      <path d="M2.5 2.5h13v13h-13z" strokeLinejoin="round" strokeDasharray="1.5 1.5" />
+      <path d="M12 9h3.5M14 7.5L15.5 9 14 10.5" />
+    </>
+  ),
 };

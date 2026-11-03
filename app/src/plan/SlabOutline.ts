@@ -1,13 +1,15 @@
 /*
  * „Umriss bearbeiten“ (#309) on one ring of a slab, the outline or a cut-out, by the same rules
  * as the Project Kernel (`crates/project-kernel/src/slab_edit.rs`): insert a point into an
- * edge, move a point, delete a point. The mock of the backend does the change with it, and the
- * Edit Actions of the Pet Palette show its result as their preview. Points and edges are
- * counted from 0 in the order of the ring; edge `i` runs from point `i` to the next one.
+ * edge, move a point, delete a point, offset an edge or all of them and bend an edge (#311).
+ * The mock of the backend does the change with it, and the Edit Actions of the Pet Palette show
+ * its result as their preview. Points and edges are counted from 0 in the order of the ring;
+ * edge `i` runs from point `i` to the next one.
  */
 
 import type { OutlineOperation } from "../backend/BackendClient";
-import type { Vertex } from "./Polygon";
+import { PLANE_TOLERANCE } from "./Plane";
+import { offsetEdge, offsetRing, type Vertex } from "./Polygon";
 
 type Corner = readonly [number, number];
 
@@ -15,8 +17,11 @@ type Corner = readonly [number, number];
  * `ring` with `operation` done to it, like the kernel; `null` if the ring lacks the point or
  * edge. A point inserted into a straight edge makes two straight ones, one into an arc two arcs
  * of the circle through its ends and the point; a moved point keeps the bulges of its edges;
- * a deleted point joins its edges into one whose arc spans both central angles. Whether
- * enough points stay and the ring is sound the caller checks.
+ * a deleted point joins its edges into one whose arc spans both central angles. An offset edge
+ * or ring is that of {@link offsetEdge} or {@link offsetRing} (`null` where an arc would
+ * vanish), a bent edge the arc through its ends and the point (`null` for a point on the line
+ * of the edge beyond its ends). Whether enough points stay and the ring is sound the caller
+ * checks.
  */
 export function editedRing(ring: readonly Vertex[], operation: OutlineOperation): Vertex[] | null {
   switch (operation.kind) {
@@ -35,7 +40,43 @@ export function editedRing(ring: readonly Vertex[], operation: OutlineOperation)
     case "subtractPolygon":
       // Not a change of the ring alone: it also closes or opens cut-outs (`EditSlabPolygon.ts`).
       return null;
+    case "offsetEdge":
+      return offsetEdge(ring, operation.edge, operation.distance);
+    case "offsetAll":
+      return offsetRing(ring, operation.distance);
+    case "curveEdge":
+      return curveEdge(ring, operation.edge, operation.through);
   }
+}
+
+/**
+ * `ring` with edge `edge` on the arc through its ends and `through`, straight for a point on the
+ * chord between them, like the kernel's `curve_edge`; `null` without the edge or for a point on
+ * the line of the edge beyond its ends. Only the bulge of the edge's first point changes.
+ */
+function curveEdge(ring: readonly Vertex[], edge: number, through: Corner): Vertex[] | null {
+  const start = ring[edge];
+  if (start === undefined) {
+    return null;
+  }
+  const [from, to] = [start.point, ring[(edge + 1) % ring.length].point];
+  const chord = sub(to, from);
+  const length = Math.hypot(chord[0], chord[1]);
+  const towards = sub(through, from);
+  const across = (chord[0] * towards[1] - chord[1] * towards[0]) / length;
+  const along = (chord[0] * towards[0] + chord[1] * towards[1]) / length;
+  let bulge: number;
+  if (Math.abs(across) > PLANE_TOLERANCE) {
+    // A quarter of the central angle is half the sum of the inscribed angles at both ends.
+    bulge = roundBulge(
+      Math.tan((angleBetween(sub(from, to), sub(through, to)) + angleBetween(sub(through, from), chord)) / 2),
+    );
+  } else if (along > PLANE_TOLERANCE && along < length - PLANE_TOLERANCE) {
+    bulge = 0;
+  } else {
+    return null;
+  }
+  return ring.map((vertex, at) => (at === edge ? { point: vertex.point, bulge } : vertex));
 }
 
 function insertPoint(ring: readonly Vertex[], edge: number, point: Corner): Vertex[] | null {

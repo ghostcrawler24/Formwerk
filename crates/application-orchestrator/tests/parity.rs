@@ -726,6 +726,176 @@ fn punkt_loeschen() {
     );
 }
 
+/// A slab of 6 × 4 m whose edge from (6, 0) to (6, 4) is an arc of radius 2.5 round (4.5, 2).
+fn slab_with_an_oriel() -> serde_json::Value {
+    slab_with_bulges(&[
+        ([0.0, 0.0], 0.0),
+        ([6.0, 0.0], 0.5),
+        ([6.0, 4.0], 0.0),
+        ([0.0, 4.0], 0.0),
+    ])
+}
+
+#[test]
+fn decke_kante_versetzen() {
+    check_parity(
+        "decke-kante-versetzen",
+        "„Kante versetzen“ (#311) in einer Decke mit einem Bogen und einer Aussparung: eine gerade \
+         Kante des Umrisses nach außen (der Bogen folgt), den Bogen nach außen, eine Kante der \
+         Aussparung, den Bogen so weit nach innen, dass er verschwände (Fehler), eine Kante, die \
+         es nicht gibt (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call("createSlab", json!([slab_with_an_oriel()])),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 0, "distance": 0.25 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 1, "distance": 1.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "offsetEdge", "edge": 2, "distance": 0.5 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 1, "distance": -4.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 9, "distance": 1.0 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn decke_alle_kanten_versetzen() {
+    check_parity(
+        "decke-alle-kanten-versetzen",
+        "„Alle Kanten versetzen“ (#311) in einer Decke mit einem Bogen und einer kreisrunden \
+         Aussparung: den Umriss nach außen, die Aussparung nach innen, den Umriss nach innen, bis \
+         sein Bogen verschwände (Fehler), so weit nach innen, dass er sich selbst schnitte \
+         (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call("createSlab", json!([slab_with_an_oriel()])),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [2.0, 2.0], 0.5)]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetAll", "distance": 0.5 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "offsetAll", "distance": -0.1 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetAll", "distance": -3.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetAll", "distance": -2.75 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn decke_kante_kruemmen() {
+    check_parity(
+        "decke-kante-kruemmen",
+        "„Kante krümmen“ (#311) in einer Decke von 6 × 4 m mit einer Aussparung: eine Kante des \
+         Umrisses durch einen Punkt außen, eine Kante der Aussparung, die Kante des Umrisses \
+         wieder gerade, ein Punkt auf ihrer Linie jenseits ihrer Enden (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "curveEdge", "edge": 1, "through": [7.0, 2.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "curveEdge", "edge": 0, "through": [1.5, 0.8] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "curveEdge", "edge": 1, "through": [6.0, 3.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "curveEdge", "edge": 1, "through": [6.0, 5.0] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn aussparung_mit_boegen() {
     check_parity(

@@ -45,6 +45,15 @@ pub enum OutlineOperation {
     AddPolygon { ring: Vec<OutlinePoint> },
     /// „Polygon abziehen“ (#310): the polygon `ring` is taken from the ring.
     SubtractPolygon { ring: Vec<OutlinePoint> },
+    /// „Kante versetzen“ (#311): edge `edge` goes `distance` across itself, away from the area
+    /// the ring encloses for a positive distance; its neighbours follow.
+    OffsetEdge { edge: u32, distance: f64 },
+    /// „Alle Kanten versetzen“ (#311): every edge goes `distance` across itself, the ring grows
+    /// for a positive distance and shrinks for a negative one.
+    OffsetAll { distance: f64 },
+    /// „Kante krümmen“ (#311): edge `edge` becomes the arc through its ends and `through`,
+    /// `[x, y]`, or straight for a point on the chord.
+    CurveEdge { edge: u32, through: [f64; 2] },
 }
 
 impl From<OutlineRing> for project_kernel::OutlineRing {
@@ -76,6 +85,15 @@ impl From<OutlineOperation> for project_kernel::OutlineOperation {
             OutlineOperation::SubtractPolygon { ring } => Self::SubtractPolygon {
                 ring: ring.iter().map(Into::into).collect(),
             },
+            OutlineOperation::OffsetEdge { edge, distance } => Self::OffsetEdge {
+                edge: edge as usize,
+                distance,
+            },
+            OutlineOperation::OffsetAll { distance } => Self::OffsetAll { distance },
+            OutlineOperation::CurveEdge { edge, through } => Self::CurveEdge {
+                edge: edge as usize,
+                through,
+            },
         }
     }
 }
@@ -84,7 +102,8 @@ impl Orchestrator {
     /// Does the operation of `edit` to a ring of its slab through „Änderung anwenden“ of the
     /// Project Kernel, then reloads the project through the kernel: one Undo Step named after
     /// the operation („Punkt einfügen“, „Punkt verschieben“, „Punkt löschen“, „Polygon addieren“,
-    /// „Polygon abziehen“) that writes only
+    /// „Polygon abziehen“, „Kante versetzen“, „Alle Kanten versetzen“, „Kante krümmen“) that
+    /// writes only
     /// the slab's record. The kernel normalises the result like a new cut-out: a cut-out
     /// brought onto or beyond the outline becomes an indentation of it.
     ///

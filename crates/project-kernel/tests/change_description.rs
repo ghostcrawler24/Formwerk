@@ -377,6 +377,42 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Aussparung wurde nicht angelegt",
             false,
         ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::OffsetEdge {
+                    edge: 0,
+                    distance: 1.0,
+                },
+            }),
+            "Kante versetzen",
+            "Die Kante wurde nicht versetzt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::OffsetAll { distance: -1.0 },
+            }),
+            "Alle Kanten versetzen",
+            "Die Kanten wurden nicht versetzt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::CurveEdge {
+                    edge: 0,
+                    through: [1.0, 1.0],
+                },
+            }),
+            "Kante krümmen",
+            "Die Kante wurde nicht gekrümmt",
+            false,
+        ),
     ]
 }
 

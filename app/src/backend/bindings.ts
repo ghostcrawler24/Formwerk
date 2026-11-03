@@ -2236,7 +2236,22 @@ export type OutlineOperation =
 /**
  * „Polygon abziehen“ (#310): the polygon `ring` is taken from the ring.
  */
-{ kind: "subtractPolygon"; ring: OutlinePoint[] }
+{ kind: "subtractPolygon"; ring: OutlinePoint[] } | 
+/**
+ * „Kante versetzen“ (#311): edge `edge` goes `distance` across itself, away from the area
+ * the ring encloses for a positive distance; its neighbours follow.
+ */
+{ kind: "offsetEdge"; edge: number; distance: number } | 
+/**
+ * „Alle Kanten versetzen“ (#311): every edge goes `distance` across itself, the ring grows
+ * for a positive distance and shrinks for a negative one.
+ */
+{ kind: "offsetAll"; distance: number } | 
+/**
+ * „Kante krümmen“ (#311): edge `edge` becomes the arc through its ends and `through`,
+ * `[x, y]`, or straight for a point on the chord.
+ */
+{ kind: "curveEdge"; edge: number; through: [number, number] }
 /**
  * One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
  * piece from it to the next point, the tangent of a quarter of the arc's central angle (0

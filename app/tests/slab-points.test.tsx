@@ -141,7 +141,14 @@ test("the Pet Palette at a point offers Punkt verschieben and Punkt löschen, at
   fireEvent.keyDown(document.body, { key: "Escape" });
 
   fireEvent.click(plan, at(plan, { x: 3, y: 1 }));
-  expect(entryNames()).toEqual(["Punkt einfügen", "Polygon addieren", "Polygon abziehen"]);
+  expect(entryNames()).toEqual([
+    "Punkt einfügen",
+    "Polygon addieren",
+    "Polygon abziehen",
+    "Kante versetzen",
+    "Alle Kanten versetzen",
+    "Kante krümmen",
+  ]);
 });
 
 test("Punkt verschieben moves a point of the outline through the backend, one Undo Step", async () => {

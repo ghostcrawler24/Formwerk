@@ -327,7 +327,9 @@ export type ActionIcon =
   | "magic-wand"
   // The Pet Palette at a slab: add a polygon to its outline, take one from it (#310).
   | "polygon-add"
-  | "polygon-subtract";
+  | "polygon-subtract"
+  // „Alle Kanten versetzen“ at an edge of a slab (#311).
+  | "offset-all";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

@@ -29,6 +29,7 @@ import { CORNER_ACTION } from "./CornerAction";
 import { INTERSECTION_ACTION } from "./CornerJoin";
 import { CURVE_ACTION } from "./CurveAction";
 import { DELETE_ACTION } from "./Deletion";
+import { EDGE_CURVE_ACTION, EDGE_OFFSET_ACTION, EDGE_OFFSET_ALL_ACTION } from "./EdgeActions";
 import type { HotspotKind } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
 import { MIRROR_ACTION } from "./MirrorAction";
@@ -78,6 +79,9 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   VERTEX_INSERT_ACTION,
   POLYGON_ADD_ACTION,
   POLYGON_SUBTRACT_ACTION,
+  EDGE_OFFSET_ACTION,
+  EDGE_OFFSET_ALL_ACTION,
+  EDGE_CURVE_ACTION,
 ];
 
 /**

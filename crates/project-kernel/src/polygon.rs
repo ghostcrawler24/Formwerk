@@ -7,14 +7,17 @@
 //! ([`relation`]), their [`union`] and their [`difference`] (#307, #308) build on [`Piece`] and
 //! [`crossings`]: each ring is cut where the other one meets it, and its pieces are kept
 //! by where they lie. Arcs are cut exactly: a part of an arc keeps its circle, its bulge the
-//! tangent of a quarter of its part of the angle.
+//! tangent of a quarter of its part of the angle. A ring or one of its pieces offset
+//! ([`offset`], [`offset_edge`], #311) moves straight pieces in parallel and arcs round their
+//! centres, and finds its corners anew where the moved lines and circles cross.
 
 use std::cmp::Ordering;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use crate::numerical_interpretation::round_coordinate;
 use crate::plane::{
     Circle, Line, Point, TOLERANCE, add, circle_crossings, cross, distance, dot,
-    line_circle_crossings, line_shares, scale, sub,
+    line_circle_crossings, line_crossing, line_shares, scale, sub,
 };
 
 /// A corner of a ring and the bulge of the piece from it to the next corner: the tangent of a
@@ -542,6 +545,174 @@ pub fn reversed(vertices: &[Vertex]) -> Vec<Vertex> {
             bulge: -vertices[(2 * count - index - 1) % count].bulge,
         })
         .collect()
+}
+
+/// The ring `vertices` with all its pieces offset by `distance` metres (#311), away from the
+/// area it encloses for a positive distance, into it for a negative one: see
+/// [`offset_edge`]. `None` where an arc would shrink to its centre or vanish.
+pub fn offset(vertices: &[Vertex], distance: f64) -> Option<Vec<Vertex>> {
+    offset_pieces(vertices, |_| distance)
+}
+
+/// The ring `vertices` with its piece `edge` (from corner `edge` to the next) offset by
+/// `distance` metres (#311), away from the area the ring encloses for a positive distance:
+/// a straight piece in parallel, an arc concentrically. Each corner of an offset piece goes
+/// to where the line or circle of its neighbour crosses it now, the crossing nearest to the
+/// ends of both, so that the neighbour stays on its line or circle; where they do not cross,
+/// or the neighbour went on from the piece without a kink (along the same line, or onto an
+/// arc at its tangent), a straight piece joins the end of the one to the start of the other. Corner `i` of the result is corner `i`
+/// of `vertices` but for those joining pieces, each right before the corner it leads to, so
+/// that what a corner carries can go along with it. Coordinates are rounded to 1e-9 m and
+/// bulges to 12 places. `None` without that piece, or where an arc would shrink to its
+/// centre or vanish.
+pub fn offset_edge(vertices: &[Vertex], edge: usize, distance: f64) -> Option<Vec<Vertex>> {
+    if edge >= vertices.len() {
+        return None;
+    }
+    offset_pieces(vertices, |index| if index == edge { distance } else { 0.0 })
+}
+
+/// The ring `vertices` with each piece `i` offset by `shift(i)` metres away from the area it
+/// encloses, see [`offset_edge`].
+fn offset_pieces(vertices: &[Vertex], shift: impl Fn(usize) -> f64) -> Option<Vec<Vertex>> {
+    let count = vertices.len();
+    // Away from the area is to the right of a ring running counter-clockwise.
+    let outwards = if signed_area(vertices) < 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let shifts: Vec<f64> = (0..count).map(|index| shift(index) * outwards).collect();
+    let originals = ring_pieces(vertices);
+    let pieces: Vec<Piece> = originals
+        .iter()
+        .zip(&shifts)
+        .map(|(piece, &left)| shifted(piece, left))
+        .collect::<Option<_>>()?;
+    // The corners each piece starts at: one, or the end of the piece before and the start of
+    // this one with a straight piece between them.
+    let corners: Vec<Vec<Point>> = (0..count)
+        .map(|index| {
+            let before = (index + count - 1) % count;
+            if shifts[before] == 0.0 && shifts[index] == 0.0 {
+                vec![vertices[index].point]
+            } else {
+                let tangent = goes_on(&originals[before], &originals[index]);
+                corner(&pieces[before], &pieces[index], tangent)
+            }
+        })
+        .collect();
+    let mut ring = Vec::new();
+    for (index, piece) in pieces.iter().enumerate() {
+        let starts = &corners[index];
+        if let [end_before, _] = starts[..] {
+            ring.push(Vertex {
+                point: end_before.map(round_coordinate),
+                bulge: 0.0,
+            });
+        }
+        let from = starts[starts.len() - 1];
+        let to = corners[(index + 1) % count][0];
+        let bulge = match piece {
+            Piece::Line { .. } => 0.0,
+            Piece::Arc { .. } if (from, to) == (piece.from(), piece.to()) => vertices[index].bulge,
+            Piece::Arc { arc, .. } => sweep_between(arc, from, to)?,
+        };
+        ring.push(Vertex {
+            point: from.map(round_coordinate),
+            bulge,
+        });
+    }
+    Some(ring)
+}
+
+/// `piece` moved `left` metres to its left: a straight piece in parallel, an arc on the circle
+/// round the same centre, from its ends moved across it. `None` where an arc would reach its
+/// centre.
+fn shifted(piece: &Piece, left: f64) -> Option<Piece> {
+    if left == 0.0 {
+        return Some(*piece);
+    }
+    match *piece {
+        Piece::Line { from, to } => {
+            let along = sub(to, from);
+            let across = scale([-along[1], along[0]], left / along[0].hypot(along[1]));
+            Some(Piece::Line {
+                from: add(from, across),
+                to: add(to, across),
+            })
+        }
+        Piece::Arc { arc, .. } => {
+            // Left of an arc running counter-clockwise is towards its centre.
+            let radius = arc.radius - left * arc.sweep.signum();
+            if radius <= TOLERANCE {
+                return None;
+            }
+            let arc = Arc { radius, ..arc };
+            Some(Piece::Arc {
+                from: arc.point_at(arc.start_angle),
+                to: arc.point_at(arc.start_angle + arc.sweep),
+                arc,
+            })
+        }
+    }
+}
+
+/// Whether `next` leaves the corner where `before` ends in the direction `before` arrived in,
+/// without a kink.
+fn goes_on(before: &Piece, next: &Piece) -> bool {
+    let (arriving, leaving) = (before.arriving(), next.leaving());
+    let lengths = arriving[0].hypot(arriving[1]) * leaving[0].hypot(leaving[1]);
+    cross(arriving, leaving).abs() <= TOLERANCE * lengths && dot(arriving, leaving) > 0.0
+}
+
+/// The corner between the moved pieces `before` and `after`: the end of `before` if `after`
+/// starts there, else where their lines or circles cross, nearest to both; without a
+/// crossing, or for pieces that went on from each other without a kink (`tangent`), both
+/// ends, to be joined by a straight piece.
+fn corner(before: &Piece, after: &Piece, tangent: bool) -> Vec<Point> {
+    let (end, start) = (before.to(), after.from());
+    if distance(end, start) <= TOLERANCE {
+        return vec![end];
+    }
+    if tangent {
+        return vec![end, start];
+    }
+    let candidates: Vec<Point> = match (*before, *after) {
+        (
+            Piece::Line { from, to },
+            Piece::Line {
+                from: other,
+                to: other_to,
+            },
+        ) => line_crossing(Line::through(from, to), Line::through(other, other_to))
+            .into_iter()
+            .collect(),
+        (Piece::Line { from, to }, Piece::Arc { arc, .. })
+        | (Piece::Arc { arc, .. }, Piece::Line { from, to }) => {
+            line_circle_crossings(Line::through(from, to), arc.circle())
+                .map_or_else(Vec::new, Vec::from)
+        }
+        (Piece::Arc { arc, .. }, Piece::Arc { arc: other, .. }) => {
+            circle_crossings(arc.circle(), other.circle()).map_or_else(Vec::new, Vec::from)
+        }
+    };
+    let near = scale(add(end, start), 0.5);
+    candidates
+        .into_iter()
+        .min_by(|a, b| distance(*a, near).total_cmp(&distance(*b, near)))
+        .map_or_else(|| vec![end, start], |point| vec![point])
+}
+
+/// The bulge of the part of the circle of `arc` from `from` to `to`, points of it, that runs
+/// its way and sweeps nearest to its sweep, rounded to 12 places; `None` where that part
+/// would run the other way or round the whole circle (the arc vanished).
+fn sweep_between(arc: &Arc, from: Point, to: Point) -> Option<f64> {
+    let angle = |point: Point| (point[1] - arc.centre[1]).atan2(point[0] - arc.centre[0]);
+    let change = angle(to) - angle(from) - arc.sweep;
+    let sweep = arc.sweep + (change - TAU * (change / TAU).round());
+    (sweep * arc.sweep > 0.0 && sweep.abs() < TAU - TOLERANCE)
+        .then(|| ((sweep / 4.0).tan() * 1e12).round() / 1e12)
 }
 
 /// How the ring `a` lies to the ring `b`, see [`relation`].

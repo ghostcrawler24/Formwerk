@@ -1,5 +1,5 @@
 import type { SlabOutlineEdit } from "../../BackendClient";
-import { crossesItself, enclosesArea, relation, type Vertex } from "../../../plan/Polygon";
+import { crossesItself, enclosesArea, relation, signedArea, type Vertex } from "../../../plan/Polygon";
 import { editedRing } from "../../../plan/SlabOutline";
 import { invalid, type MockChange } from "../MockProject";
 import { slabsOf } from "../Slabs";
@@ -12,8 +12,10 @@ import { combinePolygon, drawnPolygon } from "./EditSlabPolygon";
  * cut-out: an edited cut-out merges with those it overlaps or touches, and becomes an
  * indentation of the outline where it touches it or reaches beyond it; an edited outline that
  * touches or crosses a cut-out takes it in as an indentation. A ring, point or edge the slab
- * lacks, deleting one of the last three points, a ring without area or crossing itself, and
- * what „Aussparung anlegen“ refuses are an error with the kernel's text.
+ * lacks, deleting one of the last three points, a ring without area or crossing itself (an
+ * offset ring also turned round), an arc an offset would make vanish, a bend through a point on
+ * the line of the edge beyond its ends, and what „Aussparung anlegen“ refuses are an error with
+ * the kernel's text.
  */
 export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): MockChange {
   return (state) => {
@@ -51,25 +53,54 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
     const what =
       ring.kind === "outline" ? `the outline of ${slabId}` : `cut-out ${ring.index + 1} of ${slabId}`;
     const where = ring.kind === "outline" ? "its outline" : `its cut-out ${ring.index + 1}`;
-    const point = operation.kind === "insertPoint" ? operation.point : operation.kind === "movePoint" ? operation.to : null;
+    const point =
+      operation.kind === "insertPoint"
+        ? operation.point
+        : operation.kind === "movePoint"
+          ? operation.to
+          : operation.kind === "curveEdge"
+            ? operation.through
+            : null;
     if (point !== null && !point.every(Number.isFinite)) {
       return invalid(`invalid change: the point must be finite, not (${point[0]}, ${point[1]})`);
+    }
+    const offset = operation.kind === "offsetEdge" || operation.kind === "offsetAll";
+    if (offset && !Number.isFinite(operation.distance)) {
+      return invalid(`invalid change: the distance must be finite, not ${operation.distance}`);
+    }
+    if ((operation.kind === "offsetEdge" || operation.kind === "curveEdge") && operation.edge >= edited.length) {
+      return invalid(`invalid change: ${slabId} has no edge ${operation.edge} in ${where}`);
     }
     if (operation.kind === "deletePoint" && operation.index < edited.length && edited.length <= 3) {
       return invalid(`invalid change: at least 3 points must stay in ${what}`);
     }
     const changed = editedRing(edited, operation);
     if (changed === null) {
-      return invalid(
-        operation.kind === "insertPoint"
-          ? `invalid change: ${slabId} has no edge ${operation.edge} in ${where}`
-          : `invalid change: ${slabId} has no point ${operation.index} in ${where}`,
-      );
+      switch (operation.kind) {
+        case "insertPoint":
+          return invalid(`invalid change: ${slabId} has no edge ${operation.edge} in ${where}`);
+        case "movePoint":
+        case "deletePoint":
+          return invalid(`invalid change: ${slabId} has no point ${operation.index} in ${where}`);
+        case "offsetEdge":
+        case "offsetAll":
+          return invalid(
+            `invalid change: ${what} cannot be offset by ${operation.distance} m: an arc would shrink to nothing`,
+          );
+        case "curveEdge":
+          return invalid(
+            `invalid change: no arc of edge ${operation.edge} in ${what} runs through ` +
+              `(${operation.through[0]}, ${operation.through[1]}): it lies on the line of the edge, ` +
+              "but not between its ends",
+          );
+      }
     }
     if (!enclosesArea(changed)) {
       return invalid(`invalid change: ${what} would enclose no area`);
     }
-    if (crossesItself(changed)) {
+    // An offset that pulls a ring through itself turns it round without its pieces meeting.
+    const turned = offset && (signedArea(changed) < 0) !== (signedArea(edited) < 0);
+    if (turned || crossesItself(changed)) {
       return invalid(`invalid change: ${what} would cross itself`);
     }
 
