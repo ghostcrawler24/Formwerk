@@ -6,6 +6,7 @@ import type {
   ParameterDefinition,
   ParameterSetting,
   ProjectUnits,
+  SceneSlab,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
@@ -118,9 +119,11 @@ export const SLAB_METHODS: readonly SlabMethodRule[] = [
  * {@link WALL_SEGMENTS}). Backspace takes back the last point, Escape the whole outline.
  * Rechteck and Kreis end with their second click, Gedrehtes Rechteck with its third. The points
  * snap like those of the wall tool (drawing aid, tracker), and the preview shows the edges up
- * to the pointer. Points are rounded to 1e-9 m. Switching it on clears the selection. The answer
- * of the backend goes to `handleChange`, so the new slab appears at once and a slab the kernel
- * blocks shows its message.
+ * to the pointer. Points are rounded to 1e-9 m. With exactly one slab selected, the outline
+ * becomes a cut-out of that slab instead, „Aussparung anlegen“ (`createSlabCutout`, #307), and
+ * switching the tool on keeps that selection; otherwise switching it on clears the selection.
+ * The answer of the backend goes to `handleChange`, so the new slab or the hole appears at once
+ * and a change the kernel blocks or refuses shows its message.
  */
 export const SLAB_TOOL = {
   id: "slab",
@@ -328,10 +331,19 @@ function useSlabInstance({
     }
   };
   const createSlabOf = async (outline: readonly Vertex[]) => {
+    const ring = outline.map(({ point, bulge }) => ({
+      point: [point[0], point[1]] as [number, number],
+      bulge,
+    }));
+    const target = selectedSlab(selection.ids, scene.slabs);
+    if (target !== null) {
+      handleChange(await backend.createSlabCutout({ slabId: target.entityId, ring }));
+      return;
+    }
     const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
     const slab: NewSlab = {
       baseStorey: storeyId,
-      outline: outline.map(({ point, bulge }) => ({ point: [point[0], point[1]], bulge })),
+      outline: ring,
       parameters: [...parameters],
     };
     handleChange(await backend.createSlab(slab));
@@ -458,10 +470,24 @@ function useSlabInstance({
     escape: () => clearTrack() || cancel(),
     cancel,
     start: () => {
-      selection.clear();
+      if (selectedSlab(selection.ids, scene.slabs) === null) {
+        selection.clear();
+      }
     },
     takeLength: drawing ? (metres) => typing.open("length", lengthText(metres, units)) : null,
   };
+}
+
+/**
+ * The slab of `slabs` that is the whole selection `ids`, over which the tool draws a cut-out
+ * (#307); `null` for no selection, several components or one that is no slab.
+ */
+function selectedSlab(
+  ids: ReadonlySet<string>,
+  slabs: readonly SceneSlab[] | null | undefined,
+): SceneSlab | null {
+  const [id] = ids;
+  return ids.size === 1 ? ((slabs ?? []).find((slab) => slab.entityId === id) ?? null) : null;
 }
 
 /**

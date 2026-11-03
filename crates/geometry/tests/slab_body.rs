@@ -1,7 +1,8 @@
 //! Neutral slab code of `geometry` (ADR 0006, #303), through its public interface: a slab
 //! becomes one extrusion of its outline per layer, from its top face down, its faces named
 //! `top`, `bottom`, `edge-<n>` and `boundary-<n>` between the layers (ADR 0007, ADR 0013).
-//! A piece with a bulge becomes an arc of the profile (#304).
+//! A piece with a bulge becomes an arc of the profile (#304). Each cut-out is taken out of
+//! every layer, its faces named `cutout-<k>-edge-<n>` (#307).
 
 use geometry::{FaceNames, Profile, Segment, SlabBody, Solid};
 use project_kernel::polygon::Vertex;
@@ -28,6 +29,7 @@ fn slab(layer_thicknesses: Vec<f64>) -> SlabBody {
             .collect(),
         top: 3.0,
         layer_thicknesses,
+        cutouts: Vec::new(),
     }
 }
 
@@ -118,6 +120,7 @@ fn a_circle_of_two_points_with_bulge_1_becomes_two_half_circles_and_its_area() {
         ],
         top: 3.0,
         layer_thicknesses: vec![0.25],
+        cutouts: Vec::new(),
     };
 
     let solids = circle.layer_solids();
@@ -143,4 +146,66 @@ fn a_circle_of_two_points_with_bulge_1_becomes_two_half_circles_and_its_area() {
         }
     );
     assert!((profile.area() - std::f64::consts::PI).abs() < 1e-12);
+}
+
+#[test]
+fn a_cut_out_is_taken_out_of_every_layer_by_a_body_reaching_beyond_it() {
+    // #307: a square hole of 1 m² in the L, through both layers.
+    let hole = [[0.5, 0.5], [1.5, 0.5], [1.5, 1.5], [0.5, 1.5]];
+    let mut body = slab(vec![0.05, 0.2]);
+    body.cutouts = vec![
+        hole.iter()
+            .map(|&point| Vertex { point, bulge: 0.0 })
+            .collect(),
+    ];
+
+    let solids = body.layer_solids();
+
+    let cutout_edges: Vec<String> = (1..=4)
+        .map(|number| format!("cutout-1-edge-{number}"))
+        .collect();
+    let Solid::Difference(layer, cutout) = &solids[1] else {
+        panic!("the layer should be a difference, is {:?}", solids[1]);
+    };
+    assert_eq!(
+        **layer,
+        Solid::Extrude {
+            profile: Profile::polygon(2.75, &L_OUTLINE),
+            vector: [0.0, 0.0, 0.2],
+            names: FaceNames {
+                edges: edges(),
+                bottom: "bottom".to_string(),
+                top: "boundary-1".to_string(),
+            },
+        }
+    );
+    let Solid::Extrude {
+        profile,
+        vector,
+        names,
+    } = &**cutout
+    else {
+        panic!("the cut-out should be an extrusion");
+    };
+    assert!(
+        profile.z < 2.75 && profile.z + vector[2] > 2.95,
+        "{profile:?} {vector:?}"
+    );
+    assert_eq!(profile, &Profile::polygon(profile.z, &hole));
+    assert_eq!(names.edges, cutout_edges);
+    let expected: Vec<&str> = [
+        "edge-1",
+        "edge-2",
+        "edge-3",
+        "edge-4",
+        "edge-5",
+        "edge-6",
+        "bottom",
+        "boundary-1",
+    ]
+    .into_iter()
+    .chain(cutout_edges.iter().map(String::as_str))
+    .collect();
+    assert_eq!(solids[1].face_names(), expected);
+    assert!(matches!(solids[0], Solid::Difference(..)));
 }

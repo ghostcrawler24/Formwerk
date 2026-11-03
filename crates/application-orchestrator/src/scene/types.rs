@@ -71,6 +71,11 @@ pub struct SceneSlab {
     /// The outline in plan, a closed ring of points with the bulge of the piece to the next
     /// one (ADR 0013).
     pub outline: Vec<OutlinePoint>,
+    /// The cut-outs (#307), rings like the outline inside it, each a hole through all layers;
+    /// left out (`None`) when there are none, so that a slab without it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub cutouts: Option<Vec<Vec<OutlinePoint>>>,
     /// Total thickness (metres).
     pub thickness: f64,
     /// Height of the top face (metres): the elevation of the Base Storey plus the slab's

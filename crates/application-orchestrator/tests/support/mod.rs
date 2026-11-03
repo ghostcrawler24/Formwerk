@@ -46,7 +46,8 @@ pub fn orchestrator_with(
 
 /// Geometry engine without OpenCascade. It turns every solid into a display mesh of one
 /// triangle and records every solid it is asked for, except the 3D Objects it rejects. A
-/// wall's solid is its footprint extruded upwards; the triangle stands on the line through
+/// wall's solid is its footprint extruded upwards, a difference (a slab with cut-outs)
+/// that of its first solid; the triangle stands on the line through
 /// the middle of the footprint (from the middle of its last side to the middle of its
 /// second side, the axis of a centred wall) and is as high as the extrusion. The triangle
 /// lies on no face of the solid; the mesh draws it once per face name of the solid, in the
@@ -133,11 +134,16 @@ impl GeometryEngine for FakeEngine {
                 message: REJECTION.to_string(),
             });
         }
+        // A slab with cut-outs (#307): the triangle of the extrusion they are taken out of.
+        let mut kept = solid;
+        while let Solid::Difference(first, _) = kept {
+            kept = first;
+        }
         let Solid::Extrude {
             profile, vector, ..
-        } = solid
+        } = kept
         else {
-            panic!("the fake engine builds extrusions only");
+            panic!("the fake engine builds extrusions and differences of them only");
         };
         let corners: Vec<[f64; 2]> = profile.edges().map(|(from, _)| from).collect();
         let middle = |side: usize| {

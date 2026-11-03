@@ -12,6 +12,7 @@ import type {
   ParameterSetting,
   Result,
   SceneMesh,
+  SceneSlab,
   SceneWall,
 } from "../backend/BackendClient";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
@@ -172,10 +173,11 @@ export interface SegmentChoice {
 export interface ToolContext {
   /** The Storey of the view. */
   readonly storeyId: string;
-  /** What the view shows of it: the display meshes and the walls. */
+  /** What the view shows of it: the display meshes, the walls and the slabs (#307). */
   readonly scene: SelectableScene & {
     readonly meshes: readonly SceneMesh[];
     readonly walls: readonly SceneWall[];
+    readonly slabs?: readonly SceneSlab[] | null;
   };
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;

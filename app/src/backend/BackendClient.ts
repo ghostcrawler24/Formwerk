@@ -18,6 +18,7 @@ export type {
   GeometryHint,
   ModelCommit,
   NewSlab,
+  NewSlabCutout,
   NewWall,
   ObjectParameter,
   ObjectTransform,

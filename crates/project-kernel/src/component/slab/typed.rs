@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 
+use super::cutouts::slab_cutouts;
 use super::outline::{OutlinePoint, outline_area, slab_outline};
 use super::reference::slab_reference_offset;
 use crate::component_kind::ComponentKind;
@@ -17,7 +18,7 @@ use crate::representation::{ProjectSnapshot, Storey, string_field};
 
 /// Typed slab parameters of every slab whose values are readable, in the order of the
 /// snapshot's 3D Objects. Readable means: a `references.baseStorey`, an outline (see
-/// [`SlabParameters::outline`]) and layers like those of a wall (`parameters.thickness`
+/// [`SlabParameters::outline`]), cut-outs that are rings like it, if any, and layers like those of a wall (`parameters.thickness`
 /// with an optional Building Material, or an Assembly whose entries exist). Validity is not
 /// required; a slab with Validation Errors keeps its parameters as long as they are readable.
 pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters> {
@@ -38,6 +39,7 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                 height: slab_height(snapshot, json),
                 reference_offset: slab_reference_offset(snapshot, json).unwrap_or(0.0),
                 outline: slab_outline(json)?,
+                cutouts: slab_cutouts(json)?,
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
                 layers,
                 metadata: DerivedOutputMetadata::new(
@@ -91,6 +93,7 @@ pub struct SlabParameters {
     height: f64,
     reference_offset: f64,
     outline: Vec<OutlinePoint>,
+    cutouts: Vec<Vec<OutlinePoint>>,
     thickness: f64,
     layers: Vec<WallLayer>,
     metadata: DerivedOutputMetadata,
@@ -129,9 +132,21 @@ impl SlabParameters {
         &self.outline
     }
 
-    /// The area the outline encloses (square metres).
+    /// The cut-outs, `placement.cutouts` (#307): rings like the outline inside it, each a
+    /// hole through all layers; cut-out `k` (counted from 1) has the faces
+    /// `cutout-<k>-edge-<n>`.
+    pub fn cutouts(&self) -> &[Vec<OutlinePoint>] {
+        &self.cutouts
+    }
+
+    /// The area the outline encloses without the cut-outs (square metres).
     pub fn area(&self) -> f64 {
         outline_area(&self.outline)
+            - self
+                .cutouts
+                .iter()
+                .map(|cutout| outline_area(cutout))
+                .sum::<f64>()
     }
 
     /// Total thickness: the sum of the layers' thicknesses (metres).

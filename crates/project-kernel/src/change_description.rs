@@ -24,6 +24,7 @@ use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
 use crate::slab_creation::create_slab;
+use crate::slab_cutout::create_slab_cutout;
 use crate::split_objects::split_objects;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
@@ -343,6 +344,11 @@ impl ProjectChange {
                 "Decke anlegen",
                 "Die Decke wurde nicht angelegt",
                 move |snapshot| create_slab(snapshot, slab),
+            ),
+            Self::CreateSlabCutout(cutout) => ChangeDescription::new(
+                "Aussparung anlegen",
+                "Die Aussparung wurde nicht angelegt",
+                move |snapshot| create_slab_cutout(snapshot, cutout),
             ),
         }
     }

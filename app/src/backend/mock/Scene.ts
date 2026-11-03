@@ -234,7 +234,7 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * seen from above, which a straight wall is) in pen 1, and there are no cut polygons. Its
  * lines are the outlines as contour, each closed. A slab (#303) lies below the cut plane, as
  * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
- * the walls.
+ * the walls; each of its cut-outs is one more line (#307).
  */
 export function withMockPlan(scene: StoreyScene): StoreyScene {
   const slabs = scene.slabs ?? [];
@@ -260,7 +260,17 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
     ...MOCK_EMPTY_PLAN,
     outlines,
     pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
-    lines: outlines.map(({ entityId, points, pen, kind }) => ({
+    lines: [
+      ...outlines,
+      ...slabs.flatMap((slab) =>
+        (slab.cutouts ?? []).map((cutout) => ({
+          entityId: slab.entityId,
+          points: ringPolyline(cutout),
+          pen: MOCK_CONTOUR_PEN.number,
+          kind: "view" as const,
+        })),
+      ),
+    ].map(({ entityId, points, pen, kind }) => ({
       entityId,
       points: [...points, ...points.slice(0, 1)],
       pen,

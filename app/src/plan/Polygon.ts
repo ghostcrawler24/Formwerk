@@ -4,7 +4,9 @@
  * straight, else a circular arc). Its area, its polyline, whether it crosses itself and where
  * two of its pieces meet, by the same rules as the Project Kernel
  * (`crates/project-kernel/src/polygon.rs`) and the same tolerance; change both together. The
- * mock of the backend checks a new slab with it.
+ * mock of the backend checks a new slab with it. How two rings lie to each other
+ * ({@link relation}), their {@link union} and their {@link difference} (#307) work on straight
+ * rings; one with an arc is refused (`null`) until #308 cuts arcs as well.
  */
 
 import { PLANE_TOLERANCE } from "./Plane";
@@ -348,6 +350,191 @@ function meetBeyond(a: Piece, b: Piece, shared: readonly Corner[]): boolean {
       pieceContains(a, point) &&
       pieceContains(b, point),
   );
+}
+
+/** The ring `vertices` run the other way round, from the same first corner, its bulges turned round. */
+export function reversed(vertices: readonly Vertex[]): Vertex[] {
+  const count = vertices.length;
+  return vertices.map((_, index) => ({
+    point: vertices[(count - index) % count].point,
+    bulge: -vertices[(2 * count - index - 1) % count].bulge + 0,
+  }));
+}
+
+/** How the ring `a` lies to the ring `b`, see {@link relation}. */
+export interface Relation {
+  /** Part of the boundary of `a` lies inside `b`. */
+  readonly inside: boolean;
+  /** Part of the boundary of `a` lies outside `b`. */
+  readonly outside: boolean;
+  /** The boundaries of `a` and `b` have a point in common. */
+  readonly touches: boolean;
+}
+
+/**
+ * How the ring `a` lies to the ring `b`, like `polygon::relation`: whether parts of its
+ * boundary lie inside or outside `b` and whether the two boundaries touch; `null` if a ring has
+ * an arc.
+ */
+export function relation(a: readonly Vertex[], b: readonly Vertex[]): Relation | null {
+  if (!straight(a) || !straight(b)) {
+    return null;
+  }
+  const others = ringPieces(b);
+  const sides = cut(a, b).map((piece) => side(piece, b));
+  return {
+    inside: sides.includes("inside"),
+    outside: sides.includes("outside"),
+    touches: ringPieces(a).some((piece) => others.some((other) => crossings(piece, other).length > 0)),
+  };
+}
+
+/**
+ * The area inside either of the rings `a` and `b`, like `polygon::union`: rings
+ * counter-clockwise around it and clockwise around its holes, without corners on a straight
+ * line; `null` if a ring has an arc.
+ */
+export function union(a: readonly Vertex[], b: readonly Vertex[]): Vertex[][] | null {
+  if (!straight(a) || !straight(b)) {
+    return null;
+  }
+  const [first, second] = [counterClockwise(a), counterClockwise(b)];
+  return rings([
+    ...keptPieces(first, second, (where) => where === "outside" || where === "along"),
+    ...keptPieces(second, first, (where) => where === "outside"),
+  ]);
+}
+
+/**
+ * The area inside the ring `a` and outside the ring `b`, like `polygon::difference`; `null` if
+ * a ring has an arc.
+ */
+export function difference(a: readonly Vertex[], b: readonly Vertex[]): Vertex[][] | null {
+  if (!straight(a) || !straight(b)) {
+    return null;
+  }
+  const [first, second] = [counterClockwise(a), counterClockwise(b)];
+  return rings([
+    ...keptPieces(first, second, (where) => where === "outside" || where === "against"),
+    ...keptPieces(second, first, (where) => where === "inside").map(
+      (piece): Piece => ({ from: piece.to, to: piece.from, arc: null }),
+    ),
+  ]);
+}
+
+/** Where a piece of one ring lies to another ring. */
+type Side = "inside" | "outside" | "along" | "against";
+
+function straight(vertices: readonly Vertex[]): boolean {
+  return vertices.every(({ bulge }) => bulge === 0);
+}
+
+function counterClockwise(vertices: readonly Vertex[]): Vertex[] {
+  return signedArea(vertices) < 0 ? reversed(vertices) : [...vertices];
+}
+
+function keptPieces(ring: readonly Vertex[], other: readonly Vertex[], keep: (where: Side) => boolean): Piece[] {
+  return cut(ring, other).filter((piece) => keep(side(piece, other)));
+}
+
+/** The pieces of the straight ring `ring`, each cut where the boundary of `other` meets it. */
+function cut(ring: readonly Vertex[], other: readonly Vertex[]): Piece[] {
+  const others = ringPieces(other);
+  return ringPieces(ring).flatMap((piece) => {
+    const along = sub(piece.to, piece.from);
+    const span = length(along);
+    const distances = others
+      .flatMap((boundary) => crossings(piece, boundary))
+      .map((point) => dot(sub(point, piece.from), along) / span)
+      .filter((at) => at > PLANE_TOLERANCE && at < span - PLANE_TOLERANCE)
+      .sort((x, y) => x - y)
+      .filter((at, index, all) => index === 0 || Math.abs(at - all[index - 1]) > PLANE_TOLERANCE);
+    const corners = [piece.from, ...distances.map((at) => add(piece.from, scale(along, at / span))), piece.to];
+    return corners.slice(1).map((to, index): Piece => ({ from: corners[index], to, arc: null }));
+  });
+}
+
+/** Where the straight piece `piece` lies to the straight ring `other`, decided by its middle. */
+function side(piece: Piece, other: readonly Vertex[]): Side {
+  const middle = scale(add(piece.from, piece.to), 0.5);
+  for (const boundary of ringPieces(other)) {
+    if (
+      distanceFromLine(boundary.from, boundary.to, middle) <= PLANE_TOLERANCE &&
+      pieceContains(boundary, middle)
+    ) {
+      return dot(sub(piece.to, piece.from), sub(boundary.to, boundary.from)) > 0 ? "along" : "against";
+    }
+  }
+  return encloses(other, middle) ? "inside" : "outside";
+}
+
+/** Whether the straight ring `vertices` encloses `point`, a point not on its boundary. */
+function encloses(vertices: readonly Vertex[], point: Corner): boolean {
+  let inside = false;
+  for (const { from: a, to: b } of ringPieces(vertices)) {
+    if (a[1] > point[1] !== b[1] > point[1]) {
+      const x = a[0] + ((point[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
+      if (x > point[0]) {
+        inside = !inside;
+      }
+    }
+  }
+  return inside;
+}
+
+/**
+ * The closed rings the straight pieces `pieces` make; where several pieces go on from a corner,
+ * the one that turns farthest to the left. Corners on a straight line go.
+ */
+function rings(pieces: readonly Piece[]): Vertex[][] {
+  const used = pieces.map(() => false);
+  const result: Vertex[][] = [];
+  pieces.forEach((_, first) => {
+    if (used[first]) {
+      return;
+    }
+    used[first] = true;
+    const ring = [pieces[first]];
+    for (;;) {
+      const last = ring[ring.length - 1];
+      if (distance(last.to, ring[0].from) <= PLANE_TOLERANCE) {
+        result.push(withoutStraightCorners(ring));
+        return;
+      }
+      const before = sub(last.to, last.from);
+      const turn = (next: Piece) => {
+        const after = sub(next.to, next.from);
+        return Math.atan2(cross(before, after), dot(before, after));
+      };
+      let next: number | null = null;
+      for (let index = 0; index < pieces.length; index += 1) {
+        if (
+          !used[index] &&
+          distance(pieces[index].from, last.to) <= PLANE_TOLERANCE &&
+          (next === null || turn(pieces[index]) > turn(pieces[next]))
+        ) {
+          next = index;
+        }
+      }
+      if (next === null) {
+        return;
+      }
+      used[next] = true;
+      ring.push(pieces[next]);
+    }
+  });
+  return result;
+}
+
+function withoutStraightCorners(ring: readonly Piece[]): Vertex[] {
+  const count = ring.length;
+  return ring
+    .filter((after, index) => {
+      const before = ring[(index + count - 1) % count];
+      const [a, b] = [sub(before.to, before.from), sub(after.to, after.from)];
+      return Math.abs(cross(a, b)) > PLANE_TOLERANCE * length(a) * length(b) || dot(a, b) < 0;
+    })
+    .map(({ from }) => ({ point: from, bulge: 0 }));
 }
 
 /**

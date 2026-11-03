@@ -18,9 +18,10 @@ use application_orchestrator::ai::{
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
-    Criterion, ErrorMessage, ModelCommit, NewSlab, NewWall, ObjectParameter, ObjectTransform,
-    Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
-    RecentProject, StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, ObjectParameter,
+    ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
+    ProjectState, RecentProject, StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit,
+    WallTrim,
 };
 use tauri::{State, Window};
 
@@ -427,6 +428,17 @@ backend_commands! {
     /// open project, a parameter is unknown or of the wrong kind, or the project folder could
     /// not be read or written.
     fn create_slab(slab: NewSlab) -> Result<ChangeResult, ErrorMessage> => create_slab(&slab);
+
+    /// „Aussparung anlegen“: cuts the ring `cutout.ring` (points `[x, y]` in metres in plan,
+    /// each with the bulge of the piece to the next one, 0 straight) out of the slab
+    /// `cutout.slabId`, through all its layers. A ring that overlaps or touches cut-outs
+    /// merges with them, one that touches the outline becomes an indentation of it. Accepted,
+    /// it is the Undo Step „Aussparung anlegen“ and writes only the slab's record. An error
+    /// means there is no open project, the ID is no slab, the ring lies outside the slab,
+    /// reaches beyond its outline or cuts it in pieces, a ring or the slab has an arc (not
+    /// yet), or the project folder could not be read or written.
+    fn create_slab_cutout(cutout: NewSlabCutout) -> Result<ChangeResult, ErrorMessage>
+        => create_slab_cutout(&cutout);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

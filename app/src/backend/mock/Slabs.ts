@@ -17,14 +17,20 @@ export function transformedSlab(slab: SceneSlab, transformation: Transformation)
   if (transformation.kind === "raise") {
     return { ...slab, top: roundCoordinate(slab.top + transformation.difference) };
   }
-  return {
-    ...slab,
-    outline: slab.outline.map(({ point: [x, y], bulge }) => ({
+  const transformed = (ring: SceneSlab["outline"]) =>
+    ring.map(({ point: [x, y], bulge }) => ({
       point: transformedPoint(transformation, x, y),
       // The points keep their order, so every piece keeps its number; the arcs bulge to the
       // other side. A straight piece stays 0.
       bulge: transformation.kind === "mirror" && bulge !== 0 ? -bulge : bulge,
-    })),
+    }));
+  // The cut-outs go along like the outline (#307).
+  return {
+    ...slab,
+    outline: transformed(slab.outline),
+    ...(slab.cutouts === undefined || slab.cutouts === null
+      ? {}
+      : { cutouts: slab.cutouts.map(transformed) }),
   };
 }
 

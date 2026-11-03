@@ -483,6 +483,68 @@ fn decke_mit_boegen_anlegen() {
     );
 }
 
+/// The cut-out „Aussparung anlegen“ sends for slab `slab_id` through `points`, straight.
+fn cutout(slab_id: &str, points: &[[f64; 2]]) -> serde_json::Value {
+    let ring: Vec<serde_json::Value> = points
+        .iter()
+        .map(|point| json!({ "point": point, "bulge": 0.0 }))
+        .collect();
+    json!({ "slabId": slab_id, "ring": ring })
+}
+
+#[test]
+fn aussparung_anlegen() {
+    check_parity(
+        "aussparung-anlegen",
+        "„Aussparung anlegen“ (#307) in einer Decke von 6 × 4 m: innen, dann eine, die sie \
+         überlappt (verschmilzt), eine, die den Rand berührt (Einbuchtung), eine außerhalb und \
+         eine über den Rand (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.5, 1.5], [3.0, 1.5], [3.0, 3.0], [1.5, 3.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[4.0, 1.0], [6.0, 1.0], [6.0, 3.0], [4.0, 3.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[7.0, 1.0], [8.0, 1.0], [8.0, 2.0], [7.0, 2.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[2.0, 3.5], [3.0, 3.5], [3.0, 5.0], [2.0, 5.0]]
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn decke_verschieben() {
     check_parity(

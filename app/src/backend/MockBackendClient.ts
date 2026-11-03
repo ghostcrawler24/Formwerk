@@ -24,6 +24,7 @@ import type {
   ErrorMessage,
   ModelCommit,
   NewSlab,
+  NewSlabCutout,
   NewWall,
   ObjectParameter,
   ObjectTransform,
@@ -84,6 +85,7 @@ import { changeParameters, sprayToolPresets } from "./mock/changes/ChangeParamet
 import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
 import { createSlab } from "./mock/changes/CreateSlab";
+import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
 import {
   MOCK_SLAB_PARAMETERS,
   MOCK_SLAB_PRESET_PARAMETERS,
@@ -721,6 +723,15 @@ export class MockBackendClient implements BackendClient {
   /** „Decke anlegen“ (#303), see {@link createSlab}. */
   createSlab(slab: NewSlab): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(createSlab(slab), "Decke anlegen", "Die Decke wurde nicht angelegt");
+  }
+
+  /** „Aussparung anlegen“ (#307), see {@link createSlabCutout}. */
+  createSlabCutout(cutout: NewSlabCutout): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      createSlabCutout(cutout),
+      "Aussparung anlegen",
+      "Die Aussparung wurde nicht angelegt",
+    );
   }
 
   /** „Wände anlegen“, see {@link createWalls}. */

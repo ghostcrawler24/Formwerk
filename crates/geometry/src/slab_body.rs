@@ -3,13 +3,18 @@
 //! down. The faces are named after the Element Sides of the slab (ADR 0007, ADR 0013): `top`
 //! and `bottom`, `edge-<n>` for the piece of the outline from its point `n` to the next one,
 //! counted from 1, and `boundary-<n>` between layer `n` and the next one, as at a wall. A
-//! piece of the outline with a bulge is an arc of the profile (#304).
+//! piece of the outline with a bulge is an arc of the profile (#304). Each cut-out is taken
+//! out of every layer (#307), its faces named `cutout-<k>-edge-<n>`, both counted from 1.
 
 use project_kernel::SlabParameters;
 use project_kernel::polygon::{Vertex, arc_middle};
 
 use crate::solid::{FaceNames, Profile, Segment, Solid};
 use crate::{CHORD_TOLERANCE, DisplayMesh, GeometryEngine, GeometryError};
+
+/// How far the body of a cut-out reaches beyond the layer it is taken out of, above and
+/// below (metres), so that no face of the two coincides.
+const CUTOUT_MARGIN: f64 = 0.01;
 
 /// A slab as the geometry builds it: its outline in plan, the height of its top face and the
 /// thicknesses of its layers from the top down.
@@ -24,6 +29,9 @@ pub struct SlabBody {
     pub top: f64,
     /// Thickness of each layer, from the top down (metres).
     pub layer_thicknesses: Vec<f64>,
+    /// The cut-outs in plan, rings like the outline inside it, each a hole through all
+    /// layers.
+    pub cutouts: Vec<Vec<Vertex>>,
 }
 
 impl SlabBody {
@@ -35,72 +43,71 @@ impl SlabBody {
     /// One extrusion per layer, from the top down: the outline at the layer's underside,
     /// straight up by its thickness. The topmost layer's upper face is `top`, the lowest
     /// one's underside `bottom`; between two layers the faces are `boundary-<n>`, after the
-    /// upper one counted from 1.
+    /// upper one counted from 1. A layer of a slab with cut-outs is the difference of its
+    /// extrusion and of each cut-out's, which reaches [`CUTOUT_MARGIN`] beyond it above and
+    /// below and whose caps are named like the layer's.
     pub fn layer_solids(&self) -> Vec<Solid> {
         let count = self.layer_thicknesses.len();
-        let edges: Vec<String> = (1..=self.outline.len())
-            .map(|number| format!("edge-{number}"))
-            .collect();
         let mut upper = self.top;
         self.layer_thicknesses
             .iter()
             .enumerate()
             .map(|(index, &thickness)| {
                 let lower = upper - thickness;
-                let solid = Solid::Extrude {
-                    profile: self.profile(lower),
+                let bottom = if index + 1 == count {
+                    "bottom".to_string()
+                } else {
+                    format!("boundary-{}", index + 1)
+                };
+                let top = if index == 0 {
+                    "top".to_string()
+                } else {
+                    format!("boundary-{index}")
+                };
+                let layer = Solid::Extrude {
+                    profile: profile(&self.outline, lower),
                     vector: [0.0, 0.0, thickness],
                     names: FaceNames {
-                        edges: edges.clone(),
-                        bottom: if index + 1 == count {
-                            "bottom".to_string()
-                        } else {
-                            format!("boundary-{}", index + 1)
-                        },
-                        top: if index == 0 {
-                            "top".to_string()
-                        } else {
-                            format!("boundary-{index}")
-                        },
+                        edges: edge_names("edge", self.outline.len()),
+                        bottom: bottom.clone(),
+                        top: top.clone(),
                     },
                 };
                 upper = lower;
-                solid
+                self.cutouts
+                    .iter()
+                    .enumerate()
+                    .fold(layer, |kept, (index, ring)| {
+                        let cutout = Solid::Extrude {
+                            profile: profile(ring, lower - CUTOUT_MARGIN),
+                            vector: [0.0, 0.0, thickness + 2.0 * CUTOUT_MARGIN],
+                            names: FaceNames {
+                                edges: edge_names(
+                                    &format!("cutout-{}-edge", index + 1),
+                                    ring.len(),
+                                ),
+                                bottom: bottom.clone(),
+                                top: top.clone(),
+                            },
+                        };
+                        Solid::Difference(Box::new(kept), Box::new(cutout))
+                    })
             })
             .collect()
-    }
-
-    /// The outline as a profile at the height `z`: a line or an arc through the middle of the
-    /// piece ([`arc_middle`]) per piece.
-    fn profile(&self, z: f64) -> Profile {
-        let count = self.outline.len();
-        Profile {
-            z,
-            start: self
-                .outline
-                .first()
-                .map_or([0.0, 0.0], |vertex| vertex.point),
-            segments: (0..count)
-                .map(|index| {
-                    let Vertex { point: from, bulge } = self.outline[index];
-                    let end = self.outline[(index + 1) % count].point;
-                    if bulge == 0.0 {
-                        Segment::Line { end }
-                    } else {
-                        Segment::Arc {
-                            through: arc_middle(from, end, bulge),
-                            end,
-                        }
-                    }
-                })
-                .collect(),
-        }
     }
 
     /// The outline in plan as a polygon, its arcs split into chords no farther than
     /// [`CHORD_TOLERANCE`] from them, from its first corner on, without repeating it.
     pub fn plan_outline(&self) -> Vec<[f64; 2]> {
-        self.profile(0.0).polyline(CHORD_TOLERANCE)
+        profile(&self.outline, 0.0).polyline(CHORD_TOLERANCE)
+    }
+
+    /// The cut-outs in plan as polygons, each like [`plan_outline`](Self::plan_outline).
+    pub fn plan_cutouts(&self) -> Vec<Vec<[f64; 2]>> {
+        self.cutouts
+            .iter()
+            .map(|ring| profile(ring, 0.0).polyline(CHORD_TOLERANCE))
+            .collect()
     }
 
     /// The display meshes of the slab's [`layer_solids`](Self::layer_solids), one per layer,
@@ -116,8 +123,39 @@ impl SlabBody {
     }
 }
 
-/// The slab of the Project Kernel's typed slab parameters, with the same ID, outline with its
-/// bulges, top and layer thicknesses.
+/// `<prefix>-<n>` for the pieces of a ring of `count` corners, `n` counted from 1.
+fn edge_names(prefix: &str, count: usize) -> Vec<String> {
+    (1..=count)
+        .map(|number| format!("{prefix}-{number}"))
+        .collect()
+}
+
+/// The ring `ring` as a profile at the height `z`: a line or an arc through the middle of the
+/// piece ([`arc_middle`]) per piece.
+fn profile(ring: &[Vertex], z: f64) -> Profile {
+    let count = ring.len();
+    Profile {
+        z,
+        start: ring.first().map_or([0.0, 0.0], |vertex| vertex.point),
+        segments: (0..count)
+            .map(|index| {
+                let Vertex { point: from, bulge } = ring[index];
+                let end = ring[(index + 1) % count].point;
+                if bulge == 0.0 {
+                    Segment::Line { end }
+                } else {
+                    Segment::Arc {
+                        through: arc_middle(from, end, bulge),
+                        end,
+                    }
+                }
+            })
+            .collect(),
+    }
+}
+
+/// The slab of the Project Kernel's typed slab parameters, with the same ID, outline and
+/// cut-outs with their bulges, top and layer thicknesses.
 impl From<&SlabParameters> for SlabBody {
     fn from(slab: &SlabParameters) -> Self {
         Self {
@@ -135,6 +173,18 @@ impl From<&SlabParameters> for SlabBody {
                 .layers()
                 .iter()
                 .map(|layer| layer.thickness())
+                .collect(),
+            cutouts: slab
+                .cutouts()
+                .iter()
+                .map(|ring| {
+                    ring.iter()
+                        .map(|point| Vertex {
+                            point: point.point,
+                            bulge: point.bulge,
+                        })
+                        .collect()
+                })
                 .collect(),
         }
     }

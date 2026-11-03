@@ -572,6 +572,24 @@ async createSlab(slab: NewSlab) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * „Aussparung anlegen“: cuts the ring `cutout.ring` (points `[x, y]` in metres in plan,
+ * each with the bulge of the piece to the next one, 0 straight) out of the slab
+ * `cutout.slabId`, through all its layers. A ring that overlaps or touches cut-outs
+ * merges with them, one that touches the outline becomes an indentation of it. Accepted,
+ * it is the Undo Step „Aussparung anlegen“ and writes only the slab's record. An error
+ * means there is no open project, the ID is no slab, the ring lies outside the slab,
+ * reaches beyond its outline or cuts it in pieces, a ring or the slab has an arc (not
+ * yet), or the project folder could not be read or written.
+ */
+async createSlabCutout(cutout: NewSlabCutout) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_slab_cutout", { cutout }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2076,6 +2094,18 @@ outline: OutlinePoint[];
  */
 parameters: ParameterSetting[] }
 /**
+ * Input of „Aussparung anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewSlabCutout = { 
+/**
+ * ID of the slab, e.g. `slab-001`.
+ */
+slabId: string; 
+/**
+ * The ring of the cut-out in plan, in the format of the outline (ADR 0013).
+ */
+ring: OutlinePoint[] }
+/**
  * Input of „Wand anlegen“, as the UI sends it; lengths in metres.
  */
 export type NewWall = { 
@@ -2710,6 +2740,11 @@ entityId: string;
  * one (ADR 0013).
  */
 outline: OutlinePoint[]; 
+/**
+ * The cut-outs (#307), rings like the outline inside it, each a hole through all layers;
+ * left out (`None`) when there are none, so that a slab without it has none.
+ */
+cutouts?: OutlinePoint[][] | null; 
 /**
  * Total thickness (metres).
  */

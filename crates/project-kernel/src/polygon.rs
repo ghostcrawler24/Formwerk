@@ -3,8 +3,11 @@
 //! (0 straight, else a circular arc). Its area, how far it reaches, whether it crosses itself
 //! and where two of its pieces meet, decided by the one tolerance of plan math
 //! ([`TOLERANCE`]). The UI and the mock of the backend decide by the same rules
-//! (`app/src/plan/Polygon.ts`); change both together. The Boolean operations come later
-//! (#307, #308) and build on [`Piece`] and [`crossings`].
+//! (`app/src/plan/Polygon.ts`); change both together. How two rings lie to each other
+//! ([`relation`]), their [`union`] and their [`difference`] (#307) build on [`Piece`] and
+//! [`crossings`]: each ring is cut where the other one meets it, and its pieces are kept
+//! by where they lie. They work on straight rings; a ring with an arc is [`HasArcs`] until
+//! #308 cuts arcs as well.
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -390,4 +393,264 @@ fn meet_beyond(a: &Piece, b: &Piece, shared: &[Point]) -> bool {
             && a.contains(point)
             && b.contains(point)
     })
+}
+
+/// The ring `vertices` run the other way round, from the same first corner: every piece
+/// between the same corners, its bulge turned round.
+pub fn reversed(vertices: &[Vertex]) -> Vec<Vertex> {
+    let count = vertices.len();
+    (0..count)
+        .map(|index| Vertex {
+            point: vertices[(count - index) % count].point,
+            bulge: -vertices[(2 * count - index - 1) % count].bulge,
+        })
+        .collect()
+}
+
+/// A ring has an arc: [`relation`], [`union`] and [`difference`] work on straight rings
+/// until #308 cuts arcs as well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HasArcs;
+
+/// How the ring `a` lies to the ring `b`, see [`relation`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Relation {
+    /// Part of the boundary of `a` lies inside `b`.
+    pub inside: bool,
+    /// Part of the boundary of `a` lies outside `b`.
+    pub outside: bool,
+    /// The boundaries of `a` and `b` have a point in common, within [`TOLERANCE`].
+    pub touches: bool,
+}
+
+/// How the ring `a` lies to the ring `b`, both rings that do not cross themselves: whether
+/// parts of its boundary lie inside or outside `b` and whether the two boundaries touch. A
+/// ring that lies within `b` and touches it is [`Relation::inside`] and
+/// [`Relation::touches`]; one that encloses `b` is [`Relation::outside`] only, like one
+/// apart from it, so that `relation(b, a)` tells the two apart.
+pub fn relation(a: &[Vertex], b: &[Vertex]) -> Result<Relation, HasArcs> {
+    let (a, b) = (straight(a)?, straight(b)?);
+    let others = ring_pieces(b);
+    let mut relation = Relation {
+        touches: ring_pieces(a).iter().any(|piece| {
+            others
+                .iter()
+                .any(|other| !crossings(piece, other).is_empty())
+        }),
+        ..Relation::default()
+    };
+    for piece in cut(a, b) {
+        match side(&piece, b) {
+            Side::Inside => relation.inside = true,
+            Side::Outside => relation.outside = true,
+            Side::Along | Side::Against => {}
+        }
+    }
+    Ok(relation)
+}
+
+/// The area inside either of the rings `a` and `b`, as rings counter-clockwise around it
+/// and clockwise around the holes in it, each without a corner on a straight line. One ring
+/// for two rings that overlap or share a stretch of their boundaries; two for rings apart
+/// or touching in a point. A ring touches itself where the area does.
+pub fn union(a: &[Vertex], b: &[Vertex]) -> Result<Vec<Vec<Vertex>>, HasArcs> {
+    let (a, b) = (
+        counter_clockwise(straight(a)?),
+        counter_clockwise(straight(b)?),
+    );
+    let mut kept = kept_pieces(&a, &b, |side| matches!(side, Side::Outside | Side::Along));
+    kept.extend(kept_pieces(&b, &a, |side| side == Side::Outside));
+    Ok(rings(kept))
+}
+
+/// The area inside the ring `a` and outside the ring `b`, as rings as with [`union`]: none
+/// if `b` covers `a`, one with an indentation where `b` reaches over its boundary, two
+/// where `b` cuts it in two, and `a` with `b` turned round as a hole where `b` lies inside
+/// it apart from its boundary.
+pub fn difference(a: &[Vertex], b: &[Vertex]) -> Result<Vec<Vec<Vertex>>, HasArcs> {
+    let (a, b) = (
+        counter_clockwise(straight(a)?),
+        counter_clockwise(straight(b)?),
+    );
+    let mut kept = kept_pieces(&a, &b, |side| matches!(side, Side::Outside | Side::Against));
+    kept.extend(
+        kept_pieces(&b, &a, |side| side == Side::Inside)
+            .into_iter()
+            .map(|piece| Piece::Line {
+                from: piece.to(),
+                to: piece.from(),
+            }),
+    );
+    Ok(rings(kept))
+}
+
+/// Where a piece of one ring lies to another ring: inside or outside it, or on its boundary,
+/// running the same way as it ([`Side::Along`]) or the other way ([`Side::Against`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Inside,
+    Outside,
+    Along,
+    Against,
+}
+
+/// `vertices` if every piece is straight.
+fn straight(vertices: &[Vertex]) -> Result<&[Vertex], HasArcs> {
+    if vertices.iter().any(|vertex| vertex.bulge != 0.0) {
+        Err(HasArcs)
+    } else {
+        Ok(vertices)
+    }
+}
+
+/// `vertices` running counter-clockwise, from the same first corner.
+fn counter_clockwise(vertices: &[Vertex]) -> Vec<Vertex> {
+    if signed_area(vertices) < 0.0 {
+        reversed(vertices)
+    } else {
+        vertices.to_vec()
+    }
+}
+
+/// The pieces of `ring` cut where `other` meets it, those whose [`Side`] to `other` `keep`
+/// accepts.
+fn kept_pieces(ring: &[Vertex], other: &[Vertex], keep: impl Fn(Side) -> bool) -> Vec<Piece> {
+    cut(ring, other)
+        .into_iter()
+        .filter(|piece| keep(side(piece, other)))
+        .collect()
+}
+
+/// The pieces of the straight ring `ring`, each cut at the points where the boundary of the
+/// straight ring `other` meets it, in their order.
+fn cut(ring: &[Vertex], other: &[Vertex]) -> Vec<Piece> {
+    let others = ring_pieces(other);
+    ring_pieces(ring)
+        .into_iter()
+        .flat_map(|piece| {
+            let Piece::Line { from, to } = piece else {
+                unreachable!("a ring with an arc is refused before it is cut (#308)");
+            };
+            let along = sub(to, from);
+            let length = along[0].hypot(along[1]);
+            let mut distances: Vec<f64> = others
+                .iter()
+                .flat_map(|other| crossings(&piece, other))
+                .map(|point| dot(sub(point, from), along) / length)
+                .filter(|&distance| distance > TOLERANCE && distance < length - TOLERANCE)
+                .collect();
+            distances.sort_by(f64::total_cmp);
+            distances.dedup_by(|a, b| (*a - *b).abs() <= TOLERANCE);
+            let mut corners = vec![from];
+            corners.extend(
+                distances
+                    .iter()
+                    .map(|distance| add(from, scale(along, distance / length))),
+            );
+            corners.push(to);
+            corners
+                .windows(2)
+                .map(|ends| Piece::Line {
+                    from: ends[0],
+                    to: ends[1],
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Where the straight piece `piece`, cut where the boundary of `other` meets it, lies to the
+/// straight ring `other`: decided by its middle.
+fn side(piece: &Piece, other: &[Vertex]) -> Side {
+    let middle = scale(add(piece.from(), piece.to()), 0.5);
+    for boundary in ring_pieces(other) {
+        let (from, to) = (boundary.from(), boundary.to());
+        if distance_from_line(from, to, middle) <= TOLERANCE && boundary.contains(middle) {
+            return if dot(sub(piece.to(), piece.from()), sub(to, from)) > 0.0 {
+                Side::Along
+            } else {
+                Side::Against
+            };
+        }
+    }
+    if encloses(other, middle) {
+        Side::Inside
+    } else {
+        Side::Outside
+    }
+}
+
+/// Whether the straight ring `vertices` encloses `point`, a point not on its boundary: a
+/// ray from it crosses the ring an odd number of times.
+fn encloses(vertices: &[Vertex], point: Point) -> bool {
+    let mut inside = false;
+    for piece in ring_pieces(vertices) {
+        let (a, b) = (piece.from(), piece.to());
+        if (a[1] > point[1]) != (b[1] > point[1]) {
+            let x = a[0] + (point[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            if x > point[0] {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// The closed rings the straight pieces `pieces` make, each piece followed by one that
+/// starts where it ends. Where several do, the one that turns farthest to the left, so that
+/// each ring goes round one piece of the area on its left. Every ring starts with the first
+/// of its pieces in `pieces` and loses the corners on a straight line.
+fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
+    let mut used = vec![false; pieces.len()];
+    let mut rings = Vec::new();
+    for first in 0..pieces.len() {
+        if used[first] {
+            continue;
+        }
+        used[first] = true;
+        let mut ring = vec![pieces[first]];
+        loop {
+            let last = ring[ring.len() - 1];
+            if distance(last.to(), ring[0].from()) <= TOLERANCE {
+                rings.push(without_straight_corners(&ring));
+                break;
+            }
+            let turn = |next: &Piece| {
+                let (before, after) = (sub(last.to(), last.from()), sub(next.to(), next.from()));
+                cross(before, after).atan2(dot(before, after))
+            };
+            let next = (0..pieces.len())
+                .filter(|&index| {
+                    !used[index] && distance(pieces[index].from(), last.to()) <= TOLERANCE
+                })
+                .max_by(|&a, &b| turn(&pieces[a]).total_cmp(&turn(&pieces[b])));
+            // A chain that does not close, which pieces cut from two rings do not make.
+            let Some(next) = next else {
+                break;
+            };
+            used[next] = true;
+            ring.push(pieces[next]);
+        }
+    }
+    rings
+}
+
+/// The corners of the closed chain of straight pieces `ring`, without those where a piece
+/// goes straight on from the one before.
+fn without_straight_corners(ring: &[Piece]) -> Vec<Vertex> {
+    let count = ring.len();
+    (0..count)
+        .filter(|&index| {
+            let (before, after) = (&ring[(index + count - 1) % count], &ring[index]);
+            let (a, b) = (
+                sub(before.to(), before.from()),
+                sub(after.to(), after.from()),
+            );
+            cross(a, b).abs() > TOLERANCE * a[0].hypot(a[1]) * b[0].hypot(b[1]) || dot(a, b) < 0.0
+        })
+        .map(|index| Vertex {
+            point: ring[index].from(),
+            bulge: 0.0,
+        })
+        .collect()
 }

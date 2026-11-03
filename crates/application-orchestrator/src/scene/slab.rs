@@ -91,8 +91,9 @@ impl ComponentSource for SlabSource {
     }
 
     /// The contour of the slab, its outline with its arcs as chords (#304), in pen 1: seen from above (`view`) below the cut
-    /// plane, as the contour of its cut where the plane cuts it; nothing above it. No cut
-    /// fill and no cover hatch yet (#305, #320).
+    /// plane, as the contour of its cut where the plane cuts it; nothing above it. Each
+    /// cut-out is one more closed line in the same pen (#307). No cut fill and no cover
+    /// hatch yet (#305, #320).
     fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
         let slab = &self.slab;
         let top = slab.top();
@@ -105,9 +106,23 @@ impl ComponentSource for SlabSource {
             return PlanPieces::default();
         };
         // Its arcs split into chords; the exact outline with its bulges is the scene slab's.
-        let points = SlabBody::from(slab).plan_outline();
-        let mut closed = points.clone();
-        closed.extend(points.first());
+        let body = SlabBody::from(slab);
+        let points = body.plan_outline();
+        let closed = |points: &[[f64; 2]]| {
+            let mut closed = points.to_vec();
+            closed.extend(points.first());
+            closed
+        };
+        let line = |points: &[[f64; 2]]| SceneLine {
+            entity_id: slab.entity_id().to_string(),
+            points: closed(points),
+            pen: SLAB_CONTOUR_PEN,
+            kind: line_kind,
+            layer: None,
+            line_type: None,
+        };
+        let mut lines = vec![line(&points)];
+        lines.extend(body.plan_cutouts().iter().map(|cutout| line(cutout)));
         PlanPieces {
             cut_polygons: Vec::new(),
             outlines: vec![SceneOutline {
@@ -116,14 +131,7 @@ impl ComponentSource for SlabSource {
                 pen: SLAB_CONTOUR_PEN,
                 kind: outline_kind,
             }],
-            lines: vec![SceneLine {
-                entity_id: slab.entity_id().to_string(),
-                points: closed,
-                pen: SLAB_CONTOUR_PEN,
-                kind: line_kind,
-                layer: None,
-                line_type: None,
-            }],
+            lines,
         }
     }
 
@@ -132,6 +140,12 @@ impl ComponentSource for SlabSource {
         Some(SceneSlab {
             entity_id: slab.entity_id().to_string(),
             outline: slab.outline().iter().map(Into::into).collect(),
+            cutouts: (!slab.cutouts().is_empty()).then(|| {
+                slab.cutouts()
+                    .iter()
+                    .map(|ring| ring.iter().map(Into::into).collect())
+                    .collect()
+            }),
             thickness: slab.thickness(),
             top: slab.top(),
             locked: false,

@@ -3,7 +3,7 @@
 //! last point joined back to the first. The old rectangle from `parameters.size` [width,
 //! depth] still reads as an outline from the origin; a slab with both is a Validation Error.
 //! A piece with a bulge other than 0 is an arc (#304); a circle is two points with bulge 1.
-//! Cut-outs come with #307.
+//! The cut-outs (`cutouts.rs`, #307) are rings in the same format.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -42,9 +42,9 @@ pub(crate) fn slab_outline(json: &Value) -> Option<Vec<OutlinePoint>> {
     }
 }
 
-/// The points of `outline`; `None` unless every one has `point` of two numbers and a number
-/// `bulge`.
-fn read_outline(outline: &Value) -> Option<Vec<OutlinePoint>> {
+/// The points of `outline`, the outline or a cut-out; `None` unless every one has `point` of
+/// two numbers and a number `bulge`.
+pub(super) fn read_outline(outline: &Value) -> Option<Vec<OutlinePoint>> {
     outline
         .as_array()?
         .iter()
@@ -110,21 +110,36 @@ pub(super) fn validate_outline(
         )));
         return;
     };
-    let arc = outline.iter().any(|point| point.bulge != 0.0);
-    if outline.len() < 3 && !(outline.len() == 2 && arc) {
+    validate_ring(record, json, "placement.outline", &outline, diagnostics);
+}
+
+/// The Validation Errors of `ring`, the outline or a cut-out of the slab `json` called `what`
+/// in the messages: fewer than three points (two joined by an arc are enough, e.g. a
+/// circle), no area or crossing itself, each the last check if it fails.
+pub(super) fn validate_ring(
+    record: &ProjectRecord,
+    json: &Value,
+    what: &str,
+    ring: &[OutlinePoint],
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let error = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    let arc = ring.iter().any(|point| point.bulge != 0.0);
+    if ring.len() < 3 && !(ring.len() == 2 && arc) {
         diagnostics.push(error(format!(
-            "slab {id} placement.outline must have at least 3 points"
+            "slab {id} {what} must have at least 3 points"
         )));
         return;
     }
-    let ring = vertices(&outline);
-    if !encloses_area(&ring) {
-        diagnostics.push(error(format!(
-            "slab {id} placement.outline must enclose an area"
-        )));
+    let vertices = vertices(ring);
+    if !encloses_area(&vertices) {
+        diagnostics.push(error(format!("slab {id} {what} must enclose an area")));
         return;
     }
-    if crosses_itself(&ring) {
-        diagnostics.push(error(format!("slab {id} placement.outline crosses itself")));
+    if crosses_itself(&vertices) {
+        diagnostics.push(error(format!("slab {id} {what} crosses itself")));
     }
 }

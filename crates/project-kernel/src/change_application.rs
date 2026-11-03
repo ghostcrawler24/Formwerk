@@ -22,6 +22,7 @@ use crate::corner_move::CornerMove;
 use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
 use crate::restoration::undo_and_redo;
+use crate::slab_cutout::NewSlabCutout;
 use crate::storey_change::StoreyEntry;
 use crate::transform::ObjectTransform;
 use crate::wall_adjust::WallAdjust;
@@ -224,6 +225,12 @@ pub enum ProjectChange {
     /// project lacks are Validation Errors that block it; an unknown key or a value of the
     /// wrong kind is an invalid change.
     CreateSlab(NewSlab),
+    /// „Aussparung anlegen“ (#307): a ring becomes a cut-out of a slab, through all its
+    /// layers, written into its record only (see [`NewSlabCutout`]). A ring that overlaps or
+    /// touches cut-outs merges with them; one that touches the outline becomes an
+    /// indentation of it. A ring outside the slab or reaching beyond its outline is an
+    /// invalid change.
+    CreateSlabCutout(NewSlabCutout),
 }
 
 /// Input of „Wand anlegen“, in metres.

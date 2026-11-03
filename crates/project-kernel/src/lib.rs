@@ -45,6 +45,7 @@ mod representation;
 mod restoration;
 mod side_surfaces;
 mod slab_creation;
+mod slab_cutout;
 mod split_objects;
 mod storey_change;
 mod storey_move;
@@ -124,6 +125,7 @@ pub use representation::{
     ProvenanceLog, Storey, View, ViewOverride, load_project,
 };
 pub use restoration::RecordRestoration;
+pub use slab_cutout::NewSlabCutout;
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{

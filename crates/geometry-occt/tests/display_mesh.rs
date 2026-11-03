@@ -95,6 +95,53 @@ fn a_slab_becomes_its_outline_times_its_thickness_with_named_faces() {
 }
 
 #[test]
+fn a_slab_with_a_cut_out_loses_its_volume_and_names_the_faces_of_the_hole() {
+    // #307: 6 × 4 m with a hole of 1 × 2 m, 0.25 m thick: 22 m² × 0.25 m as the kernel says.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0},{"point":[6.0,0.0],"bulge":0.0},{"point":[6.0,4.0],"bulge":0.0},{"point":[0.0,4.0],"bulge":0.0}],"cutouts":[[{"point":[2.0,1.0],"bulge":0.0},{"point":[3.0,1.0],"bulge":0.0},{"point":[3.0,3.0],"bulge":0.0},{"point":[2.0,3.0],"bulge":0.0}]]},"parameters":{"thickness":0.25}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+    assert_eq!(
+        outputs
+            .quantity_summaries()
+            .iter()
+            .find(|summary| summary.entity_id() == "slab-001")
+            .and_then(|summary| summary.quantities().get("volume").copied()),
+        Some(5.5)
+    );
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "bottom",
+            "cutout-1-edge-1",
+            "cutout-1-edge-2",
+            "cutout-1-edge-3",
+            "cutout-1-edge-4",
+            "edge-1",
+            "edge-2",
+            "edge-3",
+            "edge-4",
+            "top"
+        ]
+    );
+}
+
+#[test]
 fn slabs_with_an_arc_and_as_a_circle_match_the_area_of_their_outline_times_their_thickness() {
     // #304: a rectangle 4 × 3 m with a half circle bulging out on its right side, and a circle
     // of two points with bulge 1, each 0.25 m thick; the kernel counts the arcs exactly, the

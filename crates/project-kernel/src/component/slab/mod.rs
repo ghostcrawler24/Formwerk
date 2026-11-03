@@ -1,11 +1,13 @@
 //! Decke (`slab`): its outline as a ring of points with bulges (`outline.rs`, ADR 0013),
-//! „Dicke oder Aufbau“ like a wall (see `thickness.rs`) and its Layer as a table of fields
-//! (`fields.rs`), „Decke anlegen“ (`parameters.rs`) and the typed slab parameters for the
-//! geometry (`typed.rs`, like the wall's of ADR 0004). Its reference line lies on its Base
-//! Storey plus `parameters.baseOffset`, the Reference Side (`reference.rs`, #305) says which
-//! line of the slab that is; the old rectangle `parameters.size` still reads as an outline
+//! its cut-outs in the same format (`cutouts.rs`, #307), „Dicke oder Aufbau“ like a wall (see
+//! `thickness.rs`) and its Layer as a table of fields (`fields.rs`), „Decke anlegen“
+//! (`parameters.rs`) and the typed slab parameters for the geometry (`typed.rs`, like the
+//! wall's of ADR 0004). Its reference line lies on its Base Storey plus
+//! `parameters.baseOffset`, the Reference Side (`reference.rs`, #305) says which line of the
+//! slab that is; the old rectangle `parameters.size` still reads as an outline
 //! from the origin.
 
+pub(crate) mod cutouts;
 mod fields;
 pub(crate) mod outline;
 mod parameters;
@@ -25,6 +27,7 @@ use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterV
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
+use cutouts::{slab_cutouts, validate_cutouts};
 use outline::{outline_area, outline_extent, slab_outline, validate_outline};
 pub(crate) use parameters::write_new_slab;
 use typed::slab_top;
@@ -41,6 +44,7 @@ impl ComponentModule for Slab {
             "Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.",
             "Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.",
             "Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.",
+            "Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.",
             "Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.",
             "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
         ]
@@ -71,7 +75,7 @@ impl ComponentModule for Slab {
         parameters::write_settings(snapshot, entity_ids, settings)
     }
 
-    /// „Dicke oder Aufbau“, the Reference Side, then the outline.
+    /// „Dicke oder Aufbau“, the Reference Side, then the outline, then the cut-outs.
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,
@@ -82,6 +86,7 @@ impl ComponentModule for Slab {
         validate_thickness(record, json, &self.kind(), &mut diagnostics);
         reference::validate_reference_side(record, json, snapshot, &mut diagnostics);
         validate_outline(record, json, &mut diagnostics);
+        validate_cutouts(record, json, &mut diagnostics);
         diagnostics
     }
 
@@ -102,7 +107,13 @@ impl ComponentModule for Slab {
         let Some(outline) = slab_outline(json) else {
             return quantities;
         };
-        let area = outline_area(&outline);
+        // Without the cut-outs, which lie inside the outline apart from each other.
+        let area = outline_area(&outline)
+            - slab_cutouts(json)
+                .unwrap_or_default()
+                .iter()
+                .map(|cutout| outline_area(cutout))
+                .sum::<f64>();
         quantities.insert("area".to_string(), round_quantity(area));
 
         if let Some(thickness) = object_thickness(snapshot, json) {

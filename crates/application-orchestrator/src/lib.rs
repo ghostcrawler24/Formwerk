@@ -11,7 +11,7 @@
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
-//! `slab_creation.rs`),
+//! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -59,6 +59,7 @@ mod projects;
 mod recent_projects;
 mod scene;
 mod slab_creation;
+mod slab_cutout;
 mod state;
 mod storey_change;
 mod storey_move;
@@ -102,6 +103,7 @@ pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use slab_creation::{NewSlab, OutlinePoint};
+pub use slab_cutout::NewSlabCutout;
 pub use state::ProjectPenSet;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;

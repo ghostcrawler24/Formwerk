@@ -92,6 +92,7 @@ fn play(
         "createWall" => orchestrator.create_wall(&arg(args, 0)),
         "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
         "createSlab" => orchestrator.create_slab(&arg(args, 0)),
+        "createSlabCutout" => orchestrator.create_slab_cutout(&arg(args, 0)),
         "moveObjects" => orchestrator.move_objects(&arg::<Vec<String>>(args, 0), arg(args, 1)),
         "moveCorner" => orchestrator.move_corner(&arg(args, 0)),
         "splitWall" => orchestrator.split_wall(&arg(args, 0)),
