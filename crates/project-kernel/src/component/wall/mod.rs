@@ -21,8 +21,8 @@ use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterV
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
-pub(in crate::component) use outputs::wall_faces;
 pub(crate) use outputs::plan_footprint;
+pub(in crate::component) use outputs::wall_faces;
 pub(crate) use parameters::write_new_wall;
 
 pub(super) struct Wall;

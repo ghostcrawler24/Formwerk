@@ -12,9 +12,7 @@ use super::edge_angle::lean;
 use super::outline::{OutlinePoint, vertices};
 use super::slopes::SlabSlope;
 use crate::plane::{Point, dot};
-use crate::polygon::{
-    Vertex, difference, offset_each, outer_points, pieces_along, signed_area,
-};
+use crate::polygon::{Vertex, difference, offset_each, outer_points, pieces_along, signed_area};
 
 /// The number of steps (even) the area of the slices of a layer is integrated in.
 const STEPS: usize = 256;

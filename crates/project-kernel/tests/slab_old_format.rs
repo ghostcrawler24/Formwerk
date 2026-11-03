@@ -5,8 +5,8 @@
 
 use project_kernel::{
     ChangeStatus, NewSlabCutout, ObjectTransform, OutlineOperation, OutlinePoint, OutlineRing,
-    ProjectChange, SlabOutlineEdit, Transformation, ValidationSeverity, apply_change,
-    load_project, validate_project,
+    ProjectChange, SlabOutlineEdit, Transformation, ValidationSeverity, apply_change, load_project,
+    validate_project,
 };
 use serde_json::{Value, json};
 
@@ -186,8 +186,8 @@ fn completing_the_cad_attributes_writes_every_old_slab_as_an_outline_and_leaves_
         "objects/slab-003/object.json",
         r#"{"id":"slab-003","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0},{"point":[1.0,0.0],"bulge":0.0},{"point":[1.0,1.0],"bulge":0.0}]},"parameters":{"thickness":0.25}}"#,
     );
-    let untouched = std::fs::read_to_string(fixture.path().join("objects/slab-003/object.json"))
-        .unwrap();
+    let untouched =
+        std::fs::read_to_string(fixture.path().join("objects/slab-003/object.json")).unwrap();
 
     accept(&fixture, &ProjectChange::CompleteCadAttributes);
 

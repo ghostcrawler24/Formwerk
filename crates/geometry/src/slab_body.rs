@@ -28,11 +28,11 @@
 //! height of the top face where the slope starts, and the extrusion with its wedges reaches
 //! from below the lowest to above the highest point of the part before the slope cuts it.
 
-use project_kernel::{SlabParameters, outline_vertices as vertices};
 use project_kernel::polygon::{
     Piece, Vertex, arc_middle, crosses_itself, difference, encloses_area, offset_each,
     pieces_along, ring_pieces, signed_area,
 };
+use project_kernel::{SlabParameters, outline_vertices as vertices};
 
 use crate::solid::{FaceNames, Plane, Profile, Segment, Solid};
 use crate::{CHORD_TOLERANCE, DisplayMesh, GeometryEngine, GeometryError, LayerKind, SolidDefect};

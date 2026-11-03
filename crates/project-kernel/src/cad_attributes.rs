@@ -424,7 +424,10 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
             continue;
         };
         let mut completed = false;
-        if let Some(layer) = layer.as_deref().filter(|_| !fields.contains_key("layerRef")) {
+        if let Some(layer) = layer
+            .as_deref()
+            .filter(|_| !fields.contains_key("layerRef"))
+        {
             let index = fields
                 .keys()
                 .position(|key| key == "references" || key == "placement")

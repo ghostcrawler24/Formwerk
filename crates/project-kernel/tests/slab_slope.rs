@@ -346,8 +346,7 @@ fn a_layer_the_assembly_lacks_is_a_validation_error_that_blocks_setting_it() {
 }
 
 #[test]
-fn a_layer_in_slope_that_runs_out_to_no_thickness_is_a_validation_error_that_blocks_setting_it()
-{
+fn a_layer_in_slope_that_runs_out_to_no_thickness_is_a_validation_error_that_blocks_setting_it() {
     // Layer 2 of 0.2 m falls 10 % along x from x = 0: 2 m on it has no thickness left, and
     // the layer above would press into the one below.
     let fixture = project_with_a_slab(assembly());
