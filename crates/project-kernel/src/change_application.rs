@@ -188,7 +188,9 @@ pub enum ProjectChange {
     RestoreRecords(Vec<RecordRestoration>),
     /// „CAD-Attribute ergänzen“ for a project from M1 or M2: without any file under `cad/`
     /// it gets the standard set of a new project, and every 3D Object without `layerRef`
-    /// gets the Layer „Wand“ (else the first Layer). A project that has both stays as it is.
+    /// gets the Layer „Wand“ (else the first Layer); every slab in the old format
+    /// (`parameters.size`, US 78) is written as an outline. A project that has all of it
+    /// stays as it is.
     /// It mends errors and makes none: other Validation Errors the project has already do
     /// not block it, only one it would add.
     CompleteCadAttributes,

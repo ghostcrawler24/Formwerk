@@ -204,7 +204,7 @@ pub(crate) fn indentation(
 }
 
 /// Writes `outline`, if given, and `cutouts` into `placement` of the slab `json`; without
-/// cut-outs the field goes. Each piece keeps the edge angle (#313) of the piece of the
+/// cut-outs the field goes, and so does the old rectangle `parameters.size` (US 78). Each piece keeps the edge angle (#313) of the piece of the
 /// outline or a cut-out it lies along, see [`write_rings_after`].
 pub(crate) fn write_rings(json: &mut Value, outline: Option<&[Vertex]>, cutouts: &[Vec<Vertex>]) {
     write_rings_after(json, outline, cutouts, &[]);
@@ -240,6 +240,10 @@ pub(crate) fn write_rings_after(
         placement.shift_remove("cutouts");
     } else {
         placement.insert("cutouts".into(), Value::Array(cutouts));
+    }
+    // The outline takes the place of the old rectangle (US 78).
+    if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
+        parameters.shift_remove("size");
     }
 }
 

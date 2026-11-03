@@ -33,6 +33,7 @@ use serde_json::{Map, Value};
 
 use crate::axis_arc::AxisArc;
 use crate::component::placement::CoordinateFrame;
+use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
 use crate::validation::CONNECTION_TOLERANCE;
@@ -350,8 +351,10 @@ impl<'a> RecordEdits<'a> {
         }
     }
 
-    /// Adds the record `json` of the new 3D Object `entity_id` at `path`.
-    pub(crate) fn add(&mut self, entity_id: &str, path: impl Into<PathBuf>, json: Value) {
+    /// Adds the record `json` of the new 3D Object `entity_id` at `path`; a slab in the old
+    /// format is written as an outline (US 78).
+    pub(crate) fn add(&mut self, entity_id: &str, path: impl Into<PathBuf>, mut json: Value) {
+        write_old_outline(&mut json);
         self.edited.push(EditedRecord {
             entity_id: entity_id.to_string(),
             path: path.into(),

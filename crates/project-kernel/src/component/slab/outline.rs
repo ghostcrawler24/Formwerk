@@ -1,7 +1,8 @@
 //! Der Umriss der Decke (#303, ADR 0013): `placement.outline`, a closed ring of points in the
 //! project's frame, each with the bulge of the piece to the next point (0 straight), the
 //! last point joined back to the first. The old rectangle from `parameters.size` [width,
-//! depth] still reads as an outline from the origin; a slab with both is a Validation Error.
+//! depth] still reads as an outline from the origin, and every change that edits such a slab
+//! writes it as an outline (US 78); a slab with both is a Validation Error.
 //! A piece with a bulge other than 0 is an arc (#304); a circle is two points with bulge 1.
 //! The cut-outs (`cutouts.rs`, #307) are rings in the same format.
 
@@ -50,6 +51,40 @@ pub(crate) fn slab_outline(json: &Value) -> Option<Vec<OutlinePoint>> {
             )
         }
     }
+}
+
+/// Whether the 3D Object record `json` is a slab in the old format (US 78): one with
+/// `parameters.size` and without `placement.outline`, read as the rectangle of the size (see
+/// [`slab_outline`]). A slab with neither stays the prototype's, without points in plan.
+pub(crate) fn has_old_outline(json: &Value) -> bool {
+    string_field(json, "type") == Some("slab")
+        && json.pointer("/placement/outline").is_none()
+        && json.pointer("/parameters/size").is_some()
+}
+
+/// Writes the slab `json` in the old format (see [`has_old_outline`]) as an outline: its
+/// rectangle from the origin, as it reads, into `placement.outline`, and `parameters.size`
+/// goes. Every change that edits a slab does so first (`connection.rs`, `component_copies.rs`),
+/// „CAD-Attribute ergänzen“ for every slab at once. Whether it did; any other record, and one
+/// without a `placement`, stays as it is.
+pub(crate) fn write_old_outline(json: &mut Value) -> bool {
+    if !has_old_outline(json) {
+        return false;
+    }
+    let Some(outline) = slab_outline(json) else {
+        return false;
+    };
+    let Some(placement) = json.get_mut("placement").and_then(Value::as_object_mut) else {
+        return false;
+    };
+    placement.insert(
+        "outline".into(),
+        serde_json::to_value(outline).expect("an outline is JSON"),
+    );
+    if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
+        parameters.shift_remove("size");
+    }
+    true
 }
 
 /// The points of `outline`, the outline or a cut-out; `None` unless every one has `point` of

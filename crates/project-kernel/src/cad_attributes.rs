@@ -10,6 +10,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
@@ -394,7 +395,8 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 
 /// „CAD-Attribute ergänzen“ for a project from M1 or M2: the standard set if the project has
 /// none of the files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
-/// Object without one, beside its `references`; for a project from M3 the Line Types of the
+/// Object without one, beside its `references`, and every slab in the old format as an outline
+/// (US 78, see [`write_old_outline`]); for a project from M3 the Line Types of the
 /// standard set if it has no `cad/line-types.json` (#178) and `kind` in place of `core` of
 /// every Assembly layer ([`complete_layer_kinds`]); then `id-counters.json` if IDs were
 /// given out. Nothing for a project that has all of it. Other fields of a record keep
@@ -414,22 +416,24 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
     };
     let layer = wall_layer(&snapshot.with_changes(&records));
 
-    if let Some(layer) = layer {
-        for record in snapshot.object_records() {
-            let Some(mut json) = record.json().cloned() else {
-                continue;
-            };
-            let Some(fields) = json.as_object_mut() else {
-                continue;
-            };
-            if fields.contains_key("layerRef") {
-                continue;
-            }
+    for record in snapshot.object_records() {
+        let Some(mut json) = record.json().cloned() else {
+            continue;
+        };
+        let Some(fields) = json.as_object_mut() else {
+            continue;
+        };
+        let mut completed = false;
+        if let Some(layer) = layer.as_deref().filter(|_| !fields.contains_key("layerRef")) {
             let index = fields
                 .keys()
                 .position(|key| key == "references" || key == "placement")
                 .unwrap_or(fields.len());
-            fields.shift_insert(index, "layerRef".to_string(), Value::from(layer.as_str()));
+            fields.shift_insert(index, "layerRef".to_string(), Value::from(layer));
+            completed = true;
+        }
+        completed |= write_old_outline(&mut json);
+        if completed {
             records.push(ChangedRecord::new(
                 snapshot,
                 record.relative_path(),

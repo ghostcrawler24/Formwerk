@@ -4,6 +4,8 @@
 
 use serde_json::Value;
 
+use super::slab::outline::has_old_outline;
+
 /// The coordinate frame of a 3D Object, `placement.coordinateFrame`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CoordinateFrame {
@@ -27,11 +29,13 @@ impl CoordinateFrame {
 
 /// Whether the 3D Object record `json` lies in plan on points the plan transformations
 /// („Verschieben“, „Drehen“, „Spiegeln“ …) change: the axis of a wall or the outline of a
-/// slab (#306).
+/// slab (#306), also of a slab in the old format, which the change writes as an outline first
+/// (US 78).
 pub(crate) fn has_plan_points(json: &Value) -> bool {
     ["/placement/axis", "/placement/outline"]
         .iter()
         .any(|pointer| json.pointer(pointer).is_some_and(Value::is_array))
+        || has_old_outline(json)
 }
 
 /// The points in plan of the 3D Object record `json`, `[x, y]` or `[x, y, z]`, for a plan
