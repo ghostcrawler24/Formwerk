@@ -9,7 +9,7 @@ import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
 import { chooseMethod, findToolButton } from "./shellButtons";
 
-// Aussparung anlegen (#307): Ist eine Decke ausgewählt, legt das Werkzeug *Decke* über ihr eine
+// Aussparung anlegen (#307, mit Bögen #308): Ist eine Decke ausgewählt, legt das Werkzeug *Decke* über ihr eine
 // Aussparung an („Aussparung anlegen“) statt einer neuen Decke; ohne Auswahl eine neue Decke.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -114,4 +114,29 @@ test("without a selected slab the tool „Decke“ makes a new slab", async () =
 
   await waitFor(() => expect(createSlab).toHaveBeenCalledOnce());
   expect(createSlabCutout).not.toHaveBeenCalled();
+});
+
+test("over a selected slab „Kreis“ makes a round cut-out in it (#308)", async () => {
+  const backend = backendOf(musterhaus());
+  const createSlabCutout = vi.spyOn(backend, "createSlabCutout");
+  const plan = await openPlan(backend);
+  click(plan, { x: 4.5, y: 2.5 });
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["slab-001"]);
+
+  fireEvent.click(await findToolButton("Decke"));
+  await chooseMethod("Kreis");
+  click(plan, { x: 3, y: 2 });
+  click(plan, { x: 3.5, y: 2 });
+
+  await waitFor(() => expect(createSlabCutout).toHaveBeenCalledOnce());
+  expect(createSlabCutout).toHaveBeenCalledWith({
+    slabId: "slab-001",
+    ring: [
+      { point: [3.5, 2], bulge: 1 },
+      { point: [2.5, 2], bulge: 1 },
+    ],
+  });
+  // The plan shows the round hole as a second line of the slab, which stays selected.
+  await waitFor(() => expect(linesOf(plan, "slab-001")).toHaveLength(2));
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["slab-001"]);
 });

@@ -3,6 +3,7 @@
 //! the cut-outs apart and inside the outline: one that overlaps another merges with it, one
 //! that touches the outline becomes part of it (an indentation), one outside is an invalid
 //! change, and a file with cut-outs that overlap or touch the outline is a Validation Error.
+//! Rings with arcs and circles are cut exactly (#308).
 
 use project_kernel::{
     ChangeOutcome, ChangeStatus, NewSlabCutout, OutlinePoint, ProjectChange, ValidationSeverity,
@@ -18,14 +19,58 @@ const SLAB_001: &str = "objects/slab-001/object.json";
 
 /// A slab of 6 × 4 m from the origin with the cut-outs `cutouts` (JSON, `[]` for none).
 fn project_with_a_slab(cutouts: &str) -> ProjectFixture {
+    project_with_outline(
+        r#"[{"point":[0.0,0.0],"bulge":0.0},{"point":[6.0,0.0],"bulge":0.0},{"point":[6.0,4.0],"bulge":0.0},{"point":[0.0,4.0],"bulge":0.0}]"#,
+        cutouts,
+    )
+}
+
+/// A slab with the outline `outline` and the cut-outs `cutouts` (both JSON).
+fn project_with_outline(outline: &str, cutouts: &str) -> ProjectFixture {
     let fixture = ProjectFixture::empty_project();
     fixture.write(
         SLAB_001,
         format!(
-            r#"{{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","name":"Decke","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","outline":[{{"point":[0.0,0.0],"bulge":0.0}},{{"point":[6.0,0.0],"bulge":0.0}},{{"point":[6.0,4.0],"bulge":0.0}},{{"point":[0.0,4.0],"bulge":0.0}}],"cutouts":{cutouts}}},"parameters":{{"thickness":0.25}}}}"#
+            r#"{{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","name":"Decke","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","outline":{outline},"cutouts":{cutouts}}},"parameters":{{"thickness":0.25}}}}"#
         ),
     );
     fixture
+}
+
+/// The slab of 6 × 4 m from the origin with a half circle on its right side between (6, 1)
+/// and (6, 3), an Erker of radius 1 round (6, 2).
+const ERKER_OUTLINE: &str = r#"[{"point":[0.0,0.0],"bulge":0.0},{"point":[6.0,0.0],"bulge":0.0},{"point":[6.0,1.0],"bulge":1.0},{"point":[6.0,3.0],"bulge":0.0},{"point":[6.0,4.0],"bulge":0.0},{"point":[0.0,4.0],"bulge":0.0}]"#;
+
+/// „Aussparung anlegen“ in slab-001 with the ring `ring`, each `(point, bulge)`.
+fn cut_out_with_bulges(ring: &[([f64; 2], f64)]) -> ProjectChange {
+    ProjectChange::CreateSlabCutout(NewSlabCutout {
+        slab_id: "slab-001".to_string(),
+        ring: ring
+            .iter()
+            .map(|&(point, bulge)| OutlinePoint { point, bulge })
+            .collect(),
+    })
+}
+
+/// The circle round `[x, y]` with `radius` as „Kreis“ draws it: two points with bulge 1.
+fn circle(x: f64, y: f64, radius: f64) -> ProjectChange {
+    cut_out_with_bulges(&[([x - radius, y], 1.0), ([x + radius, y], 1.0)])
+}
+
+/// The ring `ring` (`[{ point, bulge }]`) as `(point, bulge)`, rounded to 1e-9.
+#[track_caller]
+fn with_bulges(ring: &Value) -> Vec<([f64; 2], f64)> {
+    let round = |value: &Value| (value.as_f64().unwrap() * 1e9).round() / 1e9;
+    ring.as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                [round(&entry["point"][0]), round(&entry["point"][1])],
+                round(&entry["bulge"]),
+            )
+        })
+        .collect()
 }
 
 /// „Aussparung anlegen“ in slab-001 with the straight ring through `points`.
@@ -265,28 +310,133 @@ fn a_cut_out_outside_the_slab_or_beyond_its_outline_is_an_invalid_change() {
 }
 
 #[test]
-fn a_cut_out_with_an_arc_is_refused_until_arcs_are_cut() {
+fn a_circle_inside_the_slab_is_a_cut_out_as_drawn() {
     let fixture = project_with_a_slab("[]");
 
-    let error = apply_change(
-        fixture.path(),
-        &ProjectChange::CreateSlabCutout(NewSlabCutout {
-            slab_id: "slab-001".to_string(),
-            ring: vec![
-                OutlinePoint {
-                    point: [2.0, 2.0],
-                    bulge: 1.0,
-                },
-                OutlinePoint {
-                    point: [3.0, 2.0],
-                    bulge: 1.0,
-                },
-            ],
-        }),
-    )
-    .unwrap_err();
+    let outcome = accept(&fixture, &circle(2.0, 2.0, 0.5));
 
-    assert!(error.to_string().contains("arc"), "{error}");
+    assert_eq!(changed_paths(&outcome), [SLAB_001]);
+    assert_eq!(
+        slab(&fixture)["placement"]["cutouts"],
+        json!([[
+            { "point": [1.5, 2.0], "bulge": 1.0 },
+            { "point": [2.5, 2.0], "bulge": 1.0 }
+        ]])
+    );
+    let project = load_project(fixture.path()).unwrap();
+    assert!(validate_project(&project).is_success());
+    let slabs = project_kernel::derive_slab_parameters(&project);
+    let area = 24.0 - std::f64::consts::PI * 0.25;
+    assert!((slabs[0].area() - area).abs() < 1e-9, "{}", slabs[0].area());
+}
+
+#[test]
+fn two_circles_that_overlap_merge_into_one_cut_out_of_their_outer_arcs() {
+    let fixture = project_with_a_slab(
+        r#"[[{"point":[1.0,2.0],"bulge":1.0},{"point":[3.0,2.0],"bulge":1.0}]]"#,
+    );
+
+    accept(&fixture, &circle(3.0, 2.0, 1.0));
+
+    // The circles cross where x is 2.5, √3/2 above and below their centres; each keeps the
+    // two thirds of it outside the other, as two arcs of 120° (bulge tan 30° = 1/√3).
+    let third = 0.577_350_269;
+    let slab = slab(&fixture);
+    let cutouts = slab["placement"]["cutouts"].as_array().unwrap();
+    assert_eq!(cutouts.len(), 1);
+    assert_eq!(
+        with_bulges(&cutouts[0]),
+        [
+            ([1.0, 2.0], third),
+            ([2.5, 1.133_974_596], third),
+            ([4.0, 2.0], third),
+            ([2.5, 2.866_025_404], third)
+        ]
+    );
+    assert!(validate_project(&load_project(fixture.path()).unwrap()).is_success());
+}
+
+#[test]
+fn a_circle_on_the_arc_of_the_outline_becomes_an_indentation_of_it() {
+    let fixture = project_with_outline(ERKER_OUTLINE, "[]");
+
+    accept(&fixture, &circle(6.0, 2.0, 1.0));
+
+    // The circle runs along the Erker and cuts its other half out of the rectangle.
+    let slab = slab(&fixture);
+    assert_eq!(
+        with_bulges(&slab["placement"]["outline"]),
+        [
+            ([0.0, 0.0], 0.0),
+            ([6.0, 0.0], 0.0),
+            ([6.0, 1.0], -1.0),
+            ([6.0, 3.0], 0.0),
+            ([6.0, 4.0], 0.0),
+            ([0.0, 4.0], 0.0)
+        ]
+    );
+    assert_eq!(slab["placement"].get("cutouts"), None);
+    assert!(validate_project(&load_project(fixture.path()).unwrap()).is_success());
+}
+
+#[test]
+fn a_slab_with_an_arc_in_its_outline_takes_a_cut_out() {
+    let fixture = project_with_outline(ERKER_OUTLINE, "[]");
+
+    accept(
+        &fixture,
+        &cut_out(&[[6.2, 1.8], [6.6, 1.8], [6.6, 2.2], [6.2, 2.2]]),
+    );
+
+    let slab = slab(&fixture);
+    assert_eq!(
+        points(&slab["placement"]["cutouts"][0]),
+        [[6.2, 1.8], [6.6, 1.8], [6.6, 2.2], [6.2, 2.2]]
+    );
+    assert_eq!(
+        with_bulges(&slab["placement"]["outline"]),
+        with_bulges(&serde_json::from_str(ERKER_OUTLINE).unwrap())
+    );
+    assert!(validate_project(&load_project(fixture.path()).unwrap()).is_success());
+}
+
+#[test]
+fn a_circle_beyond_the_arc_of_the_outline_is_an_invalid_change() {
+    let fixture = project_with_outline(ERKER_OUTLINE, "[]");
+    let files = fixture.files();
+
+    let error = apply_change(fixture.path(), &circle(7.0, 2.0, 0.5)).unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("the cut-out reaches beyond the outline of slab-001"),
+        "{error}"
+    );
+    assert_eq!(fixture.files(), files);
+}
+
+#[test]
+fn a_file_with_circles_that_overlap_is_a_validation_error() {
+    let fixture = project_with_a_slab(
+        r#"[[{"point":[1.0,2.0],"bulge":1.0},{"point":[3.0,2.0],"bulge":1.0}],
+            [{"point":[2.0,2.0],"bulge":1.0},{"point":[4.0,2.0],"bulge":1.0}],
+            [{"point":[5.0,2.0],"bulge":1.0},{"point":[6.5,2.0],"bulge":1.0}]]"#,
+    );
+
+    let report = validate_project(&load_project(fixture.path()).unwrap());
+
+    let errors: Vec<&str> = report
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| diagnostic.message())
+        .collect();
+    assert_eq!(
+        errors,
+        [
+            "slab slab-001 cut-out 2 overlaps or touches cut-out 1",
+            "slab slab-001 cut-out 3 must lie inside placement.outline",
+        ]
+    );
 }
 
 #[test]

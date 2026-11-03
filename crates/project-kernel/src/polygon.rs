@@ -4,12 +4,12 @@
 //! and where two of its pieces meet, decided by the one tolerance of plan math
 //! ([`TOLERANCE`]). The UI and the mock of the backend decide by the same rules
 //! (`app/src/plan/Polygon.ts`); change both together. How two rings lie to each other
-//! ([`relation`]), their [`union`] and their [`difference`] (#307) build on [`Piece`] and
+//! ([`relation`]), their [`union`] and their [`difference`] (#307, #308) build on [`Piece`] and
 //! [`crossings`]: each ring is cut where the other one meets it, and its pieces are kept
-//! by where they lie. They work on straight rings; a ring with an arc is [`HasArcs`] until
-//! #308 cuts arcs as well.
+//! by where they lie. Arcs are cut exactly: a part of an arc keeps its circle, its bulge the
+//! tangent of a quarter of its part of the angle.
 
-use std::f64::consts::{FRAC_PI_2, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::plane::{
     Circle, Line, Point, TOLERANCE, add, circle_crossings, cross, distance, dot,
@@ -75,10 +75,25 @@ impl Arc {
     /// Whether `point`, a point of the arc's circle, lies on the arc, its ends included,
     /// within [`TOLERANCE`] along it.
     pub fn contains(&self, point: Point) -> bool {
-        let angle = (point[1] - self.centre[1]).atan2(point[0] - self.centre[0]);
-        let turned = ((angle - self.start_angle) * self.sweep.signum()).rem_euclid(TAU);
+        let turned = self.turned_to(point);
         let tolerance = TOLERANCE / self.radius;
         turned <= self.sweep.abs() + tolerance || turned >= TAU - tolerance
+    }
+
+    /// How far `point`, a point of the arc's circle, lies along the arc from its start: the
+    /// angle turned in the arc's direction, from 0 up to a full turn.
+    fn turned_to(&self, point: Point) -> f64 {
+        let angle = (point[1] - self.centre[1]).atan2(point[0] - self.centre[0]);
+        ((angle - self.start_angle) * self.sweep.signum()).rem_euclid(TAU)
+    }
+
+    /// The part of the arc between the angles `from` and `to` turned along it from its start.
+    fn part(&self, from: f64, to: f64) -> Self {
+        Self {
+            start_angle: self.start_angle + from * self.sweep.signum(),
+            sweep: (to - from) * self.sweep.signum(),
+            ..*self
+        }
     }
 
     /// The direction the arc runs in at the angle `angle` (not of unit length).
@@ -157,6 +172,127 @@ impl Piece {
         match *self {
             Self::Line { from, to } => sub(to, from),
             Self::Arc { arc, .. } => arc.tangent_at(arc.start_angle + arc.sweep),
+        }
+    }
+
+    /// How much the piece bends to the left: 0 straight, else one over the radius, negative
+    /// for an arc turning clockwise.
+    fn curvature(&self) -> f64 {
+        match *self {
+            Self::Line { .. } => 0.0,
+            Self::Arc { arc, .. } => arc.sweep.signum() / arc.radius,
+        }
+    }
+
+    /// The bulge of the piece, as a ring stores it: rounded to 12 places, so that a half
+    /// circle is 1 again after its angle went through the tangent.
+    fn bulge(&self) -> f64 {
+        match *self {
+            Self::Line { .. } => 0.0,
+            Self::Arc { arc, .. } => ((arc.sweep / 4.0).tan() * 1e12).round() / 1e12,
+        }
+    }
+
+    /// The point halfway along the piece.
+    fn middle(&self) -> Point {
+        match *self {
+            Self::Line { from, to } => scale(add(from, to), 0.5),
+            Self::Arc { arc, .. } => arc.point_at(arc.start_angle + arc.sweep / 2.0),
+        }
+    }
+
+    /// The piece run the other way round.
+    fn reversed(&self) -> Self {
+        match *self {
+            Self::Line { from, to } => Self::Line { from: to, to: from },
+            Self::Arc { from, to, arc } => Self::Arc {
+                from: to,
+                to: from,
+                arc: Arc {
+                    start_angle: arc.start_angle + arc.sweep,
+                    sweep: -arc.sweep,
+                    ..arc
+                },
+            },
+        }
+    }
+
+    /// The piece cut at those of `points`, points of it, that lie farther than [`TOLERANCE`]
+    /// from its ends and from each other, in its order. A part of an arc keeps its circle.
+    fn cut_at(&self, points: impl IntoIterator<Item = Point>) -> Vec<Self> {
+        match *self {
+            Self::Line { from, to } => {
+                let along = sub(to, from);
+                let length = along[0].hypot(along[1]);
+                let mut distances: Vec<f64> = points
+                    .into_iter()
+                    .map(|point| dot(sub(point, from), along) / length)
+                    .filter(|&distance| distance > TOLERANCE && distance < length - TOLERANCE)
+                    .collect();
+                distances.sort_by(f64::total_cmp);
+                distances.dedup_by(|a, b| (*a - *b).abs() <= TOLERANCE);
+                let mut corners = vec![from];
+                corners.extend(
+                    distances
+                        .iter()
+                        .map(|distance| add(from, scale(along, distance / length))),
+                );
+                corners.push(to);
+                corners
+                    .windows(2)
+                    .map(|ends| Self::Line {
+                        from: ends[0],
+                        to: ends[1],
+                    })
+                    .collect()
+            }
+            Self::Arc { from, to, arc } => {
+                let turn = arc.sweep.abs();
+                let tolerance = TOLERANCE / arc.radius;
+                let mut cuts: Vec<(f64, Point)> = points
+                    .into_iter()
+                    .map(|point| (arc.turned_to(point), point))
+                    .filter(|&(turned, _)| turned > tolerance && turned < turn - tolerance)
+                    .collect();
+                cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+                cuts.dedup_by(|a, b| (a.0 - b.0).abs() <= tolerance);
+                let mut ends = vec![(0.0, from)];
+                ends.extend(cuts);
+                ends.push((turn, to));
+                ends.windows(2)
+                    .map(|ends| Self::Arc {
+                        from: ends[0].1,
+                        to: ends[1].1,
+                        arc: arc.part(ends[0].0, ends[1].0),
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    /// The piece `self` and then `next`, which starts where it ends, as one piece if `next`
+    /// goes on along the same line or circle the same way: straight pieces, or arcs together
+    /// no more than half a circle (a circle stays two half arcs).
+    fn joined(&self, next: &Self) -> Option<Self> {
+        match (*self, *next) {
+            (Self::Line { from, to }, Self::Line { to: end, .. }) => {
+                let (a, b) = (sub(to, from), sub(end, to));
+                (cross(a, b).abs() <= TOLERANCE * a[0].hypot(a[1]) * b[0].hypot(b[1])
+                    && dot(a, b) > 0.0)
+                    .then_some(Self::Line { from, to: end })
+            }
+            (Self::Arc { from, arc, .. }, Self::Arc { to, arc: other, .. }) => {
+                let sweep = arc.sweep + other.sweep;
+                (on_one_circle(&arc, &other)
+                    && arc.sweep.signum() == other.sweep.signum()
+                    && sweep.abs() <= PI + TOLERANCE)
+                    .then_some(Self::Arc {
+                        from,
+                        to,
+                        arc: Arc { sweep, ..arc },
+                    })
+            }
+            _ => None,
         }
     }
 }
@@ -407,11 +543,6 @@ pub fn reversed(vertices: &[Vertex]) -> Vec<Vertex> {
         .collect()
 }
 
-/// A ring has an arc: [`relation`], [`union`] and [`difference`] work on straight rings
-/// until #308 cuts arcs as well.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HasArcs;
-
 /// How the ring `a` lies to the ring `b`, see [`relation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Relation {
@@ -428,8 +559,7 @@ pub struct Relation {
 /// ring that lies within `b` and touches it is [`Relation::inside`] and
 /// [`Relation::touches`]; one that encloses `b` is [`Relation::outside`] only, like one
 /// apart from it, so that `relation(b, a)` tells the two apart.
-pub fn relation(a: &[Vertex], b: &[Vertex]) -> Result<Relation, HasArcs> {
-    let (a, b) = (straight(a)?, straight(b)?);
+pub fn relation(a: &[Vertex], b: &[Vertex]) -> Relation {
     let others = ring_pieces(b);
     let mut relation = Relation {
         touches: ring_pieces(a).iter().any(|piece| {
@@ -446,42 +576,34 @@ pub fn relation(a: &[Vertex], b: &[Vertex]) -> Result<Relation, HasArcs> {
             Side::Along | Side::Against => {}
         }
     }
-    Ok(relation)
+    relation
 }
 
 /// The area inside either of the rings `a` and `b`, as rings counter-clockwise around it
-/// and clockwise around the holes in it, each without a corner on a straight line. One ring
+/// and clockwise around the holes in it, each without a corner where a piece goes on along
+/// the same line or circle, its arcs cut exactly. One ring
 /// for two rings that overlap or share a stretch of their boundaries; two for rings apart
 /// or touching in a point. A ring touches itself where the area does.
-pub fn union(a: &[Vertex], b: &[Vertex]) -> Result<Vec<Vec<Vertex>>, HasArcs> {
-    let (a, b) = (
-        counter_clockwise(straight(a)?),
-        counter_clockwise(straight(b)?),
-    );
+pub fn union(a: &[Vertex], b: &[Vertex]) -> Vec<Vec<Vertex>> {
+    let (a, b) = (counter_clockwise(a), counter_clockwise(b));
     let mut kept = kept_pieces(&a, &b, |side| matches!(side, Side::Outside | Side::Along));
     kept.extend(kept_pieces(&b, &a, |side| side == Side::Outside));
-    Ok(rings(kept))
+    rings(kept)
 }
 
 /// The area inside the ring `a` and outside the ring `b`, as rings as with [`union`]: none
 /// if `b` covers `a`, one with an indentation where `b` reaches over its boundary, two
 /// where `b` cuts it in two, and `a` with `b` turned round as a hole where `b` lies inside
 /// it apart from its boundary.
-pub fn difference(a: &[Vertex], b: &[Vertex]) -> Result<Vec<Vec<Vertex>>, HasArcs> {
-    let (a, b) = (
-        counter_clockwise(straight(a)?),
-        counter_clockwise(straight(b)?),
-    );
+pub fn difference(a: &[Vertex], b: &[Vertex]) -> Vec<Vec<Vertex>> {
+    let (a, b) = (counter_clockwise(a), counter_clockwise(b));
     let mut kept = kept_pieces(&a, &b, |side| matches!(side, Side::Outside | Side::Against));
     kept.extend(
         kept_pieces(&b, &a, |side| side == Side::Inside)
-            .into_iter()
-            .map(|piece| Piece::Line {
-                from: piece.to(),
-                to: piece.from(),
-            }),
+            .iter()
+            .map(Piece::reversed),
     );
-    Ok(rings(kept))
+    rings(kept)
 }
 
 /// Where a piece of one ring lies to another ring: inside or outside it, or on its boundary,
@@ -492,15 +614,6 @@ enum Side {
     Outside,
     Along,
     Against,
-}
-
-/// `vertices` if every piece is straight.
-fn straight(vertices: &[Vertex]) -> Result<&[Vertex], HasArcs> {
-    if vertices.iter().any(|vertex| vertex.bulge != 0.0) {
-        Err(HasArcs)
-    } else {
-        Ok(vertices)
-    }
 }
 
 /// `vertices` running counter-clockwise, from the same first corner.
@@ -521,56 +634,40 @@ fn kept_pieces(ring: &[Vertex], other: &[Vertex], keep: impl Fn(Side) -> bool) -
         .collect()
 }
 
-/// The pieces of the straight ring `ring`, each cut at the points where the boundary of the
-/// straight ring `other` meets it, in their order.
+/// The pieces of the ring `ring`, each cut at the points where the boundary of the ring
+/// `other` meets it, in their order.
 fn cut(ring: &[Vertex], other: &[Vertex]) -> Vec<Piece> {
     let others = ring_pieces(other);
     ring_pieces(ring)
         .into_iter()
-        .flat_map(|piece| {
-            let Piece::Line { from, to } = piece else {
-                unreachable!("a ring with an arc is refused before it is cut (#308)");
-            };
-            let along = sub(to, from);
-            let length = along[0].hypot(along[1]);
-            let mut distances: Vec<f64> = others
-                .iter()
-                .flat_map(|other| crossings(&piece, other))
-                .map(|point| dot(sub(point, from), along) / length)
-                .filter(|&distance| distance > TOLERANCE && distance < length - TOLERANCE)
-                .collect();
-            distances.sort_by(f64::total_cmp);
-            distances.dedup_by(|a, b| (*a - *b).abs() <= TOLERANCE);
-            let mut corners = vec![from];
-            corners.extend(
-                distances
-                    .iter()
-                    .map(|distance| add(from, scale(along, distance / length))),
-            );
-            corners.push(to);
-            corners
-                .windows(2)
-                .map(|ends| Piece::Line {
-                    from: ends[0],
-                    to: ends[1],
-                })
-                .collect::<Vec<_>>()
-        })
+        .flat_map(|piece| piece.cut_at(others.iter().flat_map(|other| crossings(&piece, other))))
         .collect()
 }
 
-/// Where the straight piece `piece`, cut where the boundary of `other` meets it, lies to the
-/// straight ring `other`: decided by its middle.
+/// Where the piece `piece`, cut where the boundary of `other` meets it, lies to the ring
+/// `other`: decided by its middle. It lies on the boundary where its middle lies on a piece of
+/// `other` on the same line or circle.
 fn side(piece: &Piece, other: &[Vertex]) -> Side {
-    let middle = scale(add(piece.from(), piece.to()), 0.5);
+    let middle = piece.middle();
     for boundary in ring_pieces(other) {
-        let (from, to) = (boundary.from(), boundary.to());
-        if distance_from_line(from, to, middle) <= TOLERANCE && boundary.contains(middle) {
-            return if dot(sub(piece.to(), piece.from()), sub(to, from)) > 0.0 {
-                Side::Along
-            } else {
-                Side::Against
-            };
+        let same_way = match (*piece, boundary) {
+            (
+                Piece::Line { from, to },
+                Piece::Line {
+                    from: start,
+                    to: end,
+                },
+            ) => (distance_from_line(start, end, middle) <= TOLERANCE)
+                .then(|| dot(sub(to, from), sub(end, start)) > 0.0),
+            (Piece::Arc { arc, .. }, Piece::Arc { arc: other, .. }) => {
+                on_one_circle(&arc, &other).then(|| arc.sweep.signum() == other.sweep.signum())
+            }
+            _ => None,
+        };
+        if let Some(same_way) = same_way
+            && boundary.contains(middle)
+        {
+            return if same_way { Side::Along } else { Side::Against };
         }
     }
     if encloses(other, middle) {
@@ -580,26 +677,44 @@ fn side(piece: &Piece, other: &[Vertex]) -> Side {
     }
 }
 
-/// Whether the straight ring `vertices` encloses `point`, a point not on its boundary: a
-/// ray from it crosses the ring an odd number of times.
+/// Whether the ring `vertices` encloses `point`, a point not on its boundary: the ring winds
+/// round it, the angles under which `point` sees its pieces adding up to a full turn.
 fn encloses(vertices: &[Vertex], point: Point) -> bool {
-    let mut inside = false;
-    for piece in ring_pieces(vertices) {
-        let (a, b) = (piece.from(), piece.to());
-        if (a[1] > point[1]) != (b[1] > point[1]) {
-            let x = a[0] + (point[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
-            if x > point[0] {
-                inside = !inside;
-            }
-        }
-    }
-    inside
+    let winding: f64 = ring_pieces(vertices)
+        .iter()
+        .map(|piece| seen_under(piece, point))
+        .sum();
+    winding.abs() > PI
 }
 
-/// The closed rings the straight pieces `pieces` make, each piece followed by one that
-/// starts where it ends. Where several do, the one that turns farthest to the left, so that
-/// each ring goes round one piece of the area on its left. Every ring starts with the first
-/// of its pieces in `pieces` and loses the corners on a straight line.
+/// The signed angle under which `point`, a point not on `piece`, sees it, positive where the
+/// piece runs counter-clockwise round it. An arc is seen under the angle of its chord, and a
+/// full turn more where `point` lies between the two; half a turn from a point on its chord.
+fn seen_under(piece: &Piece, point: Point) -> f64 {
+    let (a, b) = (sub(piece.from(), point), sub(piece.to(), point));
+    let chord = cross(a, b).atan2(dot(a, b));
+    let Piece::Arc { arc, .. } = *piece else {
+        return chord;
+    };
+    let along = sub(b, a);
+    if cross(a, b).abs() <= TOLERANCE * along[0].hypot(along[1]) && dot(a, b) < 0.0 {
+        PI * arc.sweep.signum()
+    } else if distance(point, arc.centre) < arc.radius
+        // An arc with a positive bulge lies right of its chord.
+        && cross(along, scale(a, -1.0)) * arc.sweep < 0.0
+    {
+        chord + TAU * arc.sweep.signum()
+    } else {
+        chord
+    }
+}
+
+/// The closed rings the pieces `pieces` make, each piece followed by one that starts where it
+/// ends. Where several do, the one that turns farthest to the left, so that each ring goes
+/// round one piece of the area on its left: by the direction it leaves in; in the same
+/// direction, the one that bends farther to the left; one that leaves back the way the piece
+/// before came lies on the side it bends to. Every ring starts with the first of its pieces in
+/// `pieces` and loses the corners where a piece goes on along the same line or circle.
 fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
     let mut used = vec![false; pieces.len()];
     let mut rings = Vec::new();
@@ -616,14 +731,31 @@ fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
                 break;
             }
             let turn = |next: &Piece| {
-                let (before, after) = (sub(last.to(), last.from()), sub(next.to(), next.from()));
-                cross(before, after).atan2(dot(before, after))
+                let (before, after) = (last.arriving(), next.leaving());
+                let angle = cross(before, after).atan2(dot(before, after));
+                if PI - angle.abs() > TOLERANCE {
+                    angle
+                } else if next.curvature() > -last.curvature() {
+                    // Back along `last`, bending to the left of it run backwards: to the
+                    // right of the way `last` came.
+                    -PI
+                } else {
+                    PI
+                }
             };
             let next = (0..pieces.len())
                 .filter(|&index| {
                     !used[index] && distance(pieces[index].from(), last.to()) <= TOLERANCE
                 })
-                .max_by(|&a, &b| turn(&pieces[a]).total_cmp(&turn(&pieces[b])));
+                .max_by(|&a, &b| {
+                    let (a, b) = (&pieces[a], &pieces[b]);
+                    let (first, second) = (turn(a), turn(b));
+                    if (first - second).abs() <= TOLERANCE {
+                        a.curvature().total_cmp(&b.curvature())
+                    } else {
+                        first.total_cmp(&second)
+                    }
+                });
             // A chain that does not close, which pieces cut from two rings do not make.
             let Some(next) = next else {
                 break;
@@ -635,22 +767,28 @@ fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
     rings
 }
 
-/// The corners of the closed chain of straight pieces `ring`, without those where a piece
-/// goes straight on from the one before.
+/// The corners of the closed chain of pieces `ring`, each with the bulge of its piece, without
+/// those where a piece goes on from the one before along the same line or circle
+/// ([`Piece::joined`]). It starts with the first corner it keeps.
 fn without_straight_corners(ring: &[Piece]) -> Vec<Vertex> {
-    let count = ring.len();
-    (0..count)
-        .filter(|&index| {
-            let (before, after) = (&ring[(index + count - 1) % count], &ring[index]);
-            let (a, b) = (
-                sub(before.to(), before.from()),
-                sub(after.to(), after.from()),
-            );
-            cross(a, b).abs() > TOLERANCE * a[0].hypot(a[1]) * b[0].hypot(b[1]) || dot(a, b) < 0.0
-        })
-        .map(|index| Vertex {
-            point: ring[index].from(),
-            bulge: 0.0,
+    let mut joined: Vec<Piece> = Vec::new();
+    for piece in ring {
+        match joined.last().and_then(|last| last.joined(piece)) {
+            Some(both) => *joined.last_mut().expect("a piece to join") = both,
+            None => joined.push(*piece),
+        }
+    }
+    if joined.len() > 2
+        && let Some(both) = joined[joined.len() - 1].joined(&joined[0])
+    {
+        joined.remove(0);
+        *joined.last_mut().expect("more than two pieces") = both;
+    }
+    joined
+        .iter()
+        .map(|piece| Vertex {
+            point: piece.from(),
+            bulge: piece.bulge(),
         })
         .collect()
 }

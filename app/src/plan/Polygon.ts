@@ -5,8 +5,8 @@
  * two of its pieces meet, by the same rules as the Project Kernel
  * (`crates/project-kernel/src/polygon.rs`) and the same tolerance; change both together. The
  * mock of the backend checks a new slab with it. How two rings lie to each other
- * ({@link relation}), their {@link union} and their {@link difference} (#307) work on straight
- * rings; one with an arc is refused (`null`) until #308 cuts arcs as well.
+ * ({@link relation}), their {@link union} and their {@link difference} (#307, #308) cut each
+ * ring where the other meets it, arcs exactly: a part of an arc keeps its circle.
  */
 
 import { PLANE_TOLERANCE } from "./Plane";
@@ -94,10 +94,15 @@ function pointAt(arc: Arc, angle: number): [number, number] {
 
 /** Whether `point`, a point of the circle of `arc`, lies on it, its ends included. */
 function arcContains(arc: Arc, point: Corner): boolean {
-  const angle = Math.atan2(point[1] - arc.centre[1], point[0] - arc.centre[0]);
-  const turned = remEuclid((angle - arc.startAngle) * Math.sign(arc.sweep), TAU);
+  const turned = turnedTo(arc, point);
   const tolerance = PLANE_TOLERANCE / arc.radius;
   return turned <= Math.abs(arc.sweep) + tolerance || turned >= TAU - tolerance;
+}
+
+/** How far `point`, a point of the circle of `arc`, lies along it: the angle turned from its start. */
+function turnedTo(arc: Arc, point: Corner): number {
+  const angle = Math.atan2(point[1] - arc.centre[1], point[0] - arc.centre[0]);
+  return remEuclid((angle - arc.startAngle) * Math.sign(arc.sweep), TAU);
 }
 
 /** `value` modulo `modulus`, never negative, like Rust's `rem_euclid`. */
@@ -373,13 +378,9 @@ export interface Relation {
 
 /**
  * How the ring `a` lies to the ring `b`, like `polygon::relation`: whether parts of its
- * boundary lie inside or outside `b` and whether the two boundaries touch; `null` if a ring has
- * an arc.
+ * boundary lie inside or outside `b` and whether the two boundaries touch.
  */
-export function relation(a: readonly Vertex[], b: readonly Vertex[]): Relation | null {
-  if (!straight(a) || !straight(b)) {
-    return null;
-  }
+export function relation(a: readonly Vertex[], b: readonly Vertex[]): Relation {
   const others = ringPieces(b);
   const sides = cut(a, b).map((piece) => side(piece, b));
   return {
@@ -391,13 +392,10 @@ export function relation(a: readonly Vertex[], b: readonly Vertex[]): Relation |
 
 /**
  * The area inside either of the rings `a` and `b`, like `polygon::union`: rings
- * counter-clockwise around it and clockwise around its holes, without corners on a straight
- * line; `null` if a ring has an arc.
+ * counter-clockwise around it and clockwise around its holes, without corners where a piece goes
+ * on along the same line or circle.
  */
-export function union(a: readonly Vertex[], b: readonly Vertex[]): Vertex[][] | null {
-  if (!straight(a) || !straight(b)) {
-    return null;
-  }
+export function union(a: readonly Vertex[], b: readonly Vertex[]): Vertex[][] {
   const [first, second] = [counterClockwise(a), counterClockwise(b)];
   return rings([
     ...keptPieces(first, second, (where) => where === "outside" || where === "along"),
@@ -405,29 +403,17 @@ export function union(a: readonly Vertex[], b: readonly Vertex[]): Vertex[][] | 
   ]);
 }
 
-/**
- * The area inside the ring `a` and outside the ring `b`, like `polygon::difference`; `null` if
- * a ring has an arc.
- */
-export function difference(a: readonly Vertex[], b: readonly Vertex[]): Vertex[][] | null {
-  if (!straight(a) || !straight(b)) {
-    return null;
-  }
+/** The area inside the ring `a` and outside the ring `b`, like `polygon::difference`. */
+export function difference(a: readonly Vertex[], b: readonly Vertex[]): Vertex[][] {
   const [first, second] = [counterClockwise(a), counterClockwise(b)];
   return rings([
     ...keptPieces(first, second, (where) => where === "outside" || where === "against"),
-    ...keptPieces(second, first, (where) => where === "inside").map(
-      (piece): Piece => ({ from: piece.to, to: piece.from, arc: null }),
-    ),
+    ...keptPieces(second, first, (where) => where === "inside").map(reversedPiece),
   ]);
 }
 
 /** Where a piece of one ring lies to another ring. */
 type Side = "inside" | "outside" | "along" | "against";
-
-function straight(vertices: readonly Vertex[]): boolean {
-  return vertices.every(({ bulge }) => bulge === 0);
-}
 
 function counterClockwise(vertices: readonly Vertex[]): Vertex[] {
   return signedArea(vertices) < 0 ? reversed(vertices) : [...vertices];
@@ -437,54 +423,128 @@ function keptPieces(ring: readonly Vertex[], other: readonly Vertex[], keep: (wh
   return cut(ring, other).filter((piece) => keep(side(piece, other)));
 }
 
-/** The pieces of the straight ring `ring`, each cut where the boundary of `other` meets it. */
+/** The pieces of the ring `ring`, each cut where the boundary of `other` meets it. */
 function cut(ring: readonly Vertex[], other: readonly Vertex[]): Piece[] {
   const others = ringPieces(other);
-  return ringPieces(ring).flatMap((piece) => {
-    const along = sub(piece.to, piece.from);
+  return ringPieces(ring).flatMap((piece) =>
+    cutAt(
+      piece,
+      others.flatMap((boundary) => crossings(piece, boundary)),
+    ),
+  );
+}
+
+/**
+ * The piece `piece` cut at those of `points` that lie farther than {@link PLANE_TOLERANCE} from
+ * its ends and from each other, like `Piece::cut_at`: a part of an arc keeps its circle.
+ */
+function cutAt(piece: Piece, points: readonly Corner[]): Piece[] {
+  const { from, to, arc } = piece;
+  if (arc === null) {
+    const along = sub(to, from);
     const span = length(along);
-    const distances = others
-      .flatMap((boundary) => crossings(piece, boundary))
-      .map((point) => dot(sub(point, piece.from), along) / span)
+    const distances = points
+      .map((point) => dot(sub(point, from), along) / span)
       .filter((at) => at > PLANE_TOLERANCE && at < span - PLANE_TOLERANCE)
       .sort((x, y) => x - y)
       .filter((at, index, all) => index === 0 || Math.abs(at - all[index - 1]) > PLANE_TOLERANCE);
-    const corners = [piece.from, ...distances.map((at) => add(piece.from, scale(along, at / span))), piece.to];
-    return corners.slice(1).map((to, index): Piece => ({ from: corners[index], to, arc: null }));
+    const corners = [from, ...distances.map((at) => add(from, scale(along, at / span))), to];
+    return corners.slice(1).map((end, index): Piece => ({ from: corners[index], to: end, arc: null }));
+  }
+  const turn = Math.abs(arc.sweep);
+  const tolerance = PLANE_TOLERANCE / arc.radius;
+  const cuts = points
+    .map((point): [number, Corner] => [turnedTo(arc, point), point])
+    .filter(([turned]) => turned > tolerance && turned < turn - tolerance)
+    .sort((x, y) => x[0] - y[0])
+    .filter(([turned], index, all) => index === 0 || Math.abs(turned - all[index - 1][0]) > tolerance);
+  const ends: [number, Corner][] = [[0, from], ...cuts, [turn, to]];
+  const direction = Math.sign(arc.sweep);
+  return ends.slice(1).map(([until, end], index): Piece => {
+    const [since, start] = ends[index];
+    return {
+      from: start,
+      to: end,
+      arc: { ...arc, startAngle: arc.startAngle + since * direction, sweep: (until - since) * direction },
+    };
   });
 }
 
-/** Where the straight piece `piece` lies to the straight ring `other`, decided by its middle. */
+/** The piece `piece` run the other way round. */
+function reversedPiece({ from, to, arc }: Piece): Piece {
+  return {
+    from: to,
+    to: from,
+    arc: arc === null ? null : { ...arc, startAngle: arc.startAngle + arc.sweep, sweep: -arc.sweep },
+  };
+}
+
+/** How much `piece` bends to the left: 0 straight, else one over the radius, negative clockwise. */
+function curvature({ arc }: Piece): number {
+  return arc === null ? 0 : Math.sign(arc.sweep) / arc.radius;
+}
+
+/** The point halfway along `piece`. */
+function middleOf({ from, to, arc }: Piece): Corner {
+  return arc === null ? scale(add(from, to), 0.5) : pointAt(arc, arc.startAngle + arc.sweep / 2);
+}
+
+/**
+ * Where the piece `piece` lies to the ring `other`, decided by its middle: on its boundary where
+ * the middle lies on a piece of `other` on the same line or circle.
+ */
 function side(piece: Piece, other: readonly Vertex[]): Side {
-  const middle = scale(add(piece.from, piece.to), 0.5);
+  const middle = middleOf(piece);
   for (const boundary of ringPieces(other)) {
-    if (
-      distanceFromLine(boundary.from, boundary.to, middle) <= PLANE_TOLERANCE &&
-      pieceContains(boundary, middle)
-    ) {
-      return dot(sub(piece.to, piece.from), sub(boundary.to, boundary.from)) > 0 ? "along" : "against";
+    let sameWay: boolean | null = null;
+    if (piece.arc === null && boundary.arc === null) {
+      if (distanceFromLine(boundary.from, boundary.to, middle) <= PLANE_TOLERANCE) {
+        sameWay = dot(sub(piece.to, piece.from), sub(boundary.to, boundary.from)) > 0;
+      }
+    } else if (piece.arc !== null && boundary.arc !== null && onOneCircle(piece.arc, boundary.arc)) {
+      sameWay = Math.sign(piece.arc.sweep) === Math.sign(boundary.arc.sweep);
+    }
+    if (sameWay !== null && pieceContains(boundary, middle)) {
+      return sameWay ? "along" : "against";
     }
   }
   return encloses(other, middle) ? "inside" : "outside";
 }
 
-/** Whether the straight ring `vertices` encloses `point`, a point not on its boundary. */
+/**
+ * Whether the ring `vertices` encloses `point`, a point not on its boundary: the ring winds
+ * round it, like `polygon::encloses`.
+ */
 function encloses(vertices: readonly Vertex[], point: Corner): boolean {
-  let inside = false;
-  for (const { from: a, to: b } of ringPieces(vertices)) {
-    if (a[1] > point[1] !== b[1] > point[1]) {
-      const x = a[0] + ((point[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
-      if (x > point[0]) {
-        inside = !inside;
-      }
-    }
-  }
-  return inside;
+  const winding = ringPieces(vertices).reduce((sum, piece) => sum + seenUnder(piece, point), 0);
+  return Math.abs(winding) > Math.PI;
 }
 
 /**
- * The closed rings the straight pieces `pieces` make; where several pieces go on from a corner,
- * the one that turns farthest to the left. Corners on a straight line go.
+ * The signed angle under which `point` sees `piece`: an arc under that of its chord, a full turn
+ * more where `point` lies between the two, half a turn from a point on its chord.
+ */
+function seenUnder({ from, to, arc }: Piece, point: Corner): number {
+  const [a, b] = [sub(from, point), sub(to, point)];
+  const chord = Math.atan2(cross(a, b), dot(a, b));
+  if (arc === null) {
+    return chord;
+  }
+  const along = sub(b, a);
+  if (Math.abs(cross(a, b)) <= PLANE_TOLERANCE * length(along) && dot(a, b) < 0) {
+    return Math.PI * Math.sign(arc.sweep);
+  }
+  // An arc with a positive bulge lies right of its chord.
+  if (distance(point, arc.centre) < arc.radius && cross(along, scale(a, -1)) * arc.sweep < 0) {
+    return chord + TAU * Math.sign(arc.sweep);
+  }
+  return chord;
+}
+
+/**
+ * The closed rings the pieces `pieces` make, like `polygon::rings`; where several pieces go on
+ * from a corner, the one that turns farthest to the left: by its direction, then by how much it
+ * bends to the left, one back the way the piece before came on the side it bends to.
  */
 function rings(pieces: readonly Piece[]): Vertex[][] {
   const used = pieces.map(() => false);
@@ -501,17 +561,25 @@ function rings(pieces: readonly Piece[]): Vertex[][] {
         result.push(withoutStraightCorners(ring));
         return;
       }
-      const before = sub(last.to, last.from);
+      const before = arriving(last);
       const turn = (next: Piece) => {
-        const after = sub(next.to, next.from);
-        return Math.atan2(cross(before, after), dot(before, after));
+        const after = leaving(next);
+        const angle = Math.atan2(cross(before, after), dot(before, after));
+        if (Math.PI - Math.abs(angle) > PLANE_TOLERANCE) {
+          return angle;
+        }
+        return curvature(next) > -curvature(last) ? -Math.PI : Math.PI;
+      };
+      const farther = (a: Piece, b: Piece) => {
+        const [first, second] = [turn(a), turn(b)];
+        return Math.abs(first - second) <= PLANE_TOLERANCE ? curvature(a) > curvature(b) : first > second;
       };
       let next: number | null = null;
       for (let index = 0; index < pieces.length; index += 1) {
         if (
           !used[index] &&
           distance(pieces[index].from, last.to) <= PLANE_TOLERANCE &&
-          (next === null || turn(pieces[index]) > turn(pieces[next]))
+          (next === null || farther(pieces[index], pieces[next]))
         ) {
           next = index;
         }
@@ -526,15 +594,49 @@ function rings(pieces: readonly Piece[]): Vertex[][] {
   return result;
 }
 
+/**
+ * The piece `before` and then `after` as one piece if `after` goes on along the same line or
+ * circle the same way, like `Piece::joined`: arcs together no more than half a circle.
+ */
+function joined(before: Piece, after: Piece): Piece | null {
+  if (before.arc === null && after.arc === null) {
+    const [a, b] = [sub(before.to, before.from), sub(after.to, after.from)];
+    return Math.abs(cross(a, b)) <= PLANE_TOLERANCE * length(a) * length(b) && dot(a, b) > 0
+      ? { from: before.from, to: after.to, arc: null }
+      : null;
+  }
+  if (before.arc === null || after.arc === null) {
+    return null;
+  }
+  const sweep = before.arc.sweep + after.arc.sweep;
+  return onOneCircle(before.arc, after.arc) &&
+    Math.sign(before.arc.sweep) === Math.sign(after.arc.sweep) &&
+    Math.abs(sweep) <= Math.PI + PLANE_TOLERANCE
+    ? { from: before.from, to: after.to, arc: { ...before.arc, sweep } }
+    : null;
+}
+
+/** The bulge of `piece`, rounded to 12 places like `Piece::bulge`. */
+function bulgeOf({ arc }: Piece): number {
+  return arc === null ? 0 : Math.round(Math.tan(arc.sweep / 4) * 1e12) / 1e12 + 0;
+}
+
 function withoutStraightCorners(ring: readonly Piece[]): Vertex[] {
-  const count = ring.length;
-  return ring
-    .filter((after, index) => {
-      const before = ring[(index + count - 1) % count];
-      const [a, b] = [sub(before.to, before.from), sub(after.to, after.from)];
-      return Math.abs(cross(a, b)) > PLANE_TOLERANCE * length(a) * length(b) || dot(a, b) < 0;
-    })
-    .map(({ from }) => ({ point: from, bulge: 0 }));
+  const kept: Piece[] = [];
+  for (const piece of ring) {
+    const both = kept.length > 0 ? joined(kept[kept.length - 1], piece) : null;
+    if (both === null) {
+      kept.push(piece);
+    } else {
+      kept[kept.length - 1] = both;
+    }
+  }
+  const around = kept.length > 2 ? joined(kept[kept.length - 1], kept[0]) : null;
+  if (around !== null) {
+    kept.shift();
+    kept[kept.length - 1] = around;
+  }
+  return kept.map((piece) => ({ point: piece.from, bulge: bulgeOf(piece) }));
 }
 
 /**

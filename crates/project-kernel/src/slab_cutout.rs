@@ -13,8 +13,7 @@ use crate::connection::RecordEdits;
 use crate::numerical_interpretation::round_coordinate;
 use crate::plane::{TOLERANCE, distance};
 use crate::polygon::{
-    HasArcs, Vertex, crosses_itself, difference, encloses_area, relation, reversed, signed_area,
-    union,
+    Vertex, crosses_itself, difference, encloses_area, relation, reversed, signed_area, union,
 };
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -37,8 +36,8 @@ pub struct NewSlabCutout {
 /// enough, as for the outline), without area, crossing
 /// itself or with a point that is not finite, a ring outside the outline or reaching beyond
 /// it, and one that would take the slab away, cut it in pieces or leave a cut-out or outline
-/// that touches itself in a point are a [`ProjectKernelError::InvalidChange`]; so is an arc in
-/// the ring, the outline or a cut-out until #308 cuts arcs.
+/// that touches itself in a point are a [`ProjectKernelError::InvalidChange`]. Rings with arcs
+/// are cut exactly (#308): a circle is a cut-out like any other ring.
 pub(crate) fn create_slab_cutout(
     snapshot: &ProjectSnapshot,
     cutout: &NewSlabCutout,
@@ -83,19 +82,14 @@ pub(crate) fn create_slab_cutout(
     };
     let outline = vertices(&outline);
     let mut cutouts: Vec<Vec<Vertex>> = cutouts.iter().map(|cutout| vertices(cutout)).collect();
-    let arcs = |_: HasArcs| {
-        invalid(format!(
-            "the cut-out or {slab_id} has an arc, and cut-outs with arcs cannot be made yet"
-        ))
-    };
 
     let mut merged = drawn.clone();
     let mut absorbed = Vec::new();
     for (index, other) in cutouts.iter().enumerate() {
-        let lying = relation(&merged, other).map_err(arcs)?;
-        let around = relation(other, &merged).map_err(arcs)?;
+        let lying = relation(&merged, other);
+        let around = relation(other, &merged);
         if lying.touches || lying.inside || around.inside {
-            merged = one_ring(union(&merged, other).map_err(arcs)?).ok_or_else(|| {
+            merged = one_ring(union(&merged, other)).ok_or_else(|| {
                 invalid(format!(
                     "the cut-out and cut-out {} of {slab_id} would not make one cut-out: they \
                      touch in a point or enclose part of the slab",
@@ -106,7 +100,7 @@ pub(crate) fn create_slab_cutout(
         }
     }
 
-    let lying = relation(&merged, &outline).map_err(arcs)?;
+    let lying = relation(&merged, &outline);
     if lying.outside {
         return Err(invalid(if lying.inside {
             format!("the cut-out reaches beyond the outline of {slab_id}")
@@ -116,7 +110,7 @@ pub(crate) fn create_slab_cutout(
     }
     let mut new_outline = None;
     if lying.touches {
-        let rest = difference(&outline, &merged).map_err(arcs)?;
+        let rest = difference(&outline, &merged);
         let pieces = rest.iter().filter(|ring| signed_area(ring) > 0.0).count();
         let indented = match pieces {
             0 => {

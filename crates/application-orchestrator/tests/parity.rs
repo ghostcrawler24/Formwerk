@@ -545,6 +545,68 @@ fn aussparung_anlegen() {
     );
 }
 
+/// The circle „Aussparung anlegen“ sends for slab `slab_id` round `centre` with `radius`, as
+/// the method „Kreis“ draws it: two points with bulge 1 (#308).
+fn circle_cutout(slab_id: &str, centre: [f64; 2], radius: f64) -> serde_json::Value {
+    json!({
+        "slabId": slab_id,
+        "ring": [
+            { "point": [centre[0] - radius, centre[1]], "bulge": 1.0 },
+            { "point": [centre[0] + radius, centre[1]], "bulge": 1.0 },
+        ],
+    })
+}
+
+#[test]
+fn aussparung_mit_boegen() {
+    check_parity(
+        "aussparung-mit-boegen",
+        "„Aussparung anlegen“ mit Bögen (#308) in einer Decke von 6 × 4 m mit einem halbrunden \
+         Erker (Radius 1): ein Kreis innen, ein zweiter, der ihn überlappt (verschmilzt), ein \
+         Rechteck im Erker, dann ein Kreis auf dem Bogen des Erkers, der das Rechteck \
+         aufnimmt und zur Einbuchtung wird, und ein Kreis über den Rand (Fehler), Rückgängig \
+         und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([0.0, 0.0], 0.0),
+                    ([6.0, 0.0], 0.0),
+                    ([6.0, 1.0], 1.0),
+                    ([6.0, 3.0], 0.0),
+                    ([6.0, 4.0], 0.0),
+                    ([0.0, 4.0], 0.0)
+                ])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [2.0, 2.0], 0.5)]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [2.5, 2.0], 0.5)]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[6.2, 1.8], [6.6, 1.8], [6.6, 2.2], [6.2, 2.2]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [6.0, 2.0], 1.0)]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [0.2, 2.0], 0.5)]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn decke_verschieben() {
     check_parity(

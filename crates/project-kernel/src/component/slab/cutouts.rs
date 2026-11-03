@@ -23,8 +23,8 @@ pub(crate) fn slab_cutouts(json: &Value) -> Option<Vec<Vec<OutlinePoint>>> {
 
 /// The Validation Errors of the cut-outs of `record`, the slab `json`: a field that is no list
 /// of rings; then for each cut-out the errors of its ring as for the outline, and one that
-/// does not lie inside the outline, touches it, or overlaps or touches a cut-out before it.
-/// How rings with arcs lie to each other is checked once #308 cuts arcs.
+/// does not lie inside the outline, touches it, or overlaps or touches a cut-out before it,
+/// arcs cut exactly (#308).
 pub(super) fn validate_cutouts(
     record: &ProjectRecord,
     json: &Value,
@@ -62,9 +62,8 @@ pub(super) fn validate_cutouts(
             continue;
         }
         let ring = vertices(cutout);
-        if let Some(outline) = &outline
-            && let Ok(lying) = relation(&ring, outline)
-        {
+        if let Some(outline) = &outline {
+            let lying = relation(&ring, outline);
             if lying.outside {
                 diagnostics.push(error(format!(
                     "slab {id} cut-out {number} must lie inside placement.outline"
@@ -76,9 +75,8 @@ pub(super) fn validate_cutouts(
             }
         }
         for (other, earlier) in &sound {
-            if let (Ok(lying), Ok(around)) = (relation(&ring, earlier), relation(earlier, &ring))
-                && (lying.touches || lying.inside || around.inside)
-            {
+            let (lying, around) = (relation(&ring, earlier), relation(earlier, &ring));
+            if lying.touches || lying.inside || around.inside {
                 diagnostics.push(error(format!(
                     "slab {id} cut-out {number} overlaps or touches cut-out {other}"
                 )));

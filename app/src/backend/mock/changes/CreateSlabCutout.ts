@@ -18,9 +18,10 @@ import { slabMesh, slabsOf } from "../Slabs";
  * „Aussparung anlegen“ (#307) like the kernel (`slab_cutout.rs`): the ring goes into the
  * cut-outs of the slab as drawn; one that overlaps or touches cut-outs merges with them into
  * the place of the first, one that touches the outline is cut out of it (an indentation) and
- * takes the cut-outs it merged with along. A ring outside the slab, beyond its outline, one
- * that would take it away or cut it in pieces, and an arc anywhere are an error with the
- * kernel's text. The mesh of the slab is built anew without the hole, which no test compares.
+ * takes the cut-outs it merged with along; arcs are cut exactly (#308). A ring outside the
+ * slab, beyond its outline, and one that would take it away or cut it in pieces are an error
+ * with the kernel's text. The mesh of the slab is built anew without the hole, which no test
+ * compares.
  */
 export function createSlabCutout({ slabId, ring }: NewSlabCutout): MockChange {
   return (state) => {
@@ -43,9 +44,6 @@ export function createSlabCutout({ slabId, ring }: NewSlabCutout): MockChange {
     if (crossesItself(drawn)) {
       return invalid("invalid change: the cut-out crosses itself");
     }
-    const arcs = invalid(
-      `invalid change: the cut-out or ${slabId} has an arc, and cut-outs with arcs cannot be made yet`,
-    );
     const outline: Vertex[] = slab.outline.map(({ point, bulge }) => ({ point, bulge }));
     const cutouts: Vertex[][] = (slab.cutouts ?? []).map((cutout) =>
       cutout.map(({ point, bulge }) => ({ point, bulge })),
@@ -55,15 +53,8 @@ export function createSlabCutout({ slabId, ring }: NewSlabCutout): MockChange {
     const absorbed: number[] = [];
     for (const [index, other] of cutouts.entries()) {
       const [lying, around] = [relation(merged, other), relation(other, merged)];
-      if (lying === null || around === null) {
-        return arcs;
-      }
       if (lying.touches || lying.inside || around.inside) {
-        const rings = union(merged, other);
-        if (rings === null) {
-          return arcs;
-        }
-        const one = oneRing(rings);
+        const one = oneRing(union(merged, other));
         if (one === null) {
           return invalid(
             `invalid change: the cut-out and cut-out ${index + 1} of ${slabId} would not make one cut-out: they touch in a point or enclose part of the slab`,
@@ -75,9 +66,6 @@ export function createSlabCutout({ slabId, ring }: NewSlabCutout): MockChange {
     }
 
     const lying = relation(merged, outline);
-    if (lying === null) {
-      return arcs;
-    }
     if (lying.outside) {
       return invalid(
         lying.inside
@@ -89,9 +77,6 @@ export function createSlabCutout({ slabId, ring }: NewSlabCutout): MockChange {
     let newCutouts = cutouts;
     if (lying.touches) {
       const rest = difference(outline, merged);
-      if (rest === null) {
-        return arcs;
-      }
       const pieces = rest.filter((piece) => signedArea(piece) > 0).length;
       if (pieces === 0) {
         return invalid(`invalid change: the cut-out would take away all of ${slabId}`);
