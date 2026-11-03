@@ -24,3 +24,121 @@ impl CoordinateFrame {
         }
     }
 }
+
+/// Whether the 3D Object record `json` lies in plan on points the plan transformations
+/// („Verschieben“, „Drehen“, „Spiegeln“ …) change: the axis of a wall or the outline of a
+/// slab (#306).
+pub(crate) fn has_plan_points(json: &Value) -> bool {
+    ["/placement/axis", "/placement/outline"]
+        .iter()
+        .any(|pointer| json.pointer(pointer).is_some_and(Value::is_array))
+}
+
+/// The points in plan of the 3D Object record `json`, `[x, y]` or `[x, y, z]`, for a plan
+/// transformation to change in place: the points of `placement.axis`, of `placement.outline`
+/// and of every ring of `placement.cutouts` (#306). An entry that is no list stays out, for
+/// validation to report.
+pub(crate) fn plan_points_mut(json: &mut Value) -> Vec<&mut Vec<Value>> {
+    let mut points = Vec::new();
+    let Some(placement) = json.get_mut("placement").and_then(Value::as_object_mut) else {
+        return points;
+    };
+    for (key, value) in placement.iter_mut() {
+        match key.as_str() {
+            "axis" => points.extend(
+                value
+                    .as_array_mut()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_array_mut),
+            ),
+            "outline" => points.extend(ring_points_mut(value)),
+            "cutouts" => {
+                for ring in value.as_array_mut().into_iter().flatten() {
+                    points.extend(ring_points_mut(ring));
+                }
+            }
+            _ => {}
+        }
+    }
+    points
+}
+
+/// The `point` of every entry of the ring `ring`, a list of `{ point, bulge }`.
+fn ring_points_mut(ring: &mut Value) -> impl Iterator<Item = &mut Vec<Value>> {
+    ring.as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get_mut("point")?.as_array_mut())
+}
+
+/// Turns the bulge of every piece of `placement.outline` and of the rings of
+/// `placement.cutouts` of the record `json` round, as a mirroring does: a mirror image of an
+/// arc bulges to the other side. The points keep their order, so every piece keeps its number
+/// (`edge-<n>`, `cutout-<k>-edge-<n>`). A straight piece (0) and a bulge that is no number
+/// stay as they are.
+pub(crate) fn turn_bulges(json: &mut Value) {
+    let Some(placement) = json.get_mut("placement").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let mut rings = Vec::new();
+    for (key, value) in placement.iter_mut() {
+        match key.as_str() {
+            "outline" => rings.push(value),
+            "cutouts" => rings.extend(value.as_array_mut().into_iter().flatten()),
+            _ => {}
+        }
+    }
+    for entry in rings.into_iter().filter_map(Value::as_array_mut).flatten() {
+        if let Some(bulge) = entry.get_mut("bulge") {
+            if let Some(value) = bulge.as_f64().filter(|value| *value != 0.0) {
+                *bulge = Value::from(-value);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn mirroring_turns_the_bulges_of_the_outline_and_the_cutouts_and_leaves_straight_pieces() {
+        let mut slab = json!({"placement": {
+            "outline": [
+                {"point": [0.0, 0.0], "bulge": 0.5},
+                {"point": [4.0, 0.0], "bulge": 0.0},
+                {"point": [4.0, 2.0], "bulge": -0.25}
+            ],
+            "cutouts": [[{"point": [1.0, 1.0], "bulge": 1.0}]]
+        }});
+
+        turn_bulges(&mut slab);
+
+        assert_eq!(
+            slab["placement"],
+            json!({
+                "outline": [
+                    {"point": [0.0, 0.0], "bulge": -0.5},
+                    {"point": [4.0, 0.0], "bulge": 0.0},
+                    {"point": [4.0, 2.0], "bulge": 0.25}
+                ],
+                "cutouts": [[{"point": [1.0, 1.0], "bulge": -1.0}]]
+            })
+        );
+    }
+
+    #[test]
+    fn the_plan_points_are_those_of_the_axis_the_outline_and_the_cutouts() {
+        let mut slab = json!({"placement": {
+            "outline": [{"point": [0.0, 0.0], "bulge": 0.0}, {"point": [1.0, 0.0], "bulge": 0.0}],
+            "cutouts": [[{"point": [0.2, 0.2], "bulge": 0.0}], [{"point": [0.3, 0.3], "bulge": 0.0}]]
+        }});
+
+        assert_eq!(plan_points_mut(&mut slab).len(), 4);
+        assert!(has_plan_points(&slab));
+        assert!(!has_plan_points(&json!({"placement": {"cutouts": []}})));
+    }
+}

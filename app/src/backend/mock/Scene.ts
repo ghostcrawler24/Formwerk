@@ -18,8 +18,10 @@ import type { Point } from "../../plan/Plane";
 import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { footprint } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
+import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
+import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
 /**
@@ -438,10 +440,13 @@ export function derivedState(
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
 ): ProjectState {
   const copy = structuredClone(state.project);
-  const hidden = wallsOnLayers(state, (layer) => layer.values.visible === false);
-  const wireframe = wallsOnLayers(state, (layer) => layer.values.wireframe === true);
+  // Slabs lie on a Layer too (#306): on a hidden one they are left out, on a locked one marked.
+  const onLayers = (which: (layer: MockAttributeEntry) => boolean) =>
+    new Set([...wallsOnLayers(state, which), ...slabsOnLayers(state, which)]);
+  const hidden = onLayers((layer) => layer.values.visible === false);
+  const wireframe = onLayers((layer) => layer.values.wireframe === true);
   // Walls on a locked Layer stay, marked, like in the core (#171).
-  const locked = wallsOnLayers(state, (layer) => layer.values.locked === true);
+  const locked = onLayers((layer) => layer.values.locked === true);
   const shown = copy.scenes.map((scene) => ({
     ...scene,
     meshes: scene.meshes
@@ -451,6 +456,9 @@ export function derivedState(
     walls: scene.walls
       .filter((wall) => !hidden.has(wall.entityId))
       .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
+    slabs: scene.slabs
+      ?.filter((slab) => !hidden.has(slab.entityId))
+      .map((slab) => withAiAccess(withLock(slab, locked), state.lockedForAi)),
   }));
   return {
     ...copy,

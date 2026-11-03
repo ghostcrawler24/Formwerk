@@ -2,6 +2,7 @@ import type {
   ObjectTransform,
   ProjectState,
   SceneMesh,
+  SceneSlab,
   SceneWall,
   Transformation,
   WallEndRef,
@@ -27,6 +28,7 @@ import {
   type MockProjectState,
 } from "../MockProject";
 import { rebuiltMesh } from "../Scene";
+import { slabMesh, slabsOf, transformedSlab } from "../Slabs";
 import { wallParameters } from "../WallParameters";
 
 /**
@@ -114,9 +116,16 @@ export function transformObjects({
               }
             : withoutConnections(wall, (partner) => isTurned(partner.wallId)),
         ),
+        slabs: scene.slabs?.map((slab) =>
+          isTurned(slab.entityId) ? transformedSlab(slab, transformation) : slab,
+        ),
         meshes: scene.meshes.map((mesh) => {
           if (!isTurned(mesh.entityId)) {
             return mesh;
+          }
+          const slab = slabsOf(scene).find((candidate) => candidate.entityId === mesh.entityId);
+          if (slab !== undefined) {
+            return slabMesh(transformedSlab(slab, transformation));
           }
           if (transformation.kind === "mirror") {
             const wall = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
@@ -156,7 +165,12 @@ function raiseObjects(
     return invalid("invalid change: raising needs at least one 3D Object");
   }
   const parameters = new Map(state.parameters);
+  const slabIds = new Set(project.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
   for (const id of entityIds) {
+    if (slabIds.has(id)) {
+      // The offset of a slab is its top in the scene.
+      continue;
+    }
     const values = wallParameters(state, id);
     if (values === null) {
       return invalid(`invalid change: ${id} is no 3D Object of the project`);
@@ -175,6 +189,11 @@ function raiseObjects(
     ...project,
     scenes: project.scenes.map((scene) => ({
       ...scene,
+      slabs: scene.slabs?.map((slab) =>
+        entityIds.includes(slab.entityId)
+          ? transformedSlab(slab, { kind: "raise", difference })
+          : slab,
+      ),
       meshes: scene.meshes.map((mesh) =>
         entityIds.includes(mesh.entityId)
           ? {
@@ -206,10 +225,17 @@ function withCopies(
 ): MockOutcome {
   const { project } = state;
   let wallNumber = highestNumber(entityIdsOf(project), "wall", numbers.wall);
+  let slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab);
+  const slabIds = new Set(project.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
   const rounds = Array.from({ length: copies }, (_, index) => ({
     step: timesOver(transformation, index + 1),
+    // Each kind of component counts its own IDs, like the kernel's prefixes.
     renamed: new Map(
       entityIds.map((id) => {
+        if (slabIds.has(id)) {
+          slabNumber += 1;
+          return [id, numberedId("slab", slabNumber)] as const;
+        }
         wallNumber += 1;
         return [id, numberedId("wall", wallNumber)] as const;
       }),
@@ -220,7 +246,16 @@ function withCopies(
     scenes: project.scenes.map((scene) => {
       const walls: SceneWall[] = [];
       const meshes: SceneMesh[] = [];
+      const slabs: SceneSlab[] = [];
       for (const { step, renamed } of rounds) {
+        for (const slab of slabsOf(scene)) {
+          const id = renamed.get(slab.entityId);
+          if (id !== undefined) {
+            const copy = { ...transformedSlab(slab, step), entityId: id };
+            slabs.push(copy);
+            meshes.push(slabMesh(copy));
+          }
+        }
         const rename = (ends: readonly WallEndRef[]) =>
           ends.flatMap(({ wallId, end }) => {
             const copied = renamed.get(wallId);
@@ -250,10 +285,16 @@ function withCopies(
         ...scene,
         walls: [...scene.walls, ...walls],
         meshes: [...scene.meshes, ...meshes],
+        ...(scene.slabs === undefined || scene.slabs === null
+          ? {}
+          : { slabs: [...scene.slabs, ...slabs] }),
       };
     }),
   };
-  return changedTo({ ...state, project: changed }, { numbers: { wall: wallNumber } });
+  return changedTo(
+    { ...state, project: changed },
+    { numbers: { wall: wallNumber, slab: slabNumber } },
+  );
 }
 
 /** `wall` gone through `transformation` like the kernel does it, its connections as they are. */

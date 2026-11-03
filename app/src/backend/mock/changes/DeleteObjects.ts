@@ -9,7 +9,7 @@ import {
 } from "../MockProject";
 
 /**
- * Deletes the walls `entityIds`, the components the mock knows (from the scenes and the
+ * Deletes the walls and slabs `entityIds`, the components the mock knows (from the scenes and the
  * geometry hints), with the kernel's texts for no ID and an unknown one. It has no files,
  * so nothing sits in a wall, and every deletion is accepted.
  */
@@ -32,6 +32,7 @@ export function deleteObjects(entityIds: string[]): MockChange {
       scenes: project.scenes.map((scene) => ({
         ...scene,
         meshes: scene.meshes.filter((mesh) => !deleted.has(mesh.entityId)),
+        slabs: scene.slabs?.filter((slab) => !deleted.has(slab.entityId)),
         // A wall connected to a deleted one loses that connection.
         walls: scene.walls
           .filter((wall) => !deleted.has(wall.entityId))
@@ -40,6 +41,7 @@ export function deleteObjects(entityIds: string[]): MockChange {
     };
     // Like id-counters.json: the number of a deleted wall is not given out again.
     const wall = highestNumber(entityIdsOf(project), "wall", numbers.wall);
-    return changedTo({ ...state, project: changed }, { numbers: { wall } });
+    const slab = highestNumber(entityIdsOf(project), "slab", numbers.slab);
+    return changedTo({ ...state, project: changed }, { numbers: { wall, slab } });
   };
 }

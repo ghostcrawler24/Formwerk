@@ -482,3 +482,90 @@ fn decke_mit_boegen_anlegen() {
         ],
     );
 }
+
+#[test]
+fn decke_verschieben() {
+    check_parity(
+        "decke-verschieben",
+        "„Verschieben“ einer Decke (#306): ihr Umriss geht mit, die Decke daneben bleibt; dann eine fehlende Decke (Fehler).",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call("moveObjects", json!([["slab-001"], [1.0, 0.5]])),
+            call("moveObjects", json!([["slab-007"], [1.0, 0.5]])),
+        ],
+    );
+}
+
+#[test]
+fn decke_drehen() {
+    check_parity(
+        "decke-drehen",
+        "„Drehen“ einer Decke (#306) um 90° um ihren ersten Punkt, dann einer Kopie um 45°.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "rotate", "centre": [0.0, 0.0], "angle": 90.0 },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "rotate", "centre": [1.0, 1.0], "angle": 45.0 },
+                    "copies": 1,
+                }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn decke_spiegeln() {
+    check_parity(
+        "decke-spiegeln",
+        "„Spiegeln“ einer Decke (#306) an einer senkrechten Achse: die Punkte behalten ihre Reihenfolge; dann eine gespiegelte Kopie.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[
+                    [0.0, 0.0],
+                    [4.0, 0.0],
+                    [4.0, 2.0],
+                    [2.0, 2.0],
+                    [2.0, 3.0],
+                    [0.0, 3.0]
+                ])]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "mirror", "axis": [[0.0, 0.0], [0.0, 1.0]] },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "mirror", "axis": [[5.0, 0.0], [5.0, 1.0]] },
+                    "copies": 1,
+                }]),
+            ),
+        ],
+    );
+}
