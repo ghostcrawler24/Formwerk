@@ -105,7 +105,7 @@ Fenster und Türen verweisen wahlweise auf einen **Fenstertyp** bzw. **Türtyp**
 - **Warnung** (wie beschlossen, siehe [Prüfung und Wandänderungen](#prüfung-und-wandänderungen)): Nach einer Wandänderung passt die Öffnung nicht mehr in die Wand.
 - **In Wand einpassen:** ein Befehl in der Liste der Warnungen und im Rechtsklick-Menü. Er schiebt bzw. verkleinert die Öffnung, bis sie passt (ein Undo-Schritt). Formwerk tut das nie von selbst.
 - **Hinweis bei schmaler Tür:** Liegt das lichte Maß unter einem Grenzwert (z. B. 0,80 m nach SIA 500), gibt es einen abschaltbaren Hinweis, keinen Error. Der Grenzwert ist Daten.
-- **Liste der Warnungen:** ein eigenes Panel *Warnungen* im rechten Panel über den Layout-Vertrag (ein Klick wählt das Bauteil aus), ein Warnsymbol am Bauteil im Grundriss und ein Zähler in der Statusleiste.
+- **Liste der Warnungen:** das bestehende Panel *Prüfung* (entschieden am 03.11.2026 im Spec [#302](https://github.com/ghostcrawler24/Formwerk/issues/302), statt eines eigenen Panels *Warnungen*): Ein Klick auf eine Zeile wählt das Bauteil aus, dazu ein Warnsymbol am Bauteil im Grundriss und der Zähler in der Statusleiste.
 
 #### Darstellung
 
