@@ -37,6 +37,8 @@ import type {
   Result,
   SlabFromWalls,
   SlabOutlineEdit,
+  SlabSlopeEdit,
+  SlopeOperation,
   StoreyEntry,
   WallAdjust,
   WallChain,
@@ -89,6 +91,7 @@ import { changeStoreys } from "./mock/changes/ChangeStoreys";
 import { createSlab } from "./mock/changes/CreateSlab";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
 import { createSlabFromWalls } from "./mock/changes/CreateSlabFromWalls";
+import { editSlabSlope } from "./mock/changes/EditSlabSlope";
 import {
   MOCK_SLAB_PARAMETERS,
   MOCK_SLAB_PRESET_PARAMETERS,
@@ -165,6 +168,17 @@ const MAX_RECENT_PROJECTS = 10;
 
 /** The core's error for a call that needs an open project, without one. */
 const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
+
+/**
+ * The Undo Step of each operation on the slopes of a slab (#314) and the participle of „Das
+ * Gefälle wurde nicht …“, as in the core (`SlopeOperation::wording`).
+ */
+const SLOPE_WORDING: Readonly<Record<SlopeOperation["kind"], readonly [string, string]>> = {
+  set: ["Gefälle setzen", "gesetzt"],
+  move: ["Gefälle verschieben", "verschoben"],
+  turn: ["Gefälle drehen", "gedreht"],
+  delete: ["Gefälle löschen", "gelöscht"],
+};
 
 /**
  * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
@@ -763,6 +777,15 @@ export class MockBackendClient implements BackendClient {
           "Aussparung aus Wänden",
           "Die Aussparung wurde nicht angelegt",
         );
+  }
+
+  /**
+   * „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314), see
+   * {@link editSlabSlope}.
+   */
+  editSlabSlope(edit: SlabSlopeEdit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const [step, notDone] = SLOPE_WORDING[edit.operation.kind];
+    return this.#apply(editSlabSlope(edit), step, `Das Gefälle wurde nicht ${notDone}`);
   }
 
   /** „Wände anlegen“, see {@link createWalls}. */

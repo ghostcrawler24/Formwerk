@@ -19,6 +19,7 @@ import { isMockUsedWith, MOCK_ASSEMBLIES, MOCK_LAYERS, MOCK_MATERIALS } from "./
 import type { MockChange, MockProjectState } from "./MockProject";
 import { blockedBy, changedTo, invalid, noChange } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES, renovationStatusError } from "./RenovationStatus";
+import { slopeErrors } from "./SlabSlopes";
 import { slabMesh } from "./Slabs";
 
 /** The parameter values of a slab in the mock, by key of {@link MOCK_SLAB_PARAMETERS}. */
@@ -330,8 +331,9 @@ function settingError(setting: ParameterSetting): string | null {
 /**
  * „Einstellungen ändern“ of the slabs `entityIds` like the core: a new Reference Side, layer
  * boundary or free offset keeps the body and moves `baseOffset` (unless the change sets it),
- * thickness and top follow into the scene; a boundary or offset outside the slab, or a
- * thickness of zero or less, is blocked.
+ * thickness and top follow into the scene; a boundary or offset outside the slab, a
+ * thickness of zero or less, or a slope arrow on a layer the slab no longer has (#314), is
+ * blocked.
  */
 export function changeSlabs(entityIds: string[], settings: ParameterSetting[]): MockChange {
   return (state) => {
@@ -397,6 +399,9 @@ export function changeSlabs(entityIds: string[], settings: ParameterSetting[]): 
           message: `slab ${id} parameters.thickness must be greater than zero`,
         });
       }
+      // A slope arrow may name a layer the new structure lacks (#314).
+      const slopes = findSlab(state, id)?.slab.slopes ?? [];
+      errors.push(...slopeErrors(id, slopes, slabLayers(next).length));
     }
     if (errors.length > 0) {
       return blockedBy(errors);

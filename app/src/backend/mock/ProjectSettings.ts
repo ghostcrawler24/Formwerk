@@ -17,11 +17,18 @@ import type {
  */
 export type MockProjectInfo = Readonly<Record<string, ParameterValue | null>>;
 
-/** The project info of a project the mock was given: no address, no client, ±0.00 at 0 m. */
+/** The least slope of a flat roof in per cent of a project that names none, as in the core (#314). */
+export const MOCK_MINIMUM_SLOPE = 1.5;
+
+/**
+ * The project info of a project the mock was given: no address, no client, ±0.00 at 0 m, the
+ * standard minimum slope of a flat roof.
+ */
 export const NO_PROJECT_INFO: MockProjectInfo = {
   "projectInfo.address": null,
   "projectInfo.client": null,
   referenceElevation: 0,
+  minimumSlope: MOCK_MINIMUM_SLOPE,
 };
 
 /** The parameter list of the Project Settings, as the kernel describes it. */
@@ -76,6 +83,9 @@ export const MOCK_PROJECT_SETTINGS_PARAMETERS: ParameterDefinition[] = (() => {
     }),
     decimals("units.angleDecimals"),
     parameter("referenceElevation", "Bezugshöhe ±0.00 über Meer", "elevation", "length"),
+    parameter("minimumSlope", "Mindestgefälle Flachdach (%)", "slope", "number", {
+      min: { value: 0, inclusive: true },
+    }),
   ];
 })();
 

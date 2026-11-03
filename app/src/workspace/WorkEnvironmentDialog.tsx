@@ -5,6 +5,7 @@ import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { lengthSymbol, lengthText, parseLength, parseNumber, useUnits } from "./Units";
 import type {
   ConstructionGrid,
+  HintEnvironment,
   LayerEnvironment,
   PointerEnvironment,
   PointerStyle,
@@ -119,8 +120,9 @@ function environmentOf(
  * (Fangradius, in pixels on the screen), the construction grid (Konstruktionsraster:
  * Hauptabstand and Nebenabstand in the length unit of the project, Drehwinkel in degrees),
  * shows the angle list (Winkel-Liste) the direction snaps to with Shift and, in the group
- * „Ebenen“, has the switch „Neue Bauteile auf die aktive Ebene“ (#177); arithmetic in
- * the fields counts. Everything stays in the dialog until OK; while a field holds no valid
+ * „Ebenen“, has the switch „Neue Bauteile auf die aktive Ebene“ (#177) and, in the group
+ * „Hinweise“, the switch „Hinweis bei kleinem Gefälle“ (#314); arithmetic in the fields
+ * counts. Everything stays in the dialog until OK; while a field holds no valid
  * value (a radius or spacing of 0 or less, text), it is marked and OK is
  * greyed out. OK hands the new working environment to `onChange` and closes the dialog;
  * „Abbrechen“ and Escape close it without a change. Nothing goes through the backend. It is
@@ -141,10 +143,12 @@ export function WorkEnvironmentDialog({
   const [layers, setLayers] = useState<LayerEnvironment>(environment.layers);
   // The group „Zeiger“ (#198): a choice, apart from the fields typed.
   const [pointer, setPointer] = useState<PointerEnvironment>(environment.pointer);
+  // The group „Hinweise“ (#314): a switch, apart from the fields typed.
+  const [hints, setHints] = useState<HintEnvironment>(environment.hints);
   const close = () => contract.closeDialog(WORK_ENVIRONMENT_DIALOG);
   const values = valuesOf(environment, form, initial, units);
   const typed = environmentOf(environment, values);
-  const changed = typed === null ? null : { ...typed, layers, pointer };
+  const changed = typed === null ? null : { ...typed, layers, pointer, hints };
   const symbol = lengthSymbol(units);
   const field = (key: keyof WorkEnvironmentForm, label: string) => (
     <label className="parameter-field">
@@ -218,6 +222,19 @@ export function WorkEnvironmentDialog({
               <option value="crosshair">Fadenkreuz</option>
               <option value="arrow">Mauszeiger</option>
             </select>
+          </label>
+        </fieldset>
+        <fieldset className="parameter-group">
+          <legend>Hinweise</legend>
+          <label className="parameter-field">
+            <span>Hinweis bei kleinem Gefälle</span>
+            <input
+              type="checkbox"
+              aria-label="Hinweis bei kleinem Gefälle"
+              title="Die Prüfung meldet ein Flachdach, dessen Gefälle unter dem Mindestgefälle der Projekt-Einstellungen liegt"
+              checked={hints.smallSlope}
+              onChange={(event) => setHints({ ...hints, smallSlope: event.target.checked })}
+            />
           </label>
         </fieldset>
       </div>

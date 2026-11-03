@@ -1,0 +1,1116 @@
+{
+  "about": "„Gefälle setzen“ (#314): ein Gefälle der ganzen Decke (die Richtung wird auf Länge 1 gebracht), eine Schicht, die die Decke nicht hat (Fehler der Prüfung), eine Richtung ohne Länge (Fehler), dann als Flachdach ein Gefälle unter dem Mindestgefälle an seiner Stelle (Hinweis), Rückgängig und Wiederholen.",
+  "folder": "gefaelle-setzen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "gefaelle-setzen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                2.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": null,
+            "slope": {
+              "start": [
+                1.0,
+                1.0
+              ],
+              "direction": [
+                2.0,
+                0.0
+              ],
+              "slope": 0.02,
+              "layer": null
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          1.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": 0,
+            "slope": {
+              "start": [
+                1.0,
+                1.0
+              ],
+              "direction": [
+                1.0,
+                0.0
+              ],
+              "slope": 0.02,
+              "layer": 2
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 slope 1 names layer 2, but the slab has 1 layer"
+            }
+          ],
+          "message": "Das Gefälle wurde nicht gesetzt: slab slab-001 slope 1 names layer 2, but the slab has 1 layer.",
+          "entries": [],
+          "state": {
+            "name": "gefaelle-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          1.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": null,
+            "slope": {
+              "start": [
+                1.0,
+                1.0
+              ],
+              "direction": [
+                0.0,
+                0.0
+              ],
+              "slope": 0.02,
+              "layer": null
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the slope must have a direction of some length"
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-001"
+        ],
+        [
+          {
+            "key": "function",
+            "value": "flatRoof"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          1.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": 0,
+            "slope": {
+              "start": [
+                3.0,
+                0.5
+              ],
+              "direction": [
+                -1.0,
+                1.0
+              ],
+              "slope": 0.01,
+              "layer": 1
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [
+            {
+              "severity": "warning",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+            }
+          ],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [
+              {
+                "severity": "warning",
+                "entityId": "slab-001",
+                "recordPath": "objects/slab-001/object.json",
+                "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+              }
+            ],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Einstellungen ändern",
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          3.0,
+                          0.5
+                        ],
+                        "direction": [
+                          -0.7071067811865476,
+                          0.7071067811865476
+                        ],
+                        "slope": 0.01,
+                        "layer": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": "Gefälle setzen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          1.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [
+            {
+              "severity": "warning",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+            }
+          ],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [
+              {
+                "severity": "warning",
+                "entityId": "slab-001",
+                "recordPath": "objects/slab-001/object.json",
+                "message": "slab slab-001 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs"
+              }
+            ],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Einstellungen ändern",
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          3.0,
+                          0.5
+                        ],
+                        "direction": [
+                          -0.7071067811865476,
+                          0.7071067811865476
+                        ],
+                        "slope": 0.01,
+                        "layer": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

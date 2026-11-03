@@ -8,6 +8,7 @@ use super::cover_hatch::{CoverHatch, read_cover_hatch};
 use super::cutouts::slab_cutouts;
 use super::outline::{OutlinePoint, outline_area, slab_outline};
 use super::reference::slab_reference_offset;
+use super::slopes::{SlabSlope, typed_slopes};
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_derivation_input,
@@ -37,7 +38,9 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
             let layers = wall_layers(snapshot, json)?;
             let outline = slab_outline(json)?;
             let intersected_walls = intersected_walls(snapshot, json, &walls);
+            let thicknesses: Vec<f64> = layers.iter().map(WallLayer::thickness).collect();
             Some(SlabParameters {
+                slopes: typed_slopes(json, slab_top(snapshot, json), &thicknesses),
                 entity_id: object.id().to_string(),
                 base_storey: base_storey.to_string(),
                 height: slab_height(snapshot, json),
@@ -105,6 +108,7 @@ pub struct SlabParameters {
     thickness: f64,
     layers: Vec<WallLayer>,
     cover_hatch: Option<CoverHatch>,
+    slopes: Vec<SlabSlope>,
     metadata: DerivedOutputMetadata,
     intersected_walls: Vec<String>,
 }
@@ -175,6 +179,13 @@ impl SlabParameters {
     /// The cover hatch of the slab in plan (#320); `None` without a `coverHatchRef`.
     pub fn cover_hatch(&self) -> Option<&CoverHatch> {
         self.cover_hatch.as_ref()
+    }
+
+    /// The slopes (#314) with a direction of length, a slope of 0 or more and a layer the
+    /// slab has, in the order of `parameters.slopes`; at most one is valid without slope
+    /// dividers.
+    pub fn slopes(&self) -> &[SlabSlope] {
+        &self.slopes
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

@@ -21,6 +21,7 @@ import {
   facesAcrossAxis,
   pointBeside,
 } from "../plan/WallPlan";
+import { slopeArrowTip } from "../plan/SlopeArrow";
 import { ringPieces, type Piece } from "../plan/Polygon";
 import type {
   ProjectPoint,
@@ -44,6 +45,11 @@ export const REFERENCE_LINE_PIXELS = 3;
  * line has the strip of {@link REFERENCE_LINE_PIXELS} instead.
  */
 export const EDGE_PIXELS = 3;
+/**
+ * A click as close as this to the shaft of a slope arrow of a slab (#314), in px on the
+ * screen, hits the arrow: a strip around the thin line drawn.
+ */
+export const SLOPE_ARROW_PIXELS = 4;
 
 /**
  * What a click can hit of a component, seen from above: a polygon in the plane z = 0, e.g. an
@@ -69,7 +75,10 @@ export type HitBody =
 export interface HitShapes {
   /** The walls in plan whose hotspots a click can hit: those the view shows. */
   readonly walls: readonly ViewportWall[];
-  /** The slabs in plan whose points and edges a click can hit: those the view shows (#309). */
+  /**
+   * The slabs in plan whose points and edges (#309) and slope arrows (#314) a click can
+   * hit: those the view shows.
+   */
   readonly slabs?: readonly ViewportSlab[];
   /** The bodies, in the order of the scene. */
   readonly bodies: readonly HitBody[];
@@ -86,8 +95,9 @@ export interface Hit {
 
 /**
  * What a click at `point` hits at the scale `pixelsPerMetre`: the topmost component, or none,
- * every hotspot there: end points, reference lines and the bodies, a body under the point or
- * else a long edge beside it, and all components there, see `ViewportOptions.onPick`. Among
+ * every hotspot there: end points, reference lines, the shafts of slope arrows and the bodies,
+ * a body under the point or else a long edge beside it, and all components there, see
+ * `ViewportOptions.onPick`. Among
  * bodies one above the other the highest comes first, among bodies at the same height (all
  * polygons) the first in the scene.
  */
@@ -101,6 +111,7 @@ export function hitTest(shapes: HitShapes, point: ProjectPoint, pixelsPerMetre: 
     ...slabVertices(slabs, point, HOTSPOT_PIXELS / pixelsPerMetre),
     ...referenceLinesAt(shapes.walls, point, REFERENCE_LINE_PIXELS / pixelsPerMetre),
     ...slabEdges(slabs, point, HOTSPOT_PIXELS / pixelsPerMetre, EDGE_PIXELS / pixelsPerMetre),
+    ...slopeArrowsAt(shapes.slabs ?? [], point, SLOPE_ARROW_PIXELS / pixelsPerMetre),
     ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
   ];
   return {
@@ -329,6 +340,39 @@ function closestOnPiece(piece: Piece, point: Point): Point | null {
   return turned > 0 && turned < Math.abs(arc.sweep)
     ? { x: cx + arc.radius * Math.cos(angle), y: cy + arc.radius * Math.sin(angle) }
     : null;
+}
+
+/**
+ * The slope arrows of `slabs` whose shaft lies within `strip` of `point`, the nearest first
+ * (#314); the head at the tip belongs to the shaft's end.
+ */
+function slopeArrowsAt(
+  slabs: readonly ViewportSlab[],
+  point: Point,
+  strip: number,
+): ViewportHotspot[] {
+  const arrows: [number, ViewportHotspot][] = [];
+  for (const slab of slabs) {
+    (slab.slopes ?? []).forEach(({ start, direction }, index) => {
+      const [tipX, tipY] = slopeArrowTip(start, direction);
+      const away = segmentDistance(point, { x: start[0], y: start[1] }, { x: tipX, y: tipY });
+      if (away <= strip) {
+        arrows.push([away, { kind: "slopeArrow", entityId: slab.entityId, index }]);
+      }
+    });
+  }
+  return arrows.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/** How far `point` lies from the segment from `a` to `b`. */
+function segmentDistance(point: Point, a: Point, b: Point): number {
+  const along = { x: b.x - a.x, y: b.y - a.y };
+  const squared = dot(along, along);
+  const share =
+    squared === 0
+      ? 0
+      : Math.min(1, Math.max(0, dot({ x: point.x - a.x, y: point.y - a.y }, along) / squared));
+  return distance(point, { x: a.x + share * along.x, y: a.y + share * along.y });
 }
 
 /**

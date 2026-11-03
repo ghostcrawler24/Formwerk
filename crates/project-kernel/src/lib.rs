@@ -49,6 +49,7 @@ mod slab_cutout;
 mod slab_edit;
 mod slab_from_walls;
 mod slab_polygon;
+mod slab_slope;
 mod split_objects;
 mod storey_change;
 mod storey_move;
@@ -85,6 +86,7 @@ pub use component::description::{
 };
 pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
 pub use component::slab::outline::OutlinePoint;
+pub use component::slab::slopes::SlabSlope;
 pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, component_module};
@@ -132,6 +134,7 @@ pub use restoration::RecordRestoration;
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
+pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{

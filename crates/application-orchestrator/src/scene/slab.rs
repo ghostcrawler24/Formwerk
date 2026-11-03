@@ -1,24 +1,33 @@
 //! The slab as a component of the scene (Bauteil-Quelle, #303): one body per layer from the
 //! Project Kernel's typed slab parameters, cut by the walls that meet it (#316), its contour
-//! in the floor plan and the data of the slab the tools work with.
+//! in the floor plan and the data of the slab the tools work with. A slope arrow (#314) shows
+//! in plan as two lines in the contour pen: its shaft, [`SLOPE_ARROW_LENGTH`] long from its
+//! start along its direction, and its head at the far end.
 
 use std::rc::Rc;
 
 use geometry::{GeometryEngine, SlabBody, WallBody};
 use project_kernel::{
-    ProjectSnapshot, SlabParameters, WallParameters, derive_slab_parameters, derive_wall_parameters,
+    ProjectSnapshot, SlabParameters, SlabSlope, WallParameters, derive_slab_parameters,
+    derive_wall_parameters,
 };
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
     GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline, SceneSlab,
+    SceneLine, SceneMesh, SceneOutline, SceneSlab, SceneSlope,
 };
 use crate::AiAccess;
 
 /// Pen of the contour of a slab: pen 1, until the slab has a contour pen of its own (#305).
 const SLAB_CONTOUR_PEN: u32 = 1;
+
+/// Length of the shaft of a slope arrow in plan (metres).
+const SLOPE_ARROW_LENGTH: f64 = 1.0;
+/// Length of each of the two strokes of the head of a slope arrow (metres), and the angle
+/// they make with the shaft (degrees).
+const SLOPE_ARROW_HEAD: (f64, f64) = (0.2, 25.0);
 
 /// The slabs of `snapshot` as components of the scene, in the kernel's order.
 pub(super) fn slab_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
@@ -136,6 +145,19 @@ impl ComponentSource for SlabSource {
         let cutouts = body.plan_cutouts();
         let mut lines = vec![line(&points)];
         lines.extend(cutouts.iter().map(|cutout| line(cutout)));
+        lines.extend(
+            slab.slopes()
+                .iter()
+                .flat_map(arrow_lines)
+                .map(|points| SceneLine {
+                    entity_id: slab.entity_id().to_string(),
+                    points,
+                    pen: SLAB_CONTOUR_PEN,
+                    kind: line_kind,
+                    layer: None,
+                    line_type: None,
+                }),
+        );
         let cut_polygons = slab
             .cover_hatch()
             .filter(|cover| attributes.hatch_pattern(cover.hatch_pattern()).is_some())
@@ -184,6 +206,17 @@ impl ComponentSource for SlabSource {
             top: slab.top(),
             locked: false,
             ai_access: AiAccess::Free,
+            slopes: (!slab.slopes().is_empty()).then(|| {
+                slab.slopes()
+                    .iter()
+                    .map(|slope| SceneSlope {
+                        start: slope.start,
+                        direction: slope.direction,
+                        slope: slope.slope,
+                        layer: slope.layer,
+                    })
+                    .collect()
+            }),
         })
     }
 }
@@ -246,4 +279,22 @@ fn with_holes(outline: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> Vec<[f64; 2]> {
         ring = joined;
     }
     ring
+}
+
+/// The lines of the arrow of `slope` in plan: its shaft from the start along the direction,
+/// then its head, from one stroke's end over the tip to the other's.
+fn arrow_lines(slope: &SlabSlope) -> [Vec<[f64; 2]>; 2] {
+    let [x, y] = slope.start;
+    let [dx, dy] = slope.direction;
+    let tip = [x + SLOPE_ARROW_LENGTH * dx, y + SLOPE_ARROW_LENGTH * dy];
+    let (length, degrees) = SLOPE_ARROW_HEAD;
+    let stroke = |sign: f64| {
+        let (sin, cos) = (sign * degrees).to_radians().sin_cos();
+        // Back from the tip, the direction turned by the angle.
+        [
+            tip[0] - length * (dx * cos - dy * sin),
+            tip[1] - length * (dx * sin + dy * cos),
+        ]
+    };
+    [vec![slope.start, tip], vec![stroke(1.0), tip, stroke(-1.0)]]
 }

@@ -12,6 +12,18 @@ export interface WorkEnvironment {
   readonly layers: LayerEnvironment;
   /** Gruppe „Zeiger“ (#198). */
   readonly pointer: PointerEnvironment;
+  /** Gruppe „Hinweise“ (#314). */
+  readonly hints: HintEnvironment;
+}
+
+/** Gruppe „Hinweise“ der Arbeitsumgebung (#314): welche Hinweise der Prüfung erscheinen. */
+export interface HintEnvironment {
+  /**
+   * Schalter „Hinweis bei kleinem Gefälle“: ob das Panel „Prüfung“ und die Zähler der
+   * Statusleiste die Warnung zeigen, dass das Gefälle eines Flachdachs unter dem
+   * Mindestgefälle der Projekt-Einstellungen liegt; Standard an.
+   */
+  readonly smallSlope: boolean;
 }
 
 /** Gruppe „Zeiger“ der Arbeitsumgebung (#198). */

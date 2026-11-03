@@ -42,6 +42,10 @@ import { RAISE_ACTION } from "./RaiseAction";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
 import { ROTATE_ACTION } from "./RotateAction";
 import type { Selection } from "./Selection";
+import { SLOPE_ACTION } from "./SlopeAction";
+import { SLOPE_DELETE_ACTION } from "./SlopeDeleteAction";
+import { SLOPE_MOVE_ACTION } from "./SlopeMoveAction";
+import { SLOPE_TURN_ACTION } from "./SlopeTurnAction";
 import { SPLIT_ACTION } from "./SplitAction";
 import { SPLIT_LINE_ACTION } from "./SplitLineAction";
 import { STOREY_MOVE_ACTION } from "./StoreyMoveDialog";
@@ -82,6 +86,10 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   EDGE_OFFSET_ACTION,
   EDGE_OFFSET_ALL_ACTION,
   EDGE_CURVE_ACTION,
+  SLOPE_ACTION,
+  SLOPE_MOVE_ACTION,
+  SLOPE_TURN_ACTION,
+  SLOPE_DELETE_ACTION,
 ];
 
 /**
@@ -165,7 +173,10 @@ export interface EditActionContext {
   readonly selection: Selection;
   /** The walls of the Storey of the view, which the points snap to. */
   readonly walls: readonly SceneWall[];
-  /** The slabs of the Storey of the view (#309), e.g. whose points the Pet Palette edits. */
+  /**
+   * The slabs of the Storey of the view (#309), e.g. whose points the Pet Palette edits and
+   * whose slope arrows (#314) it moves.
+   */
   readonly slabs?: readonly SceneSlab[];
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;

@@ -89,6 +89,29 @@ pub struct SceneSlab {
     /// without it is free.
     #[specta(optional)]
     pub ai_access: AiAccess,
+    /// The slope arrows (#314), in the order of `parameters.slopes`, as far as the slab may
+    /// have them; left out (`None`) when there are none, so that a slab without it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub slopes: Option<Vec<SceneSlope>>,
+}
+
+/// A slope arrow of a slab (#314), as the floor plan shows it and the Edit Actions at the
+/// arrow change it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSlope {
+    /// Start of the arrow in plan, `[x, y]` in metres.
+    pub start: [f64; 2],
+    /// The way the slab falls, of unit length.
+    pub direction: [f64; 2],
+    /// The slope as a ratio of height to length (0.02 is 2 %).
+    pub slope: f64,
+    /// The number of the layer in slope from the top (1 the topmost); left out for the whole
+    /// slab.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub layer: Option<u32>,
 }
 
 impl SceneSlab {

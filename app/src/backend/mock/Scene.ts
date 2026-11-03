@@ -16,11 +16,13 @@ import type {
 } from "../BackendClient";
 import type { Point } from "../../plan/Plane";
 import { ringPolyline, signedArea } from "../../plan/Polygon";
+import { slopeArrowLines } from "../../plan/SlopeArrow";
 import { footprint } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
+import { slopeWarnings } from "./SlabSlopes";
 import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
@@ -234,7 +236,8 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * seen from above, which a straight wall is) in pen 1, and there are no cut polygons. Its
  * lines are the outlines as contour, each closed. A slab (#303) lies below the cut plane, as
  * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
- * the walls; each of its cut-outs is one more line (#307).
+ * the walls; each of its cut-outs is one more line (#307), and its slope arrows (#314) are
+ * lines of it after all the outlines.
  */
 export function withMockPlan(scene: StoreyScene): StoreyScene {
   const slabs = scene.slabs ?? [];
@@ -261,23 +264,38 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
     outlines,
     pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
     lines: [
-      ...outlines,
-      ...slabs.flatMap((slab) =>
-        (slab.cutouts ?? []).map((cutout) => ({
-          entityId: slab.entityId,
-          points: ringPolyline(cutout),
-          pen: MOCK_CONTOUR_PEN.number,
-          kind: "view" as const,
-        })),
+      ...[
+        ...outlines,
+        ...slabs.flatMap((slab) =>
+          (slab.cutouts ?? []).map((cutout) => ({
+            entityId: slab.entityId,
+            points: ringPolyline(cutout),
+            pen: MOCK_CONTOUR_PEN.number,
+            kind: "view" as const,
+          })),
+        ),
+      ].map(({ entityId, points, pen, kind }) => ({
+        entityId,
+        points: [...points, ...points.slice(0, 1)],
+        pen,
+        kind: kind === "view" ? ("view" as const) : ("contour" as const),
+        layer: null,
+        lineType: null,
+      })),
+      // The slope arrows (#314), shaft and head, in the pen and kind of the slab's contour.
+      ...slabs.flatMap(({ entityId, slopes }) =>
+        (slopes ?? [])
+          .flatMap(({ start, direction }) => slopeArrowLines(start, direction))
+          .map((points) => ({
+            entityId,
+            points,
+            pen: MOCK_CONTOUR_PEN.number,
+            kind: "view" as const,
+            layer: null,
+            lineType: null,
+          })),
       ),
-    ].map(({ entityId, points, pen, kind }) => ({
-      entityId,
-      points: [...points, ...points.slice(0, 1)],
-      pen,
-      kind: kind === "view" ? ("view" as const) : ("contour" as const),
-      layer: null,
-      lineType: null,
-    })),
+    ],
   };
 }
 
@@ -442,7 +460,8 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * {@link withMockPlan}) drawn with the Pen Set `planPenSets` chose for it, and the scene of
  * all Storeys made from its Storeys' scenes. Walls on a hidden Layer are left out of every
  * scene, like in the core; the mock keeps them in the state, so that they come back when the
- * Layer is shown again. The meshes of walls on a Layer shown as wireframe are wireframe.
+ * Layer is shown again. The meshes of walls on a Layer shown as wireframe are wireframe. The
+ * diagnostics are those of the project and the warnings of the slopes (see `slopeWarnings`).
  */
 export function derivedState(
   state: MockProjectState,
@@ -472,6 +491,9 @@ export function derivedState(
   }));
   return {
     ...copy,
+    // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
+    // Settings, like the kernel validates them anew after every change.
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state)],
     scenes: shown
       .map(withMockPlan)
       .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),

@@ -590,6 +590,22 @@ async createSlabCutout(cutout: NewSlabCutout) : Promise<Result<ChangeResult, Err
 }
 },
 /**
+ * „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
+ * the operation `edit.operation` (`kind` `set`, `move`, `turn` or `delete`) on the slope
+ * arrows of the slab `edit.slabId`, one Undo Step named after it that writes only the
+ * slab's record. A slope naming a layer the slab lacks is `blocked` („Das Gefälle wurde
+ * nicht gesetzt: …“); an error means there is no open project, the ID is no slab, the
+ * index names no slope, the direction has no length or the slope is negative.
+ */
+async editSlabSlope(edit: SlabSlopeEdit) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("edit_slab_slope", { edit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Umriss bearbeiten“: does `edit.operation` to the ring `edit.ring` (the outline or the
  * cut-out at `index`, from 0) of the slab `edit.slabId`: insert a point after point
  * `edge` („Punkt einfügen“), move point `index` to `to` („Punkt verschieben“) or delete
@@ -2143,6 +2159,27 @@ slabId: string;
  */
 ring: OutlinePoint[] }
 /**
+ * A slope arrow as „Gefälle setzen“ gets it; the UI turns a value in % or ° into the ratio.
+ */
+export type NewSlope = { 
+/**
+ * Start of the arrow in plan, `[x, y]` in metres; there the slab lies as without slope.
+ */
+start: [number, number]; 
+/**
+ * The way the slab falls, `[dx, dy]` of any length but 0.
+ */
+direction: [number, number]; 
+/**
+ * The slope as a ratio of height to length, 0 or more (0.02 is 2 %).
+ */
+slope: number; 
+/**
+ * The number of the layer in slope from the top (1 the topmost); `null` for the whole
+ * slab.
+ */
+layer: number | null }
+/**
  * Input of „Wand anlegen“, as the UI sends it; lengths in metres.
  */
 export type NewWall = { 
@@ -2357,7 +2394,7 @@ rowLabel?: string | null }
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
  * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
@@ -2846,7 +2883,34 @@ locked?: boolean;
  * Whether the AI may change the slab (#225). Optional in TypeScript, so that a slab
  * without it is free.
  */
-aiAccess?: AiAccess }
+aiAccess?: AiAccess; 
+/**
+ * The slope arrows (#314), in the order of `parameters.slopes`, as far as the slab may
+ * have them; left out (`None`) when there are none, so that a slab without it has none.
+ */
+slopes?: SceneSlope[] | null }
+/**
+ * A slope arrow of a slab (#314), as the floor plan shows it and the Edit Actions at the
+ * arrow change it.
+ */
+export type SceneSlope = { 
+/**
+ * Start of the arrow in plan, `[x, y]` in metres.
+ */
+start: [number, number]; 
+/**
+ * The way the slab falls, of unit length.
+ */
+direction: [number, number]; 
+/**
+ * The slope as a ratio of height to length (0.02 is 2 %).
+ */
+slope: number; 
+/**
+ * The number of the layer in slope from the top (1 the topmost); left out for the whole
+ * slab.
+ */
+layer?: number | null }
 /**
  * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
  */
@@ -2987,6 +3051,41 @@ ring: OutlineRing;
  * What is done to the ring.
  */
 operation: OutlineOperation }
+/**
+ * Input of the change on the slopes of a slab, as the UI sends it.
+ */
+export type SlabSlopeEdit = { 
+/**
+ * ID of the slab, e.g. `slab-001`.
+ */
+slabId: string; 
+/**
+ * What happens to its slopes.
+ */
+operation: SlopeOperation }
+/**
+ * An operation on the slope arrows of a slab, by its `kind`; `index` counts the entries of
+ * `parameters.slopes` from 0.
+ */
+export type SlopeOperation = 
+/**
+ * „Gefälle setzen“: `slope` as a new last arrow, or in place of the arrow `index`.
+ */
+{ kind: "set"; index: number | null; slope: NewSlope } | 
+/**
+ * „Gefälle verschieben“: the start of the arrow `index` moves by `offset`, `[dx, dy]`
+ * in metres.
+ */
+{ kind: "move"; index: number; offset: [number, number] } | 
+/**
+ * „Gefälle drehen“: the arrow `index` points along `direction`, `[dx, dy]` of any
+ * length but 0.
+ */
+{ kind: "turn"; index: number; direction: [number, number] } | 
+/**
+ * „Gefälle löschen“: the arrow `index` goes.
+ */
+{ kind: "delete"; index: number }
 /**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */

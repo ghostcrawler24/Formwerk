@@ -1336,3 +1336,142 @@ fn polygon_abziehen() {
         ],
     );
 }
+
+/// „Gefälle setzen“ of the slope `slope` (ratio) from `start` along `direction`, for the
+/// layer `layer` or the whole slab, in place of the arrow `index` or as a new one (#314).
+fn set_slope(
+    index: Option<u32>,
+    start: [f64; 2],
+    direction: [f64; 2],
+    slope: f64,
+    layer: Option<u32>,
+) -> serde_json::Value {
+    json!([{
+        "slabId": "slab-001",
+        "operation": {
+            "kind": "set",
+            "index": index,
+            "slope": { "start": start, "direction": direction, "slope": slope, "layer": layer },
+        },
+    }])
+}
+
+/// The operation `operation` on the slopes of `slab-001` (#314).
+fn slope_operation(operation: serde_json::Value) -> serde_json::Value {
+    json!([{ "slabId": "slab-001", "operation": operation }])
+}
+
+#[test]
+fn gefaelle_setzen() {
+    check_parity(
+        "gefaelle-setzen",
+        "„Gefälle setzen“ (#314): ein Gefälle der ganzen Decke (die Richtung wird auf Länge 1 \
+         gebracht), eine Schicht, die die Decke nicht hat (Fehler der Prüfung), eine Richtung \
+         ohne Länge (Fehler), dann als Flachdach ein Gefälle unter dem Mindestgefälle an \
+         seiner Stelle (Hinweis), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [1.0, 1.0], [2.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(Some(0), [1.0, 1.0], [1.0, 0.0], 0.02, Some(2)),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [1.0, 1.0], [0.0, 0.0], 0.02, None),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-001"], [{ "key": "function", "value": "flatRoof" }]]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(Some(0), [3.0, 0.5], [-1.0, 1.0], 0.01, Some(1)),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn gefaelle_verschieben() {
+    check_parity(
+        "gefaelle-verschieben",
+        "„Gefälle verschieben“ und „Gefälle drehen“ (#314), dann wandert der Pfeil mit \
+         Verschieben, Drehen und Spiegeln der Decke; ein Pfeil, den es nicht gibt (Fehler).",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [1.0, 1.0], [1.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "move", "index": 0, "offset": [0.5, 0.25] })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "turn", "index": 0, "direction": [0.0, 3.0] })),
+            ),
+            call("moveObjects", json!([["slab-001"], [1.0, 0.5]])),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "rotate", "centre": [0.0, 0.0], "angle": 90.0 },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "mirror", "axis": [[0.0, 0.0], [1.0, 1.0]] },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "move", "index": 1, "offset": [1.0, 0.0] })),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn gefaelle_loeschen() {
+    check_parity(
+        "gefaelle-loeschen",
+        "„Gefälle löschen“ (#314): der Pfeil geht und mit ihm `parameters.slopes`; ein zweites \
+         Löschen findet keinen Pfeil (Fehler); Rückgängig bringt ihn zurück.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [2.0, 1.0], [0.0, -1.0], 0.03, None),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "delete", "index": 0 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "delete", "index": 0 })),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}

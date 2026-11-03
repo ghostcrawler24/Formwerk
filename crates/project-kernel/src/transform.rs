@@ -27,7 +27,9 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::component::placement::{CoordinateFrame, has_plan_points, plan_points_mut, turn_bulges};
+use crate::component::placement::{
+    CoordinateFrame, has_plan_points, plan_directions_mut, plan_points_mut, turn_bulges,
+};
 use crate::component_copies::copy_round;
 use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
@@ -269,6 +271,9 @@ fn transformed<'a>(
             for point in plan_points_mut(record) {
                 transform_point(transformation, point);
             }
+            for direction in plan_directions_mut(record) {
+                transform_direction(transformation, direction);
+            }
         }
     }
 
@@ -332,6 +337,22 @@ fn transform_point(transformation: &Transformation, point: &mut [Value]) {
     let [new_x, new_y] = transformation.plan_point([x, y]);
     point[0] = json_number(round_coordinate(new_x));
     point[1] = json_number(round_coordinate(new_y));
+}
+
+/// Turns the direction `direction`, `[dx, dy]` of a slope arrow (#314), as `transformation`
+/// turns the plan, rounded: a rotation by its angle, a mirroring at its axis; a move leaves
+/// it. A direction without readable dx and dy stays as it is, for validation to report.
+fn transform_direction(transformation: &Transformation, direction: &mut [Value]) {
+    let (Some(dx), Some(dy)) = (
+        direction.first().and_then(Value::as_f64),
+        direction.get(1).and_then(Value::as_f64),
+    ) else {
+        return;
+    };
+    let [origin_x, origin_y] = transformation.plan_point([0.0, 0.0]);
+    let [x, y] = transformation.plan_point([dx, dy]);
+    direction[0] = json_number(round_coordinate(x - origin_x));
+    direction[1] = json_number(round_coordinate(y - origin_y));
 }
 
 /// Raises the record `json` of a component by `difference` metres: `parameters.baseOffset`

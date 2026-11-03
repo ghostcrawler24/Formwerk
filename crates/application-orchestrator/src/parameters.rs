@@ -87,6 +87,7 @@ pub enum ParameterGroup {
     Elevation,
     General,
     Surfaces,
+    Slope,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
@@ -457,6 +458,7 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::Elevation => ParameterGroup::Elevation,
             project_kernel::ParameterGroup::General => ParameterGroup::General,
             project_kernel::ParameterGroup::Surfaces => ParameterGroup::Surfaces,
+            project_kernel::ParameterGroup::Slope => ParameterGroup::Slope,
         },
         kind,
         attribute_kind,

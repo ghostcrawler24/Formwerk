@@ -37,8 +37,9 @@ pub(crate) fn has_plan_points(json: &Value) -> bool {
 /// The points in plan of the 3D Object record `json`, `[x, y]` or `[x, y, z]`, for a plan
 /// transformation to change in place: the points of `placement.axis`, of `placement.outline`
 /// and of every ring of `placement.cutouts` (#306), and the three points of a distorted cover
-/// hatch, `parameters.coverHatchFrame` (#320), so that the hatch goes along with the slab. An
-/// entry that is no list stays out, for validation to report.
+/// hatch, `parameters.coverHatchFrame` (#320), so that the hatch goes along with the slab, and
+/// the start of every slope arrow `parameters.slopes[].start` (#314). An entry that is no
+/// list stays out, for validation to report.
 pub(crate) fn plan_points_mut(json: &mut Value) -> Vec<&mut Vec<Value>> {
     let mut points = Vec::new();
     let Some(record) = json.as_object_mut() else {
@@ -47,14 +48,31 @@ pub(crate) fn plan_points_mut(json: &mut Value) -> Vec<&mut Vec<Value>> {
     for (key, value) in record.iter_mut() {
         match key.as_str() {
             "placement" => points.extend(placement_points_mut(value)),
-            "parameters" => points.extend(
+            "parameters" => points.extend(parameter_points_mut(value)),
+            _ => {}
+        }
+    }
+    points
+}
+
+/// The points in plan of `parameters`, the `parameters` of a record: the three points of
+/// `coverHatchFrame` (#320) and the start of every slope arrow (#314); see
+/// [`plan_points_mut`].
+fn parameter_points_mut(parameters: &mut Value) -> Vec<&mut Vec<Value>> {
+    let mut points = Vec::new();
+    let Some(parameters) = parameters.as_object_mut() else {
+        return points;
+    };
+    for (key, value) in parameters.iter_mut() {
+        match key.as_str() {
+            "coverHatchFrame" => points.extend(
                 value
-                    .get_mut("coverHatchFrame")
-                    .and_then(Value::as_array_mut)
+                    .as_array_mut()
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_array_mut),
             ),
+            "slopes" => points.extend(slope_fields_mut(Some(value), "start")),
             _ => {}
         }
     }
@@ -86,6 +104,25 @@ fn placement_points_mut(placement: &mut Value) -> Vec<&mut Vec<Value>> {
         }
     }
     points
+}
+
+/// The directions in plan of the 3D Object record `json`, `[dx, dy]`, for a plan
+/// transformation to turn in place: `parameters.slopes[].direction` (#314). A move leaves
+/// them; a rotation and a mirroring turn them like the points, but about no centre.
+pub(crate) fn plan_directions_mut(json: &mut Value) -> Vec<&mut Vec<Value>> {
+    slope_fields_mut(json.pointer_mut("/parameters/slopes"), "direction").collect()
+}
+
+/// The field `key` of every entry of `slopes`, the list `parameters.slopes`, that is a list.
+fn slope_fields_mut<'a>(
+    slopes: Option<&'a mut Value>,
+    key: &'a str,
+) -> impl Iterator<Item = &'a mut Vec<Value>> {
+    slopes
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(move |slope| slope.get_mut(key)?.as_array_mut())
 }
 
 /// The `point` of every entry of the ring `ring`, a list of `{ point, bulge }`.

@@ -30,7 +30,7 @@ import "./ParameterList.css";
 /**
  * The building block „Parameterliste“: a form built from a parameter list alone, without
  * code of its own per tool. Each group with a field that applies is a fieldset with its
- * heading (Geometrie, Geschosse, Aufbau, Darstellung; Projektinfo, Einheiten, Höhenbezug;
+ * heading (Geometrie, Geschosse, Aufbau, Darstellung; Projektinfo, Einheiten, Höhenbezug, Gefälle;
  * Allgemein; Oberflächen, with „Außen“ and „Innen“ after the Reference Side, see
  * {@link withWallSides}); a field whose condition does not hold with the fields as they are
  * is left out. Numbers are text fields (lengths in the length unit of the project, see

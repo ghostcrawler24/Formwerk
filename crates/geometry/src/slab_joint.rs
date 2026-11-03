@@ -110,28 +110,25 @@ impl SlabBody {
         walls: &[WallBody],
         engine: &dyn GeometryEngine,
     ) -> Result<Vec<DisplayMesh>, GeometryError> {
+        self.check_slope()?;
         self.layer_solids_meeting(walls)
             .iter()
             .map(|solid| engine.tessellate(solid, &self.entity_id))
             .collect()
     }
 
-    /// The layer solids with their heights, from the top face down.
+    /// The layer solids with their heights, from the top face down; a layer in slope
+    /// reaches from its lowest to its highest point (#314).
     fn meeting_layers(&self) -> Vec<MeetingLayer> {
-        let mut top = self.top;
         self.layer_solids()
             .into_iter()
-            .zip(&self.layer_thicknesses)
+            .zip(self.layer_extents())
             .enumerate()
-            .map(|(index, (solid, thickness))| {
-                let layer = MeetingLayer {
-                    solid,
-                    bottom: top - thickness,
-                    top,
-                    rank: (self.layer_kind(index), self.layer_priority(index)),
-                };
-                top -= thickness;
-                layer
+            .map(|(index, (solid, [bottom, top]))| MeetingLayer {
+                solid,
+                bottom,
+                top,
+                rank: (self.layer_kind(index), self.layer_priority(index)),
             })
             .collect()
     }

@@ -1,5 +1,34 @@
 import type { GeometryHint, ProjectDiagnostic } from "../backend/BackendClient";
+import type { HintEnvironment } from "./WorkEnvironment";
 import "./ValidationPanel.css";
+
+/**
+ * Of `diagnostics`, those the panel „Prüfung“ and the counters of the status bar show with
+ * the group „Hinweise“ of the working environment `hints` (#314): all, but the warnings of a
+ * small slope (see {@link isSmallSlopeHint}) only while their switch is on.
+ */
+export function shownDiagnostics(
+  diagnostics: readonly ProjectDiagnostic[],
+  hints: HintEnvironment,
+): readonly ProjectDiagnostic[] {
+  return hints.smallSlope
+    ? diagnostics
+    : diagnostics.filter((diagnostic) => !isSmallSlopeHint(diagnostic));
+}
+
+/**
+ * Whether `diagnostic` is the warning that the slope of a flat roof lies below the minimum
+ * slope of the Project Settings (#314), e.g. „slab slab-001 slope 1 of 1 % is below the
+ * minimum slope of 1.5 % for flat roofs“. Told by its wording: the kernel sends a diagnostic
+ * with its level, record and message only, without a code of its kind
+ * (`validate_slopes` in `crates/project-kernel/src/component/slab/slopes.rs`).
+ */
+export function isSmallSlopeHint(diagnostic: ProjectDiagnostic): boolean {
+  return (
+    diagnostic.severity === "warning" &&
+    / is below the minimum slope of .* for flat roofs$/.test(diagnostic.message)
+  );
+}
 
 /**
  * The panel „Prüfung“: the Validation Errors and Warnings of the project with level, ID of

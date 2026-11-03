@@ -86,6 +86,7 @@ fn a_project_without_settings_has_the_defaults() {
                 angle: AngleUnit::Degree,
                 angle_decimals: 1,
             },
+            minimum_slope: 1.5,
         }
     );
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
@@ -190,6 +191,7 @@ fn the_parameter_list_of_the_project_settings_names_info_units_and_elevation() {
             ("units.angle", ParameterGroup::Units),
             ("units.angleDecimals", ParameterGroup::Units),
             ("referenceElevation", ParameterGroup::Elevation),
+            ("minimumSlope", ParameterGroup::Slope),
         ]
     );
     let length = list.iter().find(|p| p.key == "units.length").unwrap();
@@ -246,6 +248,7 @@ fn the_values_of_the_settings_follow_the_parameter_list() {
             set("units.angle", text("deg")),
             set("units.angleDecimals", number(1.0)),
             set("referenceElevation", number(0.0)),
+            set("minimumSlope", number(1.5)),
         ]
     );
 }

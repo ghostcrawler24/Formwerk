@@ -84,6 +84,17 @@ impl FakeEngine {
             .collect()
     }
 
+    /// The solids the engine was asked for for the 3D Object `entity_id`, in order.
+    pub fn built_solids(&self, entity_id: &str) -> Vec<Solid> {
+        self.built
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(built, _)| built == entity_id)
+            .map(|(_, solid)| solid.clone())
+            .collect()
+    }
+
     /// Smallest and largest corner in plan of the profile of the solid the engine was
     /// asked for last: where the last wall's footprint lies.
     pub fn last_built_footprint(&self) -> Option<[[f64; 2]; 2]> {

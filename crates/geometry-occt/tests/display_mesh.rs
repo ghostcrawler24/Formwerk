@@ -183,6 +183,109 @@ fn slabs_with_an_arc_and_as_a_circle_match_the_area_of_their_outline_times_their
     }
 }
 
+/// A project with the slab `slab-001`, 4 × 3 m from the origin on the ground Storey, with
+/// `parameters`, and the CAD Attributes of the fixture `valid-thickness-rules`, whose
+/// Assembly `assembly-exterior-wall` has three layers (0.015, 0.2, 0.015 m).
+fn project_with_a_slab(parameters: &str) -> ProjectFixture {
+    let fixture = ProjectFixture::empty_project();
+    for kind in [
+        "layers",
+        "pen-sets",
+        "hatch-patterns",
+        "surfaces",
+        "building-materials",
+        "assemblies",
+    ] {
+        let path = format!("cad/{kind}.json");
+        let text = std::fs::read_to_string(fixture_path("valid-thickness-rules").join(&path))
+            .expect("fixture file should be readable");
+        fixture.write(&path, text);
+    }
+    fixture.write(
+        "objects/slab-001/object.json",
+        format!(
+            r#"{{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","outline":[{{"point":[0.0,0.0],"bulge":0.0}},{{"point":[4.0,0.0],"bulge":0.0}},{{"point":[4.0,3.0],"bulge":0.0}},{{"point":[0.0,3.0],"bulge":0.0}}]}},"parameters":{parameters}}}"#
+        ),
+    );
+    fixture
+}
+
+#[test]
+fn a_slab_in_slope_matches_the_kernels_bounds_and_volume() {
+    // #314: 2 % along x from the middle, 0.25 m thick: the top reaches from 0.04 m above the
+    // Storey down to 0.04 m below it, and the volume stays 12 m² × 0.25 m.
+    let fixture = project_with_a_slab(
+        r#"{"thickness":0.25,"slopes":[{"start":[2.0,1.0],"direction":[1.0,0.0],"slope":0.02}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let (min, max) = mesh_bounds(mesh);
+    assert!(
+        (min.z + 0.29).abs() < COORDINATE_TOLERANCE && (max.z - 0.04).abs() < COORDINATE_TOLERANCE
+    );
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["bottom", "edge-1", "edge-2", "edge-3", "edge-4", "top"]
+    );
+}
+
+#[test]
+fn a_layer_in_slope_takes_the_layer_above_along_within_the_kernels_bounds() {
+    // #314: the middle layer (0.2 m) falls 2 % along x from x = 0, so it is 0.16 m thick on
+    // average; the layer above follows it, the one below stays flat.
+    let fixture = project_with_a_slab(
+        r#"{"assemblyRef":"assembly-exterior-wall","slopes":[{"start":[0.0,1.0],"direction":[1.0,0.0],"slope":0.02,"layer":2}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let meshes: Vec<&DisplayMesh> = meshes
+        .iter()
+        .map(|mesh| mesh.as_ref().expect("every layer should become a mesh"))
+        .collect();
+    let volumes: Vec<f64> = meshes.iter().map(|mesh| signed_volume(mesh)).collect();
+    for (volume, expected) in volumes.iter().zip([0.18, 1.92, 0.18]) {
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "{volumes:?}"
+        );
+    }
+    for mesh in &meshes {
+        assert_closed_and_outward(mesh);
+    }
+    let (min, max) = meshes.iter().map(|mesh| mesh_bounds(mesh)).fold(
+        (DVec3::INFINITY, DVec3::NEG_INFINITY),
+        |(min, max), (low, high)| (min.min(low), max.max(high)),
+    );
+    let kernel = outputs
+        .bounding_geometry()
+        .iter()
+        .find(|geometry| geometry.entity_id() == "slab-001")
+        .expect("the kernel should derive the slab's bounding box")
+        .bounding_box();
+    assert!(
+        (min - DVec3::from(*kernel.min())).abs().max_element() <= COORDINATE_TOLERANCE
+            && (max - DVec3::from(*kernel.max())).abs().max_element() <= COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}, kernel {:?}..{:?}",
+        kernel.min(),
+        kernel.max()
+    );
+}
+
 #[test]
 fn where_a_wall_stands_in_a_slab_the_layer_of_lower_priority_is_cut_by_the_other() {
     // #316: a wall 3 m long, 0.2 m thick and 2.8 m high stands with its foot 0.1 m deep in a

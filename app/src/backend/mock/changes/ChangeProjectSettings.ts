@@ -9,8 +9,8 @@ import { MOCK_PROJECT_SETTINGS_PARAMETERS } from "../ProjectSettings";
 
 /**
  * „Projekt-Einstellungen ändern“: name and units go into the project state, the rest into
- * the mock's project info. Like the kernel, decimals that are no whole number from 0 to 6 are
- * blocked, and an unknown key or an empty name is an error.
+ * the mock's project info. Like the kernel, decimals that are no whole number from 0 to 6 and
+ * a minimum slope below 0 (#314) are blocked, and an unknown key or an empty name is an error.
  */
 export function changeProjectSettings(settings: ParameterSetting[]): MockChange {
   return (state) => {
@@ -25,17 +25,15 @@ export function changeProjectSettings(settings: ParameterSetting[]): MockChange 
     }
     const wholeFromZeroToSix = (value: ParameterValue | null) =>
       typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6;
+    // The minimum slope of a flat roof (#314), in per cent.
+    const atLeastZero = (value: ParameterValue | null) =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0;
     const errors: ProjectDiagnostic[] = settings.flatMap(({ key, value }) =>
       key.endsWith("Decimals") && !wholeFromZeroToSix(value)
-        ? [
-            {
-              severity: "error" as const,
-              entityId: null,
-              recordPath: "project.json",
-              message: `settings.${key} must be a whole number from 0 to 6`,
-            },
-          ]
-        : [],
+        ? [settingsError(`settings.${key} must be a whole number from 0 to 6`)]
+        : key === "minimumSlope" && !atLeastZero(value)
+          ? [settingsError("settings.minimumSlope must be a number of at least 0")]
+          : [],
     );
     if (errors.length > 0) {
       return blockedBy(errors);
@@ -54,4 +52,9 @@ export function changeProjectSettings(settings: ParameterSetting[]): MockChange 
     }
     return changedTo({ ...state, project: changed, projectInfo: after });
   };
+}
+
+/** The kernel's Validation Error `message` of `project.json`. */
+function settingsError(message: string): ProjectDiagnostic {
+  return { severity: "error", entityId: null, recordPath: "project.json", message };
 }

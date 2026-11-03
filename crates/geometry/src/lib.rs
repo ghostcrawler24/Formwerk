@@ -41,7 +41,7 @@ mod solid;
 mod wall_body;
 
 pub use plan_lines::{PlanLine, PlanLineKind};
-pub use slab_body::SlabBody;
+pub use slab_body::{SlabBody, SlabSlope};
 pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 
@@ -151,6 +151,9 @@ pub enum SolidDefect {
     /// A trim's plane cuts away all of the solid, or all but less than the smallest
     /// dimension the engine builds.
     TrimmedAway,
+    /// The plane of a slope of a slab runs along the extrusion of its layers, so that it
+    /// cuts no top face off them (#314).
+    PlaneAlongExtrusion,
 }
 
 impl fmt::Display for SolidDefect {
@@ -164,6 +167,7 @@ impl fmt::Display for SolidDefect {
             Self::Unnamed => "an extrusion does not have one name per profile segment",
             Self::ZeroNormal => "the plane of a trim has a normal without length",
             Self::TrimmedAway => "the plane of a trim cuts the whole solid away",
+            Self::PlaneAlongExtrusion => "the plane of a slope runs along the extrusion",
         })
     }
 }

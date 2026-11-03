@@ -37,7 +37,7 @@ import {
 } from "./SurfaceCatalogPanel";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
-import { ValidationPanel } from "./ValidationPanel";
+import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -367,7 +367,10 @@ function workspaceRegistrations({
       place: "right",
       icon: "validation",
       component: (
-        <ValidationPanel diagnostics={project.diagnostics} geometryHints={project.geometryHints} />
+        <ValidationPanel
+          diagnostics={shownDiagnostics(project.diagnostics, inputAids.environment.hints)}
+          geometryHints={project.geometryHints}
+        />
       ),
     },
     {
@@ -375,8 +378,14 @@ function workspaceRegistrations({
       title: "Statusleiste",
       place: "statusbar",
       // From the project state, so the counters stay whether the panel „Prüfung“ is shown
-      // or not.
-      component: <Statusbar counters={countersText(project.diagnostics)} />,
+      // or not; like the panel without the hints the working environment leaves out (#314).
+      component: (
+        <Statusbar
+          counters={countersText(
+            shownDiagnostics(project.diagnostics, inputAids.environment.hints),
+          )}
+        />
+      ),
     },
     {
       id: FIND_SELECT_PANEL,

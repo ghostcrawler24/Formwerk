@@ -1,10 +1,18 @@
 /*
  * What the commands of the mock do to a slab (#306), by the rule of the Project Kernel: the
  * outline goes through a transformation like the axis of a wall, a mirror image turns the
- * bulges round, „Erhöhen“ lifts the top. The slab's mesh is built from its scene data again.
+ * bulges round, „Erhöhen“ lifts the top. The start of a slope arrow (#314) goes like the
+ * outline, its direction only through a rotation or a mirror image. The slab's mesh is built
+ * from its scene data again.
  */
 
-import type { SceneMesh, SceneSlab, StoreyScene, Transformation } from "../BackendClient";
+import type {
+  SceneMesh,
+  SceneSlab,
+  SceneSlope,
+  StoreyScene,
+  Transformation,
+} from "../BackendClient";
 import { ringPolyline } from "../../plan/Polygon";
 import { transformedPoint } from "../../plan/Transformation";
 import { roundCoordinate } from "../../plan/WallPlan";
@@ -31,7 +39,35 @@ export function transformedSlab(slab: SceneSlab, transformation: Transformation)
     ...(slab.cutouts === undefined || slab.cutouts === null
       ? {}
       : { cutouts: slab.cutouts.map(transformed) }),
+    ...(slab.slopes == null
+      ? {}
+      : {
+          slopes: slab.slopes.map(
+            (slope): SceneSlope => ({
+              ...slope,
+              start: transformedPoint(transformation, ...slope.start),
+              direction: transformedDirection(transformation, slope.direction),
+            }),
+          ),
+        }),
   };
+}
+
+/**
+ * The direction `[dx, dy]` of a slope arrow turned as `transformation` turns the plan, like
+ * the kernel (`transform_direction`): the image of the vector less that of the origin,
+ * rounded; a move leaves it.
+ */
+function transformedDirection(
+  transformation: Exclude<Transformation, { kind: "raise" }>,
+  [dx, dy]: [number, number],
+): [number, number] {
+  if (transformation.kind === "move") {
+    return [dx, dy];
+  }
+  const [originX, originY] = transformedPoint(transformation, 0, 0);
+  const [x, y] = transformedPoint(transformation, dx, dy);
+  return [roundCoordinate(x - originX), roundCoordinate(y - originY)];
 }
 
 /** The display mesh of `slab`, as the geometry engine builds it for its one layer. */

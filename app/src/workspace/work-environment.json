@@ -3,5 +3,6 @@
   "snapPixels": 10,
   "grid": { "major": 1, "minor": 0.1, "angle": 0, "visible": true, "snap": false },
   "layers": { "newOnActiveLayer": false },
-  "pointer": { "style": "crosshair" }
+  "pointer": { "style": "crosshair" },
+  "hints": { "smallSlope": true }
 }

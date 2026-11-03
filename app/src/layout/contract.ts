@@ -329,7 +329,9 @@ export type ActionIcon =
   | "polygon-add"
   | "polygon-subtract"
   // „Alle Kanten versetzen“ at an edge of a slab (#311).
-  | "offset-all";
+  | "offset-all"
+  // The Edit Action „Gefälle“ of a slab (#314).
+  | "slope";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

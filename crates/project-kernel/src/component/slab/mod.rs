@@ -13,6 +13,7 @@ mod fields;
 pub(crate) mod outline;
 mod parameters;
 pub(crate) mod reference;
+pub(crate) mod slopes;
 pub(crate) mod typed;
 
 use std::collections::BTreeMap;
@@ -23,13 +24,14 @@ use super::ComponentModule;
 use super::shape::{aabb_from_points, round_quantity};
 use super::thickness::{object_thickness, validate_thickness};
 use crate::component_kind::ComponentKind;
+use crate::derivation::wall_layers;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 use cutouts::{slab_cutouts, validate_cutouts};
-use outline::{outline_area, outline_extent, slab_outline, validate_outline};
+use outline::{outline_area, outline_extent, slab_outline, validate_outline, vertices};
 pub(crate) use parameters::write_new_slab;
 use typed::slab_top;
 
@@ -48,6 +50,7 @@ impl ComponentModule for Slab {
             "Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.",
             "Die Deckschraffur (coverHatchRef) nennt ein Schraffur-Muster für Deckschraffur (useWith cover); coverForegroundPen und coverBackgroundPen (Nummer oder null) sind ihre Stifte, coverHatchOrientation ist global, element oder distorted, und distorted braucht parameters.coverHatchFrame, drei Punkte [Ursprung, Punkt der x-Achse, Punkt der y-Achse], die nicht auf einer Geraden liegen.",
             "Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.",
+            "Ein Gefälle (parameters.slopes, höchstens eines ohne Teilungslinien) ist ein Pfeil mit start [x, y], direction [dx, dy] (Länge > 0, die Richtung, in die die Decke fällt), slope als Verhältnis ab 0 (0.02 = 2 %) und optional layer, der Nummer der Schicht von oben, die im Gefälle liegt (ohne: die ganze Decke); am Startpunkt liegt die Decke wie ohne Gefälle. Bei einem Flachdach (function flatRoof) unter minimumSlope der Projekt-Einstellungen gibt es eine Warnung.",
             "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
         ]
     }
@@ -91,17 +94,29 @@ impl ComponentModule for Slab {
         validate_outline(record, json, &mut diagnostics);
         validate_cutouts(record, json, &mut diagnostics);
         cover_hatch::validate_cover_hatch(record, json, snapshot, &mut diagnostics);
+        slopes::validate_slopes(record, json, snapshot, &mut diagnostics);
         diagnostics
     }
 
     /// The outline in plan with its arcs, from the top on the Base Storey down by the
-    /// thickness.
+    /// thickness; with a slope (#314) from the lowest to the highest point of the slab in it.
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let thickness = object_thickness(snapshot, json)?;
         let top = slab_top(snapshot, json);
-        let points: Vec<[f64; 3]> = outline_extent(&slab_outline(json)?)
+        let outline = slab_outline(json)?;
+        let thicknesses: Vec<f64> = wall_layers(snapshot, json)
+            .unwrap_or_default()
+            .iter()
+            .map(|layer| layer.thickness())
+            .collect();
+        let [low, high] = slopes::typed_slopes(json, top, &thicknesses)
+            .first()
+            .map_or([top - thickness, top], |slope| {
+                slopes::z_extent(slope, &vertices(&outline), top, thickness)
+            });
+        let points: Vec<[f64; 3]> = outline_extent(&outline)
             .into_iter()
-            .flat_map(|[x, y]| [[x, y, top], [x, y, top - thickness]])
+            .flat_map(|[x, y]| [[x, y, high], [x, y, low]])
             .collect();
         Some(aabb_from_points(&points))
     }

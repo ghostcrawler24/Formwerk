@@ -11,9 +11,19 @@ import { directionText, lengthText, parseLength, parseNumber, useUnits } from ".
 /**
  * A field of the tracker (Tracker): length and angle from the origin (polar), the offset Δx,
  * Δy from it (relative), and X, Y from the user origin (absolute); besides them the height
- * difference of „Erhöhen“ (`dz`), which sets no point.
+ * difference of „Erhöhen“ (`dz`) and the slope of „Gefälle“ with its layer (`slope`, `layer`,
+ * #314), which set no point.
  */
-export type TrackerField = "length" | "angle" | "dx" | "dy" | "x" | "y" | "dz";
+export type TrackerField =
+  | "length"
+  | "angle"
+  | "dx"
+  | "dy"
+  | "x"
+  | "y"
+  | "dz"
+  | "slope"
+  | "layer";
 
 /** The fields of the tracker in the order Tab goes through them. */
 const FIELDS: readonly TrackerField[] = ["length", "angle", "dx", "dy", "x", "y"];
@@ -22,7 +32,9 @@ const FIELDS: readonly TrackerField[] = ["length", "angle", "dx", "dy", "x", "y"
 const ABSOLUTE_FIELDS: readonly TrackerField[] = ["x", "y"];
 
 /** The group of each field; typing in one group drops what is typed in the others. */
-const GROUPS: Readonly<Record<TrackerField, "polar" | "relative" | "absolute" | "height">> = {
+const GROUPS: Readonly<
+  Record<TrackerField, "polar" | "relative" | "absolute" | "height" | "slope">
+> = {
   length: "polar",
   angle: "polar",
   dx: "relative",
@@ -30,6 +42,8 @@ const GROUPS: Readonly<Record<TrackerField, "polar" | "relative" | "absolute" | 
   x: "absolute",
   y: "absolute",
   dz: "height",
+  slope: "slope",
+  layer: "slope",
 };
 
 /**
@@ -106,6 +120,8 @@ export const EMPTY_TEXTS: TrackerTexts = {
   x: "",
   y: "",
   dz: "",
+  slope: "",
+  layer: "",
 };
 
 /** What {@link usePointerField} gives a tool. */
@@ -363,5 +379,7 @@ function liveTexts(tracker: TrackerValues, units: ProjectUnits, angleFrom: numbe
     x: length(tracker.x),
     y: length(tracker.y),
     dz: "",
+    slope: "",
+    layer: "",
   };
 }

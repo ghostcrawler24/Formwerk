@@ -152,7 +152,7 @@ export class Viewport {
   #bodies: HitBody[] = [];
   /** The walls of the scene in plan, whose end points a click can hit. */
   #walls: readonly ViewportWall[] = [];
-  /** The slabs of the scene in plan, whose points and edges a click can hit (#309). */
+  /** The slabs of the scene in plan, whose points, edges (#309) and slope arrows (#314) a click can hit. */
   #slabs: readonly ViewportSlab[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
@@ -922,7 +922,7 @@ export class Viewport {
 
   /**
    * What a click at `point` hits: the topmost component, or none, every hotspot there and all
-   * components there, see {@link hitTest}; of the walls only those with a display mesh.
+   * components there, see {@link hitTest}; of the walls and slabs only those with a display mesh.
    */
   #hitAt(point: ProjectPoint): Hit {
     const shapes = { walls: this.#shownWalls(), slabs: this.#shownSlabs(), bodies: this.#bodies };

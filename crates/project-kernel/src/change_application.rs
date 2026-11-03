@@ -246,6 +246,13 @@ pub enum ProjectChange {
     /// point in a wall or in no enclosed area is an invalid change; the outline is checked as
     /// with „Decke anlegen“ and „Aussparung anlegen“.
     CreateSlabFromWalls(SlabFromWalls),
+    /// „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
+    /// the operation on the slope arrows of a slab (see [`crate::SlopeOperation`]), in
+    /// `parameters.slopes` of its record; see `slab_slope.rs`. A layer the slab lacks and a
+    /// second slope without slope dividers are Validation Errors that block it; an ID that is
+    /// no slab, an index without a slope, a direction without length and a negative slope
+    /// are an invalid change.
+    EditSlabSlope(crate::SlabSlopeEdit),
 }
 
 /// Input of „Wand anlegen“, in metres.

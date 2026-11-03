@@ -95,6 +95,7 @@ fn play(
         "createSlabCutout" => orchestrator.create_slab_cutout(&arg(args, 0)),
         "editSlabOutline" => orchestrator.edit_slab_outline(&arg(args, 0)),
         "createSlabFromWalls" => orchestrator.create_slab_from_walls(&arg(args, 0)),
+        "editSlabSlope" => orchestrator.edit_slab_slope(&arg(args, 0)),
         "moveObjects" => orchestrator.move_objects(&arg::<Vec<String>>(args, 0), arg(args, 1)),
         "moveCorner" => orchestrator.move_corner(&arg(args, 0)),
         "splitWall" => orchestrator.split_wall(&arg(args, 0)),

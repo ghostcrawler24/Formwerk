@@ -103,6 +103,7 @@ export const PARAMETER_GROUPS: readonly {
   { group: "projectInfo", label: "Projektinfo" },
   { group: "units", label: "Einheiten" },
   { group: "elevation", label: "Höhenbezug" },
+  { group: "slope", label: "Gefälle" },
   { group: "general", label: "Allgemein" },
   { group: "surfaces", label: "Oberflächen" },
 ];

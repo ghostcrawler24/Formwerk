@@ -4,7 +4,10 @@
 //! A piece with a bulge becomes an arc of the profile (#304). Each cut-out is taken out of
 //! every layer, its faces named `cutout-<k>-edge-<n>` (#307).
 
-use geometry::{FaceNames, Profile, Segment, SlabBody, Solid};
+use geometry::{
+    DisplayMesh, FaceNames, GeometryError, Plane, Profile, Segment, SlabBody, SlabSlope, Solid,
+    SolidDefect,
+};
 use project_kernel::polygon::Vertex;
 
 mod support;
@@ -32,6 +35,7 @@ fn slab(layer_thicknesses: Vec<f64>) -> SlabBody {
         cutouts: Vec::new(),
         layer_priorities: Vec::new(),
         layer_kinds: Vec::new(),
+        slope: None,
     }
 }
 
@@ -125,6 +129,7 @@ fn a_circle_of_two_points_with_bulge_1_becomes_two_half_circles_and_its_area() {
         cutouts: Vec::new(),
         layer_priorities: Vec::new(),
         layer_kinds: Vec::new(),
+        slope: None,
     };
 
     let solids = circle.layer_solids();
@@ -212,4 +217,129 @@ fn a_cut_out_is_taken_out_of_every_layer_by_a_body_reaching_beyond_it() {
     .collect();
     assert_eq!(solids[1].face_names(), expected);
     assert!(matches!(solids[0], Solid::Difference(..)));
+}
+
+// --- slope (#314) --------------------------------------------------------------------------
+
+/// A rectangle of 4 × 3 m from the origin, its top at `top`, with `layer_thicknesses` and a
+/// slope of 2 % along x through `[x, 1, height]`, for the layer `layer` or the whole slab.
+fn sloped(
+    top: f64,
+    layer_thicknesses: Vec<f64>,
+    x: f64,
+    height: f64,
+    layer: Option<usize>,
+) -> SlabBody {
+    SlabBody {
+        entity_id: "slab-001".to_string(),
+        outline: [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+            .map(|point| Vertex { point, bulge: 0.0 })
+            .to_vec(),
+        top,
+        layer_thicknesses,
+        cutouts: Vec::new(),
+        layer_priorities: Vec::new(),
+        layer_kinds: Vec::new(),
+        slope: Some(SlabSlope {
+            plane: Plane {
+                point: [x, 1.0, height],
+                normal: [0.02, 0.0, 1.0],
+            },
+            layer,
+        }),
+    }
+}
+
+/// The volume a closed mesh encloses, from its triangles.
+fn volume(mesh: &DisplayMesh) -> f64 {
+    let at = |index: u32| -> [f64; 3] {
+        let start = index as usize * 3;
+        [0, 1, 2].map(|axis| f64::from(mesh.positions[start + axis]))
+    };
+    mesh.indices
+        .chunks(3)
+        .map(|triangle| {
+            let [a, b, c] = [at(triangle[0]), at(triangle[1]), at(triangle[2])];
+            (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                + a[2] * (b[0] * c[1] - b[1] * c[0]))
+                / 6.0
+        })
+        .sum()
+}
+
+/// The lowest and the highest z of the vertices of `meshes`.
+fn z_range(meshes: &[DisplayMesh]) -> [f64; 2] {
+    meshes
+        .iter()
+        .flat_map(|mesh| mesh.positions.chunks(3).map(|vertex| f64::from(vertex[2])))
+        .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], z| {
+            [low.min(z), high.max(z)]
+        })
+}
+
+#[track_caller]
+fn assert_close(actual: &[f64], expected: &[f64], tolerance: f64) {
+    assert!(
+        actual.len() == expected.len()
+            && actual
+                .iter()
+                .zip(expected)
+                .all(|(a, e)| (a - e).abs() <= tolerance),
+        "{actual:?} instead of {expected:?}"
+    );
+}
+
+#[test]
+fn a_slab_in_slope_keeps_its_layers_thick_and_reaches_from_its_low_to_its_high_point() {
+    // 2 % along x from the middle, top 3 m there: 0.04 m higher at x = 0, lower at x = 4.
+    let meshes = sloped(3.0, vec![0.05, 0.2], 2.0, 3.0, None)
+        .display_meshes(&PrismEngine)
+        .expect("the slab in slope should become display meshes");
+
+    let volumes: Vec<f64> = meshes.iter().map(volume).collect();
+    assert_close(&volumes, &[12.0 * 0.05, 12.0 * 0.2], 1e-5);
+    assert_close(&z_range(&meshes), &[2.71, 3.04], 1e-5);
+    let names: Vec<&str> = meshes[0]
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert!(
+        names.contains(&"top") && names.contains(&"boundary-1"),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn a_layer_in_slope_takes_the_layers_above_along_and_leaves_those_below_flat() {
+    // The middle layer of 0.015, 0.2 and 0.015 m falls 2 % along x from x = 0, so it is
+    // 0.2 m thick there and 0.12 m at x = 4: 0.16 m on average over 12 m².
+    let meshes = sloped(0.0, vec![0.015, 0.2, 0.015], 0.0, -0.015, Some(1))
+        .display_meshes(&PrismEngine)
+        .expect("the slab with a layer in slope should become display meshes");
+
+    let volumes: Vec<f64> = meshes.iter().map(volume).collect();
+    assert_close(&volumes, &[12.0 * 0.015, 12.0 * 0.16, 12.0 * 0.015], 1e-5);
+    assert_close(&z_range(&meshes[..1]), &[-0.095, 0.0], 1e-5);
+    assert_close(&z_range(&meshes[2..]), &[-0.23, -0.215], 1e-5);
+}
+
+#[test]
+fn a_slope_whose_plane_is_upright_is_reported_before_the_engine() {
+    let mut slab = sloped(0.0, vec![0.25], 0.0, 0.0, None);
+    slab.slope = Some(SlabSlope {
+        plane: Plane {
+            point: [0.0, 1.0, 0.0],
+            normal: [1.0, 0.0, 0.0],
+        },
+        layer: None,
+    });
+
+    assert_eq!(
+        slab.display_meshes(&PrismEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::PlaneAlongExtrusion,
+        })
+    );
 }

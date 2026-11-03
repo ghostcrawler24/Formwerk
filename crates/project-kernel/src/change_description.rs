@@ -27,6 +27,7 @@ use crate::slab_creation::create_slab;
 use crate::slab_cutout::create_slab_cutout;
 use crate::slab_edit::edit_slab_outline;
 use crate::slab_from_walls::create_slab_from_walls;
+use crate::slab_slope::edit_slab_slope;
 use crate::split_objects::split_objects;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
@@ -369,6 +370,12 @@ impl ProjectChange {
                 };
                 ChangeDescription::new(title, failure, move |snapshot| {
                     create_slab_from_walls(snapshot, wand)
+                })
+            }
+            Self::EditSlabSlope(edit) => {
+                let (title, failure) = edit.operation.wording();
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    edit_slab_slope(snapshot, edit)
                 })
             }
         }

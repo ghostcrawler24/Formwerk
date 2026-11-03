@@ -12,7 +12,8 @@
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
 //! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
-//! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`),
+//! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
+//! of a slab in `slab_slope.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -63,6 +64,7 @@ mod slab_creation;
 mod slab_cutout;
 mod slab_edit;
 mod slab_from_walls;
+mod slab_slope;
 mod state;
 mod storey_change;
 mod storey_move;
@@ -100,7 +102,7 @@ pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSlab,
-    SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    SceneSlope, SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
@@ -109,6 +111,7 @@ pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
+pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use state::ProjectPenSet;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;

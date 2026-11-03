@@ -46,6 +46,8 @@ pub enum ParameterGroup {
     General,
     /// „Oberflächen“: the Surface of each side of a wall (#187).
     Surfaces,
+    /// „Gefälle“: the minimum slope of the Project Settings (#314).
+    Slope,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.

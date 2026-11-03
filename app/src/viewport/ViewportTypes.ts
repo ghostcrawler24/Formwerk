@@ -44,13 +44,21 @@ export interface ViewportWall extends PlanWall {
 /**
  * A slab in plan (#309), whose points and edges a click can hit while it is selected: its
  * outline and its cut-outs, closed rings of points each with the bulge of the piece to the
- * next one (ADR 0013). A `SceneSlab` of `BackendClient` is one.
+ * next one (ADR 0013), and its slope arrows (#314), each with its start and its direction
+ * of unit length, in metres; none if it has none. A `SceneSlab` of `BackendClient` is one.
  */
 export interface ViewportSlab {
   /** ID of the slab (a Project Entity ID). */
   readonly entityId: string;
   readonly outline: readonly ViewportRingPoint[];
   readonly cutouts?: readonly (readonly ViewportRingPoint[])[] | null;
+  readonly slopes?: readonly ViewportSlope[] | null;
+}
+
+/** A slope arrow of a slab in plan (#314): its start and its direction of unit length. */
+export interface ViewportSlope {
+  readonly start: readonly [number, number];
+  readonly direction: readonly [number, number];
 }
 
 /** A point of a ring of a slab and the bulge of the piece to the next one (0 straight). */
@@ -242,7 +250,10 @@ export interface ViewportPlanLine {
 export interface ViewportScene {
   readonly meshes: readonly ViewportMesh[];
   readonly walls?: readonly ViewportWall[];
-  /** The slabs in plan, whose points and edges a click hits while they are shown (#309). */
+  /**
+   * The slabs in plan, whose points and edges (#309) and slope arrows (#314) a click hits while
+   * they are shown.
+   */
   readonly slabs?: readonly ViewportSlab[] | null;
   readonly cutPolygons?: readonly ViewportCutPolygon[];
   readonly outlines?: readonly ViewportOutline[];
@@ -267,7 +278,8 @@ export interface ViewportScene {
  * (`"referenceLine"`, with `point`, the click projected onto the line); a point of a ring of a
  * slab (`"vertex"`, the point `index` of `ring`, from 0, at `point`) and an edge of it between
  * its points (`"edge"`, the edge `edge` from point `edge` to the next, with `point`, the click
- * projected onto it), #309.
+ * projected onto it), #309; the shaft of a slope arrow of a slab (`"slopeArrow"`, #314, with
+ * `index`, its place in `parameters.slopes` from 0).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
@@ -286,7 +298,8 @@ export type ViewportHotspot =
       readonly ring: ViewportRing;
       readonly edge: number;
       readonly point: ProjectPoint;
-    };
+    }
+  | { readonly kind: "slopeArrow"; readonly entityId: string; readonly index: number };
 
 /**
  * A line of the preview, e.g. the axis of the wall the wall tool would create; with an

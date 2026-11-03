@@ -15,12 +15,20 @@ const LABELS: Readonly<Record<TrackerField, string>> = {
   x: "X",
   y: "Y",
   dz: "Höhenunterschied",
+  slope: "Gefälle",
+  layer: "Schicht",
 };
+
+/** The unit symbol after the field `name`: ° for the angle, % for the slope, none for a layer. */
+function unitOf(name: TrackerField, lengthUnit: string): string {
+  return name === "angle" ? "°" : name === "slope" ? "%" : name === "layer" ? "" : lengthUnit;
+}
 
 /**
  * The tracker (Tracker, Eingabefeld am Zeiger) of `field` over the viewport, at `at` in px
  * from its top left corner, beside the pointer: one input for each field it offers, named
- * „Länge“, „Winkel“, „Δx“, „Δy“, „X“ and „Y“ (or „Höhenunterschied“ for „Erhöhen“),
+ * „Länge“, „Winkel“, „Δx“, „Δy“, „X“ and „Y“ (or „Höhenunterschied“ for „Erhöhen“, „Gefälle“
+ * in % and „Schicht“ for „Gefälle“, #314),
  * lengths in the length unit of the project and the angle in degrees, the one with the focus focused. A field holds what is typed; one not
  * typed shows its live value as placeholder. Enter, Tab, Shift+Tab and Escape go to `field`;
  * Tab moves no focus of the page. A field marked invalid says so to screen readers. After the
@@ -74,7 +82,7 @@ export function PointerInput({
             onEscape={field.onEscape}
             onKeyDown={onKeyDown}
           />
-          <span>{name === "angle" ? "°" : lengthSymbol(units)}</span>
+          <span>{unitOf(name, lengthSymbol(units))}</span>
         </label>
       ))}
       {(field.readouts ?? []).map((readout) => (

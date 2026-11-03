@@ -282,4 +282,7 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M12 9h3.5M14 7.5L15.5 9 14 10.5" />
     </>
   ),
+  // The Edit Action „Gefälle“ of a slab (#314).
+  // An arrow falling along a sloped line, over the level ground (Gefälle).
+  slope: <path d="M3 5l12 6M12.8 7.7L15 11l-4 .2M2.5 15h13" strokeLinejoin="round" />,
 };

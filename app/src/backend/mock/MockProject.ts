@@ -391,7 +391,8 @@ function mockEntities({ project, parameters, attributes }: MockProjectState): Mo
         project.scenes.map((scene) => [
           scene.walls.filter((wall) => wall.entityId === entityId),
           scene.meshes.filter((mesh) => mesh.entityId === entityId),
-          // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307).
+          // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307)
+          // or its slope arrows (#314).
           (scene.slabs ?? []).filter((slab) => slab.entityId === entityId),
         ]),
         project.geometryHints.filter((hint) => hint.entityId === entityId),

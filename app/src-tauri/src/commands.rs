@@ -20,8 +20,8 @@ use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
     Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, ObjectParameter,
     ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
-    ProjectState, RecentProject, SlabFromWalls, SlabOutlineEdit, StoreyEntry, WallAdjust,
-    WallChain, WallCurve, WallSplit, WallTrim,
+    ProjectState, RecentProject, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
+    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -439,6 +439,14 @@ backend_commands! {
     /// yet), or the project folder could not be read or written.
     fn create_slab_cutout(cutout: NewSlabCutout) -> Result<ChangeResult, ErrorMessage>
         => create_slab_cutout(&cutout);
+    /// „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
+    /// the operation `edit.operation` (`kind` `set`, `move`, `turn` or `delete`) on the slope
+    /// arrows of the slab `edit.slabId`, one Undo Step named after it that writes only the
+    /// slab's record. A slope naming a layer the slab lacks is `blocked` („Das Gefälle wurde
+    /// nicht gesetzt: …“); an error means there is no open project, the ID is no slab, the
+    /// index names no slope, the direction has no length or the slope is negative.
+    fn edit_slab_slope(edit: SlabSlopeEdit) -> Result<ChangeResult, ErrorMessage>
+        => edit_slab_slope(&edit);
 
     /// „Umriss bearbeiten“: does `edit.operation` to the ring `edit.ring` (the outline or the
     /// cut-out at `index`, from 0) of the slab `edit.slabId`: insert a point after point
