@@ -918,3 +918,75 @@ fn einstellungen_aendern_decke() {
         ],
     );
 }
+
+/// What the magic wand of the tool *Decke* sends at `point` along `edge`, over the slab
+/// `slab_id` or for a new slab 0.25 m thick on Layer `layer-001` (#317).
+fn magic_wand(point: [f64; 2], edge: &str, slab_id: Option<&str>) -> serde_json::Value {
+    json!({
+        "baseStorey": "storey-ground",
+        "point": point,
+        "edge": edge,
+        "slabId": slab_id,
+        "parameters": slab(&[])["parameters"],
+    })
+}
+
+#[test]
+fn decke_aus_waenden() {
+    check_parity(
+        "decke-aus-waenden",
+        "„Decke aus Wänden“ (#317, Zauberstab): ein Rechteck aus Wänden von 6 × 4 m, durch eine          Wand mit T-Anschlüssen in zwei Räume geteilt, die rechte Wand zum Halbkreis gekrümmt;          eine Decke an den Innenkanten des linken Raums, eine an den Achsen des rechten, eine an          den Außenkanten, darin eine Aussparung aus dem rechten Raum, dann ein Klick außerhalb          (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [
+                        wall([0.0, 0.0], [6.0, 0.0]),
+                        wall([6.0, 0.0], [6.0, 4.0]),
+                        wall([6.0, 4.0], [0.0, 4.0]),
+                        wall([0.0, 4.0], [0.0, 0.0])
+                    ],
+                    "closed"
+                ]),
+            ),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([3.0, 0.0], [3.0, 4.0]),
+                    json!({
+                        "start": [],
+                        "end": [],
+                        "startOnBody": ["wall-001"],
+                        "endOnBody": ["wall-003"],
+                    }),
+                )]),
+            ),
+            call(
+                "curveWall",
+                json!([{ "wallId": "wall-002", "through": [8.0, 2.0] }]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([1.0, 2.0], "inside", None)]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([4.5, 2.0], "axis", None)]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([1.0, 2.0], "outside", None)]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([4.5, 2.0], "inside", Some("slab-003"))]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([10.0, 10.0], "inside", None)]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

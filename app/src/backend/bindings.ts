@@ -609,6 +609,24 @@ async editSlabOutline(edit: SlabOutlineEdit) : Promise<Result<ChangeResult, Erro
 }
 },
 /**
+ * „Decke aus Wänden“ (Zauberstab): a new slab whose outline is the smallest area round
+ * `wand.point` (`[x, y]` in metres in plan) that the walls of `wand.baseStorey` enclose,
+ * along their inner faces, outer faces or axes (`wand.edge`), counter-clockwise from its
+ * corner at the bottom left, arcs as bulges; with `wand.slabId` a cut-out of that slab
+ * instead. Accepted, it is the Undo Step „Decke aus Wänden“ or „Aussparung aus Wänden“.
+ * An error means there is no open project, the point lies in a wall or in no area the
+ * walls enclose, a parameter is unknown or of the wrong kind, or the project folder could
+ * not be read or written.
+ */
+async createSlabFromWalls(wand: SlabFromWalls) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_slab_from_walls", { wand }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2905,6 +2923,31 @@ aiAccess?: AiAccess;
  */
 proposed?: AiProposed | null }
 /**
+ * Input of „Decke aus Wänden“, as the UI sends it; lengths in metres.
+ */
+export type SlabFromWalls = { 
+/**
+ * ID of the Storey whose walls count, e.g. `storey-ground`; the new slab stands on it.
+ */
+baseStorey: string; 
+/**
+ * The point clicked in plan, `[x, y]`, inside the area.
+ */
+point: [number, number]; 
+/**
+ * Which edges of the walls the outline follows.
+ */
+edge: WallEdge; 
+/**
+ * The slab the area becomes a cut-out of; `null` for a new slab.
+ */
+slabId: string | null; 
+/**
+ * The parameters of a new slab, e.g. the Werkzeug-Voreinstellungen: thickness or
+ * Assembly, Layer.
+ */
+parameters: ParameterSetting[] }
+/**
  * Input of „Umriss bearbeiten“, as the UI sends it; lengths in metres.
  */
 export type SlabOutlineEdit = { 
@@ -3134,6 +3177,22 @@ wallId: string;
  * between the ends makes the wall straight.
  */
 through: [number, number] }
+/**
+ * Which edges of the walls the outline of „Decke aus Wänden“ follows.
+ */
+export type WallEdge = 
+/**
+ * The faces of the walls towards the area (Innenkanten).
+ */
+"inside" | 
+/**
+ * The faces of the walls away from it, round all walls that enclose it (Außenkanten).
+ */
+"outside" | 
+/**
+ * The axes of the walls (Achsen).
+ */
+"axis"
 /**
  * One end of a wall's axis.
  */

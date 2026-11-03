@@ -24,6 +24,7 @@ use crate::object_parameters::ParameterSetting;
 use crate::restoration::undo_and_redo;
 use crate::slab_cutout::NewSlabCutout;
 use crate::slab_edit::SlabOutlineEdit;
+use crate::slab_from_walls::SlabFromWalls;
 use crate::storey_change::StoreyEntry;
 use crate::transform::ObjectTransform;
 use crate::wall_adjust::WallAdjust;
@@ -239,6 +240,12 @@ pub enum ProjectChange {
     /// point, edge or cut-out the slab lacks, a ring that would cross itself and deleting one
     /// of the last three points are an invalid change.
     EditSlabOutline(SlabOutlineEdit),
+    /// „Decke aus Wänden“ (#317, Zauberstab): a new slab whose outline is the smallest area
+    /// round a point that the walls of a Storey enclose, along their inner faces, outer faces
+    /// or axes; with a slab as target a cut-out of it instead (see [`SlabFromWalls`]). A
+    /// point in a wall or in no enclosed area is an invalid change; the outline is checked as
+    /// with „Decke anlegen“ and „Aussparung anlegen“.
+    CreateSlabFromWalls(SlabFromWalls),
 }
 
 /// Input of „Wand anlegen“, in metres.

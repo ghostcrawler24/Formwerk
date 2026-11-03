@@ -12,8 +12,10 @@ import { useBackend } from "../backend/BackendContext";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { bulgeOfArcAngle, type Vertex } from "../plan/Polygon";
+import type { WallEdge } from "../plan/SlabFromWalls";
 import { roundCoordinate } from "../plan/WallPlan";
-import { useShortcuts } from "../shortcuts/useShortcuts";
+import { useHeldKey } from "../shortcuts/useHeldKey";
+import { useShortcuts, type Letter } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import { usePointerField } from "./PointerField";
@@ -21,6 +23,7 @@ import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog
 import { slabFields } from "./SlabInfobox";
 import { infoboxLengthFormat } from "./WallInfobox";
 import { useOpenDialog } from "../layout/contract";
+import { roundToMillimetres } from "./Millimetres";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import type { SlabToolPresets, ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
@@ -42,12 +45,30 @@ import {
  * corners), „Gedrehtes Rechteck“ (a side, then its depth) and „Kreis“ (centre and radius,
  * #304). Each draws its outline with the rule of the wall method of the same shape (see
  * {@link WALL_METHODS}), with the same tracker and preview, the circle as two half arcs; the
- * outline is the start points of its walls, each with the bulge of its arc.
+ * outline is the start points of its walls, each with the bulge of its arc. „Zauberstab“ (#317)
+ * draws nothing: a click into an area that walls enclose makes the slab of it (see
+ * {@link MAGIC_WAND_KEY}).
  */
-export type SlabMethod = "polygon" | "rectangle" | "rotatedRectangle" | "circle";
+export type SlabMethod = "polygon" | "rectangle" | "rotatedRectangle" | "circle" | "magicWand";
 
 /** The method of the tool *Decke*, for every tab and the session; not stored. */
 export const SLAB_METHOD = sessionSetting<SlabMethod>("polygon");
+
+/**
+ * The key that, held down, makes a click of any method of the tool *Decke* the magic wand
+ * (#317): Z for Zauberstab. The space bar stays „Ansicht verschieben“.
+ */
+export const MAGIC_WAND_KEY: Letter = "Z";
+
+/** The edges of the walls the magic wand follows, for every tab and the session; not stored. */
+export const MAGIC_WAND_EDGE = sessionSetting<WallEdge>("inside");
+
+/** The edges of the field „Kante“, in its order. */
+const MAGIC_WAND_EDGES: readonly { readonly value: WallEdge; readonly label: string }[] = [
+  { value: "inside", label: "Innenkanten" },
+  { value: "outside", label: "Außenkanten" },
+  { value: "axis", label: "Achsen" },
+];
 
 /** How a method of the tool *Decke* turns its points into walls along the outline. */
 type SlabDrawing = Omit<WallMethodRule, "value" | "label" | "icon">;
@@ -59,8 +80,11 @@ interface SlabMethodRule {
   readonly label: string;
   /** Its symbol in the infobox. */
   readonly icon: ActionIcon;
-  /** The rule whose walls run along the outline: a wall method's, or that of the circle. */
-  readonly draws: SlabDrawing;
+  /**
+   * The rule whose walls run along the outline: a wall method's, or that of the circle; `null`
+   * for the magic wand, which draws nothing.
+   */
+  readonly draws: SlabDrawing | null;
 }
 
 /**
@@ -95,9 +119,12 @@ const CIRCLE: SlabDrawing = {
   },
 };
 
+/** The rule of „Polygon“, which the magic wand keeps for the clicks without its key. */
+const POLYGON: SlabDrawing = wallMethod("polywall");
+
 /** The methods, in the order of the infobox; the first one is the start. */
 export const SLAB_METHODS: readonly SlabMethodRule[] = [
-  { value: "polygon", label: "Polygon", icon: "polygon", draws: wallMethod("polywall") },
+  { value: "polygon", label: "Polygon", icon: "polygon", draws: POLYGON },
   { value: "rectangle", label: "Rechteck", icon: "rectangle", draws: wallMethod("rectangle") },
   {
     value: "rotatedRectangle",
@@ -106,6 +133,7 @@ export const SLAB_METHODS: readonly SlabMethodRule[] = [
     draws: wallMethod("rotatedRectangle"),
   },
   { value: "circle", label: "Kreis", icon: "circle", draws: CIRCLE },
+  { value: "magicWand", label: "Zauberstab", icon: "magic-wand", draws: null },
 ];
 
 /**
@@ -124,6 +152,13 @@ export const SLAB_METHODS: readonly SlabMethodRule[] = [
  * switching the tool on keeps that selection; otherwise switching it on clears the selection.
  * The answer of the backend goes to `handleChange`, so the new slab or the hole appears at once
  * and a change the kernel blocks or refuses shows its message.
+ *
+ * The magic wand (#317): with the method „Zauberstab“, or with {@link MAGIC_WAND_KEY} held down
+ * before the first point of any method, a click into an area that walls of the Storey enclose
+ * makes the slab of it, „Decke aus Wänden“ (`createSlabFromWalls`), along the inner faces, the
+ * outer faces or the axes of the walls as the field „Kante“ says (shown with the method or the
+ * key); over exactly one selected slab, a cut-out of it. A click in no enclosed area shows the
+ * kernel's message.
  */
 export const SLAB_TOOL = {
   id: "slab",
@@ -144,8 +179,10 @@ function useSlabInstance({
   const backend = useBackend();
   const units = useUnits();
   const [method, setMethod] = useSessionSetting(SLAB_METHOD);
+  const [edge, setEdge] = useSessionSetting(MAGIC_WAND_EDGE);
   const slabRule = SLAB_METHODS.find((rule) => rule.value === method) ?? SLAB_METHODS[0];
-  const rule = slabRule.draws;
+  const rule = slabRule.draws ?? POLYGON;
+  const held = useHeldKey(MAGIC_WAND_KEY, active);
   const walls = scene.walls;
   // The points set so far, and the pointer since.
   const [points, setPoints] = useState<readonly ConnectedPoint[]>([]);
@@ -161,6 +198,8 @@ function useSlabInstance({
   const [live, setLive] = useState<string | null>(null);
   const last = points.at(-1) ?? null;
   const drawing = last !== null;
+  // A click is the magic wand: its method, or its key held down before the first point.
+  const wand = !drawing && (slabRule.draws === null || held);
   const chain = rule.points === null;
   const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
   // The parameter list of the slab, for the fields of the infobox.
@@ -258,6 +297,14 @@ function useSlabInstance({
     if (!active) {
       return;
     }
+    if (wand) {
+      setAidPreview([]);
+      setLive(null);
+      if (event.kind !== "move") {
+        void wandAt(event.point);
+      }
+      return;
+    }
     const aid = drawingAid({ pointer: event, walls, origin: last?.point, aids, units });
     const closing = closesOn(event);
     const moved = last === null ? null : (rule.nextPoint?.(points, aid.point.point, context) ?? null);
@@ -349,6 +396,23 @@ function useSlabInstance({
     handleChange(await backend.createSlab(slab));
   };
 
+  /** „Decke aus Wänden“ at `point`, or over the selected slab its cut-out (#317). */
+  const wandAt = async (point: ProjectPoint) => {
+    const target = selectedSlab(selection.ids, scene.slabs);
+    const parameters =
+      target !== null ? [] : (presets ?? (await (loading.current ?? loadPresets(backend))));
+    handleChange(
+      await backend.createSlabFromWalls({
+        baseStorey: storeyId,
+        // Rounded to millimetres, like a point the drawing aid does not snap.
+        point: [roundToMillimetres(point.x), roundToMillimetres(point.y)],
+        edge,
+        slabId: target?.entityId ?? null,
+        parameters: [...parameters],
+      }),
+    );
+  };
+
   useShortcuts(
     active && chain && drawing
       ? {
@@ -388,9 +452,12 @@ function useSlabInstance({
     : method === "rectangle"
       ? "Gegenüberliegende Ecke klicken, Escape bricht ab."
       : `${next} klicken, Escape bricht ab.`;
+  const edgeLabel = MAGIC_WAND_EDGES.find(({ value }) => value === edge)?.label ?? "Innenkanten";
   const hint = !active
     ? null
-    : field !== null
+    : wand
+      ? `${startValues}. Zauberstab: in einen von Wänden umschlossenen Bereich klicken (${edgeLabel}).`
+      : field !== null
       ? `${startValues}. Enter setzt den Punkt, Tab wechselt das Feld, Escape schließt das Feld.`
       : drawing
         ? `${startValues}. ${step}`
@@ -427,6 +494,7 @@ function useSlabInstance({
             cancel();
             setMethod(next);
           }),
+          ...(slabRule.draws === null || held ? [edgeField(edge, setEdge)] : []),
           // The values of the next slab, from its Werkzeug-Voreinstellungen: a change saves
           // them (no change to the project, no Undo Step).
           ...(presets === null || list.length === 0
@@ -524,6 +592,26 @@ function methodField(method: SlabMethod, onChoose: (method: SlabMethod) => void)
     options: SLAB_METHODS.map(({ value, label, icon }) => ({ value, label, icon })),
     onChoose: (value) => {
       const chosen = SLAB_METHODS.find((rule) => rule.value === value);
+      if (chosen !== undefined) {
+        onChoose(chosen.value);
+      }
+    },
+  };
+}
+
+/**
+ * The field „Kante“ of the magic wand (#317): which edges of the walls the outline follows,
+ * `edge` chosen; a new one goes to `onChoose`, for the session.
+ */
+function edgeField(edge: WallEdge, onChoose: (edge: WallEdge) => void): InfoboxField {
+  return {
+    kind: "choice",
+    id: "slab-magic-wand-edge",
+    label: "Kante",
+    value: edge,
+    options: MAGIC_WAND_EDGES.map(({ value, label }) => ({ value, label })),
+    onChoose: (value) => {
+      const chosen = MAGIC_WAND_EDGES.find((option) => option.value === value);
       if (chosen !== undefined) {
         onChoose(chosen.value);
       }

@@ -20,8 +20,8 @@ use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
     Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, ObjectParameter,
     ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
-    ProjectState, RecentProject, SlabOutlineEdit, StoreyEntry, WallAdjust, WallChain, WallCurve,
-    WallSplit, WallTrim,
+    ProjectState, RecentProject, SlabFromWalls, SlabOutlineEdit, StoreyEntry, WallAdjust,
+    WallChain, WallCurve, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -451,6 +451,17 @@ backend_commands! {
     /// or the project folder could not be read or written.
     fn edit_slab_outline(edit: SlabOutlineEdit) -> Result<ChangeResult, ErrorMessage>
         => edit_slab_outline(&edit);
+
+    /// „Decke aus Wänden“ (Zauberstab): a new slab whose outline is the smallest area round
+    /// `wand.point` (`[x, y]` in metres in plan) that the walls of `wand.baseStorey` enclose,
+    /// along their inner faces, outer faces or axes (`wand.edge`), counter-clockwise from its
+    /// corner at the bottom left, arcs as bulges; with `wand.slabId` a cut-out of that slab
+    /// instead. Accepted, it is the Undo Step „Decke aus Wänden“ or „Aussparung aus Wänden“.
+    /// An error means there is no open project, the point lies in a wall or in no area the
+    /// walls enclose, a parameter is unknown or of the wrong kind, or the project folder could
+    /// not be read or written.
+    fn create_slab_from_walls(wand: SlabFromWalls) -> Result<ChangeResult, ErrorMessage>
+        => create_slab_from_walls(&wand);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

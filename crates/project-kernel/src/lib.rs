@@ -47,6 +47,7 @@ mod side_surfaces;
 mod slab_creation;
 mod slab_cutout;
 mod slab_edit;
+mod slab_from_walls;
 mod split_objects;
 mod storey_change;
 mod storey_move;
@@ -129,6 +130,7 @@ pub use representation::{
 pub use restoration::RecordRestoration;
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
+pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{

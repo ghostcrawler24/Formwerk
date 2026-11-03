@@ -35,6 +35,7 @@ import type {
   ProjectState,
   RecentProject,
   Result,
+  SlabFromWalls,
   SlabOutlineEdit,
   StoreyEntry,
   WallAdjust,
@@ -87,6 +88,7 @@ import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
 import { createSlab } from "./mock/changes/CreateSlab";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
+import { createSlabFromWalls } from "./mock/changes/CreateSlabFromWalls";
 import {
   MOCK_SLAB_PARAMETERS,
   MOCK_SLAB_PRESET_PARAMETERS,
@@ -745,6 +747,17 @@ export class MockBackendClient implements BackendClient {
       deletePoint: ["Punkt löschen", "Der Punkt wurde nicht gelöscht"],
     }[edit.operation.kind];
     return this.#apply(editSlabOutline(edit), title, failure);
+  }
+
+  /** „Decke aus Wänden“ (#317, Zauberstab), see {@link createSlabFromWalls}. */
+  createSlabFromWalls(wand: SlabFromWalls): Promise<Result<ChangeResult, ErrorMessage>> {
+    return wand.slabId == null
+      ? this.#apply(createSlabFromWalls(wand), "Decke aus Wänden", "Die Decke wurde nicht angelegt")
+      : this.#apply(
+          createSlabFromWalls(wand),
+          "Aussparung aus Wänden",
+          "Die Aussparung wurde nicht angelegt",
+        );
   }
 
   /** „Wände anlegen“, see {@link createWalls}. */

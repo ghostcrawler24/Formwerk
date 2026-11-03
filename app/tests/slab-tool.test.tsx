@@ -72,6 +72,7 @@ test("the tool „Decke“ is a symbol in the toolbar with the key F, and its me
     "Rechteck",
     "Gedrehtes Rechteck",
     "Kreis",
+    "Zauberstab",
   ]);
   for (const method of methods) {
     expect(method).toHaveTextContent("");

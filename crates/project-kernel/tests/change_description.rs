@@ -4,8 +4,9 @@
 
 use project_kernel::{
     AiAccess, CornerMove, NewSlab, NewSlabCutout, NewWall, ObjectTransform, OutlineOperation,
-    OutlineRing, ProjectChange, RecordReplacement, SlabOutlineEdit, StoreyEntry, Transformation,
-    WallAdjust, WallChain, WallConnections, WallCurve, WallEnd, WallEndRef, WallSplit, WallTrim,
+    OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls, SlabOutlineEdit, StoreyEntry,
+    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEdge, WallEnd,
+    WallEndRef, WallSplit, WallTrim,
 };
 
 /// One change per variant of [`ProjectChange`], and per value its description depends on,
@@ -332,6 +333,30 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Punkt wurde nicht gelöscht",
             false,
         ),
+        (
+            ProjectChange::CreateSlabFromWalls(SlabFromWalls {
+                base_storey: "storey-ground".to_string(),
+                point: [1.0, 1.0],
+                edge: WallEdge::Inside,
+                slab_id: None,
+                parameters: Vec::new(),
+            }),
+            "Decke aus Wänden",
+            "Die Decke wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::CreateSlabFromWalls(SlabFromWalls {
+                base_storey: "storey-ground".to_string(),
+                point: [1.0, 1.0],
+                edge: WallEdge::Axis,
+                slab_id: Some("slab-001".to_string()),
+                parameters: Vec::new(),
+            }),
+            "Aussparung aus Wänden",
+            "Die Aussparung wurde nicht angelegt",
+            false,
+        ),
     ]
 }
 
@@ -365,10 +390,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::CreateSlab(_) => 23,
         ProjectChange::CreateSlabCutout(_) => 24,
         ProjectChange::EditSlabOutline(_) => 25,
+        ProjectChange::CreateSlabFromWalls(_) => 26,
     }
 }
 
-const VARIANTS: usize = 26;
+const VARIANTS: usize = 27;
 
 #[test]
 fn every_variant_is_described() {

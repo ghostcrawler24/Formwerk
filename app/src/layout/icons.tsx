@@ -251,4 +251,12 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <circle cx="15.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
     </>
   ),
+  // The method Zauberstab of the tool Decke (#317).
+  // A wand from the bottom left with a star of four rays at its tip (Zauberstab).
+  "magic-wand": (
+    <>
+      <path d="M3 15l7.5-7.5" strokeWidth="2" strokeLinecap="round" />
+      <path d="M12.5 1.5v3M12.5 8.5v3M8 6h3M14 6h3M9.5 3l1.2 1.2M14.3 7.8l1.2 1.2M15.5 3l-1.2 1.2" strokeLinecap="round" />
+    </>
+  ),
 };

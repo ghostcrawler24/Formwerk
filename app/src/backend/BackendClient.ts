@@ -44,6 +44,7 @@ export type {
   SceneSlab,
   SceneSurface,
   SceneWall,
+  SlabFromWalls,
   SlabOutlineEdit,
   StoreyEntry,
   StoreyScene,

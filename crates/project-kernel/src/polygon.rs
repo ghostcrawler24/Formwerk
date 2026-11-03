@@ -9,6 +9,7 @@
 //! by where they lie. Arcs are cut exactly: a part of an arc keeps its circle, its bulge the
 //! tangent of a quarter of its part of the angle.
 
+use std::cmp::Ordering;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::plane::{
@@ -730,32 +731,11 @@ fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
                 rings.push(without_straight_corners(&ring));
                 break;
             }
-            let turn = |next: &Piece| {
-                let (before, after) = (last.arriving(), next.leaving());
-                let angle = cross(before, after).atan2(dot(before, after));
-                if PI - angle.abs() > TOLERANCE {
-                    angle
-                } else if next.curvature() > -last.curvature() {
-                    // Back along `last`, bending to the left of it run backwards: to the
-                    // right of the way `last` came.
-                    -PI
-                } else {
-                    PI
-                }
-            };
             let next = (0..pieces.len())
                 .filter(|&index| {
                     !used[index] && distance(pieces[index].from(), last.to()) <= TOLERANCE
                 })
-                .max_by(|&a, &b| {
-                    let (a, b) = (&pieces[a], &pieces[b]);
-                    let (first, second) = (turn(a), turn(b));
-                    if (first - second).abs() <= TOLERANCE {
-                        a.curvature().total_cmp(&b.curvature())
-                    } else {
-                        first.total_cmp(&second)
-                    }
-                });
+                .max_by(|&a, &b| farther_left(&last, &pieces[a], &pieces[b]));
             // A chain that does not close, which pieces cut from two rings do not make.
             let Some(next) = next else {
                 break;
@@ -765,6 +745,32 @@ fn rings(pieces: Vec<Piece>) -> Vec<Vec<Vertex>> {
         }
     }
     rings
+}
+
+/// How `a` and `b`, two pieces that start where `last` ends, turn from it, the one that turns
+/// farther to the left greater ([`rings`]): by the direction they leave in; in the same
+/// direction, the one that bends farther to the left; one that leaves back the way `last` came
+/// lies on the side it bends to.
+fn farther_left(last: &Piece, a: &Piece, b: &Piece) -> Ordering {
+    let turn = |next: &Piece| {
+        let (before, after) = (last.arriving(), next.leaving());
+        let angle = cross(before, after).atan2(dot(before, after));
+        if PI - angle.abs() > TOLERANCE {
+            angle
+        } else if next.curvature() > -last.curvature() {
+            // Back along `last`, bending to the left of it run backwards: to the right of the
+            // way `last` came.
+            -PI
+        } else {
+            PI
+        }
+    };
+    let (first, second) = (turn(a), turn(b));
+    if (first - second).abs() <= TOLERANCE {
+        a.curvature().total_cmp(&b.curvature())
+    } else {
+        first.total_cmp(&second)
+    }
 }
 
 /// The corners of the closed chain of pieces `ring`, each with the bulge of its piece, without
@@ -791,4 +797,135 @@ fn without_straight_corners(ring: &[Piece]) -> Vec<Vertex> {
             bulge: piece.bulge(),
         })
         .collect()
+}
+
+/// The area inside any of the rings `all`, as rings as with [`union`]: counter-clockwise
+/// around each piece of it and clockwise around the holes in it (#317), e.g. the footprints
+/// of walls and the rooms between them. Each ring is cut where any other meets it; a stretch
+/// of boundary that several rings share running the same way counts once, one they share
+/// running opposite ways (two areas side by side) not at all.
+pub fn union_all(all: &[Vec<Vertex>]) -> Vec<Vec<Vertex>> {
+    let counted: Vec<Vec<Vertex>> = all.iter().map(|ring| counter_clockwise(ring)).collect();
+    let pieces: Vec<Vec<Piece>> = counted.iter().map(|ring| ring_pieces(ring)).collect();
+    let mut kept = Vec::new();
+    for (index, own) in pieces.iter().enumerate() {
+        for piece in own {
+            let points = pieces
+                .iter()
+                .enumerate()
+                .filter(|&(other, _)| other != index)
+                .flat_map(|(_, others)| others.iter().flat_map(|other| crossings(piece, other)));
+            for part in piece.cut_at(points) {
+                let outside = counted.iter().enumerate().all(|(other, ring)| {
+                    other == index
+                        || match side(&part, ring) {
+                            Side::Outside => true,
+                            // Kept by the first of the rings that share it.
+                            Side::Along => other > index,
+                            Side::Inside | Side::Against => false,
+                        }
+                });
+                if outside {
+                    kept.push(part);
+                }
+            }
+        }
+    }
+    rings(kept)
+}
+
+/// Whether the ring `vertices` encloses `point`, a point not on its boundary, whichever way
+/// it runs.
+pub fn encloses_point(vertices: &[Vertex], point: Point) -> bool {
+    encloses(vertices, point)
+}
+
+/// The smallest area round `point` that the pieces `pieces` enclose, e.g. the axes of walls
+/// (#317): as a ring counter-clockwise, each corner where pieces meet or cross. Pieces with
+/// an end that no other piece meets lead nowhere and do not count, nor does a piece twice.
+/// `None` if they enclose no area round `point`.
+pub fn enclosure(pieces: &[Piece], point: Point) -> Option<Vec<Vertex>> {
+    let mut cut: Vec<Piece> = Vec::new();
+    for (index, piece) in pieces.iter().enumerate() {
+        let points = pieces
+            .iter()
+            .enumerate()
+            .filter(|&(other, _)| other != index)
+            .flat_map(|(_, other)| crossings(piece, other));
+        for part in piece.cut_at(points) {
+            if !cut.iter().any(|other| same_piece(other, &part)) {
+                cut.push(part);
+            }
+        }
+    }
+    // Without the pieces with a loose end, until none is left.
+    loop {
+        let meeting = |end: Point| {
+            cut.iter()
+                .map(|piece| {
+                    usize::from(distance(piece.from(), end) <= TOLERANCE)
+                        + usize::from(distance(piece.to(), end) <= TOLERANCE)
+                })
+                .sum::<usize>()
+        };
+        let loose: Vec<bool> = cut
+            .iter()
+            .map(|piece| meeting(piece.from()) < 2 || meeting(piece.to()) < 2)
+            .collect();
+        if !loose.contains(&true) {
+            break;
+        }
+        let mut flags = loose.into_iter();
+        cut.retain(|_| !flags.next().unwrap_or(false));
+    }
+    // Each piece both ways, the way back next to it; every area between them lies to the left
+    // of the ring that goes round it turning farthest to the left at each corner, never back
+    // along the piece it came by.
+    let directed: Vec<Piece> = cut
+        .iter()
+        .flat_map(|piece| [*piece, piece.reversed()])
+        .collect();
+    let mut used = vec![false; directed.len()];
+    let mut smallest: Option<(f64, Vec<Vertex>)> = None;
+    for first in 0..directed.len() {
+        if used[first] {
+            continue;
+        }
+        let mut ring = vec![first];
+        let closed = loop {
+            let last = ring[ring.len() - 1];
+            used[last] = true;
+            let from = &directed[last];
+            let next = (0..directed.len())
+                .filter(|&index| {
+                    index != (last ^ 1) && distance(directed[index].from(), from.to()) <= TOLERANCE
+                })
+                .max_by(|&a, &b| farther_left(from, &directed[a], &directed[b]));
+            match next {
+                Some(next) if next == first => break true,
+                Some(next) if !used[next] && ring.len() < directed.len() => ring.push(next),
+                _ => break false,
+            }
+        };
+        if !closed {
+            continue;
+        }
+        let pieces: Vec<Piece> = ring.iter().map(|&index| directed[index]).collect();
+        let vertices = without_straight_corners(&pieces);
+        let area = signed_area(&vertices);
+        if area > 0.0
+            && encloses(&vertices, point)
+            && smallest.as_ref().is_none_or(|(least, _)| area < *least)
+        {
+            smallest = Some((area, vertices));
+        }
+    }
+    smallest.map(|(_, vertices)| vertices)
+}
+
+/// Whether `a` and `b` are one piece, either way round: the same ends and the same middle.
+fn same_piece(a: &Piece, b: &Piece) -> bool {
+    let ends = (distance(a.from(), b.from()) <= TOLERANCE && distance(a.to(), b.to()) <= TOLERANCE)
+        || (distance(a.from(), b.to()) <= TOLERANCE && distance(a.to(), b.from()) <= TOLERANCE);
+    ends && distance(a.middle(), b.middle()) <= TOLERANCE
 }

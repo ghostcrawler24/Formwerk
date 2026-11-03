@@ -412,6 +412,126 @@ export function difference(a: readonly Vertex[], b: readonly Vertex[]): Vertex[]
   ]);
 }
 
+/**
+ * The area inside any of the rings `all`, like `polygon::union_all` (#317): rings
+ * counter-clockwise around each piece of it and clockwise around its holes. Each ring is cut where
+ * any other meets it; a stretch several share the same way counts once (for the first of them),
+ * one they share opposite ways not at all.
+ */
+export function unionAll(all: readonly (readonly Vertex[])[]): Vertex[][] {
+  const counted = all.map(counterClockwise);
+  const pieces = counted.map(ringPieces);
+  return rings(
+    pieces.flatMap((own, index) =>
+      own.flatMap((piece) =>
+        cutAt(
+          piece,
+          pieces.flatMap((others, other) =>
+            other === index ? [] : others.flatMap((boundary) => crossings(piece, boundary)),
+          ),
+        ).filter((part) =>
+          counted.every((ring, other) => {
+            if (other === index) {
+              return true;
+            }
+            const where = side(part, ring);
+            return where === "outside" || (where === "along" && other > index);
+          }),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Whether the ring `vertices` encloses `point`, a point not on its boundary, like `polygon::encloses_point`. */
+export function enclosesPoint(vertices: readonly Vertex[], point: Corner): boolean {
+  return encloses(vertices, point);
+}
+
+/**
+ * The smallest area round `point` that the pieces `pieces` enclose, e.g. the axes of walls, like
+ * `polygon::enclosure` (#317): a ring counter-clockwise; pieces with a loose end and a piece twice
+ * do not count. `null` if they enclose no area round `point`.
+ */
+export function enclosure(pieces: readonly Piece[], point: Corner): Vertex[] | null {
+  let cutPieces: Piece[] = [];
+  pieces.forEach((piece, index) => {
+    const points = pieces.flatMap((other, at) => (at === index ? [] : crossings(piece, other)));
+    for (const part of cutAt(piece, points)) {
+      if (!cutPieces.some((other) => samePiece(other, part))) {
+        cutPieces.push(part);
+      }
+    }
+  });
+  // Without the pieces with a loose end, until none is left.
+  for (;;) {
+    const meeting = (end: Corner) =>
+      cutPieces.reduce(
+        (sum, piece) =>
+          sum +
+          (distance(piece.from, end) <= PLANE_TOLERANCE ? 1 : 0) +
+          (distance(piece.to, end) <= PLANE_TOLERANCE ? 1 : 0),
+        0,
+      );
+    const kept = cutPieces.filter((piece) => meeting(piece.from) >= 2 && meeting(piece.to) >= 2);
+    if (kept.length === cutPieces.length) {
+      break;
+    }
+    cutPieces = kept;
+  }
+  // Each piece both ways, the way back next to it; each area lies left of the ring round it that
+  // turns farthest to the left, never back along the piece it came by.
+  const directed = cutPieces.flatMap((piece) => [piece, reversedPiece(piece)]);
+  const used = directed.map(() => false);
+  let smallest: { area: number; vertices: Vertex[] } | null = null;
+  directed.forEach((_, first) => {
+    if (used[first]) {
+      return;
+    }
+    const ring = [first];
+    let closed = false;
+    for (;;) {
+      const last = ring[ring.length - 1];
+      used[last] = true;
+      const from = directed[last];
+      let next: number | null = null;
+      for (let index = 0; index < directed.length; index += 1) {
+        if (
+          index !== (last ^ 1) &&
+          distance(directed[index].from, from.to) <= PLANE_TOLERANCE &&
+          (next === null || !fartherLeft(from, directed[next], directed[index]))
+        ) {
+          next = index;
+        }
+      }
+      if (next === first) {
+        closed = true;
+        break;
+      }
+      if (next === null || used[next] || ring.length >= directed.length) {
+        break;
+      }
+      ring.push(next);
+    }
+    if (!closed) {
+      return;
+    }
+    const vertices = withoutStraightCorners(ring.map((index) => directed[index]));
+    const area = signedArea(vertices);
+    if (area > 0 && encloses(vertices, point) && (smallest === null || area < smallest.area)) {
+      smallest = { area, vertices };
+    }
+  });
+  return (smallest as { area: number; vertices: Vertex[] } | null)?.vertices ?? null;
+}
+
+/** Whether `a` and `b` are one piece, either way round: the same ends and the same middle. */
+function samePiece(a: Piece, b: Piece): boolean {
+  const near = (p: Corner, q: Corner) => distance(p, q) <= PLANE_TOLERANCE;
+  const ends = (near(a.from, b.from) && near(a.to, b.to)) || (near(a.from, b.to) && near(a.to, b.from));
+  return ends && near(middleOf(a), middleOf(b));
+}
+
 /** Where a piece of one ring lies to another ring. */
 type Side = "inside" | "outside" | "along" | "against";
 
@@ -561,25 +681,12 @@ function rings(pieces: readonly Piece[]): Vertex[][] {
         result.push(withoutStraightCorners(ring));
         return;
       }
-      const before = arriving(last);
-      const turn = (next: Piece) => {
-        const after = leaving(next);
-        const angle = Math.atan2(cross(before, after), dot(before, after));
-        if (Math.PI - Math.abs(angle) > PLANE_TOLERANCE) {
-          return angle;
-        }
-        return curvature(next) > -curvature(last) ? -Math.PI : Math.PI;
-      };
-      const farther = (a: Piece, b: Piece) => {
-        const [first, second] = [turn(a), turn(b)];
-        return Math.abs(first - second) <= PLANE_TOLERANCE ? curvature(a) > curvature(b) : first > second;
-      };
       let next: number | null = null;
       for (let index = 0; index < pieces.length; index += 1) {
         if (
           !used[index] &&
           distance(pieces[index].from, last.to) <= PLANE_TOLERANCE &&
-          (next === null || farther(pieces[index], pieces[next]))
+          (next === null || fartherLeft(last, pieces[index], pieces[next]))
         ) {
           next = index;
         }
@@ -592,6 +699,25 @@ function rings(pieces: readonly Piece[]): Vertex[][] {
     }
   });
   return result;
+}
+
+/**
+ * Whether `a` turns farther to the left from `last` than `b`, two pieces that start where it
+ * ends, like `polygon::farther_left`: by the direction they leave in, then by how much they bend
+ * to the left, one back the way `last` came on the side it bends to.
+ */
+function fartherLeft(last: Piece, a: Piece, b: Piece): boolean {
+  const before = arriving(last);
+  const turn = (next: Piece) => {
+    const after = leaving(next);
+    const angle = Math.atan2(cross(before, after), dot(before, after));
+    if (Math.PI - Math.abs(angle) > PLANE_TOLERANCE) {
+      return angle;
+    }
+    return curvature(next) > -curvature(last) ? -Math.PI : Math.PI;
+  };
+  const [first, second] = [turn(a), turn(b)];
+  return Math.abs(first - second) <= PLANE_TOLERANCE ? curvature(a) > curvature(b) : first > second;
 }
 
 /**
