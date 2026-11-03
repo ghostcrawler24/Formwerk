@@ -16,13 +16,19 @@ use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 
 /// One point of the outline of a slab: where it lies in plan and the bulge of the piece from
-/// it to the next point, the tangent of a quarter of the arc's central angle (0 straight).
+/// it to the next point, the tangent of a quarter of the arc's central angle (0 straight),
+/// and the edge angle of that piece (#313).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct OutlinePoint {
     /// `[x, y]` in metres, in the project's frame.
     pub point: Point,
     /// The bulge of the piece to the next point, 0 for a straight one.
     pub bulge: f64,
+    /// The edge angle of the piece to the next point, `edgeAngle` (#313): how far its face
+    /// leans from upright in degrees, positive where its top reaches farther out of the slab
+    /// than its bottom (see `edge_angle.rs`); `None` upright.
+    #[serde(rename = "edgeAngle", skip_serializing_if = "Option::is_none")]
+    pub edge_angle: Option<f64>,
 }
 
 /// The outline of the slab `json`: `placement.outline`, else the rectangle of
@@ -35,7 +41,11 @@ pub(crate) fn slab_outline(json: &Value) -> Option<Vec<OutlinePoint>> {
             let [width, depth] = profile_size(json).unwrap_or([1.0, 1.0]);
             Some(
                 [[0.0, 0.0], [width, 0.0], [width, depth], [0.0, depth]]
-                    .map(|point| OutlinePoint { point, bulge: 0.0 })
+                    .map(|point| OutlinePoint {
+                        point,
+                        bulge: 0.0,
+                        edge_angle: None,
+                    })
                     .to_vec(),
             )
         }
@@ -43,7 +53,7 @@ pub(crate) fn slab_outline(json: &Value) -> Option<Vec<OutlinePoint>> {
 }
 
 /// The points of `outline`, the outline or a cut-out; `None` unless every one has `point` of
-/// two numbers and a number `bulge`.
+/// two numbers and a number `bulge`, and a number `edgeAngle` where it has one.
 pub(super) fn read_outline(outline: &Value) -> Option<Vec<OutlinePoint>> {
     outline
         .as_array()?
@@ -53,9 +63,14 @@ pub(super) fn read_outline(outline: &Value) -> Option<Vec<OutlinePoint>> {
             let [x, y] = point.as_slice() else {
                 return None;
             };
+            let edge_angle = match entry.get("edgeAngle") {
+                Some(angle) => Some(angle.as_f64()?),
+                None => None,
+            };
             Some(OutlinePoint {
                 point: [x.as_f64()?, y.as_f64()?],
                 bulge: entry.get("bulge")?.as_f64()?,
+                edge_angle,
             })
         })
         .collect()

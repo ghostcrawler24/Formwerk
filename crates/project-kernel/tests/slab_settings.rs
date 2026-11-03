@@ -60,7 +60,11 @@ fn empty(key: &str) -> ParameterSetting {
 /// „Decke anlegen“ of a 4 × 3 m slab on the ground Storey with `parameters`, accepted.
 fn create_slab(fixture: &ProjectFixture, parameters: Vec<ParameterSetting>) {
     let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
-        .map(|point| OutlinePoint { point, bulge: 0.0 })
+        .map(|point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
         .to_vec();
     let outcome = apply_change(
         fixture.path(),
@@ -691,7 +695,11 @@ fn a_renovation_status_that_is_none_of_the_three_does_not_create_the_slab() {
     let mut wrong = thickness(0.25);
     wrong.push(text("renovationStatus", "ruin"));
     let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0]]
-        .map(|point| OutlinePoint { point, bulge: 0.0 })
+        .map(|point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
         .to_vec();
 
     let error = apply_change(

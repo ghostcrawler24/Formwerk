@@ -2288,11 +2288,16 @@ export type OutlineOperation =
  * „Kante krümmen“ (#311): edge `edge` becomes the arc through its ends and `through`,
  * `[x, y]`, or straight for a point on the chord.
  */
-{ kind: "curveEdge"; edge: number; through: [number, number] }
+{ kind: "curveEdge"; edge: number; through: [number, number] } | 
+/**
+ * „Kantenwinkel setzen“ (#313): the face of edge `edge`, a straight one, leans by `angle`
+ * degrees (-80 to 80), positive where its top reaches farther out of the slab; 0 upright.
+ */
+{ kind: "setEdgeAngle"; edge: number; angle: number }
 /**
  * One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
  * piece from it to the next point, the tangent of a quarter of the arc's central angle (0
- * straight, the only one so far).
+ * straight), and the edge angle of that piece (#313).
  */
 export type OutlinePoint = { 
 /**
@@ -2302,7 +2307,12 @@ point: [number, number];
 /**
  * The bulge of the piece to the next point, 0 for a straight one.
  */
-bulge: number }
+bulge: number; 
+/**
+ * The edge angle of the piece to the next point in degrees (#313), positive where the
+ * top of its face reaches farther out of the slab than its bottom; none upright.
+ */
+edgeAngle?: number | null }
 /**
  * A ring of a slab, by its `kind`: its outline, or the cut-out at `index` of
  * `placement.cutouts`, from 0 (cut-out k = index + 1).

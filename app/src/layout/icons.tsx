@@ -285,4 +285,14 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   // The Edit Action „Gefälle“ of a slab (#314).
   // An arrow falling along a sloped line, over the level ground (Gefälle).
   slope: <path d="M3 5l12 6M12.8 7.7L15 11l-4 .2M2.5 15h13" strokeLinejoin="round" />,
+  // „Kantenwinkel setzen“ at an edge of a slab (#313).
+  // A slab seen from the side whose end face leans away from the upright, with the arc of the
+  // angle between them.
+  "edge-angle": (
+    <>
+      <path d="M2.5 6.5h9l3 5h-12z" strokeLinejoin="round" />
+      <path d="M11.5 6.5v8" strokeDasharray="1.5 1.5" />
+      <path d="M11.5 9.5A3 3 0 0 0 13 9.1" />
+    </>
+  ),
 };

@@ -897,6 +897,74 @@ fn decke_kante_kruemmen() {
 }
 
 #[test]
+fn kantenwinkel_setzen() {
+    check_parity(
+        "kantenwinkel-setzen",
+        "„Kantenwinkel setzen“ (#313) in einer Decke von 6 × 4 m mit einer Aussparung: 30° an \
+         einer Kante des Umrisses, -15° an einer Kante der Aussparung, ein Punkt in die geneigte \
+         Kante (beide Teile behalten den Winkel), ihr unterer Teil versetzt (das Verbindungsstück \
+         bleibt senkrecht), 85° (Fehler), 0° (wieder senkrecht), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 1, "angle": 30.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "setEdgeAngle", "edge": 0, "angle": -15.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "insertPoint", "edge": 1, "point": [6.0, 2.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 1, "distance": 0.5 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 3, "angle": 85.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 3, "angle": 0.0 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn aussparung_mit_boegen() {
     check_parity(
         "aussparung-mit-boegen",
@@ -1333,6 +1401,64 @@ fn polygon_abziehen() {
             ),
             call("undo", json!([])),
             call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn kantenwinkel_polygon() {
+    check_parity(
+        "kantenwinkel-polygon",
+        "Kantenwinkel (#313) mit „Polygon addieren/abziehen“ (#310) in einer Decke von 6 × 4 m:          30° an der rechten, -20° an der linken Kante, ein Anbau an der oberen Kante und ein          Rücksprung in der rechten (beide Teile behalten 30°, die Kanten der Polygone bleiben          senkrecht).",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 1, "angle": 30.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 3, "angle": -20.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "addPolygon",
+                        &[
+                            ([2.0, 3.0], 0.0),
+                            ([4.0, 3.0], 0.0),
+                            ([4.0, 5.0], 0.0),
+                            ([2.0, 5.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([5.0, 1.0], 0.0),
+                            ([7.0, 1.0], 0.0),
+                            ([7.0, 2.0], 0.0),
+                            ([5.0, 2.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
         ],
     );
 }

@@ -35,6 +35,8 @@ fn slab(layer_thicknesses: Vec<f64>) -> SlabBody {
         cutouts: Vec::new(),
         layer_priorities: Vec::new(),
         layer_kinds: Vec::new(),
+        edge_angles: Vec::new(),
+        cutout_edge_angles: Vec::new(),
         slope: None,
     }
 }
@@ -129,6 +131,8 @@ fn a_circle_of_two_points_with_bulge_1_becomes_two_half_circles_and_its_area() {
         cutouts: Vec::new(),
         layer_priorities: Vec::new(),
         layer_kinds: Vec::new(),
+        edge_angles: Vec::new(),
+        cutout_edge_angles: Vec::new(),
         slope: None,
     };
 
@@ -240,6 +244,8 @@ fn sloped(
         cutouts: Vec::new(),
         layer_priorities: Vec::new(),
         layer_kinds: Vec::new(),
+        edge_angles: Vec::new(),
+        cutout_edge_angles: Vec::new(),
         slope: Some(SlabSlope {
             plane: Plane {
                 point: [x, 1.0, height],

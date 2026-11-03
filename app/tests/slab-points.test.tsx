@@ -148,6 +148,7 @@ test("the Pet Palette at a point offers Punkt verschieben and Punkt löschen, at
     "Kante versetzen",
     "Alle Kanten versetzen",
     "Kante krümmen",
+    "Kantenwinkel setzen",
   ]);
 });
 

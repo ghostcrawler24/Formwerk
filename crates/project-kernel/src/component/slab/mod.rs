@@ -9,6 +9,7 @@
 
 pub(crate) mod cover_hatch;
 pub(crate) mod cutouts;
+pub(crate) mod edge_angle;
 mod fields;
 pub(crate) mod outline;
 mod parameters;
@@ -30,7 +31,9 @@ use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterV
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
+use crate::polygon::outer_points;
 use cutouts::{slab_cutouts, validate_cutouts};
+use edge_angle::{prism_volume, ring_at_depth, validate_edge_angles};
 use outline::{outline_area, outline_extent, slab_outline, validate_outline, vertices};
 pub(crate) use parameters::write_new_slab;
 use typed::slab_top;
@@ -80,8 +83,8 @@ impl ComponentModule for Slab {
         parameters::write_settings(snapshot, entity_ids, settings)
     }
 
-    /// „Dicke oder Aufbau“, the Reference Side, the outline, the cut-outs, then the cover
-    /// hatch.
+    /// „Dicke oder Aufbau“, the Reference Side, the outline, the cut-outs, their edge angles
+    /// (#313), then the cover hatch.
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,
@@ -93,13 +96,21 @@ impl ComponentModule for Slab {
         reference::validate_reference_side(record, json, snapshot, &mut diagnostics);
         validate_outline(record, json, &mut diagnostics);
         validate_cutouts(record, json, &mut diagnostics);
+        validate_edge_angles(
+            record,
+            json,
+            object_thickness(snapshot, json),
+            &mut diagnostics,
+        );
         cover_hatch::validate_cover_hatch(record, json, snapshot, &mut diagnostics);
         slopes::validate_slopes(record, json, snapshot, &mut diagnostics);
         diagnostics
     }
 
     /// The outline in plan with its arcs, from the top on the Base Storey down by the
-    /// thickness; with a slope (#314) from the lowest to the highest point of the slab in it.
+    /// thickness; with a slope (#314) from the lowest to the highest point of the slab in it;
+    /// as far as its edges lean out (#313) at the bottom and, where the slope lifts it above
+    /// the top, at the top.
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let thickness = object_thickness(snapshot, json)?;
         let top = slab_top(snapshot, json);
@@ -114,9 +125,15 @@ impl ComponentModule for Slab {
             .map_or([top - thickness, top], |slope| {
                 slopes::z_extent(slope, &vertices(&outline), top, thickness)
             });
-        let points: Vec<[f64; 3]> = outline_extent(&outline)
+        // The plane of a leaning face goes through its edge on the top (#313).
+        let extent_at = |height: f64| {
+            ring_at_depth(&outline, top - height, false)
+                .map_or_else(|| outline_extent(&outline), |ring| outer_points(&ring))
+        };
+        let points: Vec<[f64; 3]> = extent_at(high)
             .into_iter()
-            .flat_map(|[x, y]| [[x, y, high], [x, y, low]])
+            .map(|[x, y]| [x, y, high])
+            .chain(extent_at(low).into_iter().map(|[x, y]| [x, y, low]))
             .collect();
         Some(aabb_from_points(&points))
     }
@@ -126,10 +143,10 @@ impl ComponentModule for Slab {
         let Some(outline) = slab_outline(json) else {
             return quantities;
         };
+        let cutouts = slab_cutouts(json).unwrap_or_default();
         // Without the cut-outs, which lie inside the outline apart from each other.
         let area = outline_area(&outline)
-            - slab_cutouts(json)
-                .unwrap_or_default()
+            - cutouts
                 .iter()
                 .map(|cutout| outline_area(cutout))
                 .sum::<f64>();
@@ -137,7 +154,13 @@ impl ComponentModule for Slab {
 
         if let Some(thickness) = object_thickness(snapshot, json) {
             quantities.insert("thickness".to_string(), round_quantity(thickness));
-            quantities.insert("volume".to_string(), round_quantity(area * thickness));
+            // The prisms with their edges leaning (#313), upright the area times the thickness.
+            let volume = prism_volume(&outline, thickness, false)
+                - cutouts
+                    .iter()
+                    .map(|cutout| prism_volume(cutout, thickness, true))
+                    .sum::<f64>();
+            quantities.insert("volume".to_string(), round_quantity(volume));
         }
         quantities
     }

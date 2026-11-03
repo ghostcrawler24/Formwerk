@@ -26,7 +26,9 @@ export function transformedSlab(slab: SceneSlab, transformation: Transformation)
     return { ...slab, top: roundCoordinate(slab.top + transformation.difference) };
   }
   const transformed = (ring: SceneSlab["outline"]) =>
-    ring.map(({ point: [x, y], bulge }) => ({
+    ring.map(({ point: [x, y], bulge, ...rest }) => ({
+      // The edge angle stays as it is (#313).
+      ...rest,
       point: transformedPoint(transformation, x, y),
       // The points keep their order, so every piece keeps its number; the arcs bulge to the
       // other side. A straight piece stays 0.

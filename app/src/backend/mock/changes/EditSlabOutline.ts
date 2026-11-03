@@ -1,6 +1,6 @@
 import type { SlabOutlineEdit } from "../../BackendClient";
+import { editedPoints, MAX_EDGE_ANGLE } from "../../../plan/EdgeAngles";
 import { crossesItself, enclosesArea, relation, signedArea, type Vertex } from "../../../plan/Polygon";
-import { editedRing } from "../../../plan/SlabOutline";
 import { invalid, type MockChange } from "../MockProject";
 import { slabsOf } from "../Slabs";
 import { indentation, placeCutout, verticesOf, withRings } from "./CreateSlabCutout";
@@ -14,8 +14,9 @@ import { combinePolygon, drawnPolygon } from "./EditSlabPolygon";
  * touches or crosses a cut-out takes it in as an indentation. A ring, point or edge the slab
  * lacks, deleting one of the last three points, a ring without area or crossing itself (an
  * offset ring also turned round), an arc an offset would make vanish, a bend through a point on
- * the line of the edge beyond its ends, and what „Aussparung anlegen“ refuses are an error with
- * the kernel's text.
+ * the line of the edge beyond its ends, an edge angle beyond ±80° or at an arc (#313), and what
+ * „Aussparung anlegen“ refuses are an error with the kernel's text. The edge angles stay with
+ * their pieces (see `editedPoints`, `withRings`).
  */
 export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): MockChange {
   return (state) => {
@@ -44,8 +45,9 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
         ? invalid(combined)
         : withRings(state, slab, combined.outline ?? outline, combined.cutouts);
     }
+    const points = ring.kind === "outline" ? slab.outline : slab.cutouts?.[ring.index];
     const edited = ring.kind === "outline" ? outline : cutouts[ring.index];
-    if (edited === undefined) {
+    if (edited === undefined || points === undefined) {
       return invalid(
         `invalid change: ${slabId} has no cut-out ${ring.kind === "cutout" ? ring.index + 1 : 0}`,
       );
@@ -68,14 +70,27 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
     if (offset && !Number.isFinite(operation.distance)) {
       return invalid(`invalid change: the distance must be finite, not ${operation.distance}`);
     }
-    if ((operation.kind === "offsetEdge" || operation.kind === "curveEdge") && operation.edge >= edited.length) {
+    if (
+      (operation.kind === "offsetEdge" || operation.kind === "curveEdge" || operation.kind === "setEdgeAngle") &&
+      operation.edge >= edited.length
+    ) {
       return invalid(`invalid change: ${slabId} has no edge ${operation.edge} in ${where}`);
+    }
+    if (operation.kind === "setEdgeAngle") {
+      if (!(Math.abs(operation.angle) <= MAX_EDGE_ANGLE)) {
+        return invalid(
+          `invalid change: the edge angle must lie between -${MAX_EDGE_ANGLE}° and ${MAX_EDGE_ANGLE}°, not ${operation.angle}°`,
+        );
+      }
+      if (edited[operation.edge].bulge !== 0) {
+        return invalid(`invalid change: edge ${operation.edge} of ${what} is an arc: only a straight edge leans`);
+      }
     }
     if (operation.kind === "deletePoint" && operation.index < edited.length && edited.length <= 3) {
       return invalid(`invalid change: at least 3 points must stay in ${what}`);
     }
-    const changed = editedRing(edited, operation);
-    if (changed === null) {
+    const angled = editedPoints(points, operation);
+    if (angled === null) {
       switch (operation.kind) {
         case "insertPoint":
           return invalid(`invalid change: ${slabId} has no edge ${operation.edge} in ${where}`);
@@ -93,8 +108,11 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
               `(${operation.through[0]}, ${operation.through[1]}): it lies on the line of the edge, ` +
               "but not between its ends",
           );
+        case "setEdgeAngle":
+          return invalid(`invalid change: ${slabId} has no edge ${operation.edge} in ${where}`);
       }
     }
+    const changed = verticesOf(angled);
     if (!enclosesArea(changed)) {
       return invalid(`invalid change: ${what} would enclose no area`);
     }
@@ -108,13 +126,13 @@ export function editSlabOutline({ slabId, ring, operation }: SlabOutlineEdit): M
       const fitted = fitCutouts(slabId, changed, cutouts);
       return typeof fitted === "string"
         ? invalid(fitted)
-        : withRings(state, slab, fitted.outline, fitted.cutouts);
+        : withRings(state, slab, fitted.outline, fitted.cutouts, [angled]);
     }
     const others = cutouts.filter((_, index) => index !== ring.index);
     const placed = placeCutout(slabId, outline, others, changed, ring.index, "indents");
     return typeof placed === "string"
       ? invalid(placed)
-      : withRings(state, slab, placed.outline ?? outline, placed.cutouts);
+      : withRings(state, slab, placed.outline ?? outline, placed.cutouts, [angled]);
   };
 }
 

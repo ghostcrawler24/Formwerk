@@ -1,7 +1,8 @@
 /*
  * „Umriss bearbeiten“ (#309) on one ring of a slab, the outline or a cut-out, by the same rules
  * as the Project Kernel (`crates/project-kernel/src/slab_edit.rs`): insert a point into an
- * edge, move a point, delete a point, offset an edge or all of them and bend an edge (#311).
+ * edge, move a point, delete a point, offset an edge or all of them and bend an edge (#311);
+ * setting an edge angle (#313) leaves the ring as it is (see `EdgeAngles.ts`).
  * The mock of the backend does the change with it, and the Edit Actions of the Pet Palette show
  * its result as their preview. Points and edges are counted from 0 in the order of the ring;
  * edge `i` runs from point `i` to the next one.
@@ -46,6 +47,9 @@ export function editedRing(ring: readonly Vertex[], operation: OutlineOperation)
       return offsetRing(ring, operation.distance);
     case "curveEdge":
       return curveEdge(ring, operation.edge, operation.through);
+    case "setEdgeAngle":
+      // The ring stays as it is; the angle is in `editedPoints` (`EdgeAngles.ts`, #313).
+      return operation.edge < ring.length ? [...ring] : null;
   }
 }
 

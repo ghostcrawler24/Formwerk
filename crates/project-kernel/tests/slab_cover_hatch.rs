@@ -80,7 +80,11 @@ fn create_slab(
         &ProjectChange::CreateSlab(NewSlab {
             base_storey: "storey-ground".to_string(),
             outline: outline
-                .map(|point| OutlinePoint { point, bulge: 0.0 })
+                .map(|point| OutlinePoint {
+                    point,
+                    bulge: 0.0,
+                    edge_angle: None,
+                })
                 .to_vec(),
             parameters,
         }),

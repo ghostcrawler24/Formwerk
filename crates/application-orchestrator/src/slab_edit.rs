@@ -54,6 +54,9 @@ pub enum OutlineOperation {
     /// „Kante krümmen“ (#311): edge `edge` becomes the arc through its ends and `through`,
     /// `[x, y]`, or straight for a point on the chord.
     CurveEdge { edge: u32, through: [f64; 2] },
+    /// „Kantenwinkel setzen“ (#313): the face of edge `edge`, a straight one, leans by `angle`
+    /// degrees (-80 to 80), positive where its top reaches farther out of the slab; 0 upright.
+    SetEdgeAngle { edge: u32, angle: f64 },
 }
 
 impl From<OutlineRing> for project_kernel::OutlineRing {
@@ -94,6 +97,10 @@ impl From<OutlineOperation> for project_kernel::OutlineOperation {
                 edge: edge as usize,
                 through,
             },
+            OutlineOperation::SetEdgeAngle { edge, angle } => Self::SetEdgeAngle {
+                edge: edge as usize,
+                angle,
+            },
         }
     }
 }
@@ -102,8 +109,8 @@ impl Orchestrator {
     /// Does the operation of `edit` to a ring of its slab through „Änderung anwenden“ of the
     /// Project Kernel, then reloads the project through the kernel: one Undo Step named after
     /// the operation („Punkt einfügen“, „Punkt verschieben“, „Punkt löschen“, „Polygon addieren“,
-    /// „Polygon abziehen“, „Kante versetzen“, „Alle Kanten versetzen“, „Kante krümmen“) that
-    /// writes only
+    /// „Polygon abziehen“, „Kante versetzen“, „Alle Kanten versetzen“, „Kante krümmen“,
+    /// „Kantenwinkel setzen“) that writes only
     /// the slab's record. The kernel normalises the result like a new cut-out: a cut-out
     /// brought onto or beyond the outline becomes an indentation of it.
     ///

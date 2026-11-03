@@ -10,20 +10,41 @@
 //! from below its lowest to above its highest point and cut with the plane of its sloped
 //! faces ([`Solid::Trim`]), once at its top and, if its underside follows too, once at its
 //! underside; the cut faces keep the names of the faces they replace.
+//!
+//! A straight piece with an edge angle (#313) leans: its face is the plane through the piece
+//! on the top face of the slab, tilted into the slab's material by the angle (see
+//! `project_kernel`'s `component/slab/edge_angle.rs`). Each layer is then the extrusion of
+//! the ring with every leaning piece as far out as its face reaches within the layer, less a
+//! wedge per leaning piece: the strip its face sweeps, cut with [`Solid::Trim`] at the plane
+//! of the face so that what lies outside it goes. Where two pieces meet at an inner corner,
+//! the wedge of one is cut at the face of the other as well. The face of the cut keeps the
+//! name of the piece, `edge-<n>` or `cutout-<k>-edge-<n>`.
+//!
+//! With a slope as well, the leaning faces stay planes through their pieces at the height of
+//! the top face where the slope starts, and the extrusion with its wedges reaches from below
+//! the lowest to above the highest point of the layer before the slope cuts it.
 
 use project_kernel::SlabParameters;
-use project_kernel::polygon::{Piece, Vertex, arc_middle, ring_pieces};
+use project_kernel::polygon::{
+    Piece, Vertex, arc_middle, crosses_itself, difference, encloses_area, offset_each, ring_pieces,
+    signed_area,
+};
 
 use crate::solid::{FaceNames, Plane, Profile, Segment, Solid};
 use crate::{CHORD_TOLERANCE, DisplayMesh, GeometryEngine, GeometryError, LayerKind, SolidDefect};
 
 /// How far the body of a cut-out reaches beyond the layer it is taken out of, above and
-/// below (metres), so that no face of the two coincides.
+/// below (metres), so that no face of the two coincides. The wedges of leaning faces reach
+/// as far beyond the strip they take away.
 const CUTOUT_MARGIN: f64 = 0.01;
 
 /// How far the extrusion of a layer in slope reaches beyond the plane that cuts it (metres),
 /// so that no face of the extrusion lies on the plane.
 const SLOPE_MARGIN: f64 = 0.01;
+
+/// How far a piece of a wedge may lie off a piece of the ring and still be named after it
+/// (metres).
+const ALONG_TOLERANCE: f64 = 1e-6;
 
 /// A slab as the geometry builds it: its outline in plan, the height of its top face and the
 /// thicknesses of its layers from the top down.
@@ -48,6 +69,13 @@ pub struct SlabBody {
     /// Schichtart of each layer, in the order of `layer_thicknesses`; [`LayerKind::Other`]
     /// for a layer beyond the end of the list. It decides before the priority (#179, #316).
     pub layer_kinds: Vec<LayerKind>,
+    /// The edge angle of each piece of the outline in degrees, in its order (#313): positive
+    /// where the top of its face reaches farther out of the slab than its bottom; 0 upright,
+    /// also beyond the end of the list and for an arc.
+    pub edge_angles: Vec<f64>,
+    /// The edge angles of the pieces of each cut-out, like [`edge_angles`](Self::edge_angles)
+    /// in the order of `cutouts`.
+    pub cutout_edge_angles: Vec<Vec<f64>>,
     /// The slope of the slab or of one of its layers (#314); `None` for a flat slab.
     pub slope: Option<SlabSlope>,
 }
@@ -91,10 +119,13 @@ impl SlabBody {
     /// extrusion and of each cut-out's, which reaches [`CUTOUT_MARGIN`] beyond it above and
     /// below and whose caps are named like the layer's. A face that follows the slope is the
     /// cut with the plane of the slope, shifted up or down by the layers in between, the
-    /// extrusion reaching beyond it (#314).
+    /// extrusion reaching beyond it (#314). Leaning pieces (#313) take their wedges away from
+    /// these extrusions before the slope cuts them (see the module).
     pub fn layer_solids(&self) -> Vec<Solid> {
         let count = self.layer_thicknesses.len();
         let extents = self.layer_extents();
+        let slab_top = self.top;
+        let outline_shifts = outward_per_depth(&self.outline, &self.edge_angles, false);
         let mut upper = self.top;
         (0..count)
             .map(|index| {
@@ -128,15 +159,16 @@ impl SlabBody {
                 } else {
                     format!("boundary-{index}")
                 };
-                let mut layer = Solid::Extrude {
-                    profile: profile(&self.outline, low),
-                    vector: [0.0, 0.0, height],
-                    names: FaceNames {
+                let mut layer = leaning_prism(
+                    &self.outline,
+                    &outline_shifts,
+                    [slab_top, low, height],
+                    &FaceNames {
                         edges: edge_names("edge", self.outline.len()),
                         bottom: bottom.clone(),
                         top: top.clone(),
                     },
-                };
+                );
                 if let Some(plane) = top_plane {
                     layer = Solid::Trim {
                         solid: Box::new(layer),
@@ -159,10 +191,12 @@ impl SlabBody {
                     .iter()
                     .enumerate()
                     .fold(layer, |kept, (index, ring)| {
-                        let cutout = Solid::Extrude {
-                            profile: profile(ring, low - CUTOUT_MARGIN),
-                            vector: [0.0, 0.0, height + 2.0 * CUTOUT_MARGIN],
-                            names: FaceNames {
+                        let angles = self.cutout_edge_angles.get(index);
+                        let cutout = leaning_prism(
+                            ring,
+                            &outward_per_depth(ring, angles.map_or(&[], Vec::as_slice), true),
+                            [slab_top, low - CUTOUT_MARGIN, height + 2.0 * CUTOUT_MARGIN],
+                            &FaceNames {
                                 edges: edge_names(
                                     &format!("cutout-{}-edge", index + 1),
                                     ring.len(),
@@ -170,7 +204,7 @@ impl SlabBody {
                                 bottom: bottom.clone(),
                                 top: top.clone(),
                             },
-                        };
+                        );
                         Solid::Difference(Box::new(kept), Box::new(cutout))
                     })
             })
@@ -297,17 +331,217 @@ impl SlabBody {
     /// The display meshes of the slab's [`layer_solids`](Self::layer_solids), one per layer,
     /// built by `engine`; the first error if one fails. A slope whose plane is upright, so
     /// that it runs along the extrusion and cuts no top off it, is
-    /// [`SolidDefect::PlaneAlongExtrusion`] before the engine sees it (#314).
+    /// [`SolidDefect::PlaneAlongExtrusion`] before the engine sees it (#314), and the leaning
+    /// faces are checked first as well (see [`check_leaning`](Self::check_leaning)).
     pub fn display_meshes(
         &self,
         engine: &dyn GeometryEngine,
     ) -> Result<Vec<DisplayMesh>, GeometryError> {
         self.check_slope()?;
+        self.check_leaning()?;
         self.layer_solids()
             .iter()
             .map(|solid| engine.tessellate(solid, &self.entity_id))
             .collect()
     }
+
+    /// Whether the slab's leaning faces (#313) can be built, before the CAD kernel sees them:
+    /// an edge angle that is no number or leans 90° or more, so that the plane of its face
+    /// would lie flat or turn over, is [`SolidDefect::OutOfRange`]; a ring that its faces
+    /// would make cross itself, turn round or lose an arc at the bottom face is
+    /// [`SolidDefect::SelfIntersecting`].
+    pub fn check_leaning(&self) -> Result<(), GeometryError> {
+        let invalid = |defect| {
+            Err(GeometryError::InvalidSolid {
+                entity_id: self.entity_id.clone(),
+                defect,
+            })
+        };
+        let mut angles = self
+            .edge_angles
+            .iter()
+            .chain(self.cutout_edge_angles.iter().flatten());
+        if angles.any(|angle| !angle.is_finite() || angle.abs() >= 90.0) {
+            return invalid(SolidDefect::OutOfRange);
+        }
+        let thickness = self.thickness();
+        let rings = std::iter::once((&self.outline, self.edge_angles.as_slice(), false)).chain(
+            self.cutouts.iter().enumerate().map(|(index, ring)| {
+                let angles = self.cutout_edge_angles.get(index);
+                (ring, angles.map_or(&[][..], Vec::as_slice), true)
+            }),
+        );
+        for (ring, angles, cutout) in rings {
+            let shifts = outward_per_depth(ring, angles, cutout);
+            if shifts.iter().all(|&shift| shift == 0.0) {
+                continue;
+            }
+            let distances: Vec<f64> = shifts.iter().map(|shift| shift * thickness).collect();
+            let sound = offset_each(ring, &distances).is_some_and(|(bottom, _)| {
+                encloses_area(&bottom)
+                    && (signed_area(&bottom) < 0.0) == (signed_area(ring) < 0.0)
+                    && !crosses_itself(&bottom)
+            });
+            if !sound {
+                return invalid(SolidDefect::SelfIntersecting);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How far each piece of `ring`, the outline or a cut-out (`cutout`), moves out of the area
+/// the ring encloses per metre down from the top face of the slab (#313): the tangent of its
+/// edge angle among `angles`, into the material, which lies inside the outline and outside a
+/// cut-out; 0 for an arc and beyond the end of `angles`.
+fn outward_per_depth(ring: &[Vertex], angles: &[f64], cutout: bool) -> Vec<f64> {
+    ring.iter()
+        .enumerate()
+        .map(|(index, vertex)| match angles.get(index) {
+            Some(&angle) if angle != 0.0 && vertex.bulge == 0.0 => {
+                let lean = angle.to_radians().tan();
+                if cutout { lean } else { -lean }
+            }
+            _ => 0.0,
+        })
+        .collect()
+}
+
+/// The prism of `ring` from the height `lower` up by `height`, of `heights` ([top of the slab,
+/// lower, height]), each piece `i` of it moving `shifts[i]` metres out of the ring's
+/// area per metre down from the top of the slab, its faces named `names`: an extrusion of the
+/// ring, or for leaning pieces of the ring as far out as they reach, less the wedge of each
+/// of them (see the module).
+fn leaning_prism(ring: &[Vertex], shifts: &[f64], heights: [f64; 3], names: &FaceNames) -> Solid {
+    let [top, lower, height] = heights;
+    let upper = lower + height;
+    let extrude = |ring: &[Vertex], lower: f64, height: f64, names: FaceNames| Solid::Extrude {
+        profile: profile(ring, lower),
+        vector: [0.0, 0.0, height],
+        names,
+    };
+    let leaning = |shifts: &[f64]| offset_each(ring, shifts);
+    // How far out each piece reaches between the two heights, farthest and nearest.
+    let (shallow, deep) = (top - upper, top - lower);
+    let farthest: Vec<f64> = shifts
+        .iter()
+        .map(|shift| (shift * shallow).max(shift * deep))
+        .collect();
+    let nearest: Vec<f64> = shifts
+        .iter()
+        .map(|shift| (shift * shallow).min(shift * deep))
+        .collect();
+    let Some((footprint, origins)) =
+        leaning(&farthest).filter(|_| shifts.iter().any(|&shift| shift != 0.0))
+    else {
+        return extrude(ring, lower, height, names.clone());
+    };
+    // A straight piece joining two that no longer meet takes the name of the one it leads to.
+    let count = origins.len();
+    let footprint_names = (0..count)
+        .map(|index| {
+            let origin = origins[index].or(origins[(index + 1) % count]).unwrap_or(0);
+            names.edges[origin].clone()
+        })
+        .collect();
+    let body = extrude(
+        &footprint,
+        lower,
+        height,
+        FaceNames {
+            edges: footprint_names,
+            ..names.clone()
+        },
+    );
+
+    let pieces = ring_pieces(ring);
+    let count = ring.len();
+    let counter_clockwise = signed_area(ring) > 0.0;
+    // Whether the corner where piece `index` starts turns towards the inside of the ring.
+    let convex = |index: usize| {
+        let before = &pieces[(index + count - 1) % count];
+        let [a, b] = [before.arriving(), pieces[index].leaving()];
+        let turn = a[0] * b[1] - a[1] * b[0];
+        turn.abs() <= 1e-12 * (a[0].hypot(a[1]) * b[0].hypot(b[1]))
+            || (turn > 0.0) == counter_clockwise
+    };
+    // The plane of the face of piece `index`, the material behind it.
+    let plane = |index: usize| {
+        let from = ring[index].point;
+        let to = ring[(index + 1) % count].point;
+        let length = (to[0] - from[0]).hypot(to[1] - from[1]);
+        let along = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+        let outwards = if counter_clockwise {
+            [along[1], -along[0]]
+        } else {
+            [-along[1], along[0]]
+        };
+        Plane {
+            point: [from[0], from[1], top],
+            normal: [-outwards[0], -outwards[1], -shifts[index]],
+        }
+    };
+    (0..count)
+        .filter(|&index| shifts[index] != 0.0)
+        .fold(body, |body, index| {
+            let mut outer = farthest.clone();
+            let mut inner = farthest.clone();
+            outer[index] = farthest[index] + CUTOUT_MARGIN;
+            inner[index] = nearest[index] - CUTOUT_MARGIN;
+            // Air keeps the face of the piece where the outside of the corner is air; at an
+            // inner corner it ends where the neighbour's face is nearest, and its own face
+            // cuts it as well.
+            let mut cuts = vec![(plane(index), names.edges[index].clone())];
+            for (neighbour, corner) in [
+                ((index + count - 1) % count, index),
+                ((index + 1) % count, (index + 1) % count),
+            ] {
+                if neighbour == index {
+                    continue;
+                }
+                if convex(corner) {
+                    outer[neighbour] = farthest[neighbour] + CUTOUT_MARGIN;
+                } else {
+                    outer[neighbour] = nearest[neighbour];
+                    if shifts[neighbour] != 0.0 {
+                        cuts.push((plane(neighbour), names.edges[neighbour].clone()));
+                    }
+                }
+                inner[neighbour] = outer[neighbour];
+            }
+            let (Some((outer, _)), Some((inner, _))) = (leaning(&outer), leaning(&inner)) else {
+                return body;
+            };
+            difference(&outer, &inner)
+                .into_iter()
+                .fold(body, |body, strip| {
+                    // Each side of the wedge is named after the piece of the ring it lies along.
+                    let sides = ring_pieces(&strip)
+                        .iter()
+                        .map(|side| {
+                            let along = pieces
+                                .iter()
+                                .position(|piece| side.lies_along(piece, ALONG_TOLERANCE));
+                            names.edges[along.unwrap_or(index)].clone()
+                        })
+                        .collect();
+                    let wedge = extrude(
+                        &strip,
+                        lower - CUTOUT_MARGIN,
+                        height + 2.0 * CUTOUT_MARGIN,
+                        FaceNames {
+                            edges: sides,
+                            ..names.clone()
+                        },
+                    );
+                    let wedge = cuts.iter().fold(wedge, |solid, (plane, name)| Solid::Trim {
+                        solid: Box::new(solid),
+                        plane: *plane,
+                        name: name.clone(),
+                    });
+                    Solid::Difference(Box::new(body), Box::new(wedge))
+                })
+        })
 }
 
 /// `<prefix>-<n>` for the pieces of a ring of `count` corners, `n` counted from 1.
@@ -389,6 +623,20 @@ impl From<&SlabParameters> for SlabBody {
                     .layer
                     .and_then(|layer| usize::try_from(layer).ok()?.checked_sub(1)),
             }),
+            edge_angles: slab
+                .outline()
+                .iter()
+                .map(|point| point.edge_angle.unwrap_or(0.0))
+                .collect(),
+            cutout_edge_angles: slab
+                .cutouts()
+                .iter()
+                .map(|ring| {
+                    ring.iter()
+                        .map(|point| point.edge_angle.unwrap_or(0.0))
+                        .collect()
+                })
+                .collect(),
         }
     }
 }

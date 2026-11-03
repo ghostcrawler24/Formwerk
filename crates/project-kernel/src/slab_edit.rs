@@ -6,21 +6,23 @@
 //! does one the edited outline touches or crosses.
 //!
 //! Each operation is one function here, of the plan math (`polygon.rs`) or of
-//! `slab_polygon.rs` (Polygon addieren/abziehen, #310); #313 (Kantenwinkel) adds its own as
-//! further variants. The operations
-//! at the edges (#311) keep the points of the ring in their order, point `i` of the result
-//! being point `i` of the ring (but for the straight pieces an offset edge may need to reach
-//! its neighbour), so that what a point carries can stay with it.
+//! `slab_polygon.rs` (Polygon addieren/abziehen, #310). The operations at the edges (#311)
+//! keep the points of the ring in their order, point `i` of the result being point `i` of the
+//! ring (but for the straight pieces an offset edge may need to reach its neighbour), so that
+//! what a point carries can stay with it: the edge angle (#313), which „Kantenwinkel setzen“
+//! sets. A new point takes the angle of the edge it splits, and a deleted point leaves the
+//! angle of the edge before it to the joined edge; after the normalisation each piece keeps
+//! the angle of the piece it lies along (`component/slab/edge_angle.rs`), also after a
+//! polygon is added or subtracted.
 
 use crate::component::slab::cutouts::slab_cutouts;
+use crate::component::slab::edge_angle::MAX_EDGE_ANGLE;
 use crate::component::slab::outline::{OutlinePoint, slab_outline, vertices};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::plane::{Point, TOLERANCE, cross, dot, sub};
-use crate::polygon::{
-    Vertex, crosses_itself, encloses_area, offset, offset_edge, relation, signed_area,
-};
-use crate::slab_cutout::{Beyond, indentation, place_cutout, write_rings};
+use crate::polygon::{Vertex, crosses_itself, encloses_area, offset_each, relation, signed_area};
+use crate::slab_cutout::{Beyond, indentation, place_cutout, write_rings_after};
 use crate::slab_polygon::{Combine, combine_polygon, drawn_polygon};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -76,6 +78,10 @@ pub enum OutlineOperation {
     /// „Kante krümmen“ (#311): edge `edge` becomes the arc through its ends and `through`, or
     /// straight for a point on the chord between them; its ends stay.
     CurveEdge { edge: usize, through: Point },
+    /// „Kantenwinkel setzen“ (#313): the face of edge `edge`, a straight one, leans by `angle`
+    /// degrees from upright, positive where its top reaches farther out of the slab than its
+    /// bottom; 0 makes it upright (the point keeps no `edgeAngle`).
+    SetEdgeAngle { edge: usize, angle: f64 },
 }
 
 impl OutlineOperation {
@@ -92,6 +98,10 @@ impl OutlineOperation {
             Self::OffsetEdge { .. } => ("Kante versetzen", "Die Kante wurde nicht versetzt"),
             Self::OffsetAll { .. } => ("Alle Kanten versetzen", "Die Kanten wurden nicht versetzt"),
             Self::CurveEdge { .. } => ("Kante krümmen", "Die Kante wurde nicht gekrümmt"),
+            Self::SetEdgeAngle { .. } => (
+                "Kantenwinkel setzen",
+                "Der Kantenwinkel wurde nicht gesetzt",
+            ),
         }
     }
 }
@@ -103,7 +113,8 @@ impl OutlineOperation {
 /// ring that would have fewer than three points (two joined by an arc are enough), enclose no
 /// area or cross itself, a cut-out that would lie outside the outline, and a normalisation
 /// that would take the slab away, cut it in pieces or leave rings touching in a point are a
-/// [`ProjectKernelError::InvalidChange`]. Arcs are cut exactly (#308).
+/// [`ProjectKernelError::InvalidChange`], and so is an edge angle beyond ±80° or at an arc.
+/// Arcs are cut exactly (#308).
 pub(crate) fn edit_slab_outline(
     snapshot: &ProjectSnapshot,
     edit: &SlabOutlineEdit,
@@ -129,6 +140,15 @@ pub(crate) fn edit_slab_outline(
             "the outline or the cut-outs of {slab_id} cannot be read"
         )));
     };
+    let points = match ring {
+        OutlineRing::Outline => outline.clone(),
+        OutlineRing::Cutout(index) => cutouts
+            .get(*index)
+            .cloned()
+            .ok_or_else(|| invalid(format!("{slab_id} has no cut-out {}", index + 1)))?,
+    };
+    // The edge angles of the edited ring's pieces, kept along with them by the operation.
+    let mut angles: Vec<Option<f64>> = points.iter().map(|point| point.edge_angle).collect();
     let outline = vertices(&outline);
     let mut cutouts: Vec<Vec<Vertex>> = cutouts.iter().map(|cutout| vertices(cutout)).collect();
     if let OutlineOperation::AddPolygon { ring: polygon }
@@ -140,17 +160,15 @@ pub(crate) fn edit_slab_outline(
         };
         let drawn = drawn_polygon(polygon)?;
         let new_outline = combine_polygon(slab_id, *ring, &outline, &mut cutouts, drawn, how)?;
-        write_rings(json, new_outline.as_deref(), &cutouts);
+        // The rings of the result carry no edge angles: each piece takes the angle of the
+        // piece of the old rings it lies along (#313), one of the drawn polygon is upright.
+        write_rings_after(json, new_outline.as_deref(), &cutouts, &[]);
         return Ok(edits.into_changed_records());
     }
-    let (edited, what) = match ring {
-        OutlineRing::Outline => (&outline, format!("the outline of {slab_id}")),
-        OutlineRing::Cutout(index) => (
-            cutouts
-                .get(*index)
-                .ok_or_else(|| invalid(format!("{slab_id} has no cut-out {}", index + 1)))?,
-            format!("cut-out {} of {slab_id}", index + 1),
-        ),
+    let edited = &vertices(&points);
+    let what = match ring {
+        OutlineRing::Outline => format!("the outline of {slab_id}"),
+        OutlineRing::Cutout(index) => format!("cut-out {} of {slab_id}", index + 1),
     };
     let where_ = match ring {
         OutlineRing::Outline => "its outline".to_string(),
@@ -159,8 +177,11 @@ pub(crate) fn edit_slab_outline(
     let changed = match *operation {
         OutlineOperation::InsertPoint { edge, point } => {
             finite(point)?;
-            insert_point(edited, edge, point)
-                .ok_or_else(|| invalid(format!("{slab_id} has no edge {edge} in {where_}")))?
+            let changed = insert_point(edited, edge, point)
+                .ok_or_else(|| invalid(format!("{slab_id} has no edge {edge} in {where_}")))?;
+            // Both parts of the edge keep its angle.
+            angles.insert(edge + 1, angles[edge]);
+            changed
         }
         OutlineOperation::MovePoint { index, to } => {
             finite(to)?;
@@ -176,6 +197,7 @@ pub(crate) fn edit_slab_outline(
             if edited.len() <= 3 {
                 return Err(invalid(format!("at least 3 points must stay in {what}")));
             }
+            angles.remove(index);
             delete_point(edited, index)
         }
         OutlineOperation::AddPolygon { .. } | OutlineOperation::SubtractPolygon { .. } => {
@@ -186,7 +208,9 @@ pub(crate) fn edit_slab_outline(
             if edge >= edited.len() {
                 return Err(invalid(format!("{slab_id} has no edge {edge} in {where_}")));
             }
-            offset_edge(edited, edge, distance).ok_or_else(|| {
+            let mut distances = vec![0.0; edited.len()];
+            distances[edge] = distance;
+            offset_keeping(edited, &distances, &mut angles).ok_or_else(|| {
                 invalid(format!(
                     "{what} cannot be offset by {distance} m: an arc would shrink to nothing"
                 ))
@@ -194,7 +218,7 @@ pub(crate) fn edit_slab_outline(
         }
         OutlineOperation::OffsetAll { distance } => {
             finite_distance(distance)?;
-            offset(edited, distance).ok_or_else(|| {
+            offset_keeping(edited, &vec![distance; edited.len()], &mut angles).ok_or_else(|| {
                 invalid(format!(
                     "{what} cannot be offset by {distance} m: an arc would shrink to nothing"
                 ))
@@ -213,6 +237,23 @@ pub(crate) fn edit_slab_outline(
                 ))
             })?
         }
+        OutlineOperation::SetEdgeAngle { edge, angle } => {
+            if edge >= edited.len() {
+                return Err(invalid(format!("{slab_id} has no edge {edge} in {where_}")));
+            }
+            if !(-MAX_EDGE_ANGLE..=MAX_EDGE_ANGLE).contains(&angle) {
+                return Err(invalid(format!(
+                    "the edge angle must lie between -{MAX_EDGE_ANGLE}° and {MAX_EDGE_ANGLE}°, not {angle}°"
+                )));
+            }
+            if edited[edge].bulge != 0.0 {
+                return Err(invalid(format!(
+                    "edge {edge} of {what} is an arc: only a straight edge leans"
+                )));
+            }
+            angles[edge] = (angle != 0.0).then_some(angle);
+            edited.clone()
+        }
     };
     if !encloses_area(&changed) {
         return Err(invalid(format!("{what} would enclose no area")));
@@ -226,6 +267,17 @@ pub(crate) fn edit_slab_outline(
         return Err(invalid(format!("{what} would cross itself")));
     }
 
+    // The edited ring with its edge angles, which the normalised rings take before those the
+    // record had.
+    let angled: Vec<OutlinePoint> = changed
+        .iter()
+        .zip(&angles)
+        .map(|(vertex, &edge_angle)| OutlinePoint {
+            point: vertex.point,
+            bulge: vertex.bulge,
+            edge_angle,
+        })
+        .collect();
     let new_outline = match ring {
         OutlineRing::Outline => Some(fit_cutouts(slab_id, changed, &mut cutouts)?),
         OutlineRing::Cutout(index) => {
@@ -240,8 +292,24 @@ pub(crate) fn edit_slab_outline(
             )?
         }
     };
-    write_rings(json, new_outline.as_deref(), &cutouts);
+    write_rings_after(json, new_outline.as_deref(), &cutouts, &[angled]);
     Ok(edits.into_changed_records())
+}
+
+/// `ring` with each piece `i` offset by `distances[i]` (see [`offset_each`]), and `angles`,
+/// the edge angles of its pieces, those of the result: a joining piece is upright. `None`
+/// where an arc would shrink to nothing.
+fn offset_keeping(
+    ring: &[Vertex],
+    distances: &[f64],
+    angles: &mut Vec<Option<f64>>,
+) -> Option<Vec<Vertex>> {
+    let (offset, origins) = offset_each(ring, distances)?;
+    *angles = origins
+        .iter()
+        .map(|origin| origin.and_then(|index| angles[index]))
+        .collect();
+    Some(offset)
 }
 
 /// An error unless both coordinates of `point` are finite.

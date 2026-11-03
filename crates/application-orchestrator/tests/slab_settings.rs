@@ -34,7 +34,11 @@ fn slab(thickness: f64) -> NewSlab {
         base_storey: "storey-ground".to_string(),
         outline: RECTANGLE
             .iter()
-            .map(|&point| OutlinePoint { point, bulge: 0.0 })
+            .map(|&point| OutlinePoint {
+                point,
+                bulge: 0.0,
+                edge_angle: None,
+            })
             .collect(),
         parameters: vec![
             set("structure", text("thickness")),

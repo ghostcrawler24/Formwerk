@@ -29,6 +29,7 @@ import { CORNER_ACTION } from "./CornerAction";
 import { INTERSECTION_ACTION } from "./CornerJoin";
 import { CURVE_ACTION } from "./CurveAction";
 import { DELETE_ACTION } from "./Deletion";
+import { EDGE_ANGLE_ACTION } from "./EdgeAngleAction";
 import { EDGE_CURVE_ACTION, EDGE_OFFSET_ACTION, EDGE_OFFSET_ALL_ACTION } from "./EdgeActions";
 import type { HotspotKind } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
@@ -86,6 +87,7 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   EDGE_OFFSET_ACTION,
   EDGE_OFFSET_ALL_ACTION,
   EDGE_CURVE_ACTION,
+  EDGE_ANGLE_ACTION,
   SLOPE_ACTION,
   SLOPE_MOVE_ACTION,
   SLOPE_TURN_ACTION,

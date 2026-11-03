@@ -163,8 +163,36 @@ impl Piece {
         }
     }
 
+    /// Whether the piece lies along `other`: on its line or circle within `tolerance` metres,
+    /// with its middle on `other`, e.g. a part of `other` (#313: a piece keeps what the piece
+    /// of a ring it lies along carries).
+    pub fn lies_along(&self, other: &Self, tolerance: f64) -> bool {
+        match (*self, *other) {
+            (
+                Self::Line { from, to },
+                Self::Line {
+                    from: start,
+                    to: end,
+                },
+            ) => {
+                let along = sub(end, start);
+                let length = distance(start, end);
+                let off_line = |point: Point| (cross(along, sub(point, start)) / length).abs();
+                off_line(from) <= tolerance
+                    && off_line(to) <= tolerance
+                    && other.contains(self.middle())
+            }
+            (Self::Arc { arc, .. }, Self::Arc { arc: circle, .. }) => {
+                distance(arc.centre, circle.centre) <= tolerance
+                    && (arc.radius - circle.radius).abs() <= tolerance
+                    && other.contains(self.middle())
+            }
+            _ => false,
+        }
+    }
+
     /// The direction the piece leaves its start in (not of unit length).
-    fn leaving(&self) -> Point {
+    pub fn leaving(&self) -> Point {
         match *self {
             Self::Line { from, to } => sub(to, from),
             Self::Arc { arc, .. } => arc.tangent_at(arc.start_angle),
@@ -172,7 +200,7 @@ impl Piece {
     }
 
     /// The direction the piece arrives at its end in (not of unit length).
-    fn arriving(&self) -> Point {
+    pub fn arriving(&self) -> Point {
         match *self {
             Self::Line { from, to } => sub(to, from),
             Self::Arc { arc, .. } => arc.tangent_at(arc.start_angle + arc.sweep),
@@ -551,7 +579,7 @@ pub fn reversed(vertices: &[Vertex]) -> Vec<Vertex> {
 /// area it encloses for a positive distance, into it for a negative one: see
 /// [`offset_edge`]. `None` where an arc would shrink to its centre or vanish.
 pub fn offset(vertices: &[Vertex], distance: f64) -> Option<Vec<Vertex>> {
-    offset_pieces(vertices, |_| distance)
+    offset_pieces(vertices, |_| distance).map(|(ring, _)| ring)
 }
 
 /// The ring `vertices` with its piece `edge` (from corner `edge` to the next) offset by
@@ -570,11 +598,31 @@ pub fn offset_edge(vertices: &[Vertex], edge: usize, distance: f64) -> Option<Ve
         return None;
     }
     offset_pieces(vertices, |index| if index == edge { distance } else { 0.0 })
+        .map(|(ring, _)| ring)
+}
+
+/// The ring `vertices` with each piece `i` offset by `distances[i]` metres (0 beyond the end
+/// of the list), away from the area it encloses for a positive distance, as with
+/// [`offset_edge`] (#313: the outline of a slab where its edges lean), and for each corner of
+/// the result the corner of `vertices` it is: `Some(i)` for corner `i`, `None` for the start
+/// of a straight piece joining two that no longer meet. `None` where an arc would shrink to
+/// its centre or vanish.
+pub fn offset_each(
+    vertices: &[Vertex],
+    distances: &[f64],
+) -> Option<(Vec<Vertex>, Vec<Option<usize>>)> {
+    offset_pieces(vertices, |index| {
+        distances.get(index).copied().unwrap_or(0.0)
+    })
 }
 
 /// The ring `vertices` with each piece `i` offset by `shift(i)` metres away from the area it
-/// encloses, see [`offset_edge`].
-fn offset_pieces(vertices: &[Vertex], shift: impl Fn(usize) -> f64) -> Option<Vec<Vertex>> {
+/// encloses, see [`offset_edge`], and the corner of `vertices` each corner of it is (see
+/// [`offset_each`]).
+fn offset_pieces(
+    vertices: &[Vertex],
+    shift: impl Fn(usize) -> f64,
+) -> Option<(Vec<Vertex>, Vec<Option<usize>>)> {
     let count = vertices.len();
     // Away from the area is to the right of a ring running counter-clockwise.
     let outwards = if signed_area(vertices) < 0.0 {
@@ -603,6 +651,7 @@ fn offset_pieces(vertices: &[Vertex], shift: impl Fn(usize) -> f64) -> Option<Ve
         })
         .collect();
     let mut ring = Vec::new();
+    let mut origins = Vec::new();
     for (index, piece) in pieces.iter().enumerate() {
         let starts = &corners[index];
         if let [end_before, _] = starts[..] {
@@ -610,6 +659,7 @@ fn offset_pieces(vertices: &[Vertex], shift: impl Fn(usize) -> f64) -> Option<Ve
                 point: end_before.map(round_coordinate),
                 bulge: 0.0,
             });
+            origins.push(None);
         }
         let from = starts[starts.len() - 1];
         let to = corners[(index + 1) % count][0];
@@ -622,8 +672,9 @@ fn offset_pieces(vertices: &[Vertex], shift: impl Fn(usize) -> f64) -> Option<Ve
             point: from.map(round_coordinate),
             bulge,
         });
+        origins.push(Some(index));
     }
-    Some(ring)
+    Some((ring, origins))
 }
 
 /// `piece` moved `left` metres to its left: a straight piece in parallel, an arc on the circle

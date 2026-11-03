@@ -30,7 +30,11 @@ fn slab() -> NewSlab {
         base_storey: "storey-ground".to_string(),
         outline: SLANTED
             .iter()
-            .map(|&point| OutlinePoint { point, bulge: 0.0 })
+            .map(|&point| OutlinePoint {
+                point,
+                bulge: 0.0,
+                edge_angle: None,
+            })
             .collect(),
         parameters: vec![
             set("structure", text("thickness")),
@@ -197,7 +201,11 @@ fn the_cover_hatch_leaves_out_the_cut_outs_of_the_slab() {
     let ring = |points: [[f64; 2]; 4]| -> Vec<OutlinePoint> {
         points
             .iter()
-            .map(|&point| OutlinePoint { point, bulge: 0.0 })
+            .map(|&point| OutlinePoint {
+                point,
+                bulge: 0.0,
+                edge_angle: None,
+            })
             .collect()
     };
     orchestrator

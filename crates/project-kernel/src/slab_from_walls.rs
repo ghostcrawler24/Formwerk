@@ -164,6 +164,7 @@ fn from_bottom_left(vertices: &[Vertex]) -> Vec<OutlinePoint> {
             point: vertex.point.map(round_coordinate),
             // Without a negative zero, which a ring turned round has.
             bulge: vertex.bulge + 0.0,
+            edge_angle: None,
         })
         .collect();
     let first = (0..rounded.len())

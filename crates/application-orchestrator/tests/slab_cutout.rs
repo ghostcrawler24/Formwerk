@@ -13,7 +13,11 @@ use support::{FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orche
 fn ring(points: &[[f64; 2]]) -> Vec<OutlinePoint> {
     points
         .iter()
-        .map(|&point| OutlinePoint { point, bulge: 0.0 })
+        .map(|&point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
         .collect()
 }
 

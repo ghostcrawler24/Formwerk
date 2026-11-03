@@ -47,7 +47,11 @@ fn cut_out_with_bulges(ring: &[([f64; 2], f64)]) -> ProjectChange {
         slab_id: "slab-001".to_string(),
         ring: ring
             .iter()
-            .map(|&(point, bulge)| OutlinePoint { point, bulge })
+            .map(|&(point, bulge)| OutlinePoint {
+                point,
+                bulge,
+                edge_angle: None,
+            })
             .collect(),
     })
 }
@@ -79,7 +83,11 @@ fn cut_out(points: &[[f64; 2]]) -> ProjectChange {
         slab_id: "slab-001".to_string(),
         ring: points
             .iter()
-            .map(|&point| OutlinePoint { point, bulge: 0.0 })
+            .map(|&point| OutlinePoint {
+                point,
+                bulge: 0.0,
+                edge_angle: None,
+            })
             .collect(),
     })
 }

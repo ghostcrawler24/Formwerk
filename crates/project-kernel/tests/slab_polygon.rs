@@ -35,7 +35,11 @@ const SQUARE_CUTOUT: &str = r#"[[{"point":[1.0,1.0],"bulge":0.0},{"point":[3.0,1
 fn polygon(corners: &[[f64; 2]]) -> Vec<OutlinePoint> {
     corners
         .iter()
-        .map(|&point| OutlinePoint { point, bulge: 0.0 })
+        .map(|&point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
         .collect()
 }
 
@@ -145,10 +149,12 @@ fn a_polygon_with_an_arc_added_to_the_outline_keeps_the_arc() {
         OutlinePoint {
             point: [6.0, 1.0],
             bulge: 1.0,
+            edge_angle: None,
         },
         OutlinePoint {
             point: [6.0, 3.0],
             bulge: 0.0,
+            edge_angle: None,
         },
     ];
 
@@ -223,10 +229,12 @@ fn a_circle_subtracted_wholly_inside_makes_a_round_cut_out() {
         OutlinePoint {
             point: [2.0, 2.0],
             bulge: 1.0,
+            edge_angle: None,
         },
         OutlinePoint {
             point: [3.0, 2.0],
             bulge: 1.0,
+            edge_angle: None,
         },
     ];
 

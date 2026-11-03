@@ -125,6 +125,29 @@ function pieceContains(piece: Piece, point: Corner): boolean {
   return share >= -tolerance && share <= 1 + tolerance;
 }
 
+/**
+ * Whether `piece` lies along `other`: on its line or circle within `tolerance` metres, with its
+ * middle on `other`, like `Piece::lies_along` (#313).
+ */
+export function liesAlong(piece: Piece, other: Piece, tolerance: number): boolean {
+  if (piece.arc === null && other.arc === null) {
+    const along = sub(other.to, other.from);
+    const span = length(along);
+    const offLine = (point: Corner) => Math.abs(cross(along, sub(point, other.from)) / span);
+    const middle: Corner = [(piece.from[0] + piece.to[0]) / 2, (piece.from[1] + piece.to[1]) / 2];
+    return offLine(piece.from) <= tolerance && offLine(piece.to) <= tolerance && pieceContains(other, middle);
+  }
+  if (piece.arc !== null && other.arc !== null) {
+    const { arc } = piece;
+    return (
+      length(sub(arc.centre, other.arc.centre)) <= tolerance &&
+      Math.abs(arc.radius - other.arc.radius) <= tolerance &&
+      pieceContains(other, pointAt(arc, arc.startAngle + arc.sweep / 2))
+    );
+  }
+  return false;
+}
+
 /** The direction the arc runs in at `angle` (not of unit length). */
 function tangentAt(arc: Arc, angle: number): Corner {
   return scale([-Math.sin(angle), Math.cos(angle)], Math.sign(arc.sweep));
@@ -374,7 +397,7 @@ export function reversed(vertices: readonly Vertex[]): Vertex[] {
  * `null` where an arc would shrink to its centre or vanish.
  */
 export function offsetRing(vertices: readonly Vertex[], distance: number): Vertex[] | null {
-  return offsetPieces(vertices, () => distance);
+  return offsetPieces(vertices, () => distance)?.ring ?? null;
 }
 
 /**
@@ -387,10 +410,28 @@ export function offsetRing(vertices: readonly Vertex[], distance: number): Verte
  * would shrink to its centre or vanish.
  */
 export function offsetEdge(vertices: readonly Vertex[], edge: number, distance: number): Vertex[] | null {
-  return edge < vertices.length ? offsetPieces(vertices, (index) => (index === edge ? distance : 0)) : null;
+  return edge < vertices.length
+    ? (offsetPieces(vertices, (index) => (index === edge ? distance : 0))?.ring ?? null)
+    : null;
 }
 
-function offsetPieces(vertices: readonly Vertex[], shift: (index: number) => number): Vertex[] | null {
+/** A ring offset piece by piece, and for each of its corners the corner of the original it is. */
+export interface OffsetRing {
+  readonly ring: Vertex[];
+  /** The corner of the original each corner is, `null` for the start of a joining piece. */
+  readonly origins: (number | null)[];
+}
+
+/**
+ * The ring `vertices` with each piece `i` offset by `distances[i]` metres (0 beyond the end of
+ * the list), like `polygon::offset_each` (#313), and the corner of `vertices` each corner of it
+ * is; `null` where an arc would shrink to its centre or vanish.
+ */
+export function offsetEach(vertices: readonly Vertex[], distances: readonly number[]): OffsetRing | null {
+  return offsetPieces(vertices, (index) => distances[index] ?? 0);
+}
+
+function offsetPieces(vertices: readonly Vertex[], shift: (index: number) => number): OffsetRing | null {
   const count = vertices.length;
   // Away from the area is to the right of a ring running counter-clockwise.
   const outwards = signedArea(vertices) < 0 ? 1 : -1;
@@ -414,10 +455,12 @@ function offsetPieces(vertices: readonly Vertex[], shift: (index: number) => num
   });
   const rounded = (point: Corner): Corner => [roundCoordinate(point[0]), roundCoordinate(point[1])];
   const ring: Vertex[] = [];
+  const origins: (number | null)[] = [];
   for (const [index, piece] of pieces.entries()) {
     const starts = corners[index];
     if (starts.length === 2) {
       ring.push({ point: rounded(starts[0]), bulge: 0 });
+      origins.push(null);
     }
     const from = starts[starts.length - 1];
     const to = corners[(index + 1) % count][0];
@@ -432,8 +475,9 @@ function offsetPieces(vertices: readonly Vertex[], shift: (index: number) => num
       bulge = between;
     }
     ring.push({ point: rounded(from), bulge });
+    origins.push(index);
   }
-  return ring;
+  return { ring, origins };
 }
 
 /** `piece` moved `left` metres to its left, like `polygon::shifted`; `null` where an arc would reach its centre. */

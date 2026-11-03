@@ -7,6 +7,7 @@
 use serde_json::Value;
 
 use crate::component::slab::cutouts::slab_cutouts;
+use crate::component::slab::edge_angle::angles_along;
 use crate::component::slab::outline::{OutlinePoint, slab_outline, vertices};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
@@ -203,22 +204,42 @@ pub(crate) fn indentation(
 }
 
 /// Writes `outline`, if given, and `cutouts` into `placement` of the slab `json`; without
-/// cut-outs the field goes.
+/// cut-outs the field goes. Each piece keeps the edge angle (#313) of the piece of the
+/// outline or a cut-out it lies along, see [`write_rings_after`].
 pub(crate) fn write_rings(json: &mut Value, outline: Option<&[Vertex]>, cutouts: &[Vec<Vertex>]) {
+    write_rings_after(json, outline, cutouts, &[]);
+}
+
+/// Writes `outline`, if given, and `cutouts` into `placement` of the slab `json` like
+/// [`write_rings`]: each piece with the edge angle of the first piece it lies along among
+/// those of `edited` (e.g. a ring just edited, whose pieces moved with their angles) and then
+/// of the outline and the cut-outs `json` had (see `component/slab/edge_angle.rs`).
+pub(crate) fn write_rings_after(
+    json: &mut Value,
+    outline: Option<&[Vertex]>,
+    cutouts: &[Vec<Vertex>],
+    edited: &[Vec<OutlinePoint>],
+) {
+    let sources: Vec<Vec<OutlinePoint>> = edited
+        .iter()
+        .cloned()
+        .chain(slab_outline(json))
+        .chain(slab_cutouts(json).unwrap_or_default())
+        .collect();
+    let angled = |ring: &[Vertex]| ring_json(ring, &angles_along(ring, &sources));
+    let outline = outline.map(angled);
+    let cutouts: Vec<Value> = cutouts.iter().map(|cutout| angled(cutout)).collect();
     let placement = json
         .get_mut("placement")
         .and_then(Value::as_object_mut)
         .expect("a slab with an outline has a placement");
     if let Some(outline) = outline {
-        placement.insert("outline".into(), ring_json(outline));
+        placement.insert("outline".into(), outline);
     }
     if cutouts.is_empty() {
         placement.shift_remove("cutouts");
     } else {
-        placement.insert(
-            "cutouts".into(),
-            Value::Array(cutouts.iter().map(|cutout| ring_json(cutout)).collect()),
-        );
+        placement.insert("cutouts".into(), Value::Array(cutouts));
     }
 }
 
@@ -252,13 +273,16 @@ pub(crate) fn like(ring: Vec<Vertex>, original: &[Vertex]) -> Vec<Vertex> {
         .collect()
 }
 
-/// The ring `ring` as stored in a slab record: `[{ point, bulge }]`.
-pub(crate) fn ring_json(ring: &[Vertex]) -> Value {
+/// The ring `ring` as stored in a slab record with the edge angles `angles` of its pieces
+/// (#313; none beyond the end of the list): `[{ point, bulge, edgeAngle? }]`.
+fn ring_json(ring: &[Vertex], angles: &[Option<f64>]) -> Value {
     serde_json::to_value(
         ring.iter()
-            .map(|vertex| OutlinePoint {
+            .enumerate()
+            .map(|(index, vertex)| OutlinePoint {
                 point: vertex.point,
                 bulge: vertex.bulge,
+                edge_angle: angles.get(index).copied().flatten(),
             })
             .collect::<Vec<_>>(),
     )

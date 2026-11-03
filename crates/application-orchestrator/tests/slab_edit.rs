@@ -37,7 +37,11 @@ fn project_with_a_slab(orchestrator: &mut Orchestrator) -> ProjectFixture {
             base_storey: "storey-ground".to_string(),
             outline: RECTANGLE
                 .iter()
-                .map(|&point| OutlinePoint { point, bulge: 0.0 })
+                .map(|&point| OutlinePoint {
+                    point,
+                    bulge: 0.0,
+                    edge_angle: None,
+                })
                 .collect(),
             parameters,
         })

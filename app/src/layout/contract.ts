@@ -331,7 +331,9 @@ export type ActionIcon =
   // „Alle Kanten versetzen“ at an edge of a slab (#311).
   | "offset-all"
   // The Edit Action „Gefälle“ of a slab (#314).
-  | "slope";
+  | "slope"
+  // „Kantenwinkel setzen“ at an edge of a slab (#313).
+  | "edge-angle";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

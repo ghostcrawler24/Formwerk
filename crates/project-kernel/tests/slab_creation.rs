@@ -17,7 +17,11 @@ use project_fixture::ProjectFixture;
 fn outline(points: &[[f64; 2]]) -> Vec<OutlinePoint> {
     points
         .iter()
-        .map(|&point| OutlinePoint { point, bulge: 0.0 })
+        .map(|&point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
         .collect()
 }
 

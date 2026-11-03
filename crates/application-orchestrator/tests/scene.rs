@@ -1149,7 +1149,11 @@ fn a_wall_standing_in_a_slab_of_concrete_shows_its_cut_layer_and_is_built_again_
     let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
     orchestrator.create_project(project.path()).unwrap();
     let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
-        .map(|point| OutlinePoint { point, bulge: 0.0 })
+        .map(|point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
         .to_vec();
     let slab = orchestrator
         .create_slab(&NewSlab {

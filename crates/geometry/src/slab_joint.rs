@@ -104,13 +104,15 @@ impl SlabBody {
     }
 
     /// The display meshes of the slab's [`layer_solids_meeting`](Self::layer_solids_meeting)
-    /// the walls `walls`, one per layer, built by `engine`; the first error if one fails.
+    /// the walls `walls`, one per layer, built by `engine`; the first error if one fails, its
+    /// leaning faces checked first ([`check_leaning`](Self::check_leaning)).
     pub fn display_meshes_meeting(
         &self,
         walls: &[WallBody],
         engine: &dyn GeometryEngine,
     ) -> Result<Vec<DisplayMesh>, GeometryError> {
         self.check_slope()?;
+        self.check_leaning()?;
         self.layer_solids_meeting(walls)
             .iter()
             .map(|solid| engine.tessellate(solid, &self.entity_id))

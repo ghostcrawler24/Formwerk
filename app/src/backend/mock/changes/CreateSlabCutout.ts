@@ -1,4 +1,5 @@
 import type { NewSlabCutout, OutlinePoint, SceneSlab } from "../../BackendClient";
+import { anglesAlong, withAngles } from "../../../plan/EdgeAngles";
 import { PLANE_TOLERANCE } from "../../../plan/Plane";
 import {
   crossesItself,
@@ -157,15 +158,21 @@ export function indentation(
 
 /**
  * The project `state` with the slab `slab` of its scenes given `outline` and `cutouts` (none:
- * the field goes), its mesh built anew without the holes, which no test compares.
+ * the field goes), its mesh built anew without the holes, which no test compares. Each piece
+ * keeps the edge angle of the first piece it lies along among `edited` and then the rings the
+ * slab had, like the kernel's `write_rings_after` (#313).
  */
 export function withRings(
   state: MockProjectState,
   slab: SceneSlab,
   outline: readonly Vertex[],
   cutouts: readonly Vertex[][],
+  edited: readonly (readonly OutlinePoint[])[] = [],
 ): MockOutcome {
   const { project } = state;
+  // Each piece keeps the edge angle of the piece it lies along, first among `edited` (#313).
+  const sources = [...edited, slab.outline, ...(slab.cutouts ?? [])];
+  const stored = (ring: readonly Vertex[]) => withAngles(ring, anglesAlong(ring, sources));
   const changed: SceneSlab = { ...slab, outline: stored(outline) };
   delete changed.cutouts;
   if (cutouts.length > 0) {
@@ -181,11 +188,6 @@ export function withRings(
     ),
   }));
   return changedTo({ ...state, project: { ...project, scenes } });
-}
-
-/** The ring `ring` as the scene holds it. */
-function stored(ring: readonly Vertex[]): OutlinePoint[] {
-  return ring.map(({ point, bulge }) => ({ point: [point[0], point[1]], bulge }));
 }
 
 /** The one ring of `rings` if it runs counter-clockwise round an area and does not touch itself. */

@@ -11,7 +11,7 @@ use crate::{ChangeResult, Orchestrator, OrchestratorError, ParameterSetting};
 
 /// One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
 /// piece from it to the next point, the tangent of a quarter of the arc's central angle (0
-/// straight, the only one so far).
+/// straight), and the edge angle of that piece (#313).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct OutlinePoint {
@@ -19,6 +19,11 @@ pub struct OutlinePoint {
     pub point: [f64; 2],
     /// The bulge of the piece to the next point, 0 for a straight one.
     pub bulge: f64,
+    /// The edge angle of the piece to the next point in degrees (#313), positive where the
+    /// top of its face reaches farther out of the slab than its bottom; none upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub edge_angle: Option<f64>,
 }
 
 impl From<&OutlinePoint> for project_kernel::OutlinePoint {
@@ -26,6 +31,7 @@ impl From<&OutlinePoint> for project_kernel::OutlinePoint {
         Self {
             point: point.point,
             bulge: point.bulge,
+            edge_angle: point.edge_angle,
         }
     }
 }
@@ -35,6 +41,7 @@ impl From<&project_kernel::OutlinePoint> for OutlinePoint {
         Self {
             point: point.point,
             bulge: point.bulge,
+            edge_angle: point.edge_angle,
         }
     }
 }

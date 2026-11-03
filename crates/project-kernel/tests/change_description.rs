@@ -422,6 +422,19 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Das Gefälle wurde nicht gelöscht",
             false,
         ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::SetEdgeAngle {
+                    edge: 0,
+                    angle: 30.0,
+                },
+            }),
+            "Kantenwinkel setzen",
+            "Der Kantenwinkel wurde nicht gesetzt",
+            false,
+        ),
     ]
 }
 

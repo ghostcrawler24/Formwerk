@@ -142,6 +142,86 @@ fn a_slab_with_a_cut_out_loses_its_volume_and_names_the_faces_of_the_hole() {
 }
 
 #[test]
+fn a_slab_with_leaning_edges_matches_the_kernel_and_keeps_the_names_of_its_edges() {
+    // #313: an L of 6 × 6 m, 0.25 m thick. Edge 1 leans 45° out at the bottom, edge 2 10° in;
+    // at the inner corner (3, 4) edge 3 leans 30° in and edge 4 20° out; edge 2 of the
+    // cut-out leans 15° (its face goes into the slab, the hole grows downwards).
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0,"edgeAngle":-45.0},{"point":[6.0,0.0],"bulge":0.0,"edgeAngle":10.0},{"point":[6.0,4.0],"bulge":0.0,"edgeAngle":30.0},{"point":[3.0,4.0],"bulge":0.0,"edgeAngle":-20.0},{"point":[3.0,6.0],"bulge":0.0},{"point":[0.0,6.0],"bulge":0.0}],"cutouts":[[{"point":[1.0,1.0],"bulge":0.0},{"point":[2.0,1.0],"bulge":0.0,"edgeAngle":15.0},{"point":[2.0,2.0],"bulge":0.0},{"point":[1.0,2.0],"bulge":0.0}]]},"parameters":{"thickness":0.25}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "bottom",
+            "cutout-1-edge-1",
+            "cutout-1-edge-2",
+            "cutout-1-edge-3",
+            "cutout-1-edge-4",
+            "edge-1",
+            "edge-2",
+            "edge-3",
+            "edge-4",
+            "edge-5",
+            "edge-6",
+            "top"
+        ]
+    );
+}
+
+#[test]
+fn an_edge_angle_that_would_lay_the_face_flat_is_reported_before_open_cascade() {
+    let mut slab = geometry::SlabBody {
+        entity_id: "slab-001".to_string(),
+        outline: [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+            .map(|point| project_kernel::polygon::Vertex { point, bulge: 0.0 })
+            .to_vec(),
+        top: 0.0,
+        layer_thicknesses: vec![0.25],
+        cutouts: Vec::new(),
+        layer_priorities: Vec::new(),
+        layer_kinds: Vec::new(),
+        edge_angles: vec![0.0, 90.0],
+        cutout_edge_angles: Vec::new(),
+        slope: None,
+    };
+
+    assert_eq!(
+        slab.display_meshes(&OpenCascadeEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::OutOfRange,
+        })
+    );
+    // 80° in on both long sides of a strip 0.5 m wide: the bottom face would cross itself.
+    slab.outline[2].point = [4.0, 0.5];
+    slab.outline[3].point = [0.0, 0.5];
+    slab.edge_angles = vec![80.0, 0.0, 80.0];
+    assert_eq!(
+        slab.display_meshes(&OpenCascadeEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::SelfIntersecting,
+        })
+    );
+}
+
+#[test]
 fn slabs_with_an_arc_and_as_a_circle_match_the_area_of_their_outline_times_their_thickness() {
     // #304: a rectangle 4 × 3 m with a half circle bulging out on its right side, and a circle
     // of two points with bulge 1, each 0.25 m thick; the kernel counts the arcs exactly, the
@@ -228,6 +308,44 @@ fn a_slab_in_slope_matches_the_kernels_bounds_and_volume() {
     let (min, max) = mesh_bounds(mesh);
     assert!(
         (min.z + 0.29).abs() < COORDINATE_TOLERANCE && (max.z - 0.04).abs() < COORDINATE_TOLERANCE
+    );
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["bottom", "edge-1", "edge-2", "edge-3", "edge-4", "top"]
+    );
+}
+
+#[test]
+fn a_slab_in_slope_with_a_leaning_edge_matches_the_kernels_bounds_and_volume() {
+    // #313 with #314: the slab of the test above, edge 1 leaning 45° in at the bottom. Its
+    // face goes through the edge at the height of the top where the slope starts, so it
+    // reaches 0.04 m out at the high end of the top and 0.29 m in at the low end of the
+    // bottom; along the slope from the middle the volume stays 12 m² × 0.25 m less the wedge.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0,"edgeAngle":45.0},{"point":[4.0,0.0],"bulge":0.0},{"point":[4.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]},"parameters":{"thickness":0.25,"slopes":[{"start":[2.0,1.0],"direction":[1.0,0.0],"slope":0.02}]}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let (min, max) = mesh_bounds(mesh);
+    assert!(
+        (min.y + 0.04).abs() < COORDINATE_TOLERANCE
+            && (min.z + 0.29).abs() < COORDINATE_TOLERANCE
+            && (max.z - 0.04).abs() < COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}"
     );
     let mut names: Vec<&str> = mesh
         .groups

@@ -117,6 +117,7 @@ test("the Pet Palette at an edge offers Kante versetzen, Alle Kanten versetzen a
     "Kante versetzen",
     "Alle Kanten versetzen",
     "Kante krümmen",
+    "Kantenwinkel setzen",
   ]);
   for (const entry of within(palette).getAllByRole("button")) {
     expect(entry).not.toHaveTextContent(/\w/);
