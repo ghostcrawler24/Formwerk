@@ -283,9 +283,11 @@ fn a_changed_building_material_builds_only_its_walls_again_in_one_undo_step() {
         [
             "wall-assembly-001",
             "wall-assembly-001",
-            "wall-assembly-001"
+            "wall-assembly-001",
+            "slab-assembly-001",
+            "slab-direct-001"
         ],
-        "only the wall whose Assembly has concrete, one solid per layer"
+        "only the wall whose Assembly has concrete, one solid per layer, and the two slabs with concrete (#303)"
     );
     let concrete_layer = changed.state.scenes[0]
         .cut_polygons

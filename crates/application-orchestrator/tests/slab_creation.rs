@@ -165,6 +165,7 @@ fn the_presets_of_the_slab_start_with_the_standard_values_and_live_in_the_user_f
             set("materialRef", text("material-006")),
             set("assemblyRef", None),
             set("layerRef", text("layer-001")),
+            set("renovationStatus", text("new")),
         ]
     );
     orchestrator

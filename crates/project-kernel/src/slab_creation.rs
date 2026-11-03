@@ -4,10 +4,12 @@
 use serde::Serialize;
 
 use crate::cad_attributes::wall_layer;
+use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::slab::outline::OutlinePoint;
 use crate::component::slab::write_new_slab;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::IdAssignment;
+use crate::object_parameters::{ParameterValue, check_setting};
 use crate::representation::block_record_path;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
@@ -41,7 +43,22 @@ pub(crate) fn create_slab(
         parameters: serde_json::Map::new(),
     })
     .expect("the slab record struct serializes to JSON");
-    write_new_slab(snapshot, &mut json, &id, &slab.parameters)?;
+    // The Renovation Status (#319) is no field of the slab module but of every kind.
+    let (status, parameters): (Vec<_>, Vec<_>) = slab
+        .parameters
+        .iter()
+        .cloned()
+        .partition(|setting| setting.key == RENOVATION_STATUS);
+    write_new_slab(snapshot, &mut json, &id, &parameters)?;
+    if let Some(setting) = status.last() {
+        check_setting(&[renovation::definition()], setting, "a slab")?;
+        if let Some(ParameterValue::Text(text)) = &setting.value {
+            renovation::put(
+                &mut json,
+                (text != renovation::NEW).then_some(text.as_str()),
+            );
+        }
+    }
     let mut records = vec![ChangedRecord::new(
         snapshot,
         block_record_path(&id),
