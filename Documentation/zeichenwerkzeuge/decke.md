@@ -1,6 +1,6 @@
 # Decke / Boden (`slab`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Prototyp (vereinfacht); für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Umriss als Polygon mit geraden Kanten, Werkzeug und Darstellung gebaut mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303) (siehe [Gebaut in M5](#gebaut-in-m5))
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Prototyp (vereinfacht); für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Umriss als Polygon, Werkzeug und Darstellung gebaut mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303), Bögen und Kreis mit [#304](https://github.com/ghostcrawler24/Formwerk/issues/304) (siehe [Gebaut in M5](#gebaut-in-m5))
 
 - **Umriss:** 2D-Polygon, **auch mit Bögen** (beschlossen am 13.10.2026), gespeichert wie bei der Polylinie als *Bulge* pro Abschnitt (siehe [2D-Annotationen](2d-annotationen.md#werkzeuge)).
 - **Eingabe** (beschlossen am 13.10.2026), wie in ArchiCAD: Polygon (Punkt für Punkt, mit Bögen), Rechteck, gedrehtes Rechteck, Kreis. Dieselben Methoden gelten für Aussparungen. Den **Kreis** hat Archicad bei der Decke nicht; er bleibt (bestätigt am 02.11.2026), z. B. für den Durchbruch einer Rundstütze, und wird als Polygon aus zwei Bögen gespeichert.
@@ -19,15 +19,15 @@
 
 ## Gebaut in M5
 
-**Stand:** Gebaut am 03.11.2026 mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303) (Tracer Bullet), siehe [ADR 0013](../../docs/adr/0013-decke-als-umriss-mit-bulges.md)
+**Stand:** Gebaut am 03.11.2026 mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303) (Tracer Bullet) und [#304](https://github.com/ghostcrawler24/Formwerk/issues/304) (Bögen und Kreis), siehe [ADR 0013](../../docs/adr/0013-decke-als-umriss-mit-bulges.md)
 
-- **Umriss** `placement.outline: [{ "point": [x, y], "bulge": 0 }, …]`: ein geschlossener Ring im Bezugssystem des Projekts, der letzte Punkt schließt an den ersten an. Der `bulge` gilt für den Abschnitt zum nächsten Punkt; in #303 nur 0 (gerade), Bögen und Kreis kommen mit #304, der Kantenwinkel `edgeAngle` mit #313, Aussparungen `placement.cutouts` mit #307.
-- **Prüfung** (Validation Error): weniger als drei Punkte, keine Fläche, Umriss schneidet oder berührt sich selbst, `size` und `outline` zusammen. Das alte Rechteck aus `parameters.size` gilt beim Lesen weiter als Umriss ab dem Ursprung.
+- **Umriss** `placement.outline: [{ "point": [x, y], "bulge": 0 }, …]`: ein geschlossener Ring im Bezugssystem des Projekts, der letzte Punkt schließt an den ersten an. Der `bulge` gilt für den Abschnitt zum nächsten Punkt: 0 gerade, sonst ein Kreisbogen, der Tangens eines Viertels seines Zentriwinkels, positiv gegen den Uhrzeigersinn wie in DXF (1 = Halbkreis). Ein **Kreis** ist ein Ring aus zwei Punkten mit Bulge 1 (#304). Der Kantenwinkel `edgeAngle` kommt mit #313, Aussparungen `placement.cutouts` mit #307.
+- **Prüfung** (Validation Error): weniger als drei Punkte (zwei mit einem Bogen genügen, z. B. der Kreis), keine Fläche, Umriss schneidet oder berührt sich selbst, auch Gerade–Bogen und Bogen–Bogen (#304), `size` und `outline` zusammen. Fläche, Volumen und Hüllquader rechnen die Bögen genau. Das alte Rechteck aus `parameters.size` gilt beim Lesen weiter als Umriss ab dem Ursprung.
 - **Höhe:** Die Oberkante liegt auf der Höhe des Base Storey plus `parameters.baseOffset` (fehlt: 0); die Schichten liegen darunter, von oben nach unten. Bezugsseite, Funktion und Versatz als Einstellung kommen mit #305.
 - **„Decke anlegen“** (ein Arm der Befehls-Beschreibung, ADR 0011): neue ID `slab-NNN` über `id-counters.json`, eine Datei, ein Undo-Schritt „Decke anlegen“; Fehlertext „Die Decke wurde nicht angelegt“.
 - **Werkzeug-Voreinstellung *Decke*** (`tool-presets.json`, Werkzeug `slab`): Dicke oder Aufbau (Standard 0,25 m mit dem Baustoff „Allgemein“), Layer (Standard „Wand“). Ein Layer, Aufbau oder Baustoff, den das Projekt nicht hat, fällt mit Hinweis zurück.
-- **Werkzeug *Decke*** in der Werkzeugleiste (Symbol `slab`, Taste F) mit den Methoden **Polygon** (Symbol `polygon`), **Rechteck** und **gedrehtes Rechteck** als Symbol-Knöpfe der Infobox. Polygon: Punkt für Punkt; Klick auf den ersten Punkt, Doppelklick oder Enter schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab. Fang, Tracker und Vorschau wie bei der Wand.
-- **Darstellung:** im Grundriss die Kontur in Stift 1 (unter der Schnittebene als Ansichtslinie), in 3D ein Körper je Schicht mit den Flächen `top`, `bottom`, `edge-<n>` und `boundary-<n>` zwischen den Schichten.
+- **Werkzeug *Decke*** in der Werkzeugleiste (Symbol `slab`, Taste F) mit den Methoden **Polygon** (Symbol `polygon`), **Rechteck**, **gedrehtes Rechteck** und **Kreis** (Symbol `circle`, Mittelpunkt und Radius, #304) als Symbol-Knöpfe der Infobox. Polygon: Punkt für Punkt; ab dem ersten Punkt wählt die Palette *Segment* am Zeiger wie bei der Polywand das nächste Stück, gerade oder Bogen (tangential, drei Punkte, Mitte und Radius; #304), z. B. für einen runden Erker. Klick auf den ersten Punkt, Doppelklick oder Enter schließt, Backspace nimmt den letzten Punkt zurück, Escape bricht ab. Fang, Tracker und Vorschau wie bei der Wand.
+- **Darstellung:** im Grundriss die Kontur in Stift 1 (unter der Schnittebene als Ansichtslinie, Bögen in Sehnen von höchstens 1 mm Abstand), in 3D ein Körper je Schicht mit den Flächen `top`, `bottom`, `edge-<n>` (bei einem Bogen die gekrümmte Fläche) und `boundary-<n>` zwischen den Schichten.
 
 ## Aussparungen (Deckenausschnitt)
 

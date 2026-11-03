@@ -15,7 +15,7 @@ import type {
   StoreyScene,
 } from "../BackendClient";
 import type { Point } from "../../plan/Plane";
-import { signedArea } from "../../plan/Polygon";
+import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { footprint } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import type { MockProjectState } from "./MockProject";
@@ -231,7 +231,8 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * Building Material, so each shows the outline of its plan (the convex hull of its vertices
  * seen from above, which a straight wall is) in pen 1, and there are no cut polygons. Its
  * lines are the outlines as contour, each closed. A slab (#303) lies below the cut plane, as
- * in the core: its outline seen from above (`view`), after the walls.
+ * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
+ * the walls.
  */
 export function withMockPlan(scene: StoreyScene): StoreyScene {
   const slabs = scene.slabs ?? [];
@@ -247,7 +248,7 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
       })),
     ...slabs.map((slab) => ({
       entityId: slab.entityId,
-      points: slab.outline.map(({ point }) => point),
+      points: ringPolyline(slab.outline),
       pen: MOCK_CONTOUR_PEN.number,
       kind: "view" as const,
     })),
@@ -269,7 +270,7 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
 }
 
 /**
- * The display mesh of a slab with `outline` (its corners in plan), its top at `top` and
+ * The display mesh of a slab with `outline` (its corners in plan, arcs as chords), its top at `top` and
  * `thickness` thick, as the geometry engine sends it for its one layer: top and bottom as a
  * fan from the first corner (right for the convex and star-shaped outlines of the tests),
  * a rectangle per edge. For scenes of the mock (#303).
@@ -301,7 +302,10 @@ export function mockSlabMesh(
       mesh.indices.push(first, first + index, first + index + 1);
     }
   };
-  const ccw = signedArea(outline) >= 0 ? [...outline] : [...outline].reverse();
+  const ccw =
+    signedArea(outline.map((point) => ({ point, bulge: 0 }))) >= 0
+      ? [...outline]
+      : [...outline].reverse();
   face(
     ccw.map(([x, y]) => [x, y, top]),
     [0, 0, 1],

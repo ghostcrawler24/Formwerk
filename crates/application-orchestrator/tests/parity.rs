@@ -383,9 +383,16 @@ fn einstellungen_aendern_umbau_status() {
 /// A slab of the slab tool on the ground Storey through `points`, 0.25 m thick, as the UI
 /// sends it.
 fn slab(points: &[[f64; 2]]) -> serde_json::Value {
+    let points: Vec<([f64; 2], f64)> = points.iter().map(|&point| (point, 0.0)).collect();
+    slab_with_bulges(&points)
+}
+
+/// The slab „Decke anlegen“ sends for the outline `points`, each `(point, bulge of the piece
+/// to the next one)`, 0.25 m thick on Layer `layer-001` (#304).
+fn slab_with_bulges(points: &[([f64; 2], f64)]) -> serde_json::Value {
     let outline: Vec<serde_json::Value> = points
         .iter()
-        .map(|point| json!({ "point": point, "bulge": 0.0 }))
+        .map(|(point, bulge)| json!({ "point": point, "bulge": bulge }))
         .collect();
     json!({
         "baseStorey": "storey-ground",
@@ -426,6 +433,49 @@ fn decke_anlegen() {
             call(
                 "createSlab",
                 json!([slab(&[[0.0, 6.0], [4.0, 9.0], [4.0, 6.0], [0.0, 9.0]])]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn decke_mit_boegen_anlegen() {
+    check_parity(
+        "decke-mit-boegen-anlegen",
+        "„Decke anlegen“ mit Bögen (#304): ein Rechteck mit einem runden Erker (Bulge 1), ein Kreis aus zwei Punkten mit Bulge 1, ein Stadion aus Geraden und tangentialen Halbkreisen, dann ein Bogen, der eine Seite schneidet (Meldung der Prüfung), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([0.0, 0.0], 0.0),
+                    ([4.0, 0.0], 1.0),
+                    ([4.0, 3.0], 0.0),
+                    ([0.0, 3.0], 0.0)
+                ])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[([8.0, 1.0], 1.0), ([10.5, 1.0], 1.0)])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([13.0, 0.0], 0.0),
+                    ([17.0, 0.0], 1.0),
+                    ([17.0, 2.0], 0.0),
+                    ([13.0, 2.0], 1.0)
+                ])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([0.0, 6.0], -0.6),
+                    ([4.0, 6.0], 0.0),
+                    ([4.0, 7.0], 0.0),
+                    ([0.0, 7.0], 0.0)
+                ])]),
             ),
             call("undo", json!([])),
             call("redo", json!([])),

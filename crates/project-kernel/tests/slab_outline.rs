@@ -1,6 +1,7 @@
 //! Decke als Umriss (#303, ADR 0013): the outline of a slab in `placement.outline`, a closed
 //! ring of points with the bulge of the piece to the next point, its checks, the old rectangle
 //! from `parameters.size`, and the typed slab parameters with their cache key (ADR 0004).
+//! Arcs in the outline and the circle as two points with bulge 1 (#304).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -113,6 +114,127 @@ fn an_outline_that_crosses_itself_is_a_validation_error() {
         ),
     ] {
         let fixture = slab_with_outline(&ring(&points));
+
+        assert_eq!(
+            slab_errors(&fixture),
+            ["slab slab-001 placement.outline crosses itself"],
+            "{about}"
+        );
+    }
+}
+
+/// A ring through `points`, each `(point, bulge of the piece to the next one)`.
+fn ring_with_bulges(points: &[([f64; 2], f64)]) -> String {
+    let points: Vec<String> = points
+        .iter()
+        .map(|([x, y], bulge)| format!(r#"{{ "point": [{x:?}, {y:?}], "bulge": {bulge:?} }}"#))
+        .collect();
+    format!("[{}]", points.join(", "))
+}
+
+#[test]
+fn an_outline_with_arcs_is_valid_and_its_area_and_bounding_box_follow_the_arcs() {
+    // #304: a rectangle 4 × 3 m whose right side is a half circle bulging outwards (bulge 1,
+    // counter-clockwise), radius 1.5 m round (4, 1.5): 12 m² + 1.125 π m².
+    let fixture = slab_with_outline(&ring_with_bulges(&[
+        ([0.0, 0.0], 0.0),
+        ([4.0, 0.0], 1.0),
+        ([4.0, 3.0], 0.0),
+        ([0.0, 3.0], 0.0),
+    ]));
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    assert_eq!(slab_errors(&fixture), Vec::<String>::new());
+    assert_eq!(quantity(&snapshot, "area"), Some(15.534292));
+    assert_eq!(quantity(&snapshot, "volume"), Some(3.883573));
+    assert_eq!(
+        bounding_box(&snapshot),
+        ([0.0, 0.0, -0.25], [5.5, 3.0, 0.0])
+    );
+}
+
+#[test]
+fn a_circle_is_two_points_with_bulge_1() {
+    // #304: round (2, 1) with radius 1.
+    let fixture = slab_with_outline(&ring_with_bulges(&[([1.0, 1.0], 1.0), ([3.0, 1.0], 1.0)]));
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    assert_eq!(slab_errors(&fixture), Vec::<String>::new());
+    // π m², to six places like every quantity.
+    assert_eq!(
+        quantity(&snapshot, "area"),
+        Some((std::f64::consts::PI * 1e6).round() / 1e6)
+    );
+    assert_eq!(
+        bounding_box(&snapshot),
+        ([1.0, 0.0, -0.25], [3.0, 2.0, 0.0])
+    );
+    let slabs = derive_slab_parameters(&snapshot);
+    let bulges: Vec<f64> = slabs[0].outline().iter().map(|point| point.bulge).collect();
+    assert_eq!(bulges, [1.0, 1.0]);
+}
+
+#[test]
+fn arcs_that_go_on_from_their_neighbours_without_a_kink_are_valid() {
+    // #304: a stadium, 4 m long and 2 m wide, its ends half circles that touch the long sides.
+    let fixture = slab_with_outline(&ring_with_bulges(&[
+        ([0.0, 0.0], 0.0),
+        ([4.0, 0.0], 1.0),
+        ([4.0, 2.0], 0.0),
+        ([0.0, 2.0], 1.0),
+    ]));
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    assert_eq!(slab_errors(&fixture), Vec::<String>::new());
+    assert_eq!(quantity(&snapshot, "area"), Some(11.141593));
+}
+
+#[test]
+fn an_outline_whose_arcs_cross_or_touch_it_is_a_validation_error() {
+    for (about, points) in [
+        // #304: the bottom arcs up (bulge -0.6, 1.2 m high) through the top side of a
+        // rectangle 4 × 1 m: arc and line.
+        (
+            "arc through a side",
+            vec![
+                ([0.0, 0.0], -0.6),
+                ([4.0, 0.0], 0.0),
+                ([4.0, 1.0], 0.0),
+                ([0.0, 1.0], 0.0),
+            ],
+        ),
+        // Bottom and top arc towards each other, each 0.8 m high: arc and arc.
+        (
+            "two arcs",
+            vec![
+                ([0.0, 0.0], -0.4),
+                ([4.0, 0.0], 0.0),
+                ([4.0, 1.0], -0.4),
+                ([0.0, 1.0], 0.0),
+            ],
+        ),
+        // The arc touches the top side with its highest point (1 m high).
+        (
+            "arc touching a side",
+            vec![
+                ([0.0, 0.0], -0.5),
+                ([4.0, 0.0], 0.0),
+                ([4.0, 1.0], 0.0),
+                ([0.0, 1.0], 0.0),
+            ],
+        ),
+        // The second arc runs back along the first one.
+        (
+            "the same arc back",
+            vec![([1.0, 1.0], 1.0), ([3.0, 1.0], -1.0)],
+        ),
+        // A neighbour of the arc leaves their common point the way the arc came.
+        (
+            "arc folding back",
+            vec![([0.0, 0.0], 1.0), ([2.0, 0.0], 0.0), ([2.0, -2.0], 0.0)],
+        ),
+    ] {
+        let fixture = slab_with_outline(&ring_with_bulges(&points));
 
         assert_eq!(
             slab_errors(&fixture),

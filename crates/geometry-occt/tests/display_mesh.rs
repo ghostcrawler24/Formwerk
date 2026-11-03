@@ -95,6 +95,48 @@ fn a_slab_becomes_its_outline_times_its_thickness_with_named_faces() {
 }
 
 #[test]
+fn slabs_with_an_arc_and_as_a_circle_match_the_area_of_their_outline_times_their_thickness() {
+    // #304: a rectangle 4 × 3 m with a half circle bulging out on its right side, and a circle
+    // of two points with bulge 1, each 0.25 m thick; the kernel counts the arcs exactly, the
+    // mesh up to its chords.
+    for (about, outline, edges) in [
+        (
+            "bay",
+            r#"[{"point":[0.0,0.0],"bulge":0.0},{"point":[4.0,0.0],"bulge":1.0},{"point":[4.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]"#,
+            4,
+        ),
+        (
+            "circle",
+            r#"[{"point":[1.0,1.0],"bulge":1.0},{"point":[3.0,1.0],"bulge":1.0}]"#,
+            2,
+        ),
+    ] {
+        let fixture = ProjectFixture::empty_project();
+        fixture.write(
+            "objects/slab-001/object.json",
+            format!(
+                r#"{{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","outline":{outline}}},"parameters":{{"thickness":0.25}}}}"#
+            ),
+        );
+        let snapshot = load_project(fixture.path()).expect("fixture should load");
+        let outputs = derive_project_outputs(&snapshot);
+
+        let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+        let mesh = mesh_for(&meshes, "slab-001");
+        assert_matches_kernel_within(mesh, &outputs, contract::CHORD_TOLERANCE, 1e-3);
+        assert_closed_and_outward(mesh);
+        let mut names: Vec<String> = mesh.groups.iter().map(|group| group.name.clone()).collect();
+        names.sort_unstable();
+        let mut expected: Vec<String> =
+            (1..=edges).map(|number| format!("edge-{number}")).collect();
+        expected.extend(["bottom".to_string(), "top".to_string()]);
+        expected.sort_unstable();
+        assert_eq!(names, expected, "{about}");
+    }
+}
+
+#[test]
 fn wall_001_is_closed_and_faces_outward() {
     let snapshot =
         load_project(fixture_path("minimal-valid-project")).expect("fixture should load");

@@ -223,4 +223,13 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <circle cx="10" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
     </>
   ),
+  // The method Kreis of the tool Decke (#304).
+  // A circle with its centre and a dashed radius (Kreis).
+  circle: (
+    <>
+      <circle cx="9" cy="9" r="6.5" />
+      <path d="M9 9h6.5" strokeDasharray="2 1.5" />
+      <circle cx="9" cy="9" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
 };

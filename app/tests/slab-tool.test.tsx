@@ -7,9 +7,10 @@ import { viewportContent, type PreviewShape } from "../src/viewport";
 import { chooseMethod, expectMethod, findMethodGroup, findToolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
-// Das Werkzeug *Decke* (#303): Polygon, Rechteck und gedrehtes Rechteck, als Symbol-Knöpfe der
-// Infobox, legen über den Mock eine Decke an („Decke anlegen“), mit den
-// Werkzeug-Voreinstellungen der Decke.
+// Das Werkzeug *Decke* (#303): Polygon, Rechteck, gedrehtes Rechteck und Kreis (#304), als
+// Symbol-Knöpfe der Infobox, legen über den Mock eine Decke an („Decke anlegen“), mit den
+// Werkzeug-Voreinstellungen der Decke. Beim Polygon wählt die Palette *Segment* gerade oder
+// Bogen für das nächste Stück (#304).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -70,6 +71,7 @@ test("the tool „Decke“ is a symbol in the toolbar with the key F, and its me
     "Polygon",
     "Rechteck",
     "Gedrehtes Rechteck",
+    "Kreis",
   ]);
   for (const method of methods) {
     expect(method).toHaveTextContent("");
@@ -192,5 +194,70 @@ test("„Gedrehtes Rechteck“ makes a slab of a side and its depth", async () =
       [-1, 1],
     ]),
   );
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["slab-001"]));
+});
+
+/** The entry `name` of the palette „Segment“ at the pointer. */
+async function segmentEntry(name: string): Promise<HTMLElement> {
+  const palette = await screen.findByRole("toolbar", { name: "Segment" });
+  return within(palette).getByRole("button", { name });
+}
+
+test("„Polygon“ goes from straight to an arc and back with the palette „Segment“: the arc goes as a bulge", async () => {
+  const backend = musterhausBackend();
+  const createSlab = vi.spyOn(backend, "createSlab");
+  const plan = await openSlabTool(backend);
+  await findMethodGroup();
+
+  click(plan, 0, 0);
+  expect(await segmentEntry("Gerade")).toHaveAttribute("aria-pressed", "true");
+  click(plan, 4, 0);
+  fireEvent.click(await segmentEntry("Bogen: drei Punkte"));
+  // A half circle bulging out to the right: through (5.5, 1.5) to (4, 3).
+  click(plan, 5.5, 1.5);
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4, y: 3 }), pointerId: 1 });
+  expect(lines(plan)).toContainEqual({
+    kind: "line",
+    start: { x: 4, y: 0 },
+    end: { x: 4, y: 3 },
+    arcAngle: -180,
+  });
+  click(plan, 4, 3);
+  fireEvent.click(await segmentEntry("Gerade"));
+  click(plan, 0, 3);
+  click(plan, 0, 0);
+
+  await waitFor(() => expect(createSlab).toHaveBeenCalledOnce());
+  expect(createSlab).toHaveBeenCalledWith({
+    baseStorey: "storey-ground",
+    outline: [
+      { point: [0, 0], bulge: 0 },
+      { point: [4, 0], bulge: 1 },
+      { point: [4, 3], bulge: 0 },
+      { point: [0, 3], bulge: 0 },
+    ],
+    parameters: expect.arrayContaining([{ key: "thickness", value: 0.25 }]),
+  });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["slab-001"]));
+});
+
+test("„Kreis“ makes a slab of its centre and radius: two points with bulge 1", async () => {
+  const backend = musterhausBackend();
+  const createSlab = vi.spyOn(backend, "createSlab");
+  const plan = await openSlabTool(backend);
+  await chooseMethod("Kreis");
+
+  click(plan, 1, 1);
+  click(plan, 3, 1);
+
+  await waitFor(() => expect(createSlab).toHaveBeenCalledOnce());
+  expect(createSlab).toHaveBeenCalledWith({
+    baseStorey: "storey-ground",
+    outline: [
+      { point: [3, 1], bulge: 1 },
+      { point: [-1, 1], bulge: 1 },
+    ],
+    parameters: expect.arrayContaining([{ key: "thickness", value: 0.25 }]),
+  });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["slab-001"]));
 });

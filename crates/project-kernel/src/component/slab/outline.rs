@@ -2,7 +2,8 @@
 //! project's frame, each with the bulge of the piece to the next point (0 straight), the
 //! last point joined back to the first. The old rectangle from `parameters.size` [width,
 //! depth] still reads as an outline from the origin; a slab with both is a Validation Error.
-//! Only straight pieces so far: arcs come with #304, cut-outs with #307.
+//! A piece with a bulge other than 0 is an arc (#304); a circle is two points with bulge 1.
+//! Cut-outs come with #307.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -10,7 +11,7 @@ use serde_json::Value;
 use super::super::shape::profile_size;
 use crate::ProjectRecord;
 use crate::plane::Point;
-use crate::polygon::{crosses_itself, encloses_area, signed_area};
+use crate::polygon::{Vertex, crosses_itself, encloses_area, outer_points, signed_area};
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 
@@ -60,20 +61,32 @@ fn read_outline(outline: &Value) -> Option<Vec<OutlinePoint>> {
         .collect()
 }
 
-/// The corners of `outline` in plan.
-pub(crate) fn corners(outline: &[OutlinePoint]) -> Vec<Point> {
-    outline.iter().map(|point| point.point).collect()
+/// `outline` as a ring of the plan math, its corners with their bulges.
+pub(crate) fn vertices(outline: &[OutlinePoint]) -> Vec<Vertex> {
+    outline
+        .iter()
+        .map(|point| Vertex {
+            point: point.point,
+            bulge: point.bulge,
+        })
+        .collect()
 }
 
-/// The area `outline` encloses, in square metres, whichever way it runs.
+/// The area `outline` encloses, in square metres, whichever way it runs, its arcs counted
+/// exactly.
 pub(crate) fn outline_area(outline: &[OutlinePoint]) -> f64 {
-    signed_area(&corners(outline)).abs()
+    signed_area(&vertices(outline)).abs()
+}
+
+/// The points of `outline` farthest out: its corners and the outermost points of its arcs.
+pub(crate) fn outline_extent(outline: &[OutlinePoint]) -> Vec<Point> {
+    outer_points(&vertices(outline))
 }
 
 /// The Validation Errors of the outline of `record`, the slab `json`, in this order: outline
 /// and size together; an outline that is no list of points with bulges, has fewer than three
-/// points, encloses no area or crosses itself, each the last check if it fails; a bulge other
-/// than 0, as long as the outline has no arcs (#304).
+/// points (two joined by an arc are enough, e.g. a circle), encloses no area or crosses
+/// itself, each the last check if it fails.
 pub(super) fn validate_outline(
     record: &ProjectRecord,
     json: &Value,
@@ -97,27 +110,21 @@ pub(super) fn validate_outline(
         )));
         return;
     };
-    if outline.len() < 3 {
+    let arc = outline.iter().any(|point| point.bulge != 0.0);
+    if outline.len() < 3 && !(outline.len() == 2 && arc) {
         diagnostics.push(error(format!(
             "slab {id} placement.outline must have at least 3 points"
         )));
         return;
     }
-    for (index, point) in outline.iter().enumerate() {
-        if point.bulge != 0.0 {
-            diagnostics.push(error(format!(
-                "slab {id} placement.outline point {} has a bulge other than 0: arcs in the outline come later",
-                index + 1
-            )));
-        }
-    }
-    if !encloses_area(&corners(&outline)) {
+    let ring = vertices(&outline);
+    if !encloses_area(&ring) {
         diagnostics.push(error(format!(
             "slab {id} placement.outline must enclose an area"
         )));
         return;
     }
-    if crosses_itself(&corners(&outline)) {
+    if crosses_itself(&ring) {
         diagnostics.push(error(format!("slab {id} placement.outline crosses itself")));
     }
 }

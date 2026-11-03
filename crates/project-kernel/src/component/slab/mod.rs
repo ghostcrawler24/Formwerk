@@ -23,7 +23,7 @@ use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterV
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
 
-use outline::{outline_area, slab_outline, validate_outline};
+use outline::{outline_area, outline_extent, slab_outline, validate_outline};
 pub(crate) use parameters::write_new_slab;
 use typed::slab_height;
 
@@ -37,7 +37,7 @@ impl ComponentModule for Slab {
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Oberkante liegt auf dessen Höhe plus baseOffset.",
-            "Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge (vorerst 0, gerade), der sich nicht selbst schneidet; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.",
+            "Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.",
             "Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.",
             "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.",
         ]
@@ -72,16 +72,14 @@ impl ComponentModule for Slab {
         diagnostics
     }
 
-    /// The outline in plan, from the top on the Base Storey down by the thickness.
+    /// The outline in plan with its arcs, from the top on the Base Storey down by the
+    /// thickness.
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let thickness = object_thickness(snapshot, json)?;
         let top = slab_height(snapshot, json);
-        let points: Vec<[f64; 3]> = slab_outline(json)?
-            .iter()
-            .flat_map(|point| {
-                let [x, y] = point.point;
-                [[x, y, top], [x, y, top - thickness]]
-            })
+        let points: Vec<[f64; 3]> = outline_extent(&slab_outline(json)?)
+            .into_iter()
+            .flat_map(|[x, y]| [[x, y, top], [x, y, top - thickness]])
             .collect();
         Some(aabb_from_points(&points))
     }

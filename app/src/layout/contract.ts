@@ -317,7 +317,9 @@ export type ActionIcon =
   | "curve"
   // The tool *Decke* and its method Polygon (#303).
   | "slab"
-  | "polygon";
+  | "polygon"
+  // The method Kreis of the tool *Decke* (#304).
+  | "circle";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

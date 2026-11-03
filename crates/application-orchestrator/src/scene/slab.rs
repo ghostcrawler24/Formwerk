@@ -90,7 +90,7 @@ impl ComponentSource for SlabSource {
             })
     }
 
-    /// The contour of the slab, its outline, in pen 1: seen from above (`view`) below the cut
+    /// The contour of the slab, its outline with its arcs as chords (#304), in pen 1: seen from above (`view`) below the cut
     /// plane, as the contour of its cut where the plane cuts it; nothing above it. No cut
     /// fill and no cover hatch yet (#305, #320).
     fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
@@ -104,7 +104,8 @@ impl ComponentSource for SlabSource {
         } else {
             return PlanPieces::default();
         };
-        let points: Vec<[f64; 2]> = slab.outline().iter().map(|point| point.point).collect();
+        // Its arcs split into chords; the exact outline with its bulges is the scene slab's.
+        let points = SlabBody::from(slab).plan_outline();
         let mut closed = points.clone();
         closed.extend(points.first());
         PlanPieces {
