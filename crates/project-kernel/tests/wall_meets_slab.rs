@@ -223,6 +223,68 @@ fn a_slab_in_intersection_group_0_does_not_meet_the_wall_and_leaves_its_cache_ke
     assert_eq!(assembly_changed["wall-001"], original["wall-001"]);
 }
 
+/// The slab `slab-003` of `thickness`, raised by 0.1 m like the others, an L round the wall:
+/// a leg left of it from (-1, -1) up to y = 3 and one above it from x = -1 to 5 at y 2 to 3.
+/// Its bounding box holds the wall, its outline does not.
+fn write_l_slab(fixture: &ProjectFixture, thickness: f64) {
+    let outline: Vec<Value> = [
+        [-1.0, -1.0],
+        [0.0, -1.0],
+        [0.0, 2.0],
+        [5.0, 2.0],
+        [5.0, 3.0],
+        [-1.0, 3.0],
+    ]
+    .iter()
+    .map(|point| json!({ "point": point, "bulge": 0.0 }))
+    .collect();
+    write_json(
+        fixture,
+        "objects/slab-003/object.json",
+        json!({
+            "id": "slab-003",
+            "recordSchemaVersion": 1,
+            "type": "slab",
+            "role": "block",
+            "layerRef": "layer-001",
+            "references": { "baseStorey": "storey-ground" },
+            "placement": { "coordinateFrame": "project", "outline": outline },
+            "parameters": { "thickness": thickness, "baseOffset": 0.1 }
+        }),
+    );
+}
+
+#[test]
+fn a_wall_beside_the_inner_corner_of_an_l_shaped_slab_does_not_meet_it_whatever_its_build_up() {
+    let fixture = project();
+    write_l_slab(&fixture, 0.25);
+    let original = cache_keys(&fixture);
+
+    let (slabs_of_wall, walls_of_slabs) = intersections(&fixture);
+    write_l_slab(&fixture, 0.3);
+    let thicker = cache_keys(&fixture);
+
+    assert_eq!(slabs_of_wall, ["slab-001"]);
+    assert_eq!(walls_of_slabs["slab-003"], Vec::<String>::new());
+    assert_eq!(thicker["wall-001"], original["wall-001"]);
+}
+
+#[test]
+fn a_wall_standing_in_a_cutout_of_a_slab_does_not_meet_it() {
+    let fixture = project();
+    let slab = format!("{}/objects/slab-001/object.json", fixture.path().display());
+    let mut json: Value = serde_json::from_str(&std::fs::read_to_string(&slab).unwrap()).unwrap();
+    json["placement"]["cutouts"] = json!([[
+        { "point": [0.3, 0.7], "bulge": 0.0 },
+        { "point": [3.7, 0.7], "bulge": 0.0 },
+        { "point": [3.7, 1.3], "bulge": 0.0 },
+        { "point": [0.3, 1.3], "bulge": 0.0 }
+    ]]);
+    write_json(&fixture, "objects/slab-001/object.json", json);
+
+    assert_eq!(intersections(&fixture).0, Vec::<String>::new());
+}
+
 fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures")
