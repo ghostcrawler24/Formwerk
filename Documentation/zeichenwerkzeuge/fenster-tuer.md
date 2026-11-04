@@ -1,6 +1,6 @@
 # Fenster (`window`) und Tür (`door`)
 
-**Rolle:** Subblock (in einer [Wand](wand.md)) · **Priorität:** 1 · **Stand:** Prototyp (Öffnung); Teile beschlossen am 13.10.2026, für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Fenster setzen mit Loch in der Wand gebaut mit [#331](https://github.com/ghostcrawler24/Formwerk/issues/331), Fenster auswählen und einstellen mit [#332](https://github.com/ghostcrawler24/Formwerk/issues/332) (siehe [Gebaut in M5](#gebaut-in-m5)), das Übrige nicht gebaut
+**Rolle:** Subblock (in einer [Wand](wand.md)) · **Priorität:** 1 · **Stand:** Prototyp (Öffnung); Teile beschlossen am 13.10.2026, für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Fenster setzen mit Loch in der Wand gebaut mit [#331](https://github.com/ghostcrawler24/Formwerk/issues/331), Fenster auswählen und einstellen mit [#332](https://github.com/ghostcrawler24/Formwerk/issues/332), Öffnung entlang der Wand verschieben mit [#337](https://github.com/ghostcrawler24/Formwerk/issues/337) (siehe [Gebaut in M5](#gebaut-in-m5)), das Übrige nicht gebaut
 
 - **Gehören immer zu einer Wand.** Die Datei liegt im Ordner der Wand, und `hostRef` nennt die Wand.
 - **Gemeinsamer Teil `opening`:** `centerDistanceAlongHost` (Abstand der Öffnungsmitte vom Wandanfang), `width` und `height`. Mittig zu messen macht Verschieben und symmetrisches Vergrößern einfach.
@@ -69,7 +69,7 @@
 #### Platzieren und bewegen
 
 - **Setzen wie in Archicad:** Der erste Klick auf die Wand setzt den **Ankerpunkt**, in der Infobox wählbar: linke Kante, Mitte oder rechte Kante. Der zweite Klick legt die Seite fest: beim Fenster die Außenseite, bei der Tür Bandseite und Aufschlagseite zugleich (einer der vier Quadranten um die Tür). Gespeichert wird immer die **Mitte** (`centerDistanceAlongHost`), der Ankerpunkt nicht.
-- **Entlang der Wand verschieben:** Ziehen oder Verschieben mit Abstand ändert nur `centerDistanceAlongHost` (siehe [Wand](wand.md), *Verschieben*: einzeln verschieben kommt mit M5).
+- **Entlang der Wand verschieben:** Ziehen oder Verschieben mit Abstand ändert nur `centerDistanceAlongHost` (siehe [Wand](wand.md), *Verschieben*: einzeln verschieben kommt mit M5). Gebaut mit [#337](https://github.com/ghostcrawler24/Formwerk/issues/337), siehe [Gebaut in M5](#gebaut-in-m5).
 - **In eine andere Wand ziehen:** Die Datei wandert in den Ordner der neuen Wand, `hostRef` nennt sie; ein Undo-Schritt.
 - **Multiplizieren entlang der Wand:** *n* Kopien mit Abstand in derselben Wand, je mit neuer ID.
 - **Fang** beim Setzen und Verschieben auf die Mitte der Wand und auf Abstände zu den Nachbaröffnungen.
@@ -156,6 +156,12 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **Umbau-Status** (`renovationStatus`, Teil A) wie an Wand und Decke, im Rahmen des Records nach dem Namen.
 - **Löschen** eines Fensters ändert nur seine Datei; die Wand rechnet ihr Loch über den Cache-Key neu. Mit ihrer Wand werden Fenster weiter verschoben, gedreht, gespiegelt, kopiert und gelöscht.
 - **Pipette und Spritze:** Alt+Klick auf ein Fenster übernimmt seine Werte in die Werkzeug-Voreinstellung *Fenster* und schaltet das Werkzeug ein; Strg+Alt+Klick überträgt sie auf ein Fenster (Undo-Schritt „Spritze“), ohne seine Lage in der Wand.
+
+**Öffnung entlang der Wand verschieben** ([#337](https://github.com/ghostcrawler24/Formwerk/issues/337)):
+
+- **Befehl „Öffnung verschieben“** (`moveOpenings`, Kernel `ProjectChange::MoveOpenings(Vec<OpeningMove>)`, `OpeningMove { entityId, centerDistance }`): setzt die neue Mitte von einer oder mehreren Öffnungen (Fenster und Türen, auch in verschiedenen Wänden) in **einem** Undo-Schritt. Geschrieben wird nur `parameters.opening.centerDistanceAlongHost` der jeweiligen Datei (auf 1e-9 m gerundet); Seite, Höhen und Wand bleiben. Dieselbe Mitte ist kein Schritt. Eine Öffnung, die danach aus der Wand ragt, trägt die Warnung `openingDoesNotFit` ([ADR 0014](../../docs/adr/0014-warnung-statt-sperre.md)); eine Überschneidung mit einer anderen Öffnung blockiert (`openingsOverlap`), ebenso ein gesperrter Layer. Keine Öffnung, eine ID, die kein Fenster und keine Tür ist, und eine Mitte, die keine Zahl ist, sind ein Fehler des Kernels.
+- **Pet Palette:** Auf einer ausgewählten Öffnung (Hotspot `body`) bietet die Pet Palette nur *Entlang der Wand verschieben* (Symbol `move-along`, `MOVE_ALONG_ACTION`); die Wandaktionen gehören den Wänden, bei einer Auswahl aus Wänden und Öffnungen sind sie ausgegraut. Der Klick auf den Körper startet es (Bezugspunkt), der nächste Klick ist der Zielpunkt („Zielpunkt klicken, Escape bricht ab.“). Jede Öffnung rückt um den Teil des Wegs, der entlang **ihrer** Wand verläuft (Richtung der Sehne zwischen ihren Enden), auf den Millimeter gerundet; der Weg quer zur Wand zählt nicht. Die Vorschau zeigt die Umrisse der Öffnungen an ihrem neuen Ort, die Live-Anzeige den Weg der ersten. Den **Abstand tippen** geht wie beim Verschieben im Tracker (Eingabefeld am Zeiger, Enter).
+- **Mock:** `mock/changes/MoveOpenings.ts` rechnet wie der Kern (Warnung, Überschneidung, Sperre); Parität `oeffnung-verschieben.json`.
 
 ## Offen
 

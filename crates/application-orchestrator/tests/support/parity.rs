@@ -109,6 +109,7 @@ fn play(
         "trimWall" => orchestrator.trim_wall(&arg(args, 0)),
         "offsetWall" => orchestrator.offset_wall(&arg::<String>(args, 0), arg(args, 1)),
         "adjustWalls" => orchestrator.adjust_walls(&arg(args, 0)),
+        "moveOpenings" => orchestrator.move_openings(&arg::<Vec<_>>(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),

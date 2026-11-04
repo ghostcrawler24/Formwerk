@@ -702,6 +702,23 @@ async createWindow(window: NewWindow) : Promise<Result<ChangeResult, ErrorMessag
 }
 },
 /**
+ * „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
+ * walls (`centerDistance`, metres from the start of the axis), in one change; only the
+ * centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“; one
+ * reaching beyond its wall only has a warning. An overlap with another opening is
+ * `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht
+ * verschoben: …“. An ID that is no window or door, a centre that is not finite and no
+ * move at all are an error with the kernel's text.
+ */
+async moveOpenings(moves: OpeningMove[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_openings", { moves }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2358,6 +2375,18 @@ export type OpeningAnchor = "left" | "center" | "right"
  * Which kind of opening: a window or a door.
  */
 export type OpeningKind = "window" | "door"
+/**
+ * The new centre of a window or door, as the UI sends it; in metres.
+ */
+export type OpeningMove = { 
+/**
+ * ID of the window or door.
+ */
+entityId: string; 
+/**
+ * The distance of its centre from the start of the axis of its wall, along the axis.
+ */
+centerDistance: number }
 /**
  * What an outline of the floor plan shows.
  */

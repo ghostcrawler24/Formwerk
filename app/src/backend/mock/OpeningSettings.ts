@@ -28,7 +28,7 @@ import {
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 
 /** The opening `entityId` of the project of `state` and the scene that has it, or `null`. */
-function findOpening(
+export function findOpening(
   state: MockProjectState,
   entityId: string,
 ): { opening: SceneOpening; scene: StoreyScene } | null {
@@ -112,7 +112,7 @@ export function openingOutline(opening: SceneOpening, wall: SceneWall): [number,
  * be on a locked Layer of `state`, the error „Das Fenster window-001 liegt auf dem gesperrten
  * Layer „Tragwerk““ at its record; none if no Layer is locked.
  */
-function lockErrors(
+export function lockErrors(
   state: MockProjectState,
   windows: readonly (readonly [SceneOpening, ParameterValue | null | undefined])[],
 ): ProjectDiagnostic[] {

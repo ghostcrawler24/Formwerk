@@ -27,6 +27,7 @@ import type {
   NewSlabCutout,
   NewWall,
   NewWindow,
+  OpeningMove,
   ObjectParameter,
   ObjectTransform,
   ParameterDefinition,
@@ -95,6 +96,7 @@ import { changeStoreys } from "./mock/changes/ChangeStoreys";
 import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
 import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
+import { moveOpenings } from "./mock/changes/MoveOpenings";
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
@@ -857,6 +859,15 @@ export class MockBackendClient implements BackendClient {
   /** „Fenster anlegen“ (#331), see {@link createWindow}. */
   createWindow(window: NewWindow): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(createWindow(window), "Fenster anlegen", "Das Fenster wurde nicht angelegt");
+  }
+
+  /** „Öffnung verschieben“ (#337), see {@link moveOpenings}. */
+  moveOpenings(moves: OpeningMove[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      moveOpenings(moves),
+      "Öffnung verschieben",
+      "Die Öffnung wurde nicht verschoben",
+    );
   }
 
   /** „Decke anlegen“ (#303), see {@link createSlab}. */

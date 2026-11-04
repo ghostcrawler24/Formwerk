@@ -21,6 +21,7 @@ use crate::connection::WallConnections;
 use crate::corner_move::CornerMove;
 use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
+use crate::opening_move::OpeningMove;
 use crate::restoration::undo_and_redo;
 use crate::slab_cutout::NewSlabCutout;
 use crate::slab_edit::SlabOutlineEdit;
@@ -274,6 +275,13 @@ pub enum ProjectChange {
     /// the wrong kind is an invalid change; an overlap with another opening of the wall is a
     /// Validation Error that blocks it, a window reaching beyond the wall only a warning.
     CreateWindow(crate::NewWindow),
+    /// „Öffnung verschieben“ (#337): the windows and doors of the moves get a new centre along
+    /// their wall, in one change; only `parameters.opening.centerDistanceAlongHost` of their
+    /// files changes. An ID that is no window or door, a centre that is not finite and no move
+    /// at all are an invalid change; an opening that reaches beyond its wall only gets a
+    /// Validation Warning, an overlap with another opening is a Validation Error that blocks
+    /// it (ADR 0014).
+    MoveOpenings(Vec<OpeningMove>),
 }
 
 /// Input of „Wand anlegen“, in metres.

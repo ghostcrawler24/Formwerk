@@ -20,6 +20,7 @@ use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
 use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
+use crate::opening_move::move_openings;
 use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
@@ -389,6 +390,11 @@ impl ProjectChange {
                 "Fenster anlegen",
                 "Das Fenster wurde nicht angelegt",
                 move |snapshot| create_window(snapshot, window),
+            ),
+            Self::MoveOpenings(moves) => ChangeDescription::new(
+                "Öffnung verschieben",
+                "Die Öffnung wurde nicht verschoben",
+                move |snapshot| move_openings(snapshot, moves),
             ),
         }
     }

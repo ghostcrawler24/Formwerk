@@ -27,6 +27,7 @@ export type {
   ObjectTransform,
   OpeningAnchor,
   OpeningKind,
+  OpeningMove,
   OutlineOperation,
   OutlinePoint,
   OutlineRing,

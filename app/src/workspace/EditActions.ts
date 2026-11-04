@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import type {
   ProjectState,
   ProjectStorey,
+  SceneOpening,
   SceneSlab,
   SceneWall,
 } from "../backend/BackendClient";
@@ -35,6 +36,7 @@ import type { HotspotKind } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
 import { MIRROR_ACTION } from "./MirrorAction";
 import { MOVE_ACTION } from "./MoveAction";
+import { MOVE_ALONG_ACTION } from "./MoveAlongAction";
 import { MULTIPLY_ACTION } from "./MultiplyAction";
 import type { MultiplyAction, MultiplyActionChoice, StartRow } from "./Multiplying";
 import { OFFSET_ACTION } from "./OffsetAction";
@@ -62,6 +64,9 @@ import { VERTEX_DELETE_ACTION, VERTEX_INSERT_ACTION, VERTEX_MOVE_ACTION } from "
 
 /** No slabs, the same list on every render. */
 const NO_SLABS: readonly SceneSlab[] = [];
+
+/** No openings, the same list on every render. */
+const NO_OPENINGS: readonly SceneOpening[] = [];
 
 /**
  * The Edit Actions in their order, which is the order of the Pet Palette on each kind of
@@ -103,6 +108,8 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   SLOPE_DIVIDER_MOVE_ACTION,
   SLOPE_DIVIDER_TURN_ACTION,
   SLOPE_DIVIDER_DELETE_ACTION,
+  // #337: on a selection of windows and doors only; the others are for walls.
+  MOVE_ALONG_ACTION,
 ];
 
 /**
@@ -140,6 +147,11 @@ export interface EditActionDescription {
   ) => string | null;
   /** The action of „Multiplizieren“ whose row it lays out (see {@link EditActionInstance.multiply}). */
   readonly multiply?: MultiplyAction;
+  /**
+   * Whether it is for windows and doors (#337): the Pet Palette offers it on a selection of
+   * openings only, and there nothing else; on a selection with walls it is left out.
+   */
+  readonly forOpenings?: boolean;
   /** Whether the context menu of the selection offers it, greyed out where it is refused. */
   readonly contextMenu?: boolean;
   /**
@@ -157,6 +169,8 @@ export interface EditActionDescription {
 export interface RefusalPlace {
   readonly hotspot: ViewportHotspot;
   readonly slabs: readonly SceneSlab[];
+  /** The windows and doors of the view (#337), which decide what the Pet Palette offers. */
+  readonly openings?: readonly SceneOpening[];
 }
 
 /** A click on a hotspot of the selection, from which an Edit Action starts. */
@@ -191,6 +205,8 @@ export interface EditActionContext {
    * whose slope arrows (#314) it moves.
    */
   readonly slabs?: readonly SceneSlab[];
+  /** The windows and doors of the Storey of the view (#337), e.g. which of the selection move along. */
+  readonly openings?: readonly SceneOpening[];
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;
   /** Takes the answer of the backend to its change, the end of a tool, which clears the track. */
@@ -229,10 +245,13 @@ function offered(
   selection: ReadonlySet<string>,
   walls: readonly SceneWall[],
   place?: RefusalPlace,
+  mixed = false,
 ): readonly OfferedEditAction[] {
   return actions.map((action) => ({
     action,
-    reason: action.refusal?.(selection, walls, place) ?? null,
+    reason: mixed
+      ? "Nicht möglich mit Fenstern und Türen in der Auswahl."
+      : (action.refusal?.(selection, walls, place) ?? null),
   }));
 }
 
@@ -249,11 +268,19 @@ export function petPaletteActions(
   actions: readonly EditActionDescription[] = EDIT_ACTIONS,
   place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
+  const openingIds = new Set((place?.openings ?? []).map(({ entityId }) => entityId));
+  const onlyOpenings = selection.size > 0 && [...selection].every((id) => openingIds.has(id));
+  // A selection of walls and openings: the actions of the walls stay, but refused.
+  const mixed = !onlyOpenings && [...selection].some((id) => openingIds.has(id));
   return offered(
-    actions.filter((action) => action.hotspots.includes(kind)),
+    actions.filter(
+      (action) =>
+        action.hotspots.includes(kind) && (action.forOpenings === true) === onlyOpenings,
+    ),
     selection,
     walls,
     place,
+    mixed,
   );
 }
 
@@ -344,6 +371,7 @@ export function useEditActions({
   selection,
   walls,
   slabs = NO_SLABS,
+  openings = NO_OPENINGS,
   aids,
   handleChange,
   handleCommand,
@@ -359,6 +387,7 @@ export function useEditActions({
     selection,
     walls,
     slabs,
+    openings,
     aids,
     handleChange,
     handleCommand,
@@ -433,6 +462,7 @@ export function useEditActions({
       : petPaletteActions(palette.click.hotspot.kind, selection.ids, walls, EDIT_ACTIONS, {
           hotspot: palette.click.hotspot,
           slabs,
+          openings,
         }).map(
           ({ action, reason }, index): PetPaletteEntry => ({
             name: action.name,
@@ -470,6 +500,7 @@ export function useEditActions({
       const [first] = petPaletteActions(hotspot.kind, selection.ids, walls, EDIT_ACTIONS, {
         hotspot,
         slabs,
+        openings,
       });
       const started = first !== undefined && first.reason === null;
       if (started) {

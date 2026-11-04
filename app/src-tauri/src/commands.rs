@@ -19,9 +19,10 @@ use application_orchestrator::ai::{
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
     Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, NewWindow,
-    ObjectParameter, ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting,
-    ProjectSettings, ProjectState, RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit,
-    SlabSlopeEdit, StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    ObjectParameter, ObjectTransform, OpeningMove, Orchestrator, ParameterDefinition,
+    ParameterSetting, ProjectSettings, ProjectState, RecentProject, RenovationFilter,
+    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust, WallChain, WallCurve,
+    WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -508,6 +509,16 @@ backend_commands! {
     /// kind, or the project folder could not be read or written.
     fn create_window(window: NewWindow) -> Result<ChangeResult, ErrorMessage>
         => create_window(&window);
+
+    /// „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
+    /// walls (`centerDistance`, metres from the start of the axis), in one change; only the
+    /// centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“; one
+    /// reaching beyond its wall only has a warning. An overlap with another opening is
+    /// `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht
+    /// verschoben: …“. An ID that is no window or door, a centre that is not finite and no
+    /// move at all are an error with the kernel's text.
+    fn move_openings(moves: Vec<OpeningMove>) -> Result<ChangeResult, ErrorMessage>
+        => move_openings(&moves);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

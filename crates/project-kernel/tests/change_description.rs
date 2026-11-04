@@ -4,10 +4,10 @@
 
 use project_kernel::{
     AiAccess, Clipboard, CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform,
-    OpeningAnchor, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
-    SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation, WallAdjust,
-    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
-    WallTrim, load_project,
+    OpeningAnchor, OpeningMove, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement,
+    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation,
+    WallAdjust, WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide,
+    WallSplit, WallTrim, load_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -475,6 +475,15 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Das Fenster wurde nicht angelegt",
             false,
         ),
+        (
+            ProjectChange::MoveOpenings(vec![OpeningMove {
+                entity_id: "window-001".to_string(),
+                center_distance: 2.0,
+            }]),
+            "Öffnung verschieben",
+            "Die Öffnung wurde nicht verschoben",
+            false,
+        ),
     ]
 }
 
@@ -512,6 +521,7 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::EditSlabSlope(_) => 27,
         ProjectChange::Paste { .. } => 28,
         ProjectChange::CreateWindow(_) => 29,
+        ProjectChange::MoveOpenings(_) => 30,
     }
 }
 

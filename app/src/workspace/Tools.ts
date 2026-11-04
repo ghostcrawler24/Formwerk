@@ -277,6 +277,7 @@ export function useTools({
     selection,
     walls: scene.walls,
     slabs: scene.slabs ?? undefined,
+    openings: scene.openings ?? undefined,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,

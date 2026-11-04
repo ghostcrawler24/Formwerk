@@ -56,6 +56,7 @@ mod criteria;
 mod error;
 mod history;
 mod model_commit;
+mod opening_move;
 mod parameters;
 mod plan_pen_sets;
 mod project_settings;
@@ -93,6 +94,7 @@ pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
+pub use opening_move::OpeningMove;
 pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,

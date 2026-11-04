@@ -379,6 +379,51 @@ fn fenster_einstellungen_aendern() {
 }
 
 #[test]
+fn oeffnung_verschieben() {
+    check_parity(
+        "oeffnung-verschieben",
+        "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, \
+         eines auf das andere (blockiert), eines über das Wandende hinaus (Warnung), \
+         dieselbe Mitte (kein Schritt), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.5, "center", "left")]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 2.5 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[
+                    { "entityId": "window-001", "centerDistance": 1.0 },
+                    { "entityId": "window-002", "centerDistance": 5.0 }
+                ]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 4.6 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-002", "centerDistance": 5.8 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 1.0 }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn fenster_loeschen() {
     check_parity(
         "fenster-loeschen",
