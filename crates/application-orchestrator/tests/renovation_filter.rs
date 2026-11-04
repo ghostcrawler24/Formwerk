@@ -183,3 +183,38 @@ fn the_filter_ends_when_a_project_is_opened_again() {
     assert_eq!(shown(&reopened).0, ["wall-001", "wall-002"]);
     assert_eq!(reopened.renovation_filter, RenovationFilter::All);
 }
+
+#[test]
+fn a_window_and_a_door_are_hidden_with_their_wall() {
+    let user_data = UserDataFolder::new();
+    let folder = support::fixture_project("valid-wall-hosted-opening");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(folder.path()).unwrap();
+    // The wall is demolished; its window and door have no status of their own (new).
+    let result = orchestrator
+        .change_object_parameters(&["wall-001".to_string()], &[status("demolish")])
+        .unwrap();
+    assert_accepted(&result);
+    let selectable = |orchestrator: &application_orchestrator::Orchestrator| {
+        let mut ids = orchestrator.select_by_criteria(&[], None).unwrap();
+        ids.sort();
+        ids
+    };
+    assert_eq!(
+        selectable(&orchestrator),
+        ["door-001", "wall-001", "window-001"]
+    );
+
+    // „Neu und Bestand“ hides the wall and with it what sits in it, though new by itself.
+    orchestrator
+        .choose_renovation_filter(RenovationFilter::NewAndExisting)
+        .unwrap();
+    assert!(selectable(&orchestrator).is_empty());
+
+    // „Abbruch und Bestand“ shows the wall; the new window and door it hides by their own
+    // status.
+    orchestrator
+        .choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .unwrap();
+    assert_eq!(selectable(&orchestrator), ["wall-001"]);
+}

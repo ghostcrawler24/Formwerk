@@ -68,18 +68,37 @@ pub(crate) fn status(json: &Value) -> Option<&str> {
 }
 
 /// IDs of the 3D Objects of `snapshot` whose Renovation Status is one of `statuses` (a
-/// component without the field is new). The Umbau-Filter of the floor plan leaves them out
-/// of every scene and out of every selection (#326); it reads, it never writes.
+/// component without the field is new), and of every 3D Object that sits in one of them
+/// through `references.hostRef`, at any depth, whatever its own status: a window goes with
+/// its wall. The Umbau-Filter of the floor plan leaves them out of every scene and out of
+/// every selection (#326); it reads, it never writes.
 pub fn objects_with_renovation_status(
     snapshot: &ProjectSnapshot,
     statuses: &[&str],
 ) -> std::collections::BTreeSet<String> {
-    snapshot
+    let mut found: std::collections::BTreeSet<String> = snapshot
         .object_records()
         .filter_map(|record| record.json())
         .filter(|json| status(json).is_some_and(|status| statuses.contains(&status)))
         .filter_map(|json| json.get("id").and_then(Value::as_str).map(str::to_string))
-        .collect()
+        .collect();
+    loop {
+        let hosted = snapshot
+            .objects()
+            .iter()
+            .filter(|object| !found.contains(object.id()))
+            .filter(|object| {
+                object
+                    .host_reference()
+                    .is_some_and(|host| found.contains(host))
+            })
+            .map(|object| object.id().to_string())
+            .collect::<Vec<_>>();
+        if hosted.is_empty() {
+            return found;
+        }
+        found.extend(hosted);
+    }
 }
 
 /// The Renovation Status in `json`, the record of a component, as a parameter value.
