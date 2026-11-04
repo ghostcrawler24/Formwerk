@@ -18,6 +18,7 @@ use crate::clipboard::paste;
 use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
+use crate::door_creation::create_door;
 use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
 use crate::opening_move::move_openings;
@@ -407,6 +408,11 @@ impl ProjectChange {
                 "Öffnung in andere Wand verschieben",
                 "Die Öffnung wurde nicht in die andere Wand verschoben",
                 move |snapshot| rehost_opening(snapshot, rehost),
+            ),
+            Self::CreateDoor(door) => ChangeDescription::new(
+                "Tür anlegen",
+                "Die Tür wurde nicht angelegt",
+                move |snapshot| create_door(snapshot, door),
             ),
         }
     }

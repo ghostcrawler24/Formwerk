@@ -300,6 +300,14 @@ pub enum ProjectChange {
     /// invalid change; an opening reaching beyond the new wall only gets a Validation Warning,
     /// an overlap with another opening of it is a Validation Error that blocks it (ADR 0014).
     RehostOpening(OpeningRehost),
+    /// „Tür anlegen“ (#335): a new door in a wall, at the distance of its anchor point along
+    /// the axis, with its hinge side and swing side from the quadrant of the second click and
+    /// the values of the presets (see [`crate::NewDoor`]), in one file in the folder of the
+    /// wall, with a new ID in [`ChangeOutcome::new_entity_ids`]. A host that is no wall, an
+    /// unknown key or a value of the wrong kind is an invalid change; an overlap with another
+    /// opening of the wall is a Validation Error that blocks it, a door reaching beyond the
+    /// wall only a warning.
+    CreateDoor(crate::NewDoor),
 }
 
 /// Input of „Wand anlegen“, in metres.

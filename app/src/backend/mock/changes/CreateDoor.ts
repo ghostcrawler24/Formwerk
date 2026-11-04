@@ -1,0 +1,117 @@
+import type { NewDoor, ProjectDiagnostic, SceneOpening } from "../../BackendClient";
+import { roundCoordinate } from "../../../plan/WallPlan";
+import {
+  blockedBy,
+  changedTo,
+  entityIdsOf,
+  highestNumber,
+  invalid,
+  numberedId,
+  type MockChange,
+} from "../MockProject";
+import {
+  doorBoundErrors,
+  MOCK_DOOR_PARAMETERS,
+  MOCK_DOOR_PRESETS,
+  withDoorValue,
+  type MockDoorParameters,
+} from "../Doors";
+import { openingEnds, openingsOf, overlapErrors } from "../Openings";
+import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
+
+/**
+ * „Tür anlegen“ (#335) like the core, as „Fenster anlegen“ (`CreateWindow.ts`): the next door
+ * ID, in the scene of the Storey of its wall (`scene.openings`), with the standard values of
+ * the door and then `door.parameters`, its hinge side and its swing side; its centre half its
+ * width after a left anchor point, at a centre one or half its width before a right one,
+ * rounded to 1e-9 m. A host that is no wall, an unknown key and a computed value are the
+ * kernel's errors; an overlap with another opening of the wall and a value outside its bounds
+ * block it in the kernel's wording.
+ */
+export function createDoor(door: NewDoor): MockChange {
+  return (state, numbers) => {
+    const { project } = state;
+    const scene = project.scenes.find((candidate) =>
+      candidate.walls.some((wall) => wall.entityId === door.hostRef),
+    );
+    const wall = scene?.walls.find((candidate) => candidate.entityId === door.hostRef);
+    if (scene === undefined || wall === undefined) {
+      return invalid(`invalid change: door host ${door.hostRef} is no wall of the project`);
+    }
+    const unknown = door.parameters.find(
+      ({ key }) => !MOCK_DOOR_PARAMETERS.some((parameter) => parameter.key === key),
+    );
+    if (unknown !== undefined) {
+      return invalid(`invalid change: ${unknown.key} is no parameter of a door`);
+    }
+    const status = door.parameters.find(({ key }) => key === MOCK_RENOVATION_STATUS);
+    const statusError = status === undefined ? null : renovationStatusError(status);
+    if (statusError !== null) {
+      return invalid(statusError);
+    }
+    const computed = door.parameters.find(
+      ({ key, value }) =>
+        value !== null &&
+        MOCK_DOOR_PARAMETERS.some((parameter) => parameter.key === key && parameter.readOnly),
+    );
+    if (computed !== undefined) {
+      return invalid(`invalid change: ${computed.key} of a door is computed and cannot be set`);
+    }
+    let values: MockDoorParameters = {};
+    for (const [key, value] of Object.entries(MOCK_DOOR_PRESETS)) {
+      values = withDoorValue(values, key, value);
+    }
+    for (const { key, value } of door.parameters) {
+      values = withDoorValue(values, key, value);
+    }
+    values.hingeSide = door.hingeSide;
+    values.swingSide = door.swingSide;
+    const doorNumber = highestNumber(entityIdsOf(project), "door", numbers.door ?? 0) + 1;
+    const entityId = numberedId("door", doorNumber);
+    const width = Number(values.width);
+    const bottom = Number(values.thresholdHeight);
+    const centre = roundCoordinate(
+      door.anchor === "left"
+        ? door.distance + width / 2
+        : door.anchor === "right"
+          ? door.distance - width / 2
+          : door.distance,
+    );
+    const added: SceneOpening = {
+      entityId,
+      hostId: wall.entityId,
+      kind: "door",
+      centerDistance: centre,
+      width,
+      bottom,
+      top: roundCoordinate(bottom + Number(values.height)),
+      ends: openingEnds(wall, centre, width),
+      exteriorSide: null,
+      hingeSide: door.hingeSide,
+      swingSide: door.swingSide,
+      warning: false,
+      locked: false,
+      aiAccess: "free",
+    };
+    const errors: ProjectDiagnostic[] = [
+      ...overlapErrors(added, openingsOf(scene)),
+      ...doorBoundErrors(added, values),
+    ];
+    if (errors.length > 0) {
+      return blockedBy(errors);
+    }
+    const scenes = project.scenes.map((candidate) =>
+      candidate === scene
+        ? { ...candidate, openings: [...openingsOf(candidate), added] }
+        : candidate,
+    );
+    return changedTo(
+      {
+        ...state,
+        project: { ...project, scenes },
+        parameters: new Map(state.parameters).set(entityId, values),
+      },
+      { numbers: { door: doorNumber } },
+    );
+  };
+}

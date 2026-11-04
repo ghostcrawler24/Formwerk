@@ -241,7 +241,14 @@ fn a_window_has_its_bounding_box_in_the_wall_and_its_quantities() {
 #[test]
 fn a_door_stands_on_its_threshold_height_not_on_a_sill() {
     let door = module(ComponentKind::Door);
-    assert_eq!(door.parameter_list(), None);
+    // Since #335 the door has fields of its own, beginning with its rough opening.
+    let keys: Vec<String> = door
+        .parameter_list()
+        .expect("the door has a parameter list")
+        .into_iter()
+        .map(|parameter| parameter.key)
+        .collect();
+    assert_eq!(keys[..2], ["width", "height"]);
 
     let (_fixture, snapshot) = project(WALL, WINDOW, DOOR);
     assert!(messages(door, &snapshot, "door-001").is_empty());

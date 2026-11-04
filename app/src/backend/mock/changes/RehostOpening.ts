@@ -1,4 +1,4 @@
-import type { OpeningRehost, SceneOpening, SceneWall } from "../../BackendClient";
+import type { OpeningRehost, SceneOpening, SceneWall, WallSide } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
@@ -42,18 +42,18 @@ export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningReho
     }
     const old = walls.find((candidate) => candidate.entityId === found.opening.hostId);
     const swap = old !== undefined && old !== target && runOppositely(old, target);
-    const { exteriorSide } = found.opening;
+    const { exteriorSide, hingeSide, swingSide } = found.opening;
+    // The sides of a window, and the hinge side and swing side of a door (#335), swap.
+    const swapped = (side: WallSide | null | undefined) =>
+      swap && side !== undefined && side !== null ? (side === "left" ? "right" : "left") : side;
     const moved: SceneOpening = {
       ...found.opening,
       hostId: hostRef,
       centerDistance: centre,
       ends: openingEnds(target, centre, found.opening.width),
-      exteriorSide:
-        swap && exteriorSide !== undefined && exteriorSide !== null
-          ? exteriorSide === "left"
-            ? "right"
-            : "left"
-          : exteriorSide,
+      exteriorSide: swapped(exteriorSide) ?? null,
+      ...(hingeSide === undefined ? {} : { hingeSide: swapped(hingeSide) }),
+      ...(swingSide === undefined ? {} : { swingSide: swapped(swingSide) }),
     };
     const errors = lockErrors(state, [[moved, openingParameters(state, entityId)?.layerRef]]);
     const scenes = state.project.scenes.map((scene) => {

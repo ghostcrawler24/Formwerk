@@ -386,7 +386,7 @@ pub(crate) fn new_slab_parameters(
     (parameters, notice)
 }
 
-/// The parameters of a new component of the tool `tool` (`wall`, `slab`, `window`) in
+/// The parameters of a new component of the tool `tool` (`wall`, `slab`, `window`, `door`) in
 /// `snapshot` from `settings`, as its „anlegen“ and the Spritze send them to the kernel, and
 /// the notice for the UI if one of them fell back: by the rules of that kind. A further kind
 /// with presets adds its line here.
@@ -398,6 +398,7 @@ pub(crate) fn new_parameters(
     match tool {
         "slab" => new_slab_parameters(snapshot, settings),
         "window" => new_opening_parameters(snapshot, ComponentKind::Window, settings),
+        "door" => new_opening_parameters(snapshot, ComponentKind::Door, settings),
         _ => new_wall_parameters(snapshot, settings),
     }
 }

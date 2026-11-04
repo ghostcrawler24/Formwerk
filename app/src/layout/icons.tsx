@@ -336,4 +336,7 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <circle cx="12" cy="9" r="1.6" fill="currentColor" />
     </>
   ),
+  // The tool *Tür* (#335): a door in plan, the wall on either side, the leaf opened square to
+  // it and its swing arc.
+  door: <path d="M1.5 15h3M15 15h1.5M4.5 15V4.5M4.5 4.5A10.5 10.5 0 0 1 15 15" />,
 };

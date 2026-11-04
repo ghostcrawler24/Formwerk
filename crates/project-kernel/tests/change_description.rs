@@ -3,9 +3,9 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, Clipboard, CornerMove, MultiplyOpening, NewSlab, NewSlabCutout, NewWall, NewWindow,
-    ObjectTransform, OpeningAnchor, OpeningMove, OpeningRehost, OutlineOperation, OutlineRing,
-    ProjectChange, RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit,
+    AiAccess, Clipboard, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
+    NewWindow, ObjectTransform, OpeningAnchor, OpeningMove, OpeningRehost, OutlineOperation,
+    OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit,
     SlopeOperation, StoreyEntry, Transformation, WallAdjust, WallChain, WallConnections, WallCurve,
     WallEdge, WallEnd, WallEndRef, WallSide, WallSplit, WallTrim, load_project,
 };
@@ -504,6 +504,19 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Öffnung wurde nicht in die andere Wand verschoben",
             false,
         ),
+        (
+            ProjectChange::CreateDoor(NewDoor {
+                host_ref: "wall-001".to_string(),
+                distance: 2.0,
+                anchor: OpeningAnchor::Center,
+                hinge_side: WallSide::Left,
+                swing_side: WallSide::Left,
+                parameters: Vec::new(),
+            }),
+            "Tür anlegen",
+            "Die Tür wurde nicht angelegt",
+            false,
+        ),
     ]
 }
 
@@ -544,10 +557,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::MoveOpenings(_) => 30,
         ProjectChange::MultiplyOpening(_) => 31,
         ProjectChange::RehostOpening(_) => 32,
+        ProjectChange::CreateDoor(_) => 33,
     }
 }
 
-const VARIANTS: usize = 32;
+const VARIANTS: usize = 34;
 
 #[test]
 fn every_variant_is_described() {

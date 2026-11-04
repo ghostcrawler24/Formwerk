@@ -85,9 +85,9 @@ fn without_saved_presets_the_wall_starts_with_the_standard_values_on_the_layer_w
     assert_eq!(value("cutContourLineTypeRef"), text("line-type-001"));
     assert_eq!(value("layerRef"), text("layer-001"));
     assert_eq!(
-        orchestrator.tool_presets("door"),
+        orchestrator.tool_presets("column"),
         Err(OrchestratorError::NoParameterList {
-            tool: "door".to_string()
+            tool: "column".to_string()
         })
     );
 }
@@ -108,9 +108,9 @@ fn whether_presets_are_saved_outlasts_a_restart_and_is_per_tool() {
     let restarted = orchestrator_with(FakeEngine::new(), &user_data);
     assert_eq!(restarted.has_saved_tool_presets("wall"), Ok(true));
     assert_eq!(
-        restarted.has_saved_tool_presets("door"),
+        restarted.has_saved_tool_presets("column"),
         Err(OrchestratorError::NoParameterList {
-            tool: "door".to_string()
+            tool: "column".to_string()
         })
     );
 }

@@ -72,6 +72,8 @@ Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](
 
 ## Tür
 
+**Stand:** Als Parameter des Haupt-Nodes gebaut mit [#335](https://github.com/ghostcrawler24/Formwerk/issues/335) (Lage, Rohbaumaß, Schwellenhöhe, Bandseite und Aufschlagseite, Einbau, Türblatt glatt, Blockzarge; Drehrichtung nach DIN und lichtes Maß berechnet; Feldnamen in [Fenster und Tür › Gebaut in M5](../zeichenwerkzeuge/fenster-tuer.md#gebaut-in-m5)); die Node-Ansicht selbst kommt mit M11.
+
 - **Haupt-Node:**
   - Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe
   - Schwellenhöhe; seit 02.11.2026 Bezug Oberkante der Decke darunter (Standard, berechnet), Wandunterkante, Geschoss oder Projektnull, und Anker (Schwelle oder Sturz)

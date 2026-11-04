@@ -251,6 +251,8 @@ function FieldInput({
       className="field-input"
       aria-label={label}
       aria-invalid={invalid}
+      // A computed choice, e.g. the direction of rotation of a door (#335), is shown only.
+      disabled={parameter.readOnly === true}
       value={text}
       onChange={(event) => onEdit(event.target.value)}
     >

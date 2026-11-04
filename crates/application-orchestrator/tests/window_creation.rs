@@ -87,6 +87,8 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
             top: 2.15,
             ends: [[1.5, 0.0], [2.5, 0.0]],
             exterior_side: Some(WallSide::Left),
+            hinge_side: None,
+            swing_side: None,
             warning: false,
             locked: false,
             ai_access: Default::default(),

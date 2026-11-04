@@ -15,10 +15,9 @@ fn deleting_a_wall_and_rueckgaengig_bring_it_back_into_the_scene_of_its_storey()
     let project = fixture_project("valid-wall-hosted-opening");
     let mut orchestrator = orchestrator(&user_data);
     let opened = orchestrator.open_project(project.path()).unwrap();
-    assert_eq!(
-        scene_walls(&opened),
-        [("storey-ground", vec!["wall-001", "window-001"])]
-    );
+    // The window and the door of the wall have their own bodies (#333, #335).
+    let with_openings = [("storey-ground", vec!["wall-001", "door-001", "window-001"])];
+    assert_eq!(scene_walls(&opened), with_openings);
 
     let deleted = orchestrator.delete_objects(&ids(&["wall-001"])).unwrap();
 
@@ -30,10 +29,7 @@ fn deleting_a_wall_and_rueckgaengig_bring_it_back_into_the_scene_of_its_storey()
     let undone = orchestrator.undo().unwrap();
 
     assert_accepted(&undone);
-    assert_eq!(
-        scene_walls(&undone.state),
-        [("storey-ground", vec!["wall-001", "window-001"])]
-    );
+    assert_eq!(scene_walls(&undone.state), with_openings);
     assert_eq!(history(&undone.state), (None, Some("Löschen")));
     assert!(
         project

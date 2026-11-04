@@ -44,7 +44,8 @@ export function multiplyOpening({ entityId, count, distance }: MultiplyOpening):
     let last = highestNumber(
       entityIdsOf(state.project),
       opening.kind,
-      opening.kind === "window" ? (numbers.window ?? 0) : 0,
+      // The doors have their counter since #335.
+      (opening.kind === "window" ? numbers.window : numbers.door) ?? 0,
     );
     const copies: SceneOpening[] = [];
     for (let step = 1; step <= count; step += 1) {
@@ -79,7 +80,7 @@ export function multiplyOpening({ entityId, count, distance }: MultiplyOpening):
     }
     return changedTo(
       { ...state, project: { ...state.project, scenes }, parameters },
-      opening.kind === "window" ? { numbers: { window: last } } : {},
+      { numbers: opening.kind === "window" ? { window: last } : { door: last } },
     );
   };
 }

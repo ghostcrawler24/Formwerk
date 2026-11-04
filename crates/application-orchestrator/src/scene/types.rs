@@ -107,6 +107,15 @@ pub struct SceneOpening {
     pub ends: [[f64; 2]; 2],
     /// The side of the wall that faces outside, of a window; `null` for a door.
     pub exterior_side: Option<WallSide>,
+    /// The edge with the hinge of a door (#335): `left` the one nearer the start of the axis,
+    /// `right` the one nearer its end. Left out for a window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub hinge_side: Option<WallSide>,
+    /// The side of the wall the leaf of a door opens to (#335). Left out for a window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub swing_side: Option<WallSide>,
     /// Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
     /// its wall (ADR 0014).
     pub warning: bool,
@@ -341,6 +350,9 @@ pub enum LineKind {
     End,
     /// The outline of a wall below the cut plane, seen from above (Ansichtslinie).
     View,
+    /// A line of the symbol of a component, neither cut nor seen (Symbollinie): the opened
+    /// leaf of a door and its swing arc (#335).
+    Symbol,
 }
 
 /// A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers

@@ -756,6 +756,28 @@ async rehostOpening(rehost: OpeningRehost) : Promise<Result<ChangeResult, ErrorM
 }
 },
 /**
+ * „Tür anlegen“: creates a door in the wall `door.hostRef`, its anchor point
+ * (`door.anchor` `left`, `center` or `right`) `door.distance` metres along the axis from
+ * its start, its hinge at the edge `door.hingeSide` (`left` nearer the start, `right`
+ * nearer the end) and its leaf opening to the wall side `door.swingSide`, with the
+ * parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
+ * the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
+ * `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
+ * `objects/<wall>/<door>.json`; one reaching beyond the wall only has a warning. One over
+ * another opening of the wall is `blocked`, nothing is written, and `message` reads „Die
+ * Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
+ * wall, a parameter is unknown or of the wrong kind, or the project folder could not be
+ * read or written.
+ */
+async createDoor(door: NewDoor) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_door", { door }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2237,7 +2259,12 @@ export type LineKind =
 /**
  * The outline of a wall below the cut plane, seen from above (Ansichtslinie).
  */
-"view"
+"view" | 
+/**
+ * A line of the symbol of a component, neither cut nor seen (Symbollinie): the opened
+ * leaf of a door and its swing arc (#335).
+ */
+"symbol"
 /**
  * Whether a Line Type draws a solid line or one of dashes.
  */
@@ -2287,6 +2314,37 @@ count: number;
  * the first copy; negative towards the start of the axis.
  */
 distance: number }
+/**
+ * Input of „Tür anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewDoor = { 
+/**
+ * ID of the wall the door goes into.
+ */
+hostRef: string; 
+/**
+ * Distance of the anchor point along the axis of the wall from its start, as the
+ * tracker shows it.
+ */
+distance: number; 
+/**
+ * Which point of the door `distance` gives, from the Infobox.
+ */
+anchor: OpeningAnchor; 
+/**
+ * The edge with the hinge, from the quadrant of the second click: `left` the one nearer
+ * the start of the axis, `right` the one nearer its end.
+ */
+hingeSide: WallSide; 
+/**
+ * The side of the wall the leaf opens to, from the quadrant of the second click.
+ */
+swingSide: WallSide; 
+/**
+ * The parameters of the door's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: width, height, leaf, frame, Layer.
+ */
+parameters: ParameterSetting[] }
 /**
  * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
  */
@@ -3118,6 +3176,15 @@ ends: [([number, number]), ([number, number])];
  * The side of the wall that faces outside, of a window; `null` for a door.
  */
 exteriorSide: WallSide | null; 
+/**
+ * The edge with the hinge of a door (#335): `left` the one nearer the start of the axis,
+ * `right` the one nearer its end. Left out for a window.
+ */
+hingeSide?: WallSide | null; 
+/**
+ * The side of the wall the leaf of a door opens to (#335). Left out for a window.
+ */
+swingSide?: WallSide | null; 
 /**
  * Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
  * its wall (ADR 0014).

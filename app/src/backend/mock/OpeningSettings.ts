@@ -31,6 +31,14 @@ import {
 } from "./Openings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 import { revealErrors, revealValues, sceneReveal } from "./Reveal";
+import {
+  doorBoundErrors,
+  doorValues,
+  MOCK_DOOR_PARAMETERS,
+  MOCK_DOOR_PRESET_PARAMETERS,
+  MOCK_DOOR_PRESETS,
+  withDoorValue,
+} from "./Doors";
 
 /** The opening `entityId` of the project of `state` and the scene that has it, or `null`. */
 export function findOpening(
@@ -51,9 +59,40 @@ export function isOpening(state: MockProjectState, entityId: string): boolean {
   return findOpening(state, entityId) !== null;
 }
 
+/** Whether the mock has the door `entityId` (#335). */
+export function isDoor(state: MockProjectState, entityId: string): boolean {
+  return findOpening(state, entityId)?.opening.kind === "door";
+}
+
+/**
+ * What „Einstellungen ändern“ and „Spritze“ go by for an opening of the kind `kind`: its
+ * parameter list and presets, how the core reads and writes its values and checks their
+ * bounds; of a window (#332, #333) or of a door (#335).
+ */
+function rulesOf(kind: SceneOpening["kind"]) {
+  return kind === "door"
+    ? {
+        parameters: MOCK_DOOR_PARAMETERS,
+        presetParameters: MOCK_DOOR_PRESET_PARAMETERS,
+        presets: MOCK_DOOR_PRESETS,
+        read: doorValues,
+        write: withDoorValue,
+        boundErrors: doorBoundErrors,
+      }
+    : {
+        parameters: MOCK_WINDOW_PARAMETERS,
+        presetParameters: MOCK_WINDOW_PRESET_PARAMETERS,
+        presets: MOCK_WINDOW_PRESETS,
+        read: windowValues,
+        write: withWindowValue,
+        boundErrors: windowBoundErrors,
+      };
+}
+
 /**
  * The values of the window `entityId`: its rough opening, sill height and exterior side from
- * its place in the scene, the rest from what the changes gave it, else the standard ones.
+ * its place in the scene, the rest from what the changes gave it, else the standard ones. Of a
+ * door (#335) its rough opening, threshold height and sides likewise.
  */
 export function openingParameters(
   state: MockProjectState,
@@ -64,6 +103,19 @@ export function openingParameters(
     return null;
   }
   const { opening } = found;
+  if (opening.kind === "door") {
+    return doorValues({
+      ...MOCK_DOOR_PRESETS,
+      description: null,
+      ...state.parameters.get(entityId),
+      width: opening.width,
+      height: roundCoordinate(opening.top - opening.bottom),
+      thresholdHeight: opening.bottom,
+      hingeSide: opening.hingeSide ?? "left",
+      swingSide: opening.swingSide ?? "left",
+      ...revealValues(opening),
+    });
+  }
   return windowValues({
     ...MOCK_WINDOW_PRESETS,
     description: null,
@@ -151,19 +203,22 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
     if (entityIds.length === 0) {
       return invalid("invalid change: changing the settings needs at least one component");
     }
+    // Doors by the rules of the door (#335), else those of the window.
+    const kind = findOpening(state, entityIds[0])?.opening.kind ?? "window";
+    const rules = rulesOf(kind);
     const unknown = settings.find(
-      ({ key }) => !MOCK_WINDOW_PARAMETERS.some((parameter) => parameter.key === key),
+      ({ key }) => !rules.parameters.some((parameter) => parameter.key === key),
     );
     if (unknown !== undefined) {
-      return invalid(`invalid change: ${unknown.key} is no parameter of a window`);
+      return invalid(`invalid change: ${unknown.key} is no parameter of a ${kind}`);
     }
     const computed = settings.find(
       ({ key, value }) =>
         value !== null &&
-        MOCK_WINDOW_PARAMETERS.some((parameter) => parameter.key === key && parameter.readOnly),
+        rules.parameters.some((parameter) => parameter.key === key && parameter.readOnly),
     );
     if (computed !== undefined) {
-      return invalid(`invalid change: ${computed.key} of a window is computed and cannot be set`);
+      return invalid(`invalid change: ${computed.key} of a ${kind} is computed and cannot be set`);
     }
     for (const setting of settings) {
       const message = setting.key === MOCK_RENOVATION_STATUS ? renovationStatusError(setting) : null;
@@ -183,12 +238,12 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       // In the order of the fields, like the kernel: the mullions and transoms of a division
       // before its fields, which take their places (#341).
       for (const { key, value } of inFieldOrder(settings)) {
-        next = withWindowValue(next, key, key === "description" && value === "" ? null : value);
+        next = rules.write(next, key, key === "description" && value === "" ? null : value);
       }
       // A setting whose condition does not hold afterwards, like the kernel (#333).
-      const read = windowValues(next);
+      const read = rules.read(next);
       for (const { key, value } of settings) {
-        const condition = MOCK_WINDOW_PARAMETERS.find((parameter) => parameter.key === key)
+        const condition = rules.parameters.find((parameter) => parameter.key === key)
           ?.condition;
         const other = condition === undefined || condition === null ? null : (read[condition.key] ?? null);
         if (
@@ -213,14 +268,16 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
         delete next.headHeight;
       }
       after.set(id, next);
+      const side = (value: ParameterValue | null | undefined) => (value === "right" ? "right" : "left");
+      const isDoor = found.opening.kind === "door";
       // The value stands at the fixed edge: the anchor at the top fixes the top edge, so that
       // a new height moves the bottom one (#334). The reference is not known to the mock: it
       // measures from the floor of the wall.
-      const edges = windowValues(next);
+      const edges = rules.read(next);
       const bottom =
         edges.heightAnchor === "top"
           ? roundCoordinate(Number(edges.headHeight) - Number(next.height))
-          : Number(next.sillHeight);
+          : Number(isDoor ? next.thresholdHeight : next.sillHeight);
       const opening: SceneOpening = { ...found.opening };
       delete opening.reveal;
       const reveal = sceneReveal(next);
@@ -229,7 +286,9 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
         width: Number(next.width),
         bottom,
         top: roundCoordinate(bottom + Number(next.height)),
-        exteriorSide: next.exteriorSide === "right" ? "right" : "left",
+        ...(isDoor
+          ? { hingeSide: side(next.hingeSide), swingSide: side(next.swingSide) }
+          : { exteriorSide: side(next.exteriorSide) }),
         ...(reveal === undefined ? {} : { reveal }),
       });
     }
@@ -267,7 +326,7 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       }
     }
     for (const [id, opening] of moved) {
-      errors.push(...windowBoundErrors(opening, after.get(id) ?? {}));
+      errors.push(...rulesOf(opening.kind).boundErrors(opening, after.get(id) ?? {}));
     }
     if (errors.length > 0) {
       return blockedBy(errors);
@@ -290,9 +349,10 @@ export function sprayOpening(
     if (values === null) {
       return invalid(`invalid change: ${entityId} is no 3D Object of the project`);
     }
-    const settings = MOCK_WINDOW_PRESET_PARAMETERS.map(({ key }) => ({
+    const rules = rulesOf(findOpening(state, entityId)?.opening.kind ?? "window");
+    const settings = rules.presetParameters.map(({ key }) => ({
       key,
-      value: key in saved ? (saved[key] ?? null) : (MOCK_WINDOW_PRESETS[key] ?? null),
+      value: key in saved ? (saved[key] ?? null) : (rules.presets[key] ?? null),
     })).filter(
       ({ key, value }) =>
         value !== null && JSON.stringify(value) !== JSON.stringify(values[key] ?? null),

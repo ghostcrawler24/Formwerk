@@ -126,6 +126,7 @@ fn play(
             None => orchestrator.change_cad_attributes(&arg::<Vec<_>>(args, 0)),
         },
         "createWindow" => orchestrator.create_window(&arg(args, 0)),
+        "createDoor" => orchestrator.create_door(&arg(args, 0)),
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),

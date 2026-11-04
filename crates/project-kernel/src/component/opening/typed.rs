@@ -15,6 +15,7 @@ use super::height::bottom_above_floor;
 use super::reveal::OpeningReveal;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::component_module;
+use crate::component::door::fields as door_fields;
 use crate::component::wall::wall_faces;
 use crate::component::window::fields::{
     FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, division_bars, division_grid, frame_size, is_divided,
@@ -109,6 +110,10 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 OpeningKind::Window => Some(WindowParts::of(snapshot, json)),
                 OpeningKind::Door => None,
             };
+            let door = match kind {
+                OpeningKind::Window => None,
+                OpeningKind::Door => Some(DoorParts::of(snapshot, json)),
+            };
             let wall_faces = exterior_and_interior(
                 wall_faces(snapshot, host_json)?,
                 exterior_side.unwrap_or(WallSide::Left),
@@ -116,7 +121,9 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
             let depth = window
                 .as_ref()
                 .and_then(|window| window.frame.as_ref())
-                .map_or(0.0, |frame| frame.depth);
+                .map(|frame| frame.depth)
+                .or_else(|| door.as_ref().map(|door| door.frame.depth))
+                .unwrap_or(0.0);
             let inset_faces = inset_faces(
                 snapshot,
                 host_json,
@@ -128,6 +135,7 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
             let materials = window
                 .as_ref()
                 .map(WindowParts::materials)
+                .or_else(|| door.as_ref().map(DoorParts::materials))
                 .unwrap_or_default();
             Some(OpeningParameters {
                 entity_id: object.id().to_string(),
@@ -144,6 +152,7 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 wall_faces,
                 inset_faces,
                 window,
+                door,
                 ends: ends_in_plan(host_json, center_distance, width)?,
                 has_warning: component_module(object.kind()).is_some_and(|module| {
                     module
@@ -236,6 +245,7 @@ pub struct OpeningParameters {
     wall_faces: [f64; 2],
     inset_faces: [f64; 2],
     window: Option<WindowParts>,
+    door: Option<DoorParts>,
     ends: [[f64; 2]; 2],
     has_warning: bool,
     metadata: DerivedOutputMetadata,
@@ -329,6 +339,12 @@ impl OpeningParameters {
     /// The parts of a window, its frame, glazing and sills (#333); `None` for a door.
     pub fn window(&self) -> Option<&WindowParts> {
         self.window.as_ref()
+    }
+
+    /// The parts of a door, its sides, leaf and frame, and its clear size (#335); `None` for a
+    /// window.
+    pub fn door(&self) -> Option<&DoorParts> {
+        self.door.as_ref()
     }
 
     /// The two ends of the opening on the axis of its wall in plan (`[x, y]`, metres), the
@@ -816,6 +832,134 @@ impl DivisionField {
     pub fn glass(&self) -> [[f64; 2]; 2] {
         let sash = self.sash_width().unwrap_or(0.0);
         [self.across, self.up].map(|[from, to]| [from + sash, to - sash].map(round_coordinate))
+    }
+}
+
+/// The parts of a door (#335), as its fields resolve them (`door/fields.rs`): a single-leaf
+/// hinged door with its hinge side and swing side, its plain leaf and its block frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DoorParts {
+    hinge_side: WallSide,
+    swing_side: WallSide,
+    clear_size: [f64; 2],
+    leaf: DoorLeaf,
+    frame: DoorFrame,
+}
+
+/// The leaf of a door (`parameters.leaf`), closed in 3D.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DoorLeaf {
+    thickness: f64,
+    material: Option<String>,
+    surface: Option<String>,
+}
+
+/// The block frame of a door (`parameters.doorFrame`), at its jambs and its head.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DoorFrame {
+    width: f64,
+    depth: f64,
+    material: Option<String>,
+    surface: Option<String>,
+}
+
+impl DoorParts {
+    /// The parts of the door `json` in `snapshot`, whose Building Materials give their
+    /// Surfaces.
+    fn of(snapshot: &ProjectSnapshot, json: &Value) -> Self {
+        let side = |key: &str| {
+            WallSide::from_value(door_fields::side_of(key, json)).unwrap_or(WallSide::Left)
+        };
+        let leaf_material = door_fields::material_of("leaf.materialRef", json);
+        let frame_material = door_fields::material_of("doorFrame.materialRef", json);
+        Self {
+            hinge_side: side(door_fields::HINGE_SIDE),
+            swing_side: side(door_fields::SWING_SIDE),
+            clear_size: door_fields::clear_size(json).unwrap_or([0.0, 0.0]),
+            leaf: DoorLeaf {
+                thickness: door_fields::length_of("leaf.thickness", json),
+                surface: material_surface(snapshot, leaf_material.as_deref()),
+                material: leaf_material,
+            },
+            frame: DoorFrame {
+                width: door_fields::length_of("doorFrame.width", json),
+                depth: door_fields::length_of("doorFrame.depth", json),
+                surface: material_surface(snapshot, frame_material.as_deref()),
+                material: frame_material,
+            },
+        }
+    }
+
+    /// The Building Materials of the parts, leaf then frame, for the cache key.
+    fn materials(&self) -> Vec<String> {
+        [self.leaf.material.clone(), self.frame.material.clone()]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    /// The hinge side (Bandseite): `Left` for the hinge at the edge of the opening nearer the
+    /// start of the axis of the wall, `Right` for the one nearer its end.
+    pub fn hinge_side(&self) -> WallSide {
+        self.hinge_side
+    }
+
+    /// The side of the wall the leaf opens to (Aufschlagseite).
+    pub fn swing_side(&self) -> WallSide {
+        self.swing_side
+    }
+
+    /// The clear size (lichtes Maß), width and height: the rough opening less the installation
+    /// gap and the frame on either side and at the head (metres), computed, never stored.
+    pub fn clear_size(&self) -> [f64; 2] {
+        self.clear_size
+    }
+
+    pub fn leaf(&self) -> &DoorLeaf {
+        &self.leaf
+    }
+
+    pub fn frame(&self) -> &DoorFrame {
+        &self.frame
+    }
+}
+
+impl DoorLeaf {
+    /// The thickness of the leaf (metres).
+    pub fn thickness(&self) -> f64 {
+        self.thickness
+    }
+
+    /// ID of its Building Material; `None` without one.
+    pub fn material(&self) -> Option<&str> {
+        self.material.as_deref()
+    }
+
+    /// ID of the Surface of its Building Material; `None` without one or if it does not exist.
+    pub fn surface(&self) -> Option<&str> {
+        self.surface.as_deref()
+    }
+}
+
+impl DoorFrame {
+    /// The width of the frame in the view (Ansichtsbreite, metres), at the jambs and the head.
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    /// The depth of the frame across the wall (metres).
+    pub fn depth(&self) -> f64 {
+        self.depth
+    }
+
+    /// ID of its Building Material; `None` without one.
+    pub fn material(&self) -> Option<&str> {
+        self.material.as_deref()
+    }
+
+    /// ID of the Surface of its Building Material; `None` without one or if it does not exist.
+    pub fn surface(&self) -> Option<&str> {
+        self.surface.as_deref()
     }
 }
 

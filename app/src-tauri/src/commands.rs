@@ -18,8 +18,8 @@ use application_orchestrator::ai::{
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
-    Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectParameter, ObjectTransform, OpeningMove, OpeningRehost, Orchestrator,
+    Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
+    NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningMove, OpeningRehost, Orchestrator,
     ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState, RecentProject,
     RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust,
     WallChain, WallCurve, WallSplit, WallTrim,
@@ -542,6 +542,21 @@ backend_commands! {
     /// error with the kernel's text.
     fn rehost_opening(rehost: OpeningRehost) -> Result<ChangeResult, ErrorMessage>
         => rehost_opening(&rehost);
+
+    /// „Tür anlegen“: creates a door in the wall `door.hostRef`, its anchor point
+    /// (`door.anchor` `left`, `center` or `right`) `door.distance` metres along the axis from
+    /// its start, its hinge at the edge `door.hingeSide` (`left` nearer the start, `right`
+    /// nearer the end) and its leaf opening to the wall side `door.swingSide`, with the
+    /// parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
+    /// the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
+    /// `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
+    /// `objects/<wall>/<door>.json`; one reaching beyond the wall only has a warning. One over
+    /// another opening of the wall is `blocked`, nothing is written, and `message` reads „Die
+    /// Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
+    /// wall, a parameter is unknown or of the wrong kind, or the project folder could not be
+    /// read or written.
+    fn create_door(door: NewDoor) -> Result<ChangeResult, ErrorMessage>
+        => create_door(&door);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

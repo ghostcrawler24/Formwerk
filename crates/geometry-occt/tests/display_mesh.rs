@@ -12,7 +12,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile, Reveal,
+    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
+    Reveal,
     SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody, contract,
     slab_meshes, wall_meshes,
 };
@@ -1249,6 +1250,79 @@ fn a_divided_window_is_one_closed_mesh_of_frame_mullion_transom_sashes_and_glass
     let sashes = 2.0 * (0.48 * 0.90 - 0.38 * 0.80);
     let glass = 2.0 * 0.38 * 0.80 + 2.0 * 0.48 * 0.28;
     let expected = (frame + mullion + transom + sashes) * 0.07 + glass * 0.024;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_door_cuts_its_rough_opening_from_the_bottom_of_every_layer() {
+    // #335: a wall of 0.1 + 0.14 m, 4 m long and 2.8 m high, with a door of 0.9 × 2.1 m on
+    // its floor: the hole reaches the bottom of the wall.
+    let wall = WallBody {
+        layer_thicknesses: vec![0.1, 0.14],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+        openings: vec![WallOpening {
+            entity_id: "door-001".to_string(),
+            ends: [[1.55, 3.0], [2.45, 3.0]],
+            bottom: 0.0,
+            top: 2.1,
+            exterior_side: None,
+            reveal: Reveal::default(),
+        }],
+        ..second_wall("wall-door")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall with its door should become display meshes");
+
+    assert_eq!(meshes.len(), 2, "one mesh per layer");
+    for (mesh, thickness) in meshes.iter().zip([0.1, 0.14]) {
+        assert_valid_buffers(mesh);
+        assert_closed_and_outward(mesh);
+        let expected = (4.0 * 2.8 - 0.9 * 2.1) * thickness;
+        let volume = signed_volume(mesh);
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "volume {volume} should be the layer's without the door, {expected}"
+        );
+    }
+}
+
+#[test]
+fn the_body_of_a_door_is_one_closed_mesh_of_its_frame_and_leaf_with_their_names() {
+    // #335: a door of 0.9 × 2.1 m with a gap of 1 cm, a block frame 5 cm wide and 10 cm deep
+    // and a leaf 4 cm thick inside it; the parts touch each other.
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/door-001.json",
+        r#"{"id":"door-001","recordSchemaVersion":1,"type":"door","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2.0,"width":0.9,"height":2.1},"thresholdHeight":0.0}}"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let body = DoorBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+    let mesh = body
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the door should become a display mesh")
+        .expect("the door has parts");
+
+    assert_eq!(mesh.entity_id, "door-001");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.1;
+    let leaf = 0.78 * 2.04 * 0.04;
+    let expected = frame + leaf;
     let volume = signed_volume(&mesh);
     assert!(
         (volume - expected).abs() <= VOLUME_TOLERANCE * expected,

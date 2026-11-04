@@ -18,9 +18,10 @@ import { useUnits } from "./Units";
  * The fields of the infobox for a window with the parameter list `parameters` and the values
  * `values` (#332), in the order of the list: each length as a length (the sill height also 0
  * and less, which the check of the kernel only warns), each choice and each Layer as a choice,
- * of those whose condition holds. The description, fields of other kinds and computed values
- * (the frame size, #333) are left out; the dialog has them. `parameter` gives the parameter
- * `key` the value `value`.
+ * of those whose condition holds. The description, fields of other kinds and computed lengths
+ * (the frame size, #333) are left out; the dialog has them. A computed choice, the direction
+ * of rotation after DIN of a door (#335), shows greyed out. `parameter` gives the parameter
+ * `key` the value `value`. A door has its fields the same way.
  */
 export function windowFields(
   parameters: readonly ParameterDefinition[],
@@ -31,12 +32,12 @@ export function windowFields(
   const value = (key: string): ParameterValue | null => valueOf(values, key)?.value ?? null;
   return parameters
     .filter(
-      ({ condition, readOnly }) =>
-        readOnly !== true &&
+      ({ condition, readOnly, kind }) =>
+        (readOnly !== true || kind === "choice") &&
         (condition === null ||
           condition.values.includes(value(condition.key)) !== condition.negated),
     )
-    .flatMap(({ key, label, kind, options }): InfoboxField[] => {
+    .flatMap(({ key, label, kind, options, readOnly }): InfoboxField[] => {
       const current = value(key);
       if (kind === "length" && typeof current === "number") {
         return [
@@ -63,6 +64,7 @@ export function windowFields(
               label: optionLabel,
             })),
             onChoose: (next) => parameter(key, next),
+            ...(readOnly === true ? { readOnly } : {}),
           },
         ];
       }
@@ -71,8 +73,9 @@ export function windowFields(
 }
 
 /**
- * The fields of the infobox for the selected window (#332): with exactly one component
- * selected and that one a window of `openings`, the fields of {@link windowFields} for it, in
+ * The fields of the infobox for the selected window (#332) or door (#335): with exactly one
+ * component selected and that one an opening of `openings`, the fields of {@link windowFields}
+ * for it by the parameter list of its kind, in
  * the units of the project, loaded anew with every new scene; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
  * answer to `handleChange`. Otherwise nothing.
@@ -92,10 +95,9 @@ export function useWindowInfobox({
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
-  const selected = openings?.find(
-    (candidate) => candidate.entityId === selectedId && candidate.kind === "window",
-  );
+  const selected = openings?.find((candidate) => candidate.entityId === selectedId);
   const windowId = selected === undefined ? null : selected.entityId;
+  const kind = selected?.kind ?? "window";
   const [loaded, setLoaded] = useState<{
     windowId: string;
     parameters: ParameterDefinition[];
@@ -106,7 +108,7 @@ export function useWindowInfobox({
       return;
     }
     let current = true;
-    void Promise.all([backend.parameterList("window"), backend.objectParameters([windowId])]).then(
+    void Promise.all([backend.parameterList(kind), backend.objectParameters([windowId])]).then(
       ([parameters, values]) => {
         if (current) {
           setLoaded(
@@ -120,7 +122,7 @@ export function useWindowInfobox({
     return () => {
       current = false;
     };
-  }, [backend, windowId, openings]);
+  }, [backend, windowId, kind, openings]);
   const fields =
     windowId === null || loaded === null || loaded.windowId !== windowId
       ? []

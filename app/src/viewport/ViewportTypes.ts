@@ -130,7 +130,8 @@ export interface ViewportOutline {
 /**
  * A line of the floor plan in a pen, by what it shows of a component: a piece of its contour
  * (`"contour"`), the boundary between two of its layers (`"boundary"`), the end of a layer
- * at a free end (`"end"`) or its view line below the cut plane (`"view"`). A `SceneLine` of
+ * at a free end (`"end"`), its view line below the cut plane (`"view"`) or a line of its
+ * symbol (`"symbol"`, the opened leaf of a door and its swing arc, #335). A `SceneLine` of
  * `BackendClient` is one.
  */
 export interface ViewportLine {
@@ -140,7 +141,7 @@ export interface ViewportLine {
   readonly points: readonly (readonly [number, number])[];
   /** Pen number, among the scene's `pens`. */
   readonly pen: number;
-  readonly kind: "contour" | "boundary" | "end" | "view";
+  readonly kind: "contour" | "boundary" | "end" | "view" | "symbol";
   /** Index of the layer of a boundary (the layer before it) or an end line; else `null`. */
   readonly layer: number | null;
   /**

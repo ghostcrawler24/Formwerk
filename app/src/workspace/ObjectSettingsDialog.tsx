@@ -248,11 +248,12 @@ export function ObjectSettingsDialog({
 }
 
 /** The kinds of the Bauteil-Liste with a parameter list of their own besides the wall. */
-const TOOLS_OF_KINDS: readonly string[] = ["slab", "window"];
+const TOOLS_OF_KINDS: readonly string[] = ["slab", "window", "door"];
 
 /**
  * The tool whose parameter list the components `entityIds` have: `slab` if the first one is
- * a slab of the Bauteil-Liste (#305), `window` for a window (#332), else `wall`.
+ * a slab of the Bauteil-Liste (#305), `window` for a window (#332), `door` for a door (#335),
+ * else `wall`.
  */
 async function toolOf(backend: BackendClient, entityIds: readonly string[]): Promise<string> {
   const components = await backend.componentList();

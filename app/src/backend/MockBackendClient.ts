@@ -28,6 +28,7 @@ import type {
   NewWall,
   NewWindow,
   MultiplyOpening,
+  NewDoor,
   OpeningMove,
   OpeningRehost,
   ObjectParameter,
@@ -98,6 +99,8 @@ import { changeStoreys } from "./mock/changes/ChangeStoreys";
 import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
 import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
+import { createDoor } from "./mock/changes/CreateDoor";
+import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
 import { multiplyOpening } from "./mock/changes/MultiplyOpening";
 import { rehostOpening } from "./mock/changes/RehostOpening";
@@ -108,6 +111,7 @@ import {
 } from "./mock/Openings";
 import {
   changeOpenings,
+  isDoor,
   isOpening,
   openingParameters,
   sprayOpening,
@@ -244,6 +248,11 @@ const MOCK_PRESET_TOOLS: Readonly<
     parameters: MOCK_WINDOW_PARAMETERS,
     standard: MOCK_WINDOW_PRESETS,
   },
+  door: {
+    presetParameters: MOCK_DOOR_PRESET_PARAMETERS,
+    parameters: MOCK_DOOR_PARAMETERS,
+    standard: MOCK_DOOR_PRESETS,
+  },
 };
 
 /**
@@ -271,6 +280,7 @@ export class MockBackendClient implements BackendClient {
     walls: new Map(),
     slabs: new Map(),
     windows: new Map(),
+    doors: new Map(),
     storeys: new Map(),
     attributes: new Map(),
   };
@@ -388,6 +398,9 @@ export class MockBackendClient implements BackendClient {
       if (tool === "window") {
         return structuredClone(MOCK_WINDOW_PARAMETERS);
       }
+      if (tool === "door") {
+        return structuredClone(MOCK_DOOR_PARAMETERS);
+      }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
       }
@@ -424,7 +437,10 @@ export class MockBackendClient implements BackendClient {
       if (walls.length === 0) {
         return [];
       }
-      const list = opening
+      const doors = opening && entityIds.every((id) => isDoor(project.state, id));
+      const list = doors
+        ? MOCK_DOOR_PARAMETERS
+        : opening
         ? MOCK_WINDOW_PARAMETERS
         : slab
           ? MOCK_SLAB_PARAMETERS
@@ -458,7 +474,10 @@ export class MockBackendClient implements BackendClient {
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
     if (this.#project !== null && isOpening(this.#project.state, entityId)) {
       return this.#apply(
-        sprayOpening(entityId, this.#toolPresets.get("window") ?? {}),
+        sprayOpening(
+          entityId,
+          this.#toolPresets.get(isDoor(this.#project.state, entityId) ? "door" : "window") ?? {},
+        ),
         "Spritze",
         "Die Voreinstellung wurde nicht übertragen",
       );
@@ -863,6 +882,11 @@ export class MockBackendClient implements BackendClient {
   /** „Fenster anlegen“ (#331), see {@link createWindow}. */
   createWindow(window: NewWindow): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(createWindow(window), "Fenster anlegen", "Das Fenster wurde nicht angelegt");
+  }
+
+  /** „Tür anlegen“ (#335), see {@link createDoor}. */
+  createDoor(door: NewDoor): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(createDoor(door), "Tür anlegen", "Die Tür wurde nicht angelegt");
   }
 
   /** „Öffnung verschieben“ (#337), see {@link moveOpenings}. */

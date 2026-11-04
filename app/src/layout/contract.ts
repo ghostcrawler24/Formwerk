@@ -344,7 +344,9 @@ export type ActionIcon =
   | "window"
   | "anchor-left"
   | "anchor-center"
-  | "anchor-right";
+  | "anchor-right"
+  // The tool *Tür* (#335).
+  | "door";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

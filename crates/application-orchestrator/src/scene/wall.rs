@@ -237,6 +237,7 @@ impl SceneLine {
                     PlanLineKind::Boundary { layer: index } => (LineKind::Boundary, layer(index)),
                     PlanLineKind::End { layer: index } => (LineKind::End, layer(index)),
                     PlanLineKind::View => (LineKind::View, None),
+                    PlanLineKind::Symbol => (LineKind::Symbol, None),
                 };
                 Self {
                     entity_id: wall.entity_id().to_string(),
@@ -258,7 +259,7 @@ impl SceneLine {
                 line_type: line_type.map(|line_type| line_type.id().to_string()),
                 ..self
             },
-            LineKind::Boundary | LineKind::End => self,
+            LineKind::Boundary | LineKind::End | LineKind::Symbol => self,
         }
     }
 
@@ -276,7 +277,7 @@ impl SceneLine {
         let (pen, line_type) = match self.kind {
             LineKind::Boundary => (layer.boundary_pen(), layer.boundary_line_type()),
             LineKind::End => (layer.end_pen(), layer.end_line_type()),
-            LineKind::Contour | LineKind::View => return self,
+            LineKind::Contour | LineKind::View | LineKind::Symbol => return self,
         };
         Self {
             pen,

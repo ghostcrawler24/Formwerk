@@ -13,7 +13,7 @@
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
 //! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
 //! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
-//! of a slab in `slab_slope.rs`, „Fenster anlegen“ in `window_creation.rs`),
+//! of a slab in `slab_slope.rs`, „Fenster anlegen“ in `window_creation.rs`, „Tür anlegen“ in `door_creation.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -53,6 +53,7 @@ mod changes;
 mod clipboard;
 mod components;
 mod criteria;
+mod door_creation;
 mod error;
 mod history;
 mod model_commit;
@@ -94,6 +95,7 @@ pub use changes::{
 };
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
+pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use opening_move::OpeningMove;

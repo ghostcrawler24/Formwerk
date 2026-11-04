@@ -24,6 +24,7 @@ mod criteria;
 mod deletion;
 mod derivation;
 mod derived_outputs;
+mod door_creation;
 mod general_material;
 mod hatch_orientation;
 mod id_counters;
@@ -92,9 +93,9 @@ pub use component::description::{
 };
 pub use component::opening::reveal::OpeningReveal;
 pub use component::opening::typed::{
-    DivisionBar, DivisionField, FieldHinge, FieldOperation, OpeningKind, OpeningParameters,
-    WallSide, WindowDivision, WindowFrame, WindowGlazing, WindowParts, WindowSill,
-    derive_opening_parameters,
+    DivisionBar, DivisionField, DoorFrame, DoorLeaf, DoorParts, FieldHinge, FieldOperation,
+    OpeningKind, OpeningParameters, WallSide, WindowDivision, WindowFrame, WindowGlazing,
+    WindowParts, WindowSill, derive_opening_parameters,
 };
 pub use component::renovation::{
     PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,
@@ -119,6 +120,7 @@ pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
     QuantitySummary, derive_project_outputs,
 };
+pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use object_parameters::{

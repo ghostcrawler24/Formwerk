@@ -18,6 +18,7 @@ export type {
   ErrorMessage,
   GeometryHint,
   ModelCommit,
+  NewDoor,
   NewSlab,
   NewSlabCutout,
   NewSlope,

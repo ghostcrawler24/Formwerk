@@ -16,8 +16,11 @@ import type { WallTool } from "./WallTool";
 /** What a click does with the keys held: the Pipette, the Spritze, or nothing of both. */
 export type EyedropperAction = "eyedropper" | "syringe";
 
-/** The tools whose components Pipette and Spritze work on: wall, slab (#305), window (#332). */
-export type EyedropperTool = "wall" | "slab" | "window";
+/**
+ * The tools whose components Pipette and Spritze work on: wall, slab (#305), window (#332),
+ * door (#335).
+ */
+export type EyedropperTool = "wall" | "slab" | "window" | "door";
 
 /** A component Pipette and Spritze work on: its ID and whether its Layer is locked. */
 type EyedropperTarget = Pick<SceneWall, "entityId" | "locked">;
@@ -27,6 +30,7 @@ const ARTICLE_AND_TYPE: Readonly<Record<EyedropperTool, string>> = {
   wall: "Die Wand",
   slab: "Die Decke",
   window: "Das Fenster",
+  door: "Die Tür",
 };
 
 /**
@@ -70,10 +74,13 @@ function altClick(
   const [click] = [
     ...of(walls, "wall"),
     ...of(slabs, "slab"),
-    // A window, not yet a door (#335).
     ...of(
       openings.filter((opening) => opening.kind === "window"),
       "window",
+    ),
+    ...of(
+      openings.filter((opening) => opening.kind === "door"),
+      "door",
     ),
   ];
   if (click === undefined) {
@@ -163,7 +170,7 @@ export function useEyedropper({
   });
   useEffect(() => {
     let current = true;
-    for (const tool of ["wall", "slab", "window"]) {
+    for (const tool of ["wall", "slab", "window", "door"]) {
       void backend.hasSavedToolPresets(tool).then((saved) => {
         if (current && saved.status === "ok" && saved.data) {
           setPickedUp(true);

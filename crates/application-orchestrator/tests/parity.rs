@@ -304,6 +304,52 @@ fn fenster_anlegen() {
     );
 }
 
+/// A door of the door tool in `wall`, centred `distance` metres along the axis, its hinge at
+/// the edge `hinge` and swinging to the wall side `swing`: 0.9 m wide, 2.1 m high, on the
+/// Layer „Wand“, as the UI sends it (#335).
+fn door(wall: &str, distance: f64, hinge: &str, swing: &str) -> serde_json::Value {
+    json!({
+        "hostRef": wall,
+        "distance": distance,
+        "anchor": "center",
+        "hingeSide": hinge,
+        "swingSide": swing,
+        "parameters": [
+            { "key": "width", "value": 0.9 },
+            { "key": "height", "value": 2.1 },
+            { "key": "layerRef", "value": "layer-001" },
+        ],
+    })
+}
+
+#[test]
+fn tuer_anlegen() {
+    check_parity(
+        "tuer-anlegen",
+        "„Tür anlegen“ (#335): je eine Tür in den vier Quadranten (Bandseite links oder rechts, \
+         Aufschlag nach links oder rechts), eine über einer anderen (Überschneidung, blockiert), \
+         dann Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [8.0, 0.0])])),
+            call("createDoor", json!([door("wall-001", 1.0, "left", "left")])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 3.0, "right", "left")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 5.0, "left", "right")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 7.0, "right", "right")]),
+            ),
+            call("createDoor", json!([door("wall-001", 6.5, "left", "left")])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn ecke_verschieben_mit_fenster() {
     check_parity(

@@ -339,6 +339,7 @@ impl Orchestrator {
         {
             Some(project_kernel::ComponentKind::Slab) => "slab",
             Some(project_kernel::ComponentKind::Window) => "window",
+            Some(project_kernel::ComponentKind::Door) => "door",
             _ => "wall",
         };
         let presets = self.tool_presets(tool)?;

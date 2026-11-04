@@ -70,6 +70,8 @@ export interface MockIdNumbers {
   readonly slab: number;
   /** Of the windows of the folder (#331); left out, none were given out. */
   readonly window?: number;
+  /** Of the doors of the folder (#335); left out, none were given out. */
+  readonly door?: number;
   /** Of the Storeys of the folder. */
   readonly storey: number;
   /** Of the CAD Attributes, per ID prefix. */
@@ -86,6 +88,8 @@ export interface MockIdCounters {
   readonly slabs?: Map<string, number>;
   /** The windows per folder (#331); left out, none were given out. */
   readonly windows?: Map<string, number>;
+  /** The doors per folder (#335); left out, none were given out. */
+  readonly doors?: Map<string, number>;
   readonly storeys: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
@@ -211,6 +215,7 @@ export class MockProject {
       wall: this.#counters.walls.get(this.folder) ?? 0,
       slab: this.#counters.slabs?.get(this.folder) ?? 0,
       window: this.#counters.windows?.get(this.folder) ?? 0,
+      door: this.#counters.doors?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
@@ -249,7 +254,7 @@ export class MockProject {
       case "unchanged":
         return accepted(this.answer(), [], outcome.notice);
       case "changed": {
-        const { wall, slab, window, storey, attributes } = outcome.numbers;
+        const { wall, slab, window, door, storey, attributes } = outcome.numbers;
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -258,6 +263,9 @@ export class MockProject {
         }
         if (window !== undefined) {
           this.#counters.windows?.set(this.folder, window);
+        }
+        if (door !== undefined) {
+          this.#counters.doors?.set(this.folder, door);
         }
         if (storey !== undefined) {
           this.#counters.storeys.set(this.folder, storey);

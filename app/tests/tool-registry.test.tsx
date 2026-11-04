@@ -157,7 +157,7 @@ describe("Tool Registry", () => {
 
   it("names the tools of the shell helpers, for the unit and the end-to-end tests", () => {
     const names: readonly ToolName[] = TOOLS.map((tool) => tool.action.label);
-    expect(names).toEqual(["Auswahl", "Wand", "Decke", "Fenster", "Messen", "Markierungsbereich"]);
+    expect(names).toEqual(["Auswahl", "Wand", "Decke", "Fenster", "Tür", "Messen", "Markierungsbereich"]);
     // The end-to-end tests cannot import the app; their list is checked here.
     const e2e = readFileSync(resolve(__dirname, "../e2e/shellButtons.ts"), "utf8");
     const union = /export type ToolName =([^;]*);/.exec(e2e)?.[1] ?? "";

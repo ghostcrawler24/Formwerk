@@ -34,6 +34,7 @@ use project_kernel::{ProjectSnapshot, derive_slab_parameters, derive_wall_parame
 mod buffer_geometry;
 pub mod contract;
 mod corner;
+mod door_body;
 mod plan_lines;
 mod slab_body;
 mod slab_joint;
@@ -42,6 +43,7 @@ mod wall_body;
 mod wall_opening;
 mod window_body;
 
+pub use door_body::DoorBody;
 pub use plan_lines::{PlanLine, PlanLineKind};
 pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};

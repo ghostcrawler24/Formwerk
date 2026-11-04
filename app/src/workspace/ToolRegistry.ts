@@ -30,6 +30,7 @@ import { SLAB_TOOL } from "./SlabTool";
 import type { SelectableScene, Selection } from "./Selection";
 import { WALL_TOOL, type WallTool, type WallSegment } from "./WallTool";
 import { WINDOW_TOOL } from "./WindowTool";
+import { DOOR_TOOL } from "./DoorTool";
 
 /**
  * The tools of a view in the order of the toolbar; exactly one is on, the first at the start
@@ -40,6 +41,7 @@ export const TOOLS = [
   WALL_TOOL,
   SLAB_TOOL,
   WINDOW_TOOL,
+  DOOR_TOOL,
   MEASURE_TOOL,
   MARQUEE_TOOL,
 ] as const;
