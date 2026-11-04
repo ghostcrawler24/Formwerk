@@ -391,6 +391,16 @@ export function withSettings(
   settings: readonly ParameterSetting[],
 ): MockWallParameters {
   const next = { ...values };
+  // Like the kernel (#323): a new Top Storey takes both offsets back to 0, unless the same
+  // change names them.
+  const binding = settings.find(({ key }) => key === "topStorey")?.value;
+  if (typeof binding === "string" && binding !== (values.topStorey ?? null)) {
+    for (const key of ["baseOffset", "topOffset"]) {
+      if (!settings.some((setting) => setting.key === key) && Number(values[key] ?? 0) !== 0) {
+        next[key] = 0;
+      }
+    }
+  }
   for (const { key, value } of settings) {
     // An empty description is left out, like the kernel.
     next[key] = key === MOCK_DESCRIPTION && value === "" ? null : value;

@@ -220,7 +220,7 @@ export function ObjectSettingsDialog({
           parameters={loaded.parameters}
           values={loaded.values}
           form={form}
-          onEdit={(key, text) => setForm((current) => editedForm(current, key, text))}
+          onEdit={(key, text) => setForm((current) => editedForm(current, key, text, units))}
         />
       )}
       {edges.length === 0 ? null : (

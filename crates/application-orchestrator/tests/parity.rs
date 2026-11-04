@@ -341,6 +341,47 @@ fn einstellungen_aendern() {
 }
 
 #[test]
+fn einstellungen_aendern_oberes_geschoss() {
+    let mut raised = wall([0.0, 0.0], [4.0, 0.0]);
+    raised["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "baseOffset", "value": 0.5 }));
+    check_parity(
+        "einstellungen-aendern-oberes-geschoss",
+        "„Einstellungen ändern“ mit dem oberen Geschoss (#323): eine Wand mit Versatz 0,5 m, \
+         ein Obergeschoss (vor der Wand), dann das obere Geschoss setzen (Versatz und Versatz oben gehen auf \
+         0), dasselbe Geschoss noch einmal mit einem Versatz oben, Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call("createWall", json!([raised])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "topStorey", "value": "storey-001" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001"],
+                    [
+                        { "key": "topStorey", "value": "storey-001" },
+                        { "key": "topOffset", "value": -0.2 }
+                    ]
+                ]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn einstellungen_aendern_umbau_status() {
     let mut demolished = wall([0.0, 0.0], [4.0, 0.0]);
     demolished["parameters"]

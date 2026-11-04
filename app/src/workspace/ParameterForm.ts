@@ -139,13 +139,29 @@ export function withWallSides(
 const SEPARATE_SIDES = "separateSides";
 const ALL_SIDES = "surface";
 
+/** The keys of a wall's Top Storey and of its offsets at the bottom and at the top (#323). */
+const TOP_STOREY = "topStorey";
+const STOREY_OFFSETS = ["baseOffset", "topOffset"] as const;
+
 /**
- * `form` with `text` entered into the field `key`. Switching „Seiten einzeln“ of a wall on
+ * `form` with `text` entered into the field `key`. Choosing another Top Storey of a wall
+ * (#323), from „keines“ or another Storey, sets „Versatz“ and „Versatz oben“ to 0 (in `units`),
+ * like the core; both stay editable afterwards. Switching „Seiten einzeln“ of a wall on
  * (#196) fills every side with what „Alle Seiten“ holds; switching it off asks nothing:
  * „Alle Seiten“ holds again, and the sides, which then do not apply, are not sent.
  */
-export function editedForm(form: ParameterForm, key: string, text: string): ParameterForm {
+export function editedForm(
+  form: ParameterForm,
+  key: string,
+  text: string,
+  units?: ProjectUnits,
+): ParameterForm {
   const edited = { ...form, [key]: text };
+  if (key === TOP_STOREY && text !== "" && text !== form[key] && units !== undefined) {
+    for (const offset of STOREY_OFFSETS.filter((offset) => offset in form)) {
+      edited[offset] = lengthText(0, units);
+    }
+  }
   if (key === SEPARATE_SIDES && text === "true") {
     for (const side of Object.keys(form).filter((field) => field.startsWith("sideSurfaces."))) {
       edited[side] = form[ALL_SIDES] ?? "";
