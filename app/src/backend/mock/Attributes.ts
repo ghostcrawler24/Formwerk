@@ -513,8 +513,8 @@ export function mockSettingProblem(
 }
 
 /**
- * The Pen Sets Formwerk supplies, like the kernel's „Standard“, „Graustufen“ and „Entwurf“
- * (#184), each with the pens 1–255 (#185); only the pens 1, 2 and 9 have their own colour,
+ * The Pen Sets Formwerk supplies, like the kernel's „Standard“, „Graustufen“, „Entwurf“ and
+ * „Umbau“ (#184, #327), each with the pens 1–255 (#185); only the pens 1, 2 and 9 have their own colour,
  * width and description, the others the colour of pen 1, 0.25 mm and none.
  */
 const MOCK_SUPPLIED_PEN_SETS: readonly {
@@ -524,6 +524,10 @@ const MOCK_SUPPLIED_PEN_SETS: readonly {
   { name: "Standard", colors: ["#000000", "#000000", "#ffffff"] },
   { name: "Graustufen", colors: ["#000000", "#666666", "#ffffff"] },
   { name: "Entwurf", colors: ["#1d4ed8", "#15803d", "#ffffff"] },
+  // The pens of „Standard“; the kernel's one also has `colorBy` `renovationStatus`, which a
+  // new Pen Set from it does not copy, so it is not among these values (see
+  // {@link MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS}).
+  { name: "Umbau", colors: ["#000000", "#000000", "#ffffff"] },
 ].map(({ name, colors: [first, second, ninth] }) => {
   const own: Record<number, Record<string, ParameterValue | null>> = {
     1: { color: first, width: 0.13, description: "Kontur und Schraffur" },
@@ -571,6 +575,15 @@ const MOCK_SURFACE_CATALOG: readonly {
       transparency: surface.transparency,
     },
   }));
+
+/**
+ * The key and the value of the marker of a Pen Set that colours the floor plan by the
+ * Renovation Status instead of by its pens (#327), which only the supplied „Umbau“ of a new
+ * project has; a project given to the mock names it in the values of its entry.
+ */
+export const MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS = {
+  colorBy: "renovationStatus",
+} as const;
 
 /** The entries the mock supplies per kind: Pen Sets (#184) and the Oberflächen-Katalog (#189). */
 export const MOCK_SUPPLIED: Partial<Record<CadAttributeKind, typeof MOCK_SUPPLIED_PEN_SETS>> = {

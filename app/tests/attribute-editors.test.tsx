@@ -302,6 +302,7 @@ test("Neu offers the supplied pen sets and starts a new one from the chosen set 
     "Standard",
     "Graustufen",
     "Entwurf",
+    "Umbau",
   ]);
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Graustufen" }));
 

@@ -3,6 +3,11 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import {
+  MOCK_ATTRIBUTES,
+  MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS,
+  MOCK_SUPPLIED,
+} from "../src/backend/mock/Attributes";
 import { viewportContent } from "../src/viewport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -163,6 +168,56 @@ test("the pen set chosen at the floor plan draws it with its pens, for the sessi
   expect(
     within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
   ).toHaveAttribute("title", "Rückgängig: Attribute ändern (Strg+Z)");
+
+  fireEvent.change(penSetChoice(), { target: { value: "pen-set-001" } });
+
+  await waitFor(() => expect(linePens(plan)).toEqual(standard));
+});
+
+test("the pen set Umbau is in the list Stiftset and draws every wall in the colour of its Renovation Status, new red, demolish yellow, existing black, with the widths of the pens (#327)", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+      { entityId: "wall-003", start: { x: 0, y: 6 }, end: { x: 4, y: 6 } },
+    ]),
+  ];
+  const umbau = MOCK_SUPPLIED.penSet!.find(({ name }) => name === "Umbau")!;
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+    attributes: {
+      penSet: [
+        ...MOCK_ATTRIBUTES.penSet,
+        {
+          id: "pen-set-002",
+          values: { ...umbau.values, ...MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS },
+        },
+      ],
+    },
+  });
+  const plan = await openMusterhaus(backend);
+  expect(
+    within(penSetChoice())
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Standard", "Umbau"]);
+  await backend.changeObjectParameters(["wall-002"], [{ key: "renovationStatus", value: "demolish" }]);
+  await backend.changeObjectParameters(["wall-003"], [{ key: "renovationStatus", value: "existing" }]);
+  const colours = () =>
+    (viewportContent(plan)?.plan?.lines ?? []).map(({ entityId, color }) => [entityId, color]);
+  const standard = linePens(plan);
+
+  fireEvent.change(penSetChoice(), { target: { value: "pen-set-002" } });
+
+  await waitFor(() => expect(penSetChoice()).toHaveValue("pen-set-002"));
+  expect(colours()).toEqual([
+    ["wall-001", "#ff0000"],
+    ["wall-002", "#ffcc00"],
+    ["wall-003", "#000000"],
+  ]);
+  expect(linePens(plan).map(({ width }) => width)).toEqual(standard.map(({ width }) => width));
 
   fireEvent.change(penSetChoice(), { target: { value: "pen-set-001" } });
 

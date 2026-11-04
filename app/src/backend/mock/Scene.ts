@@ -20,13 +20,20 @@ import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { slopeArrowLines } from "../../plan/SlopeArrow";
 import { footprint } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
-import type { MockAttributeEntry } from "./Attributes";
+import { MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
 import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
+
+/** The colours of the floor plan drawn with „Umbau“ (#327), by status, as in the kernel. */
+const MOCK_RENOVATION_PLAN_COLORS = [
+  { status: "new", color: "#ff0000" },
+  { status: "demolish", color: "#ffcc00" },
+  { status: "existing", color: "#000000" },
+];
 
 /**
  * The state of a valid project named `name` in `folder`, with the one Storey of a new
@@ -534,9 +541,26 @@ function withPlanPens(
   const pens = Array.isArray(penSet.values.pens) ? penSet.values.pens : [];
   const cell = (pen: ParameterSetting[], key: string) =>
     pen.find((setting) => setting.key === key)?.value;
+  // „Umbau“ draws each component in the colour of its Renovation Status (#327), new without
+  // one, like the core.
+  const byStatus = penSet.values.colorBy === MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS.colorBy;
+  const statusOf = (entityId: string) => {
+    const status = state.parameters.get(entityId)?.renovationStatus;
+    return status === "demolish" || status === "existing" ? status : "new";
+  };
+  const entityIds = [...scene.walls, ...(scene.slabs ?? [])].map((component) => component.entityId);
   return {
     ...scene,
     penSetId: penSet.id,
+    ...(byStatus
+      ? {
+          renovationColors: MOCK_RENOVATION_PLAN_COLORS.map(({ status, color }) => ({
+            status,
+            color,
+            entityIds: entityIds.filter((entityId) => statusOf(entityId) === status),
+          })),
+        }
+      : {}),
     pens: scene.pens.flatMap(({ number }) =>
       pens
         .filter((pen) => cell(pen, "number") === number)

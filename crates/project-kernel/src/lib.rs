@@ -86,7 +86,10 @@ pub use clipboard::Clipboard;
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
-pub use component::renovation::objects_with_renovation_status;
+pub use component::renovation::{
+    PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,
+    plan_status as renovation_plan_status,
+};
 pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
 pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;
@@ -115,6 +118,7 @@ pub use object_parameters::{
     preset_parameter_list, tool_standard_values,
 };
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
+pub use pen_sets::colors_by_renovation_status;
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
     derive_hatch_patterns, derive_pens,

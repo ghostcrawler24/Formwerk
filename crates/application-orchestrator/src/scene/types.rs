@@ -59,6 +59,27 @@ pub struct StoreyScene {
     /// scene without it has no slabs; the core always sends it.
     #[specta(optional)]
     pub slabs: Option<Vec<SceneSlab>>,
+    /// Only if the Pen Set of the floor plan colours by the Renovation Status (#327, „Umbau“):
+    /// the colour of each status and the components of the Storey that have it. The floor
+    /// plan draws the contour, the lines and the foreground of the hatch of a component in
+    /// that colour instead of in its pens (widths and Line Types stay); a component in none
+    /// of the lists is new. Optional in TypeScript; left out (`None`) for every other Pen Set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub renovation_colors: Option<Vec<SceneRenovationColor>>,
+}
+
+/// A Renovation Status with the colour the floor plan draws its components in (#327).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneRenovationColor {
+    /// `new`, `demolish` or `existing`.
+    pub status: String,
+    /// Colour as `#rrggbb`.
+    pub color: String,
+    /// IDs of the 3D Objects of the Storey with that status (new also for one without the
+    /// field), in the order of the plan.
+    pub entity_ids: Vec<String>,
 }
 
 /// A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,

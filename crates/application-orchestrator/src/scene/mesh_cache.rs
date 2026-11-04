@@ -5,11 +5,11 @@ use std::collections::{HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
-    ProjectSnapshot, derive_surfaces, objects_locked_for_ai, objects_on_hidden_layers,
-    objects_on_locked_layers, objects_on_wireframe_layers,
+    ProjectSnapshot, colors_by_renovation_status, derive_surfaces, objects_locked_for_ai,
+    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
-use super::plan::PlanAttributes;
+use super::plan::{PlanAttributes, renovation_colors};
 use super::source::{ComponentSource, ComponentSources};
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
@@ -122,6 +122,9 @@ impl MeshCache {
                     let pen_set_id = pen_sets.of(snapshot, storey.id());
                     let plan = PlanAttributes::of(snapshot, pen_set_id)
                         .plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT);
+                    // „Umbau“ draws by the Renovation Status of the components (#327).
+                    let renovation_colors = colors_by_renovation_status(snapshot, pen_set_id)
+                        .then(|| renovation_colors(snapshot, &shown));
                     StoreyScene {
                         pen_set_id: pen_set_id.map(str::to_string),
                         cut_polygons: plan.cut_polygons,
@@ -134,6 +137,7 @@ impl MeshCache {
                         surfaces: surfaces_of(&meshes, &surfaces),
                         walls,
                         slabs: Some(slabs),
+                        renovation_colors,
                         meshes,
                     }
                 })

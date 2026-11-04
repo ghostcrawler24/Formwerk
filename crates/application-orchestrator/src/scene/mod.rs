@@ -36,6 +36,6 @@ pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
     OutlineKind, SceneCutPolygon, SceneDash, SceneEmission, SceneFaceGroup, SceneHatchLine,
     SceneHatchOrientation, SceneHatchPattern, SceneLine, SceneLineType, SceneMesh, SceneOutline,
-    ScenePen, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
-    WallConnections, WallEnd, WallEndRef,
+    ScenePen, SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface,
+    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };

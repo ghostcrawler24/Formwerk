@@ -2949,6 +2949,23 @@ color: string;
  */
 width: number }
 /**
+ * A Renovation Status with the colour the floor plan draws its components in (#327).
+ */
+export type SceneRenovationColor = { 
+/**
+ * `new`, `demolish` or `existing`.
+ */
+status: string; 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * IDs of the 3D Objects of the Storey with that status (new also for one without the
+ * field), in the order of the plan.
+ */
+entityIds: string[] }
+/**
  * A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,
  * the hotspots of the viewport work with them.
  */
@@ -3318,7 +3335,15 @@ penSetId?: string | null;
  * `meshes`, their contours in `outlines` and `lines`. Optional in TypeScript, so that a
  * scene without it has no slabs; the core always sends it.
  */
-slabs?: SceneSlab[] | null }
+slabs?: SceneSlab[] | null; 
+/**
+ * Only if the Pen Set of the floor plan colours by the Renovation Status (#327, „Umbau“):
+ * the colour of each status and the components of the Storey that have it. The floor
+ * plan draws the contour, the lines and the foreground of the hatch of a component in
+ * that colour instead of in its pens (widths and Line Types stay); a component in none
+ * of the lists is new. Optional in TypeScript; left out (`None`) for every other Pen Set.
+ */
+renovationColors?: SceneRenovationColor[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */

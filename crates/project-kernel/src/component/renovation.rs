@@ -172,3 +172,24 @@ pub(crate) fn validate(record: &ProjectRecord, json: &Value) -> Option<Validatio
         format!("{kind} {id} {RENOVATION_STATUS} must be existing, demolish or new"),
     ))
 }
+
+/// The colours of the floor plan of a Pen Set that colours by the Renovation Status (#327),
+/// by status: new red, demolish yellow, existing black.
+pub const PLAN_COLORS: [(&str, &str); 3] = [
+    ("new", "#ff0000"),
+    ("demolish", "#ffcc00"),
+    ("existing", "#000000"),
+];
+
+/// The Renovation Status of the 3D Object `entity_id` of `snapshot` as the floor plan colours
+/// it (#327): the field of its record, new without one, for an unreadable record and for a
+/// value that is none of the three.
+pub fn plan_status<'s>(snapshot: &'s ProjectSnapshot, entity_id: &str) -> &'s str {
+    snapshot
+        .first_object(entity_id)
+        .and_then(|object| snapshot.record(object.record_path()))
+        .and_then(ProjectRecord::json)
+        .and_then(status)
+        .filter(|status| STATUSES.iter().any(|(known, _)| known == status))
+        .unwrap_or(NEW)
+}

@@ -84,6 +84,7 @@ import type {
   ViewportGrid,
   ViewportGridLine,
   ViewportLine,
+  ViewportRenovationColor,
   ViewportLineWeight,
   ViewportOptions,
   ViewportPlanArea,
@@ -182,8 +183,11 @@ export class Viewport {
   readonly #handleMaterial: PointsMaterial;
   /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
   #plan:
-    | (Required<Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines">> & {
+    | (Required<
+        Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines" | "renovationColors">
+      > & {
         readonly lines: readonly ViewportLine[] | null;
+        readonly renovationColors: readonly ViewportRenovationColor[] | null;
       })
     | null = null;
   /** The scale the plan was last drawn at. */
@@ -368,6 +372,7 @@ export class Viewport {
         pens: scene.pens ?? [],
         lines: scene.lines ?? null,
         lineTypes: scene.lineTypes ?? [],
+        renovationColors: scene.renovationColors ?? null,
       });
       this.#drawPlan();
       return;
@@ -1089,6 +1094,17 @@ export class Viewport {
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
     const lineTypes = new Map(plan.lineTypes.map((lineType) => [lineType.id, lineType]));
     const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
+    // With „Umbau“ (#327) the colour of a component is that of its status, new without one.
+    const statusColours = new Map(
+      (plan.renovationColors ?? []).flatMap(({ color, entityIds }) =>
+        entityIds.map((entityId) => [entityId, color] as const),
+      ),
+    );
+    const newColour = plan.renovationColors?.find(({ status }) => status === "new")?.color;
+    const colourOfEntity = (entityId: string, pen: number) =>
+      plan.renovationColors === null
+        ? colourOf(pen)
+        : (statusColours.get(entityId) ?? newColour ?? colourOf(pen));
     // One width for every line: that of its pen, with thin lines 1 px.
     const widthOf = (pen: number) =>
       this.#lineWeight === "thin"
@@ -1119,7 +1135,7 @@ export class Viewport {
           planPart(new Mesh(shapeOf(polygon.points), planMaterial(background, 1)), "fill", 0),
         );
       }
-      const foreground = colourOf(polygon.foregroundPen);
+      const foreground = colourOfEntity(polygon.entityId, polygon.foregroundPen);
       const opacity = pattern.opacity / 100;
       const spacings: number[] = [];
       const segments: PlanSegment[] = [];
@@ -1175,7 +1191,7 @@ export class Viewport {
       kind: ViewportPlanLine["kind"],
       lineType: string | null = null,
     ) => {
-      const color = colourOf(pen);
+      const color = colourOfEntity(entityId, pen);
       const width = widthOf(pen);
       const type = lineType === null ? undefined : lineTypes.get(lineType);
       const dashes =

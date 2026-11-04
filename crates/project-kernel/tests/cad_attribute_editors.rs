@@ -1034,6 +1034,7 @@ fn a_new_pen_set_starts_from_one_of_the_supplied_ones() {
             set("name", text("Standard")),
             set("name", text("Graustufen")),
             set("name", text("Entwurf")),
+            set("name", text("Umbau")),
         ]
     );
     assert_eq!(
@@ -1063,15 +1064,21 @@ fn a_new_pen_set_starts_from_one_of_the_supplied_ones() {
     );
     // Like the Pen Sets the new project got.
     for (new, supplied) in [
-        ("pen-set-004", "pen-set-001"),
-        ("pen-set-005", "pen-set-002"),
-        ("pen-set-006", "pen-set-003"),
+        ("pen-set-005", "pen-set-001"),
+        ("pen-set-006", "pen-set-002"),
+        ("pen-set-007", "pen-set-003"),
+        ("pen-set-008", "pen-set-004"),
     ] {
         let new = entry(fixture.path(), "cad/pen-sets.json", new);
         let supplied = entry(fixture.path(), "cad/pen-sets.json", supplied);
         assert_eq!(new["name"], supplied["name"]);
         assert_eq!(new["pens"], supplied["pens"]);
     }
+    // Only name and pens are copied: a Pen Set made from „Umbau“ colours by its pens (#327).
+    let umbau = entry(fixture.path(), "cad/pen-sets.json", "pen-set-004");
+    assert_eq!(umbau["colorBy"], "renovationStatus");
+    let copy = entry(fixture.path(), "cad/pen-sets.json", "pen-set-008");
+    assert_eq!(copy.get("colorBy"), None);
 }
 
 #[test]
@@ -1085,6 +1092,7 @@ fn the_last_pen_set_cannot_be_deleted() {
             delete("pen-set-001"),
             delete("pen-set-002"),
             delete("pen-set-003"),
+            delete("pen-set-004"),
         ]),
     )
     .unwrap();

@@ -5,7 +5,7 @@
 
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, NewWall, OrchestratorError, ParameterSetting,
-    ParameterValue, ProjectPenSet, ScenePen, StoreyEntry, StoreyScene,
+    ParameterValue, ProjectPenSet, ScenePen, SceneRenovationColor, StoreyEntry, StoreyScene,
 };
 
 mod support;
@@ -53,7 +53,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     );
     orchestrator.create_project(folder.path()).unwrap();
     let created = orchestrator.create_wall(&wall()).unwrap().state;
-    // The three supplied Pen Sets of a new project, in their order.
+    // The four supplied Pen Sets of a new project, in their order.
     assert_eq!(
         created.pen_sets,
         [
@@ -68,6 +68,10 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
             ProjectPenSet {
                 id: "pen-set-003".to_string(),
                 name: "Entwurf".to_string(),
+            },
+            ProjectPenSet {
+                id: "pen-set-004".to_string(),
+                name: "Umbau".to_string(),
             },
         ]
     );
@@ -226,4 +230,77 @@ fn a_project_opened_anew_draws_with_the_first_pen_set_again() {
         opened.scenes[0].pens,
         [pen(1, "#000000", 0.13), pen(9, "#ffffff", 0.1)]
     );
+}
+
+/// A wall of 4 m along x at the height `y` with the Renovation Status `status`, none for `None`.
+fn wall_with_status(y: f64, status: Option<&str>) -> NewWall {
+    let mut wall = wall();
+    wall.start[1] = y;
+    wall.end[1] = y;
+    if let Some(status) = status {
+        wall.parameters.push(ParameterSetting {
+            key: "renovationStatus".to_string(),
+            value: Some(ParameterValue::Text(status.to_string())),
+        });
+    }
+    wall
+}
+
+fn color(status: &str, color: &str, entity_ids: &[&str]) -> SceneRenovationColor {
+    SceneRenovationColor {
+        status: status.to_string(),
+        color: color.to_string(),
+        entity_ids: entity_ids.iter().map(|id| id.to_string()).collect(),
+    }
+}
+
+#[test]
+fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_the_pens() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    // No status is new, so is the default; one of each other status.
+    orchestrator
+        .create_wall(&wall_with_status(0.0, None))
+        .unwrap();
+    orchestrator
+        .create_wall(&wall_with_status(1.0, Some("demolish")))
+        .unwrap();
+    let state = orchestrator
+        .create_wall(&wall_with_status(2.0, Some("existing")))
+        .unwrap()
+        .state;
+    let standard = state.scenes[0].clone();
+    // The other Pen Sets draw by their pens.
+    assert_eq!(standard.renovation_colors, None);
+    let built = engine.built_walls().len();
+
+    let chosen = orchestrator
+        .choose_plan_pen_set("storey-ground", Some("pen-set-004"))
+        .unwrap();
+
+    // Red new, yellow demolish, black existing, each with the components of that status.
+    let umbau = &chosen.scenes[0];
+    assert_eq!(umbau.pen_set_id.as_deref(), Some("pen-set-004"));
+    assert_eq!(
+        umbau.renovation_colors,
+        Some(vec![
+            color("new", "#ff0000", &["wall-001"]),
+            color("demolish", "#ffcc00", &["wall-002"]),
+            color("existing", "#000000", &["wall-003"]),
+        ])
+    );
+    // Widths and Line Types stay those of the pens, 3D stays as it is.
+    assert_eq!(umbau.pens, standard.pens);
+    assert_eq!(umbau.lines, standard.lines);
+    assert_eq!(umbau.meshes, standard.meshes);
+    assert_eq!(engine.built_walls().len(), built);
+
+    // Another Pen Set again draws by its pens.
+    let back = orchestrator
+        .choose_plan_pen_set("storey-ground", Some("pen-set-001"))
+        .unwrap();
+    assert_eq!(back.scenes[0], standard);
 }

@@ -374,7 +374,7 @@ fn a_new_pen_set_starts_from_one_of_the_supplied_ones() {
             .iter()
             .map(|supplied| supplied.name.as_str())
             .collect::<Vec<_>>(),
-        ["Standard", "Graustufen", "Entwurf"]
+        ["Standard", "Graustufen", "Entwurf", "Umbau"]
     );
     assert!(
         attributes

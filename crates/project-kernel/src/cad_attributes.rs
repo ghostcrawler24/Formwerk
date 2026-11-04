@@ -15,7 +15,7 @@ use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
-use crate::pen_sets::{complete_pens, supplied_pen_set_entries};
+use crate::pen_sets::{complete_pen_sets, supplied_pen_set_entries};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
@@ -402,8 +402,9 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 /// given out. Nothing for a project that has all of it. Other fields of a record keep
 /// their order.
 ///
-/// Whether or not the files were there, every Pen Set gets the pens 1–255 it lacks (#184,
-/// see [`complete_pens`]).
+/// Whether or not the files were there, every Pen Set gets the pens 1–255 it lacks (#184)
+/// and the project the supplied Pen Set „Umbau“ if it has none that colours by the Renovation
+/// Status (#327, see [`complete_pen_sets`]).
 pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
     let mut ids = IdAssignment::new(snapshot);
     let has_cad_files = CadAttributeKind::STANDARD
@@ -447,7 +448,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
     records.extend(complete_line_types(snapshot, &mut ids, &records));
     records.extend(complete_general_material(snapshot, &mut ids, &records));
     records.extend(complete_layer_kinds(snapshot));
-    records.extend(complete_pens(snapshot));
+    records.extend(complete_pen_sets(snapshot, &mut ids));
     records.extend(ids.changed_record());
     records
 }
