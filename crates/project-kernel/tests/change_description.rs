@@ -3,11 +3,11 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, Clipboard, CornerMove, NewSlab, NewSlabCutout, NewWall, ObjectTransform,
-    OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
+    AiAccess, Clipboard, CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform,
+    OpeningAnchor, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
     SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation, WallAdjust,
-    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSplit, WallTrim,
-    load_project,
+    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
+    WallTrim, load_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -463,6 +463,18 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Bauteile wurden nicht eingefügt",
             false,
         ),
+        (
+            ProjectChange::CreateWindow(NewWindow {
+                host_ref: "wall-001".to_string(),
+                distance: 2.0,
+                anchor: OpeningAnchor::Center,
+                exterior_side: WallSide::Left,
+                parameters: Vec::new(),
+            }),
+            "Fenster anlegen",
+            "Das Fenster wurde nicht angelegt",
+            false,
+        ),
     ]
 }
 
@@ -499,10 +511,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::CreateSlabFromWalls(_) => 26,
         ProjectChange::EditSlabSlope(_) => 27,
         ProjectChange::Paste { .. } => 28,
+        ProjectChange::CreateWindow(_) => 29,
     }
 }
 
-const VARIANTS: usize = 29;
+const VARIANTS: usize = 30;
 
 #[test]
 fn every_variant_is_described() {

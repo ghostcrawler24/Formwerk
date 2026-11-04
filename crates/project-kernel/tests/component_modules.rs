@@ -180,9 +180,16 @@ fn the_wall_has_its_bounding_box_and_quantities() {
 }
 
 #[test]
-fn a_window_has_no_parameter_list_and_checks_that_it_fits_into_its_wall() {
+fn a_window_has_a_parameter_list_and_checks_that_it_fits_into_its_wall() {
     let window = module(ComponentKind::Window);
-    assert_eq!(window.parameter_list(), None);
+    // Since #331 the window has fields of its own, beginning with its rough opening.
+    let keys: Vec<String> = window
+        .parameter_list()
+        .expect("the window has a parameter list")
+        .into_iter()
+        .map(|parameter| parameter.key)
+        .collect();
+    assert_eq!(keys[..2], ["width", "height"]);
 
     let (_fixture, snapshot) = project(WALL, WINDOW, DOOR);
     assert!(messages(window, &snapshot, "window-001").is_empty());

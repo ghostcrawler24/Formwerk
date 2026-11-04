@@ -142,10 +142,13 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `width` (Breite), im Record `parameters.opening.width`: Länge in m; Grenzen: > 0
+- `height` (Höhe), im Record `parameters.opening.height`: Länge in m; Grenzen: > 0
+- `sillHeight` (Brüstungshöhe), im Record `parameters.sillHeight`: Länge in m
+- `exteriorSide` (Außenseite), im Record `parameters.exteriorSide`: eins von `left` (Links), `right` (Rechts)
+- `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
-
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -153,6 +156,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das nur eine Warnung (Code openingDoesNotFit); die Öffnung bleibt, wie sie ist.
 - Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
 - Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
+- Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `door` (Tür)

@@ -12,6 +12,7 @@ use geometry::{CutArea, LayerKind, PlanCut, Solid, WallBody, WallCorner, WallEnd
 /// and its axis in the middle.
 fn wall(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)]) -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: entity_id.to_string(),
         axis_start: [start[0], start[1], 0.0],
         axis_end: [end[0], end[1], 0.0],

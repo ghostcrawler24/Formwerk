@@ -304,4 +304,32 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M4 9h3.5M6 7.5L7.5 9 6 10.5M14 9h-3.5M12 7.5L10.5 9l1.5 1.5" strokeLinejoin="round" />
     </>
   ),
+  // The tool *Fenster* (#331): a window in elevation, its frame and its cross of mullion and
+  // transom.
+  window: (
+    <>
+      <rect x="3" y="2.5" width="12" height="13" rx="0.5" />
+      <path d="M9 2.5v13M3 8.5h12" />
+    </>
+  ),
+  // The anchor points of the window in the infobox (#331): a window in plan in its wall, the
+  // dot on its left edge, its centre or its right edge.
+  "anchor-left": (
+    <>
+      <path d="M1.5 7h4.5M12 7h4.5M1.5 11h4.5M12 11h4.5M6 7v4M12 7v4M6 9h6" />
+      <circle cx="6" cy="9" r="1.6" fill="currentColor" />
+    </>
+  ),
+  "anchor-center": (
+    <>
+      <path d="M1.5 7h4.5M12 7h4.5M1.5 11h4.5M12 11h4.5M6 7v4M12 7v4M6 9h6" />
+      <circle cx="9" cy="9" r="1.6" fill="currentColor" />
+    </>
+  ),
+  "anchor-right": (
+    <>
+      <path d="M1.5 7h4.5M12 7h4.5M1.5 11h4.5M12 11h4.5M6 7v4M12 7v4M6 9h6" />
+      <circle cx="12" cy="9" r="1.6" fill="currentColor" />
+    </>
+  ),
 };

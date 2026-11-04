@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::changes::ChangeResult;
 use crate::projects::kernel_error;
-use crate::tool_presets::{new_slab_parameters, new_wall_parameters};
+use crate::tool_presets::new_parameters;
 use crate::{Orchestrator, OrchestratorError};
 
 /// One parameter of a Main Node, from which the UI builds its field.
@@ -74,7 +74,9 @@ pub struct TableGrid {
 
 /// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
 /// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
-/// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
+/// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
+/// window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
+/// „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -88,6 +90,17 @@ pub enum ParameterGroup {
     General,
     Surfaces,
     Slope,
+    Placement,
+    Height,
+    Dimensions,
+    Frame,
+    Division,
+    Glazing,
+    Sill,
+    Reveal,
+    Leaf,
+    DoorFrame,
+    Swing,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
@@ -320,6 +333,7 @@ impl Orchestrator {
             .map(|object| object.kind())
         {
             Some(project_kernel::ComponentKind::Slab) => "slab",
+            Some(project_kernel::ComponentKind::Window) => "window",
             _ => "wall",
         };
         let presets = self.tool_presets(tool)?;
@@ -337,11 +351,7 @@ impl Orchestrator {
             .into_iter()
             .filter(|setting| transferred(&setting.key))
             .collect();
-        let (presets, notice) = if tool == "slab" {
-            new_slab_parameters(snapshot, &presets)
-        } else {
-            new_wall_parameters(snapshot, &presets)
-        };
+        let (presets, notice) = new_parameters(snapshot, tool, &presets);
         let current = project_kernel::object_parameters(snapshot, entity_id)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
         // The wall as it would be: its values, with those of the presets in their place.
@@ -459,6 +469,17 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::General => ParameterGroup::General,
             project_kernel::ParameterGroup::Surfaces => ParameterGroup::Surfaces,
             project_kernel::ParameterGroup::Slope => ParameterGroup::Slope,
+            project_kernel::ParameterGroup::Placement => ParameterGroup::Placement,
+            project_kernel::ParameterGroup::Height => ParameterGroup::Height,
+            project_kernel::ParameterGroup::Dimensions => ParameterGroup::Dimensions,
+            project_kernel::ParameterGroup::Frame => ParameterGroup::Frame,
+            project_kernel::ParameterGroup::Division => ParameterGroup::Division,
+            project_kernel::ParameterGroup::Glazing => ParameterGroup::Glazing,
+            project_kernel::ParameterGroup::Sill => ParameterGroup::Sill,
+            project_kernel::ParameterGroup::Reveal => ParameterGroup::Reveal,
+            project_kernel::ParameterGroup::Leaf => ParameterGroup::Leaf,
+            project_kernel::ParameterGroup::DoorFrame => ParameterGroup::DoorFrame,
+            project_kernel::ParameterGroup::Swing => ParameterGroup::Swing,
         },
         kind,
         attribute_kind,

@@ -18,7 +18,12 @@ import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import { slabFields } from "./SlabInfobox";
 import { useSlabDrawing } from "./SlabDrawing";
-import type { SlabToolPresets, ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
+import type {
+  ComponentToolPresets,
+  ToolContext,
+  ToolDescription,
+  ToolInstance,
+} from "./ToolRegistry";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 import { infoboxLengthFormat } from "./WallInfobox";
 
@@ -107,7 +112,7 @@ function useSlabInstance({
   }, [active, backend, reloads]);
 
   /** Saves `settings` into the presets of the tool and loads them anew. */
-  const savePresets: SlabToolPresets["savePresets"] = async (settings) => {
+  const savePresets: ComponentToolPresets["savePresets"] = async (settings) => {
     const saved = await backend.saveToolPresets("slab", settings);
     if (saved.status === "ok") {
       setReloads((count) => count + 1);
@@ -207,7 +212,8 @@ function useSlabInstance({
               )),
         ]
       : [],
-    slabPresets: {
+    componentPresets: {
+      tool: "slab",
       parameters: presets,
       savePresets,
       open: () =>

@@ -1,7 +1,11 @@
 //! What window and door share: an opening hosted by a wall, a Subblock in the coordinate
 //! frame of its host, and the check „Öffnung passt in die Wand“. Where it sits in the wall is
 //! read typed, once, as [`OpeningPlacement`]; the two kinds differ only in the field of the
-//! height above the floor of the wall (`sillHeight`, `thresholdHeight`).
+//! height above the floor of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds
+//! share stand in `fields.rs`, the typed opening parameters in `typed.rs` (#331).
+
+pub(in crate::component) mod fields;
+pub(crate) mod typed;
 
 use std::collections::BTreeMap;
 

@@ -1,6 +1,6 @@
 # Fenster (`window`) und Tür (`door`)
 
-**Rolle:** Subblock (in einer [Wand](wand.md)) · **Priorität:** 1 · **Stand:** Prototyp (Öffnung); Teile beschlossen am 13.10.2026, für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)), nicht gebaut
+**Rolle:** Subblock (in einer [Wand](wand.md)) · **Priorität:** 1 · **Stand:** Prototyp (Öffnung); Teile beschlossen am 13.10.2026, für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Fenster setzen mit Loch in der Wand gebaut mit [#331](https://github.com/ghostcrawler24/Formwerk/issues/331) (siehe [Gebaut in M5](#gebaut-in-m5)), das Übrige nicht gebaut
 
 - **Gehören immer zu einer Wand.** Die Datei liegt im Ordner der Wand, und `hostRef` nennt die Wand.
 - **Gemeinsamer Teil `opening`:** `centerDistanceAlongHost` (Abstand der Öffnungsmitte vom Wandanfang), `width` und `height`. Mittig zu messen macht Verschieben und symmetrisches Vergrößern einfach.
@@ -136,6 +136,17 @@ Berechnet, nie gespeichert: Rohbau- und Rahmenmaß, Rohbaufläche, **Glasfläche
 ### Nodes
 
 M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen Teile (Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Türblatt, Zarge, Aufschlag-Symbol), so dass M11 sie ohne Umbau als Nodes zeigt. Die Ergänzungs-Nodes (Laibungsbekleidung, Storen, Sturz, Oberlicht, Seitenteil) kommen mit M11 (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
+
+## Gebaut in M5
+
+**Fenster setzen: Loch in der Wand** ([#331](https://github.com/ghostcrawler24/Formwerk/issues/331), Tracer Bullet von Fenster und Tür):
+
+- **Werkzeug *Fenster*** (Symbol `window`, Taste N) in der Werkzeugleiste nach *Decke*. Über einer Wand zeigt die Vorschau das Fenster in der Wand (Rohbaumaß der Voreinstellung über die Wanddicke), die Live-Anzeige und der Tracker den **Abstand** des Ankerpunkts vom Wandanfang; der Abstand lässt sich tippen (Enter setzt die Lage). Der **Ankerpunkt** steht in der Infobox als Symbol-Knöpfe *Linke Kante*, *Mitte*, *Rechte Kante* (`anchor-left`, `anchor-center`, `anchor-right`, Standard Mitte, für die Sitzung); die linke Kante ist die zum Wandanfang. Der erste Klick setzt die Lage, der zweite auf eine Seite der Wand die Außenseite. Über keiner Wand setzt das Werkzeug nichts („Fenster nur in eine Wand setzen“), über einer anderen Öffnung der Wand auch nicht und nennt sie.
+- **„Fenster anlegen“** (Befehl `createWindow`, ein Undo-Schritt): Wand, Abstand des Ankerpunkts, Ankerpunkt, Außenseite und die **Werkzeug-Voreinstellung *Fenster*** (nutzerlokal, `tool-presets.json` → `window`). Der Kernel rechnet die Mitte aus dem Ankerpunkt (± halbe Breite) und schreibt genau eine Datei `objects/<wand>/<window-NNN>.json` (`role: subblock`, `placement.coordinateFrame: host`, `references.hostRef`, `layerRef`, Name „Fenster“). Fehlt eine Voreinstellung, gilt der Standard der Feldtabelle; einen Layer, den das Projekt nicht hat, ersetzt der erste Layer mit Hinweis. Überschneidet das Fenster eine andere Öffnung, ist es blockiert; ragt es aus der Wand, gilt es mit Warnung.
+- **Feldtabelle** (Parameterliste des Fensters): `width` und `height` in `parameters.opening` (Rohbaumaß, > 0; Gruppe *Maße*, Standard 1,00 × 1,25 m), `sillHeight` (Brüstungshöhe, Gruppe *Höhe*, neu 0,90 m), `exteriorSide` (`left`/`right`, die Wandseite außen, gesehen vom Wandanfang zum Ende; Gruppe *Lage*, Standard `left`), `layerRef`. `centerDistanceAlongHost` ist die Lage, kein Parameter. Das alte Format (nur `opening` und `sillHeight`) bleibt gültig; `exteriorSide` liest es als Standard `left`.
+- **Typisierte Öffnungsparameter** (`OpeningParameters`, ADR 0004): ID, Wand, Art, Mitte, Breite, Unter- und Oberkante über der Wandunterkante, Außenseite, die **beiden Enden im Grundriss** (in der Bogenwand auf dem Bogen, so weit auseinander wie die Breite: das Fenster bleibt eben und sitzt als Sehne), ob es eine Warnung trägt, Cache-Key (Record und Wand). Die typisierten Wandparameter tragen die Öffnungen ihrer Wand; der Cache-Key der Wand enthält ihre Öffnungen und keine anderen.
+- **Loch in der Wand:** je Wandschicht ein Quader des Rohbaumaßes durch die ganze Wand per Difference (gerade Laibung); die Flächen im Loch heißen `reveal-left`, `reveal-right` (gesehen von außen), `reveal-bottom`, `reveal-top`. Im Grundriss schneidet das Loch jede Schicht, wenn die Schnittebene (1,10 m) zwischen Unter- und Oberkante liegt, mit Kontur an den Laibungen; darüber oder darunter bleibt die Wand ganz. Der Grundriss entsteht dabei analytisch aus dem Wandstreifen (Kerben wie an einem T-Anschluss), nicht aus dem Schnitt der Meshes.
+- **Szene:** `StoreyScene.openings` mit den Fenstern und Türen des Geschosses ihrer Wand (`SceneOpening`: ID, Wand, Art, Mitte, Breite, Unter-/Oberkante, Enden, Außenseite, Warnung ja/nein, Sperre, AI Access). Ein eigener Körper des Fensters (Rahmen, Glas) kommt mit #333; bis dahin ist das Fenster als Loch zu sehen und noch nicht auswählbar (#332).
 
 ## Offen
 

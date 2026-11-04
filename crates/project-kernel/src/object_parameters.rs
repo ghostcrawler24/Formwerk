@@ -49,6 +49,28 @@ pub enum ParameterGroup {
     Surfaces,
     /// „Gefälle“: the minimum slope of the Project Settings (#314).
     Slope,
+    /// „Lage“ of a window or door: its side in the wall (#331).
+    Placement,
+    /// „Höhe“ of a window or door: its height above the floor of the wall.
+    Height,
+    /// „Maße“ of a window or door: its rough opening (Rohbaumaß).
+    Dimensions,
+    /// „Rahmen“ of a window.
+    Frame,
+    /// „Teilung“ of a window: mullions, transoms and their fields.
+    Division,
+    /// „Verglasung“ of a window.
+    Glazing,
+    /// „Fensterbank“ of a window, inside and outside.
+    Sill,
+    /// „Laibung“ of a window or door.
+    Reveal,
+    /// „Türblatt“ of a door.
+    Leaf,
+    /// „Zarge“ of a door.
+    DoorFrame,
+    /// „Aufschlag“ of a door.
+    Swing,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.
@@ -233,7 +255,7 @@ pub fn check_tool_setting(
 /// components: the parameter list of its Main Node without the description, which belongs
 /// to one component and so is never a preset, picked up by the Pipette or given by the
 /// Spritze, and without the Base Storey (#324), since a new component stands on the active
-/// Storey. `None` for a tool without a list of its own kind, e.g. a window.
+/// Storey. `None` for a tool without a list of its own kind, e.g. a column.
 pub fn preset_parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
     let mut list = component_module(&ComponentKind::from_record_text(tool))?.parameter_list()?;
     list.retain(|parameter| parameter.key != BASE_STOREY);

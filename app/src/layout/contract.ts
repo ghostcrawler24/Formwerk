@@ -337,7 +337,12 @@ export type ActionIcon =
   // „Kantenwinkel setzen“ at an edge of a slab (#313).
   | "edge-angle"
   // The Edit Action „Teilungslinie“ of a slab (#315).
-  | "slope-divider";
+  | "slope-divider"
+  // The tool *Fenster* and the anchor points of its infobox (#331).
+  | "window"
+  | "anchor-left"
+  | "anchor-center"
+  | "anchor-right";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

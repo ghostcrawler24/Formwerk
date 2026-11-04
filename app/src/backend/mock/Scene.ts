@@ -22,6 +22,7 @@ import { footprint } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
+import { openingWarnings, withOpenings } from "./Openings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
@@ -472,7 +473,8 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * all Storeys made from its Storeys' scenes. Walls on a hidden Layer are left out of every
  * scene, like in the core; the mock keeps them in the state, so that they come back when the
  * Layer is shown again. The meshes of walls on a Layer shown as wireframe are wireframe. The
- * diagnostics are those of the project and the warnings of the slopes (see `slopeWarnings`).
+ * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
+ * those of the openings that no longer fit into their walls (see `openingWarnings`, #330).
  * The state names the Umbau-Filter `renovationFilter`, like the core.
  */
 export function derivedState(
@@ -505,12 +507,14 @@ export function derivedState(
     slabs: scene.slabs
       ?.filter((slab) => !hidden.has(slab.entityId))
       .map((slab) => withAiAccess(withLock(slab, locked), state.lockedForAi)),
+    // Each window and door where its wall puts it now, with its warning (#331).
+    openings: withOpenings(scene).openings,
   }));
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingWarnings(state)],
     scenes: shown
       .map(withMockPlan)
       .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),

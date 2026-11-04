@@ -546,13 +546,57 @@ pub(crate) fn notches(wall: &WallBody, body: &Body) -> Vec<Notch> {
             }
         }
     }
+    merged_notches(notches)
+}
+
+/// The notches the openings `openings` of `wall` (with the axis `body`) cut through each of
+/// its layers in the floor plan (#331): between the lines through the two ends of each
+/// opening across its chord, which on a straight axis run square to it.
+pub(crate) fn opening_notches(
+    wall: &WallBody,
+    body: &Body,
+    openings: &[&crate::WallOpening],
+) -> Vec<Notch> {
+    let faces = layer_faces(wall);
+    let mut notches = Vec::new();
+    for opening in openings {
+        let [from, to] = opening.ends;
+        let Some(Curve::Line { direction, .. }) = Curve::through(from, to) else {
+            continue;
+        };
+        let across = [-direction[1], direction[0]];
+        let sides = [from, to].map(|point| Curve::Line {
+            point,
+            direction: across,
+        });
+        for layer in 0..wall.layer_thicknesses.len() {
+            let middle = (faces[layer] + faces[layer + 1]) / 2.0;
+            let along_of = |side: Curve, point: [f64; 2]| {
+                let met = body.face(middle).meet(side, point)?;
+                Some(body.along(met))
+            };
+            let (Some(a), Some(b)) = (along_of(sides[0], from), along_of(sides[1], to)) else {
+                continue;
+            };
+            notches.push(Notch {
+                layer,
+                sides,
+                alongs: [a, b],
+            });
+        }
+    }
+    notches
+}
+
+/// `notches` by layer and then along the axis, those that overlap in a layer as one.
+pub(crate) fn merged_notches(mut notches: Vec<Notch>) -> Vec<Notch> {
     notches.sort_by(|a, b| {
         a.layer
             .cmp(&b.layer)
             .then(a.alongs[0].total_cmp(&b.alongs[0]))
     });
     // Walls butting into the layer at the same place from both sides cut it away once
-    // (#209).
+    // (#209), and so do an opening and a wall butting into it there (#331).
     let mut merged: Vec<Notch> = Vec::new();
     for notch in notches {
         match merged.last_mut() {

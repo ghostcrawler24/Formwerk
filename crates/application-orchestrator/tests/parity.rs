@@ -246,6 +246,85 @@ fn kruemmen() {
     );
 }
 
+/// A window of the window tool in `wall`, its anchor point `anchor` `distance` metres along
+/// the axis, its exterior on the side `side`: 1 m wide, 1.25 m high, 0.9 m above the floor
+/// of the wall, on the Layer „Wand“, as the UI sends it (#331).
+fn window(wall: &str, distance: f64, anchor: &str, side: &str) -> serde_json::Value {
+    json!({
+        "hostRef": wall,
+        "distance": distance,
+        "anchor": anchor,
+        "exteriorSide": side,
+        "parameters": [
+            { "key": "width", "value": 1.0 },
+            { "key": "height", "value": 1.25 },
+            { "key": "sillHeight", "value": 0.9 },
+            { "key": "layerRef", "value": "layer-001" },
+        ],
+    })
+}
+
+#[test]
+fn fenster_anlegen() {
+    check_parity(
+        "fenster-anlegen",
+        "„Fenster anlegen“ (#331): je ein Fenster mit dem Ankerpunkt links, in der Mitte und \
+         rechts, eines über einem anderen (Überschneidung, blockiert), eines in einer \
+         gekrümmten Wand auf der Sehne, dann Rückgängig und Wiederholen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 0.2, "left", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.8, "right", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.3, "center", "left")]),
+            ),
+            call("createWall", json!([wall([0.0, 5.0], [4.0, 5.0])])),
+            call(
+                "curveWall",
+                json!([{ "wallId": "wall-002", "through": [2.0, 7.0] }]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-002", 3.0, "center", "right")]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn ecke_verschieben_mit_fenster() {
+    check_parity(
+        "ecke-verschieben-mit-fenster",
+        "„Ecke verschieben“ mit Fenster (#330, ADR 0014): die Wand wird über ihre Ecke gekürzt, \
+         bis das Fenster herausragt; die Änderung geht mit einer Warnung am Fenster durch.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.0, "center", "left")]),
+            ),
+            call(
+                "moveCorner",
+                json!([{ "corner": { "wallId": "wall-001", "end": "end" }, "target": [3.0, 0.0] }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn attribute_aendern() {
     check_parity(

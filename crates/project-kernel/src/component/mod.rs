@@ -7,7 +7,7 @@
 //!
 //! A new kind is a module here and a line in [`component_module`] (its variant and text in
 //! `component_kind.rs`, whose `match` the compiler holds to it). Window and door share
-//! `opening.rs`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`); `shape.rs` holds the
+//! `opening/`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`); `shape.rs` holds the
 //! box arithmetic of bounding boxes and quantities; the description of every kind stands
 //! once in `description.rs`. See ADR 0010.
 
@@ -16,14 +16,14 @@ mod column;
 pub(crate) mod description;
 mod door;
 mod generic_object;
-mod opening;
+pub(crate) mod opening;
 pub(crate) mod placement;
 pub(crate) mod renovation;
 mod shape;
 pub(crate) mod slab;
 mod thickness;
 pub(crate) mod wall;
-mod window;
+pub(crate) mod window;
 
 use std::collections::BTreeMap;
 

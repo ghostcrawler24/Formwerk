@@ -6,7 +6,7 @@ use project_kernel::WallParameters;
 use crate::corner::{self, Body, EndCut, Notch, StripSide};
 use crate::{
     CHORD_TOLERANCE, CutArea, DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanCut,
-    PlanLine, PlanLineKind, Profile, Solid, plan_lines,
+    PlanLine, PlanLineKind, Profile, Solid, WallOpening, plan_lines,
 };
 
 /// A wall of one or more layers beside or around its axis, which lies `reference_offset`
@@ -62,6 +62,9 @@ pub struct WallBody {
     /// for a layer beyond the end of the list. At an L corner and a T joint a core layer
     /// wins against a finish whatever their priorities (#179).
     pub layer_kinds: Vec<LayerKind>,
+    /// The windows and doors in the wall (#331): each cuts its hole out of every layer, in
+    /// 3D and in the floor plan.
+    pub openings: Vec<WallOpening>,
 }
 
 /// Schichtart of a layer of a [`WallBody`], as `project_kernel::LayerKind`.
@@ -248,6 +251,10 @@ impl WallBody {
     /// with `n` from 1 counted from the left face like `referenceLayerBoundary`: the
     /// boundary between the layers `n` and `n + 1`. Where a T joint cuts a layer away, the
     /// pieces end on faces named `notch`.
+    ///
+    /// Each of [`WallBody::openings`] cuts its hole out of every layer, a
+    /// [`Solid::Difference`] whose faces in the hole name the reveals (`reveal-left`,
+    /// `reveal-right`, `reveal-bottom`, `reveal-top`, see [`WallOpening`]).
     pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
         let footprint = self.footprint()?;
         let across = self.lean_per_height() * self.height;
@@ -289,7 +296,12 @@ impl WallBody {
                         }
                     });
                 layer_left = layer_right;
-                solid
+                self.openings
+                    .iter()
+                    .filter_map(|opening| opening.hole(self, &footprint.body, footprint.z))
+                    .fold(solid, |solid, hole| {
+                        Solid::Difference(Box::new(solid), Box::new(hole))
+                    })
             })
             .collect())
     }
@@ -383,6 +395,17 @@ impl WallBody {
             ));
         }
         footprint.left_face += self.lean_per_height() * (cut_z - bottom);
+        // The openings the plane passes through cut every layer away like a notch (#331).
+        let cut: Vec<&WallOpening> = self
+            .openings
+            .iter()
+            .filter(|opening| opening.is_cut_at(cut_z - bottom))
+            .collect();
+        if !cut.is_empty() {
+            let mut notches = std::mem::take(&mut footprint.notches);
+            notches.extend(corner::opening_notches(self, &footprint.body, &cut));
+            footprint.notches = corner::merged_notches(notches);
+        }
         Ok(Section::Cut(Box::new(footprint)))
     }
 
@@ -482,6 +505,7 @@ impl From<&WallParameters> for WallBody {
                 .iter()
                 .map(|layer| layer.kind().into())
                 .collect(),
+            openings: wall.openings().iter().map(WallOpening::from).collect(),
         }
     }
 }

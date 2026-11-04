@@ -68,6 +68,8 @@ export interface MockIdNumbers {
   readonly wall: number;
   /** Of the slabs of the folder (#303). */
   readonly slab: number;
+  /** Of the windows of the folder (#331); left out, none were given out. */
+  readonly window?: number;
   /** Of the Storeys of the folder. */
   readonly storey: number;
   /** Of the CAD Attributes, per ID prefix. */
@@ -82,6 +84,8 @@ export interface MockIdCounters {
   readonly walls: Map<string, number>;
   /** The slabs per folder (#303); left out, none were given out. */
   readonly slabs?: Map<string, number>;
+  /** The windows per folder (#331); left out, none were given out. */
+  readonly windows?: Map<string, number>;
   readonly storeys: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
@@ -206,6 +210,7 @@ export class MockProject {
     return {
       wall: this.#counters.walls.get(this.folder) ?? 0,
       slab: this.#counters.slabs?.get(this.folder) ?? 0,
+      window: this.#counters.windows?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
@@ -244,12 +249,15 @@ export class MockProject {
       case "unchanged":
         return accepted(this.answer(), [], outcome.notice);
       case "changed": {
-        const { wall, slab, storey, attributes } = outcome.numbers;
+        const { wall, slab, window, storey, attributes } = outcome.numbers;
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
         if (slab !== undefined) {
           this.#counters.slabs?.set(this.folder, slab);
+        }
+        if (window !== undefined) {
+          this.#counters.windows?.set(this.folder, window);
         }
         if (storey !== undefined) {
           this.#counters.storeys.set(this.folder, storey);
@@ -379,10 +387,14 @@ export function nextWall(
   return { wallNumber, wallId: numberedId("wall", wallNumber) };
 }
 
-/** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
+/**
+ * The IDs of the components of `project` the mock knows: from its scenes, their windows and
+ * doors (#331), which have no mesh yet, and its geometry hints.
+ */
 export function entityIdsOf(project: ProjectState): string[] {
   return [
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    ...project.scenes.flatMap((scene) => (scene.openings ?? []).map(({ entityId }) => entityId)),
     ...project.geometryHints.map((hint) => hint.entityId),
   ];
 }
@@ -396,9 +408,17 @@ type MockEntities = Map<string, { recordPath: string; contents: string }>;
  */
 function mockEntities({ project, parameters, attributes }: MockProjectState): MockEntities {
   const entities: MockEntities = new Map();
+  // A window or door lies in the folder of its wall (#331).
+  const hosts = new Map(
+    project.scenes.flatMap((scene) =>
+      (scene.openings ?? []).map(({ entityId, hostId }) => [entityId, hostId] as const),
+    ),
+  );
   for (const entityId of entityIdsOf(project)) {
+    const host = hosts.get(entityId);
     entities.set(entityId, {
-      recordPath: `objects/${entityId}/object.json`,
+      recordPath:
+        host === undefined ? `objects/${entityId}/object.json` : `objects/${host}/${entityId}.json`,
       contents: JSON.stringify([
         project.scenes.map((scene) => [
           scene.walls.filter((wall) => wall.entityId === entityId),
@@ -406,6 +426,7 @@ function mockEntities({ project, parameters, attributes }: MockProjectState): Mo
           // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307)
           // or its slope arrows (#314).
           (scene.slabs ?? []).filter((slab) => slab.entityId === entityId),
+          (scene.openings ?? []).filter((opening) => opening.entityId === entityId),
         ]),
         project.geometryHints.filter((hint) => hint.entityId === entityId),
         parameters.get(entityId) ?? null,

@@ -1008,6 +1008,7 @@ fn assert_metadata(
         DerivedOutputKind::QuantitySummary => "quantity-summary",
         DerivedOutputKind::WallParameters => "wall-parameters",
         DerivedOutputKind::SlabParameters => "slab-parameters",
+        DerivedOutputKind::OpeningParameters => "opening-parameters",
     };
     assert_eq!(metadata.project_entity_id(), entity_id);
     assert_eq!(metadata.output_kind(), output_kind);

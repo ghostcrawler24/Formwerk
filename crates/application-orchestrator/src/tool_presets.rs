@@ -1,7 +1,8 @@
 //! The Werkzeug-Voreinstellungen: the start values of a tool's new components, per user, in
 //! the user-local folder beside the recently used projects, so they never land in Git and
-//! outlast a restart. „Wand anlegen“ and „Decke anlegen“ take them, and a reference the open project lacks
-//! falls back with a notice instead of blocking the component.
+//! outlast a restart. „Wand anlegen“, „Decke anlegen“ and „Fenster anlegen“ take them, and a
+//! reference the open project lacks falls back with a notice instead of blocking the
+//! component ([`new_parameters`], one line per kind).
 //!
 //! `tool-presets.json` holds one object per tool, with the keys of its Main Node's
 //! parameter list and `null` for none; the description of a component is never one
@@ -26,7 +27,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use project_kernel::{CadAttributeKind, ProjectSnapshot};
+use project_kernel::{CadAttributeKind, ComponentKind, ProjectSnapshot};
 use serde_json::{Map, Value};
 
 use crate::{Orchestrator, OrchestratorError, ParameterSetting, ParameterValue};
@@ -370,6 +371,74 @@ pub(crate) fn new_slab_parameters(
     }
     let parameters = project_kernel::applicable_settings(
         "slab",
+        &parameters
+            .into_iter()
+            .map(project_kernel::ParameterSetting::from)
+            .collect::<Vec<_>>(),
+    )
+    .into_iter()
+    .map(|setting| ParameterSetting {
+        key: setting.key,
+        value: setting.value.map(Into::into),
+    })
+    .collect();
+    let notice = (!notices.is_empty()).then(|| notices.join(" "));
+    (parameters, notice)
+}
+
+/// The parameters of a new component of the tool `tool` (`wall`, `slab`, `window`) in
+/// `snapshot` from `settings`, as its „anlegen“ and the Spritze send them to the kernel, and
+/// the notice for the UI if one of them fell back: by the rules of that kind. A further kind
+/// with presets adds its line here.
+pub(crate) fn new_parameters(
+    snapshot: &ProjectSnapshot,
+    tool: &str,
+    settings: &[ParameterSetting],
+) -> (Vec<ParameterSetting>, Option<String>) {
+    match tool {
+        "slab" => new_slab_parameters(snapshot, settings),
+        "window" => new_opening_parameters(snapshot, ComponentKind::Window, settings),
+        _ => new_wall_parameters(snapshot, settings),
+    }
+}
+
+/// The parameters of a new window or door (`kind`) in `snapshot` from `settings` (#331): a
+/// Layer the project lacks by the first Layer, with the notice saying so. Which settings
+/// apply with the others is up to the kernel ([`project_kernel::applicable_settings`]).
+pub(crate) fn new_opening_parameters(
+    snapshot: &ProjectSnapshot,
+    kind: ComponentKind,
+    settings: &[ParameterSetting],
+) -> (Vec<ParameterSetting>, Option<String>) {
+    let tool = kind.record_text();
+    // „das Fenster“, „die Tür“ in the middle of the sentence.
+    let mut subject = kind.display_name_with_article().to_string();
+    subject[..1].make_ascii_lowercase();
+    let mut parameters = settings.to_vec();
+    let mut notices = Vec::new();
+    let layers = || {
+        snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == CadAttributeKind::Layer)
+    };
+    for setting in &mut parameters {
+        let Some(ParameterValue::Text(id)) = &setting.value else {
+            continue;
+        };
+        if setting.key != "layerRef" || layers().any(|layer| layer.id() == id) {
+            continue;
+        }
+        if let Some(first) = layers().next() {
+            notices.push(format!(
+                "Den Layer „{id}“ der Voreinstellung gibt es im Projekt nicht; {subject} liegt auf „{}“.",
+                first.name()
+            ));
+            setting.value = Some(ParameterValue::Text(first.id().to_string()));
+        }
+    }
+    let parameters = project_kernel::applicable_settings(
+        tool,
         &parameters
             .into_iter()
             .map(project_kernel::ParameterSetting::from)

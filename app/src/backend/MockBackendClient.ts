@@ -26,6 +26,7 @@ import type {
   NewSlab,
   NewSlabCutout,
   NewWall,
+  NewWindow,
   ObjectParameter,
   ObjectTransform,
   ParameterDefinition,
@@ -92,6 +93,12 @@ import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
 import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
 import { createSlab } from "./mock/changes/CreateSlab";
+import { createWindow } from "./mock/changes/CreateWindow";
+import {
+  MOCK_WINDOW_PARAMETERS,
+  MOCK_WINDOW_PRESET_PARAMETERS,
+  MOCK_WINDOW_PRESETS,
+} from "./mock/Openings";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
 import { createSlabFromWalls } from "./mock/changes/CreateSlabFromWalls";
 import { editSlabSlope } from "./mock/changes/EditSlabSlope";
@@ -194,6 +201,39 @@ const SLOPE_WORDING: Readonly<Record<SlopeOperation["kind"], readonly [string, s
 };
 
 /**
+ * The tools with Werkzeug-Voreinstellungen in the mock, by the name `toolPresets` takes: the
+ * parameters of their presets, the whole parameter list of their kind (which `saveToolPresets`
+ * checks a key against) and the core's standard values. A further kind with presets adds its
+ * line here.
+ */
+const MOCK_PRESET_TOOLS: Readonly<
+  Record<
+    string,
+    {
+      readonly presetParameters: readonly ParameterDefinition[];
+      readonly parameters: readonly ParameterDefinition[];
+      readonly standard: Readonly<Record<string, ParameterValue | null>>;
+    }
+  >
+> = {
+  wall: {
+    presetParameters: MOCK_WALL_PRESET_PARAMETERS,
+    parameters: MOCK_WALL_PARAMETERS,
+    standard: MOCK_WALL_PRESETS,
+  },
+  slab: {
+    presetParameters: MOCK_SLAB_PRESET_PARAMETERS,
+    parameters: MOCK_SLAB_PARAMETERS,
+    standard: MOCK_SLAB_PRESETS,
+  },
+  window: {
+    presetParameters: MOCK_WINDOW_PRESET_PARAMETERS,
+    parameters: MOCK_WINDOW_PARAMETERS,
+    standard: MOCK_WINDOW_PRESETS,
+  },
+};
+
+/**
  * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
  * (`npm run dev`). It keeps its data in memory and answers like the core would, with the
  * core's messages. Tests pass the state they need and watch calls with `vi.spyOn`.
@@ -217,6 +257,7 @@ export class MockBackendClient implements BackendClient {
   readonly #counters: MockIdCounters = {
     walls: new Map(),
     slabs: new Map(),
+    windows: new Map(),
     storeys: new Map(),
     attributes: new Map(),
   };
@@ -330,6 +371,9 @@ export class MockBackendClient implements BackendClient {
           label: name,
         }));
         return slabParameterList(project.state.attributes, storeys);
+      }
+      if (tool === "window") {
+        return structuredClone(MOCK_WINDOW_PARAMETERS);
       }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
@@ -479,33 +523,28 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * The Werkzeug-Voreinstellungen of the wall, as saved in the mock, else the core's standard
-   * values (2.80 m high, 0.24 m thick, centre, straight, on `layer-001`); those of the slab
-   * (#303) are the core's standard values, 0.25 m thick on `layer-001`.
+   * The Werkzeug-Voreinstellungen of `tool` (see {@link MOCK_PRESET_TOOLS}), as saved in the
+   * mock, else the core's standard values: of the wall 2.80 m high, 0.24 m thick, centre,
+   * straight, on `layer-001`; of the slab (#303) 0.25 m thick on `layer-001`; of the window
+   * (#331) 1.00 × 1.25 m, 0.90 m above the floor, exterior left, on `layer-001`.
    */
   toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>> {
     return this.#query(() => {
-      if (tool === "slab") {
-        const saved = this.#toolPresets.get(tool) ?? {};
-        return MOCK_SLAB_PRESET_PARAMETERS.map(({ key }) => ({
-          key,
-          value: key in saved ? (saved[key] ?? null) : (MOCK_SLAB_PRESETS[key] ?? null),
-        }));
-      }
-      if (tool !== "wall") {
+      const presets = MOCK_PRESET_TOOLS[tool];
+      if (presets === undefined) {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
       }
       const saved = this.#toolPresets.get(tool) ?? {};
-      return MOCK_WALL_PRESET_PARAMETERS.map(({ key }) => ({
+      return presets.presetParameters.map(({ key }) => ({
         key,
-        value: key in saved ? (saved[key] ?? null) : (MOCK_WALL_PRESETS[key] ?? null),
+        value: key in saved ? (saved[key] ?? null) : (presets.standard[key] ?? null),
       }));
     });
   }
 
   /** Whether presets of `tool` are saved in the mock, from its state or by `saveToolPresets`. */
   hasSavedToolPresets(tool: string): Promise<Result<boolean, ErrorMessage>> {
-    if (tool !== "wall" && tool !== "slab") {
+    if (MOCK_PRESET_TOOLS[tool] === undefined) {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
     }
     return Promise.resolve({
@@ -519,21 +558,20 @@ export class MockBackendClient implements BackendClient {
    * unknown key are an error.
    */
   saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
-    if (tool !== "wall" && tool !== "slab") {
+    const presets = MOCK_PRESET_TOOLS[tool];
+    if (presets === undefined) {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
     }
-    const slab = tool === "slab";
     if (settings.some(({ key }) => key === MOCK_DESCRIPTION)) {
       return error(
         `invalid change: ${MOCK_DESCRIPTION} belongs to one component and is no preset of a wall`,
       );
     }
     const unknown = settings.find(
-      (setting) =>
-        !(slab ? MOCK_SLAB_PARAMETERS : MOCK_WALL_PARAMETERS).some(({ key }) => key === setting.key),
+      (setting) => !presets.parameters.some(({ key }) => key === setting.key),
     );
     if (unknown !== undefined) {
-      return error(`invalid change: ${unknown.key} is no parameter of a ${slab ? "slab" : "wall"}`);
+      return error(`invalid change: ${unknown.key} is no parameter of a ${tool}`);
     }
     for (const setting of settings) {
       const message =
@@ -789,6 +827,11 @@ export class MockBackendClient implements BackendClient {
   /** „Anpassen“, see {@link adjustWalls}. */
   adjustWalls(adjust: WallAdjust): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(adjustWalls(adjust), "Anpassen", "Die Wände wurden nicht angepasst");
+  }
+
+  /** „Fenster anlegen“ (#331), see {@link createWindow}. */
+  createWindow(window: NewWindow): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(createWindow(window), "Fenster anlegen", "Das Fenster wurde nicht angelegt");
   }
 
   /** „Decke anlegen“ (#303), see {@link createSlab}. */

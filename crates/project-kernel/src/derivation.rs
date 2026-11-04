@@ -3,6 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
+use crate::component::opening::typed::{
+    OpeningParameters, derive_opening_parameters, hosted_derivation_input,
+};
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::hatch_orientation::{HatchFrame, HatchOrientation, layer_hatch_orientation};
@@ -32,6 +35,7 @@ const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v
 /// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
     let slabs = join_bodies(snapshot, &ComponentKind::Slab);
+    let openings = derive_opening_parameters(snapshot);
     snapshot
         .objects()
         .iter()
@@ -71,15 +75,21 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                     object.id(),
                     DerivedOutputKind::WallParameters,
                     &format!(
-                        "{}{}{}{}{}{}",
+                        "{}{}{}{}{}{}{}",
                         record.text(),
                         cad_derivation_input(snapshot, json),
                         storey_derivation_input(snapshot, json),
                         layer_derivation_input(snapshot, json),
                         partner_derivation_input(snapshot, &connections),
-                        met_derivation_input(snapshot, &intersected_slabs)
+                        met_derivation_input(snapshot, &intersected_slabs),
+                        hosted_derivation_input(snapshot, object.id()),
                     ),
                 ),
+                openings: openings
+                    .iter()
+                    .filter(|opening| opening.host_id() == object.id())
+                    .cloned()
+                    .collect(),
                 connections,
                 intersected_connections,
                 intersected_slabs,
@@ -152,7 +162,8 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
 /// Since #173 it also holds the intersection group and the visibility of the Layer of the
 /// wall and of each wall it is connected to, but nothing else of a Layer. Since #316 it holds
 /// the same of every slab the wall meets ([`WallParameters::intersected_slabs`]), and not of
-/// any other slab.
+/// any other slab. Since #331 it holds the Project Record of every window and door the wall
+/// hosts ([`WallParameters::openings`]), and nothing of them for a wall without one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,
@@ -172,6 +183,7 @@ pub struct WallParameters {
     intersected_connections: WallConnections,
     intersected_slabs: Vec<String>,
     side_surfaces: BTreeMap<String, String>,
+    openings: Vec<OpeningParameters>,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
@@ -302,6 +314,13 @@ impl WallParameters {
     /// like that of a connected wall (#173). Nothing of it is stored.
     pub fn intersected_slabs(&self) -> &[String] {
         &self.intersected_slabs
+    }
+
+    /// The windows and doors the wall hosts whose values are readable, in the order of the
+    /// snapshot's 3D Objects (#331, see [`crate::derive_opening_parameters`]), also those
+    /// that reach beyond the wall: the geometry cuts their holes out of its layers.
+    pub fn openings(&self) -> &[OpeningParameters] {
+        &self.openings
     }
 
     /// ID of the Surface `parameters.sideSurfaces` gives the side `side` of the wall (#187),
@@ -697,6 +716,7 @@ pub enum DerivedOutputKind {
     QuantitySummary,
     WallParameters,
     SlabParameters,
+    OpeningParameters,
 }
 
 impl DerivedOutputKind {
@@ -707,6 +727,7 @@ impl DerivedOutputKind {
             DerivedOutputKind::QuantitySummary => "quantity-summary",
             DerivedOutputKind::WallParameters => "wall-parameters",
             DerivedOutputKind::SlabParameters => "slab-parameters",
+            DerivedOutputKind::OpeningParameters => "opening-parameters",
         }
     }
 }

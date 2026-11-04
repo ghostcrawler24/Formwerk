@@ -13,7 +13,7 @@
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
 //! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
 //! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
-//! of a slab in `slab_slope.rs`),
+//! of a slab in `slab_slope.rs`, „Fenster anlegen“ in `window_creation.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -77,6 +77,7 @@ mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
 mod wall_offset;
+mod window_creation;
 mod wire;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
@@ -112,6 +113,7 @@ pub use scene::{
 pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
+pub use scene::{OpeningKind, SceneOpening};
 pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
@@ -124,6 +126,7 @@ pub use transform::{ObjectTransform, Transformation};
 pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
+pub use window_creation::{NewWindow, OpeningAnchor, WallSide};
 
 /// The Application Orchestrator with at most one open project.
 ///

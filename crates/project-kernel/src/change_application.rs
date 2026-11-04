@@ -267,6 +267,13 @@ pub enum ProjectChange {
         clipboard: crate::Clipboard,
         storey: String,
     },
+    /// „Fenster anlegen“ (#331): a new window in a wall, at the distance of its anchor point
+    /// along the axis, with its exterior side and the values of the presets (see
+    /// [`crate::NewWindow`]), in one file in the folder of the wall, with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`]. A host that is no wall, an unknown key or a value of
+    /// the wrong kind is an invalid change; an overlap with another opening of the wall is a
+    /// Validation Error that blocks it, a window reaching beyond the wall only a warning.
+    CreateWindow(crate::NewWindow),
 }
 
 /// Input of „Wand anlegen“, in metres.

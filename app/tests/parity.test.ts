@@ -5,6 +5,7 @@ import type {
   ErrorMessage,
   ProjectState,
   Result,
+  SceneOpening,
   SceneSlab,
   SceneWall,
   StoreyScene,
@@ -17,7 +18,7 @@ import { MockBackendClient } from "../src/backend/MockBackendClient";
  * Golden Files in `tests/parity/` fest. Dieser Test spielt dieselben Aufrufe gegen den Mock und
  * vergleicht, was beide gleich antworten müssen: Status, Meldung, Hinweis, Bericht, Change
  * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände, die
- * Decken (wo es welche gibt) und die Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
+ * Decken und Öffnungen (wo es welche gibt) und die Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
  * Geometrie), ebenso der Projektordner; Werte, die TypeScript als optional nimmt, fehlen, wenn
  * sie der Standard sind. Zahlen gelten auf acht Nachkommastellen als gleich (Kern und Mock
  * runden Koordinaten auf 1e-9 m, aber an verschiedenen Stellen). Neu schreiben: `app/README.md`.
@@ -122,6 +123,17 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !arcs.has(entityId)) };
     },
   },
+  {
+    name: "Umriss einer Wand mit Öffnung",
+    why:
+      "Der Kern zieht das Loch eines Fensters oder einer Tür, durch das die Schnittebene geht, " +
+      "aus dem Grundriss der Wand ab (Kerben in WallBody::plan_cut, #331); der Mock zeigt den " +
+      "Umriss ihres ganzen Körpers. Die Öffnungen selbst mit ihrer Lage vergleicht der Test.",
+    scene: (scene) => {
+      const hosts = new Set((scene.openings ?? []).map(({ hostId }) => hostId));
+      return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !hosts.has(entityId)) };
+    },
+  },
 ];
 
 /** A scene as the Golden Files hold it, for {@link KNOWN_DIFFERENCES}. */
@@ -132,6 +144,7 @@ interface SceneView {
     connections: Record<string, unknown[] | undefined>;
   }[];
   outlines: { entityId: string }[];
+  openings?: { hostId: string }[];
 }
 
 /** A difference of the mock to the core that the comparison leaves out of each scene. */
@@ -219,6 +232,10 @@ function stateView(state: ProjectState): unknown {
       outlines: scene.outlines.map(outlineView),
       // The slabs only where there are some, as in the Golden Files (#303).
       ...((scene.slabs ?? []).length > 0 ? { slabs: (scene.slabs ?? []).map(slabView) } : {}),
+      // The openings likewise (#331).
+      ...((scene.openings ?? []).length > 0
+        ? { openings: (scene.openings ?? []).map(slabView) }
+        : {}),
     })),
   };
 }
@@ -242,8 +259,11 @@ function wallView({ locked, aiAccess, proposed, connections, ...wall }: SceneWal
   };
 }
 
-/** A slab of a scene without `locked` and `aiAccess` while they are the standard (#303). */
-function slabView({ locked, aiAccess, ...slab }: SceneSlab): unknown {
+/**
+ * A slab of a scene without `locked` and `aiAccess` while they are the standard (#303); an
+ * opening likewise (#331).
+ */
+function slabView({ locked, aiAccess, ...slab }: SceneSlab | SceneOpening): unknown {
   return {
     ...slab,
     ...(locked === true ? { locked } : {}),

@@ -18,10 +18,10 @@ use application_orchestrator::ai::{
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
-    Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, ObjectParameter,
-    ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
-    ProjectState, RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit,
-    StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, NewWindow,
+    ObjectParameter, ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting,
+    ProjectSettings, ProjectState, RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit,
+    SlabSlopeEdit, StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -494,6 +494,20 @@ backend_commands! {
     /// not be read or written.
     fn create_slab_from_walls(wand: SlabFromWalls) -> Result<ChangeResult, ErrorMessage>
         => create_slab_from_walls(&wand);
+
+    /// „Fenster anlegen“ (#331): a new window in the wall `window.hostRef`, its anchor point
+    /// (`window.anchor` `left`, `center` or `right`) `window.distance` metres along the axis
+    /// from its start, its exterior on the wall side `window.exteriorSide` (`left` or
+    /// `right`), with the parameters `window.parameters` of its Main Node, e.g. the
+    /// Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
+    /// lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
+    /// „Fenster anlegen“ and writes `objects/<wall>/<window>.json`; one reaching beyond the
+    /// wall only has a warning. One over another opening of the wall is `blocked`, nothing is
+    /// written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
+    /// there is no open project, the host is no wall, a parameter is unknown or of the wrong
+    /// kind, or the project folder could not be read or written.
+    fn create_window(window: NewWindow) -> Result<ChangeResult, ErrorMessage>
+        => create_window(&window);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

@@ -39,6 +39,7 @@ use crate::wall_curve::curve_wall;
 use crate::wall_offset::offset_wall;
 use crate::wall_split::split_wall;
 use crate::wall_trim::trim_wall;
+use crate::window_creation::create_window;
 use crate::{
     ChangedRecord, ProjectChange, ProjectKernelError, ProjectSnapshot, ValidationDiagnostic,
     ValidationReport, ValidationSeverity, validate_project,
@@ -383,6 +384,11 @@ impl ProjectChange {
                 "Einfügen",
                 "Die Bauteile wurden nicht eingefügt",
                 move |snapshot| paste(snapshot, clipboard, storey),
+            ),
+            Self::CreateWindow(window) => ChangeDescription::new(
+                "Fenster anlegen",
+                "Das Fenster wurde nicht angelegt",
+                move |snapshot| create_window(snapshot, window),
             ),
         }
     }

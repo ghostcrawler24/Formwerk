@@ -1,0 +1,4078 @@
+{
+  "about": "„Fenster anlegen“ (#331): je ein Fenster mit dem Ankerpunkt links, in der Mitte und rechts, eines über einem anderen (Überschneidung, blockiert), eines in einer gekrümmten Wand auf der Sehne, dann Rückgängig und Wiederholen.",
+  "folder": "fenster-anlegen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "fenster-anlegen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWindow",
+      "args": [
+        {
+          "hostRef": "wall-001",
+          "distance": 0.2,
+          "anchor": "left",
+          "exteriorSide": "left",
+          "parameters": [
+            {
+              "key": "width",
+              "value": 1.0
+            },
+            {
+              "key": "height",
+              "value": 1.25
+            },
+            {
+              "key": "sillHeight",
+              "value": 0.9
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/window-001.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Fenster anlegen",
+            "undoSteps": [
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWindow",
+      "args": [
+        {
+          "hostRef": "wall-001",
+          "distance": 2.0,
+          "anchor": "center",
+          "exteriorSide": "left",
+          "parameters": [
+            {
+              "key": "width",
+              "value": 1.0
+            },
+            {
+              "key": "height",
+              "value": 1.25
+            },
+            {
+              "key": "sillHeight",
+              "value": 0.9
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-002",
+              "operation": "created",
+              "recordPath": "objects/wall-001/window-002.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Fenster anlegen",
+            "undoSteps": [
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWindow",
+      "args": [
+        {
+          "hostRef": "wall-001",
+          "distance": 3.8,
+          "anchor": "right",
+          "exteriorSide": "left",
+          "parameters": [
+            {
+              "key": "width",
+              "value": 1.0
+            },
+            {
+              "key": "height",
+              "value": 1.25
+            },
+            {
+              "key": "sillHeight",
+              "value": 0.9
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-003",
+              "operation": "created",
+              "recordPath": "objects/wall-001/window-003.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Fenster anlegen",
+            "undoSteps": [
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        3.8,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        3.8,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 3.3,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        2.8,
+                        0.0
+                      ],
+                      [
+                        3.8,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWindow",
+      "args": [
+        {
+          "hostRef": "wall-001",
+          "distance": 2.3,
+          "anchor": "center",
+          "exteriorSide": "left",
+          "parameters": [
+            {
+              "key": "width",
+              "value": 1.0
+            },
+            {
+              "key": "height",
+              "value": 1.25
+            },
+            {
+              "key": "sillHeight",
+              "value": 0.9
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "window-004",
+              "recordPath": "objects/wall-001/window-004.json",
+              "message": "window opening window-004 overlaps window opening window-002",
+              "code": "openingsOverlap"
+            }
+          ],
+          "message": "Das Fenster wurde nicht angelegt: window opening window-004 overlaps window opening window-002.",
+          "entries": [],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Fenster anlegen",
+            "undoSteps": [
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        3.8,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        3.8,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 3.3,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        2.8,
+                        0.0
+                      ],
+                      [
+                        3.8,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            5.0
+          ],
+          "end": [
+            4.0,
+            5.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-002",
+              "operation": "created",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        3.8,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        3.8,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        5.12
+                      ],
+                      [
+                        0.0,
+                        5.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 3.3,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        2.8,
+                        0.0
+                      ],
+                      [
+                        3.8,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "curveWall",
+      "args": [
+        {
+          "wallId": "wall-002",
+          "through": [
+            2.0,
+            7.0
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-002",
+              "operation": "updated",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kante krümmen",
+            "undoSteps": [
+              "Kante krümmen",
+              "Wand anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 180.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        3.8,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        3.8,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        -0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.12386266162936788,
+                        5.120452013563741
+                      ],
+                      [
+                        0.13543477401229742,
+                        5.2404090639668715
+                      ],
+                      [
+                        0.15466878485679736,
+                        5.359378221958581
+                      ],
+                      [
+                        0.18148565748662482,
+                        5.476870617749873
+                      ],
+                      [
+                        0.21577519561994296,
+                        5.592403449884407
+                      ],
+                      [
+                        0.25739649618947924,
+                        5.705501969173223
+                      ],
+                      [
+                        0.3061785283434524,
+                        5.81570142954101
+                      ],
+                      [
+                        0.36192083624802796,
+                        5.922548997767403
+                      ],
+                      [
+                        0.42439436280333975,
+                        6.025605614275832
+                      ],
+                      [
+                        0.49334239088824194,
+                        6.124447797323486
+                      ],
+                      [
+                        0.5684815982660274,
+                        6.218669383178642
+                      ],
+                      [
+                        0.6495032218162724,
+                        6.307883195134554
+                      ],
+                      [
+                        0.7360743263087248,
+                        6.391722634501593
+                      ],
+                      [
+                        0.8278391725055811,
+                        6.4698431870398965
+                      ],
+                      [
+                        0.9244206789703209,
+                        6.541923838642276
+                      ],
+                      [
+                        1.025421971576213,
+                        6.607668394450051
+                      ],
+                      [
+                        1.13042801434723,
+                        6.66680669598124
+                      ],
+                      [
+                        1.2390073149299,
+                        6.719095731269728
+                      ],
+                      [
+                        1.3507136976879415,
+                        6.764320633453549
+                      ],
+                      [
+                        1.4650881371336593,
+                        6.802295563708922
+                      ],
+                      [
+                        1.581660644162129,
+                        6.832864474901829
+                      ],
+                      [
+                        1.6999521973372467,
+                        6.855901752819166
+                      ],
+                      [
+                        1.8194767112935584,
+                        6.871312732344492
+                      ],
+                      [
+                        1.9397430341652881,
+                        6.879034086457294
+                      ],
+                      [
+                        2.060256965834712,
+                        6.879034086457294
+                      ],
+                      [
+                        2.180523288706442,
+                        6.871312732344492
+                      ],
+                      [
+                        2.3000478026627533,
+                        6.855901752819166
+                      ],
+                      [
+                        2.418339355837871,
+                        6.832864474901829
+                      ],
+                      [
+                        2.534911862866341,
+                        6.802295563708922
+                      ],
+                      [
+                        2.649286302312058,
+                        6.76432063345355
+                      ],
+                      [
+                        2.7609926850701,
+                        6.719095731269728
+                      ],
+                      [
+                        2.86957198565277,
+                        6.66680669598124
+                      ],
+                      [
+                        2.974578028423787,
+                        6.607668394450051
+                      ],
+                      [
+                        3.0755793210296796,
+                        6.541923838642276
+                      ],
+                      [
+                        3.172160827494419,
+                        6.469843187039896
+                      ],
+                      [
+                        3.2639256736912756,
+                        6.391722634501593
+                      ],
+                      [
+                        3.350496778183728,
+                        6.307883195134554
+                      ],
+                      [
+                        3.431518401733972,
+                        6.218669383178643
+                      ],
+                      [
+                        3.506657609111758,
+                        6.124447797323486
+                      ],
+                      [
+                        3.5756056371966602,
+                        6.025605614275831
+                      ],
+                      [
+                        3.638079163751972,
+                        5.922548997767404
+                      ],
+                      [
+                        3.693821471656548,
+                        5.81570142954101
+                      ],
+                      [
+                        3.7426035038105203,
+                        5.705501969173223
+                      ],
+                      [
+                        3.784224804380057,
+                        5.592403449884408
+                      ],
+                      [
+                        3.8185143425133754,
+                        5.476870617749873
+                      ],
+                      [
+                        3.8453312151432026,
+                        5.35937822195858
+                      ],
+                      [
+                        3.8645652259877026,
+                        5.2404090639668715
+                      ],
+                      [
+                        3.876137338370632,
+                        5.120452013563741
+                      ],
+                      [
+                        3.88,
+                        5.0
+                      ],
+                      [
+                        4.12,
+                        5.0
+                      ],
+                      [
+                        4.116132174953433,
+                        5.1280024145352465
+                      ],
+                      [
+                        4.104542813087875,
+                        5.255537762141285
+                      ],
+                      [
+                        4.085274202727945,
+                        5.38214068016548
+                      ],
+                      [
+                        4.05839665294323,
+                        5.5073492082896225
+                      ],
+                      [
+                        4.024008236998117,
+                        5.630706474173031
+                      ],
+                      [
+                        3.98223443449308,
+                        5.751762360530176
+                      ],
+                      [
+                        3.933227673503231,
+                        5.870075147559844
+                      ],
+                      [
+                        3.877166774384805,
+                        5.985213124732789
+                      ],
+                      [
+                        3.814256297279069,
+                        6.0967561660566325
+                      ],
+                      [
+                        3.744725795694552,
+                        6.204297263070051
+                      ],
+                      [
+                        3.6688289788911868,
+                        6.307444009972511
+                      ],
+                      [
+                        3.5868427861227343,
+                        6.4058200354704855
+                      ],
+                      [
+                        3.499066376115481,
+                        6.499066376115481
+                      ],
+                      [
+                        3.4058200354704864,
+                        6.586842786122734
+                      ],
+                      [
+                        3.3074440099725115,
+                        6.668828978891186
+                      ],
+                      [
+                        3.2042972630700506,
+                        6.744725795694552
+                      ],
+                      [
+                        3.0967561660566325,
+                        6.814256297279069
+                      ],
+                      [
+                        2.9852131247327893,
+                        6.877166774384805
+                      ],
+                      [
+                        2.8700751475598447,
+                        6.9332276735032305
+                      ],
+                      [
+                        2.7517623605301753,
+                        6.98223443449308
+                      ],
+                      [
+                        2.6307064741730306,
+                        7.024008236998117
+                      ],
+                      [
+                        2.507349208289623,
+                        7.05839665294323
+                      ],
+                      [
+                        2.3821406801654805,
+                        7.085274202727945
+                      ],
+                      [
+                        2.2555377621412847,
+                        7.104542813087875
+                      ],
+                      [
+                        2.1280024145352465,
+                        7.116132174953433
+                      ],
+                      [
+                        1.9999999999999996,
+                        7.12
+                      ],
+                      [
+                        1.871997585464754,
+                        7.116132174953433
+                      ],
+                      [
+                        1.7444622378587153,
+                        7.104542813087875
+                      ],
+                      [
+                        1.61785931983452,
+                        7.085274202727945
+                      ],
+                      [
+                        1.492650791710378,
+                        7.05839665294323
+                      ],
+                      [
+                        1.3692935258269698,
+                        7.024008236998117
+                      ],
+                      [
+                        1.2482376394698247,
+                        6.98223443449308
+                      ],
+                      [
+                        1.1299248524401555,
+                        6.9332276735032305
+                      ],
+                      [
+                        1.0147868752672107,
+                        6.877166774384805
+                      ],
+                      [
+                        0.9032438339433682,
+                        6.814256297279069
+                      ],
+                      [
+                        0.7957027369299499,
+                        6.744725795694552
+                      ],
+                      [
+                        0.6925559900274887,
+                        6.668828978891186
+                      ],
+                      [
+                        0.5941799645295145,
+                        6.586842786122735
+                      ],
+                      [
+                        0.5009336238845192,
+                        6.499066376115481
+                      ],
+                      [
+                        0.41315721387726545,
+                        6.4058200354704855
+                      ],
+                      [
+                        0.3311710211088137,
+                        6.307444009972512
+                      ],
+                      [
+                        0.25527420430544834,
+                        6.204297263070051
+                      ],
+                      [
+                        0.18574370272093144,
+                        6.0967561660566325
+                      ],
+                      [
+                        0.12283322561519561,
+                        5.98521312473279
+                      ],
+                      [
+                        0.06677232649676901,
+                        5.870075147559844
+                      ],
+                      [
+                        0.017765565506920655,
+                        5.751762360530176
+                      ],
+                      [
+                        -0.02400823699811694,
+                        5.630706474173031
+                      ],
+                      [
+                        -0.058396652943230265,
+                        5.5073492082896225
+                      ],
+                      [
+                        -0.08527420272794428,
+                        5.382140680165481
+                      ],
+                      [
+                        -0.10454281308787472,
+                        5.255537762141285
+                      ],
+                      [
+                        -0.11613217495343298,
+                        5.128002414535247
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 3.3,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        2.8,
+                        0.0
+                      ],
+                      [
+                        3.8,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWindow",
+      "args": [
+        {
+          "hostRef": "wall-002",
+          "distance": 3.0,
+          "anchor": "center",
+          "exteriorSide": "right",
+          "parameters": [
+            {
+              "key": "width",
+              "value": 1.0
+            },
+            {
+              "key": "height",
+              "value": 1.25
+            },
+            {
+              "key": "sillHeight",
+              "value": 0.9
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-004",
+              "operation": "created",
+              "recordPath": "objects/wall-002/window-004.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Fenster anlegen",
+            "undoSteps": [
+              "Fenster anlegen",
+              "Kante krümmen",
+              "Wand anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 180.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        3.8,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        3.8,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        -0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.1239431733089904,
+                        5.121699560500677
+                      ],
+                      [
+                        0.13575615215538095,
+                        5.242888607747437
+                      ],
+                      [
+                        0.15538938268503766,
+                        5.363058770020658
+                      ],
+                      [
+                        0.182760506142009,
+                        5.481705949685855
+                      ],
+                      [
+                        0.21775470435240996,
+                        5.598332437815328
+                      ],
+                      [
+                        0.26022518137118356,
+                        5.712449002010016
+                      ],
+                      [
+                        0.3099937792713088,
+                        5.823576938663489
+                      ],
+                      [
+                        0.3668517254922896,
+                        5.93125008105905
+                      ],
+                      [
+                        0.43056050861291095,
+                        6.035016754876285
+                      ],
+                      [
+                        0.500852878874503,
+                        6.134441672903959
+                      ],
+                      [
+                        0.5774339692576607,
+                        6.229107761011208
+                      ],
+                      [
+                        0.6599825324096467,
+                        6.318617907717295
+                      ],
+                      [
+                        0.7481522882337426,
+                        6.402596630020757
+                      ],
+                      [
+                        0.8415733764875792,
+                        6.480691648499988
+                      ],
+                      [
+                        0.9398539082970099,
+                        6.552575365077932
+                      ],
+                      [
+                        1.0425816100771144,
+                        6.617946237251865
+                      ],
+                      [
+                        1.1493255529643247,
+                        6.676530043023551
+                      ],
+                      [
+                        1.2596379605049302,
+                        6.7280810312235655
+                      ],
+                      [
+                        1.373056087016946,
+                        6.772382952404333
+                      ],
+                      [
+                        1.3555201369314032,
+                        7.019664750917609
+                      ],
+                      [
+                        1.2353930230116261,
+                        6.977315394857559
+                      ],
+                      [
+                        1.1180260054479643,
+                        6.927828278901917
+                      ],
+                      [
+                        1.0038427584773197,
+                        6.871382042812725
+                      ],
+                      [
+                        0.8932554634861805,
+                        6.808180447548533
+                      ],
+                      [
+                        0.7866633211084979,
+                        6.738451639723274
+                      ],
+                      [
+                        0.6844511101817945,
+                        6.662447328037219
+                      ],
+                      [
+                        0.586987798763412,
+                        6.5804418746529505
+                      ],
+                      [
+                        0.49462521222088807,
+                        6.492731304796343
+                      ],
+                      [
+                        0.4076967632044206,
+                        6.399632238157695
+                      ],
+                      [
+                        0.3265162480859938,
+                        6.301480745950481
+                      ],
+                      [
+                        0.2513767142098118,
+                        6.198631137753531
+                      ],
+                      [
+                        0.18254940204305958,
+                        6.091454682515934
+                      ],
+                      [
+                        0.12028276604565069,
+                        5.980338268341601
+                      ],
+                      [
+                        0.0648015777934341,
+                        5.865683005891427
+                      ],
+                      [
+                        0.016306114592447685,
+                        5.747902780444548
+                      ],
+                      [
+                        -0.0250285634868459,
+                        5.627422757845458
+                      ],
+                      [
+                        -0.059053245545536814,
+                        5.50467784973029
+                      ],
+                      [
+                        -0.08564510848130746,
+                        5.3801111435725
+                      ],
+                      [
+                        -0.10470816035816899,
+                        5.254172303215221
+                      ],
+                      [
+                        -0.11617358692042501,
+                        5.127315945664086
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        2.3530151228901874,
+                        7.090401952498808
+                      ],
+                      [
+                        2.3705510729700925,
+                        6.8431201540650335
+                      ],
+                      [
+                        2.4847325781613914,
+                        6.816434509600885
+                      ],
+                      [
+                        2.5970283743637004,
+                        6.782682562938404
+                      ],
+                      [
+                        2.707001607934693,
+                        6.741995616061579
+                      ],
+                      [
+                        2.814224460476273,
+                        6.694531949525332
+                      ],
+                      [
+                        2.9182798131357544,
+                        6.640476206711747
+                      ],
+                      [
+                        3.0187628692836093,
+                        6.5800386755295035
+                      ],
+                      [
+                        3.115282729255246,
+                        6.513454470350849
+                      ],
+                      [
+                        3.2074639110307546,
+                        6.440982617368548
+                      ],
+                      [
+                        3.2949478109368497,
+                        6.362905046930951
+                      ],
+                      [
+                        3.377394098688592,
+                        6.279525496775207
+                      ],
+                      [
+                        3.454482041343889,
+                        6.191168330425265
+                      ],
+                      [
+                        3.5259117510203124,
+                        6.098177275351353
+                      ],
+                      [
+                        3.591405351520377,
+                        6.000914085799727
+                      ],
+                      [
+                        3.6507080593268424,
+                        5.8997571354945775
+                      ],
+                      [
+                        3.7035891747627736,
+                        5.795099945686761
+                      ],
+                      [
+                        3.7498429794605217,
+                        5.687349654275554
+                      ],
+                      [
+                        3.789289536648301,
+                        5.57692543195885
+                      ],
+                      [
+                        3.821775391141079,
+                        5.464256851573316
+                      ],
+                      [
+                        3.847174166312665,
+                        5.349782216968086
+                      ],
+                      [
+                        3.865387055726669,
+                        5.233946857913043
+                      ],
+                      [
+                        3.876343207513771,
+                        5.117201397674815
+                      ],
+                      [
+                        3.88,
+                        5.0
+                      ],
+                      [
+                        4.12,
+                        5.0
+                      ],
+                      [
+                        4.116054150171659,
+                        5.129285859788679
+                      ],
+                      [
+                        4.104231289111983,
+                        5.258090452985232
+                      ],
+                      [
+                        4.084575427419352,
+                        5.385934304512343
+                      ],
+                      [
+                        4.057159734035734,
+                        5.5123415156534055
+                      ],
+                      [
+                        4.022086263875309,
+                        5.636841535585419
+                      ],
+                      [
+                        3.97948557792507,
+                        5.758970913004347
+                      ],
+                      [
+                        3.929516257231568,
+                        5.878275021322525
+                      ],
+                      [
+                        3.8723643125829916,
+                        5.994309751016061
+                      ],
+                      [
+                        3.80824249208404,
+                        6.106643162822461
+                      ],
+                      [
+                        3.7373894892011377,
+                        6.214857095634466
+                      ],
+                      [
+                        3.6600690542260406,
+                        6.318548723104709
+                      ],
+                      [
+                        3.576569012465423,
+                        6.417332053166724
+                      ],
+                      [
+                        3.4872001928112164,
+                        6.5108393648903515
+                      ],
+                      [
+                        3.3922952706801106,
+                        6.598722577322844
+                      ],
+                      [
+                        3.29220752962937,
+                        6.680654545220154
+                      ],
+                      [
+                        3.187309546258847,
+                        6.75633027684505
+                      ],
+                      [
+                        3.077991803294652,
+                        6.825468069298815
+                      ],
+                      [
+                        2.9646612360172644,
+                        6.887810557160237
+                      ],
+                      [
+                        2.8477397174450223,
+                        6.943125670528346
+                      ],
+                      [
+                        2.7276624879118767,
+                        6.991207498902588
+                      ],
+                      [
+                        2.6048765348853182,
+                        7.031877057684626
+                      ],
+                      [
+                        2.479838929055605,
+                        7.06498295444848
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 3.3,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        2.8,
+                        0.0
+                      ],
+                      [
+                        3.8,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-004",
+                    "hostId": "wall-002",
+                    "kind": "window",
+                    "centerDistance": 3.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.364270505,
+                        6.896272135
+                      ],
+                      [
+                        2.361765491,
+                        6.967009336
+                      ]
+                    ],
+                    "exteriorSide": "right",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-004",
+              "operation": "deleted",
+              "recordPath": "objects/wall-002/window-004.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kante krümmen",
+            "undoSteps": [
+              "Kante krümmen",
+              "Wand anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": "Fenster anlegen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 180.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        3.8,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        3.8,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        -0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.12386266162936788,
+                        5.120452013563741
+                      ],
+                      [
+                        0.13543477401229742,
+                        5.2404090639668715
+                      ],
+                      [
+                        0.15466878485679736,
+                        5.359378221958581
+                      ],
+                      [
+                        0.18148565748662482,
+                        5.476870617749873
+                      ],
+                      [
+                        0.21577519561994296,
+                        5.592403449884407
+                      ],
+                      [
+                        0.25739649618947924,
+                        5.705501969173223
+                      ],
+                      [
+                        0.3061785283434524,
+                        5.81570142954101
+                      ],
+                      [
+                        0.36192083624802796,
+                        5.922548997767403
+                      ],
+                      [
+                        0.42439436280333975,
+                        6.025605614275832
+                      ],
+                      [
+                        0.49334239088824194,
+                        6.124447797323486
+                      ],
+                      [
+                        0.5684815982660274,
+                        6.218669383178642
+                      ],
+                      [
+                        0.6495032218162724,
+                        6.307883195134554
+                      ],
+                      [
+                        0.7360743263087248,
+                        6.391722634501593
+                      ],
+                      [
+                        0.8278391725055811,
+                        6.4698431870398965
+                      ],
+                      [
+                        0.9244206789703209,
+                        6.541923838642276
+                      ],
+                      [
+                        1.025421971576213,
+                        6.607668394450051
+                      ],
+                      [
+                        1.13042801434723,
+                        6.66680669598124
+                      ],
+                      [
+                        1.2390073149299,
+                        6.719095731269728
+                      ],
+                      [
+                        1.3507136976879415,
+                        6.764320633453549
+                      ],
+                      [
+                        1.4650881371336593,
+                        6.802295563708922
+                      ],
+                      [
+                        1.581660644162129,
+                        6.832864474901829
+                      ],
+                      [
+                        1.6999521973372467,
+                        6.855901752819166
+                      ],
+                      [
+                        1.8194767112935584,
+                        6.871312732344492
+                      ],
+                      [
+                        1.9397430341652881,
+                        6.879034086457294
+                      ],
+                      [
+                        2.060256965834712,
+                        6.879034086457294
+                      ],
+                      [
+                        2.180523288706442,
+                        6.871312732344492
+                      ],
+                      [
+                        2.3000478026627533,
+                        6.855901752819166
+                      ],
+                      [
+                        2.418339355837871,
+                        6.832864474901829
+                      ],
+                      [
+                        2.534911862866341,
+                        6.802295563708922
+                      ],
+                      [
+                        2.649286302312058,
+                        6.76432063345355
+                      ],
+                      [
+                        2.7609926850701,
+                        6.719095731269728
+                      ],
+                      [
+                        2.86957198565277,
+                        6.66680669598124
+                      ],
+                      [
+                        2.974578028423787,
+                        6.607668394450051
+                      ],
+                      [
+                        3.0755793210296796,
+                        6.541923838642276
+                      ],
+                      [
+                        3.172160827494419,
+                        6.469843187039896
+                      ],
+                      [
+                        3.2639256736912756,
+                        6.391722634501593
+                      ],
+                      [
+                        3.350496778183728,
+                        6.307883195134554
+                      ],
+                      [
+                        3.431518401733972,
+                        6.218669383178643
+                      ],
+                      [
+                        3.506657609111758,
+                        6.124447797323486
+                      ],
+                      [
+                        3.5756056371966602,
+                        6.025605614275831
+                      ],
+                      [
+                        3.638079163751972,
+                        5.922548997767404
+                      ],
+                      [
+                        3.693821471656548,
+                        5.81570142954101
+                      ],
+                      [
+                        3.7426035038105203,
+                        5.705501969173223
+                      ],
+                      [
+                        3.784224804380057,
+                        5.592403449884408
+                      ],
+                      [
+                        3.8185143425133754,
+                        5.476870617749873
+                      ],
+                      [
+                        3.8453312151432026,
+                        5.35937822195858
+                      ],
+                      [
+                        3.8645652259877026,
+                        5.2404090639668715
+                      ],
+                      [
+                        3.876137338370632,
+                        5.120452013563741
+                      ],
+                      [
+                        3.88,
+                        5.0
+                      ],
+                      [
+                        4.12,
+                        5.0
+                      ],
+                      [
+                        4.116132174953433,
+                        5.1280024145352465
+                      ],
+                      [
+                        4.104542813087875,
+                        5.255537762141285
+                      ],
+                      [
+                        4.085274202727945,
+                        5.38214068016548
+                      ],
+                      [
+                        4.05839665294323,
+                        5.5073492082896225
+                      ],
+                      [
+                        4.024008236998117,
+                        5.630706474173031
+                      ],
+                      [
+                        3.98223443449308,
+                        5.751762360530176
+                      ],
+                      [
+                        3.933227673503231,
+                        5.870075147559844
+                      ],
+                      [
+                        3.877166774384805,
+                        5.985213124732789
+                      ],
+                      [
+                        3.814256297279069,
+                        6.0967561660566325
+                      ],
+                      [
+                        3.744725795694552,
+                        6.204297263070051
+                      ],
+                      [
+                        3.6688289788911868,
+                        6.307444009972511
+                      ],
+                      [
+                        3.5868427861227343,
+                        6.4058200354704855
+                      ],
+                      [
+                        3.499066376115481,
+                        6.499066376115481
+                      ],
+                      [
+                        3.4058200354704864,
+                        6.586842786122734
+                      ],
+                      [
+                        3.3074440099725115,
+                        6.668828978891186
+                      ],
+                      [
+                        3.2042972630700506,
+                        6.744725795694552
+                      ],
+                      [
+                        3.0967561660566325,
+                        6.814256297279069
+                      ],
+                      [
+                        2.9852131247327893,
+                        6.877166774384805
+                      ],
+                      [
+                        2.8700751475598447,
+                        6.9332276735032305
+                      ],
+                      [
+                        2.7517623605301753,
+                        6.98223443449308
+                      ],
+                      [
+                        2.6307064741730306,
+                        7.024008236998117
+                      ],
+                      [
+                        2.507349208289623,
+                        7.05839665294323
+                      ],
+                      [
+                        2.3821406801654805,
+                        7.085274202727945
+                      ],
+                      [
+                        2.2555377621412847,
+                        7.104542813087875
+                      ],
+                      [
+                        2.1280024145352465,
+                        7.116132174953433
+                      ],
+                      [
+                        1.9999999999999996,
+                        7.12
+                      ],
+                      [
+                        1.871997585464754,
+                        7.116132174953433
+                      ],
+                      [
+                        1.7444622378587153,
+                        7.104542813087875
+                      ],
+                      [
+                        1.61785931983452,
+                        7.085274202727945
+                      ],
+                      [
+                        1.492650791710378,
+                        7.05839665294323
+                      ],
+                      [
+                        1.3692935258269698,
+                        7.024008236998117
+                      ],
+                      [
+                        1.2482376394698247,
+                        6.98223443449308
+                      ],
+                      [
+                        1.1299248524401555,
+                        6.9332276735032305
+                      ],
+                      [
+                        1.0147868752672107,
+                        6.877166774384805
+                      ],
+                      [
+                        0.9032438339433682,
+                        6.814256297279069
+                      ],
+                      [
+                        0.7957027369299499,
+                        6.744725795694552
+                      ],
+                      [
+                        0.6925559900274887,
+                        6.668828978891186
+                      ],
+                      [
+                        0.5941799645295145,
+                        6.586842786122735
+                      ],
+                      [
+                        0.5009336238845192,
+                        6.499066376115481
+                      ],
+                      [
+                        0.41315721387726545,
+                        6.4058200354704855
+                      ],
+                      [
+                        0.3311710211088137,
+                        6.307444009972512
+                      ],
+                      [
+                        0.25527420430544834,
+                        6.204297263070051
+                      ],
+                      [
+                        0.18574370272093144,
+                        6.0967561660566325
+                      ],
+                      [
+                        0.12283322561519561,
+                        5.98521312473279
+                      ],
+                      [
+                        0.06677232649676901,
+                        5.870075147559844
+                      ],
+                      [
+                        0.017765565506920655,
+                        5.751762360530176
+                      ],
+                      [
+                        -0.02400823699811694,
+                        5.630706474173031
+                      ],
+                      [
+                        -0.058396652943230265,
+                        5.5073492082896225
+                      ],
+                      [
+                        -0.08527420272794428,
+                        5.382140680165481
+                      ],
+                      [
+                        -0.10454281308787472,
+                        5.255537762141285
+                      ],
+                      [
+                        -0.11613217495343298,
+                        5.128002414535247
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 3.3,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        2.8,
+                        0.0
+                      ],
+                      [
+                        3.8,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-004",
+              "operation": "created",
+              "recordPath": "objects/wall-002/window-004.json"
+            }
+          ],
+          "state": {
+            "name": "fenster-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Fenster anlegen",
+            "undoSteps": [
+              "Fenster anlegen",
+              "Kante krümmen",
+              "Wand anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 180.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        -0.12
+                      ],
+                      [
+                        0.2,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        1.2,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        1.2,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        -0.12
+                      ],
+                      [
+                        2.8,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        3.8,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        3.8,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        -0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.1200000000000001,
+                        5.0
+                      ],
+                      [
+                        0.1239431733089904,
+                        5.121699560500677
+                      ],
+                      [
+                        0.13575615215538095,
+                        5.242888607747437
+                      ],
+                      [
+                        0.15538938268503766,
+                        5.363058770020658
+                      ],
+                      [
+                        0.182760506142009,
+                        5.481705949685855
+                      ],
+                      [
+                        0.21775470435240996,
+                        5.598332437815328
+                      ],
+                      [
+                        0.26022518137118356,
+                        5.712449002010016
+                      ],
+                      [
+                        0.3099937792713088,
+                        5.823576938663489
+                      ],
+                      [
+                        0.3668517254922896,
+                        5.93125008105905
+                      ],
+                      [
+                        0.43056050861291095,
+                        6.035016754876285
+                      ],
+                      [
+                        0.500852878874503,
+                        6.134441672903959
+                      ],
+                      [
+                        0.5774339692576607,
+                        6.229107761011208
+                      ],
+                      [
+                        0.6599825324096467,
+                        6.318617907717295
+                      ],
+                      [
+                        0.7481522882337426,
+                        6.402596630020757
+                      ],
+                      [
+                        0.8415733764875792,
+                        6.480691648499988
+                      ],
+                      [
+                        0.9398539082970099,
+                        6.552575365077932
+                      ],
+                      [
+                        1.0425816100771144,
+                        6.617946237251865
+                      ],
+                      [
+                        1.1493255529643247,
+                        6.676530043023551
+                      ],
+                      [
+                        1.2596379605049302,
+                        6.7280810312235655
+                      ],
+                      [
+                        1.373056087016946,
+                        6.772382952404333
+                      ],
+                      [
+                        1.3555201369314032,
+                        7.019664750917609
+                      ],
+                      [
+                        1.2353930230116261,
+                        6.977315394857559
+                      ],
+                      [
+                        1.1180260054479643,
+                        6.927828278901917
+                      ],
+                      [
+                        1.0038427584773197,
+                        6.871382042812725
+                      ],
+                      [
+                        0.8932554634861805,
+                        6.808180447548533
+                      ],
+                      [
+                        0.7866633211084979,
+                        6.738451639723274
+                      ],
+                      [
+                        0.6844511101817945,
+                        6.662447328037219
+                      ],
+                      [
+                        0.586987798763412,
+                        6.5804418746529505
+                      ],
+                      [
+                        0.49462521222088807,
+                        6.492731304796343
+                      ],
+                      [
+                        0.4076967632044206,
+                        6.399632238157695
+                      ],
+                      [
+                        0.3265162480859938,
+                        6.301480745950481
+                      ],
+                      [
+                        0.2513767142098118,
+                        6.198631137753531
+                      ],
+                      [
+                        0.18254940204305958,
+                        6.091454682515934
+                      ],
+                      [
+                        0.12028276604565069,
+                        5.980338268341601
+                      ],
+                      [
+                        0.0648015777934341,
+                        5.865683005891427
+                      ],
+                      [
+                        0.016306114592447685,
+                        5.747902780444548
+                      ],
+                      [
+                        -0.0250285634868459,
+                        5.627422757845458
+                      ],
+                      [
+                        -0.059053245545536814,
+                        5.50467784973029
+                      ],
+                      [
+                        -0.08564510848130746,
+                        5.3801111435725
+                      ],
+                      [
+                        -0.10470816035816899,
+                        5.254172303215221
+                      ],
+                      [
+                        -0.11617358692042501,
+                        5.127315945664086
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        2.3530151228901874,
+                        7.090401952498808
+                      ],
+                      [
+                        2.3705510729700925,
+                        6.8431201540650335
+                      ],
+                      [
+                        2.4847325781613914,
+                        6.816434509600885
+                      ],
+                      [
+                        2.5970283743637004,
+                        6.782682562938404
+                      ],
+                      [
+                        2.707001607934693,
+                        6.741995616061579
+                      ],
+                      [
+                        2.814224460476273,
+                        6.694531949525332
+                      ],
+                      [
+                        2.9182798131357544,
+                        6.640476206711747
+                      ],
+                      [
+                        3.0187628692836093,
+                        6.5800386755295035
+                      ],
+                      [
+                        3.115282729255246,
+                        6.513454470350849
+                      ],
+                      [
+                        3.2074639110307546,
+                        6.440982617368548
+                      ],
+                      [
+                        3.2949478109368497,
+                        6.362905046930951
+                      ],
+                      [
+                        3.377394098688592,
+                        6.279525496775207
+                      ],
+                      [
+                        3.454482041343889,
+                        6.191168330425265
+                      ],
+                      [
+                        3.5259117510203124,
+                        6.098177275351353
+                      ],
+                      [
+                        3.591405351520377,
+                        6.000914085799727
+                      ],
+                      [
+                        3.6507080593268424,
+                        5.8997571354945775
+                      ],
+                      [
+                        3.7035891747627736,
+                        5.795099945686761
+                      ],
+                      [
+                        3.7498429794605217,
+                        5.687349654275554
+                      ],
+                      [
+                        3.789289536648301,
+                        5.57692543195885
+                      ],
+                      [
+                        3.821775391141079,
+                        5.464256851573316
+                      ],
+                      [
+                        3.847174166312665,
+                        5.349782216968086
+                      ],
+                      [
+                        3.865387055726669,
+                        5.233946857913043
+                      ],
+                      [
+                        3.876343207513771,
+                        5.117201397674815
+                      ],
+                      [
+                        3.88,
+                        5.0
+                      ],
+                      [
+                        4.12,
+                        5.0
+                      ],
+                      [
+                        4.116054150171659,
+                        5.129285859788679
+                      ],
+                      [
+                        4.104231289111983,
+                        5.258090452985232
+                      ],
+                      [
+                        4.084575427419352,
+                        5.385934304512343
+                      ],
+                      [
+                        4.057159734035734,
+                        5.5123415156534055
+                      ],
+                      [
+                        4.022086263875309,
+                        5.636841535585419
+                      ],
+                      [
+                        3.97948557792507,
+                        5.758970913004347
+                      ],
+                      [
+                        3.929516257231568,
+                        5.878275021322525
+                      ],
+                      [
+                        3.8723643125829916,
+                        5.994309751016061
+                      ],
+                      [
+                        3.80824249208404,
+                        6.106643162822461
+                      ],
+                      [
+                        3.7373894892011377,
+                        6.214857095634466
+                      ],
+                      [
+                        3.6600690542260406,
+                        6.318548723104709
+                      ],
+                      [
+                        3.576569012465423,
+                        6.417332053166724
+                      ],
+                      [
+                        3.4872001928112164,
+                        6.5108393648903515
+                      ],
+                      [
+                        3.3922952706801106,
+                        6.598722577322844
+                      ],
+                      [
+                        3.29220752962937,
+                        6.680654545220154
+                      ],
+                      [
+                        3.187309546258847,
+                        6.75633027684505
+                      ],
+                      [
+                        3.077991803294652,
+                        6.825468069298815
+                      ],
+                      [
+                        2.9646612360172644,
+                        6.887810557160237
+                      ],
+                      [
+                        2.8477397174450223,
+                        6.943125670528346
+                      ],
+                      [
+                        2.7276624879118767,
+                        6.991207498902588
+                      ],
+                      [
+                        2.6048765348853182,
+                        7.031877057684626
+                      ],
+                      [
+                        2.479838929055605,
+                        7.06498295444848
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 0.7,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        0.2,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 3.3,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        2.8,
+                        0.0
+                      ],
+                      [
+                        3.8,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left",
+                    "warning": false
+                  },
+                  {
+                    "entityId": "window-004",
+                    "hostId": "wall-002",
+                    "kind": "window",
+                    "centerDistance": 3.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.364270505,
+                        6.896272135
+                      ],
+                      [
+                        2.361765491,
+                        6.967009336
+                      ]
+                    ],
+                    "exteriorSide": "right",
+                    "warning": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

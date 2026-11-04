@@ -10,6 +10,7 @@ use geometry::{CHORD_TOLERANCE, PlanCut, Profile, Segment, Solid, WallBody};
 /// 0.24 m thick around its axis, so between the radii 1.88 and 2.12.
 fn half_circle_wall() -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],

@@ -63,6 +63,7 @@ mod wall_curve;
 mod wall_offset;
 mod wall_split;
 mod wall_trim;
+mod window_creation;
 mod writing;
 
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
@@ -85,6 +86,9 @@ pub use change_summary::{
 pub use clipboard::Clipboard;
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
+};
+pub use component::opening::typed::{
+    OpeningKind, OpeningParameters, WallSide, derive_opening_parameters,
 };
 pub use component::renovation::{
     PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,
@@ -152,6 +156,7 @@ pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
 pub use wall_split::WallSplit;
 pub use wall_trim::WallTrim;
+pub use window_creation::{NewWindow, OpeningAnchor};
 
 pub fn validate_project_path(
     source: impl AsRef<Path>,

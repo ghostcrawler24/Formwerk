@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { ProjectState, ProjectStorey, SceneMesh, SceneSlab, SceneWall } from "../backend/BackendClient";
+import type {
+  ProjectState,
+  ProjectStorey,
+  SceneMesh,
+  SceneOpening,
+  SceneSlab,
+  SceneWall,
+} from "../backend/BackendClient";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -205,6 +212,8 @@ export function useTools({
     readonly walls: readonly SceneWall[];
     /** The slabs of the view (#303); none where the scene has none. */
     readonly slabs?: readonly SceneSlab[] | null;
+    /** The windows and doors of the view (#331); none where the scene has none. */
+    readonly openings?: readonly SceneOpening[] | null;
   };
   cancelInputSignal: number;
   /**
@@ -329,7 +338,9 @@ export function useTools({
     walls: scene.walls,
     slabs: scene.slabs ?? [],
     saveSlabPresets: (settings) => {
-      const presets = latestInstances.current.find((instance) => instance.slabPresets)?.slabPresets;
+      const presets = latestInstances.current.find(
+        (instance) => instance.componentPresets?.tool === "slab",
+      )?.componentPresets;
       return presets === undefined
         ? Promise.resolve({ status: "ok", data: null })
         : presets.savePresets(settings);
@@ -344,7 +355,11 @@ export function useTools({
     onPicked: (tool) =>
       latestSwitchTo.current(
         (tool === "slab"
-          ? REGISTRY[latestInstances.current.findIndex((instance) => instance.slabPresets)]
+          ? REGISTRY[
+              latestInstances.current.findIndex(
+                (instance) => instance.componentPresets?.tool === "slab",
+              )
+            ]
           : REGISTRY[pipetteTarget()]
         ).id as ToolId,
       ),
@@ -433,7 +448,7 @@ export function useTools({
   // The list never changes, so the actions are offered in the same order on every render.
   for (const [index, description] of REGISTRY.entries()) {
     const id = description.id as ToolId;
-    const presets = instances[index].presets ?? instances[index].slabPresets;
+    const presets = instances[index].presets ?? instances[index].componentPresets;
     useAction({
       ...description.action,
       group: "tool",
@@ -521,7 +536,7 @@ export function useTools({
       if (selection.ids.size > 0) {
         openSettings([...selection.ids]);
       } else {
-        (current.presets ?? current.slabPresets)?.open();
+        (current.presets ?? current.componentPresets)?.open();
       }
     },
   });

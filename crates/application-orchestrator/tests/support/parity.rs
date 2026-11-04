@@ -3,8 +3,8 @@
 //! `app/tests/parity.test.ts` plays against the mock. The file holds what the mock must
 //! answer the same: the calls as the UI sends them and, of each answer, its status, message,
 //! notice, report and Change Entries, and of the project state its name, units, Storeys,
-//! diagnostics, Undo Steps and, per scene, the walls, the slabs (where there are some) and
-//! the outlines of the floor plan (see [`state_view`]). The meshes stay out:
+//! diagnostics, Undo Steps and, per scene, the walls, the slabs and the openings (where there
+//! are some) and the outlines of the floor plan (see [`state_view`]). The meshes stay out:
 //! [`FakeEngine`](super::FakeEngine) builds no real geometry. The project folder stays out
 //! as well, and the values TypeScript takes as optional are left out when they are the
 //! standard (see [`wall_view`]).
@@ -122,6 +122,7 @@ fn play(
             }
             None => orchestrator.change_cad_attributes(&arg::<Vec<_>>(args, 0)),
         },
+        "createWindow" => orchestrator.create_window(&arg(args, 0)),
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -191,6 +192,13 @@ fn state_view(state: &ProjectState) -> Value {
             {
                 view["slabs"] = each(&scene["slabs"], slab_view);
             }
+            // The openings only where there are some, likewise (#331).
+            if scene["openings"]
+                .as_array()
+                .is_some_and(|openings| !openings.is_empty())
+            {
+                view["openings"] = each(&scene["openings"], slab_view);
+            }
             view
         })
         .collect();
@@ -215,7 +223,7 @@ fn wall_view(wall: &Value) -> Value {
 }
 
 /// A slab of a scene without the values TypeScript takes as optional when they are the
-/// standard: `locked` false, `aiAccess` free (#303).
+/// standard: `locked` false, `aiAccess` free (#303); an opening likewise (#331).
 fn slab_view(slab: &Value) -> Value {
     let mut view = slab.as_object().expect("a slab is an object").clone();
     if view.get("locked") == Some(&json!(false)) {

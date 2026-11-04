@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::ai::AiProposed;
-use crate::{AiAccess, OutlinePoint};
+use crate::{AiAccess, OutlinePoint, WallSide};
 
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
 /// use.
@@ -67,6 +67,71 @@ pub struct StoreyScene {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub renovation_colors: Option<Vec<SceneRenovationColor>>,
+    /// The windows and doors of the Storey with typed opening parameters (#331), those
+    /// whose wall stands on it, in the order of the project's 3D Objects. Their holes stand
+    /// in the meshes and the floor plan of their walls, also of one on a hidden Layer, which
+    /// is missing here. Optional in TypeScript, so that a scene without it has no openings;
+    /// the core always sends it.
+    #[specta(optional)]
+    pub openings: Option<Vec<SceneOpening>>,
+}
+
+/// Which kind of opening: a window or a door.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum OpeningKind {
+    Window,
+    Door,
+}
+
+/// A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
+/// with it, e.g. to refuse a window over another one.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneOpening {
+    /// ID of the opening's 3D Object.
+    pub entity_id: String,
+    /// ID of the wall that hosts it.
+    pub host_id: String,
+    pub kind: OpeningKind,
+    /// Distance of its centre along the axis of the wall from its start (metres).
+    pub center_distance: f64,
+    /// Width of the rough opening (metres).
+    pub width: f64,
+    /// Height of its bottom above the floor of the wall, the z of its axis (metres).
+    pub bottom: f64,
+    /// Height of its top above the floor of the wall (metres).
+    pub top: f64,
+    /// Its two ends on the axis of the wall in plan, `[x, y]`, the one nearer the start
+    /// first; in an arc wall on the arc, the opening flat on their chord.
+    pub ends: [[f64; 2]; 2],
+    /// The side of the wall that faces outside, of a window; `null` for a door.
+    pub exterior_side: Option<WallSide>,
+    /// Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
+    /// its wall (ADR 0014).
+    pub warning: bool,
+    /// Whether its Layer is locked (#171).
+    pub locked: bool,
+    /// Whether the AI may change it (#225).
+    pub ai_access: AiAccess,
+}
+
+impl SceneOpening {
+    /// This opening, locked if its ID is among `locked`.
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+
+    /// This opening, locked for the AI if its ID is among `locked_for_ai` (#225).
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
 }
 
 /// A Renovation Status with the colour the floor plan draws its components in (#327).

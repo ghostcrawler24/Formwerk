@@ -13,13 +13,14 @@ use std::path::{Path, PathBuf};
 
 use geometry::{
     DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
-    SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, contract, slab_meshes, wall_meshes,
+    SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, contract, slab_meshes,
+    wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
-    DerivedProjectOutputs, ProjectSnapshot, derive_project_outputs, derive_wall_parameters,
-    load_project,
+    DerivedProjectOutputs, ProjectSnapshot, WallSide, derive_project_outputs,
+    derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
 
@@ -681,6 +682,7 @@ fn wall_001_converts_to_buffer_geometry_json_with_the_same_vertices_and_triangle
 #[test]
 fn oblique_wall_matches_kernel_bounds_and_volume() {
     let wall = WallBody {
+        openings: Vec::new(),
         entity_id: "wall-oblique".to_string(),
         axis_start: [1.0, 1.0, 0.5],
         axis_end: [4.0, 5.0, 0.5],
@@ -716,6 +718,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
     // On the left face, on the right one, and free in between.
     for reference_offset in [0.0, 0.2, 0.05] {
         let wall = WallBody {
+            openings: Vec::new(),
             entity_id: "wall-beside-axis".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -746,6 +749,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
 fn inclined_walls_match_kernel_bounds_and_volume() {
     for inclination in [30.0, -60.0] {
         let wall = WallBody {
+            openings: Vec::new(),
             entity_id: "wall-inclined".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -777,6 +781,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
     // Bulging left and right, less and more than a half circle, beside and around the axis.
     for (arc_angle, reference_offset) in [(90.0, 0.1), (-120.0, 0.0), (270.0, 0.2)] {
         let wall = WallBody {
+            openings: Vec::new(),
             entity_id: "wall-arc".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -923,6 +928,101 @@ fn wall_with_a_window_opening_is_a_closed_mesh_with_the_opening_subtracted() {
     assert!(
         (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
         "volume {volume} should be the wall's without the opening, {expected}"
+    );
+}
+
+#[test]
+fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
+    // #331: a wall of 0.1 + 0.14 m, 4 m long and 2.8 m high, with a window of 1.2 × 1.2 m
+    // from 0.9 m above its axis.
+    let wall = WallBody {
+        layer_thicknesses: vec![0.1, 0.14],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[1.4, 3.0], [2.6, 3.0]],
+            bottom: 0.9,
+            top: 2.1,
+            exterior_side: Some(WallSide::Left),
+        }],
+        ..second_wall("wall-window")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall with its window should become display meshes");
+
+    assert_eq!(meshes.len(), 2, "one mesh per layer");
+    for (mesh, thickness) in meshes.iter().zip([0.1, 0.14]) {
+        assert_valid_buffers(mesh);
+        assert_closed_and_outward(mesh);
+        let expected = (4.0 * 2.8 - 1.2 * 1.2) * thickness;
+        let volume = signed_volume(mesh);
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "volume {volume} should be the layer's without the opening, {expected}"
+        );
+        let names: Vec<&str> = mesh
+            .groups
+            .iter()
+            .map(|group| group.name.as_str())
+            .collect();
+        for reveal in ["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"] {
+            assert!(names.contains(&reveal), "{reveal} in {names:?}");
+        }
+    }
+}
+
+#[test]
+fn a_window_in_an_arc_wall_stays_flat_on_its_chord() {
+    // #331: a window of 1.2 × 1.2 m in the middle of a half circle of radius 2 round (2, 0),
+    // 0.24 m thick around the axis. Its reveals stand square to the chord between its ends,
+    // so it cuts away the ring between two parallel lines 1.2 m apart.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/wall-arc/object.json",
+        r#"{"id":"wall-arc","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[4.0,0.0,0.0],[0.0,0.0,0.0]],"arcAngle":-180},"parameters":{"height":2.8,"thickness":0.24}}"#,
+    );
+    let without = wall_meshes(&OpenCascadeEngine, &load_project(fixture.path()).unwrap());
+    let length = std::f64::consts::PI * 2.0;
+    fixture.write(
+        "objects/wall-arc/window-001.json",
+        format!(
+            r#"{{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-arc"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":{},"width":1.2,"height":1.2}},"sillHeight":0.9}}}}"#,
+            length / 2.0
+        ),
+    );
+
+    let meshes = wall_meshes(&OpenCascadeEngine, &load_project(fixture.path()).unwrap());
+
+    let mesh = mesh_for(&meshes, "wall-arc");
+    assert_valid_buffers(mesh);
+    assert_closed_and_outward(mesh);
+    // The area of the ring from radius 1.88 to 2.12 between the two lines, by Simpson's rule
+    // over the chord 2·r·asin(0.6 / r) of each circle between them.
+    let chord = |radius: f64| 2.0 * radius * (0.6 / radius).asin();
+    let steps = 100;
+    let step = 0.24 / f64::from(steps);
+    let area = (0..=steps)
+        .map(|index| {
+            let weight = match index {
+                0 => 1.0,
+                index if index == steps => 1.0,
+                index if index % 2 == 1 => 4.0,
+                _ => 2.0,
+            };
+            weight * chord(1.88 + step * f64::from(index))
+        })
+        .sum::<f64>()
+        * step
+        / 3.0;
+    let expected = signed_volume(mesh_for(&without, "wall-arc")) - area * 1.2;
+    let volume = signed_volume(mesh);
+    assert!(
+        (volume - expected).abs() <= 1e-3 * expected,
+        "volume {volume} should be the arc wall's without the flat opening, {expected}"
     );
 }
 
@@ -1568,6 +1668,7 @@ fn assert_invalid(solid: Solid, defect: SolidDefect) {
 /// change single values.
 fn second_wall(entity_id: &str) -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: entity_id.to_string(),
         axis_start: [0.0, 3.0, 0.0],
         axis_end: [4.0, 3.0, 0.0],

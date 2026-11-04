@@ -681,6 +681,27 @@ async createSlabFromWalls(wand: SlabFromWalls) : Promise<Result<ChangeResult, Er
 }
 },
 /**
+ * „Fenster anlegen“ (#331): a new window in the wall `window.hostRef`, its anchor point
+ * (`window.anchor` `left`, `center` or `right`) `window.distance` metres along the axis
+ * from its start, its exterior on the wall side `window.exteriorSide` (`left` or
+ * `right`), with the parameters `window.parameters` of its Main Node, e.g. the
+ * Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
+ * lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
+ * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`; one reaching beyond the
+ * wall only has a warning. One over another opening of the wall is `blocked`, nothing is
+ * written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
+ * there is no open project, the host is no wall, a parameter is unknown or of the wrong
+ * kind, or the project folder could not be read or written.
+ */
+async createWindow(window: NewWindow) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_window", { window }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2273,6 +2294,32 @@ parameters: ParameterSetting[];
  */
 connections?: WallConnections }
 /**
+ * Input of „Fenster anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewWindow = { 
+/**
+ * ID of the wall the window goes into.
+ */
+hostRef: string; 
+/**
+ * Distance of the anchor point along the axis of the wall from its start, as the
+ * tracker shows it.
+ */
+distance: number; 
+/**
+ * Which point of the window `distance` gives, from the Infobox.
+ */
+anchor: OpeningAnchor; 
+/**
+ * The side of the wall that faces outside, from the second click.
+ */
+exteriorSide: WallSide; 
+/**
+ * The parameters of the window's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: width, height, sill height, Layer.
+ */
+parameters: ParameterSetting[] }
+/**
  * The value of a parameter across the components asked for.
  */
 export type ObjectParameter = { key: string; 
@@ -2302,6 +2349,15 @@ transformation: Transformation;
  * copy `i` with the transformation applied `i` times (a mirroring at most one).
  */
 copies: number }
+/**
+ * Which point of a window or door its distance along the wall gives: its edge nearer the
+ * start of the axis (`left`), its centre or its edge nearer the end (`right`).
+ */
+export type OpeningAnchor = "left" | "center" | "right"
+/**
+ * Which kind of opening: a window or a door.
+ */
+export type OpeningKind = "window" | "door"
 /**
  * What an outline of the floor plan shows.
  */
@@ -2473,9 +2529,11 @@ rowLabel?: string | null }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
- * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
+ * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
+ * window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
+ * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
@@ -2918,6 +2976,57 @@ proposed?: AiProposed | null;
  */
 groups: SceneFaceGroup[] }
 /**
+ * A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
+ * with it, e.g. to refuse a window over another one.
+ */
+export type SceneOpening = { 
+/**
+ * ID of the opening's 3D Object.
+ */
+entityId: string; 
+/**
+ * ID of the wall that hosts it.
+ */
+hostId: string; kind: OpeningKind; 
+/**
+ * Distance of its centre along the axis of the wall from its start (metres).
+ */
+centerDistance: number; 
+/**
+ * Width of the rough opening (metres).
+ */
+width: number; 
+/**
+ * Height of its bottom above the floor of the wall, the z of its axis (metres).
+ */
+bottom: number; 
+/**
+ * Height of its top above the floor of the wall (metres).
+ */
+top: number; 
+/**
+ * Its two ends on the axis of the wall in plan, `[x, y]`, the one nearer the start
+ * first; in an arc wall on the arc, the opening flat on their chord.
+ */
+ends: [([number, number]), ([number, number])]; 
+/**
+ * The side of the wall that faces outside, of a window; `null` for a door.
+ */
+exteriorSide: WallSide | null; 
+/**
+ * Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
+ * its wall (ADR 0014).
+ */
+warning: boolean; 
+/**
+ * Whether its Layer is locked (#171).
+ */
+locked: boolean; 
+/**
+ * Whether the AI may change it (#225).
+ */
+aiAccess: AiAccess }
+/**
  * A closed outline in the floor plan, drawn with a pen.
  */
 export type SceneOutline = { 
@@ -3348,7 +3457,15 @@ slabs?: SceneSlab[] | null;
  * that colour instead of in its pens (widths and Line Types stay); a component in none
  * of the lists is new. Optional in TypeScript; left out (`None`) for every other Pen Set.
  */
-renovationColors?: SceneRenovationColor[] | null }
+renovationColors?: SceneRenovationColor[] | null; 
+/**
+ * The windows and doors of the Storey with typed opening parameters (#331), those
+ * whose wall stands on it, in the order of the project's 3D Objects. Their holes stand
+ * in the meshes and the floor plan of their walls, also of one on a hidden Layer, which
+ * is missing here. Optional in TypeScript, so that a scene without it has no openings;
+ * the core always sends it.
+ */
+openings?: SceneOpening[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */
@@ -3510,6 +3627,10 @@ wallId: string;
  * Which end of its axis.
  */
 end: WallEnd }
+/**
+ * A side of a wall, seen from the start of its axis to its end.
+ */
+export type WallSide = "left" | "right"
 /**
  * Input of „Wand teilen“, as the UI sends it; in metres.
  */
