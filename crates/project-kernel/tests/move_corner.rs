@@ -249,9 +249,10 @@ fn hosted_openings_keep_their_distance_from_the_start_and_their_files_stay_uncha
 }
 
 #[test]
-fn a_corner_move_after_which_an_opening_no_longer_fits_is_blocked_and_writes_nothing() {
+fn a_corner_move_after_which_an_opening_no_longer_fits_is_valid_with_a_warning() {
     let fixture = project_with_hosted_openings();
-    let files_before = fixture.files();
+    let window =
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/window-001.json")).unwrap();
 
     // The window reaches 2.5 m from the start; the wall would be 2.4 m long.
     let outcome = apply_change(
@@ -260,15 +261,29 @@ fn a_corner_move_after_which_an_opening_no_longer_fits_is_blocked_and_writes_not
     )
     .unwrap();
 
-    assert_eq!(outcome.status(), ChangeStatus::Blocked);
-    let errors = error_messages(&outcome);
-    assert!(
-        errors.iter().any(|error| {
-            error.starts_with("window opening window-001 extends beyond host wall length")
-        }),
-        "{errors:?}"
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
     );
-    assert_eq!(fixture.files(), files_before);
+    assert_eq!(error_messages(&outcome), Vec::<String>::new());
+    let warnings = outcome
+        .report()
+        .diagnostics_of(ValidationSeverity::Warning)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert!(
+        warnings.iter().any(|warning| {
+            warning.starts_with("window opening window-001 extends beyond host wall length")
+        }),
+        "{warnings:?}"
+    );
+    // The opening stays as it is.
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/window-001.json")).unwrap(),
+        window
+    );
 }
 
 #[test]

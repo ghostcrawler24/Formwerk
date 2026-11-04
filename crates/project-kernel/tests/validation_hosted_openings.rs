@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use project_kernel::{
-    ValidationReport, ValidationSeverity, ValidationStatus, load_project, validate_project,
+    ChangeStatus, ProjectChange, RecordReplacement, ValidationReport, ValidationSeverity,
+    ValidationStatus, apply_change, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -39,7 +40,7 @@ fn hosted_openings_require_the_host_coordinate_frame() {
     );
     fixture.write(
         "objects/wall-001/window-project-frame.json",
-        r#"{"id":"window-project-frame","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"project"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.8}}"#,
+        r#"{"id":"window-project-frame","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"project"},"parameters":{"opening":{"centerDistanceAlongHost":3.4,"width":1,"height":1},"sillHeight":0.8}}"#,
     );
 
     let report = validate(&fixture);
@@ -293,4 +294,151 @@ fn unreadable_host_wall_dimensions_are_reported_on_the_wall_instead_of_the_openi
             "{case}"
         );
     }
+}
+
+/// A window or door in `wall-001` (4 m long, 2.8 m high) as a record.
+fn opening_record(
+    object_type: &str,
+    id: &str,
+    centre: f64,
+    width: f64,
+    offset: f64,
+    height: f64,
+) -> String {
+    let offset_field = if object_type == "window" {
+        "sillHeight"
+    } else {
+        "thresholdHeight"
+    };
+    format!(
+        r#"{{"id":"{id}","recordSchemaVersion":1,"type":"{object_type}","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":{centre},"width":{width},"height":{height}}},"{offset_field}":{offset}}}}}"#
+    )
+}
+
+#[test]
+fn an_opening_that_does_not_fit_into_its_wall_is_valid_with_a_warning() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-too-long.json",
+        opening_record("window", "window-too-long", 3.8, 1.0, 0.8, 1.0),
+    );
+    fixture.write(
+        "objects/wall-001/door-too-high.json",
+        opening_record("door", "door-too-high", 1.0, 0.9, 0.0, 3.0),
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Valid);
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [
+            (
+                ValidationSeverity::Warning,
+                Some(Path::new("objects/wall-001/door-too-high.json")),
+                Some("door-too-high"),
+                "door opening door-too-high extends beyond host wall height 2.8",
+            ),
+            (
+                ValidationSeverity::Warning,
+                Some(Path::new("objects/wall-001/window-too-long.json")),
+                Some("window-too-long"),
+                "window opening window-too-long extends beyond host wall length 4",
+            ),
+        ]
+    );
+    assert!(
+        report
+            .diagnostics()
+            .iter()
+            .all(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
+    );
+}
+
+#[test]
+fn two_openings_of_one_wall_that_overlap_are_a_validation_error_naming_both() {
+    let fixture = ProjectFixture::new();
+    // Window from 1.0 to 2.0 m, door from 1.5 to 2.4 m, both from the floor up.
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        opening_record("window", "window-001", 1.5, 1.0, 0.0, 2.0),
+    );
+    fixture.write(
+        "objects/wall-001/door-001.json",
+        opening_record("door", "door-001", 1.95, 0.9, 0.0, 2.1),
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Invalid);
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [(
+            ValidationSeverity::Error,
+            Some(Path::new("objects/wall-001/window-001.json")),
+            Some("window-001"),
+            "window opening window-001 overlaps door opening door-001",
+        )]
+    );
+    assert_eq!(report.diagnostics()[0].code(), Some("openingsOverlap"));
+}
+
+#[test]
+fn openings_that_touch_or_lie_above_each_other_do_not_overlap() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        opening_record("window", "window-001", 1.5, 1.0, 0.5, 1.0),
+    );
+    // Beside it, touching at 2.0 m.
+    fixture.write(
+        "objects/wall-001/window-002.json",
+        opening_record("window", "window-002", 2.5, 1.0, 0.5, 1.0),
+    );
+    // Above it, touching at 1.5 m height, over the same stretch.
+    fixture.write(
+        "objects/wall-001/window-003.json",
+        opening_record("window", "window-003", 1.5, 1.0, 1.5, 0.5),
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(report.status(), ValidationStatus::Valid);
+    assert_eq!(diagnostic_tuples(&report), []);
+}
+
+#[test]
+fn a_change_that_makes_two_openings_overlap_is_blocked_and_writes_nothing() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        opening_record("window", "window-001", 2.0, 1.0, 0.8, 1.0),
+    );
+    fixture.write(
+        "objects/wall-001/door-001.json",
+        opening_record("door", "door-001", 0.7, 0.9, 0.0, 2.1),
+    );
+    let files_before = fixture.files();
+
+    // The door moves to 1.3 .. 2.2 m, into the window from 1.5 to 2.5 m.
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ReplaceRecords(vec![RecordReplacement {
+            path: "objects/wall-001/door-001.json".into(),
+            text: opening_record("door", "door-001", 1.75, 0.9, 0.0, 2.1),
+        }]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    let errors = outcome
+        .report()
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        errors,
+        ["window opening window-001 overlaps door opening door-001"]
+    );
+    assert_eq!(fixture.files(), files_before);
 }

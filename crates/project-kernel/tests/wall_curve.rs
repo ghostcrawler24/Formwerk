@@ -247,3 +247,26 @@ fn undo_of_curving_restores_every_file_byte_for_byte() {
     accept(&fixture, outcome.redo().unwrap());
     assert_eq!(fixture.files(), files_after);
 }
+
+#[test]
+fn a_window_that_no_longer_fits_the_wall_made_straight_is_valid_with_a_warning() {
+    let fixture = project_with_wall();
+    accept(&fixture, &curve_wall("wall-001", [2.0, -1.0]));
+    // The half circle is 2π ≈ 6.28 m long; the window reaches 6.0 m along it, beyond the
+    // 4 m of the chord.
+    let window = r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":5.5,"width":1.0,"height":1.2},"sillHeight":0.9}}"#;
+    fixture.write("objects/wall-001/window-001.json", window);
+
+    let outcome = accept(&fixture, &curve_wall("wall-001", [1.0, 0.0]));
+
+    let warnings = outcome
+        .report()
+        .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        warnings,
+        ["window opening window-001 extends beyond host wall length 4"]
+    );
+    assert_eq!(read(&fixture, "objects/wall-001/window-001.json"), window);
+}

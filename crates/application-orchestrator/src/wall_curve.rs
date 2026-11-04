@@ -25,7 +25,7 @@ impl Orchestrator {
     /// T joint on its body whose end leaves the reference line dissolves. An accepted change
     /// is the Undo Step „Kante krümmen“; the same arc again is none.
     ///
-    /// A change the kernel blocks (e.g. an opening that no longer fits) is a result with
+    /// A change the kernel blocks (e.g. an overlap of two openings) is a result with
     /// [`crate::ChangeStatus::Blocked`] („Die Kante wurde nicht gekrümmt: …“). An error means
     /// there is no open project, the ID names no wall, the point lies on the line of the axis
     /// outside the wall, or the kernel could not read or write the project folder.

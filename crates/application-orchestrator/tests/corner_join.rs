@@ -3,7 +3,8 @@
 //! Step „Schnittpunkt“ and reloads the scenes.
 
 use application_orchestrator::{
-    ChangeStatus, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd, WallEndRef,
+    ChangeStatus, DiagnosticSeverity, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd,
+    WallEndRef,
 };
 
 mod support;
@@ -73,10 +74,10 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
 }
 
 #[test]
-fn a_blocked_join_names_the_kernels_errors_and_is_no_undo_step() {
+fn a_join_after_which_a_window_no_longer_fits_goes_through_and_the_state_carries_the_warning() {
     let user_data = UserDataFolder::new();
     // wall-001 from (0, 0) to (4, 0) with a window from 1.5 to 2.5 m along it; wall-002
-    // crosses it at x = 2.2, so the window would no longer fit.
+    // crosses it at x = 2.2, so the window no longer fits (#330).
     let project = support::fixture_project("valid-wall-hosted-opening");
     project.write(
         "objects/wall-002/object.json",
@@ -94,20 +95,40 @@ fn a_blocked_join_names_the_kernels_errors_and_is_no_undo_step() {
 "#,
     );
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
-    let opened = orchestrator.open_project(project.path()).unwrap();
+    orchestrator.open_project(project.path()).unwrap();
 
-    let blocked = orchestrator
+    let joined = orchestrator
         .join_corners(&ids(&["wall-001", "wall-002"]))
         .unwrap();
 
-    assert_eq!(blocked.status, ChangeStatus::Blocked);
     assert_eq!(
-        blocked.message.as_deref(),
-        Some(
-            "Die Wände wurden nicht zum Schnittpunkt geführt: window opening window-001 extends beyond host wall length 2.2."
-        )
+        joined.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        joined.message
     );
-    assert_eq!(blocked.state, opened);
+    assert_eq!(joined.state.undo.as_deref(), Some("Schnittpunkt"));
+    let warnings = joined
+        .state
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Warning)
+        .map(|diagnostic| {
+            (
+                diagnostic.entity_id.as_deref(),
+                diagnostic.message.as_str(),
+                diagnostic.code.as_deref(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        warnings,
+        [(
+            Some("window-001"),
+            "window opening window-001 extends beyond host wall length 2.2",
+            Some("openingDoesNotFit")
+        )]
+    );
 }
 
 /// The display mesh of `entity_id` in the scenes of `state`.

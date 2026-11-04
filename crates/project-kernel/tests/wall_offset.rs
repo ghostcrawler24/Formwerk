@@ -347,3 +347,37 @@ fn an_unknown_wall_a_distance_that_is_not_finite_and_an_arc_offset_onto_its_cent
         "offsetting the arc wall wall-001 by -3 m reaches the centre of its arc"
     );
 }
+
+#[test]
+fn a_window_that_no_longer_fits_the_wall_its_neighbour_dragged_shorter_is_valid_with_a_warning() {
+    // wall-001 from (0, 0) to (4, 0) hosts window-001 from 1.5 to 2.5 m; offsetting wall-002
+    // by 2 m to the left, to x = 2, takes the end of wall-001 to (2, 0).
+    let fixture = project_with_two_corners();
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        include_str!(
+            "../../../fixtures/valid-wall-hosted-opening/objects/wall-001/window-001.json"
+        ),
+    );
+    let window_before = read(&fixture, "objects/wall-001/window-001.json");
+
+    let outcome = accept(&fixture, &offset_wall("wall-002", 2.0));
+
+    assert_eq!(
+        axis_of(&fixture, WALL_001),
+        json!([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
+    );
+    let warnings = outcome
+        .report()
+        .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        warnings,
+        ["window opening window-001 extends beyond host wall length 2"]
+    );
+    assert_eq!(
+        read(&fixture, "objects/wall-001/window-001.json"),
+        window_before
+    );
+}

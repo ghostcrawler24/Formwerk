@@ -21,6 +21,19 @@ use crate::representation::{EntityKind, object_host_reference, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
 
+/// The code of the warning „Öffnung passt nicht in die Wand“ (#330): the opening reaches
+/// beyond the length or the height of its wall. Formwerk moves and shrinks nothing by
+/// itself, so the change that caused it goes through (ADR 0014).
+const OPENING_DOES_NOT_FIT: &str = "openingDoesNotFit";
+
+/// The code of the Validation Error „Öffnungen überschneiden sich“ (#330): two openings of
+/// one wall cover a common area of it.
+const OPENINGS_OVERLAP: &str = "openingsOverlap";
+
+/// Two openings count as overlapping only by more than this many metres, so that openings
+/// which touch, also after rounding, do not.
+const OVERLAP_TOLERANCE: f64 = 1e-9;
+
 /// Where an opening sits in its host wall, `parameters.opening`: the distance of its centre
 /// along the axis of the wall from its start, and its width and height (metres).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -90,6 +103,10 @@ pub(super) fn validate(
     let object_type = kind.record_text();
     let error = |message: String| {
         ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+    };
+    let warning = |message: String| {
+        ValidationDiagnostic::warning(Some(record.relative_path().to_path_buf()), message)
+            .with_code(OPENING_DOES_NOT_FIT)
     };
 
     let id = string_field(json, "id").unwrap_or("<unknown>");
@@ -161,7 +178,7 @@ pub(super) fn validate(
         let left_edge = center_distance - width / 2.0;
         let right_edge = center_distance + width / 2.0;
         if left_edge < 0.0 || right_edge > wall_length {
-            diagnostics.push(error(format!(
+            diagnostics.push(warning(format!(
                 "{object_type} opening {id} extends beyond host wall length {wall_length}"
             )));
         }
@@ -184,9 +201,89 @@ pub(super) fn validate(
     };
 
     if offset < 0.0 || offset + height > wall_height {
-        diagnostics.push(error(format!(
+        diagnostics.push(warning(format!(
             "{object_type} opening {id} extends beyond host wall height {wall_height}"
         )));
+    }
+    diagnostics.extend(overlap_errors(snapshot, record, json, host_ref));
+    diagnostics
+}
+
+/// The area an opening covers in the unrolled side of its wall: from and to along the axis,
+/// from and to above the floor of the wall (metres).
+struct Coverage {
+    along: [f64; 2],
+    up: [f64; 2],
+}
+
+impl Coverage {
+    /// What the opening `json` covers; `None` if a field is missing or its size is not
+    /// greater than zero (a Validation Error of its own).
+    fn of(json: &Value) -> Option<Self> {
+        let OpeningPlacement {
+            center_distance,
+            width,
+            height,
+        } = OpeningPlacement::of(json)?;
+        let parameters = json.get("parameters")?;
+        let offset = number_field(parameters, "sillHeight")
+            .or_else(|| number_field(parameters, "thresholdHeight"))?;
+        (width > 0.0 && height > 0.0).then_some(Self {
+            along: [center_distance - width / 2.0, center_distance + width / 2.0],
+            up: [offset, offset + height],
+        })
+    }
+
+    fn overlaps(&self, other: &Self) -> bool {
+        let overlap = |a: [f64; 2], b: [f64; 2]| {
+            a[0] < b[1] - OVERLAP_TOLERANCE && b[0] < a[1] - OVERLAP_TOLERANCE
+        };
+        overlap(self.along, other.along) && overlap(self.up, other.up)
+    }
+}
+
+/// „Öffnungen überschneiden sich“ for `record`, an opening of the wall `host_ref`: one
+/// Validation Error for each other opening of the wall that covers a common area with it and
+/// whose ID is smaller, so that a pair is reported once, on the opening with the larger ID;
+/// the message names both.
+fn overlap_errors(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    json: &Value,
+    host_ref: &str,
+) -> Vec<ValidationDiagnostic> {
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let Some(coverage) = Coverage::of(json) else {
+        return Vec::new();
+    };
+    let object_type = string_field(json, "type").unwrap_or("opening");
+    let mut diagnostics = Vec::new();
+    for other_record in snapshot.object_records() {
+        let Some(other) = other_record.json() else {
+            continue;
+        };
+        let other_kind = ComponentKind::of_record(other);
+        let other_id = string_field(other, "id").unwrap_or("<unknown>");
+        if !other_kind.is_hosted_opening()
+            || string_field(other, "role") != Some("subblock")
+            || object_host_reference(other) != Some(host_ref)
+            || other_record.relative_path() == record.relative_path()
+            || other_id >= id
+        {
+            continue;
+        }
+        if Coverage::of(other).is_some_and(|other_coverage| coverage.overlaps(&other_coverage)) {
+            diagnostics.push(
+                ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!(
+                        "{object_type} opening {id} overlaps {} opening {other_id}",
+                        other_kind.record_text()
+                    ),
+                )
+                .with_code(OPENINGS_OVERLAP),
+            );
+        }
     }
     diagnostics
 }

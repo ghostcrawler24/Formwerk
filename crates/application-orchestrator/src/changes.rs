@@ -225,7 +225,7 @@ impl Orchestrator {
     /// target it is connected to `corner_move.connections`. An accepted move is the Undo
     /// Step „Ecke verschieben“; only the changed walls go to the engine again.
     ///
-    /// A move the kernel blocks (e.g. length zero, an opening that no longer fits, a wall end
+    /// A move the kernel blocks (e.g. length zero, a wall end
     /// to connect to that does not lie at the target) is a result with
     /// [`ChangeStatus::Blocked`] („Die Ecke wurde nicht verschoben: …“). An error means
     /// there is no open project, the ID names no wall, or the kernel could not read or write
@@ -247,7 +247,7 @@ impl Orchestrator {
     /// centre lies. An accepted split is the Undo Step „Wand teilen“; only the changed walls
     /// go to the engine again.
     ///
-    /// A split the kernel blocks (e.g. an opening that no longer fits into its half, a wall
+    /// A split the kernel blocks (e.g. a wall
     /// end to connect to that does not lie at the target) is a result with
     /// [`ChangeStatus::Blocked`] („Die Wand wurde nicht geteilt: …“). An error means there is
     /// no open project, the ID names no wall, the split point does not lie between the ends,
@@ -295,7 +295,7 @@ impl Orchestrator {
     /// `wall_ids` of the open project up to the intersection of their axes, each at its
     /// nearer end, and connects them there, in one change through the Project Kernel, then
     /// reloads the project. Accepted, it is the Undo Step „Schnittpunkt“; blocked (a wall
-    /// without length, an opening that no longer fits), the message is „Die Wände wurden
+    /// without length), the message is „Die Wände wurden
     /// nicht zum Schnittpunkt geführt: …“. Not exactly two walls, an ID that is no wall and parallel axes are
     /// an error with the kernel's text, and nothing is written.
     pub fn join_corners(&mut self, wall_ids: &[String]) -> Result<ChangeResult, OrchestratorError> {
@@ -347,7 +347,7 @@ impl Orchestrator {
     /// last part, as with „Wand teilen“. An accepted split is one Undo Step „Teilen“ for all
     /// of them, with a Change Entry per wall.
     ///
-    /// A split the kernel blocks (e.g. an opening that no longer fits into its part) is a
+    /// A split the kernel blocks (e.g. an overlap of two openings) is a
     /// result with [`ChangeStatus::Blocked`] („Die Bauteile wurden nicht geteilt: …“). An
     /// error means there is no open project, no ID, an ID that names no wall, a line of two
     /// same points, a line that crosses none of the walls, or the kernel could not read or

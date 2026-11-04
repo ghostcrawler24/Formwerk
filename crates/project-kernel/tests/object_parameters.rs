@@ -954,3 +954,45 @@ fn applicable_settings_leave_out_what_does_not_apply_with_the_others_and_empty_v
         ["structure", "assemblyRef", "referenceSide", "colour"]
     );
 }
+
+#[test]
+fn a_lower_wall_than_its_door_is_valid_with_a_warning_and_the_door_stays_as_it_is() {
+    let fixture = ProjectFixture::new();
+    for path in [
+        "objects/wall-001/object.json",
+        "objects/wall-001/door-001.json",
+    ] {
+        fixture.write(
+            path,
+            std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../fixtures/valid-wall-hosted-opening")
+                    .join(path),
+            )
+            .unwrap(),
+        );
+    }
+    let door_before = read(&fixture, "objects/wall-001/door-001.json");
+
+    // The door is 2.1 m high.
+    let outcome = apply_change(
+        fixture.path(),
+        &change(&["wall-001"], vec![set("height", number(2.0))]),
+    )
+    .unwrap();
+
+    assert_accepted(&outcome);
+    let warnings = outcome
+        .report()
+        .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        warnings,
+        ["door opening door-001 extends beyond host wall height 2"]
+    );
+    assert_eq!(
+        read(&fixture, "objects/wall-001/door-001.json"),
+        door_before
+    );
+}

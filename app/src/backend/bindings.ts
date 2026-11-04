@@ -111,7 +111,7 @@ async moveObjects(entityIds: string[], offset: [number, number]) : Promise<Resul
  * the axis. The wall ends connected to the corner go along and stay connected; at the
  * target it is connected to the wall ends `cornerMove.connections` (e.g. the end snapped
  * to and the ends connected to it). A move that would give the project a Validation Error
- * (e.g. a wall of length zero, an opening that no longer fits, a wall end to connect to
+ * (e.g. a wall of length zero, a wall end to connect to
  * that does not lie at the target) is `blocked`, nothing is written, and `message` says
  * „Die Ecke wurde nicht verschoben: …“. Either way `state` is the state of the project
  * afterwards. An error means there is no open project, the ID names no wall, or the
@@ -133,7 +133,7 @@ async moveCorner(cornerMove: CornerMove) : Promise<Result<ChangeResult, ErrorMes
  * and to the wall ends `wallSplit.connections` (e.g. the end snapped to and the ends
  * connected to it), the connections of the old end go over to the new wall, and windows
  * and doors go into the half in which their centre lies. A split that would give the
- * project a Validation Error (e.g. an opening that no longer fits into its half, a wall
+ * project a Validation Error (e.g. a wall
  * end to connect to that does not lie at the target) is `blocked`, nothing is written, and
  * `message` says „Die Wand wurde nicht geteilt: …“. Either way `state` is the state of the
  * project afterwards. An error means there is no open project, the ID names no wall, the
@@ -347,7 +347,7 @@ async deleteObjects(entityIds: string[]) : Promise<Result<ChangeResult, ErrorMes
  * the intersection of their axes, each at the end nearer to it, and connects them there
  * (Verknüpfung) in one change, the Undo Step „Schnittpunkt“ (none if it changed nothing).
  * A connection of a moved end to another wall dissolves. The Project Kernel validates the
- * change: a wall without length or an opening that no longer fits is `blocked`, nothing is
+ * change: a wall without length is `blocked`, nothing is
  * written, and `message` reads „Die Wände wurden nicht zum Schnittpunkt geführt: …“. Not
  * exactly two walls, an ID that is no wall and parallel axes are an error with the
  * kernel's text („invalid change: …“), and nothing is written.
@@ -687,7 +687,7 @@ async createSlabFromWalls(wand: SlabFromWalls) : Promise<Result<ChangeResult, Er
  * to its end. A middle piece leaves two walls (the second with a new ID, which takes over
  * the connections of the old end); a new end strictly between the ends of the crossing
  * wall is connected to it as a T, one on an end of it as a corner. Accepted, it is the
- * Undo Step „Stutzen“; blocked (a window or door in the part cut off), `message` reads
+ * Undo Step „Stutzen“; blocked (e.g. an overlap of two openings), `message` reads
  * „Die Wand wurde nicht gestutzt: …“. An ID that is no straight wall, a point not between
  * its ends and a wall that no other wall crosses are an error with the kernel's text, and
  * nothing is written.
@@ -727,7 +727,7 @@ async splitObjects(entityIds: string[], line: [([number, number]), ([number, num
  * sets `placement.arcAngle` from the three, and a point on the chord makes the wall
  * straight. The ends and their connections stay; a T joint on its body whose end leaves
  * the reference line dissolves. Accepted, it is the Undo Step „Kante krümmen“ (the same
- * arc again is none); blocked (e.g. an opening that no longer fits), `message` reads „Die
+ * arc again is none); blocked (e.g. an overlap of two openings), `message` reads „Die
  * Kante wurde nicht gekrümmt: …“. An unknown ID, one that is no wall and a point on the
  * line of the axis outside the wall are an error with the kernel's text („invalid change:
  * …“), and nothing is written.
@@ -745,8 +745,8 @@ async curveWall(wallCurve: WallCurve) : Promise<Result<ChangeResult, ErrorMessag
  * end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
  * reference line; the end is connected to the target as a T strictly between its ends, as
  * a corner on one of its ends, else not at all, and leaves the walls it was connected to
- * if it moves. Accepted, it is the Undo Step „Anpassen“; blocked (a window or door in the
- * part cut off), `message` reads „Die Wände wurden nicht angepasst: …“. Walls parallel to
+ * if it moves. Accepted, it is the Undo Step „Anpassen“; blocked (e.g. an overlap of two openings), `message`
+ * reads „Die Wände wurden nicht angepasst: …“. Walls parallel to
  * the target stay as they are, and `notice` names them („Parallel zur Ziel-Wand und daher
  * nicht angepasst: wall-005.“); with nothing else to do it is no Undo Step. No wall, the
  * target among the walls, an ID that is no wall and an arc wall are an error with the

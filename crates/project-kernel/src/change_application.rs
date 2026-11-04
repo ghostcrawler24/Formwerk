@@ -55,7 +55,7 @@ pub enum ProjectChange {
     /// plan, the other end and z stay; windows and doors keep their distance from the start
     /// of the axis. The wall ends connected to the moved end go along and stay connected; at
     /// the target the moved ends are connected to the wall ends the change names. An ID that
-    /// is no wall is an invalid change; a wall of length zero, an opening that no longer fits
+    /// is no wall is an invalid change; a wall of length zero
     /// or a wall end to connect to that does not lie at the target is blocked.
     MoveCorner(CornerMove),
     /// „Wand teilen“: a new point on the axis of a wall, at a distance from its start between
@@ -65,9 +65,9 @@ pub enum ProjectChange {
     /// end go over to the new wall, and at the target both are connected to the wall ends
     /// the change names. Windows and doors whose centre lies beyond the new point go into
     /// the new wall. An ID that is no wall, an arc wall (comes later), a distance not between
-    /// the ends and a target on the line of the axis (no new corner) are an invalid change; an opening that no
-    /// longer fits into its half or a wall end to connect to that does not lie at the
-    /// target is blocked.
+    /// the ends and a target on the line of the axis (no new corner) are an invalid change; a
+    /// wall end to connect to that does not lie at the target is blocked. An opening that no
+    /// longer fits into its half stays and gets a Validation Warning (ADR 0014).
     SplitWall(WallSplit),
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
@@ -158,7 +158,7 @@ pub enum ProjectChange {
     /// end strictly between the ends of the crossing wall is connected to it as a T, one on
     /// an end of it as a corner. An ID that is no wall, an arc wall (comes later), a point
     /// not between the ends and no crossing wall are an invalid change; a window or door in
-    /// the part cut off is blocked.
+    /// the part cut off stays and gets a Validation Warning (ADR 0014).
     TrimWall(WallTrim),
     /// „Teilen“: each wall of `entity_ids` (at least one) whose reference line the infinite
     /// line through the two points `line` (`[[x, y]; 2]` in metres) crosses, strictly
@@ -169,7 +169,8 @@ pub enum ProjectChange {
     /// of the old end go over to the last part, windows and doors go into the part in which
     /// their centre lies. A wall the line does not cross stays. No ID, an ID that is no wall,
     /// a line of two same points and a line that crosses none of the walls are an invalid
-    /// change; an opening that no longer fits into its part is blocked.
+    /// change; an opening that no longer fits into its part stays and gets a Validation
+    /// Warning (ADR 0014).
     SplitObjects {
         entity_ids: Vec<String>,
         line: [[f64; 2]; 2],
@@ -180,7 +181,7 @@ pub enum ProjectChange {
     /// connections at its ends stay; a T joint on its body whose end no longer lies on the
     /// reference line dissolves. An ID that is no wall, an axis of length zero and a point on
     /// the line of the axis outside its ends are an invalid change; an opening that no longer
-    /// fits is blocked.
+    /// fits stays and gets a Validation Warning (ADR 0014).
     CurveWall(WallCurve),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
