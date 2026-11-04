@@ -101,11 +101,15 @@ fn creating_a_door_writes_one_file_in_the_folder_of_its_wall_with_a_new_id() {
     .unwrap();
 
     assert_eq!(outcome.status(), ChangeStatus::Accepted);
-    assert!(
-        outcome.report().diagnostics().is_empty(),
-        "{:?}",
-        outcome.report().diagnostics()
-    );
+    // The door of 0.9 m has a clear width below 0.80 m, which is the hint „schmale Tür“ (#347),
+    // and nothing else.
+    let codes: Vec<_> = outcome
+        .report()
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.code())
+        .collect();
+    assert_eq!(codes, [Some("narrowDoor")]);
     assert_eq!(outcome.new_entity_ids(), ["door-001"]);
     assert_eq!(
         outcome

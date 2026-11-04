@@ -170,7 +170,12 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                     module
                         .validate(snapshot, record, json)
                         .iter()
-                        .any(|diagnostic| diagnostic.severity() == ValidationSeverity::Warning)
+                        .any(|diagnostic| {
+                            // The hint „schmale Tür“ depends on the Project Settings, not on
+                            // the opening and its wall, and is no misfit.
+                            diagnostic.severity() == ValidationSeverity::Warning
+                                && diagnostic.code() != Some("narrowDoor")
+                        })
                 }),
                 metadata: DerivedOutputMetadata::new(
                     object.id(),

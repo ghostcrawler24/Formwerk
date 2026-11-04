@@ -71,6 +71,11 @@ export interface ViewportViewProps {
   /** Each new value shows the whole scene again (see {@link Viewport.showAll}). */
   showAllSignal?: number;
   /**
+   * Each new `signal` moves the view to `point` (see {@link Viewport.centerOn}), e.g. to the
+   * component a click on a row of the panel *Prüfung* names (#347); without it, the view stays.
+   */
+  centreOn?: { readonly point: ProjectPoint; readonly signal: number } | null;
+  /**
    * The preview of an open AI Change Set (#223, see {@link Viewport.setProposed}); without
    * it, none.
    */
@@ -112,6 +117,7 @@ export function ViewportView({
   onDrag,
   onScale,
   showAllSignal = 0,
+  centreOn = null,
   proposed = null,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -200,6 +206,12 @@ export function ViewportView({
       viewport.current?.showAll();
     }
   }, [showAllSignal]);
+
+  useLayoutEffect(() => {
+    if (centreOn !== null) {
+      viewport.current?.centerOn(centreOn.point);
+    }
+  }, [centreOn]);
 
   useLayoutEffect(() => {
     viewport.current?.setPreview(preview);

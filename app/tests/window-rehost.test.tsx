@@ -122,6 +122,7 @@ test("the Pet Palette of a selected window offers „In andere Wand verschieben�
     "Entlang der Wand verschieben",
     "Öffnung multiplizieren",
     "In andere Wand verschieben",
+    "In Wand einpassen",
   ]);
 
   fireEvent.click(within(palette()!).getByRole("button", { name: "In andere Wand verschieben" }));

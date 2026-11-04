@@ -308,6 +308,13 @@ pub enum ProjectChange {
     /// opening of the wall is a Validation Error that blocks it, a door reaching beyond the
     /// wall only a warning.
     CreateDoor(crate::NewDoor),
+    /// „In Wand einpassen“ (#347): the windows and doors with these IDs that reach beyond their
+    /// wall are brought into it, in one change: the centre is shifted into the wall, and the
+    /// width or the height is shrunk only where the opening is wider or taller than the wall,
+    /// the anchor stays. An opening that fits stays as it is. No ID and an ID that is no
+    /// window or door are an invalid change; an overlap with another opening afterwards is a
+    /// Validation Error that blocks it (ADR 0014).
+    FitOpenings(Vec<String>),
 }
 
 /// Input of „Wand anlegen“, in metres.

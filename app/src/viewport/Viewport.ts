@@ -574,10 +574,20 @@ export class Viewport {
     this.#updateCamera();
   }
 
+  /**
+   * Moves the view so that `point` is in its middle, the scale staying (#347), e.g. to show
+   * a component a panel names.
+   */
+  centerOn(point: ProjectPoint): void {
+    this.#centre = { x: point.x, y: point.y };
+    this.#updateCamera();
+  }
+
   /** What the viewport shows, as plain data. */
   content(): ViewportContent {
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
+      centre: this.#centre,
       objectIds: this.#objects.children.map((object) => object.name),
       underlayIds: this.#underlay.children.map((object) => object.name),
       preview: this.#preview.map((shape) =>
@@ -1330,8 +1340,8 @@ export class Viewport {
       height: this.#height,
       centre: this.#centre,
       shownOf: (ids) => this.#shownOf(ids),
-      addLabel: (className, text, point, left, top) =>
-        this.#addLabel(className, text, point, left, top),
+      addLabel: (className, text, point, left, top, tooltip) =>
+        this.#addLabel(className, text, point, left, top, tooltip),
     };
     for (const shape of this.#preview) {
       drawPreviewShape(shape, context);
@@ -1342,10 +1352,20 @@ export class Viewport {
    * Puts the text `text` as an element of the class `className` over the canvas, its top
    * left corner `left` and `top` px on the screen from `point`.
    */
-  #addLabel(className: string, text: string, point: ProjectPoint, left: number, top: number): void {
+  #addLabel(
+    className: string,
+    text: string,
+    point: ProjectPoint,
+    left: number,
+    top: number,
+    tooltip?: string,
+  ): void {
     const label = document.createElement("div");
     label.className = className;
     label.textContent = text;
+    if (tooltip !== undefined) {
+      label.title = tooltip;
+    }
     // In px from the top left corner of the element.
     const { x, y } = point;
     label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + left}px`;

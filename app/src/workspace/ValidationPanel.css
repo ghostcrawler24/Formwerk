@@ -59,8 +59,24 @@
   color: var(--danger);
 }
 
-.validation-geometry .validation-level {
+.validation-geometry .validation-level,
+.validation-hint .validation-level {
   color: var(--dim);
+}
+
+/* A row with the ID of a component takes the view to it (#347). */
+.validation-jump {
+  cursor: pointer;
+}
+
+.validation-jump:hover,
+.validation-jump:focus-visible {
+  background: var(--line-faint);
+}
+
+.validation-fit {
+  display: block;
+  margin-top: 4px;
 }
 
 .validation-id {

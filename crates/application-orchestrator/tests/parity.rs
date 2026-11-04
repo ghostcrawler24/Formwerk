@@ -315,7 +315,7 @@ fn door(wall: &str, distance: f64, hinge: &str, swing: &str) -> serde_json::Valu
         "hingeSide": hinge,
         "swingSide": swing,
         "parameters": [
-            { "key": "width", "value": 0.9 },
+            { "key": "width", "value": 1.0 },
             { "key": "height", "value": 2.1 },
             { "key": "layerRef", "value": "layer-001" },
         ],
@@ -411,7 +411,7 @@ fn tuer_blattarten() {
                     json!([{ "key": "leaf.kind", "value": "glazedCutout" }])
                 )]),
             ),
-            change_door(json!([{ "key": "leaf.cutout.width", "value": 0.6 }])),
+            change_door(json!([{ "key": "leaf.cutout.width", "value": 0.8 }])),
             change_door(json!([
                 { "key": "leaf.kind", "value": "allGlass" },
                 { "key": "undercut", "value": 0.0 },
@@ -591,6 +591,44 @@ fn oeffnung_verschieben() {
                 "moveOpenings",
                 json!([[{ "entityId": "window-001", "centerDistance": 1.0 }]]),
             ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// A door 0.9 m wide at `distance` in `wall`, whose clear width of 0.78 m is below the standard
+/// minimum of 0.80 m (the hint „schmale Tür“, #347).
+fn narrow_door(wall: &str, distance: f64) -> serde_json::Value {
+    let mut door = door(wall, distance, "left", "left");
+    door["parameters"][0]["value"] = json!(0.9);
+    door
+}
+
+/// A window 1.0 m wide at `distance` in `wall` with its sill at 1.0 m and 2.0 m high, which
+/// reaches beyond the 2.8 m of the walls of these tests.
+fn tall_window(wall: &str, distance: f64) -> serde_json::Value {
+    let mut window = window(wall, distance, "center", "left");
+    window["parameters"][1]["value"] = json!(2.0);
+    window["parameters"][2]["value"] = json!(1.0);
+    window
+}
+
+#[test]
+fn in_wand_einpassen() {
+    check_parity(
+        "in-wand-einpassen",
+        "„In Wand einpassen“ (#347): ein Fenster über Wandende und Wandhöhe hinaus (verschoben), \
+         dasselbe noch einmal (kein Schritt), keine Öffnung / eine ID ohne Öffnung (Fehler), \
+         eine schmale Tür (Hinweis), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWindow", json!([tall_window("wall-001", 5.8)])),
+            call("fitOpenings", json!([["window-001"]])),
+            call("fitOpenings", json!([["window-001"]])),
+            call("fitOpenings", json!([[]])),
+            call("fitOpenings", json!([["window-009"]])),
+            call("createWall", json!([wall([0.0, 4.0], [6.0, 4.0])])),
+            call("createDoor", json!([narrow_door("wall-002", 3.0)])),
             call("undo", json!([])),
         ],
     );

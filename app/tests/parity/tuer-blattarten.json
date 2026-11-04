@@ -172,7 +172,7 @@
           "parameters": [
             {
               "key": "width",
-              "value": 0.9
+              "value": 1.0
             },
             {
               "key": "height",
@@ -265,11 +265,11 @@
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ],
                       [
@@ -284,7 +284,7 @@
                     "entityId": "wall-001",
                     "points": [
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
@@ -296,7 +296,7 @@
                         0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ]
                     ],
@@ -307,19 +307,19 @@
                     "entityId": "door-001",
                     "points": [
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ]
                     ],
@@ -333,16 +333,16 @@
                     "hostId": "wall-001",
                     "kind": "door",
                     "centerDistance": 2.0,
-                    "width": 0.9,
+                    "width": 1.0,
                     "bottom": 0.0,
                     "top": 2.1,
                     "ends": [
                       [
-                        1.55,
+                        1.5,
                         0.0
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.0
                       ]
                     ],
@@ -367,7 +367,7 @@
         [
           {
             "key": "leaf.cutout.width",
-            "value": 0.6
+            "value": 0.8
           }
         ]
       ],
@@ -380,10 +380,10 @@
               "severity": "error",
               "entityId": "door-001",
               "recordPath": "objects/wall-001/door-001.json",
-              "message": "door opening door-001 leaf.cutout must lie inside the leaf 0.78 × 2.03"
+              "message": "door opening door-001 leaf.cutout must lie inside the leaf 0.88 × 2.03"
             }
           ],
-          "message": "Die Einstellungen wurden nicht geändert: door opening door-001 leaf.cutout must lie inside the leaf 0.78 × 2.03.",
+          "message": "Die Einstellungen wurden nicht geändert: door opening door-001 leaf.cutout must lie inside the leaf 0.88 × 2.03.",
           "entries": [],
           "state": {
             "name": "tuer-blattarten",
@@ -448,11 +448,11 @@
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ],
                       [
@@ -467,7 +467,7 @@
                     "entityId": "wall-001",
                     "points": [
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
@@ -479,7 +479,7 @@
                         0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ]
                     ],
@@ -490,19 +490,19 @@
                     "entityId": "door-001",
                     "points": [
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ]
                     ],
@@ -516,16 +516,16 @@
                     "hostId": "wall-001",
                     "kind": "door",
                     "centerDistance": 2.0,
-                    "width": 0.9,
+                    "width": 1.0,
                     "bottom": 0.0,
                     "top": 2.1,
                     "ends": [
                       [
-                        1.55,
+                        1.5,
                         0.0
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.0
                       ]
                     ],
@@ -639,11 +639,11 @@
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ],
                       [
@@ -658,7 +658,7 @@
                     "entityId": "wall-001",
                     "points": [
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
@@ -670,7 +670,7 @@
                         0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ]
                     ],
@@ -681,19 +681,19 @@
                     "entityId": "door-001",
                     "points": [
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ]
                     ],
@@ -707,16 +707,16 @@
                     "hostId": "wall-001",
                     "kind": "door",
                     "centerDistance": 2.0,
-                    "width": 0.9,
+                    "width": 1.0,
                     "bottom": 0.0,
                     "top": 2.1,
                     "ends": [
                       [
-                        1.55,
+                        1.5,
                         0.0
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.0
                       ]
                     ],
@@ -823,11 +823,11 @@
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ],
                       [
@@ -842,7 +842,7 @@
                     "entityId": "wall-001",
                     "points": [
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
@@ -854,7 +854,7 @@
                         0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ]
                     ],
@@ -865,19 +865,19 @@
                     "entityId": "door-001",
                     "points": [
                       [
-                        1.55,
+                        1.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         -0.12
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.12
                       ],
                       [
-                        1.55,
+                        1.5,
                         0.12
                       ]
                     ],
@@ -891,16 +891,16 @@
                     "hostId": "wall-001",
                     "kind": "door",
                     "centerDistance": 2.0,
-                    "width": 0.9,
+                    "width": 1.0,
                     "bottom": 0.0,
                     "top": 2.1,
                     "ends": [
                       [
-                        1.55,
+                        1.5,
                         0.0
                       ],
                       [
-                        2.45,
+                        2.5,
                         0.0
                       ]
                     ],

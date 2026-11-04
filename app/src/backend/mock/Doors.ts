@@ -177,6 +177,9 @@ export const MOCK_DOOR_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_DOOR_PARA
   ({ key, readOnly }) => key !== "description" && readOnly !== true,
 );
 
+/** The code of the hint „schmale Tür“, as the kernel gives it (#347). */
+export const NARROW_DOOR = "narrowDoor";
+
 /** The standard values of the Werkzeug-Voreinstellungen of the door, as in the core. */
 export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   width: 1,

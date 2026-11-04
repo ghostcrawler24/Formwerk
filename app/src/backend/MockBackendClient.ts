@@ -101,6 +101,7 @@ import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
 import { createDoor } from "./mock/changes/CreateDoor";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
+import { fitOpenings } from "./mock/changes/FitOpenings";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
 import { multiplyOpening } from "./mock/changes/MultiplyOpening";
 import { rehostOpening } from "./mock/changes/RehostOpening";
@@ -887,6 +888,15 @@ export class MockBackendClient implements BackendClient {
   /** „Tür anlegen“ (#335), see {@link createDoor}. */
   createDoor(door: NewDoor): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(createDoor(door), "Tür anlegen", "Die Tür wurde nicht angelegt");
+  }
+
+  /** „In Wand einpassen“ (#347), see {@link fitOpenings}. */
+  fitOpenings(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      fitOpenings(entityIds),
+      "In Wand einpassen",
+      "Die Öffnung wurde nicht in die Wand eingepasst",
+    );
   }
 
   /** „Öffnung verschieben“ (#337), see {@link moveOpenings}. */

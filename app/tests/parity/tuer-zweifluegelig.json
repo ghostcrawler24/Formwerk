@@ -172,7 +172,7 @@
           "parameters": [
             {
               "key": "width",
-              "value": 0.9
+              "value": 1.0
             },
             {
               "key": "height",

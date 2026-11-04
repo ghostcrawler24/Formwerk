@@ -29,6 +29,9 @@ export const OPENING_DOES_NOT_FIT = "openingDoesNotFit";
 /** The code of the Validation Error „Öffnungen überschneiden sich“, as the kernel gives it. */
 export const OPENINGS_OVERLAP = "openingsOverlap";
 
+/** An opening reaches beyond its wall only by more than this many metres, as in the core. */
+const FIT_TOLERANCE = 1e-9;
+
 /** The parameter values of a window in the mock, by key of {@link MOCK_WINDOW_PARAMETERS}. */
 export type MockWindowParameters = Record<string, ParameterValue | null>;
 
@@ -662,10 +665,10 @@ function fitMessages(opening: SceneOpening, wall: SceneWall): string[] {
     opening.centerDistance - opening.width / 2,
     opening.centerDistance + opening.width / 2,
   ];
-  if (from < 0 || to > length) {
+  if (from < -FIT_TOLERANCE || to > length + FIT_TOLERANCE) {
     messages.push(`${name} extends beyond host wall length ${length}`);
   }
-  if (opening.bottom < 0 || opening.top > wall.height) {
+  if (opening.bottom < -FIT_TOLERANCE || opening.top > wall.height + FIT_TOLERANCE) {
     messages.push(`${name} extends beyond host wall height ${wall.height}`);
   }
   return messages;

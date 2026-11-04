@@ -113,6 +113,8 @@ fn a_join_after_which_a_window_no_longer_fits_goes_through_and_the_state_carries
         .diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Warning)
+        // The door of 0.9 m of the fixture is narrow (#347), which is no subject here.
+        .filter(|diagnostic| diagnostic.code.as_deref() != Some("narrowDoor"))
         .map(|diagnostic| {
             (
                 diagnostic.entity_id.as_deref(),

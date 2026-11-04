@@ -324,7 +324,7 @@ fn an_opening_that_does_not_fit_into_its_wall_is_valid_with_a_warning() {
     );
     fixture.write(
         "objects/wall-001/door-too-high.json",
-        opening_record("door", "door-too-high", 1.0, 0.9, 0.0, 3.0),
+        opening_record("door", "door-too-high", 1.0, 1.0, 0.0, 3.0),
     );
 
     let report = validate(&fixture);
@@ -358,14 +358,14 @@ fn an_opening_that_does_not_fit_into_its_wall_is_valid_with_a_warning() {
 #[test]
 fn two_openings_of_one_wall_that_overlap_are_a_validation_error_naming_both() {
     let fixture = ProjectFixture::new();
-    // Window from 1.0 to 2.0 m, door from 1.5 to 2.4 m, both from the floor up.
+    // Window from 1.0 to 2.0 m, door from 1.45 to 2.45 m, both from the floor up.
     fixture.write(
         "objects/wall-001/window-001.json",
         opening_record("window", "window-001", 1.5, 1.0, 0.0, 2.0),
     );
     fixture.write(
         "objects/wall-001/door-001.json",
-        opening_record("door", "door-001", 1.95, 0.9, 0.0, 2.1),
+        opening_record("door", "door-001", 1.95, 1.0, 0.0, 2.1),
     );
 
     let report = validate(&fixture);

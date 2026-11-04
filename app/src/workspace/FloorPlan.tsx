@@ -140,7 +140,14 @@ export function FloorPlan({
     storeys,
     onChanged,
   });
-  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within);
+  // The point of the project the plan was last moved to by the panel *Prüfung* (#347).
+  const [centreOn, setCentreOn] = useState<{ point: ProjectPoint; signal: number } | null>(null);
+  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within, (entityId) => {
+    const point = placeOf(scene, entityId);
+    if (point !== null) {
+      setCentreOn((last) => ({ point, signal: (last?.signal ?? 0) + 1 }));
+    }
+  });
   const { userOrigin } = aids;
   // Where the last click in the plan was, in px from its top left corner, for the Pet
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
@@ -162,14 +169,31 @@ export function FloorPlan({
   useLayoutEffect(() => {
     setSegmentAt(segmentOpen ? (at) => at ?? clickAt : null);
   }, [segmentOpen, clickAt]);
-  // The user origin and the Markierungsbereich, if set, in the preview of every tool.
+  // The warning signs of the openings that do not fit their walls (#347), the user origin and
+  // the Markierungsbereich, if set, in the preview of every tool.
+  const warnings = useMemo(
+    (): readonly PreviewShape[] =>
+      (scene.openings ?? []).flatMap((opening) =>
+        opening.warning
+          ? [
+              {
+                kind: "warningSign",
+                point: placeOf(scene, opening.entityId) ?? { x: 0, y: 0 },
+                text: `${opening.entityId} passt nicht in die Wand`,
+              } as const,
+            ]
+          : [],
+      ),
+    [scene],
+  );
   const preview = useMemo(
     (): readonly PreviewShape[] => [
+      ...warnings,
       ...(userOrigin === null ? [] : [{ kind: "userOrigin", point: userOrigin } as const]),
       ...(marquee === null ? [] : [marqueeOutline(marquee.points)]),
       ...tools.preview,
     ],
-    [userOrigin, marquee, tools.preview],
+    [warnings, userOrigin, marquee, tools.preview],
   );
   // The pointer, its place over the plan and its coordinates in the status bar (#197).
   const pointer = usePointerState({ aids, preview, tool: tools.pointerTool });
@@ -243,6 +267,7 @@ export function FloorPlan({
         onDrag={tools.onDrag}
         onScale={followScale}
         showAllSignal={showAllSignal}
+        centreOn={centreOn}
       />
       <div className="floor-plan-navigation">
         <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
@@ -383,4 +408,18 @@ function RenovationFilterChoice({
       ))}
     </select>
   );
+}
+
+/**
+ * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
+ * the ends of a window or door, of the axis of a wall; `null` for another component or one the
+ * scene lacks.
+ */
+function placeOf(scene: StoreyScene, entityId: string): ProjectPoint | null {
+  const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
+  const ends =
+    opening?.ends ?? scene.walls.find((candidate) => candidate.entityId === entityId)?.axis;
+  return ends === undefined
+    ? null
+    : { x: (ends[0][0] + ends[1][0]) / 2, y: (ends[0][1] + ends[1][1]) / 2 };
 }

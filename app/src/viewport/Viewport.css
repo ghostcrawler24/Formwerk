@@ -59,6 +59,15 @@
   pointer-events: none;
 }
 
+/* The warning sign of a component the Prüfung warns about (#347), above its place in the plan. */
+.viewport-warning-sign {
+  position: absolute;
+  font-size: 16px;
+  line-height: 16px;
+  color: var(--warning, #d98a00);
+  white-space: nowrap;
+}
+
 /* The sign „+“ (or „++“) of a copy left of and above the pointer (#147); the viewport
    places it in px. It lets the pointer through to the canvas. */
 .viewport-copy-sign {

@@ -41,10 +41,16 @@ pub struct ProjectSettings {
     /// `settings.minimumSlope` (#314): the least slope of a flat roof in per cent below which
     /// validation warns; 1.5 by default.
     pub minimum_slope: f64,
+    /// `settings.minimumDoorClearWidth` (#347): the least clear width of a door in metres
+    /// below which validation gives the hint „schmale Tür“; 0.80 by default.
+    pub minimum_door_clear_width: f64,
 }
 
 /// The default of `settings.minimumSlope`, in per cent.
 const MINIMUM_SLOPE: f64 = 1.5;
+
+/// The default of `settings.minimumDoorClearWidth`, in metres.
+const MINIMUM_DOOR_CLEAR_WIDTH: f64 = 0.8;
 
 /// `settings.units`: the units lengths, areas, volumes and angles are entered and shown
 /// in, each with its decimals. Stored is always m, m², m³ and degrees.
@@ -235,6 +241,18 @@ fn project_settings_definitions() -> Vec<ParameterDefinition> {
                 ParameterKind::Number,
             )
         },
+        ParameterDefinition {
+            min: Some(ParameterBound {
+                value: 0.0,
+                inclusive: true,
+            }),
+            ..parameter(
+                "minimumDoorClearWidth",
+                "Mindestbreite Tür, lichtes Maß",
+                ParameterGroup::General,
+                ParameterKind::Length,
+            )
+        },
     ]
 }
 
@@ -271,6 +289,10 @@ impl ProjectSettings {
             ),
             ("referenceElevation", number(self.reference_elevation)),
             ("minimumSlope", number(self.minimum_slope)),
+            (
+                "minimumDoorClearWidth",
+                number(self.minimum_door_clear_width),
+            ),
         ]
         .into_iter()
         .map(|(key, value)| ParameterSetting {
@@ -338,6 +360,10 @@ pub fn project_settings(snapshot: &ProjectSnapshot) -> ProjectSettings {
         minimum_slope: match read("minimumSlope") {
             Some(ParameterValue::Number(number)) if number >= 0.0 && number.is_finite() => number,
             _ => MINIMUM_SLOPE,
+        },
+        minimum_door_clear_width: match read("minimumDoorClearWidth") {
+            Some(ParameterValue::Number(number)) if number >= 0.0 && number.is_finite() => number,
+            _ => MINIMUM_DOOR_CLEAR_WIDTH,
         },
     }
 }
@@ -443,6 +469,14 @@ pub(crate) fn validate_project_settings(
             .is_some_and(|number| number >= 0.0 && number.is_finite())
     }) {
         error("settings.minimumSlope must be a number of at least 0".to_string());
+    }
+
+    if settings.get("minimumDoorClearWidth").is_some_and(|value| {
+        !value
+            .as_f64()
+            .is_some_and(|number| number >= 0.0 && number.is_finite())
+    }) {
+        error("settings.minimumDoorClearWidth must be a number of at least 0".to_string());
     }
 }
 

@@ -57,6 +57,7 @@ mod door_creation;
 mod error;
 mod history;
 mod model_commit;
+mod opening_fit;
 mod opening_move;
 mod opening_multiply;
 mod opening_rehost;

@@ -24,7 +24,12 @@ import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { openingWarnings, openingsOf, withOpenings } from "./Openings";
-import { openingOutline, openingParameters, openingsOnLayers } from "./OpeningSettings";
+import {
+  narrowDoorHints,
+  openingOutline,
+  openingParameters,
+  openingsOnLayers,
+} from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
@@ -614,7 +619,7 @@ export function derivedState(
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingWarnings(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingWarnings(state), ...narrowDoorHints(state)],
     scenes: shown
       .map((scene, index) => withMockPlan(scene, withOpenings(copy.scenes[index]).openings ?? []))
       .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),

@@ -34,6 +34,7 @@ mod line_types;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod opening_fit;
 mod opening_move;
 mod opening_multiply;
 mod opening_rehost;

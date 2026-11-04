@@ -71,7 +71,14 @@ export interface PreviewContext {
    * Puts the text `text` as an element of the class `className` over the canvas, its top
    * left corner `left` and `top` px on the screen from `point`.
    */
-  addLabel(className: string, text: string, point: ProjectPoint, left: number, top: number): void;
+  addLabel(
+    className: string,
+    text: string,
+    point: ProjectPoint,
+    left: number,
+    top: number,
+    tooltip?: string,
+  ): void;
 }
 
 /** Draws the shape `shape` of one kind into `context`. */
@@ -333,6 +340,12 @@ const PREVIEW_DRAWERS = {
         -LABEL_OFFSET_PIXELS - 16,
         -LABEL_OFFSET_PIXELS - 16,
       ),
+    screenBound: true,
+  },
+  // Above the point, a triangle with an exclamation mark; its text is the tooltip.
+  warningSign: {
+    draw: (shape, context) =>
+      context.addLabel("viewport-warning-sign", "\u26A0", shape.point, -8, -26, shape.text),
     screenBound: true,
   },
 } as const satisfies { [K in PreviewShape["kind"]]: PreviewEntry<K> };

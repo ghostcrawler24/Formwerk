@@ -227,3 +227,55 @@ pub(super) fn bottom_above_floor(
     };
     Some(round_coordinate(edge + reference))
 }
+
+/// „In Wand einpassen“ (#347) for the height of the opening `json` in its wall `host_json`
+/// of the height `wall_height`: its bottom edge above the floor of the wall is shifted into
+/// `0 ..= wall_height`, and the height is shrunk to the wall only where the opening is taller
+/// than it, from the floor. The anchor stays: the value is written at the fixed edge,
+/// `headHeight` with the anchor at the top, else the field of the bottom edge, measured from
+/// the reference as before. `None` if a value or the reference is unreadable.
+pub(crate) fn fit_into_height(
+    snapshot: &ProjectSnapshot,
+    host_json: &Value,
+    json: &mut Value,
+    wall_height: f64,
+) -> Option<()> {
+    let height = number_field(json.pointer("/parameters/opening")?, "height")?;
+    let bottom = bottom_above_floor(snapshot, host_json, json, height, &BOTTOM_KEYS)?;
+    let at_top = anchored_at_top(json);
+    let parameters = json.get("parameters")?;
+    let bottom_key = BOTTOM_KEYS
+        .into_iter()
+        .find(|key| number_field(parameters, key).is_some());
+    let edge = if at_top {
+        head_height(json)? - height
+    } else {
+        number_field(parameters, bottom_key?)?
+    };
+    let reference = bottom - edge;
+    let [new_bottom, new_height] = if height >= wall_height {
+        [0.0, wall_height]
+    } else {
+        [bottom.clamp(0.0, wall_height - height), height]
+    };
+    let parameters = json.get_mut("parameters")?.as_object_mut()?;
+    let put = |parent: &mut serde_json::Map<String, Value>, key: &str, value: f64| {
+        let value = round_coordinate(value);
+        if parent
+            .get(key)
+            .and_then(Value::as_f64)
+            .is_none_or(|old| (old - value).abs() > 1e-9)
+        {
+            parent.insert(key.to_string(), Value::from(value));
+        }
+    };
+    if let Some(opening) = parameters.get_mut("opening").and_then(Value::as_object_mut) {
+        put(opening, "height", new_height);
+    }
+    if at_top {
+        put(parameters, HEAD_HEIGHT, new_bottom + new_height - reference);
+    } else {
+        put(parameters, bottom_key?, new_bottom - reference);
+    }
+    Some(())
+}

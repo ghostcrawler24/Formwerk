@@ -49,11 +49,14 @@ fn module(kind: ComponentKind) -> &'static dyn ComponentModule {
     component_module(&kind).expect("a known kind has a module")
 }
 
+/// The messages of the validation of the entity `id`, without the hint „schmale Tür“ (#347):
+/// the door of the fixture is 0.9 m wide, which is narrow, and is no subject of these tests.
 fn messages(module: &dyn ComponentModule, snapshot: &ProjectSnapshot, id: &str) -> Vec<String> {
     let (record, json) = record(snapshot, id);
     module
         .validate(snapshot, record, json)
         .iter()
+        .filter(|diagnostic| diagnostic.code() != Some("narrowDoor"))
         .map(|diagnostic| diagnostic.message().to_string())
         .collect()
 }

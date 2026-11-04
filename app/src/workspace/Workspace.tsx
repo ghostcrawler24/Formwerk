@@ -401,6 +401,8 @@ function workspaceRegistrations({
         <ValidationPanel
           diagnostics={shownDiagnostics(project.diagnostics, inputAids.environment.hints)}
           geometryHints={project.geometryHints}
+          targets={selectionTargets}
+          handleChange={handleChange}
         />
       ),
     },

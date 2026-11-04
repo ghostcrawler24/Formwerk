@@ -147,7 +147,7 @@ test("Projekt-Einstellungen shows info, units and elevation and sends only what 
     within(dialog)
       .getAllByRole("group")
       .map((group) => group.querySelector("legend")?.textContent),
-  ).toEqual(["Projektinfo", "Einheiten", "Höhenbezug", "Gefälle"]);
+  ).toEqual(["Projektinfo", "Einheiten", "Höhenbezug", "Gefälle", "Allgemein"]);
   expect(within(dialog).getByRole("textbox", { name: "Projektname" })).toHaveValue("Musterhaus");
   // #314: the least slope of a flat roof, 1.5 % by default.
   expect(

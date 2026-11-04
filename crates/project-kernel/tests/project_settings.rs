@@ -87,6 +87,7 @@ fn a_project_without_settings_has_the_defaults() {
                 angle_decimals: 1,
             },
             minimum_slope: 1.5,
+            minimum_door_clear_width: 0.8,
         }
     );
     assert!(validate_project_path(fixture.path()).unwrap().is_success());
@@ -192,6 +193,7 @@ fn the_parameter_list_of_the_project_settings_names_info_units_and_elevation() {
             ("units.angleDecimals", ParameterGroup::Units),
             ("referenceElevation", ParameterGroup::Elevation),
             ("minimumSlope", ParameterGroup::Slope),
+            ("minimumDoorClearWidth", ParameterGroup::General),
         ]
     );
     let length = list.iter().find(|p| p.key == "units.length").unwrap();
@@ -249,6 +251,7 @@ fn the_values_of_the_settings_follow_the_parameter_list() {
             set("units.angleDecimals", number(1.0)),
             set("referenceElevation", number(0.0)),
             set("minimumSlope", number(1.5)),
+            set("minimumDoorClearWidth", number(0.8)),
         ]
     );
 }

@@ -236,6 +236,16 @@ export function WorkEnvironmentDialog({
               onChange={(event) => setHints({ ...hints, smallSlope: event.target.checked })}
             />
           </label>
+          <label className="parameter-field">
+            <span>Hinweis bei schmaler Tür</span>
+            <input
+              type="checkbox"
+              aria-label="Hinweis bei schmaler Tür"
+              title="Die Prüfung meldet eine Tür, deren lichte Breite unter der Mindestbreite der Projekt-Einstellungen liegt"
+              checked={hints.narrowDoor}
+              onChange={(event) => setHints({ ...hints, narrowDoor: event.target.checked })}
+            />
+          </label>
         </fieldset>
       </div>
       <div className="dialog-buttons">

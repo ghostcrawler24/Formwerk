@@ -18,9 +18,19 @@ use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{
     ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
 };
+use crate::project_settings::project_settings;
 use crate::representation::string_field;
-use crate::validation::ValidationDiagnostic;
+use crate::validation::{ValidationDiagnostic, ValidationSeverity};
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+
+/// The code of the hint „schmale Tür“ (#347): the clear width of the door is below
+/// `minimumDoorClearWidth` of the Project Settings. A warning of its own kind, which the UI
+/// tells apart from a misfit by this code.
+const NARROW_DOOR: &str = "narrowDoor";
+
+/// A tolerance for the comparison of the clear width with the minimum, in metres: a door of
+/// exactly the minimum is wide enough, also after rounding.
+const NARROW_TOLERANCE: f64 = 1e-9;
 
 pub(super) struct Door;
 
@@ -37,6 +47,7 @@ impl ComponentModule for Door {
             "Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.",
             "Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double): die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.",
             "Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.",
+            "Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.",
             "Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts) oder ist ganz aus Glas (allGlass); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.",
             "Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.",
             "Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.",
@@ -107,6 +118,13 @@ impl ComponentModule for Door {
                 format!("door opening {id} {message}"),
             )
         }));
+        // A door that is no valid Subblock of a wall gets the hint only once that is mended.
+        if !diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity() == ValidationSeverity::Error)
+        {
+            diagnostics.extend(narrow_door(snapshot, record, json));
+        }
         diagnostics
     }
 
@@ -117,4 +135,25 @@ impl ComponentModule for Door {
     fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
         opening::quantities(snapshot, json)
     }
+}
+
+/// The hint „schmale Tür“ for the door `json` if its clear width is below the minimum of the
+/// Project Settings; none for a door without a readable size.
+fn narrow_door(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    json: &Value,
+) -> Option<ValidationDiagnostic> {
+    let clear_width = fields::clear_size(json)?[0];
+    let minimum = project_settings(snapshot).minimum_door_clear_width;
+    (clear_width < minimum - NARROW_TOLERANCE).then(|| {
+        let id = string_field(json, "id").unwrap_or("<unknown>");
+        ValidationDiagnostic::warning(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "door {id} has a clear width of {clear_width} m, below the minimum of {minimum} m"
+            ),
+        )
+        .with_code(NARROW_DOOR)
+    })
 }

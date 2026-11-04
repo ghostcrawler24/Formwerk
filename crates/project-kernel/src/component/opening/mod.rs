@@ -6,7 +6,7 @@
 //! and its check in `reveal.rs` (#343).
 
 pub(in crate::component) mod fields;
-pub(in crate::component) mod height;
+pub(crate) mod height;
 pub(crate) mod reveal;
 pub(crate) mod typed;
 
@@ -36,6 +36,10 @@ const OPENING_DOES_NOT_FIT: &str = "openingDoesNotFit";
 /// The code of the Validation Error „Öffnungen überschneiden sich“ (#330): two openings of
 /// one wall cover a common area of it.
 const OPENINGS_OVERLAP: &str = "openingsOverlap";
+
+/// An opening reaches beyond its wall only by more than this many metres, so that one brought
+/// exactly to the edge by „In Wand einpassen“ (#347) does not, also after rounding.
+const FIT_TOLERANCE: f64 = 1e-9;
 
 /// Two openings count as overlapping only by more than this many metres, so that openings
 /// which touch, also after rounding, do not.
@@ -184,7 +188,7 @@ pub(super) fn validate(
     if let Some(wall_length) = host_json.and_then(wall_axis_length) {
         let left_edge = center_distance - width / 2.0;
         let right_edge = center_distance + width / 2.0;
-        if left_edge < 0.0 || right_edge > wall_length {
+        if left_edge < -FIT_TOLERANCE || right_edge > wall_length + FIT_TOLERANCE {
             diagnostics.push(warning(format!(
                 "{object_type} opening {id} extends beyond host wall length {wall_length}"
             )));
@@ -235,7 +239,7 @@ pub(super) fn validate(
         return diagnostics;
     };
 
-    if offset < 0.0 || offset + height > wall_height {
+    if offset < -FIT_TOLERANCE || offset + height > wall_height + FIT_TOLERANCE {
         diagnostics.push(warning(format!(
             "{object_type} opening {id} extends beyond host wall height {wall_height}"
         )));

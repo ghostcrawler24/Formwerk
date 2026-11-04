@@ -985,6 +985,8 @@ fn a_lower_wall_than_its_door_is_valid_with_a_warning_and_the_door_stays_as_it_i
     let warnings = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        // The door of 0.9 m is narrow (#347), which is no subject of this test.
+        .filter(|diagnostic| diagnostic.code() != Some("narrowDoor"))
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
     assert_eq!(

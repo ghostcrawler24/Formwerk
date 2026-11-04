@@ -110,6 +110,7 @@ fn play(
         "offsetWall" => orchestrator.offset_wall(&arg::<String>(args, 0), arg(args, 1)),
         "adjustWalls" => orchestrator.adjust_walls(&arg(args, 0)),
         "moveOpenings" => orchestrator.move_openings(&arg::<Vec<_>>(args, 0)),
+        "fitOpenings" => orchestrator.fit_openings(&arg::<Vec<String>>(args, 0)),
         "multiplyOpening" => orchestrator.multiply_opening(&arg(args, 0)),
         "rehostOpening" => orchestrator.rehost_opening(&arg(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),

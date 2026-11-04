@@ -430,6 +430,8 @@ fn a_window_in_the_cut_off_part_is_valid_with_a_warning_and_stays_as_it_is() {
     let warnings = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        // The door of 0.9 m of the fixture is narrow (#347), which is no subject here.
+        .filter(|diagnostic| diagnostic.code() != Some("narrowDoor"))
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
     assert_eq!(warnings.len(), 1, "{warnings:?}");

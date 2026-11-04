@@ -1,19 +1,25 @@
 import type { GeometryHint, ProjectDiagnostic } from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import type { ChangeHandler } from "./Changes";
+import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import type { HintEnvironment } from "./WorkEnvironment";
 import "./ValidationPanel.css";
 
 /**
  * Of `diagnostics`, those the panel „Prüfung“ and the counters of the status bar show with
- * the group „Hinweise“ of the working environment `hints` (#314): all, but the warnings of a
- * small slope (see {@link isSmallSlopeHint}) only while their switch is on.
+ * the group „Hinweise“ of the working environment `hints` (#314, #347): all, but the warnings
+ * of a small slope (see {@link isSmallSlopeHint}) and the hints of a narrow door (see
+ * {@link isNarrowDoorHint}) only while their switches are on.
  */
 export function shownDiagnostics(
   diagnostics: readonly ProjectDiagnostic[],
   hints: HintEnvironment,
 ): readonly ProjectDiagnostic[] {
-  return hints.smallSlope
-    ? diagnostics
-    : diagnostics.filter((diagnostic) => !isSmallSlopeHint(diagnostic));
+  return diagnostics.filter(
+    (diagnostic) =>
+      (hints.smallSlope || !isSmallSlopeHint(diagnostic)) &&
+      (hints.narrowDoor || !isNarrowDoorHint(diagnostic)),
+  );
 }
 
 /** The code of the warning of a small slope, as the kernel gives it (#314). */
@@ -29,6 +35,21 @@ export function isSmallSlopeHint(diagnostic: ProjectDiagnostic): boolean {
   return diagnostic.severity === "warning" && diagnostic.code === SMALL_SLOPE_CODE;
 }
 
+/** The code of the hint of a narrow door, as the kernel gives it (#347). */
+export const NARROW_DOOR_CODE = "narrowDoor";
+
+/**
+ * Whether `diagnostic` is the hint that the clear width of a door lies below
+ * `minimumDoorClearWidth` of the Project Settings (#347). Told by its code,
+ * {@link NARROW_DOOR_CODE}, not by its wording.
+ */
+export function isNarrowDoorHint(diagnostic: ProjectDiagnostic): boolean {
+  return diagnostic.severity === "warning" && diagnostic.code === NARROW_DOOR_CODE;
+}
+
+/** The code of the warning that an opening does not fit its wall, as the kernel gives it (#330). */
+export const OPENING_DOES_NOT_FIT_CODE = "openingDoesNotFit";
+
 /**
  * The panel „Prüfung“: the Validation Errors and Warnings of the project with level, ID of
  * the Project Entity and message, in the kernel's order, then the geometry hints, each with
@@ -36,14 +57,31 @@ export function isSmallSlopeHint(diagnostic: ProjectDiagnostic): boolean {
  * geometry engine (English in M1). Both lists come with the project state, so a new state
  * after a change replaces what the panel shows. The counters in the status bar do not
  * depend on the panel (see `Workspace`).
+ *
+ * A hint (see {@link isSmallSlopeHint}, {@link isNarrowDoorHint}) has the level „Hinweis“. A
+ * click on a row with the ID of a component selects it in the view shown and moves the view
+ * to it (#347); a row „passt nicht in die Wand“ (see {@link OPENING_DOES_NOT_FIT_CODE}) has
+ * the button „In Wand einpassen“, which sends that change for the opening and gives the
+ * answer to `handleChange`.
  */
 export function ValidationPanel({
   diagnostics,
   geometryHints,
+  targets,
+  handleChange,
 }: {
   diagnostics: readonly ProjectDiagnostic[];
   geometryHints: readonly GeometryHint[];
+  targets: SelectionTargets;
+  handleChange: ChangeHandler;
 }) {
+  const backend = useBackend();
+  const target = useCurrentSelectionTarget(targets);
+  const show = (entityId: string) => {
+    target?.select([entityId], "replace");
+    target?.reveal?.(entityId);
+  };
+  const fit = (entityId: string) => void backend.fitOpenings([entityId]).then(handleChange);
   if (diagnostics.length === 0 && geometryHints.length === 0) {
     return <p className="validation-empty">Keine Fehler, Warnungen oder Geometrie-Hinweise.</p>;
   }
@@ -58,16 +96,36 @@ export function ValidationPanel({
       </thead>
       <tbody>
         {diagnostics.map((diagnostic, index) => (
-          <tr key={`diagnostic-${index}`} className={`validation-${diagnostic.severity}`}>
-            <td className="validation-level">
-              {diagnostic.severity === "error" ? "Fehler" : "Warnung"}
-            </td>
+          <tr
+            key={`diagnostic-${index}`}
+            className={`validation-${isHint(diagnostic) ? "hint" : diagnostic.severity}${diagnostic.entityId === null ? "" : " validation-jump"}`}
+            tabIndex={diagnostic.entityId === null ? undefined : 0}
+            onClick={() => diagnostic.entityId !== null && show(diagnostic.entityId)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && diagnostic.entityId !== null) {
+                show(diagnostic.entityId);
+              }
+            }}
+          >
+            <td className="validation-level">{levelOf(diagnostic)}</td>
             <td className="validation-id">{diagnostic.entityId ?? "—"}</td>
             <td className="validation-message">
               {diagnostic.message}
               {diagnostic.entityId === null && diagnostic.recordPath !== null ? (
                 // Without an ID, the Project Record says where.
                 <span className="validation-record">{diagnostic.recordPath}</span>
+              ) : null}
+              {diagnostic.entityId !== null && diagnostic.code === OPENING_DOES_NOT_FIT_CODE ? (
+                <button
+                  type="button"
+                  className="btn validation-fit"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    fit(diagnostic.entityId!);
+                  }}
+                >
+                  In Wand einpassen
+                </button>
               ) : null}
             </td>
           </tr>
@@ -82,4 +140,14 @@ export function ValidationPanel({
       </tbody>
     </table>
   );
+}
+
+/** Whether `diagnostic` is a hint of the group „Hinweise“ of the working environment. */
+function isHint(diagnostic: ProjectDiagnostic): boolean {
+  return isSmallSlopeHint(diagnostic) || isNarrowDoorHint(diagnostic);
+}
+
+/** The level of `diagnostic` as the panel names it. */
+function levelOf(diagnostic: ProjectDiagnostic): string {
+  return diagnostic.severity === "error" ? "Fehler" : isHint(diagnostic) ? "Hinweis" : "Warnung";
 }

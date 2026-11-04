@@ -558,6 +558,16 @@ backend_commands! {
     fn create_door(door: NewDoor) -> Result<ChangeResult, ErrorMessage>
         => create_door(&door);
 
+    /// „In Wand einpassen“: brings the windows and doors `ids` into their walls: the centre is
+    /// shifted into the wall, width and height are shrunk only where shifting does not reach
+    /// (round the middle of the wall), the anchor stays. One Undo Step „In Wand einpassen“;
+    /// an opening that fits stays as it is. An overlap with another opening afterwards is
+    /// `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht in die
+    /// Wand eingepasst: …“. No ID and an ID that is no window or door are an error with the
+    /// kernel's text.
+    fn fit_openings(ids: Vec<String>) -> Result<ChangeResult, ErrorMessage>
+        => fit_openings(&ids);
+
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
     /// reference line with those of other walls of its Storey, or from the nearest crossing up

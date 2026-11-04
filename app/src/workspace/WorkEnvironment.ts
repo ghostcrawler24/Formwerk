@@ -24,6 +24,12 @@ export interface HintEnvironment {
    * Mindestgefälle der Projekt-Einstellungen liegt; Standard an.
    */
   readonly smallSlope: boolean;
+  /**
+   * Schalter „Hinweis bei schmaler Tür“ (#347): ob das Panel „Prüfung“ und die Zähler der
+   * Statusleiste den Hinweis zeigen, dass das lichte Maß einer Tür unter der Mindestbreite
+   * der Projekt-Einstellungen (`minimumDoorClearWidth`) liegt; Standard an.
+   */
+  readonly narrowDoor: boolean;
 }
 
 /** Gruppe „Zeiger“ der Arbeitsumgebung (#198). */

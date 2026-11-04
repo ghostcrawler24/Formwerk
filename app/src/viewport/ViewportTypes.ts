@@ -498,6 +498,17 @@ export interface PreviewCopySign {
 }
 
 /**
+ * The warning sign (#347) at `point`, the same size on the screen at every zoom, above it:
+ * a component of the plan that the Prüfung warns about, e.g. a window that does not fit its
+ * wall. `text` says why, as the tooltip.
+ */
+export interface PreviewWarningSign {
+  readonly kind: "warningSign";
+  readonly point: ProjectPoint;
+  readonly text: string;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -512,7 +523,8 @@ export type PreviewShape =
   | PreviewLabel
   | PreviewUserOrigin
   | PreviewArea
-  | PreviewCopySign;
+  | PreviewCopySign
+  | PreviewWarningSign;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -647,6 +659,8 @@ export interface ViewportReferenceLine {
 export interface ViewportContent {
   /** The scale of the view, in px per metre. */
   readonly pixelsPerMetre: number;
+  /** The point of the project at the middle of the view, in metres (#347). */
+  readonly centre: ProjectPoint;
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
   /**

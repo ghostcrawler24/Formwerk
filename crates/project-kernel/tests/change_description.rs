@@ -517,6 +517,12 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Tür wurde nicht angelegt",
             false,
         ),
+        (
+            ProjectChange::FitOpenings(vec!["window-001".to_string()]),
+            "In Wand einpassen",
+            "Die Öffnung wurde nicht in die Wand eingepasst",
+            false,
+        ),
     ]
 }
 
@@ -558,10 +564,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::MultiplyOpening(_) => 31,
         ProjectChange::RehostOpening(_) => 32,
         ProjectChange::CreateDoor(_) => 33,
+        ProjectChange::FitOpenings(_) => 34,
     }
 }
 
-const VARIANTS: usize = 34;
+const VARIANTS: usize = 35;
 
 #[test]
 fn every_variant_is_described() {

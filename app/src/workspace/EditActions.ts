@@ -57,6 +57,7 @@ import {
 import { SLOPE_DELETE_ACTION } from "./SlopeDeleteAction";
 import { SLOPE_MOVE_ACTION } from "./SlopeMoveAction";
 import { SLOPE_TURN_ACTION } from "./SlopeTurnAction";
+import { FIT_ACTION } from "./FitAction";
 import { SPLIT_ACTION } from "./SplitAction";
 import { SPLIT_LINE_ACTION } from "./SplitLineAction";
 import { STOREY_MOVE_ACTION } from "./StoreyMoveDialog";
@@ -116,6 +117,8 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   MULTIPLY_OPENING_ACTION,
   // #338
   REHOST_ACTION,
+  // #347: last among the actions of openings.
+  FIT_ACTION,
 ];
 
 /**
@@ -299,11 +302,18 @@ export function contextMenuActions(
   selection: ReadonlySet<string>,
   walls: readonly SceneWall[],
   actions: readonly EditActionDescription[] = EDIT_ACTIONS,
+  place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
+  // The actions for openings (#347) are offered on a selection of openings only.
+  const openingIds = new Set((place?.openings ?? []).map(({ entityId }) => entityId));
+  const onlyOpenings = selection.size > 0 && [...selection].every((id) => openingIds.has(id));
   return offered(
-    actions.filter((action) => action.contextMenu === true),
+    actions.filter(
+      (action) => action.contextMenu === true && (action.forOpenings !== true || onlyOpenings),
+    ),
     selection,
     walls,
+    place,
   );
 }
 
@@ -520,7 +530,11 @@ export function useEditActions({
     edits,
     petPalette,
     closePetPalette: () => setPalette(null),
-    contextMenu: contextMenuActions(selection.ids, walls).map(({ action, reason }) => ({
+    contextMenu: contextMenuActions(selection.ids, walls, EDIT_ACTIONS, {
+      hotspot: { kind: "body", entityId: "" },
+      slabs,
+      openings,
+    }).map(({ action, reason }) => ({
       id: action.id,
       label: action.name,
       disabled: reason !== null,

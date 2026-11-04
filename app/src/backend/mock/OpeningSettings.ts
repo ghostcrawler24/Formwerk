@@ -38,8 +38,10 @@ import {
   MOCK_DOOR_PARAMETERS,
   MOCK_DOOR_PRESET_PARAMETERS,
   MOCK_DOOR_PRESETS,
+  NARROW_DOOR,
   withDoorValue,
 } from "./Doors";
+import { MOCK_MINIMUM_DOOR_CLEAR_WIDTH } from "./ProjectSettings";
 
 /** The opening `entityId` of the project of `state` and the scene that has it, or `null`. */
 export function findOpening(
@@ -127,6 +129,31 @@ export function openingParameters(
     exteriorSide: opening.exteriorSide ?? "left",
     ...revealValues(opening),
   });
+}
+
+/**
+ * The kernel's hints „schmale Tür“ (#347) of every door of `state`, in the order of the scenes:
+ * the clear width of a door below `minimumDoorClearWidth` of the Project Settings, with the
+ * code the UI tells it by (`narrowDoor`). A door of exactly the minimum is wide enough.
+ */
+export function narrowDoorHints(state: MockProjectState): ProjectDiagnostic[] {
+  const minimum = Number(state.projectInfo.minimumDoorClearWidth ?? MOCK_MINIMUM_DOOR_CLEAR_WIDTH);
+  return state.project.scenes.flatMap((scene) =>
+    openingsOf(scene).flatMap((opening) => {
+      const clearWidth = Number(openingParameters(state, opening.entityId)?.clearWidth);
+      return opening.kind === "door" && clearWidth < minimum - 1e-9
+        ? [
+            {
+              severity: "warning" as const,
+              entityId: opening.entityId,
+              recordPath: openingRecordPath(opening),
+              message: `door ${opening.entityId} has a clear width of ${clearWidth} m, below the minimum of ${minimum} m`,
+              code: NARROW_DOOR,
+            },
+          ]
+        : [];
+    }),
+  );
 }
 
 /** The windows and doors of the project of `state` on a Layer `which` takes. */

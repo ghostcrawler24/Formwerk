@@ -25,6 +25,11 @@ export interface SelectionTarget {
    * floor plan those that touch its Markierungsbereich, in 3D those it shows; all without one.
    */
   readonly within: (entityIds: readonly string[]) => readonly string[];
+  /**
+   * Moves the view to the component `entityId` (#347), e.g. for a click on a row of the panel
+   * *Prüfung*; missing where the view cannot, e.g. in 3D.
+   */
+  readonly reveal?: (entityId: string) => void;
 }
 
 /**
@@ -79,11 +84,13 @@ export function useSelectionTarget(
   storeyId: string | null,
   selection: Selection,
   within: (entityIds: readonly string[]) => readonly string[] = (entityIds) => entityIds,
+  reveal?: (entityId: string) => void,
 ): void {
   const ids = selection.ids;
-  const latest = useRef({ selection, within });
+  const canReveal = reveal !== undefined;
+  const latest = useRef({ selection, within, reveal });
   useLayoutEffect(() => {
-    latest.current = { selection, within };
+    latest.current = { selection, within, reveal };
   });
   useEffect(
     () =>
@@ -92,8 +99,9 @@ export function useSelectionTarget(
         ids,
         select: (ids, how) => latest.current.selection.select(ids, how),
         within: (ids) => latest.current.within(ids),
+        reveal: canReveal ? (id) => latest.current.reveal?.(id) : undefined,
       }),
-    [targets, storeyId, ids],
+    [targets, storeyId, ids, canReveal],
   );
 }
 
