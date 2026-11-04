@@ -88,6 +88,7 @@ import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
 import { changeParameters, sprayToolPresets } from "./mock/changes/ChangeParameters";
 import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
+import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
 import { createSlab } from "./mock/changes/CreateSlab";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
 import { createSlabFromWalls } from "./mock/changes/CreateSlabFromWalls";
@@ -314,7 +315,11 @@ export class MockBackendClient implements BackendClient {
   parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
     return this.#query((project) => {
       if (tool === "slab") {
-        return slabParameterList(project.state.attributes);
+        const storeys = project.state.project.storeys.map(({ id, name }) => ({
+          value: id,
+          label: name,
+        }));
+        return slabParameterList(project.state.attributes, storeys);
       }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
@@ -363,8 +368,9 @@ export class MockBackendClient implements BackendClient {
       entityIds.length > 0 &&
       this.#project !== null &&
       entityIds.every((id) => isSlab(this.#project!.state, id));
+    const change = slabs ? changeSlabs : changeParameters;
     return this.#apply(
-      slabs ? changeSlabs(entityIds, settings) : changeParameters(entityIds, settings),
+      changeWithBaseStorey(entityIds, settings, change) ?? change(entityIds, settings),
       "Einstellungen ändern",
       "Die Einstellungen wurden nicht geändert",
     );

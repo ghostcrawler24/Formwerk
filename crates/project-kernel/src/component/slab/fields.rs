@@ -26,6 +26,7 @@ use crate::object_parameters::{
     ParameterSetting, ParameterValue,
 };
 use crate::parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
+use crate::storey_move::BASE_STOREY;
 
 /// Thickness of a new slab without Werkzeug-Voreinstellungen, and of one whose preset
 /// Assembly the project lacks (metres).
@@ -175,6 +176,18 @@ fn fields() -> Vec<SlabField> {
             })
             .at("parameters.referenceOffset"),
         ),
+        // The slab goes along to a new Base Storey with its offset; written with the
+        // settings, not through this table (`parameters.rs`, #324).
+        SlabField::new(
+            SchemaField::new(parameter(
+                BASE_STOREY,
+                "Bezugsgeschoss",
+                ParameterGroup::Storeys,
+                ParameterKind::Storey,
+            ))
+            .at("references.baseStorey"),
+        )
+        .written_by(|_, _, _| {}),
         // The height of the reference line above its Base Storey; the slab follows a new
         // height of the Storey because it is never stored.
         SlabField::new(

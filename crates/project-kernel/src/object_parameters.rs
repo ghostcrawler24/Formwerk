@@ -23,6 +23,7 @@ use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::json_number;
+use crate::storey_move::BASE_STOREY;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The group a parameter is shown in.
@@ -231,9 +232,11 @@ pub fn check_tool_setting(
 /// The parameters of the Werkzeug-Voreinstellungen of the tool `tool`, by the type of its
 /// components: the parameter list of its Main Node without the description, which belongs
 /// to one component and so is never a preset, picked up by the Pipette or given by the
-/// Spritze. `None` for a tool without a list of its own kind, e.g. a window.
+/// Spritze, and without the Base Storey (#324), since a new component stands on the active
+/// Storey. `None` for a tool without a list of its own kind, e.g. a window.
 pub fn preset_parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
     let mut list = component_module(&ComponentKind::from_record_text(tool))?.parameter_list()?;
+    list.retain(|parameter| parameter.key != BASE_STOREY);
     list.push(renovation::definition());
     Some(list)
 }
@@ -248,6 +251,7 @@ pub fn tool_standard_values(
 ) -> Option<Vec<ParameterSetting>> {
     let mut values =
         component_module(&ComponentKind::from_record_text(tool))?.standard_values(snapshot)?;
+    values.retain(|value| value.key != BASE_STOREY);
     values.push(renovation::standard_value());
     Some(values)
 }

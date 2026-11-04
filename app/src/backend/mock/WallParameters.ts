@@ -116,8 +116,9 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       min: { value: -90, inclusive: false },
       max: { value: 90, inclusive: false },
     }),
-    parameter("baseOffset", "Versatz", "storeys", "length"),
     // The options are the Storeys of the open project (see `parameterList`).
+    parameter("baseStorey", "Bezugsgeschoss", "storeys", "storey"),
+    parameter("baseOffset", "Versatz", "storeys", "length"),
     parameter("topStorey", "Oberes Geschoss", "storeys", "storey", { optional: true }),
     parameter("topOffset", "Versatz oben", "storeys", "length", {
       optional: true,
@@ -204,7 +205,7 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
  * {@link MOCK_WALL_PARAMETERS} without the description, which belongs to one wall (#283).
  */
 export const MOCK_WALL_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_WALL_PARAMETERS.filter(
-  ({ key }) => key !== MOCK_DESCRIPTION,
+  ({ key }) => key !== MOCK_DESCRIPTION && key !== "baseStorey",
 );
 
 /**
@@ -470,6 +471,7 @@ export function wallParameters(state: MockProjectState, wallId: string): MockWal
     renovationStatus: "new",
     description: null,
     ...given,
+    baseStorey: scene.storeyId,
     height: roundCoordinate(height),
     arcAngle: wall.arcAngle,
     thickness: given?.structure === "assembly" ? null : wall.thickness,

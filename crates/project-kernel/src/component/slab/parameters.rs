@@ -11,6 +11,7 @@ use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{
     ParameterSetting, ParameterValue, check_condition, component, values_of,
 };
+use crate::storey_move::{new_base_storey, put_on_storey};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The keys that together give which line of the slab lies on its height.
@@ -36,6 +37,9 @@ pub(super) fn write_settings(
         .iter()
         .any(|setting| REFERENCE_LINE.contains(&setting.key.as_str()));
     let sets_base_offset = settings.iter().any(|setting| setting.key == BASE_OFFSET);
+    if let Some(storey) = new_base_storey(settings) {
+        put_on_storey(snapshot, &mut edits, entity_ids, storey)?;
+    }
     for id in entity_ids {
         let (_, list, before) = component(snapshot, id)?;
         let offset_before = slab_reference_offset(snapshot, before);

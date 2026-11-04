@@ -17,6 +17,7 @@ use crate::object_parameters::{
     values_of,
 };
 use crate::reference_side_switch::move_reference_lines;
+use crate::storey_move::{check_top_storey, new_base_storey, put_on_storey};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The keys that together give where the reference line lies.
@@ -47,6 +48,9 @@ pub(super) fn write_settings(
             reference_line_after(snapshot, json, settings)
         })?;
     }
+    if let Some(storey) = new_base_storey(settings) {
+        put_on_storey(snapshot, &mut edits, entity_ids, storey)?;
+    }
     for id in entity_ids {
         let (_, list, before) = component(snapshot, id)?;
         let height = resolved_wall_height(snapshot, before);
@@ -56,6 +60,7 @@ pub(super) fn write_settings(
         for setting in settings {
             write(json, setting, height);
         }
+        check_top_storey(snapshot, id, json, settings)?;
         let values = values_of(&Wall, snapshot, &list, json);
         // Emptying a field never conflicts, e.g. the last side of a wall, which turns
         // „Seiten einzeln“ off (#196).

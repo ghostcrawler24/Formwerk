@@ -1155,6 +1155,47 @@ fn decke_spiegeln() {
 }
 
 #[test]
+fn einstellungen_aendern_bezugsgeschoss() {
+    let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
+    check_parity(
+        "einstellungen-aendern-bezugsgeschoss",
+        "„Einstellungen ändern“ mit dem Bezugsgeschoss (#324): ein Obergeschoss angelegt, eine          Wand und eine Decke angelegt, die Wand auf das Obergeschoss gesetzt (der Versatz bleibt),          beide zurück auf das Erdgeschoss, ein Geschoss, das es nicht gibt (Fehler), die Decke          auf ihr eigenes Geschoss (keine Änderung), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createSlab", json!([slab(&rectangle)])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "baseStorey", "value": "storey-001" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001", "slab-001"],
+                    [{ "key": "baseStorey", "value": "storey-ground" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "baseStorey", "value": "storey-attic" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-001"], [{ "key": "baseStorey", "value": "storey-ground" }]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn einstellungen_aendern_decke() {
     let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
     check_parity(

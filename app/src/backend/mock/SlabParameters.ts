@@ -75,6 +75,8 @@ export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
       min: { value: 0, inclusive: true },
       condition: onlyWith("referenceSide", "free"),
     }),
+    // The options are the Storeys of the open project (see `slabParameterList`).
+    parameter("baseStorey", "Bezugsgeschoss", "storeys", "storey"),
     parameter("baseOffset", "Versatz", "storeys", "length"),
     parameter("function", "Funktion", "general", "choice", {
       options: [
@@ -142,9 +144,14 @@ export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
  * The parameter list of the slab with the Hatch Patterns of `attributes` that are used with
  * `cover` as the options of the cover hatch (#320), like the kernel's.
  */
-export function slabParameterList(attributes: MockAttributes): ParameterDefinition[] {
+export function slabParameterList(
+  attributes: MockAttributes,
+  storeys: readonly { value: string; label: string }[] = [],
+): ParameterDefinition[] {
   return structuredClone(MOCK_SLAB_PARAMETERS).map((parameter) =>
-    parameter.key === "coverHatchRef"
+    parameter.kind === "storey"
+      ? { ...parameter, options: [...storeys] }
+      : parameter.key === "coverHatchRef"
       ? {
           ...parameter,
           options: attributes.hatchPattern
@@ -157,7 +164,7 @@ export function slabParameterList(attributes: MockAttributes): ParameterDefiniti
 
 /** The parameters of the Werkzeug-Voreinstellungen of the slab: without the description. */
 export const MOCK_SLAB_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_SLAB_PARAMETERS.filter(
-  ({ key }) => key !== "description",
+  ({ key }) => key !== "description" && key !== "baseStorey",
 );
 
 /** The standard values of the Werkzeug-Voreinstellungen of the slab, as in the core. */
@@ -240,12 +247,12 @@ export function slabReferenceError(id: string, values: MockSlabParameters): stri
 function findSlab(
   state: MockProjectState,
   slabId: string,
-): { slab: SceneSlab; elevation: number } | null {
+): { slab: SceneSlab; elevation: number; storeyId: string } | null {
   for (const scene of state.project.scenes) {
     const slab = scene.slabs?.find((candidate) => candidate.entityId === slabId);
     if (slab !== undefined) {
       const storey = state.project.storeys.find((candidate) => candidate.id === scene.storeyId);
-      return { slab, elevation: storey?.elevation ?? 0 };
+      return { slab, elevation: storey?.elevation ?? 0, storeyId: scene.storeyId };
     }
   }
   return null;
@@ -267,6 +274,7 @@ export function slabParameters(state: MockProjectState, slabId: string): MockSla
     ...MOCK_SLAB_PRESETS,
     description: null,
     ...given,
+    baseStorey: found.storeyId,
   };
   if (values.structure !== "assembly") {
     values.thickness = given?.thickness ?? found.slab.thickness;

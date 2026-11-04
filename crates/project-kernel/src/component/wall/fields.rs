@@ -29,6 +29,7 @@ use crate::side_surfaces::{
     ALL_SIDES, SEPARATE_SIDES, separate_sides, side_of_key, side_surface_parameters,
     write_separate_sides, write_side_surface,
 };
+use crate::storey_move::BASE_STOREY;
 
 /// Height of a new wall without Werkzeug-Voreinstellungen (metres).
 const STANDARD_WALL_HEIGHT: f64 = 2.8;
@@ -377,6 +378,18 @@ fn fields() -> Vec<WallField> {
                 .initial(InitialValue::Value(zero.clone())),
         )
         .omitting_standard(),
+        // The wall goes along to a new Base Storey, offset and Top Storey included; written
+        // with the settings, not through this table (`parameters.rs`, #324).
+        entry(
+            parameter(
+                BASE_STOREY,
+                "Bezugsgeschoss",
+                ParameterGroup::Storeys,
+                ParameterKind::Storey,
+            ),
+            "references.baseStorey",
+        )
+        .written_by(written_with_axis),
         WallField::new(
             SchemaField::new(parameter(
                 BASE_OFFSET,

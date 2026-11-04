@@ -41,6 +41,7 @@ fn every_parameter_of_the_wall_is_an_entry_of_the_table_in_its_order() {
             "referenceOffset",
             "arcAngle",
             "inclination",
+            "baseStorey",
             "baseOffset",
             "topStorey",
             "topOffset",

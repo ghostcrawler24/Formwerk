@@ -47,7 +47,7 @@ const NEXT_REFERENCE_SIDE: Readonly<Record<string, string>> = {
  * The fields of the infobox for the slab `source`, in their order: „Aufbau“ (a choice of the
  * Assemblies for slabs with their previews, while the parameter list says it applies), „Dicke“
  * (read only with an Assembly), „Bezugsseite“ (the label of its option, with the button to
- * switch on), „Versatz“ (to the Storey, also 0 and less), „Funktion“, „Oberkante“ (the height
+ * switch on), „Bezugsgeschoss“ (a choice of the Storeys, not for the presets, #324), „Versatz“ (to the Storey, also 0 and less), „Funktion“, „Oberkante“ (the height
  * of the top above the project zero, read only, only for a slab of the project), „Layer“ and
  * „Umbau-Status“. A field whose parameter the list lacks is left out.
  */
@@ -104,6 +104,22 @@ export function slabFields(
       label: side.label,
       value: side.options.find((option) => option.value === current)?.label ?? String(current ?? ""),
       onNext: () => change.parameter("referenceSide", NEXT_REFERENCE_SIDE[String(current)] ?? "top"),
+    });
+  }
+  // The Base Storey of a slab of the project (#324); the presets have none.
+  const baseStorey = valueOf(source.parameters, "baseStorey");
+  if (baseStorey !== undefined && valueOf(source.values, "baseStorey") !== undefined) {
+    const chosen = value("baseStorey");
+    fields.push({
+      kind: "choice",
+      id: "slab-base-storey",
+      label: baseStorey.label,
+      value: typeof chosen === "string" ? chosen : "",
+      options: baseStorey.options.map(({ value: optionValue, label }) => ({
+        value: optionValue,
+        label,
+      })),
+      onChoose: (next) => change.parameter("baseStorey", next),
     });
   }
   const offset = valueOf(source.parameters, "baseOffset");

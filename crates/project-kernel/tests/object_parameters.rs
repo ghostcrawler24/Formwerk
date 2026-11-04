@@ -130,6 +130,7 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("referenceOffset", ParameterGroup::Geometry),
             ("arcAngle", ParameterGroup::Geometry),
             ("inclination", ParameterGroup::Geometry),
+            ("baseStorey", ParameterGroup::Storeys),
             ("baseOffset", ParameterGroup::Storeys),
             ("topStorey", ParameterGroup::Storeys),
             ("topOffset", ParameterGroup::Storeys),
@@ -297,6 +298,7 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("referenceOffset".to_string(), None),
             ("arcAngle".to_string(), Some(number(0.0))),
             ("inclination".to_string(), Some(number(0.0))),
+            ("baseStorey".to_string(), Some(text("storey-ground"))),
             ("baseOffset".to_string(), Some(number(0.0))),
             ("topStorey".to_string(), None),
             ("topOffset".to_string(), None),
@@ -327,12 +329,12 @@ fn the_values_of_a_wall_come_from_its_record() {
     );
     let wall_002 = values("wall-002");
     assert_eq!(
-        wall_002[9],
+        wall_002[10],
         ("structure".to_string(), Some(text("assembly")))
     );
-    assert_eq!(wall_002[10], ("thickness".to_string(), None));
+    assert_eq!(wall_002[11], ("thickness".to_string(), None));
     assert_eq!(
-        wall_002[12],
+        wall_002[13],
         (
             "assemblyRef".to_string(),
             Some(text("assembly-exterior-wall"))

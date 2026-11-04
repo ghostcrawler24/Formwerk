@@ -106,6 +106,7 @@ fn play(
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "changeObjectParameters" => orchestrator
             .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
+        "changeStoreys" => orchestrator.change_storeys(&arg::<Vec<_>>(args, 0)),
         "changeCadAttributes" => match arg::<Option<String>>(args, 1) {
             Some(step_name) => {
                 orchestrator.change_cad_attributes_named(&arg::<Vec<_>>(args, 0), &step_name)

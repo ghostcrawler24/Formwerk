@@ -41,6 +41,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - `referenceOffset` (Abstand ab links), im Record `parameters.referenceOffset`: Länge in m; Grenzen: ≥ 0; nur mit referenceSide = free
 - `arcAngle` (Bogenwinkel), im Record `placement.arcAngle`: Winkel in Grad; Grenzen: > -360, < 360
 - `inclination` (Neigung), im Record `parameters.inclination`: Winkel in Grad; Grenzen: > -90, < 90
+- `baseStorey` (Bezugsgeschoss), im Record `references.baseStorey`: ID eines Storey
 - `baseOffset` (Versatz), im Record `parameters.baseOffset`: Länge in m
 - `topStorey` (Oberes Geschoss), im Record `references.topStorey`: ID eines Storey; darf leer sein
 - `topOffset` (Versatz oben), im Record `parameters.topOffset`: Länge in m; darf leer sein; nur mit topStorey
@@ -82,6 +83,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - `referenceSide` (Bezugsseite), im Record `parameters.referenceSide`: eins von `top` (Oben), `bottom` (Unten), `center` (Mitte), `layer` (Schicht), `free` (Frei)
 - `referenceLayerBoundary` (Schichtgrenze), im Record `parameters.referenceLayerBoundary`: ganze Zahl; Grenzen: ≥ 1; nur mit referenceSide = layer
 - `referenceOffset` (Abstand ab Oberkante), im Record `parameters.referenceOffset`: Länge in m; Grenzen: ≥ 0; nur mit referenceSide = free
+- `baseStorey` (Bezugsgeschoss), im Record `references.baseStorey`: ID eines Storey
 - `baseOffset` (Versatz), im Record `parameters.baseOffset`: Länge in m
 - `function` (Funktion), im Record `parameters.function`: eins von `floor` (Boden), `ceiling` (Decke), `baseSlab` (Bodenplatte), `flatRoof` (Flachdach)
 - `structure` (Dicke oder Aufbau), kein Feld des Records (folgt aus anderen Feldern): eins von `thickness` (Dicke), `assembly` (Aufbau)
