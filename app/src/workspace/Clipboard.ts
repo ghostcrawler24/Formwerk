@@ -16,9 +16,10 @@ import { sessionSetting, useSessionSetting } from "./SessionSettings";
 export const CLIPBOARD_FILLED = sessionSetting<boolean>(false);
 
 /**
- * Kopieren, Ausschneiden and Einfügen (#325) of the floor plan of the Storey `storeyId`, like
- * in Archicad, while the calling component is mounted: as the entries „Ausschneiden (Strg+X)“,
- * „Kopieren (Strg+C)“ and „Einfügen (Strg+V)“ of the menu *Bearbeiten*, as their keys
+ * Kopieren, Ausschneiden and Einfügen (#325) of the floor plan of the Storey `storeyId` or of
+ * the tab 3D, like in Archicad, while the calling component is mounted: as the entries
+ * „Ausschneiden (Strg+X)“, „Kopieren (Strg+C)“ and „Einfügen (Strg+V)“ of the menu
+ * *Bearbeiten*, as their keys
  * (see {@link useShortcuts}, so not in an input field or a dialog, where they stay the
  * field's own text commands) and as the entries it gives for the context menu.
  *
@@ -38,13 +39,15 @@ export function useClipboardActions({
   before,
   handleChange,
 }: {
-  storeyId: string;
+  /** The Storey to paste on; `null` without one, then Einfügen stays greyed out. */
+  storeyId: string | null;
   selection: Selection;
   before: () => void;
   handleChange: ChangeHandler;
 }): readonly ContextMenuItem[] {
   const backend = useBackend();
-  const [filled, setFilled] = useSessionSetting(CLIPBOARD_FILLED);
+  const [clipboardFilled, setFilled] = useSessionSetting(CLIPBOARD_FILLED);
+  const filled = clipboardFilled && storeyId !== null;
   const busy = useRef(false);
 
   /** Runs `work` unless one runs still. */
@@ -91,7 +94,7 @@ export function useClipboardActions({
     });
   };
   const paste = () => {
-    if (!filled) {
+    if (!filled || storeyId === null) {
       return;
     }
     once(async () => {

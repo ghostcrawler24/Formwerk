@@ -187,6 +187,7 @@ export function Workspace({
         setInputAids,
         selectionTargets,
         markedInThreeD,
+        lastStoreyId,
         removeThreeDMarquee: () => {
           if (lastStoreyId !== null) {
             setSessionSetting(MARQUEES, (current) => withMarquee(current, lastStoreyId, null));
@@ -279,6 +280,7 @@ function workspaceRegistrations({
   setInputAids,
   selectionTargets,
   markedInThreeD,
+  lastStoreyId,
   removeThreeDMarquee,
   choosePenSet,
   renovationFilter,
@@ -303,6 +305,8 @@ function workspaceRegistrations({
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
   selectionTargets: SelectionTargets;
   markedInThreeD: ReadonlySet<string> | null;
+  /** The Storey of the floor plan shown last; `null` before one was shown. */
+  lastStoreyId: string | null;
   removeThreeDMarquee: () => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
   renovationFilter: RenovationFilter;
@@ -380,6 +384,8 @@ function workspaceRegistrations({
           onDisplayModeChange={setThreeDMode}
           pointerStyle={inputAids.environment.pointer.style}
           onChanged={onChanged}
+          handleChange={handleChange}
+          pasteStoreyId={lastStoreyId ?? project.storeys[0]?.id ?? null}
           selectionTargets={selectionTargets}
           marked={markedInThreeD}
           onRemoveMarquee={removeThreeDMarquee}

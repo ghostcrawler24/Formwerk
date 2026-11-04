@@ -10,7 +10,7 @@ import {
   mockStoreyScene,
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
-import { viewportContent } from "../src/viewport";
+import { modelViewportContent, viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
 import { chooseFromMenu, findToolButton } from "./shellButtons";
 
@@ -262,6 +262,56 @@ test("after „Projekt schließen“ and opening it again, Einfügen is greyed o
   ctrl("v");
   expect(pasteFromClipboard).not.toHaveBeenCalled();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("in 3D Strg+C copies the selection, and Strg+V pastes it on the Storey of the floor plan shown last, selected", async () => {
+  const backend = musterhausBackend();
+  const copyToClipboard = vi.spyOn(backend, "copyToClipboard");
+  const pasteFromClipboard = vi.spyOn(backend, "pasteFromClipboard");
+  await openPlan(backend);
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
+  fireEvent.keyDown(document.body, { key: "F3" });
+  const view = await screen.findByRole("img", { name: "3D" });
+  ctrl("a");
+  expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001", "wall-003"]);
+
+  ctrl("c");
+  await waitFor(() =>
+    expect(copyToClipboard).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-003"]),
+  );
+  await waitFor(() => {
+    const menu = editMenu();
+    expect(within(menu).getByRole("menuitem", { name: "Einfügen" })).toBeEnabled();
+    fireEvent.keyDown(menu, { key: "Escape" });
+  });
+  ctrl("v");
+
+  await waitFor(() =>
+    expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-004", "wall-005"]),
+  );
+  expect(pasteFromClipboard).toHaveBeenCalledExactlyOnceWith("storey-upper");
+  const walls = await wallsByStorey(backend);
+  expect(walls["storey-upper"].map((wall) => wall.entityId)).toEqual(["wall-004", "wall-005"]);
+});
+
+test("in 3D Strg+X cuts the selection out", async () => {
+  const backend = musterhausBackend();
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  await openPlan(backend);
+  fireEvent.keyDown(document.body, { key: "F3" });
+  const view = await screen.findByRole("img", { name: "3D" });
+  ctrl("a");
+
+  ctrl("x");
+
+  await waitFor(() => expect(modelViewportContent(view)?.objectIds).toEqual([]));
+  expect(deleteObjects).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-003"]);
+  expect(modelViewportContent(view)?.highlightedIds).toEqual([]);
+  await waitFor(() => {
+    const menu = editMenu();
+    expect(within(menu).getByRole("menuitem", { name: "Einfügen" })).toBeEnabled();
+  });
 });
 
 test("in a text field Strg+C, Strg+X and Strg+V stay the field's own", async () => {
