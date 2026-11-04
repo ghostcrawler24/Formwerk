@@ -33,6 +33,7 @@ import type {
   ParameterValue,
   ProjectSettings,
   ProjectState,
+  RenovationFilter,
   RecentProject,
   Result,
   SlabFromWalls,
@@ -71,6 +72,7 @@ import {
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
+import { hiddenByRenovationFilter } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -641,7 +643,8 @@ export class MockBackendClient implements BackendClient {
     criteria: Criterion[],
     storey: string | null,
   ): Promise<Result<string[], ErrorMessage>> {
-    return this.#query(({ state }) => {
+    return this.#query((project) => {
+      const { state } = project;
       for (const [index, criterion] of criteria.entries()) {
         const problem = criterionProblem(criterion);
         if (problem !== null) {
@@ -649,10 +652,14 @@ export class MockBackendClient implements BackendClient {
         }
       }
       // Like the core, nothing on a hidden or locked Layer (#171).
-      const unselectable = wallsOnLayers(
-        state,
-        (layer) => layer.values.visible === false || layer.values.locked === true,
-      );
+      // And none the Umbau-Filter hides (#326).
+      const unselectable = new Set([
+        ...wallsOnLayers(
+          state,
+          (layer) => layer.values.visible === false || layer.values.locked === true,
+        ),
+        ...hiddenByRenovationFilter(state, project.renovationFilter),
+      ]);
       return state.project.scenes
         .filter((scene) => storey === null || scene.storeyId === storey)
         .flatMap((scene) =>
@@ -682,6 +689,7 @@ export class MockBackendClient implements BackendClient {
             .map((wall) => wall.entityId)
             .concat(
               (scene.slabs ?? [])
+                .filter((slab) => !unselectable.has(slab.entityId))
                 .filter((slab) => {
                   const values = slabParameters(state, slab.entityId) ?? {};
                   const assembly =
@@ -837,6 +845,17 @@ export class MockBackendClient implements BackendClient {
   ): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       project.choosePlanPenSet(storeyId, penSetId);
+      return project.answer();
+    });
+  }
+
+  /**
+   * Like the core (#326): the Umbau-Filter of the floor plan, for the session only: the scenes
+   * lack the components it hides, and no selection takes them; no Working Change, no Undo Step.
+   */
+  chooseRenovationFilter(filter: RenovationFilter): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.chooseRenovationFilter(filter);
       return project.answer();
     });
   }

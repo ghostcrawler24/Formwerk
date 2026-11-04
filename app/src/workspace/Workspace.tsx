@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import type {
   ProjectDiagnostic,
   ProjectState,
+  RenovationFilter,
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
@@ -153,6 +154,20 @@ export function Workspace({
       }),
     [backend, onChanged, showToast],
   );
+  // The Umbau-Filter, which the backend keeps for the session too; not in the project (#326).
+  const [renovationFilter, setRenovationFilter] = useState<RenovationFilter>("all");
+  const chooseRenovationFilter = useCallback(
+    (filter: RenovationFilter) =>
+      void backend.chooseRenovationFilter(filter).then((result) => {
+        if (result.status === "ok") {
+          setRenovationFilter(filter);
+          onChanged(result.data);
+        } else {
+          showToast(result.error.message);
+        }
+      }),
+    [backend, onChanged, showToast],
+  );
   const placeableRegistrations = useMemo(
     () =>
       workspaceRegistrations({
@@ -178,6 +193,8 @@ export function Workspace({
           }
         },
         choosePenSet,
+        renovationFilter,
+        chooseRenovationFilter,
         paperScales,
         setPaperScale,
         componentListPlacement,
@@ -200,6 +217,8 @@ export function Workspace({
       markedInThreeD,
       lastStoreyId,
       choosePenSet,
+      renovationFilter,
+      chooseRenovationFilter,
       paperScales,
       setPaperScale,
       componentListPlacement,
@@ -262,6 +281,8 @@ function workspaceRegistrations({
   markedInThreeD,
   removeThreeDMarquee,
   choosePenSet,
+  renovationFilter,
+  chooseRenovationFilter,
   paperScales,
   setPaperScale,
   componentListPlacement,
@@ -284,6 +305,8 @@ function workspaceRegistrations({
   markedInThreeD: ReadonlySet<string> | null;
   removeThreeDMarquee: () => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
+  renovationFilter: RenovationFilter;
+  chooseRenovationFilter: (filter: RenovationFilter) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (storeyId: string, paperScale: number | null) => void;
   componentListPlacement: ComponentListPlacement;
@@ -336,6 +359,8 @@ function workspaceRegistrations({
               selectionTargets={selectionTargets}
               penSets={project.penSets ?? []}
               onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
+              renovationFilter={renovationFilter}
+              onRenovationFilterChange={chooseRenovationFilter}
               paperScale={paperScales.get(storey.id) ?? DEFAULT_PAPER_SCALE}
               onPaperScaleChange={(paperScale) => setPaperScale(storey.id, paperScale)}
             />

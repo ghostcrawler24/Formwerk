@@ -35,7 +35,7 @@ pub(crate) struct MeshCache {
 impl MeshCache {
     /// The scenes and geometry hints of `snapshot`: the components of the kinds among
     /// `sources`, the walls first. Only components whose Base Storey is a Storey of the project
-    /// and whose Layer is shown are built, and only those with a new cache key go to the
+    /// and whose Layer is shown and that the Umbau-Filter keeps are built, and only those with a new cache key go to the
     /// engine; a rejection is kept like a mesh until the component changes. Components
     /// that no longer exist or have changed leave the memory. The floor plan of each Storey
     /// is drawn with the Pen Set `pen_sets` give it (#185).
@@ -49,7 +49,9 @@ impl MeshCache {
         let storeys = snapshot.storeys();
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
-        let hidden = objects_on_hidden_layers(snapshot);
+        // On a hidden Layer, or hidden by the Umbau-Filter of the session (#326).
+        let mut hidden = objects_on_hidden_layers(snapshot);
+        hidden.extend(pen_sets.renovation_filter.hidden(snapshot));
         let all = sources.of(snapshot);
         let components: Vec<&dyn ComponentSource> = all
             .iter()

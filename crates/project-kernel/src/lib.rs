@@ -84,6 +84,7 @@ pub use change_summary::{
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
+pub use component::renovation::objects_with_renovation_status;
 pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
 pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;

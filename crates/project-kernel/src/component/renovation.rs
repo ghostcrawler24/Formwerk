@@ -9,7 +9,7 @@
 //! the standard and so is never written, setting it removes the field. Unlike the
 //! description it is a parameter of the Werkzeug-Voreinstellungen: a tool starts its
 //! components with it ([`crate::preset_parameter_list`]). It is independent of the Layer and
-//! has no look yet (the Umbau-Filter follows with M14).
+//! has no look yet; the Umbau-Filter of the floor plan hides by it (#326).
 
 use serde_json::Value;
 
@@ -65,6 +65,21 @@ pub(crate) fn status(json: &Value) -> Option<&str> {
         None => Some(NEW),
         Some(value) => value.as_str(),
     }
+}
+
+/// IDs of the 3D Objects of `snapshot` whose Renovation Status is one of `statuses` (a
+/// component without the field is new). The Umbau-Filter of the floor plan leaves them out
+/// of every scene and out of every selection (#326); it reads, it never writes.
+pub fn objects_with_renovation_status(
+    snapshot: &ProjectSnapshot,
+    statuses: &[&str],
+) -> std::collections::BTreeSet<String> {
+    snapshot
+        .object_records()
+        .filter_map(|record| record.json())
+        .filter(|json| status(json).is_some_and(|status| statuses.contains(&status)))
+        .filter_map(|json| json.get("id").and_then(Value::as_str).map(str::to_string))
+        .collect()
 }
 
 /// The Renovation Status in `json`, the record of a component, as a parameter value.

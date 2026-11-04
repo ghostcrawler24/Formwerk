@@ -13,6 +13,7 @@ import type {
   ErrorMessage,
   ProjectDiagnostic,
   ProjectState,
+  RenovationFilter,
   Result,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
@@ -168,6 +169,7 @@ export class MockProject {
   #redoSteps: MockUndoStep[] = [];
   /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
   readonly #planPenSets = new Map<string, string>();
+  #renovationFilter: RenovationFilter = "all";
 
   constructor(
     folder: string,
@@ -289,12 +291,22 @@ export class MockProject {
     }
   }
 
+  /** The Umbau-Filter of the session (#326), which the scenes and selections follow. */
+  get renovationFilter(): RenovationFilter {
+    return this.#renovationFilter;
+  }
+
+  /** Shows the components `filter` keeps, for the session only: no Working Change, no Undo Step. */
+  chooseRenovationFilter(filter: RenovationFilter): void {
+    this.#renovationFilter = filter;
+  }
+
   /**
    * The state of the project for an answer: a copy with the names of its next Undo Steps and
    * the scenes derived from it (see `derivedState`).
    */
   answer(): ProjectState {
-    return derivedState(this.#state, this.#planPenSets, {
+    return derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,

@@ -69,6 +69,7 @@ export type {
 } from "./bindings";
 
 export type { AiAccess, ComponentEntry } from "./bindings";
+export type { RenovationFilter } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiFile, AiOrderAttachments } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";

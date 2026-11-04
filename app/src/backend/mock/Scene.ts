@@ -9,6 +9,7 @@ import type {
   AllStoreysScene,
   ParameterSetting,
   ProjectState,
+  RenovationFilter,
   SceneMesh,
   SceneSurface,
   SceneWall,
@@ -23,6 +24,7 @@ import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
+import { hiddenByRenovationFilter } from "./RenovationFilter";
 import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
@@ -468,13 +470,18 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
 export function derivedState(
   state: MockProjectState,
   planPenSets: ReadonlyMap<string, string>,
+  renovationFilter: RenovationFilter,
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
 ): ProjectState {
   const copy = structuredClone(state.project);
   // Slabs lie on a Layer too (#306): on a hidden one they are left out, on a locked one marked.
   const onLayers = (which: (layer: MockAttributeEntry) => boolean) =>
     new Set([...wallsOnLayers(state, which), ...slabsOnLayers(state, which)]);
-  const hidden = onLayers((layer) => layer.values.visible === false);
+  // Hidden by a Layer or by the Umbau-Filter of the session (#326).
+  const hidden = new Set([
+    ...onLayers((layer) => layer.values.visible === false),
+    ...hiddenByRenovationFilter(state, renovationFilter),
+  ]);
   const wireframe = onLayers((layer) => layer.values.wireframe === true);
   // Walls on a locked Layer stay, marked, like in the core (#171).
   const locked = onLayers((layer) => layer.values.locked === true);

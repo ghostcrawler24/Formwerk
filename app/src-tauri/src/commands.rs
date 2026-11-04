@@ -20,8 +20,8 @@ use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
     Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, ObjectParameter,
     ObjectTransform, Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings,
-    ProjectState, RecentProject, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    ProjectState, RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit,
+    StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -549,6 +549,15 @@ backend_commands! {
     fn choose_plan_pen_set(storey_id: String, pen_set_id: Option<String>)
         -> Result<ProjectState, ErrorMessage>
         => choose_plan_pen_set(&storey_id, pen_set_id.as_deref());
+
+    /// The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
+    /// out the components under demolition, `demolitionAndExisting` the new ones (a component
+    /// without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
+    /// components, in 2D and in 3D, and which no selection takes. The choice holds for the
+    /// session through every change, until the project is opened or closed; nothing is written,
+    /// so there is neither a Working Change nor an Undo Step. An error without an open project.
+    fn choose_renovation_filter(filter: RenovationFilter) -> Result<ProjectState, ErrorMessage>
+        => choose_renovation_filter(filter);
 
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
     /// session; without, `tool_presets` gives the standard values. An error for a tool without a

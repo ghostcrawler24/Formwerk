@@ -763,6 +763,22 @@ async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Resu
 }
 },
 /**
+ * The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
+ * out the components under demolition, `demolitionAndExisting` the new ones (a component
+ * without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
+ * components, in 2D and in 3D, and which no selection takes. The choice holds for the
+ * session through every change, until the project is opened or closed; nothing is written,
+ * so there is neither a Working Change nor an Undo Step. An error without an open project.
+ */
+async chooseRenovationFilter(filter: RenovationFilter) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filter }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
  * session; without, `tool_presets` gives the standard values. An error for a tool without a
  * list.
@@ -2592,6 +2608,22 @@ name: string;
  * `2026-10-18T09:30:00Z`.
  */
 lastOpened: string }
+/**
+ * Which components the scenes show.
+ */
+export type RenovationFilter = 
+/**
+ * All of them (Alle).
+ */
+"all" | 
+/**
+ * New components and those that exist, none under demolition (Neu und Bestand).
+ */
+"newAndExisting" | 
+/**
+ * Components under demolition and those that exist, no new ones (Abbruch und Bestand).
+ */
+"demolitionAndExisting"
 /**
  * A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
  * of the same Building Material, which show without a line between them.

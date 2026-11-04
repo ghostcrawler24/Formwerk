@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 
 import type {
   ProjectPenSet,
+  RenovationFilter,
   ProjectState,
   ProjectStorey,
   StoreyScene,
@@ -54,7 +55,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
  * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
- * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Its tools hand the
+ * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Beside it
+ * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
+ * `onRenovationFilterChange` (#326). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -93,6 +96,8 @@ export function FloorPlan({
   selectionTargets,
   penSets,
   onPenSetChange,
+  renovationFilter,
+  onRenovationFilterChange,
   paperScale,
   onPaperScaleChange,
 }: {
@@ -113,6 +118,10 @@ export function FloorPlan({
   penSets: readonly ProjectPenSet[];
   /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
   onPenSetChange: (penSetId: string) => void;
+  /** The Umbau-Filter of the session, which hides components in the plan and in 3D (#326). */
+  renovationFilter: RenovationFilter;
+  /** Takes the Umbau-Filter chosen; the scenes without the hidden components come back. */
+  onRenovationFilterChange: (filter: RenovationFilter) => void;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
@@ -248,6 +257,7 @@ export function FloorPlan({
           chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
           onChoose={onPenSetChange}
         />
+        <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
         {marquee !== null && (
           <button type="button" className="btn" onClick={() => setMarquee(null)}>
             Markierungsbereich entfernen
@@ -333,6 +343,42 @@ function PenSetChoice({
       {penSets.map((penSet) => (
         <option key={penSet.id} value={penSet.id}>
           {penSet.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** The entries of the choice „Umbau-Filter“ (#326), by the Renovation Status they keep. */
+const RENOVATION_FILTERS: readonly { value: RenovationFilter; label: string }[] = [
+  { value: "all", label: "Alle" },
+  { value: "newAndExisting", label: "Neu und Bestand" },
+  { value: "demolitionAndExisting", label: "Abbruch und Bestand" },
+];
+
+/**
+ * The choice „Umbau-Filter“ at the plan (#326): `chosen` of „Alle“, „Neu und Bestand“ and
+ * „Abbruch und Bestand“; another goes to `onChoose`. What it hides is missing in the plan and
+ * in 3D and cannot be selected. Like the Pen Set it holds for the session, not in the project.
+ */
+function RenovationFilterChoice({
+  chosen,
+  onChoose,
+}: {
+  chosen: RenovationFilter;
+  onChoose: (filter: RenovationFilter) => void;
+}) {
+  return (
+    <select
+      className="field-input floor-plan-pen-set"
+      aria-label="Umbau-Filter"
+      title="Umbau-Filter, nach dem Bauteile im Grundriss und in 3D gezeigt werden"
+      value={chosen}
+      onChange={(event) => onChoose(event.target.value as RenovationFilter)}
+    >
+      {RENOVATION_FILTERS.map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
         </option>
       ))}
     </select>

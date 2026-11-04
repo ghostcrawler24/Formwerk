@@ -8,12 +8,16 @@ use std::collections::HashMap;
 
 use project_kernel::{CadAttributeKind, ProjectSnapshot};
 
+use crate::renovation_filter::RenovationFilter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 /// The Pen Set chosen for the floor plan of each Storey, by the ID of the Storey.
 #[derive(Debug, Default)]
 pub(crate) struct PlanPenSets {
     chosen: HashMap<String, String>,
+    /// The Umbau-Filter of the session (#326), which holds beside the Pen Sets; see
+    /// `renovation_filter.rs`.
+    pub(crate) renovation_filter: RenovationFilter,
 }
 
 impl PlanPenSets {
@@ -36,6 +40,7 @@ impl PlanPenSets {
     /// Forgets every choice, e.g. when a project is opened.
     pub(crate) fn clear(&mut self) {
         self.chosen.clear();
+        self.renovation_filter = RenovationFilter::default();
     }
 }
 

@@ -59,6 +59,7 @@ mod plan_pen_sets;
 mod project_settings;
 mod projects;
 mod recent_projects;
+mod renovation_filter;
 mod scene;
 mod slab_creation;
 mod slab_cutout;
@@ -97,6 +98,7 @@ pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
 pub use recent_projects::RecentProject;
+pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
