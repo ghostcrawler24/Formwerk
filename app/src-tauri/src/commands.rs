@@ -18,8 +18,8 @@ use application_orchestrator::ai::{
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
-    Criterion, ErrorMessage, ModelCommit, NewSlab, NewSlabCutout, NewWall, NewWindow,
-    ObjectParameter, ObjectTransform, OpeningMove, Orchestrator, ParameterDefinition,
+    Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewSlab, NewSlabCutout, NewWall,
+    NewWindow, ObjectParameter, ObjectTransform, OpeningMove, Orchestrator, ParameterDefinition,
     ParameterSetting, ProjectSettings, ProjectState, RecentProject, RenovationFilter,
     SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust, WallChain, WallCurve,
     WallSplit, WallTrim,
@@ -519,6 +519,17 @@ backend_commands! {
     /// move at all are an error with the kernel's text.
     fn move_openings(moves: Vec<OpeningMove>) -> Result<ChangeResult, ErrorMessage>
         => move_openings(&moves);
+
+    /// „Öffnung multiplizieren“: `multiplyOpening.count` copies of the window or door
+    /// `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
+    /// from the original to the first copy; negative towards the start of the axis). Each copy
+    /// gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
+    /// Step „Öffnung multiplizieren“, a copy reaching beyond its wall only has a warning. A copy
+    /// that overlaps another opening is `blocked`, nothing is written, and `message` reads „Die
+    /// Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
+    /// and a distance that is not finite are an error with the kernel's text.
+    fn multiply_opening(multiply_opening: MultiplyOpening) -> Result<ChangeResult, ErrorMessage>
+        => multiply_opening(&multiply_opening);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

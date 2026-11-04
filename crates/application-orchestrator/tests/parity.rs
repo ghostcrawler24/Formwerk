@@ -424,6 +424,44 @@ fn oeffnung_verschieben() {
 }
 
 #[test]
+fn oeffnung_multiplizieren() {
+    check_parity(
+        "oeffnung-multiplizieren",
+        "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie \
+         über das Wandende hinaus (Warnung), eine Kopie auf das Fenster (blockiert), kein \
+         Fenster / keine Kopie (Fehler), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.0, "center", "left")]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-001", "count": 2, "distance": 1.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-003", "count": 1, "distance": 2.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-001", "count": 1, "distance": 0.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "wall-001", "count": 1, "distance": 1.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-001", "count": 0, "distance": 1.5 }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn fenster_loeschen() {
     check_parity(
         "fenster-loeschen",

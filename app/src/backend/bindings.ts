@@ -719,6 +719,24 @@ async moveOpenings(moves: OpeningMove[]) : Promise<Result<ChangeResult, ErrorMes
 }
 },
 /**
+ * „Öffnung multiplizieren“: `multiplyOpening.count` copies of the window or door
+ * `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
+ * from the original to the first copy; negative towards the start of the axis). Each copy
+ * gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
+ * Step „Öffnung multiplizieren“, a copy reaching beyond its wall only has a warning. A copy
+ * that overlaps another opening is `blocked`, nothing is written, and `message` reads „Die
+ * Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
+ * and a distance that is not finite are an error with the kernel's text.
+ */
+async multiplyOpening(multiplyOpening: MultiplyOpening) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("multiply_opening", { multiplyOpening }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2233,6 +2251,23 @@ export type ModelCommit = {
  * ID of the commit; for Git the SHA-1 in hexadecimal, as `git log` shows it.
  */
 commitId: string }
+/**
+ * A row of copies of a window or door, as the UI sends it; the distance in metres.
+ */
+export type MultiplyOpening = { 
+/**
+ * ID of the window or door to copy.
+ */
+entityId: string; 
+/**
+ * The number of copies, at least one.
+ */
+count: number; 
+/**
+ * The distance between two copies along the axis of the wall, and from the original to
+ * the first copy; negative towards the start of the axis.
+ */
+distance: number }
 /**
  * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
  */

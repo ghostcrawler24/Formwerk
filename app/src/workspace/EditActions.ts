@@ -37,6 +37,7 @@ import type { InputAids } from "./InputAids";
 import { MIRROR_ACTION } from "./MirrorAction";
 import { MOVE_ACTION } from "./MoveAction";
 import { MOVE_ALONG_ACTION } from "./MoveAlongAction";
+import { MULTIPLY_OPENING_ACTION } from "./MultiplyOpeningAction";
 import { MULTIPLY_ACTION } from "./MultiplyAction";
 import type { MultiplyAction, MultiplyActionChoice, StartRow } from "./Multiplying";
 import { OFFSET_ACTION } from "./OffsetAction";
@@ -110,6 +111,8 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   SLOPE_DIVIDER_DELETE_ACTION,
   // #337: on a selection of windows and doors only; the others are for walls.
   MOVE_ALONG_ACTION,
+  // #339: likewise on a selection of windows and doors only.
+  MULTIPLY_OPENING_ACTION,
 ];
 
 /**

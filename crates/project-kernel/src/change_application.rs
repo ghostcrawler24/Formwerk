@@ -22,6 +22,7 @@ use crate::corner_move::CornerMove;
 use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
 use crate::opening_move::OpeningMove;
+use crate::opening_multiply::MultiplyOpening;
 use crate::restoration::undo_and_redo;
 use crate::slab_cutout::NewSlabCutout;
 use crate::slab_edit::SlabOutlineEdit;
@@ -282,6 +283,14 @@ pub enum ProjectChange {
     /// Validation Warning, an overlap with another opening is a Validation Error that blocks
     /// it (ADR 0014).
     MoveOpenings(Vec<OpeningMove>),
+    /// „Öffnung multiplizieren“ (#339): `count` copies of a window or door along its wall at
+    /// `distance` from each other, each a file of its own with a new ID in the folder of the
+    /// wall (in [`ChangeOutcome::new_entity_ids`]); only the centre differs from the original.
+    /// An ID that is no window or door, no copy at all and a distance that is not finite are
+    /// an invalid change; a copy that reaches beyond the wall only gets a Validation Warning,
+    /// one that overlaps another opening is a Validation Error that blocks the whole change
+    /// (ADR 0014).
+    MultiplyOpening(MultiplyOpening),
 }
 
 /// Input of „Wand anlegen“, in metres.

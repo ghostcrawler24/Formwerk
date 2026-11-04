@@ -27,6 +27,7 @@ import type {
   NewSlabCutout,
   NewWall,
   NewWindow,
+  MultiplyOpening,
   OpeningMove,
   ObjectParameter,
   ObjectTransform,
@@ -97,6 +98,7 @@ import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
 import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
+import { multiplyOpening } from "./mock/changes/MultiplyOpening";
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
@@ -867,6 +869,15 @@ export class MockBackendClient implements BackendClient {
       moveOpenings(moves),
       "Öffnung verschieben",
       "Die Öffnung wurde nicht verschoben",
+    );
+  }
+
+  /** „Öffnung multiplizieren“ (#339), see {@link multiplyOpening}. */
+  multiplyOpening(multiply: MultiplyOpening): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      multiplyOpening(multiply),
+      "Öffnung multiplizieren",
+      "Die Öffnung wurde nicht multipliziert",
     );
   }
 

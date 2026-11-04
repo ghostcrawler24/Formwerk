@@ -21,6 +21,7 @@ use crate::deletion::delete_objects;
 use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
 use crate::opening_move::move_openings;
+use crate::opening_multiply::multiply_opening;
 use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
@@ -395,6 +396,11 @@ impl ProjectChange {
                 "Öffnung verschieben",
                 "Die Öffnung wurde nicht verschoben",
                 move |snapshot| move_openings(snapshot, moves),
+            ),
+            Self::MultiplyOpening(multiply) => ChangeDescription::new(
+                "Öffnung multiplizieren",
+                "Die Öffnung wurde nicht multipliziert",
+                move |snapshot| multiply_opening(snapshot, multiply),
             ),
         }
     }

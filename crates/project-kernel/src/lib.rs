@@ -34,6 +34,7 @@ mod moving;
 mod numerical_interpretation;
 mod object_parameters;
 mod opening_move;
+mod opening_multiply;
 mod parameter_schema;
 mod pen_sets;
 mod plan_attributes;
@@ -123,6 +124,7 @@ pub use object_parameters::{
     preset_parameter_list, tool_standard_values,
 };
 pub use opening_move::OpeningMove;
+pub use opening_multiply::MultiplyOpening;
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use pen_sets::colors_by_renovation_status;
 pub use plan_attributes::{
