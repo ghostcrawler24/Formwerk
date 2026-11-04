@@ -1,0 +1,121 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+
+import { App } from "../src/App";
+import type { SceneOpening } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { clientPoint, type Metres } from "./planSupport";
+import { findToolButton } from "./shellButtons";
+
+// Die Tür im Detail (#336): die Gruppen Türblatt, Zarge und Aufschlag im Einstellungsdialog
+// einer Tür, nur mit den passenden Feldern (Anteil des Gangflügels nur zweiflügelig, der
+// Glasausschnitt nur bei diesem Blatt, die Zargentiefe nur bei der Blockzarge), und das lichte
+// Maß einer zweiflügeligen Tür, das der Gangflügel hat.
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The middle of the view: the middle of wall-001 and of door-001. */
+const CENTRE: Metres = { x: 2, y: 0 };
+
+/** In the hole of door-001, beside the axis of the wall. */
+const ON_DOOR: Metres = { x: 2, y: 0.05 };
+
+/** door-001 of wall-001: 1.0 m wide round 2 m along it, 2.1 m high from the floor. */
+const DOOR: SceneOpening = {
+  entityId: "door-001",
+  hostId: "wall-001",
+  kind: "door",
+  centerDistance: 2,
+  width: 1,
+  bottom: 0,
+  top: 2.1,
+  ends: [
+    [1.5, 0],
+    [2.5, 0],
+  ],
+  exteriorSide: null,
+  hingeSide: "left",
+  swingSide: "left",
+  warning: false,
+  locked: false,
+  aiAccess: "free",
+};
+
+/** The mock with Musterhaus: wall-001 from (0, 0) to (4, 0) with door-001 in its middle. */
+function musterhausBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+  ]);
+  project.scenes = [{ ...scene, openings: [DOOR] }];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-11-04T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/** The settings of door-001 in Musterhaus, opened with a double click into its hole. */
+async function doorSettings(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Tür");
+  const point = clientPoint(plan, ON_DOOR, CENTRE);
+  fireEvent.pointerMove(plan, { ...point, pointerId: 1 });
+  fireEvent.click(plan, point);
+  fireEvent.dblClick(plan, point);
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  await within(dialog).findByRole("textbox", { name: "Breite (m)" });
+  return dialog;
+}
+
+function choose(dialog: HTMLElement, name: string, value: string): void {
+  fireEvent.change(within(dialog).getByRole("combobox", { name }), { target: { value } });
+}
+
+test("the settings of a door have the groups Türblatt, Zarge and Aufschlag with only the fields that fit", async () => {
+  const dialog = await doorSettings(musterhausBackend());
+
+  const legends = within(dialog)
+    .getAllByRole("group")
+    .map((group) => group.querySelector("legend")?.textContent);
+  expect(legends).toEqual(expect.arrayContaining(["Türblatt", "Zarge", "Aufschlag"]));
+  const leaf = within(dialog).getByRole("group", { name: "Türblatt" });
+  expect(within(leaf).getByRole("combobox", { name: "Art der Tür" })).toHaveValue("single");
+  expect(within(leaf).getByRole("combobox", { name: "Blattart" })).toHaveValue("plain");
+  expect(within(leaf).getByRole("checkbox", { name: "Griff" })).toBeChecked();
+  expect(within(leaf).getByRole("textbox", { name: "Bodenluft (m)" })).toHaveValue("0.01");
+  expect(within(leaf).queryByRole("textbox", { name: /Anteil Gangflügel/ })).toBeNull();
+  expect(within(leaf).queryByRole("textbox", { name: "Breite Ausschnitt (m)" })).toBeNull();
+  const frame = within(dialog).getByRole("group", { name: "Zarge" });
+  expect(within(frame).getByRole("textbox", { name: "Zargentiefe (m)" })).toBeVisible();
+  const swing = within(dialog).getByRole("group", { name: "Aufschlag" });
+  expect(within(swing).getByRole("combobox", { name: "Aufschlagbogen" })).toHaveValue("solid");
+
+  choose(dialog, "Art der Tür", "double");
+  choose(dialog, "Blattart", "glazedCutout");
+  choose(dialog, "Zargenart", "wraparound");
+
+  expect(within(leaf).getByRole("textbox", { name: /Anteil Gangflügel/ })).toHaveValue("0.5");
+  expect(within(leaf).getByRole("textbox", { name: "Breite Ausschnitt (m)" })).toHaveValue("0.40");
+  expect(within(frame).queryByRole("textbox", { name: "Zargentiefe (m)" })).toBeNull();
+});
+
+test("the clear width of a double door is that of its active leaf", async () => {
+  const backend = musterhausBackend();
+  const dialog = await doorSettings(backend);
+
+  choose(dialog, "Art der Tür", "double");
+  const share = within(dialog).getByRole("textbox", { name: /Anteil Gangflügel/ });
+  fireEvent.change(share, { target: { value: "0.6" } });
+  fireEvent.blur(share);
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  const values = await backend.objectParameters(["door-001"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+  expect(value("doorKind")).toBe("double");
+  // 0.88 m between the jambs, 60 % of it.
+  expect(value("clearWidth")).toBe(0.528);
+});

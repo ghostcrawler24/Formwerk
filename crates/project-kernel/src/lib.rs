@@ -93,9 +93,10 @@ pub use component::description::{
 };
 pub use component::opening::reveal::OpeningReveal;
 pub use component::opening::typed::{
-    DivisionBar, DivisionField, DoorFrame, DoorLeaf, DoorParts, FieldHinge, FieldOperation,
-    OpeningKind, OpeningParameters, WallSide, WindowDivision, WindowFrame, WindowGlazing,
-    WindowParts, WindowSill, derive_opening_parameters,
+    DivisionBar, DivisionField, DoorFrame, DoorFrameKind, DoorKind, DoorLeaf, DoorParts,
+    FieldHinge, FieldOperation, LeafCutout, LeafKind, OpeningKind, OpeningParameters, SwingArc,
+    SwingSymbol, WallSide, WindowDivision, WindowFrame, WindowGlazing, WindowParts, WindowSill,
+    derive_opening_parameters,
 };
 pub use component::renovation::{
     PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,

@@ -43,12 +43,25 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     { value: "left", label: "Links" },
     { value: "right", label: "Rechts" },
   ];
-  const material = (key: string, label: string, group: ParameterDefinition["group"]) =>
+  const material = (
+    key: string,
+    label: string,
+    group: ParameterDefinition["group"],
+    more: Partial<ParameterDefinition> = {},
+  ) =>
     parameter(key, label, group, "cadAttribute", {
       attributeKind: "buildingMaterial",
       options: MOCK_MATERIALS,
       optional: true,
+      ...more,
     });
+  const onlyWith = (key: string, value: string) => ({
+    condition: { key, values: [value], negated: false },
+  });
+  const options = (...pairs: [string, string][]) => ({
+    options: pairs.map(([value, label]) => ({ value, label })),
+  });
+  const glazedCutout = onlyWith("leaf.kind", "glazedCutout");
   return [
     parameter("width", "Breite", "dimensions", "length", greaterThanZero),
     parameter("height", "Höhe", "dimensions", "length", greaterThanZero),
@@ -95,11 +108,55 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       ],
     }),
     parameter("insetOffset", "Abstand zur Einbauposition", "placement", "length"),
+    // #336: one or two leaves, the kind of the leaf with its cutout, undercut, handle, the
+    // kind of the frame and the swing symbol.
+    parameter("doorKind", "Art der Tür", "leaf", "choice", {
+      ...options(["single", "Einflügelig"], ["double", "Zweiflügelig"]),
+    }),
+    parameter("activeLeafShare", "Anteil Gangflügel", "leaf", "number", {
+      ...greaterThanZero,
+      max: { value: 1, inclusive: false },
+      ...onlyWith("doorKind", "double"),
+    }),
+    parameter("leaf.kind", "Blattart", "leaf", "choice", {
+      ...options(["plain", "Glatt"], ["glazedCutout", "Mit Glasausschnitt"], ["allGlass", "Ganzglas"]),
+    }),
     parameter("leaf.thickness", "Blattdicke", "leaf", "length", greaterThanZero),
     material("leaf.materialRef", "Baustoff Türblatt", "leaf"),
+    parameter("leaf.cutout.x", "Ausschnitt ab Bandkante", "leaf", "length", glazedCutout),
+    parameter("leaf.cutout.y", "Ausschnitt ab Blattunterkante", "leaf", "length", glazedCutout),
+    parameter("leaf.cutout.width", "Breite Ausschnitt", "leaf", "length", {
+      ...greaterThanZero,
+      ...glazedCutout,
+    }),
+    parameter("leaf.cutout.height", "Höhe Ausschnitt", "leaf", "length", {
+      ...greaterThanZero,
+      ...glazedCutout,
+    }),
+    material("leaf.cutout.glazing", "Verglasung Ausschnitt", "leaf", glazedCutout),
+    parameter("undercut", "Bodenluft", "leaf", "length", { min: { value: 0, inclusive: true } }),
+    parameter("handle", "Griff", "leaf", "switch"),
+    parameter("doorFrame.kind", "Zargenart", "doorFrame", "choice", {
+      ...options(["block", "Blockzarge"], ["wraparound", "Umfassungszarge"]),
+    }),
     parameter("doorFrame.width", "Ansichtsbreite", "doorFrame", "length", greaterThanZero),
-    parameter("doorFrame.depth", "Zargentiefe", "doorFrame", "length", greaterThanZero),
+    parameter("doorFrame.depth", "Zargentiefe", "doorFrame", "length", {
+      ...greaterThanZero,
+      ...onlyWith("doorFrame.kind", "block"),
+    }),
     material("doorFrame.materialRef", "Baustoff Zarge", "doorFrame"),
+    parameter("swingSymbol.angle", "Öffnungswinkel", "swing", "angle", {
+      ...greaterThanZero,
+      max: { value: 180, inclusive: true },
+    }),
+    parameter("swingSymbol.arc", "Aufschlagbogen", "swing", "choice", {
+      ...options(["solid", "Voll"], ["dashed", "Gestrichelt"], ["none", "Aus"]),
+    }),
+    parameter("swingSymbol.pen", "Stift des Symbols", "swing", "pen", {
+      optional: true,
+      min: { value: 1, inclusive: true },
+      max: { value: 255, inclusive: true },
+    }),
     ...MOCK_REVEAL_PARAMETERS,
     parameter("layerRef", "Layer", "display", "cadAttribute", {
       attributeKind: "layer",
@@ -133,20 +190,48 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   swingSide: "left",
   insetReference: "center",
   insetOffset: 0,
+  doorKind: "single",
+  activeLeafShare: 0.5,
+  "leaf.kind": "plain",
   "leaf.thickness": 0.04,
   "leaf.materialRef": null,
+  "leaf.cutout.x": 0.2,
+  "leaf.cutout.y": 1,
+  "leaf.cutout.width": 0.4,
+  "leaf.cutout.height": 0.8,
+  "leaf.cutout.glazing": null,
+  undercut: 0.01,
+  handle: true,
+  "doorFrame.kind": "block",
   "doorFrame.width": 0.05,
   "doorFrame.depth": 0.1,
   "doorFrame.materialRef": null,
+  "swingSymbol.angle": 90,
+  "swingSymbol.arc": "solid",
+  "swingSymbol.pen": null,
   layerRef: MOCK_LAYERS[0].value,
   [MOCK_RENOVATION_STATUS]: "new",
 };
 
 /**
+ * The widths of the leaves of a door with `values` between the jambs, like the core (#336): one,
+ * or of a double door the active leaf with its share, then the standing leaf with the rest.
+ */
+function leafWidths(values: MockDoorParameters): number[] {
+  const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
+  const between = roundCoordinate(Number(values.width) - 2 * border);
+  if (values.doorKind !== "double") {
+    return [between];
+  }
+  const active = roundCoordinate(between * Number(values.activeLeafShare ?? 0.5));
+  return [active, roundCoordinate(between - active)];
+}
+
+/**
  * The values of a door as the core reads them: those of `values` and the computed ones, the
  * clear size (the rough opening less the installation gap and the frame on either side and at
- * the head) and the direction of rotation after DIN (DIN links where hinge side and swing side
- * differ).
+ * the head; of a double door the width of its active leaf, #336) and the direction of rotation
+ * after DIN (DIN links where hinge side and swing side differ).
  */
 export function doorValues(values: MockDoorParameters): MockDoorParameters {
   const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
@@ -157,60 +242,95 @@ export function doorValues(values: MockDoorParameters): MockDoorParameters {
     // The top edge as the core reads it: its value, else the bottom edge plus the height (#334).
     headHeight:
       values.headHeight ?? roundCoordinate(Number(values.thresholdHeight) + Number(values.height)),
-    clearWidth: roundCoordinate(Number(values.width) - 2 * border),
+    clearWidth: leafWidths(values)[0],
     clearHeight: roundCoordinate(Number(values.height) - border),
     handing: (values.hingeSide ?? "left") === (values.swingSide ?? "left") ? "dinRight" : "dinLeft",
   };
 }
 
-/** `values` with `key` set to `value` as the core writes it into the record of a door. */
+/**
+ * `values` with `key` set to `value` as the core writes it into the record of a door: not a
+ * computed value, nor one whose condition does not hold in `values` (#336).
+ */
 export function withDoorValue(
   values: MockDoorParameters,
   key: string,
   value: ParameterValue | null,
 ): MockDoorParameters {
-  if (MOCK_DOOR_PARAMETERS.some((parameter) => parameter.key === key && parameter.readOnly)) {
+  const parameter = MOCK_DOOR_PARAMETERS.find((candidate) => candidate.key === key);
+  if (parameter?.readOnly) {
+    return values;
+  }
+  const condition = parameter?.condition ?? null;
+  if (condition !== null && condition.values.includes(values[condition.key] ?? null) === condition.negated) {
     return values;
   }
   return { ...values, [key]: value };
 }
 
 /**
+ * `settings` in the order of the parameters of the door, those of no parameter at the end, as the
+ * core writes them: a value after the one its condition reads (#336).
+ */
+export function inDoorFieldOrder<Setting extends { key: string }>(settings: readonly Setting[]): Setting[] {
+  const index = (key: string) => {
+    const found = MOCK_DOOR_PARAMETERS.findIndex((parameter) => parameter.key === key);
+    return found === -1 ? MOCK_DOOR_PARAMETERS.length : found;
+  };
+  return [...settings].sort((first, second) => index(first.key) - index(second.key));
+}
+
+/** The bounds of `parameter` for a message, like `ParameterDefinition::bounds_text` of the core. */
+function boundsText({ min, max }: ParameterDefinition): string {
+  if (min !== null && max !== null && min.inclusive && max.inclusive) {
+    return `from ${min.value} to ${max.value}`;
+  }
+  const lower =
+    min === null
+      ? []
+      : [min.inclusive ? `of at least ${min.value}` : min.value === 0 ? "greater than zero" : `greater than ${min.value}`];
+  const upper = max === null ? [] : [max.inclusive ? `of at most ${max.value}` : `less than ${max.value}`];
+  return [...lower, ...upper].join(" and ");
+}
+
+/**
  * The kernel's Validation Errors of the door `opening` with the values `values`: each number of
- * a field with bounds outside them, but the rough opening, which has its own.
+ * a field with bounds outside them, but the rough opening, which has its own; then a glazed
+ * cutout that does not lie inside each leaf, away from all its edges (#336).
  */
 export function doorBoundErrors(
   opening: SceneOpening,
   values: MockDoorParameters,
 ): ProjectDiagnostic[] {
+  const error = (message: string): ProjectDiagnostic => ({
+    severity: "error",
+    entityId: opening.entityId,
+    recordPath: openingRecordPath(opening),
+    message: `door opening ${opening.entityId} ${message}`,
+  });
   const slabTop: ProjectDiagnostic[] =
-    values.heightReference === "slabTop"
-      ? [
-          {
-            severity: "error",
-            entityId: opening.entityId,
-            recordPath: openingRecordPath(opening),
-            message: `door opening ${opening.entityId} heightReference slabTop is not available yet`,
-          },
-        ]
-      : [];
-  return slabTop.concat(MOCK_DOOR_PARAMETERS.flatMap(({ key, min }) => {
+    values.heightReference === "slabTop" ? [error("heightReference slabTop is not available yet")] : [];
+  const errors = slabTop.concat(MOCK_DOOR_PARAMETERS.flatMap((parameter) => {
+    const { key, min, max } = parameter;
     const value = values[key];
-    if (["width", "height"].includes(key) || min === null || typeof value !== "number") {
+    if (["width", "height"].includes(key) || (min === null && max === null) || typeof value !== "number") {
       return [];
     }
-    const fits = value > min.value || (min.inclusive && value === min.value);
-    const bounds =
-      min.inclusive ? `of at least ${min.value}` : min.value === 0 ? "greater than zero" : `greater than ${min.value}`;
-    return fits
-      ? []
-      : [
-          {
-            severity: "error",
-            entityId: opening.entityId,
-            recordPath: openingRecordPath(opening),
-            message: `door opening ${opening.entityId} ${key} must be ${bounds}`,
-          },
-        ];
+    const above = min === null || value > min.value || (min.inclusive && value === min.value);
+    const below = max === null || value < max.value || (max.inclusive && value === max.value);
+    return above && below ? [] : [error(`${key} must be ${boundsText(parameter)}`)];
   }));
+  if (values["leaf.kind"] !== "glazedCutout") {
+    return errors;
+  }
+  const [x, y, width, height] = ["x", "y", "width", "height"].map((key) =>
+    Number(values[`leaf.cutout.${key}`] ?? 0),
+  );
+  const leafWidth = Math.min(...leafWidths(values));
+  const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
+  const leafHeight = roundCoordinate(Number(values.height) - border - Number(values.undercut ?? 0));
+  if (width > 0 && height > 0 && !(x > 0 && y > 0 && x + width < leafWidth && y + height < leafHeight)) {
+    errors.push(error(`leaf.cutout must lie inside the leaf ${leafWidth} × ${leafHeight}`));
+  }
+  return errors;
 }

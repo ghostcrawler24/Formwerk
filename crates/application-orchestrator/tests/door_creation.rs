@@ -96,7 +96,7 @@ fn a_door_created_through_the_orchestrator_stands_in_the_scene_with_its_body_and
             reveal: None,
         }]
     );
-    // One mesh of its own, its frame and its leaf.
+    // One mesh of its own, its frame, its leaf and the handle of a new door (#336).
     let meshes: Vec<_> = scene
         .meshes
         .iter()
@@ -110,7 +110,7 @@ fn a_door_created_through_the_orchestrator_stands_in_the_scene_with_its_body_and
         .iter()
         .map(|group| group.name.as_str())
         .collect();
-    assert_eq!(groups, ["door-frame", "leaf"]);
+    assert_eq!(groups, ["door-frame", "leaf", "handle"]);
     // In plan the cut jambs, the opened leaf and its arc, beside the area a click hits.
     let kinds: Vec<LineKind> = scene
         .lines
@@ -187,11 +187,25 @@ fn the_presets_of_the_door_start_with_the_standard_values_and_live_in_the_user_f
             set("swingSide", text("left")),
             set("insetReference", text("center")),
             set("insetOffset", number(0.0)),
+            set("doorKind", text("single")),
+            set("activeLeafShare", number(0.5)),
+            set("leaf.kind", text("plain")),
             set("leaf.thickness", number(0.04)),
             set("leaf.materialRef", None),
+            set("leaf.cutout.x", number(0.2)),
+            set("leaf.cutout.y", number(1.0)),
+            set("leaf.cutout.width", number(0.4)),
+            set("leaf.cutout.height", number(0.8)),
+            set("leaf.cutout.glazing", None),
+            set("undercut", number(0.01)),
+            set("handle", Some(ParameterValue::Switch(true))),
+            set("doorFrame.kind", text("block")),
             set("doorFrame.width", number(0.05)),
             set("doorFrame.depth", number(0.1)),
             set("doorFrame.materialRef", None),
+            set("swingSymbol.angle", number(90.0)),
+            set("swingSymbol.arc", text("solid")),
+            set("swingSymbol.pen", None),
             set("interiorAngle", None),
             set("exteriorAngle", None),
             set("headAngle", None),

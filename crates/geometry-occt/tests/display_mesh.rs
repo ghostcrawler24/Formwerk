@@ -1329,6 +1329,75 @@ fn the_body_of_a_door_is_one_closed_mesh_of_its_frame_and_leaf_with_their_names(
     );
 }
 
+/// The display mesh of `door-001` in `wall-001` of the minimal project (4 m long, 0.24 m
+/// thick), centred 2 m along it, 0.9 × 2.1 m, with `parameters` besides its rough opening
+/// and threshold height, by OpenCascade, closed and with valid buffers.
+fn door_mesh(parameters: &str) -> DisplayMesh {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/door-001.json",
+        format!(
+            r#"{{"id":"door-001","recordSchemaVersion":1,"type":"door","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2.0,"width":0.9,"height":2.1}},"thresholdHeight":0.0,{parameters}}}}}"#
+        ),
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let mesh = DoorBody::from(&derive_opening_parameters(&snapshot)[0])
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the door should become a display mesh")
+        .expect("the door has parts");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    mesh
+}
+
+#[test]
+fn a_leaf_with_a_glazed_cutout_holds_its_glass_and_the_handle_stands_on_either_face() {
+    // #336: the leaf 0.78 m wide, from 2 cm of undercut up to the frame at 2.04 m, 4 cm
+    // thick, less the cutout of 0.4 × 0.8 m; the glass 1 cm thick in it; the handle two
+    // boxes of 12 × 5 × 2 cm.
+    let mesh = door_mesh(r#""undercut":0.02,"handle":true,"leaf":{"kind":"glazedCutout"}"#);
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf", "leaf-glass", "handle"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.1;
+    let leaf = (0.78 * 2.02 - 0.4 * 0.8) * 0.04;
+    let glass = 0.4 * 0.8 * 0.01;
+    let handle = 2.0 * 0.12 * 0.05 * 0.02;
+    let expected = frame + leaf + glass + handle;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_double_door_of_glass_in_a_wraparound_frame_as_deep_as_the_wall() {
+    // #336: the frame 0.24 m deep like the wall, two leaves of glass side by side filling it.
+    let mesh = door_mesh(
+        r#""doorKind":"double","activeLeafShare":0.6,"leaf":{"kind":"allGlass"},"doorFrame":{"kind":"wraparound"}"#,
+    );
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf-glass"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.24;
+    let leaves = 0.78 * 2.04 * 0.04;
+    let expected = frame + leaves;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
 #[test]
 fn a_window_in_an_arc_wall_stays_flat_on_its_chord() {
     // #331: a window of 1.2 × 1.2 m in the middle of a half circle of radius 2 round (2, 0),

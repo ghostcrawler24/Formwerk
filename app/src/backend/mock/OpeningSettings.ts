@@ -34,6 +34,7 @@ import { revealErrors, revealValues, sceneReveal } from "./Reveal";
 import {
   doorBoundErrors,
   doorValues,
+  inDoorFieldOrder,
   MOCK_DOOR_PARAMETERS,
   MOCK_DOOR_PRESET_PARAMETERS,
   MOCK_DOOR_PRESETS,
@@ -236,8 +237,8 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       }
       let next: MockWindowParameters = { ...values };
       // In the order of the fields, like the kernel: the mullions and transoms of a division
-      // before its fields, which take their places (#341).
-      for (const { key, value } of inFieldOrder(settings)) {
+      // before its fields, which take their places (#341); a door by its own fields (#336).
+      for (const { key, value } of kind === "door" ? inDoorFieldOrder(settings) : inFieldOrder(settings)) {
         next = rules.write(next, key, key === "description" && value === "" ? null : value);
       }
       // A setting whose condition does not hold afterwards, like the kernel (#333).

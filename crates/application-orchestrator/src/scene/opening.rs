@@ -9,8 +9,9 @@
 //! divided window, #341, `mullion`, `transom` and `sash` with the Surface of the frame) each with
 //! the Surface of its Building Material, and the lines of its parts in the floor plan. A door
 //! has its own since #335 (`geometry::DoorBody`): one mesh with its ID, its groups
-//! `door-frame` and `leaf`, and in the floor plan its cut frame and its symbol, the opened leaf
-//! and its swing arc.
+//! `door-frame`, `leaf`, and since #336 `leaf-glass` (the Surface of the glazing of its cutout,
+//! or of the leaf all of glass) and `handle`, and in the floor plan its cut frame and its
+//! symbol, each opened leaf and its swing arc.
 
 use geometry::{
     DoorBody, GeometryEngine, PlanLine, PlanLineKind, WallBody, WallOpening, WindowBody,
@@ -96,7 +97,8 @@ impl ComponentSource for OpeningSource {
     /// The area of its hole across the wall, which a click hits, and the lines of the parts of
     /// a window in the pen of the wall's contour (#333): what the cut plane cuts as contour,
     /// what lies below it as view lines; of a door (#335) likewise its frame, then its symbol,
-    /// the opened leaf and its swing arc, as symbol lines in the same pen.
+    /// each opened leaf and its swing arc, as symbol lines in the pen of its swing symbol
+    /// (#336), without one in the same pen.
     fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
         let plan_lines: Vec<PlanLine> = if self.opening.window().is_some() {
             WindowBody::from(&self.opening).plan_lines(cut_z)
@@ -105,12 +107,21 @@ impl ComponentSource for OpeningSource {
         } else {
             Vec::new()
         };
+        // The symbol of a door in its own pen (#336), else in that of the wall's contour.
+        let symbol_pen = self
+            .opening
+            .door()
+            .and_then(|door| door.swing_symbol().pen())
+            .unwrap_or(self.pen);
         let lines = plan_lines
             .into_iter()
             .map(|line| SceneLine {
                 entity_id: self.opening.entity_id().to_string(),
+                pen: match line.kind {
+                    PlanLineKind::Symbol => symbol_pen,
+                    _ => self.pen,
+                },
                 points: line.points,
-                pen: self.pen,
                 kind: match line.kind {
                     PlanLineKind::View => LineKind::View,
                     PlanLineKind::Symbol => LineKind::Symbol,
@@ -188,6 +199,7 @@ impl SceneMesh {
                 "sill-exterior" => parts?.sill_exterior()?.surface(),
                 "door-frame" => door?.frame().surface(),
                 "leaf" => door?.leaf().surface(),
+                "leaf-glass" => door?.leaf().glass_surface(),
                 _ => None,
             }
             .map(str::to_string)

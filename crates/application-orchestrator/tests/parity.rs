@@ -350,6 +350,133 @@ fn tuer_anlegen() {
     );
 }
 
+/// `door` with its hinge on the left, swinging to the left, and `parameters` after the others.
+fn door_with(wall: &str, distance: f64, parameters: serde_json::Value) -> serde_json::Value {
+    let mut door = door(wall, distance, "left", "left");
+    let list = door["parameters"].as_array_mut().unwrap();
+    list.extend(parameters.as_array().unwrap().iter().cloned());
+    door
+}
+
+/// „Einstellungen ändern“ of `door-001` with `settings`.
+fn change_door(settings: serde_json::Value) -> (String, serde_json::Value) {
+    call("changeObjectParameters", json!([["door-001"], settings]))
+}
+
+#[test]
+fn tuer_zweifluegelig() {
+    check_parity(
+        "tuer-zweifluegelig",
+        "Zweiflügelige Tür (#336): eine Tür mit Gang- und Standflügel (Anteil 0,6), ein Anteil \
+         von 1 (blockiert), dann einflügelig mit einem Anteil (gilt nicht), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([
+                        { "key": "width", "value": 1.6 },
+                        { "key": "activeLeafShare", "value": 0.6 },
+                        { "key": "doorKind", "value": "double" }
+                    ])
+                )]),
+            ),
+            change_door(json!([{ "key": "activeLeafShare", "value": 1.0 }])),
+            change_door(json!([
+                { "key": "doorKind", "value": "single" },
+                { "key": "activeLeafShare", "value": 0.4 }
+            ])),
+            change_door(json!([{ "key": "doorKind", "value": "single" }])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_blattarten() {
+    check_parity(
+        "tuer-blattarten",
+        "Blattarten der Tür (#336): ein Blatt mit Glasausschnitt, ein zu breiter Ausschnitt \
+         (blockiert), ein Blatt ganz aus Glas, ohne Bodenluft und Griff, eine negative Bodenluft \
+         (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([{ "key": "leaf.kind", "value": "glazedCutout" }])
+                )]),
+            ),
+            change_door(json!([{ "key": "leaf.cutout.width", "value": 0.6 }])),
+            change_door(json!([
+                { "key": "leaf.kind", "value": "allGlass" },
+                { "key": "undercut", "value": 0.0 },
+                { "key": "handle", "value": false }
+            ])),
+            change_door(json!([{ "key": "undercut", "value": -0.01 }])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_zargenarten() {
+    check_parity(
+        "tuer-zargenarten",
+        "Zargenarten der Tür (#336): eine Umfassungszarge, ihre Tiefe (gilt nicht), dann eine \
+         Blockzarge mit eigener Tiefe, eine Ansichtsbreite von 0 (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([{ "key": "doorFrame.kind", "value": "wraparound" }])
+                )]),
+            ),
+            change_door(json!([{ "key": "doorFrame.depth", "value": 0.2 }])),
+            change_door(json!([
+                { "key": "doorFrame.depth", "value": 0.2 },
+                { "key": "doorFrame.kind", "value": "block" }
+            ])),
+            change_door(json!([{ "key": "doorFrame.width", "value": 0.0 }])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_aufschlag() {
+    check_parity(
+        "tuer-aufschlag",
+        "Aufschlag-Symbol der Tür (#336): 45 Grad, gestrichelt, Stift 3; ein Winkel über 180 \
+         Grad und ein Stift 300 (blockiert), dann ohne Bogen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([
+                        { "key": "swingSymbol.angle", "value": 45.0 },
+                        { "key": "swingSymbol.arc", "value": "dashed" },
+                        { "key": "swingSymbol.pen", "value": 3 }
+                    ])
+                )]),
+            ),
+            change_door(json!([
+                { "key": "swingSymbol.angle", "value": 200.0 },
+                { "key": "swingSymbol.pen", "value": 300 }
+            ])),
+            change_door(json!([{ "key": "swingSymbol.arc", "value": "none" }])),
+        ],
+    );
+}
+
 #[test]
 fn ecke_verschieben_mit_fenster() {
     check_parity(

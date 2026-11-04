@@ -110,7 +110,7 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 OpeningKind::Window => Some(WindowParts::of(snapshot, json)),
                 OpeningKind::Door => None,
             };
-            let door = match kind {
+            let mut door = match kind {
                 OpeningKind::Window => None,
                 OpeningKind::Door => Some(DoorParts::of(snapshot, json)),
             };
@@ -118,19 +118,31 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 wall_faces(snapshot, host_json)?,
                 exterior_side.unwrap_or(WallSide::Left),
             );
+            // A wraparound frame (#336) is as deep as the wall at the opening.
+            let wraparound = door
+                .as_mut()
+                .filter(|door| door.frame.kind == DoorFrameKind::Wraparound);
+            if let Some(door) = wraparound {
+                door.frame.depth = round_coordinate((wall_faces[0] - wall_faces[1]).abs());
+            }
             let depth = window
                 .as_ref()
                 .and_then(|window| window.frame.as_ref())
                 .map(|frame| frame.depth)
                 .or_else(|| door.as_ref().map(|door| door.frame.depth))
                 .unwrap_or(0.0);
-            let inset_faces = inset_faces(
-                snapshot,
-                host_json,
-                json,
-                exterior_side.unwrap_or(WallSide::Left),
-                depth,
-            )?;
+            let inset_faces = match &door {
+                Some(door) if door.frame.kind == DoorFrameKind::Wraparound => {
+                    wall_faces.map(round_coordinate)
+                }
+                _ => inset_faces(
+                    snapshot,
+                    host_json,
+                    json,
+                    exterior_side.unwrap_or(WallSide::Left),
+                    depth,
+                )?,
+            };
             let gap = installation_gap(json);
             let materials = window
                 .as_ref()
@@ -835,71 +847,198 @@ impl DivisionField {
     }
 }
 
-/// The parts of a door (#335), as its fields resolve them (`door/fields.rs`): a single-leaf
-/// hinged door with its hinge side and swing side, its plain leaf and its block frame.
+/// The parts of a door (#335, #336), as its fields resolve them (`door/fields.rs`): a hinged
+/// door with one or two leaves, its hinge side and swing side, its leaf with an undercut and
+/// a handle, its frame and its swing symbol in the floor plan.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DoorParts {
+    kind: DoorKind,
     hinge_side: WallSide,
     swing_side: WallSide,
     clear_size: [f64; 2],
+    leaf_widths: Vec<f64>,
+    undercut: f64,
+    handle: bool,
     leaf: DoorLeaf,
     frame: DoorFrame,
+    swing_symbol: SwingSymbol,
 }
 
-/// The leaf of a door (`parameters.leaf`), closed in 3D.
+/// Whether a door has one leaf or two (`parameters.doorKind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoorKind {
+    Single,
+    /// An active leaf (Gangflügel) at the hinge side and a standing leaf (Standflügel) at the
+    /// other jamb, both opening to the swing side.
+    Double,
+}
+
+/// What a leaf is made of (`parameters.leaf.kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeafKind {
+    Plain,
+    /// With a glazed cutout ([`DoorLeaf::cutout`]).
+    GlazedCutout,
+    /// All of glass, its Building Material that of the leaf.
+    AllGlass,
+}
+
+/// The kind of the frame of a door (`parameters.doorFrame.kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoorFrameKind {
+    /// Blockzarge, as deep as `doorFrame.depth`, at the installation position.
+    Block,
+    /// Umfassungszarge, from face to face of the wall.
+    Wraparound,
+}
+
+/// How the swing arc is drawn (`parameters.swingSymbol.arc`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwingArc {
+    Solid,
+    Dashed,
+    None,
+}
+
+/// The leaf of a door (`parameters.leaf`), closed in 3D; a double door has two alike.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DoorLeaf {
+    kind: LeafKind,
     thickness: f64,
+    material: Option<String>,
+    surface: Option<String>,
+    cutout: Option<LeafCutout>,
+}
+
+/// The glazed cutout of a leaf (`parameters.leaf.cutout`), in each leaf alike from its hinge
+/// edge.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeafCutout {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
     material: Option<String>,
     surface: Option<String>,
 }
 
-/// The block frame of a door (`parameters.doorFrame`), at its jambs and its head.
+/// The frame of a door (`parameters.doorFrame`), at its jambs and its head.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DoorFrame {
+    kind: DoorFrameKind,
     width: f64,
     depth: f64,
     material: Option<String>,
     surface: Option<String>,
 }
 
+/// The symbol of the door in the floor plan (`parameters.swingSymbol`): each leaf opened by
+/// its angle with its swing arc.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwingSymbol {
+    angle: f64,
+    arc: SwingArc,
+    pen: Option<u32>,
+}
+
 impl DoorParts {
     /// The parts of the door `json` in `snapshot`, whose Building Materials give their
-    /// Surfaces.
+    /// Surfaces; the depth of a wraparound frame is that of the field until the wall gives
+    /// its own.
     fn of(snapshot: &ProjectSnapshot, json: &Value) -> Self {
         let side = |key: &str| {
             WallSide::from_value(door_fields::side_of(key, json)).unwrap_or(WallSide::Left)
         };
+        let text = |key: &str| match door_fields::value_of(key, json) {
+            Some(ParameterValue::Text(text)) => text,
+            _ => String::new(),
+        };
+        let length = |key: &str| door_fields::length_of(key, json);
         let leaf_material = door_fields::material_of("leaf.materialRef", json);
         let frame_material = door_fields::material_of("doorFrame.materialRef", json);
+        let leaf_kind = match text(door_fields::LEAF_KIND).as_str() {
+            "glazedCutout" => LeafKind::GlazedCutout,
+            "allGlass" => LeafKind::AllGlass,
+            _ => LeafKind::Plain,
+        };
+        let cutout = (leaf_kind == LeafKind::GlazedCutout).then(|| {
+            let material = door_fields::material_of("leaf.cutout.glazing", json);
+            LeafCutout {
+                x: length("leaf.cutout.x"),
+                y: length("leaf.cutout.y"),
+                width: length("leaf.cutout.width"),
+                height: length("leaf.cutout.height"),
+                surface: material_surface(snapshot, material.as_deref()),
+                material,
+            }
+        });
         Self {
+            kind: match text(door_fields::DOOR_KIND).as_str() {
+                "double" => DoorKind::Double,
+                _ => DoorKind::Single,
+            },
             hinge_side: side(door_fields::HINGE_SIDE),
             swing_side: side(door_fields::SWING_SIDE),
             clear_size: door_fields::clear_size(json).unwrap_or([0.0, 0.0]),
+            leaf_widths: door_fields::leaf_widths(json).unwrap_or_default(),
+            undercut: length("undercut"),
+            handle: door_fields::value_of("handle", json) == Some(ParameterValue::Switch(true)),
             leaf: DoorLeaf {
-                thickness: door_fields::length_of("leaf.thickness", json),
+                kind: leaf_kind,
+                thickness: length("leaf.thickness"),
                 surface: material_surface(snapshot, leaf_material.as_deref()),
                 material: leaf_material,
+                cutout,
             },
             frame: DoorFrame {
-                width: door_fields::length_of("doorFrame.width", json),
-                depth: door_fields::length_of("doorFrame.depth", json),
+                kind: match text(door_fields::FRAME_KIND).as_str() {
+                    "wraparound" => DoorFrameKind::Wraparound,
+                    _ => DoorFrameKind::Block,
+                },
+                width: length("doorFrame.width"),
+                depth: length("doorFrame.depth"),
                 surface: material_surface(snapshot, frame_material.as_deref()),
                 material: frame_material,
+            },
+            swing_symbol: SwingSymbol {
+                angle: length("swingSymbol.angle"),
+                arc: match text("swingSymbol.arc").as_str() {
+                    "dashed" => SwingArc::Dashed,
+                    "none" => SwingArc::None,
+                    _ => SwingArc::Solid,
+                },
+                pen: match door_fields::value_of("swingSymbol.pen", json) {
+                    Some(ParameterValue::Number(pen)) if pen >= 1.0 => Some(pen as u32),
+                    _ => None,
+                },
             },
         }
     }
 
-    /// The Building Materials of the parts, leaf then frame, for the cache key.
+    /// The Building Materials of the parts, leaf, glazing of its cutout, then frame, for the
+    /// cache key.
     fn materials(&self) -> Vec<String> {
-        [self.leaf.material.clone(), self.frame.material.clone()]
-            .into_iter()
-            .flatten()
-            .collect()
+        [
+            self.leaf.material.clone(),
+            self.leaf
+                .cutout
+                .as_ref()
+                .and_then(|cutout| cutout.material.clone()),
+            self.frame.material.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    /// One leaf or two (#336).
+    pub fn kind(&self) -> DoorKind {
+        self.kind
     }
 
     /// The hinge side (Bandseite): `Left` for the hinge at the edge of the opening nearer the
-    /// start of the axis of the wall, `Right` for the one nearer its end.
+    /// start of the axis of the wall, `Right` for the one nearer its end; of a double door the
+    /// jamb of its active leaf, the standing leaf hangs at the other one.
     pub fn hinge_side(&self) -> WallSide {
         self.hinge_side
     }
@@ -910,9 +1049,26 @@ impl DoorParts {
     }
 
     /// The clear size (lichtes Maß), width and height: the rough opening less the installation
-    /// gap and the frame on either side and at the head (metres), computed, never stored.
+    /// gap and the frame on either side and at the head (metres), of a double door the width
+    /// of its active leaf; computed, never stored.
     pub fn clear_size(&self) -> [f64; 2] {
         self.clear_size
+    }
+
+    /// The widths of the leaves between the jambs (metres): one, or of a double door the
+    /// active leaf by its share (`activeLeafShare`), then the standing leaf (#336).
+    pub fn leaf_widths(&self) -> &[f64] {
+        &self.leaf_widths
+    }
+
+    /// The undercut (Bodenluft, metres): how far the leaves stay above the threshold.
+    pub fn undercut(&self) -> f64 {
+        self.undercut
+    }
+
+    /// Whether the active leaf has a handle on either face.
+    pub fn handle(&self) -> bool {
+        self.handle
     }
 
     pub fn leaf(&self) -> &DoorLeaf {
@@ -922,9 +1078,18 @@ impl DoorParts {
     pub fn frame(&self) -> &DoorFrame {
         &self.frame
     }
+
+    pub fn swing_symbol(&self) -> &SwingSymbol {
+        &self.swing_symbol
+    }
 }
 
 impl DoorLeaf {
+    /// Plain, with a glazed cutout or all of glass (#336).
+    pub fn kind(&self) -> LeafKind {
+        self.kind
+    }
+
     /// The thickness of the leaf (metres).
     pub fn thickness(&self) -> f64 {
         self.thickness
@@ -939,15 +1104,67 @@ impl DoorLeaf {
     pub fn surface(&self) -> Option<&str> {
         self.surface.as_deref()
     }
+
+    /// The glazed cutout; `None` for another kind of leaf.
+    pub fn cutout(&self) -> Option<&LeafCutout> {
+        self.cutout.as_ref()
+    }
+
+    /// ID of the Surface of the glass of the leaf: of the glazing of its cutout, of the
+    /// Building Material of a leaf all of glass; `None` for a plain leaf and without one.
+    pub fn glass_surface(&self) -> Option<&str> {
+        match self.kind {
+            LeafKind::Plain => None,
+            LeafKind::GlazedCutout => self.cutout.as_ref()?.surface(),
+            LeafKind::AllGlass => self.surface(),
+        }
+    }
+}
+
+impl LeafCutout {
+    /// From the hinge edge of the leaf to the cutout (metres).
+    pub fn x(&self) -> f64 {
+        self.x
+    }
+
+    /// From the bottom of the leaf to the cutout (metres).
+    pub fn y(&self) -> f64 {
+        self.y
+    }
+
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    pub fn height(&self) -> f64 {
+        self.height
+    }
+
+    /// ID of the Building Material of its glazing; `None` without one.
+    pub fn material(&self) -> Option<&str> {
+        self.material.as_deref()
+    }
+
+    /// ID of the Surface of that Building Material; `None` without one or if it does not
+    /// exist.
+    pub fn surface(&self) -> Option<&str> {
+        self.surface.as_deref()
+    }
 }
 
 impl DoorFrame {
+    /// Block or wraparound frame (#336).
+    pub fn kind(&self) -> DoorFrameKind {
+        self.kind
+    }
+
     /// The width of the frame in the view (Ansichtsbreite, metres), at the jambs and the head.
     pub fn width(&self) -> f64 {
         self.width
     }
 
-    /// The depth of the frame across the wall (metres).
+    /// The depth of the frame across the wall (metres); of a wraparound frame the thickness
+    /// of the wall at the opening.
     pub fn depth(&self) -> f64 {
         self.depth
     }
@@ -960,6 +1177,23 @@ impl DoorFrame {
     /// ID of the Surface of its Building Material; `None` without one or if it does not exist.
     pub fn surface(&self) -> Option<&str> {
         self.surface.as_deref()
+    }
+}
+
+impl SwingSymbol {
+    /// The opening angle of each leaf in the floor plan (degrees, up to 180).
+    pub fn angle(&self) -> f64 {
+        self.angle
+    }
+
+    /// Whether the swing arc is solid, dashed or not drawn.
+    pub fn arc(&self) -> SwingArc {
+        self.arc
+    }
+
+    /// The pen of the symbol; `None` for the pen of the contour of the wall.
+    pub fn pen(&self) -> Option<u32> {
+        self.pen
     }
 }
 

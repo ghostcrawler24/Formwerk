@@ -20,7 +20,22 @@ use support::PrismEngine;
 /// high, with its hinge on `hinge` and swinging to `swing`; a block frame 5 cm wide and 10 cm
 /// deep in the middle of the wall, a leaf 4 cm thick, 1 cm of installation gap.
 fn body(hinge: &str, swing: &str) -> DoorBody {
+    body_with(json!({ "hingeSide": hinge, "swingSide": swing }))
+}
+
+/// The body of the door of [`body`] with its hinge on the left, swinging to the left, and the
+/// parameters `more` in its record besides its rough opening and threshold height (#336).
+fn body_with(more: serde_json::Value) -> DoorBody {
     let fixture = ProjectFixture::empty_project();
+    let mut parameters = json!({
+        "opening": { "centerDistanceAlongHost": 2.0, "width": 0.9, "height": 2.1 },
+        "thresholdHeight": 0.0,
+        "hingeSide": "left",
+        "swingSide": "left"
+    });
+    for (key, value) in more.as_object().unwrap() {
+        parameters[key] = value.clone();
+    }
     fixture.write(
         "objects/wall-001/object.json",
         json!({
@@ -39,12 +54,7 @@ fn body(hinge: &str, swing: &str) -> DoorBody {
             "name": "Tür", "layerRef": "layer-001",
             "references": { "hostRef": "wall-001" },
             "placement": { "coordinateFrame": "host" },
-            "parameters": {
-                "opening": { "centerDistanceAlongHost": 2.0, "width": 0.9, "height": 2.1 },
-                "thresholdHeight": 0.0,
-                "hingeSide": hinge,
-                "swingSide": swing
-            }
+            "parameters": parameters
         })
         .to_string(),
     );
@@ -177,4 +187,128 @@ fn the_symbol_follows_the_hinge_side_and_the_swing_side() {
         [[2.39, -0.05], [2.39, -0.83]]
     );
     assert_eq!(round(*symbols[1].points.last().unwrap()), [1.61, -0.05]);
+}
+
+/// The names of the groups of `mesh`, in their order.
+fn names(mesh: &DisplayMesh) -> Vec<&str> {
+    mesh.groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect()
+}
+
+/// The points of `line` rounded to 1e-6 m.
+fn points(line: &PlanLine) -> Vec<[f64; 2]> {
+    line.points.iter().copied().map(round).collect()
+}
+
+#[test]
+fn the_leaf_stands_its_undercut_above_the_threshold_and_has_a_handle_on_either_face() {
+    // #336: 2 cm of undercut; the handle at the jamb away from the hinge, 1.05 m above the
+    // threshold, 12 cm long from 4 cm off the edge of the leaf, 5 cm off either face.
+    let mesh = mesh(&body_with(json!({ "undercut": 0.02, "handle": true })));
+
+    assert_eq!(names(&mesh), ["door-frame", "leaf", "handle"]);
+    assert_eq!(
+        bounds(&mesh, "leaf"),
+        [[1.61, 0.01, 0.02], [2.39, 0.05, 2.04]]
+    );
+    assert_eq!(
+        bounds(&mesh, "handle"),
+        [[2.23, -0.04, 1.04], [2.35, 0.1, 1.06]]
+    );
+}
+
+#[test]
+fn a_leaf_of_glass_is_one_part_of_glass_and_a_glazed_cutout_holds_its_own() {
+    let all_glass = mesh(&body_with(json!({ "leaf": { "kind": "allGlass" } })));
+    assert_eq!(names(&all_glass), ["door-frame", "leaf-glass"]);
+    assert_eq!(
+        bounds(&all_glass, "leaf-glass"),
+        [[1.61, 0.01, 0.0], [2.39, 0.05, 2.04]]
+    );
+
+    // The cutout 0.2 m from the hinge edge and 1 m above the bottom of the leaf, 0.4 × 0.8 m;
+    // its glass 1 cm thick in the middle of the leaf.
+    let glazed = mesh(&body_with(json!({ "leaf": { "kind": "glazedCutout" } })));
+    assert_eq!(names(&glazed), ["door-frame", "leaf", "leaf-glass"]);
+    assert_eq!(
+        bounds(&glazed, "leaf-glass"),
+        [[1.81, 0.025, 1.0], [2.21, 0.035, 1.8]]
+    );
+    // With the hinge at the other jamb the cutout lies from there.
+    let mirrored = mesh(&body_with(
+        json!({ "hingeSide": "right", "leaf": { "kind": "glazedCutout" } }),
+    ));
+    assert_eq!(
+        bounds(&mirrored, "leaf-glass"),
+        [[1.79, 0.025, 1.0], [2.19, 0.035, 1.8]]
+    );
+}
+
+#[test]
+fn a_wraparound_frame_reaches_from_face_to_face_of_the_wall() {
+    let mesh = mesh(&body_with(
+        json!({ "doorFrame": { "kind": "wraparound", "depth": 0.1 } }),
+    ));
+
+    assert_eq!(
+        bounds(&mesh, "door-frame"),
+        [[1.56, -0.12, 0.0], [2.44, 0.12, 2.09]]
+    );
+    assert_eq!(
+        bounds(&mesh, "leaf"),
+        [[1.61, 0.08, 0.0], [2.39, 0.12, 2.04]]
+    );
+}
+
+#[test]
+fn a_double_door_opens_its_active_leaf_at_the_hinge_side_and_its_standing_leaf_at_the_other() {
+    // 0.78 m between the jambs: the active leaf 0.468 m, the standing leaf 0.312 m.
+    let body = body_with(json!({ "doorKind": "double", "activeLeafShare": 0.6 }));
+
+    let lines = body.plan_lines(1.1);
+
+    let symbols = of_kind(&lines, PlanLineKind::Symbol);
+    let [active, active_arc, standing, standing_arc] = symbols.as_slice() else {
+        panic!("two leaves and their arcs: {symbols:?}");
+    };
+    assert_eq!(points(active), [[1.61, 0.05], [1.61, 0.518]]);
+    assert_eq!(round(*active_arc.points.last().unwrap()), [2.078, 0.05]);
+    assert_eq!(points(standing), [[2.39, 0.05], [2.39, 0.362]]);
+    assert_eq!(round(standing_arc.points[0]), [2.39, 0.362]);
+    assert_eq!(round(*standing_arc.points.last().unwrap()), [2.078, 0.05]);
+}
+
+#[test]
+fn the_swing_symbol_opens_by_its_angle_with_a_dashed_arc_or_none() {
+    let none = body_with(json!({ "swingSymbol": { "angle": 30.0, "arc": "none" } }));
+
+    let lines = none.plan_lines(1.1);
+
+    let [leaf] = of_kind(&lines, PlanLineKind::Symbol)[..] else {
+        panic!("only the leaf: {lines:?}");
+    };
+    // 0.78 long at 30° from the closed leaf, towards the swing side.
+    assert_eq!(points(leaf), [[1.61, 0.05], [2.2855, 0.44]]);
+
+    let dashed = body_with(json!({ "swingSymbol": { "arc": "dashed" } })).plan_lines(1.1);
+    let symbols = of_kind(&dashed, PlanLineKind::Symbol);
+    let dashes = &symbols[1..];
+    // The quarter circle of 0.78 m radius, 1.225 m long, in dashes of 5 cm with 5 cm between
+    // them from the opened leaf: 13 dashes, the last one 2.5 cm.
+    assert_eq!(dashes.len(), 13, "{symbols:?}");
+    assert_eq!(round(dashes[0].points[0]), [1.61, 0.83]);
+    for dash in dashes {
+        let length: f64 = dash
+            .points
+            .windows(2)
+            .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+            .sum();
+        assert!(length <= 0.05 + 1e-9, "{dash:?}");
+        for point in &dash.points {
+            let radius = (point[0] - 1.61).hypot(point[1] - 0.05);
+            assert!((radius - 0.78).abs() < 1e-9, "{point:?}");
+        }
+    }
 }

@@ -1,8 +1,9 @@
 //! Tür (`door`): an opening in a wall (see `opening/`), its height above the floor of the
 //! wall in `parameters.thresholdHeight` (Schwellenhöhe), its fields as a table (`fields.rs`,
 //! #335: hinge side and swing side, leaf, block frame, with the clear size and the direction
-//! of rotation after DIN computed from them, their bounds checked here) and „Tür anlegen“
-//! (`door_creation.rs`).
+//! of rotation after DIN computed from them, their bounds checked here; #336: one or two
+//! leaves, the kind of the leaf with its glazed cutout, undercut, handle, block or wraparound
+//! frame, swing symbol) and „Tür anlegen“ (`door_creation.rs`).
 
 pub(crate) mod fields;
 
@@ -34,9 +35,11 @@ impl ComponentModule for Door {
             "Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das nur eine Warnung (Code openingDoesNotFit); die Öffnung bleibt, wie sie ist.",
             "Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.",
             "Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.",
-            "Die Tür ist eine einflügelige Drehflügeltür: die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der das Türblatt aufgeht; ohne sie je left.",
-            "Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Blockzarge links, rechts und oben) sind berechnet, nie gespeichert.",
-            "Türblatt (leaf.thickness) und Blockzarge (doorFrame.width, doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Zarge in die Tiefe der Wand.",
+            "Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double): die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.",
+            "Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.",
+            "Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts) oder ist ganz aus Glas (allGlass); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.",
+            "Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.",
+            "Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.",
             "Die Tür liegt auf einem Layer des Projekts (layerRef).",
         ]
     }
@@ -72,7 +75,7 @@ impl ComponentModule for Door {
                 .object_mut(id)
                 .expect("a component with a readable record can be edited");
             opening::height::keep_fixed_edge(json, settings);
-            for setting in settings {
+            for setting in fields::in_field_order(settings) {
                 fields::write(json, setting);
             }
             let values = values_of(self, snapshot, &list, json);

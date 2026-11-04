@@ -7,12 +7,17 @@
 //!
 //! The rough opening and the installation in the wall are shared with the window
 //! (`opening/fields.rs`); the height above the floor of the wall stays
-//! `parameters.thresholdHeight`. M5 builds the single-leaf hinged door with a plain leaf and a
+//! `parameters.thresholdHeight`. #335 builds the single-leaf hinged door with a plain leaf and a
 //! block frame (Blockzarge): its hinge side and swing side, the leaf's thickness and Building
-//! Material, the frame's width in the view, depth and Building Material. The clear size
+//! Material, the frame's width in the view, depth and Building Material. #336 adds the double
+//! door with the share of its active leaf (Gangflügel), the kind of the leaf (plain, with a
+//! glazed cutout, all glass) with the cutout, the undercut (Bodenluft), the handle, the kind of
+//! the frame (block or wraparound, Umfassungszarge, as deep as the wall) and the swing symbol.
+//! A field applies only where its condition holds and is written only then (the share only to
+//! a double door, the cutout only to its leaf, the depth only to a block frame). The clear size
 //! (lichtes Maß) and the direction of rotation after DIN are computed, never stored. A field
 //! the record of an older door lacks, one with only `opening` and `thresholdHeight`, reads as
-//! its standard value.
+//! its standard value: such a door has no handle and no undercut, a new one has both.
 
 use serde_json::Value;
 
@@ -21,11 +26,12 @@ use super::super::opening::fields::{
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
 use crate::ProjectSnapshot;
+use crate::cad_attribute_table::pen;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{
-    ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind, ParameterOption,
-    ParameterSetting, ParameterValue,
+    ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
+    ParameterOption, ParameterSetting, ParameterValue,
 };
 use crate::parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 
@@ -39,6 +45,28 @@ const STANDARD_LEAF_THICKNESS: f64 = 0.04;
 /// Width in the view (Ansichtsbreite) and depth of the block frame of a door without them
 /// (metres).
 const STANDARD_DOOR_FRAME: [f64; 2] = [0.05, 0.1];
+
+/// Share of the active leaf (Gangflügel) of a double door without one: two leaves alike.
+const STANDARD_ACTIVE_LEAF_SHARE: f64 = 0.5;
+
+/// Where the glazed cutout of a new leaf lies, from the hinge edge of the leaf and from its
+/// bottom, and how wide and high it is (metres).
+const STANDARD_CUTOUT: [f64; 4] = [0.2, 1.0, 0.4, 0.8];
+
+/// The undercut (Bodenluft) of a new door (metres); a door without one has none.
+const NEW_UNDERCUT: f64 = 0.01;
+
+/// The opening angle of the swing symbol without one (degrees).
+const STANDARD_SWING_ANGLE: f64 = 90.0;
+
+/// Key of the kind of the door, `parameters.doorKind`: `single` or `double`.
+pub(in crate::component) const DOOR_KIND: &str = "doorKind";
+
+/// Key of the kind of the leaf, `parameters.leaf.kind`: `plain`, `glazedCutout` or `allGlass`.
+pub(in crate::component) const LEAF_KIND: &str = "leaf.kind";
+
+/// Key of the kind of the frame, `parameters.doorFrame.kind`: `block` or `wraparound`.
+pub(in crate::component) const FRAME_KIND: &str = "doorFrame.kind";
 
 /// Key of the hinge side of the door, `parameters.hingeSide` (Bandseite): `left` for the
 /// hinge at the edge of the opening nearer the start of the axis of the wall (its left edge,
@@ -124,13 +152,37 @@ pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<Paramete
 }
 
 /// Writes `setting` into the record `json` of a door at the path of its field, in the objects
-/// on the way, which it creates; a computed value and a key that is no field are passed over.
+/// on the way, which it creates; a computed value, a field whose condition does not hold in
+/// `json` (see [`in_field_order`]) and a key that is no field are passed over.
 pub(crate) fn write(json: &mut Value, setting: &ParameterSetting) {
-    if let Some(field) = field(&setting.key).filter(|field| field.in_record) {
-        field
-            .field
-            .write(json, setting.value.as_ref(), EmptyObjects::Keep);
+    let Some(field) = field(&setting.key).filter(|field| field.in_record) else {
+        return;
+    };
+    if let Some(condition) = &field.field.definition.condition
+        && !condition.holds(value_of(&condition.key, json).as_ref())
+    {
+        return;
     }
+    field
+        .field
+        .write(json, setting.value.as_ref(), EmptyObjects::Keep);
+}
+
+/// `settings` in the order of the fields of the door, those of no field at the end: so a field
+/// is written after the one its condition reads, e.g. the share of the active leaf after
+/// `doorKind`.
+pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSetting> {
+    let keys: Vec<String> = fields()
+        .into_iter()
+        .map(|field| field.field.definition.key)
+        .collect();
+    let mut ordered: Vec<&ParameterSetting> = settings.iter().collect();
+    ordered.sort_by_key(|setting| {
+        keys.iter()
+            .position(|key| *key == setting.key)
+            .unwrap_or(keys.len())
+    });
+    ordered
 }
 
 /// The fields of the door, in the order of the dialog.
@@ -140,6 +192,13 @@ fn fields() -> Vec<DoorField> {
         value: 0.0,
         inclusive: false,
     });
+    let only_with = |key: &str, value: &str| {
+        Some(ParameterCondition {
+            key: key.to_string(),
+            values: vec![Some(text(value))],
+            negated: false,
+        })
+    };
     let left = ParameterValue::Text("left".to_string());
     let [width, height] = STANDARD_DOOR_SIZE;
     let [frame_width, frame_depth] = STANDARD_DOOR_FRAME;
@@ -169,6 +228,31 @@ fn fields() -> Vec<DoorField> {
             })
             .at(&format!("parameters.{key}")),
         )
+    };
+    // A choice at `parameters.<key>` of `options`, standard the first.
+    let choice = |key: &str, label: &str, group: ParameterGroup, options: &[(&str, &str)]| {
+        let first = text(options[0].0);
+        DoorField::new(
+            SchemaField::new(parameter(
+                key,
+                label,
+                group,
+                ParameterKind::Choice(
+                    options
+                        .iter()
+                        .map(|(value, label)| ParameterOption::new(value, label))
+                        .collect(),
+                ),
+            ))
+            .at(&format!("parameters.{key}"))
+            .standard(first.clone())
+            .initial(InitialValue::Value(first)),
+        )
+    };
+    // `field`, applying only while `condition` holds.
+    let applying = |mut field: DoorField, condition: &Option<ParameterCondition>| {
+        field.field.definition.condition = condition.clone();
+        field
     };
     // A side, `left` or `right`, at `parameters.<key>`, standard `left`.
     let side = |key: &str, label: &str, options: [&str; 2]| {
@@ -241,6 +325,42 @@ fn fields() -> Vec<DoorField> {
         ),
         DoorField::new(inset_reference),
         DoorField::new(inset_offset),
+        choice(
+            DOOR_KIND,
+            "Art der Tür",
+            ParameterGroup::Leaf,
+            &[("single", "Einflügelig"), ("double", "Zweiflügelig")],
+        ),
+        // Of the width between the jambs.
+        DoorField::new(
+            SchemaField::new(ParameterDefinition {
+                min: greater_than_zero,
+                max: Some(ParameterBound {
+                    value: 1.0,
+                    inclusive: false,
+                }),
+                condition: only_with(DOOR_KIND, "double"),
+                ..parameter(
+                    "activeLeafShare",
+                    "Anteil Gangflügel",
+                    ParameterGroup::Leaf,
+                    ParameterKind::Number,
+                )
+            })
+            .at("parameters.activeLeafShare")
+            .standard(number(STANDARD_ACTIVE_LEAF_SHARE))
+            .initial(InitialValue::Value(number(STANDARD_ACTIVE_LEAF_SHARE))),
+        ),
+        choice(
+            LEAF_KIND,
+            "Blattart",
+            ParameterGroup::Leaf,
+            &[
+                ("plain", "Glatt"),
+                ("glazedCutout", "Mit Glasausschnitt"),
+                ("allGlass", "Ganzglas"),
+            ],
+        ),
         length(
             "leaf.thickness",
             "Blattdicke",
@@ -252,22 +372,144 @@ fn fields() -> Vec<DoorField> {
             "Baustoff Türblatt",
             ParameterGroup::Leaf,
         ),
+    ]);
+    let glazed_cutout = only_with(LEAF_KIND, "glazedCutout");
+    let [cutout_x, cutout_y, cutout_width, cutout_height] = STANDARD_CUTOUT;
+    // Where the cutout lies, from the hinge edge or the bottom of its leaf, without bounds:
+    // the check of the cutout keeps it inside the leaf.
+    let place = |key: &str, label: &str, standard: f64| {
+        DoorField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: glazed_cutout.clone(),
+                ..parameter(key, label, ParameterGroup::Leaf, ParameterKind::Length)
+            })
+            .at(&format!("parameters.{key}"))
+            .standard(number(standard))
+            .initial(InitialValue::Value(number(standard))),
+        )
+    };
+    fields.extend([
+        place("leaf.cutout.x", "Ausschnitt ab Bandkante", cutout_x),
+        place("leaf.cutout.y", "Ausschnitt ab Blattunterkante", cutout_y),
+        applying(
+            length(
+                "leaf.cutout.width",
+                "Breite Ausschnitt",
+                ParameterGroup::Leaf,
+                cutout_width,
+            ),
+            &glazed_cutout,
+        ),
+        applying(
+            length(
+                "leaf.cutout.height",
+                "Höhe Ausschnitt",
+                ParameterGroup::Leaf,
+                cutout_height,
+            ),
+            &glazed_cutout,
+        ),
+        applying(
+            material(
+                "leaf.cutout.glazing",
+                "Verglasung Ausschnitt",
+                ParameterGroup::Leaf,
+            ),
+            &glazed_cutout,
+        ),
+        // A door without one has none, a new door 1 cm.
+        DoorField::new(
+            SchemaField::new(ParameterDefinition {
+                min: Some(ParameterBound {
+                    value: 0.0,
+                    inclusive: true,
+                }),
+                ..parameter(
+                    "undercut",
+                    "Bodenluft",
+                    ParameterGroup::Leaf,
+                    ParameterKind::Length,
+                )
+            })
+            .at("parameters.undercut")
+            .standard(number(0.0))
+            .initial(InitialValue::Value(number(NEW_UNDERCUT))),
+        ),
+        // A door without one has none, a new door one.
+        DoorField::new(
+            SchemaField::new(parameter(
+                "handle",
+                "Griff",
+                ParameterGroup::Leaf,
+                ParameterKind::Switch,
+            ))
+            .at("parameters.handle")
+            .standard(ParameterValue::Switch(false))
+            .initial(InitialValue::Value(ParameterValue::Switch(true))),
+        ),
+        choice(
+            FRAME_KIND,
+            "Zargenart",
+            ParameterGroup::DoorFrame,
+            &[("block", "Blockzarge"), ("wraparound", "Umfassungszarge")],
+        ),
         length(
             "doorFrame.width",
             "Ansichtsbreite",
             ParameterGroup::DoorFrame,
             frame_width,
         ),
-        length(
-            "doorFrame.depth",
-            "Zargentiefe",
-            ParameterGroup::DoorFrame,
-            frame_depth,
+        // A wraparound frame is as deep as the wall.
+        applying(
+            length(
+                "doorFrame.depth",
+                "Zargentiefe",
+                ParameterGroup::DoorFrame,
+                frame_depth,
+            ),
+            &only_with(FRAME_KIND, "block"),
         ),
         material(
             "doorFrame.materialRef",
             "Baustoff Zarge",
             ParameterGroup::DoorFrame,
+        ),
+        DoorField::new(
+            SchemaField::new(ParameterDefinition {
+                min: greater_than_zero,
+                max: Some(ParameterBound {
+                    value: 180.0,
+                    inclusive: true,
+                }),
+                ..parameter(
+                    "swingSymbol.angle",
+                    "Öffnungswinkel",
+                    ParameterGroup::Swing,
+                    ParameterKind::Angle,
+                )
+            })
+            .at("parameters.swingSymbol.angle")
+            .standard(number(STANDARD_SWING_ANGLE))
+            .initial(InitialValue::Value(number(STANDARD_SWING_ANGLE))),
+        ),
+        choice(
+            "swingSymbol.arc",
+            "Aufschlagbogen",
+            ParameterGroup::Swing,
+            &[
+                ("solid", "Voll"),
+                ("dashed", "Gestrichelt"),
+                ("none", "Aus"),
+            ],
+        ),
+        // Without one the pen of the contour of the wall.
+        DoorField::new(
+            SchemaField::new(ParameterDefinition {
+                group: ParameterGroup::Swing,
+                optional: true,
+                ..pen("swingSymbol.pen", "Stift des Symbols")
+            })
+            .at("parameters.swingSymbol.pen"),
         ),
     ]);
     fields.extend(reveal_fields().into_iter().map(DoorField::new));
@@ -307,11 +549,22 @@ pub(in crate::component) fn handing(json: &Value) -> &'static str {
     }
 }
 
-/// The clear size (lichtes Maß) of the door `json`, width and height: of a block frame, the
-/// rough opening less the installation gap and the frame on either side, and less them at the
-/// head (a door has no frame at its threshold), rounded to 1e-9 m; `None` without a rough
-/// opening.
+/// The clear size (lichtes Maß) of the door `json`, width and height: the rough opening less
+/// the installation gap and the frame on either side, and less them at the head (a door has
+/// no frame at its threshold), of a block frame and of a wraparound one alike, which lies in
+/// the opening with the same width in the view; of a double door the width of its active leaf
+/// (see [`leaf_widths`]); rounded to 1e-9 m; `None` without a rough opening.
 pub(in crate::component) fn clear_size(json: &Value) -> Option<[f64; 2]> {
+    let [between, height] = between_frames(json)?;
+    let width = leaf_widths(json)
+        .and_then(|widths| widths.first().copied())
+        .unwrap_or(between);
+    Some([width, height])
+}
+
+/// The width between the jambs of the frame and the height from the threshold to the head of
+/// the frame of the door `json`, rounded to 1e-9 m; `None` without a rough opening.
+fn between_frames(json: &Value) -> Option<[f64; 2]> {
     let opening = json.get("parameters")?.get("opening")?;
     let rough = |key: &str| opening.get(key).and_then(Value::as_f64).unwrap_or(0.0);
     let frame = match value_of("doorFrame.width", json) {
@@ -323,6 +576,25 @@ pub(in crate::component) fn clear_size(json: &Value) -> Option<[f64; 2]> {
         round_coordinate(rough("width") - 2.0 * border),
         round_coordinate(rough("height") - border),
     ])
+}
+
+/// The widths of the leaves of the door `json` between the jambs (metres, rounded to 1e-9 m):
+/// one of a single door; of a double door the active leaf (Gangflügel) with its share of the
+/// width, then the standing leaf (Standflügel) with the rest. `None` without a rough opening.
+pub(in crate::component) fn leaf_widths(json: &Value) -> Option<Vec<f64>> {
+    let [between, _] = between_frames(json)?;
+    if value_of(DOOR_KIND, json) != Some(text("double")) {
+        return Some(vec![between]);
+    }
+    let active = round_coordinate(between * length_of("activeLeafShare", json));
+    Some(vec![active, round_coordinate(between - active)])
+}
+
+/// The height of the leaves of the door `json`: from the undercut above the threshold to the
+/// head of the frame (metres, rounded to 1e-9 m); `None` without a rough opening.
+pub(in crate::component) fn leaf_height(json: &Value) -> Option<f64> {
+    let [_, height] = between_frames(json)?;
+    Some(round_coordinate(height - length_of("undercut", json)))
 }
 
 /// The length of the door `json` at the field `key`: its value, else 0.
@@ -344,8 +616,33 @@ pub(in crate::component) fn material_of(key: &str, json: &Value) -> Option<Strin
 /// What the record `json` of a door holds outside the bounds of its fields, as the end of a
 /// message after the door, e.g. `leaf.thickness must be greater than zero`: each number that
 /// stands in the record at the path of a field with bounds, in the order of the fields (the
-/// rough opening has its own messages).
+/// rough opening has its own messages); then a glazed cutout greater than zero that does not
+/// lie inside each leaf, away from all its edges (of a double door the narrower one counts).
 pub(super) fn bound_errors(json: &Value) -> Vec<String> {
+    let mut errors = field_bound_errors(json);
+    if value_of(LEAF_KIND, json) != Some(text("glazedCutout")) {
+        return errors;
+    }
+    let [x, y, width, height] =
+        ["x", "y", "width", "height"].map(|key| length_of(&format!("leaf.cutout.{key}"), json));
+    let (Some(widths), Some(leaf_height)) = (leaf_widths(json), leaf_height(json)) else {
+        return errors;
+    };
+    let leaf_width = widths.into_iter().fold(f64::INFINITY, f64::min);
+    if width > 0.0
+        && height > 0.0
+        && !(x > 0.0 && y > 0.0 && x + width < leaf_width && y + height < leaf_height)
+    {
+        errors.push(format!(
+            "leaf.cutout must lie inside the leaf {leaf_width} × {leaf_height}"
+        ));
+    }
+    errors
+}
+
+/// Each number of the record `json` of a door at the path of a field with bounds outside
+/// them, in the order of the fields, the rough opening left out.
+fn field_bound_errors(json: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     for field in fields() {
         let definition = &field.field.definition;
@@ -375,4 +672,8 @@ pub(super) fn bound_errors(json: &Value) -> Vec<String> {
 
 fn number(value: f64) -> ParameterValue {
     ParameterValue::Number(value)
+}
+
+fn text(text: &str) -> ParameterValue {
+    ParameterValue::Text(text.to_string())
 }

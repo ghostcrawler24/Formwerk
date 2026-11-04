@@ -11,6 +11,7 @@ import {
 } from "../MockProject";
 import {
   doorBoundErrors,
+  inDoorFieldOrder,
   MOCK_DOOR_PARAMETERS,
   MOCK_DOOR_PRESETS,
   withDoorValue,
@@ -57,11 +58,16 @@ export function createDoor(door: NewDoor): MockChange {
     if (computed !== undefined) {
       return invalid(`invalid change: ${computed.key} of a door is computed and cannot be set`);
     }
-    let values: MockDoorParameters = {};
-    for (const [key, value] of Object.entries(MOCK_DOOR_PRESETS)) {
-      values = withDoorValue(values, key, value);
-    }
+    // The presets with those of the door in their place, written in the order of the fields
+    // like the core: a value applying only with another (#336) after it, and only if it applies.
+    const merged: MockDoorParameters = { ...MOCK_DOOR_PRESETS };
     for (const { key, value } of door.parameters) {
+      merged[key] = value;
+    }
+    let values: MockDoorParameters = {};
+    for (const { key, value } of inDoorFieldOrder(
+      Object.entries(merged).map(([key, value]) => ({ key, value: value ?? null })),
+    )) {
       values = withDoorValue(values, key, value);
     }
     values.hingeSide = door.hingeSide;

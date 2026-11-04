@@ -98,12 +98,16 @@ pub(crate) fn create_door(
         side(HINGE_SIDE, door.hinge_side),
         side(SWING_SIDE, door.swing_side),
     ];
-    for setting in schema
-        .initial_values(snapshot)
-        .iter()
-        .chain(&parameters)
-        .chain(&sides)
-    {
+    // The standard values with those of the door in their place, written in the order of the
+    // fields: a field applying only with another (#336) after it, and only if it applies.
+    let mut settings = schema.initial_values(snapshot);
+    for setting in parameters.iter().chain(&sides) {
+        match settings.iter_mut().find(|other| other.key == setting.key) {
+            Some(other) => *other = setting.clone(),
+            None => settings.push(setting.clone()),
+        }
+    }
+    for setting in fields::in_field_order(&settings) {
         fields::write(&mut json, setting);
     }
     let width = json
