@@ -1,5 +1,5 @@
 {
-  "about": "„Einstellungen ändern“ mit dem Bezugsgeschoss (#324): ein Obergeschoss angelegt, eine          Wand und eine Decke angelegt, die Wand auf das Obergeschoss gesetzt (der Versatz bleibt),          beide zurück auf das Erdgeschoss, ein Geschoss, das es nicht gibt (Fehler), die Decke          auf ihr eigenes Geschoss (keine Änderung), Rückgängig und Wiederholen.",
+  "about": "„Einstellungen ändern“ mit dem Bezugsgeschoss (#324): ein Obergeschoss angelegt, eine Wand und eine Decke angelegt, die Wand auf das Obergeschoss gesetzt (der Versatz bleibt), beide zurück auf das Erdgeschoss, ein Geschoss, das es nicht gibt (Fehler), die Decke auf ihr eigenes Geschoss (keine Änderung), Rückgängig und Wiederholen.",
   "folder": "einstellungen-aendern-bezugsgeschoss",
   "start": {
     "status": "ok",
