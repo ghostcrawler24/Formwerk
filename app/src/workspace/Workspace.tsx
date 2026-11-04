@@ -154,13 +154,13 @@ export function Workspace({
       }),
     [backend, onChanged, showToast],
   );
-  // The Umbau-Filter, which the backend keeps for the session too; not in the project (#326).
-  const [renovationFilter, setRenovationFilter] = useState<RenovationFilter>("all");
+  // The Umbau-Filter, which the backend keeps for the session too and names in the state;
+  // not in the project (#326).
+  const renovationFilter = project.renovationFilter ?? "all";
   const chooseRenovationFilter = useCallback(
     (filter: RenovationFilter) =>
       void backend.chooseRenovationFilter(filter).then((result) => {
         if (result.status === "ok") {
-          setRenovationFilter(filter);
           onChanged(result.data);
         } else {
           showToast(result.error.message);

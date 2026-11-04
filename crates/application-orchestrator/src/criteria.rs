@@ -62,11 +62,7 @@ impl Orchestrator {
         let criteria: Vec<project_kernel::Criterion> = criteria.iter().map(Into::into).collect();
         let hits = project_kernel::select_by_criteria(snapshot, &criteria, storey)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
-        Ok(selectable(
-            snapshot,
-            self.plan_pen_sets.renovation_filter,
-            hits,
-        ))
+        Ok(selectable(snapshot, self.renovation_filter, hits))
     }
 }
 

@@ -473,7 +473,7 @@ impl Orchestrator {
     pub(crate) fn reload(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let snapshot = load_project(folder).map_err(|error| kernel_error(folder, error))?;
         let project = self.load(snapshot);
-        let state = ProjectState::of(&project, &self.history);
+        let state = ProjectState::of(&project, &self.history, self.renovation_filter);
         self.open_project = Some(project);
         self.recheck_ai_set();
         Ok(state)

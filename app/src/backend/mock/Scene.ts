@@ -473,6 +473,7 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * scene, like in the core; the mock keeps them in the state, so that they come back when the
  * Layer is shown again. The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project and the warnings of the slopes (see `slopeWarnings`).
+ * The state names the Umbau-Filter `renovationFilter`, like the core.
  */
 export function derivedState(
   state: MockProjectState,
@@ -519,6 +520,7 @@ export function derivedState(
       id,
       name: String(values.name ?? ""),
     })),
+    renovationFilter,
   };
 }
 

@@ -169,7 +169,17 @@ fn the_filter_ends_when_a_project_is_opened_again() {
         .choose_renovation_filter(RenovationFilter::NewAndExisting)
         .unwrap();
     assert!(shown(&filtered).0.is_empty());
+    // The state names the filter, so the UI shows the one that holds.
+    assert_eq!(filtered.renovation_filter, RenovationFilter::NewAndExisting);
+    let changed = orchestrator
+        .create_wall(&wall(2.0, Some("existing")))
+        .unwrap();
+    assert_eq!(
+        changed.state.renovation_filter,
+        RenovationFilter::NewAndExisting
+    );
     orchestrator.close_project();
     let reopened = orchestrator.open_project(folder.path()).unwrap();
-    assert_eq!(shown(&reopened).0, ["wall-001"]);
+    assert_eq!(shown(&reopened).0, ["wall-001", "wall-002"]);
+    assert_eq!(reopened.renovation_filter, RenovationFilter::All);
 }

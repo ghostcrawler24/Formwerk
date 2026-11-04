@@ -2598,7 +2598,12 @@ redo: string | null;
  * of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
  * them offers none.
  */
-penSets?: ProjectPenSet[] }
+penSets?: ProjectPenSet[]; 
+/**
+ * The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
+ * here. Optional in TypeScript, so that a state without it shows „Alle“.
+ */
+renovationFilter?: RenovationFilter }
 /**
  * A Storey of the open project.
  */

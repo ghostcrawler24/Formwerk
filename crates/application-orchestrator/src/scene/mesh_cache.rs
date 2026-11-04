@@ -13,6 +13,7 @@ use super::plan::{PlanAttributes, renovation_colors};
 use super::source::{ComponentSource, ComponentSources};
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
+use crate::renovation_filter::RenovationFilter;
 
 /// The scenes of a loaded project and its geometry hints.
 pub(crate) struct ProjectScenes {
@@ -35,15 +36,17 @@ pub(crate) struct MeshCache {
 impl MeshCache {
     /// The scenes and geometry hints of `snapshot`: the components of the kinds among
     /// `sources`, the walls first. Only components whose Base Storey is a Storey of the project
-    /// and whose Layer is shown and that the Umbau-Filter keeps are built, and only those with a new cache key go to the
-    /// engine; a rejection is kept like a mesh until the component changes. Components
-    /// that no longer exist or have changed leave the memory. The floor plan of each Storey
-    /// is drawn with the Pen Set `pen_sets` give it (#185).
+    /// and whose Layer is shown and that the Umbau-Filter `renovation_filter` keeps are built,
+    /// and only those with a new cache key go to the engine; a rejection is kept like a mesh
+    /// until the component changes. Components that no longer exist or have changed leave the
+    /// memory. The floor plan of each Storey is drawn with the Pen Set `pen_sets` give it
+    /// (#185).
     pub(crate) fn scenes(
         &mut self,
         engine: &dyn GeometryEngine,
         snapshot: &ProjectSnapshot,
         pen_sets: &PlanPenSets,
+        renovation_filter: RenovationFilter,
         sources: &ComponentSources,
     ) -> ProjectScenes {
         let storeys = snapshot.storeys();
@@ -51,7 +54,7 @@ impl MeshCache {
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
         // On a hidden Layer, or hidden by the Umbau-Filter of the session (#326).
         let mut hidden = objects_on_hidden_layers(snapshot);
-        hidden.extend(pen_sets.renovation_filter.hidden(snapshot));
+        hidden.extend(renovation_filter.hidden(snapshot));
         let all = sources.of(snapshot);
         let components: Vec<&dyn ComponentSource> = all
             .iter()

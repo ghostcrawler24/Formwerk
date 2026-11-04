@@ -1,19 +1,20 @@
 //! The Umbau-Filter of the floor plan (#326): which components, by their Renovation Status
 //! (#319), the scenes show. Like the Pen Set it holds for the session, not in the project:
-//! it writes nothing, is no Undo Step and ends when a project is opened or closed (it is kept
-//! in [`PlanPenSets`](crate::plan_pen_sets::PlanPenSets)). Components it hides are left out
+//! it writes nothing, is no Undo Step and ends when a project is opened or closed (the
+//! orchestrator keeps it beside the Pen Sets, and the state names it for the UI). Components
+//! it hides are left out
 //! of every scene, in 2D and in 3D, and no selection takes them, like those on a hidden Layer
 //! (#171), but independently of the Layers. With Saved Views (M14) the view keeps it.
 
 use std::collections::BTreeSet;
 
 use project_kernel::{ProjectSnapshot, objects_with_renovation_status};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 /// Which components the scenes show.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum RenovationFilter {
     /// All of them (Alle).
@@ -59,13 +60,18 @@ impl Orchestrator {
             .open_project
             .as_mut()
             .ok_or(OrchestratorError::NoOpenProject)?;
-        self.plan_pen_sets.renovation_filter = filter;
+        self.renovation_filter = filter;
         project.scenes = self.mesh_cache.scenes(
             self.geometry_engine.as_ref(),
             &project.snapshot,
             &self.plan_pen_sets,
+            self.renovation_filter,
             &self.component_sources,
         );
-        Ok(ProjectState::of(project, &self.history))
+        Ok(ProjectState::of(
+            project,
+            &self.history,
+            self.renovation_filter,
+        ))
     }
 }

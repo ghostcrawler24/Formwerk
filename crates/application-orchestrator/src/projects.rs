@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use project_kernel::{ProjectChange, ProjectKernelError, ProjectSnapshot};
 
-use crate::{Orchestrator, OrchestratorError, ProjectState, agent_guide};
+use crate::{Orchestrator, OrchestratorError, ProjectState, RenovationFilter, agent_guide};
 
 impl Orchestrator {
     /// Creates a new project in the empty folder `folder`: the Project Kernel writes its
@@ -59,8 +59,9 @@ impl Orchestrator {
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
-    /// walls, its Undo Steps and the Zwischenablage; its open AI Change Set lapses, and a
-    /// running order ends without a change.
+    /// walls, its Undo Steps, the Zwischenablage and the choices of the session (Pen Sets,
+    /// Umbau-Filter); its open AI Change Set lapses, and a running order ends without a
+    /// change.
     pub fn close_project(&mut self) {
         // While the project is still open: an open AI Change Set lapses into its log.
         self.leave_ai_project();
@@ -68,13 +69,14 @@ impl Orchestrator {
         self.mesh_cache.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
+        self.renovation_filter = RenovationFilter::default();
         self.clipboard = None;
     }
 
     /// The state of the open project.
     pub fn project_state(&self) -> Result<ProjectState, OrchestratorError> {
         self.current_project()
-            .map(|project| ProjectState::of(project, &self.history))
+            .map(|project| ProjectState::of(project, &self.history, self.renovation_filter))
     }
 
     fn ensure_repository(&self, folder: &Path) -> Result<(), OrchestratorError> {
@@ -97,10 +99,11 @@ impl Orchestrator {
         self.leave_ai_project();
         self.history.clear();
         self.plan_pen_sets.clear();
+        self.renovation_filter = RenovationFilter::default();
         self.clipboard = None;
         let mut project = self.load(snapshot);
         project.agent_guide_failure = agent_guide_failure;
-        let state = ProjectState::of(&project, &self.history);
+        let state = ProjectState::of(&project, &self.history, self.renovation_filter);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
         state

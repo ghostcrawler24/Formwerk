@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { chooseFromMenu } from "./shellButtons";
 
 /*
  * Der Umbau-Filter (#326) at Seam C: the choice „Umbau-Filter“ at the floor plan beside
@@ -94,6 +95,27 @@ test("a change of the filter hides the components in the plan and in 3D, and not
   expect(demolition.status === "ok" && demolition.data).toEqual(["wall-002", "wall-003"]);
 
   fireEvent.change(filterChoice(), { target: { value: "all" } });
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+});
+
+test("after „Projekt schließen“ and opening it again, the filter is „Alle“ and shows every component", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+  let plan = await openPlan(backend);
+  fireEvent.change(filterChoice(), { target: { value: "newAndExisting" } });
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+
+  await chooseFromMenu("Projekt", "Projekt schließen");
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+
+  expect(filterChoice()).toHaveDisplayValue("Alle");
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
   );

@@ -25,7 +25,8 @@
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
 //! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
-//! Pen Set chosen for each floor plan, `clipboard.rs` the Zwischenablage and „Einfügen“.
+//! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
+//! `clipboard.rs` the Zwischenablage and „Einfügen“.
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -142,6 +143,9 @@ pub struct Orchestrator {
     /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
     /// here for the same reason.
     plan_pen_sets: PlanPenSets,
+    /// The Umbau-Filter of the session (#326, `renovation_filter.rs`); kept here for the same
+    /// reason.
+    renovation_filter: RenovationFilter,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
@@ -177,6 +181,7 @@ impl Orchestrator {
             component_sources: ComponentSources::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
+            renovation_filter: RenovationFilter::default(),
             ai: ai::AiState::default(),
             clipboard: None,
         }
@@ -218,6 +223,7 @@ impl Orchestrator {
                 self.geometry_engine.as_ref(),
                 &snapshot,
                 &self.plan_pen_sets,
+                self.renovation_filter,
                 &self.component_sources,
             ),
             snapshot,
