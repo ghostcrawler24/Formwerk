@@ -23,6 +23,10 @@ const NAMES: { [K in SnapKind]: string } = {
   guideLine: "Spurlinie",
   gridPoint: "Rasterpunkt",
   gridLine: "Rasterlinie",
+  openingCentre: "Wandmitte",
+  openingGap: "Gleicher Abstand",
+  openingEdge: "An Kante",
+  openingFlush: "Flucht",
 };
 
 /** Der Kontext einer Suche: wall-001 von (0, 0) nach (2, 0), der Zeiger bei `point`. */

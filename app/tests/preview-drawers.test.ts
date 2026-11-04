@@ -51,6 +51,10 @@ const SNAP_KINDS: { [K in SnapKind]: K } = {
   guideLine: "guideLine",
   gridPoint: "gridPoint",
   gridLine: "gridLine",
+  openingCentre: "openingCentre",
+  openingGap: "openingGap",
+  openingEdge: "openingEdge",
+  openingFlush: "openingFlush",
 };
 
 function contextWithLabels(): { context: PreviewContext; labels: string[] } {

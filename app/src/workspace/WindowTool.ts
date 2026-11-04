@@ -13,6 +13,14 @@ import { useOpenDialog, type ActionIcon, type InfoboxField } from "../layout/con
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import { roundToMillimetres } from "./Millimetres";
+import {
+  centreForDistance,
+  distanceShown,
+  FROM_WALL_START,
+  snapOpening,
+  type OpeningReference,
+  type OpeningSnapFound,
+} from "./OpeningSnap";
 import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
@@ -45,7 +53,10 @@ const STANDARD_WINDOW = { width: 1, height: 1.25, sillHeight: 0.9 } as const;
  * the window in the wall at the pointer, its anchor point (Infobox „Ankerpunkt“: linke Kante,
  * Mitte, rechte Kante; the left edge is the one nearer the start of the axis) at the pointer,
  * the Live-Anzeige and the tracker the distance of that point from the start of the wall,
- * which can be typed too. The first click sets the place, the second, on a side of the wall,
+ * which can be typed too. The centre snaps to the middle of the wall, to the same gap as
+ * elsewhere in the wall, to the edge of a neighbour and to the line of its edge (see
+ * `OpeningSnap.ts`); the tracker then shows the gap to that neighbour, and a distance typed is
+ * that gap. The first click sets the place, the second, on a side of the wall,
  * the exterior side; then „Fenster anlegen“ (`createWindow`) with the Werkzeug-Voreinstellungen
  * of the window (`toolPresets("window")`, loaded whenever it is switched on). Over no wall it
  * sets nothing and the hint says „Fenster nur in eine Wand setzen“; over another opening of the
@@ -59,10 +70,16 @@ export const WINDOW_TOOL = {
   use: useWindowInstance,
 } as const satisfies ToolDescription;
 
-/** Where the window would go: its wall and the distance of its anchor point along it. */
+/**
+ * Where the window would go: its wall and the distance of its anchor point along it, and, if
+ * the centre snapped (#340), the snap and what the tracker measures from (the neighbour whose
+ * gap it shows; otherwise the start of the wall).
+ */
 interface WindowPlace {
   readonly wall: SceneWall;
   readonly distance: number;
+  readonly snap?: OpeningSnapFound;
+  readonly reference?: OpeningReference;
 }
 
 function useWindowInstance({
@@ -117,6 +134,12 @@ function useWindowInstance({
   /** The centre of the window whose anchor point lies `distance` along its wall. */
   const centreOf = (distance: number) =>
     anchor === "left" ? distance + width / 2 : anchor === "right" ? distance - width / 2 : distance;
+  /** The anchor point of a window whose centre lies at `centre`. */
+  const distanceOf = (centre: number) =>
+    anchor === "left" ? centre - width / 2 : anchor === "right" ? centre + width / 2 : centre;
+  /** The other openings of `wall`. */
+  const neighboursOf = (wall: SceneWall) =>
+    (scene.openings ?? []).filter((opening) => opening.hostId === wall.entityId);
   /** The opening of the wall the window at `place` would overlap; `null` for none. */
   const overlapped = (place: WindowPlace): SceneOpening | null => {
     const centre = centreOf(place.distance);
@@ -142,7 +165,21 @@ function useWindowInstance({
       return null;
     }
     const { along } = alongAndAcross(wall, pointer.point);
-    return { wall, distance: roundToMillimetres(along) };
+    const bottom = value("sillHeight");
+    const snapped = snapOpening({
+      centre: centreOf(roundToMillimetres(along)),
+      width,
+      bottom,
+      top: bottom + value("height"),
+      wallLength: wallLength(wall),
+      neighbours: neighboursOf(wall),
+    });
+    return {
+      wall,
+      distance: roundToMillimetres(distanceOf(snapped.centre)),
+      ...(snapped.snap === null ? {} : { snap: snapped.snap }),
+      reference: snapped.reference,
+    };
   };
 
   /** „Fenster anlegen“ at `place` with its exterior on `side`. */
@@ -199,9 +236,18 @@ function useWindowInstance({
         : overWall
           ? `${startValues}: in die Wand klicken.`
           : ONLY_IN_A_WALL;
+  /** The distance the tracker shows at `place`: from its reference, from the start of the wall. */
+  const shownDistance = (at: WindowPlace) =>
+    distanceShown(
+      centreOf(at.distance),
+      width,
+      anchor,
+      at.reference ?? FROM_WALL_START,
+      neighboursOf(at.wall),
+    ) ?? at.distance;
   const live =
     active && shown !== null
-      ? `Abstand ${lengthText(shown.distance, units)} ${lengthSymbol(units)}`
+      ? `Abstand ${lengthText(shownDistance(shown), units)} ${lengthSymbol(units)}`
       : null;
 
   const field: PointerField | null =
@@ -209,15 +255,25 @@ function useWindowInstance({
       ? {
           fields: ["length"] satisfies TrackerField[],
           texts: { ...EMPTY_TEXTS, length: typed },
-          live: { ...EMPTY_TEXTS, length: lengthText(over.distance, units) },
+          live: { ...EMPTY_TEXTS, length: lengthText(shownDistance(over), units) },
           focus: "length",
           invalid: new Set(),
           onChange: (_, text) => setTyped(text),
           onTab: () => {},
           onEnter: () => {
-            const distance = parseLength(typed, units);
-            if (distance !== null) {
-              place({ wall: over.wall, distance: roundToMillimetres(distance) });
+            const parsed = parseLength(typed, units);
+            const centre =
+              parsed === null
+                ? null
+                : centreForDistance(
+                    parsed,
+                    width,
+                    anchor,
+                    over.reference ?? FROM_WALL_START,
+                    neighboursOf(over.wall),
+                  );
+            if (centre !== null) {
+              place({ wall: over.wall, distance: roundToMillimetres(distanceOf(centre)) });
             }
           },
           onEscape: () => setTyped(""),
@@ -227,7 +283,13 @@ function useWindowInstance({
 
   return {
     active,
-    preview: active && shown !== null ? windowPreview(shown.wall, centreOf(shown.distance), width) : [],
+    preview:
+      active && shown !== null
+        ? [
+            ...windowPreview(shown.wall, centreOf(shown.distance), width),
+            ...(shown.snap === undefined || placed !== null ? [] : [snapMarker(shown.wall, shown.snap)]),
+          ]
+        : [],
     hint,
     live,
     field,
@@ -280,6 +342,12 @@ function windowPreview(wall: SceneWall, centre: number, width: number): PreviewS
       points: [point(from, right), point(to, right), point(to, left), point(from, left)],
     },
   ];
+}
+
+/** The marker of `snap` at its place along `wall`, on the axis. */
+function snapMarker(wall: SceneWall, snap: OpeningSnapFound): PreviewShape {
+  const [x, y] = pointBeside(wall, snap.along, 0);
+  return { kind: "snapMarker", snap: snap.kind, point: { x, y }, text: snap.text };
 }
 
 /**

@@ -248,6 +248,64 @@ export const SNAP_LOOKS = {
       ],
     ],
   },
+  // The snaps of windows and doors along their wall (#340, see `OpeningSnap.ts`).
+  openingCentre: {
+    name: "Wandmitte",
+    symbol: [
+      ...edges([
+        [-1, -1],
+        [1, -1],
+        [0, 1],
+      ]),
+      [
+        [0, -1],
+        [0, 1],
+      ],
+    ],
+  },
+  openingGap: {
+    name: "Gleicher Abstand",
+    symbol: [
+      [
+        [-1, 0],
+        [1, 0],
+      ],
+      [
+        [-1, -0.6],
+        [-1, 0.6],
+      ],
+      [
+        [1, -0.6],
+        [1, 0.6],
+      ],
+    ],
+  },
+  openingEdge: {
+    name: "An Kante",
+    symbol: [
+      [
+        [0, -1],
+        [0, 1],
+      ],
+      [
+        [-1, -1],
+        [-1, 1],
+      ],
+    ],
+  },
+  openingFlush: {
+    name: "Flucht",
+    symbol: [
+      [
+        [-1, -0.6],
+        [1, -0.6],
+      ],
+      [
+        [-1, 0.6],
+        [1, 0.6],
+      ],
+    ],
+  },
 } as const satisfies Record<string, SnapLook>;
 
 /** The kind of a snap (Fangart): a key of {@link SNAP_LOOKS}. */
