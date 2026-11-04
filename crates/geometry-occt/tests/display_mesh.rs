@@ -13,9 +13,8 @@ use std::path::{Path, PathBuf};
 
 use geometry::{
     DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
-    Reveal,
-    SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody, contract,
-    slab_meshes, wall_meshes,
+    Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody,
+    contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
