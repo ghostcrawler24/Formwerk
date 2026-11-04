@@ -29,7 +29,7 @@ use crate::side_surfaces::{
     ALL_SIDES, SEPARATE_SIDES, separate_sides, side_of_key, side_surface_parameters,
     write_separate_sides, write_side_surface,
 };
-use crate::storey_move::BASE_STOREY;
+use crate::storey_move::{BASE_STOREY, TOP_STOREY};
 
 /// Height of a new wall without Werkzeug-Voreinstellungen (metres).
 const STANDARD_WALL_HEIGHT: f64 = 2.8;
@@ -43,13 +43,10 @@ const STANDARD_WALL_THICKNESS: f64 = 0.24;
 pub(super) const STRUCTURE: &str = "structure";
 
 /// Key of the offset of the wall's underside from its Base Storey, `parameters.baseOffset`.
-const BASE_OFFSET: &str = "baseOffset";
-
-/// Key of the wall's Top Storey Reference. It lives in `references`, not `parameters`.
-const TOP_STOREY: &str = "topStorey";
+pub(super) const BASE_OFFSET: &str = "baseOffset";
 
 /// Key of the offset of the wall's top from its Top Storey, `parameters.topOffset`.
-const TOP_OFFSET: &str = "topOffset";
+pub(super) const TOP_OFFSET: &str = "topOffset";
 
 /// Key of the pen of the wall's contour, `parameters.cutContourPen`: pen 1 without one.
 pub(super) const CUT_CONTOUR_PEN: &str = "cutContourPen";

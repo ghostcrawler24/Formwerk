@@ -27,6 +27,10 @@ use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectS
 /// Key of the Base Storey in the parameter list of wall and slab (#324), `references.baseStorey`.
 pub(crate) const BASE_STOREY: &str = "baseStorey";
 
+/// Key of the wall's Top Storey Reference in its parameter list. It lives in `references`,
+/// not `parameters`.
+pub(crate) const TOP_STOREY: &str = "topStorey";
+
 /// „Auf Geschoss verschieben“ (`copy` false) of the 3D Objects `entity_ids` to the one Storey
 /// in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in `storeys`: the
 /// IDs of the copies, Storey by Storey and in the order of `entity_ids`, each Block before
@@ -311,7 +315,7 @@ pub(crate) fn check_top_storey(
 ) -> Result<(), ProjectKernelError> {
     if !settings
         .iter()
-        .any(|setting| setting.key == BASE_STOREY || setting.key == "topStorey")
+        .any(|setting| setting.key == BASE_STOREY || setting.key == TOP_STOREY)
     {
         return Ok(());
     }
@@ -320,7 +324,7 @@ pub(crate) fn check_top_storey(
         let id = string_field(json.get("references")?, key)?;
         order.index(id).map(|index| order.storeys[index].1)
     };
-    match (elevation(BASE_STOREY), elevation("topStorey")) {
+    match (elevation(BASE_STOREY), elevation(TOP_STOREY)) {
         (Some(base), Some(top)) if top < base => Err(ProjectKernelError::invalid_change(format!(
             "the Top Storey of {id} would lie below its Base Storey"
         ))),

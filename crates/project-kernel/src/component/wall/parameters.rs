@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 
 use super::Wall;
 use super::fields::{
-    CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN, STRUCTURE, standard_values, value_of, wall_fields,
-    write,
+    BASE_OFFSET, CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN, STRUCTURE, TOP_OFFSET,
+    standard_values, value_of, wall_fields, write,
 };
 use crate::connection::RecordEdits;
 use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
@@ -17,7 +17,7 @@ use crate::object_parameters::{
     values_of,
 };
 use crate::reference_side_switch::move_reference_lines;
-use crate::storey_move::{check_top_storey, new_base_storey, put_on_storey};
+use crate::storey_move::{TOP_STOREY, check_top_storey, new_base_storey, put_on_storey};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The keys that together give where the reference line lies.
@@ -81,7 +81,7 @@ pub(super) fn write_settings(
 fn offsets_reset_by_binding(json: &Value, settings: &[ParameterSetting]) -> Vec<ParameterSetting> {
     let Some(Some(ParameterValue::Text(storey))) = settings
         .iter()
-        .find(|setting| setting.key == "topStorey")
+        .find(|setting| setting.key == TOP_STOREY)
         .map(|setting| &setting.value)
     else {
         return Vec::new();
@@ -89,22 +89,20 @@ fn offsets_reset_by_binding(json: &Value, settings: &[ParameterSetting]) -> Vec<
     if wall_top_storey(json) == Some(storey.as_str()) {
         return Vec::new();
     }
-    let nonzero = |pointer: &str| {
-        json.pointer(pointer)
+    let nonzero = |key: &str| {
+        json.get("parameters")
+            .and_then(|parameters| parameters.get(key))
             .and_then(Value::as_f64)
             .is_some_and(|offset| offset != 0.0)
     };
-    [
-        ("baseOffset", "/parameters/baseOffset"),
-        ("topOffset", "/parameters/topOffset"),
-    ]
-    .into_iter()
-    .filter(|(key, pointer)| nonzero(pointer) && !settings.iter().any(|set| set.key == *key))
-    .map(|(key, _)| ParameterSetting {
-        key: key.to_string(),
-        value: Some(ParameterValue::Number(0.0)),
-    })
-    .collect()
+    [BASE_OFFSET, TOP_OFFSET]
+        .into_iter()
+        .filter(|key| nonzero(key) && !settings.iter().any(|set| set.key == *key))
+        .map(|key| ParameterSetting {
+            key: key.to_string(),
+            value: Some(ParameterValue::Number(0.0)),
+        })
+        .collect()
 }
 
 /// „Wand anlegen“: writes `settings` into `json`, the record of the new wall `id`, in their
