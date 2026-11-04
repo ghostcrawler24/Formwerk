@@ -585,6 +585,14 @@ export const MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS = {
   colorBy: "renovationStatus",
 } as const;
 
+/**
+ * Whether the Pen Set with the values `values` colours the floor plan by the Renovation
+ * Status (#327): it has the marker {@link MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS}.
+ */
+export function colorsByRenovationStatus(values: MockAttributeEntry["values"]): boolean {
+  return values.colorBy === MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS.colorBy;
+}
+
 /** The entries the mock supplies per kind: Pen Sets (#184) and the Oberflächen-Katalog (#189). */
 export const MOCK_SUPPLIED: Partial<Record<CadAttributeKind, typeof MOCK_SUPPLIED_PEN_SETS>> = {
   penSet: MOCK_SUPPLIED_PEN_SETS,

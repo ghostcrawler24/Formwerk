@@ -20,7 +20,7 @@ import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { slopeArrowLines } from "../../plan/SlopeArrow";
 import { footprint } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
-import { MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS, type MockAttributeEntry } from "./Attributes";
+import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
@@ -545,7 +545,7 @@ function withPlanPens(
     pen.find((setting) => setting.key === key)?.value;
   // „Umbau“ draws each component in the colour of its Renovation Status (#327), new without
   // one, like the core.
-  const byStatus = penSet.values.colorBy === MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS.colorBy;
+  const byStatus = colorsByRenovationStatus(penSet.values);
   const statusOf = (entityId: string) => {
     const status = state.parameters.get(entityId)?.renovationStatus;
     return status === "demolish" || status === "existing" ? status : "new";
