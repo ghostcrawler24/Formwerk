@@ -12,7 +12,7 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton } from "./shellButtons";
+import { chooseFromMenu, findToolButton } from "./shellButtons";
 
 /*
  * Kopieren und Einfügen (#325): Strg+C kopiert die Auswahl in die Zwischenablage der App,
@@ -237,6 +237,31 @@ test("the context menu of a wall offers Ausschneiden, Kopieren and Einfügen", a
   fireEvent.click(entry("Einfügen"));
 
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+});
+
+test("after „Projekt schließen“ and opening it again, Einfügen is greyed out and Strg+V sends nothing", async () => {
+  const backend = musterhausBackend();
+  const pasteFromClipboard = vi.spyOn(backend, "pasteFromClipboard");
+  const plan = await openPlan(backend);
+  selectAll(plan);
+  ctrl("c");
+  await waitFor(() => {
+    const menu = editMenu();
+    expect(within(menu).getByRole("menuitem", { name: "Einfügen" })).toBeEnabled();
+    fireEvent.keyDown(menu, { key: "Escape" });
+  });
+
+  await chooseFromMenu("Projekt", "Projekt schließen");
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+
+  const menu = editMenu();
+  expect(within(menu).getByRole("menuitem", { name: "Einfügen" })).toBeDisabled();
+  fireEvent.keyDown(menu, { key: "Escape" });
+  ctrl("v");
+  expect(pasteFromClipboard).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("in a text field Strg+C, Strg+X and Strg+V stay the field's own", async () => {
