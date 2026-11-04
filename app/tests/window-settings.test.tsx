@@ -306,6 +306,43 @@ test("the infobox of the selected window shows its fields; a new width goes to t
   );
 });
 
+test("the group Höhe has reference and anchor; the head height shows only with the anchor at the top, and a new height then moves the bottom edge", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  click(plan, ON_WINDOW_001);
+  fireEvent.dblClick(plan, at(plan, ON_WINDOW_001));
+
+  const dialog = await settingsDialog();
+  const height = within(dialog).getByRole("group", { name: "Höhe" });
+  expect(within(height).getByRole("combobox", { name: "Bezug der Höhe" })).toHaveValue("wallBase");
+  expect(within(height).getByRole("combobox", { name: "Anker der Höhe" })).toHaveValue("bottom");
+  expect(within(height).getByRole("textbox", { name: "Brüstungshöhe (m)" })).toHaveValue("0.90");
+  expect(within(height).queryByRole("textbox", { name: "Sturzhöhe (m)" })).toBeNull();
+
+  fireEvent.change(within(height).getByRole("combobox", { name: "Anker der Höhe" }), {
+    target: { value: "top" },
+  });
+  expect(within(height).queryByRole("textbox", { name: "Brüstungshöhe (m)" })).toBeNull();
+  expect(within(height).getByRole("textbox", { name: "Sturzhöhe (m)" })).toHaveValue("2.15");
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Höhe (m)" }), {
+    target: { value: "1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["window-001"],
+    expect.arrayContaining([
+      { key: "heightAnchor", value: "top" },
+      { key: "height", value: 1 },
+    ]),
+  );
+  const moved = (await openings(backend)).find(({ entityId }) => entityId === "window-001");
+  expect([moved?.bottom, moved?.top]).toEqual([1.15, 2.15]);
+});
+
 test("two windows selected with Shift change together", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");

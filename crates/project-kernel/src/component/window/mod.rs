@@ -33,7 +33,7 @@ impl ComponentModule for Window {
             "Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
             "Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das nur eine Warnung (Code openingDoesNotFit); die Öffnung bleibt, wie sie ist.",
             "Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.",
-            "Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.",
+            "Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber. Mit heightReference (wallBase, storey oder projectZero) misst der Wert stattdessen von der Wandunterkante, der Höhe (elevation) des Base Storey oder von Projektnull, und mit heightAnchor top fixiert headHeight die Oberkante; die Höhe ändern verschiebt dann die Unterkante.",
             "Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.",
             "Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.",
             "Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.",
@@ -74,6 +74,7 @@ impl ComponentModule for Window {
             let json = edits
                 .object_mut(id)
                 .expect("a component with a readable record can be edited");
+            opening::height::keep_fixed_edge(json, settings);
             for setting in fields::in_field_order(settings) {
                 fields::write(json, setting);
             }

@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use super::OpeningPlacement;
 use super::fields::{installation_gap, installation_position};
+use super::height::bottom_above_floor;
 use super::reveal::OpeningReveal;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::component_module;
@@ -24,7 +25,7 @@ use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_attribute, met_derivation_input,
     wall_layers,
 };
-use crate::numerical_interpretation::{number_field, round_coordinate, wall_axis, wall_axis_arc};
+use crate::numerical_interpretation::{round_coordinate, wall_axis, wall_axis_arc};
 use crate::object_parameters::ParameterValue;
 use crate::representation::{ProjectSnapshot, object_host_reference, string_field};
 use crate::validation::ValidationSeverity;
@@ -98,7 +99,8 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
             if width <= 0.0 || height <= 0.0 {
                 return None;
             }
-            let bottom = opening_bottom(json, kind)?;
+            let bottom =
+                bottom_above_floor(snapshot, host_json, json, height, &[bottom_key(kind)])?;
             let exterior_side = match kind {
                 OpeningKind::Window => Some(exterior_side(json)),
                 OpeningKind::Door => None,
@@ -165,14 +167,15 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
         .collect()
 }
 
-/// The height of the bottom of the opening `json` of the kind `kind` above the floor of its
-/// wall: `parameters.sillHeight` of a window, `parameters.thresholdHeight` of a door.
-fn opening_bottom(json: &Value, kind: OpeningKind) -> Option<f64> {
-    let key = match kind {
+/// The field of the height of the bottom edge of an opening of the kind `kind`:
+/// `sillHeight` of a window, `thresholdHeight` of a door. With the anchor at the top
+/// `headHeight` fixes the opening instead, and `heightReference` says what the stored value
+/// is measured from (#334, `height.rs`).
+fn bottom_key(kind: OpeningKind) -> &'static str {
+    match kind {
         OpeningKind::Window => "sillHeight",
         OpeningKind::Door => "thresholdHeight",
-    };
-    number_field(json.get("parameters")?, key)
+    }
 }
 
 /// `parameters.exteriorSide` of the window `json`; `left` without one or for another value.

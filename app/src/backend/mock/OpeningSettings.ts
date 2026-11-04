@@ -202,8 +202,25 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
           );
         }
       }
+      // The top edge is stored once it is set or the anchor moves to the top (#334); until
+      // then the core reads it from the bottom edge and the height.
+      if (
+        next.headHeight !== undefined &&
+        !settings.some(({ key }) => key === "headHeight") &&
+        !settings.some(({ key, value }) => key === "heightAnchor" && value === "top") &&
+        state.parameters.get(id)?.headHeight === undefined
+      ) {
+        delete next.headHeight;
+      }
       after.set(id, next);
-      const bottom = Number(next.sillHeight);
+      // The value stands at the fixed edge: the anchor at the top fixes the top edge, so that
+      // a new height moves the bottom one (#334). The reference is not known to the mock: it
+      // measures from the floor of the wall.
+      const edges = windowValues(next);
+      const bottom =
+        edges.heightAnchor === "top"
+          ? roundCoordinate(Number(edges.headHeight) - Number(next.height))
+          : Number(next.sillHeight);
       const opening: SceneOpening = { ...found.opening };
       delete opening.reveal;
       const reveal = sceneReveal(next);

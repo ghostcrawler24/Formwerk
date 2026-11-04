@@ -147,7 +147,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `installationGap` (Einbaufuge), im Record `parameters.installationGap`: Länge in m; Grenzen: ≥ 0
 - `frameWidth` (Rahmenmaß Breite), kein Feld des Records (folgt aus anderen Feldern): Länge in m
 - `frameHeight` (Rahmenmaß Höhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
-- `sillHeight` (Brüstungshöhe), im Record `parameters.sillHeight`: Länge in m
+- `heightReference` (Bezug der Höhe), im Record `parameters.heightReference`: eins von `wallBase` (Wandunterkante), `storey` (Geschoss), `projectZero` (Projektnull), `slabTop` (Oberkante der Decke)
+- `heightAnchor` (Anker der Höhe), im Record `parameters.heightAnchor`: eins von `bottom` (Unterkante fest), `top` (Oberkante fest)
+- `sillHeight` (Brüstungshöhe), im Record `parameters.sillHeight`: Länge in m; nur mit heightAnchor ≠ top
+- `headHeight` (Sturzhöhe), im Record `parameters.headHeight`: Länge in m; nur mit heightAnchor = top
 - `exteriorSide` (Außenseite), im Record `parameters.exteriorSide`: eins von `left` (Links), `right` (Rechts)
 - `insetReference` (Einbauposition), im Record `parameters.insetReference`: eins von `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht)
 - `insetOffset` (Abstand zur Einbauposition), im Record `parameters.insetOffset`: Länge in m
@@ -198,7 +201,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
 - Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das nur eine Warnung (Code openingDoesNotFit); die Öffnung bleibt, wie sie ist.
 - Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
-- Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
+- Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber. Mit heightReference (wallBase, storey oder projectZero) misst der Wert stattdessen von der Wandunterkante, der Höhe (elevation) des Base Storey oder von Projektnull, und mit heightAnchor top fixiert headHeight die Oberkante; die Höhe ändern verschiebt dann die Unterkante.
 - Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.
 - Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.
 - Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.

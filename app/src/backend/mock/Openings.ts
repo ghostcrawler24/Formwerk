@@ -137,7 +137,26 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("installationGap", "Einbaufuge", "dimensions", "length", fromZero),
     parameter("frameWidth", "Rahmenmaß Breite", "dimensions", "length", { readOnly: true }),
     parameter("frameHeight", "Rahmenmaß Höhe", "dimensions", "length", { readOnly: true }),
-    parameter("sillHeight", "Brüstungshöhe", "height", "length"),
+    parameter("heightReference", "Bezug der Höhe", "height", "choice", {
+      options: [
+        { value: "wallBase", label: "Wandunterkante" },
+        { value: "storey", label: "Geschoss" },
+        { value: "projectZero", label: "Projektnull" },
+        { value: "slabTop", label: "Oberkante der Decke" },
+      ],
+    }),
+    parameter("heightAnchor", "Anker der Höhe", "height", "choice", {
+      options: [
+        { value: "bottom", label: "Unterkante fest" },
+        { value: "top", label: "Oberkante fest" },
+      ],
+    }),
+    parameter("sillHeight", "Brüstungshöhe", "height", "length", {
+      condition: { key: "heightAnchor", values: ["top"], negated: true },
+    }),
+    parameter("headHeight", "Sturzhöhe", "height", "length", {
+      condition: { key: "heightAnchor", values: ["top"], negated: false },
+    }),
     parameter("exteriorSide", "Außenseite", "placement", "choice", {
       options: [
         { value: "left", label: "Links" },
@@ -237,7 +256,10 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
   width: 1,
   height: 1.25,
   installationGap: 0.01,
+  heightReference: null,
+  heightAnchor: null,
   sillHeight: 0.9,
+  headHeight: null,
   exteriorSide: "left",
   insetReference: "center",
   insetOffset: 0,
@@ -278,7 +300,14 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
  * of its frame widths.
  */
 export function windowValues(values: MockWindowParameters): MockWindowParameters {
-  const read: MockWindowParameters = { ...values };
+  const read: MockWindowParameters = {
+    ...values,
+    heightReference: values.heightReference ?? "wallBase",
+    heightAnchor: values.heightAnchor ?? "bottom",
+  };
+  // The top edge as the core reads it: its value, else the bottom edge plus the height (#334).
+  read.headHeight =
+    values.headHeight ?? roundCoordinate(Number(values.sillHeight) + Number(values.height));
   for (const side of FRAME_SIDE_KEYS) {
     const own = values[FRAME_SIDES] === "perSide" ? values[`frame.widths.${side}`] : undefined;
     read[`frame.widths.${side}`] = own ?? values["frame.width"] ?? 0.07;
@@ -580,6 +609,9 @@ export function windowBoundErrors(
     }
   }
   messages.push(...divisionErrors(values));
+  if (values.heightReference === "slabTop") {
+    messages.push("heightReference slabTop is not available yet");
+  }
   return messages.map((message) => ({
     severity: "error",
     entityId: opening.entityId,

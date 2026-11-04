@@ -123,7 +123,11 @@ test("@ searches Storeys, components and parameters and a pick puts #id or #id.p
         "window-001.height",
         // The computed frame size of the window (#333) is a parameter too.
         "window-001.frameHeight",
+        // The reference, the anchor and the head height of the window (#334) too.
+        "window-001.heightReference",
+        "window-001.heightAnchor",
         "window-001.sillHeight",
+        "window-001.headHeight",
         "wall-002.height",
         "wall-003.height",
         "wall-004.height",

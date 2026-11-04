@@ -7,7 +7,7 @@
 //!
 //! The rough opening and the installation in the wall are shared with the door
 //! (`opening/fields.rs`); the height above the floor of the wall stays
-//! `parameters.sillHeight` until #334 brings the height reference. #333 adds the frame size
+//! `parameters.sillHeight` or, with the anchor at the top, `headHeight` (#334). #333 adds the frame size
 //! (Rahmenmaß, computed, never stored), the kind of the window (`standard` or `empty`, the
 //! empty window without frame and glass), the frame, the glazing and the two sills, each
 //! switched on by itself. A field the record of an older window lacks reads as its standard
@@ -18,6 +18,7 @@ use serde_json::{Map, Value};
 use super::super::opening::fields::{
     installation_fields, installation_gap, reveal_fields, rough_opening_fields,
 };
+use super::super::opening::height::{head_height as head_height_of, height_fields};
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::numerical_interpretation::round_coordinate;
@@ -223,6 +224,8 @@ fn fields() -> Vec<WindowField> {
         .into_iter()
         .map(WindowField::new)
         .collect();
+    let [reference, anchor, sill_height, head_height] =
+        height_fields("sillHeight", "Brüstungshöhe", STANDARD_SILL_HEIGHT);
     let [gap, inset_reference, inset_offset] = installation_fields();
     fields.push(WindowField::new(gap));
     // The frame size (Rahmenmaß): the rough opening less the installation gap on every side.
@@ -249,16 +252,12 @@ fn fields() -> Vec<WindowField> {
         }),
     ]);
     fields.extend([
-        WindowField::new(
-            SchemaField::new(parameter(
-                "sillHeight",
-                "Brüstungshöhe",
-                ParameterGroup::Height,
-                ParameterKind::Length,
-            ))
-            .at("parameters.sillHeight")
-            .initial(InitialValue::Value(number(STANDARD_SILL_HEIGHT))),
-        ),
+        // The height: reference and anchor, the sill height (anchor at the bottom) and the
+        // head height (anchor at the top), see `opening/height.rs`.
+        WindowField::new(reference),
+        WindowField::new(anchor),
+        WindowField::new(sill_height),
+        WindowField::new(head_height).read_by(|_, json| head_height_of(json).map(number)),
         WindowField::new(
             SchemaField::new(parameter(
                 EXTERIOR_SIDE,

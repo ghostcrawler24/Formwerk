@@ -587,6 +587,42 @@ fn fenster_rahmen() {
 }
 
 #[test]
+fn fenster_hoehe_bezug() {
+    check_parity(
+        "fenster-hoehe-bezug",
+        "Höhe des Fensters mit Bezug und Anker (#334): ein Fenster mit Sturz fest bei 2,10 m,          die Höhe 1,00 m verschiebt die Unterkante, der Anker zurück auf unten lässt sie stehen, der Bezug Projektnull, der Bezug Oberkante          der Decke (blockiert, bis die Decke unter der Tür kommt), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "heightAnchor", "value": "top" },
+                    { "key": "headHeight", "value": 2.1 }
+                ]),
+            ),
+            change_window("window-001", json!([{ "key": "height", "value": 1.0 }])),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightAnchor", "value": "bottom" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "projectZero" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "slabTop" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn fenster_verglasung() {
     check_parity(
         "fenster-verglasung",

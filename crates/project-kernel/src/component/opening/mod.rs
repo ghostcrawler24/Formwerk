@@ -6,6 +6,7 @@
 //! and its check in `reveal.rs` (#343).
 
 pub(in crate::component) mod fields;
+pub(in crate::component) mod height;
 pub(crate) mod reveal;
 pub(crate) mod typed;
 
@@ -203,12 +204,33 @@ pub(super) fn validate(
     let Some(wall_height) = host_json.and_then(|host| resolved_wall_height(snapshot, host)) else {
         return diagnostics;
     };
-    let Some(offset) = json
-        .get("parameters")
-        .and_then(|parameters| number_field(parameters, vertical_offset))
-    else {
+    if host_json.and_then(wall_axis).is_none() {
+        // The unreadable axis is a Validation Error of the wall itself.
+        return diagnostics;
+    }
+    if height::HeightReference::of(json) == Some(height::HeightReference::SlabTop) {
         diagnostics.push(error(format!(
-            "{object_type} opening {id} must declare parameters.{vertical_offset}"
+            "{object_type} opening {id} heightReference slabTop is not available yet"
+        )));
+    } else if height::HeightReference::of(json).is_none() {
+        diagnostics.push(error(format!(
+            "{object_type} opening {id} heightReference must be wallBase, storey or projectZero"
+        )));
+    }
+    let Some(offset) = host_json.and_then(|host_json| {
+        height::bottom_above_floor(snapshot, host_json, json, height, &[vertical_offset])
+    }) else {
+        let missing = if json
+            .pointer("/parameters/heightAnchor")
+            .and_then(Value::as_str)
+            == Some("top")
+        {
+            height::HEAD_HEIGHT
+        } else {
+            vertical_offset
+        };
+        diagnostics.push(error(format!(
+            "{object_type} opening {id} must declare parameters.{missing}"
         )));
         return diagnostics;
     };
@@ -232,15 +254,14 @@ struct Coverage {
 impl Coverage {
     /// What the opening `json` covers; `None` if a field is missing or its size is not
     /// greater than zero (a Validation Error of its own).
-    fn of(json: &Value) -> Option<Self> {
+    fn of(snapshot: &ProjectSnapshot, host_json: &Value, json: &Value) -> Option<Self> {
         let OpeningPlacement {
             center_distance,
             width,
             height,
         } = OpeningPlacement::of(json)?;
-        let parameters = json.get("parameters")?;
-        let offset = number_field(parameters, "sillHeight")
-            .or_else(|| number_field(parameters, "thresholdHeight"))?;
+        let offset =
+            height::bottom_above_floor(snapshot, host_json, json, height, &height::BOTTOM_KEYS)?;
         (width > 0.0 && height > 0.0).then_some(Self {
             along: [center_distance - width / 2.0, center_distance + width / 2.0],
             up: [offset, offset + height],
@@ -266,7 +287,14 @@ fn overlap_errors(
     host_ref: &str,
 ) -> Vec<ValidationDiagnostic> {
     let id = string_field(json, "id").unwrap_or("<unknown>");
-    let Some(coverage) = Coverage::of(json) else {
+    let Some(host_json) = snapshot
+        .last_object(host_ref)
+        .and_then(|host| snapshot.record(host.record_path()))
+        .and_then(ProjectRecord::json)
+    else {
+        return Vec::new();
+    };
+    let Some(coverage) = Coverage::of(snapshot, host_json, json) else {
         return Vec::new();
     };
     let object_type = string_field(json, "type").unwrap_or("opening");
@@ -285,7 +313,9 @@ fn overlap_errors(
         {
             continue;
         }
-        if Coverage::of(other).is_some_and(|other_coverage| coverage.overlaps(&other_coverage)) {
+        if Coverage::of(snapshot, host_json, other)
+            .is_some_and(|other_coverage| coverage.overlaps(&other_coverage))
+        {
             diagnostics.push(
                 ValidationDiagnostic::error(
                     Some(record.relative_path().to_path_buf()),
@@ -315,8 +345,8 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
         width,
         height,
     } = OpeningPlacement::of(json)?;
-    let vertical_offset = number_field(json.get("parameters")?, "sillHeight")
-        .or_else(|| number_field(json.get("parameters")?, "thresholdHeight"))?;
+    let vertical_offset =
+        height::bottom_above_floor(snapshot, host_json, json, height, &height::BOTTOM_KEYS)?;
     if let Some(arc) = wall_axis_arc(host_json)? {
         // The opening follows the arc between its two ends along it.
         let [from, to] = [center_distance - width / 2.0, center_distance + width / 2.0];
