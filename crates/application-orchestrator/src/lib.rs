@@ -25,7 +25,7 @@
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
 //! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
-//! Pen Set chosen for each floor plan.
+//! Pen Set chosen for each floor plan, `clipboard.rs` the Zwischenablage and „Einfügen“.
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -36,7 +36,7 @@
 use std::path::PathBuf;
 
 use geometry::GeometryEngine;
-use project_kernel::{ProjectSnapshot, ValidationReport, validate_project};
+use project_kernel::{Clipboard, ProjectSnapshot, ValidationReport, validate_project};
 use version_control::VersionControl;
 
 use crate::history::History;
@@ -49,6 +49,7 @@ mod ai_access;
 mod cad_attributes;
 mod calendar;
 mod changes;
+mod clipboard;
 mod components;
 mod criteria;
 mod error;
@@ -143,6 +144,9 @@ pub struct Orchestrator {
     plan_pen_sets: PlanPenSets,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
+    /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
+    /// reason as the Undo Steps.
+    clipboard: Option<Clipboard>,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -174,6 +178,7 @@ impl Orchestrator {
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
             ai: ai::AiState::default(),
+            clipboard: None,
         }
     }
 

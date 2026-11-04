@@ -14,6 +14,7 @@ use std::path::Path;
 use crate::ai_access::{AiAccess, change_ai_access};
 use crate::cad_attribute_change::change_cad_attributes;
 use crate::cad_attributes::complete_cad_attributes;
+use crate::clipboard::paste;
 use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
@@ -378,6 +379,11 @@ impl ProjectChange {
                     edit_slab_slope(snapshot, edit)
                 })
             }
+            Self::Paste { clipboard, storey } => ChangeDescription::new(
+                "Einfügen",
+                "Die Bauteile wurden nicht eingefügt",
+                move |snapshot| paste(snapshot, clipboard, storey),
+            ),
         }
     }
 }

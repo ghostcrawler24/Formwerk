@@ -15,7 +15,8 @@ export interface ContextPick {
   /**
    * The entries of the context menu: „Löschen“, „Bezugsseite“, „Schnittpunkt“,
    * „Eigenschaften“ and „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and
-   * *gleicher Layer*, then the Layer entries; on a locked Layer only those.
+   * *gleicher Layer*, „Ausschneiden“, „Kopieren“ and „Einfügen“, then the Layer entries; on a
+   * locked Layer only those.
    */
   readonly contextMenu: readonly ContextMenuItem[];
 }
@@ -32,7 +33,8 @@ export interface ContextPick {
  * („Eigenschaften“, the settings dialog for the selection, as with a double click), and
  * „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and *gleicher Layer*
  * runs `selectSame` for the component right-clicked (#142), greyed out where `comparable`
- * says it cannot be compared. Last come the Layer entries of `layers` for the component
+ * says it cannot be compared. Then come the entries of `clipboard`, „Ausschneiden“, „Kopieren“
+ * and „Einfügen“ (#325), and last the Layer entries of `layers` for the component
  * right-clicked (#175). A right click on a
  * component on a locked Layer (#171) keeps the selection, which cannot take it, and opens a
  * menu of only its Layer entries. Beside every component, and with „Wand“ or „Messen“ on,
@@ -47,6 +49,7 @@ export function useContextPick({
   openSettings,
   comparable,
   selectSame,
+  clipboard,
   layers,
 }: {
   cancels: readonly (() => boolean)[];
@@ -57,6 +60,7 @@ export function useContextPick({
   openSettings: (entityIds: readonly string[]) => void;
   comparable: (entityId: string) => boolean;
   selectSame: (entityId: string, sameness: Sameness) => void;
+  clipboard: readonly ContextMenuItem[];
   layers: LayerEntries;
 }): ContextPick {
   // The component of the last right click that opened the menu.
@@ -77,6 +81,7 @@ export function useContextPick({
         }
       },
     })),
+    ...clipboard,
   ];
   return {
     onContextPick: (entityId) => {

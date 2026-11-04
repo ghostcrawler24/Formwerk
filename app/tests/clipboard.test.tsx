@@ -1,0 +1,261 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState, SceneWall } from "../src/backend/BackendClient";
+import {
+  MOCK_EMPTY_PLAN,
+  MockBackendClient,
+  mockProject,
+  mockStoreyScene,
+  mockWallMesh,
+} from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
+import { findToolButton } from "./shellButtons";
+
+/*
+ * Kopieren und Einfügen (#325): Strg+C kopiert die Auswahl in die Zwischenablage der App,
+ * Strg+V fügt sie an derselben Stelle auf dem offenen Geschoss ein und wählt die eingefügten
+ * Bauteile aus, Strg+X schneidet aus. Dieselben Befehle stehen im Menü *Bearbeiten* und im
+ * Kontextmenü; in einem Textfeld bleiben die Tasten Text-Befehle.
+ */
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The project point in the middle of the plan: the middle of the walls, (2, 1.5). */
+const PLAN_CENTRE: Metres = { x: 2, y: 1.5 };
+
+/** On the body of wall-001, about 6 px beside its axis. */
+const ON_WALL_001: Metres = { x: 2, y: -0.04 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** A wall of the scene from `start` to `end`, without connections. */
+function wall(entityId: string, start: [number, number], end: [number, number]): SceneWall {
+  return {
+    entityId,
+    axis: [start, end],
+    arcAngle: 0,
+    connections: { start: [], end: [] },
+    thickness: 0.24,
+    height: 2.8,
+    referenceOffset: 0.12,
+  };
+}
+
+/**
+ * The project Musterhaus with two Storeys, 3 m apart: on the Erdgeschoss wall-001 from (0, 0)
+ * to (4, 0) and wall-003 from (0, 3) to (4, 3); the Obergeschoss is empty. The plan of the
+ * Erdgeschoss shows the walls in its middle.
+ */
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys = [
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  const walls = [wall("wall-001", [0, 0], [4, 0]), wall("wall-003", [0, 3], [4, 3])];
+  project.scenes = [
+    {
+      storeyId: "storey-ground",
+      meshes: walls.map(({ entityId, axis: [start, end] }) =>
+        mockWallMesh(entityId, { x: start[0], y: start[1] }, { x: end[0], y: end[1] }),
+      ),
+      walls,
+      surfaces: [],
+      ...MOCK_EMPTY_PLAN,
+    },
+    mockStoreyScene("storey-upper"),
+  ];
+  return project;
+}
+
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-11-04T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+}
+
+/** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss. */
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  return plan;
+}
+
+/** Selects both walls of the Erdgeschoss with a rectangle around the plan. */
+function selectAll(plan: HTMLElement): void {
+  const corner = (point: Metres) => clientPoint(plan, point, PLAN_CENTRE);
+  fireEvent.pointerDown(plan, { button: 0, ...corner({ x: -0.66625, y: 3.49125 }) });
+  fireEvent.pointerMove(plan, { buttons: 1, ...corner({ x: 4.66625, y: -0.49125 }) });
+  fireEvent.pointerUp(plan, { button: 0, ...corner({ x: 4.66625, y: -0.49125 }) });
+}
+
+/** Presses Strg with `key` where the focus is, e.g. on the plan. */
+function ctrl(key: string, target: Element = document.body): boolean {
+  return fireEvent.keyDown(target, { key, ctrlKey: true });
+}
+
+/** The walls of each Storey of the open project in the mock. */
+async function wallsByStorey(backend: MockBackendClient): Promise<Record<string, SceneWall[]>> {
+  const state = await backend.projectState();
+  if (state.status === "error") {
+    throw new Error(state.error.message);
+  }
+  return Object.fromEntries(state.data.scenes.map((scene) => [scene.storeyId, scene.walls]));
+}
+
+/** The title of the action „Rückgängig“ in the topbar. */
+function undoTitle(): string | null {
+  return within(screen.getByRole("banner"))
+    .getByRole("button", { name: "Rückgängig" })
+    .getAttribute("title");
+}
+
+/** Opens the menu *Bearbeiten* of the title bar. */
+function editMenu(): HTMLElement {
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Bearbeiten" }));
+  return screen.getByRole("menu", { name: "Bearbeiten" });
+}
+
+test("Strg+C on the Erdgeschoss, then Strg+V on the Obergeschoss puts the walls exactly above, selected, as the Undo Step „Einfügen“", async () => {
+  const backend = musterhausBackend();
+  const copyToClipboard = vi.spyOn(backend, "copyToClipboard");
+  const pasteFromClipboard = vi.spyOn(backend, "pasteFromClipboard");
+  const ground = await openPlan(backend);
+  selectAll(ground);
+
+  ctrl("c");
+  await waitFor(() =>
+    expect(copyToClipboard).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-003"]),
+  );
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Geschoss wechseln" })).getByRole("button", {
+      name: "Obergeschoss",
+    }),
+  );
+  const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
+  ctrl("v");
+
+  await waitFor(() =>
+    expect(viewportContent(upper)?.highlightedIds).toEqual(["wall-004", "wall-005"]),
+  );
+  expect(pasteFromClipboard).toHaveBeenCalledExactlyOnceWith("storey-upper");
+  const walls = await wallsByStorey(backend);
+  expect(walls["storey-ground"].map((wall) => wall.entityId)).toEqual(["wall-001", "wall-003"]);
+  expect(walls["storey-upper"].map(({ entityId, axis }) => ({ entityId, axis }))).toEqual([
+    { entityId: "wall-004", axis: [[0, 0], [4, 0]] },
+    { entityId: "wall-005", axis: [[0, 3], [4, 3]] },
+  ]);
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Einfügen (Strg+Z)"));
+});
+
+test("Strg+X cuts the selection out, and Strg+V puts it back in the same place, selected", async () => {
+  const backend = musterhausBackend();
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+
+  ctrl("x");
+
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-003"]));
+  expect(deleteObjects).toHaveBeenCalledExactlyOnceWith(["wall-001"]);
+  expect(viewportContent(plan)?.highlightedIds).toEqual([]);
+
+  ctrl("v");
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+  const walls = await wallsByStorey(backend);
+  expect(walls["storey-ground"].find((wall) => wall.entityId === "wall-004")?.axis).toEqual([
+    [0, 0],
+    [4, 0],
+  ]);
+});
+
+test("the menu „Bearbeiten“ offers Ausschneiden, Kopieren and Einfügen, Einfügen greyed out while nothing is copied", async () => {
+  const backend = musterhausBackend();
+  const pasteFromClipboard = vi.spyOn(backend, "pasteFromClipboard");
+  const plan = await openPlan(backend);
+
+  let menu = editMenu();
+  const entry = (name: string) => within(menu).getByRole("menuitem", { name });
+  expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "Ausschneiden",
+    "Kopieren",
+    "Einfügen",
+  ]);
+  expect(entry("Kopieren")).toHaveAttribute("aria-keyshortcuts", "Control+C");
+  expect(entry("Ausschneiden")).toHaveAttribute("aria-keyshortcuts", "Control+X");
+  expect(entry("Einfügen")).toHaveAttribute("aria-keyshortcuts", "Control+V");
+  for (const name of ["Ausschneiden", "Kopieren", "Einfügen"]) {
+    expect(entry(name)).toBeDisabled();
+  }
+  fireEvent.keyDown(menu, { key: "Escape" });
+
+  // Strg+V with nothing copied asks nothing.
+  ctrl("v");
+  selectAll(plan);
+  menu = editMenu();
+  expect(entry("Kopieren")).toBeEnabled();
+  expect(entry("Einfügen")).toBeDisabled();
+  fireEvent.click(entry("Kopieren"));
+
+  await waitFor(() => {
+    menu = editMenu();
+    expect(entry("Einfügen")).toBeEnabled();
+  });
+  fireEvent.click(entry("Einfügen"));
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004", "wall-005"]),
+  );
+  expect(pasteFromClipboard).toHaveBeenCalledExactlyOnceWith("storey-ground");
+});
+
+test("the context menu of a wall offers Ausschneiden, Kopieren and Einfügen", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const pointer = clientPoint(plan, ON_WALL_001, PLAN_CENTRE);
+
+  fireEvent.contextMenu(plan, { button: 2, ...pointer });
+  let menu = await screen.findByRole("menu");
+  const entry = (name: string) => within(menu).getByRole("menuitem", { name });
+  expect(entry("Ausschneiden")).not.toHaveAttribute("aria-disabled");
+  expect(entry("Einfügen")).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(entry("Kopieren"));
+
+  fireEvent.contextMenu(plan, { button: 2, ...pointer });
+  menu = await screen.findByRole("menu");
+  await waitFor(() => expect(entry("Einfügen")).not.toHaveAttribute("aria-disabled"));
+  fireEvent.click(entry("Einfügen"));
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+});
+
+test("in a text field Strg+C, Strg+X and Strg+V stay the field's own", async () => {
+  const backend = musterhausBackend();
+  const copyToClipboard = vi.spyOn(backend, "copyToClipboard");
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  // A field of the infobox of the selected wall.
+  const field = (await screen.findAllByRole("textbox"))[0];
+  field.focus();
+
+  // Not prevented: the field copies, cuts and pastes its text.
+  expect(ctrl("c", field)).toBe(true);
+  expect(ctrl("x", field)).toBe(true);
+  expect(ctrl("v", field)).toBe(true);
+
+  expect(copyToClipboard).not.toHaveBeenCalled();
+  expect(deleteObjects).not.toHaveBeenCalled();
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-003"]);
+});

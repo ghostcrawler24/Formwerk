@@ -78,7 +78,7 @@ test("the topbar shows the actions that name a menu in that menu and the others 
     .getAllByRole("button")
     .filter((button) => button.getAttribute("aria-haspopup") === "menu")
     .map((button) => button.textContent);
-  expect(menus).toEqual(["Projekt", "Attribute", "Einstellungen"]);
+  expect(menus).toEqual(["Projekt", "Bearbeiten", "Attribute", "Einstellungen"]);
   expect(toolButton("Wand")).not.toHaveAttribute("aria-haspopup");
   expect(within(topbar).queryByRole("button", { name: "Layer" })).toBeNull();
   expect(screen.queryByRole("menu")).toBeNull();

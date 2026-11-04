@@ -1925,3 +1925,38 @@ fn teilungslinie_drehen() {
         ],
     );
 }
+
+#[test]
+fn einfuegen() {
+    check_parity(
+        "einfuegen",
+        "„Kopieren“ und „Einfügen“ (#325): Einfügen ohne Ablage (Fehler), zwei verknüpfte Wände          und eine Decke kopiert und auf demselben Geschoss deckungsgleich eingefügt, eine Wand          ausgeschnitten (Kopieren und Löschen) und zweimal eingefügt, Rückgängig und          Wiederholen, dann ein fehlendes Bauteil und ein fehlendes Geschoss (Fehler).",
+        &[
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call(
+                "copyToClipboard",
+                json!([["wall-001", "wall-002", "slab-001"]]),
+            ),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call("copyToClipboard", json!([["wall-001"]])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            call("copyToClipboard", json!([["wall-009"]])),
+            call("pasteFromClipboard", json!(["storey-cellar"])),
+        ],
+    );
+}

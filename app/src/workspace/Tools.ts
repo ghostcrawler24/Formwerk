@@ -12,6 +12,7 @@ import type {
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
+import { useClipboardActions } from "./Clipboard";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useEditActions } from "./EditActions";
@@ -542,6 +543,13 @@ export function useTools({
     handleChange,
   });
   const layers = useLayerEntries({ walls: scene.walls, handleChange });
+  // Kopieren, Ausschneiden and Einfügen (#325), with „Auswahl“, which takes the pasted ones.
+  const clipboard = useClipboardActions({
+    storeyId,
+    selection,
+    before: () => switchTo(DEFAULT_TOOL),
+    handleChange,
+  });
   const contextPick = useContextPick({
     cancels: [userOrigin.cancel, endOver, ...instances.map((instance) => instance.cancel)],
     clearTrack,
@@ -551,6 +559,7 @@ export function useTools({
     openSettings,
     comparable,
     selectSame,
+    clipboard,
     layers,
   });
 

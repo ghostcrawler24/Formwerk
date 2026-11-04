@@ -255,6 +255,17 @@ pub enum ProjectChange {
     /// no slab, an index without a slope, a direction without length and a negative slope
     /// are an invalid change.
     EditSlabSlope(crate::SlabSlopeEdit),
+    /// „Einfügen“ (#325): copies of the components of the Zwischenablage `clipboard` (see
+    /// [`crate::Clipboard`]), as they were when copied, on the Storey `storey`, as with „Auf
+    /// Geschoss kopieren“ to that one Storey: the same place in plan, the same offset from the
+    /// Storey, new IDs in [`ChangeOutcome::new_entity_ids`], connected among themselves as their
+    /// originals were and to nothing else. On the Storey they were copied from they lie on
+    /// their originals. An unknown Storey and a Base Storey or Top Storey the project no
+    /// longer has are an invalid change.
+    Paste {
+        clipboard: crate::Clipboard,
+        storey: String,
+    },
 }
 
 /// Input of „Wand anlegen“, in metres.

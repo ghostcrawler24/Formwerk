@@ -11,6 +11,7 @@ mod cad_validation;
 mod change_application;
 mod change_description;
 mod change_summary;
+mod clipboard;
 mod component;
 mod component_copies;
 mod component_kind;
@@ -81,6 +82,7 @@ pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
 };
+pub use clipboard::Clipboard;
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };

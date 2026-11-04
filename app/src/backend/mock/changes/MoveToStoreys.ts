@@ -115,9 +115,42 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
       return changedTo({ ...state, project: changed });
     }
 
+    return copiesOnStoreys(project, entityIds, storeys)(state, numbers);
+  };
+}
+
+/**
+ * Copies of the walls and slabs `entityIds` of `source`, the project as it is or as it was
+ * when they were copied („Einfügen“, #325), on each of `storeys`, like the kernel's „Auf
+ * Geschoss kopieren“: at the same place, the meshes and slabs at the elevation of the new
+ * Storey; new IDs, Storey by Storey, connected among themselves as their originals are.
+ */
+export function copiesOnStoreys(
+  source: ProjectState,
+  entityIds: readonly string[],
+  storeys: readonly string[],
+): MockChange {
+  return (state, numbers) => {
+    const { project } = state;
+    // The scene of a wall or a slab of `source`.
+    const sceneOf = (wallId: string) =>
+      source.scenes.find(
+        (scene) =>
+          scene.walls.some((wall) => wall.entityId === wallId) ||
+          slabsOf(scene).some((slab) => slab.entityId === wallId),
+      );
+    // The elevation of a Storey of the project, and of one of `source`, where it was copied.
+    const elevationOf = (storeyId: string) =>
+      project.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
+    const sourceElevationOf = (storeyId: string) =>
+      source.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
+    const raised = (mesh: SceneMesh, by: number): SceneMesh => ({
+      ...mesh,
+      positions: mesh.positions.map((value, index) => (index % 3 === 2 ? value + by : value)),
+    });
     let wallNumber = highestNumber(entityIdsOf(project), "wall", numbers.wall);
     let slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab);
-    const slabIds = new Set(project.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
+    const slabIds = new Set(source.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
     const copies = storeys.map((target) => {
       // Each kind of component counts its own IDs, like the kernel's prefixes.
       const renamed = new Map(
@@ -155,7 +188,7 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
         return (scene?.meshes ?? [])
           .filter((mesh) => mesh.entityId === id)
           .map((mesh) => ({
-            ...raised(mesh, elevationOf(target) - elevationOf(scene?.storeyId ?? target)),
+            ...raised(mesh, elevationOf(target) - sourceElevationOf(scene?.storeyId ?? target)),
             entityId: renamed.get(id) ?? id,
           }));
       });
@@ -168,7 +201,7 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
               {
                 ...slab,
                 entityId: renamed.get(id) ?? id,
-                top: slab.top + elevationOf(target) - elevationOf(scene?.storeyId ?? target),
+                top: slab.top + elevationOf(target) - sourceElevationOf(scene?.storeyId ?? target),
               },
             ];
       });

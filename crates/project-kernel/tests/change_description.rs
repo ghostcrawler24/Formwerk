@@ -3,11 +3,16 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, CornerMove, NewSlab, NewSlabCutout, NewWall, ObjectTransform, OutlineOperation,
-    OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit,
-    SlopeOperation, StoreyEntry, Transformation, WallAdjust, WallChain, WallConnections, WallCurve,
-    WallEdge, WallEnd, WallEndRef, WallSplit, WallTrim,
+    AiAccess, Clipboard, CornerMove, NewSlab, NewSlabCutout, NewWall, ObjectTransform,
+    OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
+    SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation, WallAdjust,
+    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSplit, WallTrim,
+    load_project,
 };
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
 
 /// One change per variant of [`ProjectChange`], and per value its description depends on,
 /// with its title, its failure and whether it is exempt from the locks.
@@ -445,6 +450,19 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Kantenwinkel wurde nicht gesetzt",
             false,
         ),
+        (
+            ProjectChange::Paste {
+                clipboard: Clipboard::copy(
+                    &load_project(ProjectFixture::new().path()).unwrap(),
+                    &ids(),
+                )
+                .unwrap(),
+                storey: "storey-ground".to_string(),
+            },
+            "Einfügen",
+            "Die Bauteile wurden nicht eingefügt",
+            false,
+        ),
     ]
 }
 
@@ -480,10 +498,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::EditSlabOutline(_) => 25,
         ProjectChange::CreateSlabFromWalls(_) => 26,
         ProjectChange::EditSlabSlope(_) => 27,
+        ProjectChange::Paste { .. } => 28,
     }
 }
 
-const VARIANTS: usize = 28;
+const VARIANTS: usize = 29;
 
 #[test]
 fn every_variant_is_described() {

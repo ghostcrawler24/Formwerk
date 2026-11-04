@@ -152,14 +152,16 @@ export interface StatusChoice {
 export type Status = Readonly<Record<StatusField, string | null>>;
 
 /**
- * A menu an action can belong to: „Projekt“ (`project`), „Attribute“ (`attributes`) and
- * „Einstellungen“ (`settings`). The topbar shows them in this order, see {@link MENUS}.
+ * A menu an action can belong to: „Projekt“ (`project`), „Bearbeiten“ (`edit`, #325),
+ * „Attribute“ (`attributes`) and „Einstellungen“ (`settings`). The topbar shows them in this
+ * order, see {@link MENUS}.
  */
-export type Menu = "project" | "attributes" | "settings";
+export type Menu = "project" | "edit" | "attributes" | "settings";
 
 /** The menus in the order they are shown, each with its label. */
 export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] = [
   { menu: "project", label: "Projekt" },
+  { menu: "edit", label: "Bearbeiten" },
   { menu: "attributes", label: "Attribute" },
   { menu: "settings", label: "Einstellungen" },
 ];

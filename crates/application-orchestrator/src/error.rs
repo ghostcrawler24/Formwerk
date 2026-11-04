@@ -55,6 +55,8 @@ pub enum OrchestratorError {
     /// „Multiplizieren“ with no copies, which would transform the components themselves;
     /// nothing was written.
     NoCopies,
+    /// „Einfügen“ (#325) with nothing in the Zwischenablage; nothing was written.
+    EmptyClipboard,
     /// An operation of the AI, e.g. on the accounts of the providers (#218), did not take
     /// place; `message` says why.
     Ai { message: String },
@@ -113,6 +115,7 @@ impl fmt::Display for OrchestratorError {
                 "Die Werkzeug-Voreinstellungen wurden nicht gespeichert: {message}"
             ),
             Self::NoCopies => formatter.write_str("Multiplizieren braucht mindestens eine Kopie."),
+            Self::EmptyClipboard => formatter.write_str("Die Zwischenablage ist leer."),
             Self::Ai { message } => formatter.write_str(message),
         }
     }

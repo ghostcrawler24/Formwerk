@@ -114,6 +114,11 @@ import { joinCorners } from "./mock/changes/JoinCorners";
 import { moveCorner } from "./mock/changes/MoveCorner";
 import { moveObjects } from "./mock/changes/MoveObjects";
 import { moveToStoreys } from "./mock/changes/MoveToStoreys";
+import {
+  copyToClipboard,
+  pasteFromClipboard,
+  type MockClipboard,
+} from "./mock/changes/PasteFromClipboard";
 import { offsetWall } from "./mock/changes/OffsetWall";
 import { splitObjects } from "./mock/changes/SplitObjects";
 import { splitWall } from "./mock/changes/SplitWall";
@@ -219,6 +224,8 @@ export class MockBackendClient implements BackendClient {
   readonly #startAttributes: MockAttributes;
   /** The AI of the mock (#217). */
   readonly #ai: MockAi;
+  /** The Zwischenablage of the open project (#325); `null` while empty. */
+  #clipboard: MockClipboard | null = null;
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -274,6 +281,7 @@ export class MockBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     this.#project = null;
+    this.#clipboard = null;
     this.#ai.discardSet();
     return Promise.resolve();
   }
@@ -630,6 +638,31 @@ export class MockBackendClient implements BackendClient {
       copy
         ? "Die Auswahl wurde nicht auf die Geschosse kopiert"
         : "Die Auswahl wurde nicht auf das Geschoss verschoben",
+    );
+  }
+
+  /** „Kopieren“ (#325) into the Zwischenablage of the open project, see {@link copyToClipboard}. */
+  copyToClipboard(entityIds: string[]): Promise<Result<null, ErrorMessage>> {
+    return this.#result((project) => {
+      const copied = copyToClipboard(project.state.project, entityIds);
+      if (typeof copied === "string") {
+        return { status: "error", error: { message: copied } };
+      }
+      this.#clipboard = copied;
+      return { status: "ok", data: null };
+    });
+  }
+
+  /** „Einfügen“ (#325) on `storey`, see {@link pasteFromClipboard}. */
+  pasteFromClipboard(storey: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    const clipboard = this.#clipboard;
+    if (this.#project !== null && clipboard === null) {
+      return error("Die Zwischenablage ist leer.");
+    }
+    return this.#apply(
+      pasteFromClipboard(clipboard as MockClipboard, storey),
+      "Einfügen",
+      "Die Bauteile wurden nicht eingefügt",
     );
   }
 
@@ -1056,6 +1089,7 @@ export class MockBackendClient implements BackendClient {
    */
   #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
     this.#ai.discardSet();
+    this.#clipboard = null;
     this.#project = new MockProject(project.folder, this.#folders, {
       attributes: this.#startAttributes,
       counters: this.#counters,

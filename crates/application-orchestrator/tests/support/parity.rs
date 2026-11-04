@@ -88,6 +88,13 @@ fn play(
     method: &str,
     args: &[Value],
 ) -> Result<Value, ErrorMessage> {
+    // „Kopieren“ (#325) answers without a change.
+    if method == "copyToClipboard" {
+        return orchestrator
+            .copy_to_clipboard(&arg::<Vec<String>>(args, 0))
+            .map(|()| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
     let result = match method {
         "createWall" => orchestrator.create_wall(&arg(args, 0)),
         "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
@@ -104,6 +111,8 @@ fn play(
         "adjustWalls" => orchestrator.adjust_walls(&arg(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
+        "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
+        "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
         "changeObjectParameters" => orchestrator
             .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
         "changeStoreys" => orchestrator.change_storeys(&arg::<Vec<_>>(args, 0)),

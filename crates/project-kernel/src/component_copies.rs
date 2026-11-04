@@ -91,7 +91,10 @@ pub(crate) fn copy_round<'a>(
 
 /// `block` and every 3D Object that sits in it through `references.hostRef`, at any depth,
 /// level by level in the order of the snapshot.
-fn with_hosted<'a>(snapshot: &'a ProjectSnapshot, block: &'a Object3d) -> Vec<&'a Object3d> {
+pub(crate) fn with_hosted<'a>(
+    snapshot: &'a ProjectSnapshot,
+    block: &'a Object3d,
+) -> Vec<&'a Object3d> {
     let mut all = vec![block];
     let mut level = vec![block.id()];
     while !level.is_empty() {

@@ -454,6 +454,41 @@ async moveToStoreys(entityIds: string[], storeys: string[], copy: boolean) : Pro
 }
 },
 /**
+ * „Kopieren“ (#325): the 3D Objects `entity_ids` of the open project, with the windows
+ * and doors in them, go into the Zwischenablage of the app as they are now, instead of
+ * what it held; not into the clipboard of the system. It holds while the project is open,
+ * over every change of Storey, and ends when a project is opened or closed. It writes
+ * nothing and is no Undo Step. An error means there is no open project, or none, an
+ * unknown ID, a Subblock without its host or a component without a Base Storey („invalid
+ * change: …“); the Zwischenablage then stays as it was.
+ */
+async copyToClipboard(entityIds: string[]) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("copy_to_clipboard", { entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Einfügen“ (#325): copies of what the Zwischenablage holds on the Storey `storey`, as
+ * with „Auf Geschoss kopieren“: at the same place in plan with the same offset from the
+ * Storey, so on the Storey they were copied from they lie on their originals; new IDs,
+ * connected only among themselves; the created Change Entries name them. Accepted, it is
+ * the Undo Step „Einfügen“, and the Zwischenablage stays; blocked, `message` reads „Die
+ * Bauteile wurden nicht eingefügt: …“. An error means there is no open project, the
+ * Zwischenablage is empty („Die Zwischenablage ist leer.“), an unknown Storey („invalid
+ * change: there is no Storey …“), or the project folder could not be read or written.
+ */
+async pasteFromClipboard(storey: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("paste_from_clipboard", { storey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen
  * of the wall (`tool_presets`) like „Einstellungen ändern“, without its place and
  * geometry: its axis, its arc angle and its Storeys with their offsets stay. A field that
