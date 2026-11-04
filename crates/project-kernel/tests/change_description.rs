@@ -3,11 +3,11 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, Clipboard, CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform,
-    OpeningAnchor, OpeningMove, OpeningRehost, OutlineOperation, OutlineRing, ProjectChange,
-    RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry,
-    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEdge, WallEnd,
-    WallEndRef, WallSide, WallSplit, WallTrim, load_project,
+    AiAccess, Clipboard, CornerMove, MultiplyOpening, NewSlab, NewSlabCutout, NewWall, NewWindow,
+    ObjectTransform, OpeningAnchor, OpeningMove, OpeningRehost, OutlineOperation, OutlineRing,
+    ProjectChange, RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit,
+    SlopeOperation, StoreyEntry, Transformation, WallAdjust, WallChain, WallConnections, WallCurve,
+    WallEdge, WallEnd, WallEndRef, WallSide, WallSplit, WallTrim, load_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -485,6 +485,16 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             false,
         ),
         (
+            ProjectChange::MultiplyOpening(MultiplyOpening {
+                entity_id: "window-001".to_string(),
+                count: 2,
+                distance: 1.5,
+            }),
+            "Öffnung multiplizieren",
+            "Die Öffnung wurde nicht multipliziert",
+            false,
+        ),
+        (
             ProjectChange::RehostOpening(OpeningRehost {
                 entity_id: "window-001".to_string(),
                 host_ref: "wall-002".to_string(),
@@ -532,11 +542,12 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::Paste { .. } => 28,
         ProjectChange::CreateWindow(_) => 29,
         ProjectChange::MoveOpenings(_) => 30,
-        ProjectChange::RehostOpening(_) => 31,
+        ProjectChange::MultiplyOpening(_) => 31,
+        ProjectChange::RehostOpening(_) => 32,
     }
 }
 
-const VARIANTS: usize = 31;
+const VARIANTS: usize = 32;
 
 #[test]
 fn every_variant_is_described() {
