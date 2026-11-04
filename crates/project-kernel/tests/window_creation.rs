@@ -123,8 +123,14 @@ fn creating_a_window_writes_one_file_in_the_folder_of_its_wall_with_a_new_id() {
             "placement": { "coordinateFrame": "host" },
             "parameters": {
                 "opening": { "centerDistanceAlongHost": 2.0, "width": 1.2, "height": 1.4 },
+                "installationGap": 0.01,
                 "sillHeight": 0.8,
-                "exteriorSide": "left"
+                "exteriorSide": "left",
+                "insetReference": "center",
+                "insetOffset": 0.0,
+                "windowKind": "standard",
+                "frame": { "width": 0.07, "depth": 0.07 },
+                "glazing": { "thickness": 0.024, "panes": 2 }
             }
         })
     );
@@ -185,8 +191,14 @@ fn a_window_without_presets_gets_the_standard_values_of_its_fields() {
         record_after(&outcome, "objects/wall-002/window-001.json")["parameters"],
         json!({
             "opening": { "centerDistanceAlongHost": 1.5, "width": 1.0, "height": 1.25 },
+            "installationGap": 0.01,
             "sillHeight": 0.9,
-            "exteriorSide": "right"
+            "exteriorSide": "right",
+            "insetReference": "center",
+            "insetOffset": 0.0,
+            "windowKind": "standard",
+            "frame": { "width": 0.07, "depth": 0.07 },
+            "glazing": { "thickness": 0.024, "panes": 2 }
         })
     );
 }

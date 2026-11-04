@@ -209,11 +209,13 @@ function FieldInput({
     );
   }
   if (isNumeric(parameter)) {
+    // A computed value, e.g. the frame size of a window (#333), is shown and not changed.
     return (
       <input
         className="field-input"
         type="text"
         inputMode="decimal"
+        readOnly={parameter.readOnly === true}
         aria-label={label}
         aria-invalid={invalid}
         placeholder={varied ? VARIED : undefined}

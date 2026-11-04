@@ -17,7 +17,7 @@ import type {
   StoreyScene,
 } from "../BackendClient";
 import { axisArc, pointBeside, roundCoordinate, wallLength } from "../../plan/WallPlan";
-import { MOCK_LAYERS } from "./Attributes";
+import { MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
@@ -29,6 +29,15 @@ export const OPENINGS_OVERLAP = "openingsOverlap";
 
 /** The parameter values of a window in the mock, by key of {@link MOCK_WINDOW_PARAMETERS}. */
 export type MockWindowParameters = Record<string, ParameterValue | null>;
+
+/** Key of the kind of the window, `standard` or `empty` (#333). */
+const WINDOW_KIND = "windowKind";
+
+/** Key of the choice between one width of the frame and one per side (#333). */
+const FRAME_SIDES = "frame.sides";
+
+/** The sides of the frame, seen from outside, in the core's order. */
+const FRAME_SIDE_KEYS = ["top", "bottom", "left", "right"] as const;
 
 /** The parameter list of the window, as the kernel describes it, with the mock's Layers. */
 export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
@@ -53,9 +62,53 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
     ...more,
   });
   const greaterThanZero = { min: { value: 0, inclusive: false } };
+  const fromZero = { min: { value: 0, inclusive: true } };
+  const onlyWith = (key: string, value: ParameterValue) => ({
+    condition: { key, values: [value], negated: false },
+  });
+  const standardWindow = onlyWith(WINDOW_KIND, "standard");
+  const material = (
+    key: string,
+    label: string,
+    group: ParameterDefinition["group"],
+    condition: object,
+  ) =>
+    parameter(key, label, group, "cadAttribute", {
+      attributeKind: "buildingMaterial",
+      options: MOCK_MATERIALS,
+      optional: true,
+      ...condition,
+    });
+  const sill = (key: string, side: string) => {
+    const on = onlyWith(key, true);
+    return [
+      parameter(key, `Fensterbank ${side}`, "sill", "switch"),
+      parameter(`${key}.projection`, `Ausladung ${side}`, "sill", "length", {
+        ...fromZero,
+        ...on,
+      }),
+      parameter(`${key}.thickness`, `Dicke ${side}`, "sill", "length", {
+        ...greaterThanZero,
+        ...on,
+      }),
+      parameter(`${key}.sideOverhang`, `Seitlicher Überstand ${side}`, "sill", "length", {
+        ...fromZero,
+        ...on,
+      }),
+      material(`${key}.materialRef`, `Baustoff ${side}`, "sill", on),
+    ];
+  };
+  const side = (key: string, label: string) =>
+    parameter(`frame.widths.${key}`, label, "frame", "length", {
+      ...greaterThanZero,
+      ...onlyWith(FRAME_SIDES, "perSide"),
+    });
   return [
     parameter("width", "Breite", "dimensions", "length", greaterThanZero),
     parameter("height", "Höhe", "dimensions", "length", greaterThanZero),
+    parameter("installationGap", "Einbaufuge", "dimensions", "length", fromZero),
+    parameter("frameWidth", "Rahmenmaß Breite", "dimensions", "length", { readOnly: true }),
+    parameter("frameHeight", "Rahmenmaß Höhe", "dimensions", "length", { readOnly: true }),
     parameter("sillHeight", "Brüstungshöhe", "height", "length"),
     parameter("exteriorSide", "Außenseite", "placement", "choice", {
       options: [
@@ -63,6 +116,50 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
         { value: "right", label: "Rechts" },
       ],
     }),
+    parameter("insetReference", "Einbauposition", "placement", "choice", {
+      options: [
+        { value: "exterior", label: "Außen" },
+        { value: "interior", label: "Innen" },
+        { value: "center", label: "Mitte" },
+        { value: "core", label: "Kernschicht" },
+      ],
+    }),
+    parameter("insetOffset", "Abstand zur Einbauposition", "placement", "length"),
+    parameter(WINDOW_KIND, "Art", "frame", "choice", {
+      options: [
+        { value: "standard", label: "Fenster" },
+        { value: "empty", label: "Leeres Fenster" },
+      ],
+    }),
+    parameter(FRAME_SIDES, "Ansichtsbreiten", "frame", "choice", {
+      options: [
+        { value: "coupled", label: "Gekoppelt" },
+        { value: "perSide", label: "Je Seite" },
+      ],
+      ...standardWindow,
+    }),
+    parameter("frame.width", "Ansichtsbreite", "frame", "length", {
+      ...greaterThanZero,
+      ...onlyWith(FRAME_SIDES, "coupled"),
+    }),
+    side("top", "Ansichtsbreite oben"),
+    side("bottom", "Ansichtsbreite unten"),
+    side("left", "Ansichtsbreite links"),
+    side("right", "Ansichtsbreite rechts"),
+    parameter("frame.depth", "Rahmentiefe", "frame", "length", { ...greaterThanZero, ...standardWindow }),
+    material("frame.materialRef", "Baustoff Rahmen", "frame", standardWindow),
+    parameter("glazing.thickness", "Glasdicke", "glazing", "length", {
+      ...greaterThanZero,
+      ...standardWindow,
+    }),
+    material("glazing.materialRef", "Baustoff Glas", "glazing", standardWindow),
+    parameter("glazing.panes", "Scheiben", "glazing", "integer", {
+      min: { value: 1, inclusive: true },
+      max: { value: 3, inclusive: true },
+      ...standardWindow,
+    }),
+    ...sill("sillInterior", "innen"),
+    ...sill("sillExterior", "außen"),
     parameter("layerRef", "Layer", "display", "cadAttribute", {
       attributeKind: "layer",
       options: MOCK_LAYERS,
@@ -74,20 +171,200 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
   ];
 })();
 
-/** The parameters of the Werkzeug-Voreinstellungen of the window: without the description. */
+/**
+ * The parameters of the Werkzeug-Voreinstellungen of the window: without the description and
+ * the computed frame size.
+ */
 export const MOCK_WINDOW_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_WINDOW_PARAMETERS.filter(
-  ({ key }) => key !== "description",
+  ({ key, readOnly }) => key !== "description" && readOnly !== true,
 );
 
 /** The standard values of the Werkzeug-Voreinstellungen of the window, as in the core. */
 export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
   width: 1,
   height: 1.25,
+  installationGap: 0.01,
   sillHeight: 0.9,
   exteriorSide: "left",
+  insetReference: "center",
+  insetOffset: 0,
+  windowKind: "standard",
+  "frame.sides": "coupled",
+  "frame.width": 0.07,
+  "frame.widths.top": 0.07,
+  "frame.widths.bottom": 0.07,
+  "frame.widths.left": 0.07,
+  "frame.widths.right": 0.07,
+  "frame.depth": 0.07,
+  "frame.materialRef": null,
+  "glazing.thickness": 0.024,
+  "glazing.materialRef": null,
+  "glazing.panes": 2,
+  sillInterior: false,
+  "sillInterior.projection": 0.03,
+  "sillInterior.thickness": 0.025,
+  "sillInterior.sideOverhang": 0.02,
+  "sillInterior.materialRef": null,
+  sillExterior: false,
+  "sillExterior.projection": 0.05,
+  "sillExterior.thickness": 0.03,
+  "sillExterior.sideOverhang": 0.02,
+  "sillExterior.materialRef": null,
   layerRef: MOCK_LAYERS[0].value,
   [MOCK_RENOVATION_STATUS]: "new",
 };
+
+/**
+ * The values of a window as the core reads them (#333): those of `values`, the widths of the
+ * sides from the coupled one while they are coupled, and the computed frame
+ * size (rough opening less the installation gap on every side); an empty window has no choice
+ * of its frame widths.
+ */
+export function windowValues(values: MockWindowParameters): MockWindowParameters {
+  const read: MockWindowParameters = { ...values };
+  for (const side of FRAME_SIDE_KEYS) {
+    const own = values[FRAME_SIDES] === "perSide" ? values[`frame.widths.${side}`] : undefined;
+    read[`frame.widths.${side}`] = own ?? values["frame.width"] ?? 0.07;
+  }
+  const gap = Number(values.installationGap ?? 0.01);
+  read.frameWidth = roundCoordinate(Number(values.width) - 2 * gap);
+  read.frameHeight = roundCoordinate(Number(values.height) - 2 * gap);
+  if (values[WINDOW_KIND] === "empty") {
+    read[FRAME_SIDES] = null;
+  }
+  return read;
+}
+
+/**
+ * `values` with `key` set to `value` as the core writes it into the record of a window (#333):
+ * „Je Seite“ gives every side the coupled width, „Gekoppelt“ takes the width of the top; a sill
+ * switched off loses its values; a width of a side while they are coupled and a value of a sill
+ * that is off are not written, nor the computed frame size.
+ */
+export function withWindowValue(
+  values: MockWindowParameters,
+  key: string,
+  value: ParameterValue | null,
+): MockWindowParameters {
+  const next: MockWindowParameters = { ...values };
+  if (key === FRAME_SIDES) {
+    if (value === "perSide" && next[FRAME_SIDES] !== "perSide") {
+      for (const side of FRAME_SIDE_KEYS) {
+        next[`frame.widths.${side}`] = next["frame.width"] ?? 0.07;
+      }
+      delete next["frame.width"];
+    } else if (value === "coupled" && next[FRAME_SIDES] === "perSide") {
+      next["frame.width"] = next["frame.widths.top"] ?? 0.07;
+      for (const side of FRAME_SIDE_KEYS) {
+        delete next[`frame.widths.${side}`];
+      }
+    }
+  } else if (["sillInterior", "sillExterior"].includes(key) && value !== true) {
+    for (const field of Object.keys(next).filter((other) => other.startsWith(`${key}.`))) {
+      delete next[field];
+    }
+  }
+  // A width of a side only while they are per side, a value of a sill only while it is on.
+  const [owner] = key.split(".");
+  const intoExisting =
+    key.startsWith("frame.widths.")
+      ? next[FRAME_SIDES] === "perSide"
+      : ["sillInterior", "sillExterior"].includes(owner) && key !== owner
+        ? next[owner] === true
+        : true;
+  if (key === "frameWidth" || key === "frameHeight" || !intoExisting) {
+    return next;
+  }
+  next[key] = value;
+  return next;
+}
+
+/** The bounds of `parameter` in the core's words, e.g. `greater than zero`, `from 1 to 3`. */
+function boundsText({ min, max }: ParameterDefinition): string {
+  if (min !== null && max !== null && min.inclusive && max.inclusive) {
+    return `from ${min.value} to ${max.value}`;
+  }
+  const lower =
+    min === null
+      ? []
+      : [
+          min.inclusive
+            ? `of at least ${min.value}`
+            : min.value === 0
+              ? "greater than zero"
+              : `greater than ${min.value}`,
+        ];
+  const upper =
+    max === null ? [] : [max.inclusive ? `of at most ${max.value}` : `less than ${max.value}`];
+  return [...lower, ...upper].join(" and ");
+}
+
+/**
+ * The kernel's Validation Errors of the window `opening` with the values `values` (#333): each
+ * value outside the bounds of its field (not the rough opening, which has its own), then each
+ * width of the frame of a standard window that is not less than half the frame size across it.
+ */
+export function windowBoundErrors(
+  opening: SceneOpening,
+  values: MockWindowParameters,
+): ProjectDiagnostic[] {
+  const messages: string[] = [];
+  // Only what stands in the record: no width of a side while they are coupled, no value of a
+  // sill that is off.
+  const inRecord = (key: string) =>
+    key.startsWith("frame.widths.")
+      ? values[FRAME_SIDES] === "perSide"
+      : /^sill(Interior|Exterior)\./.test(key)
+        ? values[key.split(".")[0]] === true
+        : true;
+  for (const parameter of MOCK_WINDOW_PARAMETERS) {
+    const value = values[parameter.key];
+    if (
+      !inRecord(parameter.key) ||
+      ["width", "height"].includes(parameter.key) ||
+      parameter.readOnly === true ||
+      (parameter.min === null && parameter.max === null) ||
+      typeof value !== "number"
+    ) {
+      continue;
+    }
+    const { min, max } = parameter;
+    const above = min === null || value > min.value || (min.inclusive && value === min.value);
+    const below = max === null || value < max.value || (max.inclusive && value === max.value);
+    if (!(above && below)) {
+      messages.push(`${parameter.key} must be ${boundsText(parameter)}`);
+    }
+  }
+  const [width, height] = [Number(values.width), Number(values.height)];
+  if (values[WINDOW_KIND] !== "empty" && width > 0 && height > 0) {
+    const read = windowValues(values);
+    const size = { width: Number(read.frameWidth), height: Number(read.frameHeight) };
+    const checks: [string, number, "width" | "height"][] =
+      values[FRAME_SIDES] === "perSide"
+        ? FRAME_SIDE_KEYS.map((side) => [
+            `frame.widths.${side}`,
+            Number(read[`frame.widths.${side}`]),
+            side === "left" || side === "right" ? "width" : "height",
+          ])
+        : [
+            ["frame.width", Number(values["frame.width"] ?? 0.07), "width"],
+            ["frame.width", Number(values["frame.width"] ?? 0.07), "height"],
+          ];
+    const named = new Set<string>();
+    for (const [key, frameWidth, across] of checks) {
+      if (frameWidth > 0 && frameWidth >= size[across] / 2 && !named.has(key)) {
+        messages.push(`${key} must be less than half the frame ${across} ${size[across]}`);
+        named.add(key);
+      }
+    }
+  }
+  return messages.map((message) => ({
+    severity: "error",
+    entityId: opening.entityId,
+    recordPath: openingRecordPath(opening),
+    message: `window opening ${opening.entityId} ${message}`,
+  }));
+}
 
 /** The openings of `scene`; none where it has none. */
 export function openingsOf(scene: StoreyScene): readonly SceneOpening[] {

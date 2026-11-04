@@ -66,6 +66,7 @@ pub(crate) fn side_surface_parameters() -> Vec<ParameterDefinition> {
         grid: None,
         detail: false,
         row_label: None,
+        read_only: false,
     };
     let switch = ParameterDefinition {
         kind: ParameterKind::Switch,

@@ -18,8 +18,9 @@ import { useUnits } from "./Units";
  * The fields of the infobox for a window with the parameter list `parameters` and the values
  * `values` (#332), in the order of the list: each length as a length (the sill height also 0
  * and less, which the check of the kernel only warns), each choice and each Layer as a choice,
- * of those whose condition holds. The description and fields of other kinds are left out; the
- * dialog has them. `parameter` gives the parameter `key` the value `value`.
+ * of those whose condition holds. The description, fields of other kinds and computed values
+ * (the frame size, #333) are left out; the dialog has them. `parameter` gives the parameter
+ * `key` the value `value`.
  */
 export function windowFields(
   parameters: readonly ParameterDefinition[],
@@ -30,9 +31,10 @@ export function windowFields(
   const value = (key: string): ParameterValue | null => valueOf(values, key)?.value ?? null;
   return parameters
     .filter(
-      ({ condition }) =>
-        condition === null ||
-        condition.values.includes(value(condition.key)) !== condition.negated,
+      ({ condition, readOnly }) =>
+        readOnly !== true &&
+        (condition === null ||
+          condition.values.includes(value(condition.key)) !== condition.negated),
     )
     .flatMap(({ key, label, kind, options }): InfoboxField[] => {
       const current = value(key);

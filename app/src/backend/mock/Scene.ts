@@ -24,7 +24,7 @@ import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { openingWarnings, openingsOf, withOpenings } from "./Openings";
-import { openingOutline, openingsOnLayers } from "./OpeningSettings";
+import { openingOutline, openingParameters, openingsOnLayers } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
@@ -260,11 +260,15 @@ export function withMockPlan(
   holes: readonly SceneOpening[] = openingsOf(scene),
 ): StoreyScene {
   const slabs = scene.slabs ?? [];
-  const slabIds = new Set(slabs.map((slab) => slab.entityId));
   const openings = openingsOf(scene);
+  // The windows have their own lines in the core (#333), which the mock does not draw.
+  const notWalls = new Set([
+    ...slabs.map((slab) => slab.entityId),
+    ...openings.map((opening) => opening.entityId),
+  ]);
   const outlines = [
     ...scene.meshes
-      .filter((mesh) => !slabIds.has(mesh.entityId))
+      .filter((mesh) => !notWalls.has(mesh.entityId))
       .flatMap((mesh) =>
         cutByOpenings(
           convexHull(mesh.positions),
@@ -588,7 +592,7 @@ export function derivedState(
   const locked = onLayers((layer) => layer.values.locked === true);
   const shown = copy.scenes.map((scene) => ({
     ...scene,
-    meshes: scene.meshes
+    meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene))]
       .filter((mesh) => !hidden.has(mesh.entityId))
       .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
       .map((mesh) => withAiAccess(mesh, state.lockedForAi)),
@@ -619,6 +623,49 @@ export function derivedState(
     })),
     renovationFilter,
   };
+}
+
+/**
+ * The body of each window of `scene` with a frame or a sill (#333), as the mock draws it: one
+ * mesh with the ID of the window, the box of its rough opening less the installation gap,
+ * across its wall and 1 cm beyond either face, since the mock's wall has no hole; without the
+ * groups of its parts, which the core names (`frame`, `glass`, `sill-*`). An empty window
+ * without sills has none, like in the core.
+ */
+function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] {
+  return openingsOf(scene).flatMap((opening) => {
+    const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
+    const values = openingParameters(state, opening.entityId);
+    const [from, to] = opening.ends;
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (
+      opening.kind !== "window" ||
+      wall === undefined ||
+      values === null ||
+      length === 0 ||
+      (values.windowKind === "empty" && values.sillInterior !== true && values.sillExterior !== true)
+    ) {
+      return [];
+    }
+    const gap = Number(values.installationGap ?? 0.01);
+    const along = (distance: number) => ({
+      x: from[0] + ((to[0] - from[0]) / length) * distance,
+      y: from[1] + ((to[1] - from[1]) / length) * distance,
+    });
+    // The floor of the wall: the lowest z of its mesh.
+    const heights = (
+      scene.meshes.find(({ entityId }) => entityId === wall.entityId)?.positions ?? []
+    ).filter((_, index) => index % 3 === 2);
+    const elevation = heights.length === 0 ? 0 : Math.min(...heights);
+    return [
+      mockWallMesh(opening.entityId, along(gap), along(length - gap), {
+        thickness: wall.thickness + 0.02,
+        height: opening.top - opening.bottom - 2 * gap,
+        elevation: elevation + opening.bottom + gap,
+        referenceOffset: wall.referenceOffset + 0.01,
+      }),
+    ];
+  });
 }
 
 /**

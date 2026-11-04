@@ -2624,7 +2624,13 @@ detail?: boolean;
  * For a table with detail columns: the name of a row, e.g. „Schicht“; `null` for
  * „Zeile“. Optional in TypeScript.
  */
-rowLabel?: string | null }
+rowLabel?: string | null; 
+/**
+ * Whether the value is computed from others and never stored, e.g. the frame size of a
+ * window (#333): the dialog shows it without letting it be changed. Optional in
+ * TypeScript, so that a definition without it can be changed.
+ */
+readOnly?: boolean }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for

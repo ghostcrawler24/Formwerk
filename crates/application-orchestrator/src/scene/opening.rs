@@ -4,17 +4,22 @@
 //! theirs but cut out of the layers of the wall (`wall.rs`, through
 //! `WallParameters::openings`), so it stays where the opening itself is hidden. In the floor
 //! plan an opening is the area of its hole across the wall (#332), which a click hits and the
-//! selection highlights. Their own bodies (frame, glass, leaf) and lines come with #333 and
-//! #335; until then they have none.
+//! selection highlights. A window has its own body since #333 (`geometry::WindowBody`): one
+//! mesh with its ID, its groups `frame`, `glass`, `sill-interior` and `sill-exterior` each with
+//! the Surface of its Building Material, and the lines of its parts in the floor plan; the
+//! door's comes with #335.
 
-use geometry::{GeometryEngine, WallBody, WallOpening};
+use geometry::{GeometryEngine, PlanLineKind, WallBody, WallOpening, WindowBody};
 use project_kernel::{
     OpeningParameters, ProjectSnapshot, derive_opening_parameters, derive_wall_parameters,
 };
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
-use super::types::{GeometryHint, OpeningKind, OutlineKind, SceneMesh, SceneOpening, SceneOutline};
+use super::types::{
+    GeometryHint, LineKind, OpeningKind, OutlineKind, SceneFaceGroup, SceneLine, SceneMesh,
+    SceneOpening, SceneOutline,
+};
 use crate::AiAccess;
 
 /// The windows and doors of `snapshot` whose wall has typed wall parameters, as components
@@ -61,15 +66,49 @@ impl ComponentSource for OpeningSource {
         self.opening.metadata().cache_key()
     }
 
-    /// None yet: the hole is the wall's.
-    fn bodies(&self, _engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
-        Ok(Vec::new())
+    /// The one mesh of a window with its frame, glass and sills (#333), none for an empty
+    /// window without sills; none yet for a door. The hole is the wall's.
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
+        if self.opening.window().is_none() {
+            return Ok(Vec::new());
+        }
+        WindowBody::from(&self.opening)
+            .display_mesh(engine)
+            .map(|mesh| {
+                mesh.map(|mesh| SceneMesh::of_window(mesh, &self.opening))
+                    .into_iter()
+                    .collect()
+            })
+            .map_err(|error| GeometryHint {
+                entity_id: self.opening.entity_id().to_string(),
+                message: error.to_string(),
+            })
     }
 
-    /// The area of its hole across the wall, which a click hits; no lines yet, the hole
-    /// shows in the cut of the wall.
-    fn plan_pieces(&self, _cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
+    /// The area of its hole across the wall, which a click hits, and the lines of the parts of
+    /// a window in the pen of the wall's contour (#333): what the cut plane cuts as contour,
+    /// what lies below it as view lines.
+    fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
+        let lines = match self.opening.window() {
+            Some(_) => WindowBody::from(&self.opening)
+                .plan_lines(cut_z)
+                .into_iter()
+                .map(|line| SceneLine {
+                    entity_id: self.opening.entity_id().to_string(),
+                    points: line.points,
+                    pen: self.pen,
+                    kind: match line.kind {
+                        PlanLineKind::View => LineKind::View,
+                        _ => LineKind::Contour,
+                    },
+                    layer: None,
+                    line_type: None,
+                })
+                .collect(),
+            None => Vec::new(),
+        };
         PlanPieces {
+            lines,
             outlines: (!self.outline.is_empty())
                 .then(|| SceneOutline {
                     entity_id: self.opening.entity_id().to_string(),
@@ -102,5 +141,47 @@ impl ComponentSource for OpeningSource {
             locked: false,
             ai_access: AiAccess::Free,
         })
+    }
+}
+
+impl SceneMesh {
+    /// The scene mesh of the display mesh of the window `opening`: each group with the
+    /// Surface of the Building Material of its part (the glass transparent by its Surface),
+    /// none for a part without one.
+    fn of_window(mesh: geometry::DisplayMesh, opening: &OpeningParameters) -> Self {
+        let parts = opening.window();
+        let surface_of = |name: &str| {
+            let parts = parts?;
+            match name {
+                "frame" => parts.frame()?.surface(),
+                "glass" => parts.glazing()?.surface(),
+                "sill-interior" => parts.sill_interior()?.surface(),
+                "sill-exterior" => parts.sill_exterior()?.surface(),
+                _ => None,
+            }
+            .map(str::to_string)
+        };
+        Self {
+            groups: mesh
+                .groups
+                .iter()
+                .map(|group| SceneFaceGroup {
+                    name: group.name.clone(),
+                    start: group.start,
+                    count: group.count,
+                    surface_id: surface_of(&group.name),
+                })
+                .collect(),
+            entity_id: mesh.entity_id,
+            positions: mesh.positions,
+            normals: mesh.normals,
+            indices: mesh.indices,
+            layer_index: 0,
+            surface_id: surface_of("frame"),
+            wireframe: false,
+            locked: false,
+            ai_access: AiAccess::Free,
+            proposed: None,
+        }
     }
 }

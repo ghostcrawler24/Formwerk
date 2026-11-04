@@ -372,6 +372,7 @@ impl ParameterDefinition {
             grid: None,
             detail: false,
             row_label: None,
+            read_only: false,
         }
     }
 

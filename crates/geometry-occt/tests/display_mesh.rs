@@ -13,14 +13,14 @@ use std::path::{Path, PathBuf};
 
 use geometry::{
     DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
-    SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, contract, slab_meshes,
-    wall_meshes,
+    SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody, contract,
+    slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
-    DerivedProjectOutputs, ProjectSnapshot, WallSide, derive_project_outputs,
-    derive_wall_parameters, load_project,
+    DerivedProjectOutputs, ProjectSnapshot, WallSide, derive_opening_parameters,
+    derive_project_outputs, derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
 
@@ -973,6 +973,49 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
             assert!(names.contains(&reveal), "{reveal} in {names:?}");
         }
     }
+}
+
+#[test]
+fn the_body_of_a_window_is_one_closed_mesh_of_its_frame_glass_and_sills_with_their_names() {
+    // #333: a window of 1.2 × 1.4 m with a gap of 1 cm, a frame 7 cm wide and deep in the
+    // middle of a wall 0.24 m thick, glass 2.4 cm thick and both sills with their standard
+    // values; the parts touch each other.
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.4},"sillHeight":0.8,"exteriorSide":"left","sillInterior":{},"sillExterior":{}}}"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let body = WindowBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+    let mesh = body
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the window should become a display mesh")
+        .expect("the window has parts");
+
+    assert_eq!(mesh.entity_id, "window-001");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["frame", "glass", "sill-interior", "sill-exterior"]);
+    let thickness = derive_wall_parameters(&snapshot)[0].thickness();
+    let half_wall = thickness / 2.0;
+    let frame = (1.18 * 1.38 - 1.04 * 1.24) * 0.07;
+    let glass = 1.04 * 1.24 * 0.024;
+    // From the frame to 3 cm (inside) and 5 cm (outside) beyond the face of the wall, 2 cm
+    // beyond the rough opening on either side, 2.5 and 3 cm thick.
+    let sills =
+        1.24 * (half_wall - 0.035 + 0.03) * 0.025 + 1.24 * (half_wall - 0.035 + 0.05) * 0.03;
+    let expected = frame + glass + sills;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
 }
 
 #[test]

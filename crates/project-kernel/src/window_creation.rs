@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::cad_attributes::wall_layer;
 use crate::component::opening::typed::WallSide;
 use crate::component::renovation::{self, RENOVATION_STATUS};
-use crate::component::window::fields::{EXTERIOR_SIDE, window_fields};
+use crate::component::window::fields::{self, EXTERIOR_SIDE, window_fields};
 use crate::component_kind::ComponentKind;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::round_coordinate;
@@ -69,14 +69,14 @@ pub(crate) fn create_window(
             "window host {host} is no wall of the project"
         )));
     }
-    let fields = window_fields();
+    let schema = window_fields();
     let (status, parameters): (Vec<_>, Vec<_>) = window
         .parameters
         .iter()
         .cloned()
         .partition(|setting| setting.key == RENOVATION_STATUS);
     for setting in &parameters {
-        fields.check(setting)?;
+        schema.check(setting)?;
     }
     let mut ids = IdAssignment::new(snapshot);
     let id = ids.next_id("window");
@@ -101,13 +101,13 @@ pub(crate) fn create_window(
             window.exterior_side.value().to_string(),
         )),
     };
-    for setting in fields
+    for setting in schema
         .initial_values(snapshot)
         .iter()
         .chain(&parameters)
         .chain([&side])
     {
-        fields.write(&mut json, setting);
+        fields::write(&mut json, setting);
     }
     let width = json
         .pointer("/parameters/opening/width")

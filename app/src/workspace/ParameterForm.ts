@@ -290,7 +290,8 @@ function valueOfText(
  * Whether the field of `parameter` applies with the fields as they are: always without a
  * condition, otherwise while the field it names holds one of its values (`null` for none),
  * or with `negated` while it holds none of them. Never while that field holds no valid
- * value, e.g. „verschieden“.
+ * value, e.g. „verschieden“, nor while it does not apply itself (#333: the widths of the frame
+ * of an empty window, whose choice of coupled widths does not apply).
  */
 export function applies(
   parameter: ParameterDefinition,
@@ -303,7 +304,7 @@ export function applies(
     return true;
   }
   const other = parameters.find((candidate) => candidate.key === condition.key);
-  if (other === undefined) {
+  if (other === undefined || !applies(other, parameters, form, units)) {
     return false;
   }
   const value = fieldValue(other, form, units);

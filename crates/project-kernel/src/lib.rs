@@ -91,7 +91,8 @@ pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
 pub use component::opening::typed::{
-    OpeningKind, OpeningParameters, WallSide, derive_opening_parameters,
+    OpeningKind, OpeningParameters, WallSide, WindowFrame, WindowGlazing, WindowParts, WindowSill,
+    derive_opening_parameters,
 };
 pub use component::renovation::{
     PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,

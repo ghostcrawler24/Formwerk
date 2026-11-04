@@ -40,12 +40,14 @@ mod slab_joint;
 mod solid;
 mod wall_body;
 mod wall_opening;
+mod window_body;
 
 pub use plan_lines::{PlanLine, PlanLineKind};
 pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 pub use wall_opening::WallOpening;
+pub use window_body::{SillBody, WindowBody};
 
 /// Height of the floor plan's cut plane above the elevation of its Storey (metres); fixed
 /// in M3, set per View from M14 on.

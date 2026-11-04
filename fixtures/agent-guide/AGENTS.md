@@ -144,8 +144,35 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 - `width` (Breite), im Record `parameters.opening.width`: Länge in m; Grenzen: > 0
 - `height` (Höhe), im Record `parameters.opening.height`: Länge in m; Grenzen: > 0
+- `installationGap` (Einbaufuge), im Record `parameters.installationGap`: Länge in m; Grenzen: ≥ 0
+- `frameWidth` (Rahmenmaß Breite), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `frameHeight` (Rahmenmaß Höhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
 - `sillHeight` (Brüstungshöhe), im Record `parameters.sillHeight`: Länge in m
 - `exteriorSide` (Außenseite), im Record `parameters.exteriorSide`: eins von `left` (Links), `right` (Rechts)
+- `insetReference` (Einbauposition), im Record `parameters.insetReference`: eins von `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht)
+- `insetOffset` (Abstand zur Einbauposition), im Record `parameters.insetOffset`: Länge in m
+- `windowKind` (Art), im Record `parameters.windowKind`: eins von `standard` (Fenster), `empty` (Leeres Fenster)
+- `frame.sides` (Ansichtsbreiten), kein Feld des Records (folgt aus anderen Feldern): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); nur mit windowKind = standard
+- `frame.width` (Ansichtsbreite), im Record `parameters.frame.width`: Länge in m; Grenzen: > 0; nur mit frame.sides = coupled
+- `frame.widths.top` (Ansichtsbreite oben), im Record `parameters.frame.widths.top`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.bottom` (Ansichtsbreite unten), im Record `parameters.frame.widths.bottom`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.left` (Ansichtsbreite links), im Record `parameters.frame.widths.left`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.right` (Ansichtsbreite rechts), im Record `parameters.frame.widths.right`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.depth` (Rahmentiefe), im Record `parameters.frame.depth`: Länge in m; Grenzen: > 0; nur mit windowKind = standard
+- `frame.materialRef` (Baustoff Rahmen), im Record `parameters.frame.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `glazing.thickness` (Glasdicke), im Record `parameters.glazing.thickness`: Länge in m; Grenzen: > 0; nur mit windowKind = standard
+- `glazing.materialRef` (Baustoff Glas), im Record `parameters.glazing.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `glazing.panes` (Scheiben), im Record `parameters.glazing.panes`: ganze Zahl; Grenzen: ≥ 1, ≤ 3; nur mit windowKind = standard
+- `sillInterior` (Fensterbank innen), im Record `parameters.sillInterior`: true oder false
+- `sillInterior.projection` (Ausladung innen), im Record `parameters.sillInterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.thickness` (Dicke innen), im Record `parameters.sillInterior.thickness`: Länge in m; Grenzen: > 0; nur mit sillInterior = true
+- `sillInterior.sideOverhang` (Seitlicher Überstand innen), im Record `parameters.sillInterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.materialRef` (Baustoff innen), im Record `parameters.sillInterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit sillInterior = true
+- `sillExterior` (Fensterbank außen), im Record `parameters.sillExterior`: true oder false
+- `sillExterior.projection` (Ausladung außen), im Record `parameters.sillExterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.thickness` (Dicke außen), im Record `parameters.sillExterior.thickness`: Länge in m; Grenzen: > 0; nur mit sillExterior = true
+- `sillExterior.sideOverhang` (Seitlicher Überstand außen), im Record `parameters.sillExterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.materialRef` (Baustoff außen), im Record `parameters.sillExterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit sillExterior = true
 - `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
@@ -157,6 +184,9 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
 - Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
 - Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.
+- Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.
+- Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.
+- Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `door` (Tür)

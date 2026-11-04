@@ -1,6 +1,7 @@
 //! Fenster (`window`): an opening in a wall (see `opening/`), its height above the floor of
 //! the wall in `parameters.sillHeight` (Brüstungshöhe), its fields as a table (`fields.rs`,
-//! #331) and „Fenster anlegen“ (`window_creation.rs`).
+//! #331; frame, glazing, sills and installation since #333, with their bounds checked here)
+//! and „Fenster anlegen“ (`window_creation.rs`).
 
 pub(crate) mod fields;
 
@@ -15,6 +16,7 @@ use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{
     ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
 };
+use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -32,6 +34,9 @@ impl ComponentModule for Window {
             "Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.",
             "Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.",
             "Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.",
+            "Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.",
+            "Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.",
+            "Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.",
             "Das Fenster liegt auf einem Layer des Projekts (layerRef).",
         ]
     }
@@ -60,7 +65,6 @@ impl ComponentModule for Window {
         entity_ids: &[String],
         settings: &[ParameterSetting],
     ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-        let fields = fields::window_fields();
         let mut edits = RecordEdits::new(snapshot);
         for id in entity_ids {
             let (_, list, _) = component(snapshot, id)?;
@@ -68,7 +72,7 @@ impl ComponentModule for Window {
                 .object_mut(id)
                 .expect("a component with a readable record can be edited");
             for setting in settings {
-                fields.write(json, setting);
+                fields::write(json, setting);
             }
             let values = values_of(self, snapshot, &list, json);
             for setting in settings.iter().filter(|setting| setting.value.is_some()) {
@@ -90,7 +94,15 @@ impl ComponentModule for Window {
         record: &ProjectRecord,
         json: &Value,
     ) -> Vec<ValidationDiagnostic> {
-        opening::validate(snapshot, record, json, &self.kind(), "sillHeight")
+        let mut diagnostics = opening::validate(snapshot, record, json, &self.kind(), "sillHeight");
+        let id = string_field(json, "id").unwrap_or("<unknown>");
+        diagnostics.extend(fields::bound_errors(json).into_iter().map(|message| {
+            ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("window opening {id} {message}"),
+            )
+        }));
+        diagnostics
     }
 
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {

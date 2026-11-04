@@ -525,6 +525,172 @@ fn fenster_loeschen() {
     );
 }
 
+/// [`window`] with the further `parameters` (#333).
+fn window_with(wall: &str, distance: f64, parameters: serde_json::Value) -> serde_json::Value {
+    let mut window = window(wall, distance, "center", "left");
+    let list = window["parameters"].as_array_mut().unwrap();
+    list.extend(parameters.as_array().unwrap().iter().cloned());
+    window
+}
+
+/// „Einstellungen ändern“ of `window` with `settings`.
+fn change_window(window: &str, settings: serde_json::Value) -> (String, serde_json::Value) {
+    call("changeObjectParameters", json!([[window], settings]))
+}
+
+#[test]
+fn fenster_rahmen() {
+    check_parity(
+        "fenster-rahmen",
+        "Rahmen und Einbau des Fensters (#333): ein Fenster mit eigener Einbaufuge, \
+         Einbauposition und Rahmen, eines mit zu breitem Rahmen (blockiert), dann die Breiten je \
+         Seite, eine Breite von 0 (blockiert), das berechnete Rahmenmaß (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "installationGap", "value": 0.015 },
+                        { "key": "insetReference", "value": "exterior" },
+                        { "key": "insetOffset", "value": 0.02 },
+                        { "key": "frame.width", "value": 0.09 },
+                        { "key": "frame.depth", "value": 0.06 }
+                    ])
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    4.0,
+                    json!([{ "key": "frame.width", "value": 0.6 }])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "frame.sides", "value": "perSide" },
+                    { "key": "frame.widths.top", "value": 0.12 }
+                ]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "frame.widths.left", "value": 0.0 }]),
+            ),
+            change_window("window-001", json!([{ "key": "frameWidth", "value": 1.0 }])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_verglasung() {
+    check_parity(
+        "fenster-verglasung",
+        "Verglasung des Fensters (#333): ein Fenster mit Glasdicke, Baustoff und drei Scheiben, \
+         dann vier Scheiben und eine Glasdicke von 0 (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "glazing.thickness", "value": 0.044 },
+                        { "key": "glazing.materialRef", "value": "material-001" },
+                        { "key": "glazing.panes", "value": 3 }
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "glazing.panes", "value": 4 }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "glazing.thickness", "value": 0.0 }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn fenster_fensterbank() {
+    check_parity(
+        "fenster-fensterbank",
+        "Fensterbänke des Fensters (#333): ein Fenster mit Fensterbank außen, dann die innen \
+         dazu, eine Dicke von 0 (blockiert), die außen aus und ein Wert der ausgeschalteten \
+         (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "sillExterior", "value": true },
+                        { "key": "sillExterior.projection", "value": 0.08 }
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "sillInterior", "value": true },
+                    { "key": "sillInterior.thickness", "value": 0.03 }
+                ]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "sillExterior.thickness", "value": 0.0 }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "sillExterior", "value": false }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "sillExterior.projection", "value": 0.1 }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn leeres_fenster() {
+    check_parity(
+        "leeres-fenster",
+        "Leeres Fenster (#333): ein Fenster ohne Rahmen und Glas, eine Glasdicke daran \
+         (ungültig), dann wieder ein Fenster mit Rahmen und Glas, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([{ "key": "windowKind", "value": "empty" }])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "glazing.thickness", "value": 0.03 }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "windowKind", "value": "standard" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn attribute_aendern() {
     check_parity(

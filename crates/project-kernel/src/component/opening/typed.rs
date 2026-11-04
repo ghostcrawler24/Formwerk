@@ -2,15 +2,25 @@
 //! the scene build a window or a door from, without reading Project Records, with the cache
 //! key under which its bodies are kept. The wall carries the openings it hosts
 //! ([`crate::WallParameters::openings`]), so that its body has their holes and its cache key
-//! follows them.
+//! follows them. Since #333 they hold the installation of the opening in the depth of its
+//! wall and the parts of a window, frame, glazing and sills, which the geometry builds its
+//! body from ([`WindowParts`]).
 
 use serde_json::Value;
 
 use super::OpeningPlacement;
+use super::fields::{installation_gap, installation_position};
+use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::component_module;
+use crate::component::wall::wall_faces;
+use crate::component::window::fields::{FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, value_of};
 use crate::component_kind::ComponentKind;
-use crate::derivation::{DerivedOutputKind, DerivedOutputMetadata, met_derivation_input};
+use crate::derivation::{
+    DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_attribute, met_derivation_input,
+    wall_layers,
+};
 use crate::numerical_interpretation::{number_field, round_coordinate, wall_axis, wall_axis_arc};
+use crate::object_parameters::ParameterValue;
 use crate::representation::{ProjectSnapshot, object_host_reference, string_field};
 use crate::validation::ValidationSeverity;
 
@@ -88,6 +98,30 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 OpeningKind::Window => Some(exterior_side(json)),
                 OpeningKind::Door => None,
             };
+            let window = match kind {
+                OpeningKind::Window => Some(WindowParts::of(snapshot, json)),
+                OpeningKind::Door => None,
+            };
+            let wall_faces = exterior_and_interior(
+                wall_faces(snapshot, host_json)?,
+                exterior_side.unwrap_or(WallSide::Left),
+            );
+            let depth = window
+                .as_ref()
+                .and_then(|window| window.frame.as_ref())
+                .map_or(0.0, |frame| frame.depth);
+            let inset_faces = inset_faces(
+                snapshot,
+                host_json,
+                json,
+                exterior_side.unwrap_or(WallSide::Left),
+                depth,
+            )?;
+            let gap = installation_gap(json);
+            let materials = window
+                .as_ref()
+                .map(WindowParts::materials)
+                .unwrap_or_default();
             Some(OpeningParameters {
                 entity_id: object.id().to_string(),
                 host_id: host_id.to_string(),
@@ -96,7 +130,13 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 width,
                 height,
                 bottom,
+                floor: wall_axis(host_json)?[0][2],
                 exterior_side,
+                installation_gap: gap,
+                frame_size: [width, height].map(|rough| round_coordinate(rough - 2.0 * gap)),
+                wall_faces,
+                inset_faces,
+                window,
                 ends: ends_in_plan(host_json, center_distance, width)?,
                 has_warning: component_module(object.kind()).is_some_and(|module| {
                     module
@@ -108,9 +148,10 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                     object.id(),
                     DerivedOutputKind::OpeningParameters,
                     &format!(
-                        "{}{}",
+                        "{}{}{}",
                         record.text(),
-                        met_derivation_input(snapshot, &[host_id.to_string()])
+                        met_derivation_input(snapshot, &[host_id.to_string()]),
+                        materials_derivation_input(snapshot, &materials)
                     ),
                 ),
             })
@@ -179,7 +220,13 @@ pub struct OpeningParameters {
     width: f64,
     height: f64,
     bottom: f64,
+    floor: f64,
     exterior_side: Option<WallSide>,
+    installation_gap: f64,
+    frame_size: [f64; 2],
+    wall_faces: [f64; 2],
+    inset_faces: [f64; 2],
+    window: Option<WindowParts>,
     ends: [[f64; 2]; 2],
     has_warning: bool,
     metadata: DerivedOutputMetadata,
@@ -233,6 +280,47 @@ impl OpeningParameters {
         self.exterior_side
     }
 
+    /// The z of the floor of its wall, the z of the axis, in project coordinates (metres):
+    /// what [`Self::bottom`] and [`Self::top`] are measured from.
+    pub fn floor(&self) -> f64 {
+        self.floor
+    }
+
+    /// The installation gap (Einbaufuge, `parameters.installationGap`, metres): by how much
+    /// the frame sits inside the rough opening on every side (#333).
+    pub fn installation_gap(&self) -> f64 {
+        self.installation_gap
+    }
+
+    /// The frame size (Rahmenmaß), width and height: the rough opening less the installation
+    /// gap on every side, rounded to 1e-9 m (#333). Computed, never stored.
+    pub fn frame_size(&self) -> [f64; 2] {
+        self.frame_size
+    }
+
+    /// Where the long faces of its wall lie at the opening, across the axis towards its left
+    /// (metres, like `faces_across_axis` of the wall): the exterior face first, then the
+    /// interior one; a door counts its left face as exterior.
+    pub fn wall_faces(&self) -> [f64; 2] {
+        self.wall_faces
+    }
+
+    /// Where the frame sits in the depth of the wall by its installation position
+    /// (`parameters.insetReference`, `parameters.insetOffset`, #333), across the axis towards
+    /// its left like [`Self::wall_faces`]: its exterior face first, then its interior one,
+    /// as far apart as the frame is deep; one plane for an empty window. From the exterior,
+    /// the interior or the outside of the core layer the frame lies the offset into the wall,
+    /// from the middle of the wall the offset towards the interior; a wall without core layer
+    /// counts its exterior face as the outside of the core.
+    pub fn inset_faces(&self) -> [f64; 2] {
+        self.inset_faces
+    }
+
+    /// The parts of a window, its frame, glazing and sills (#333); `None` for a door.
+    pub fn window(&self) -> Option<&WindowParts> {
+        self.window.as_ref()
+    }
+
     /// The two ends of the opening on the axis of its wall in plan (`[x, y]`, metres), the
     /// one nearer the start of the axis first, as far apart as the opening is wide. In an arc
     /// wall they lie on the arc, the centre halfway between them along it, and the opening
@@ -268,4 +356,312 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
                 .then(|| format!("\n# hosts {}\n{}", object.id(), record.text()))
         })
         .collect()
+}
+
+/// The parts of a window (#333), as its fields resolve them (`window/fields.rs`): its frame
+/// and glazing, which an empty window (`windowKind` `empty`) has not, and the sills inside and
+/// outside, each switched on by itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowParts {
+    frame: Option<WindowFrame>,
+    glazing: Option<WindowGlazing>,
+    sill_interior: Option<WindowSill>,
+    sill_exterior: Option<WindowSill>,
+}
+
+/// The frame of a window (`parameters.frame`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowFrame {
+    widths: [f64; 4],
+    depth: f64,
+    material: Option<String>,
+    surface: Option<String>,
+}
+
+/// The glazing of a window (`parameters.glazing`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowGlazing {
+    thickness: f64,
+    panes: u32,
+    material: Option<String>,
+    surface: Option<String>,
+}
+
+/// A sill of a window inside or outside (`parameters.sillInterior`,
+/// `parameters.sillExterior`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowSill {
+    projection: f64,
+    thickness: f64,
+    side_overhang: f64,
+    material: Option<String>,
+    surface: Option<String>,
+}
+
+impl WindowParts {
+    /// The parts of the window `json` in `snapshot`, whose Building Materials give their
+    /// Surfaces.
+    fn of(snapshot: &ProjectSnapshot, json: &Value) -> Self {
+        let length = |key: &str| match value_of(key, json) {
+            Some(ParameterValue::Number(length)) => length,
+            _ => 0.0,
+        };
+        let material = |key: &str| match value_of(key, json) {
+            Some(ParameterValue::Text(material)) => Some(material),
+            _ => None,
+        };
+        let standard = value_of(WINDOW_KIND, json) != Some(ParameterValue::Text("empty".into()));
+        let sill = |sill: &str| {
+            (value_of(sill, json) == Some(ParameterValue::Switch(true))).then(|| {
+                let material = material(&format!("{sill}.materialRef"));
+                WindowSill {
+                    projection: length(&format!("{sill}.projection")),
+                    thickness: length(&format!("{sill}.thickness")),
+                    side_overhang: length(&format!("{sill}.sideOverhang")),
+                    surface: material_surface(snapshot, material.as_deref()),
+                    material,
+                }
+            })
+        };
+        let [interior, exterior] = SILLS;
+        Self {
+            frame: standard.then(|| {
+                let material = material("frame.materialRef");
+                WindowFrame {
+                    widths: FRAME_SIDE_KEYS.map(|side| length(&format!("frame.widths.{side}"))),
+                    depth: length("frame.depth"),
+                    surface: material_surface(snapshot, material.as_deref()),
+                    material,
+                }
+            }),
+            glazing: standard.then(|| {
+                let material = material("glazing.materialRef");
+                WindowGlazing {
+                    thickness: length("glazing.thickness"),
+                    panes: length("glazing.panes").max(0.0) as u32,
+                    surface: material_surface(snapshot, material.as_deref()),
+                    material,
+                }
+            }),
+            sill_interior: sill(interior),
+            sill_exterior: sill(exterior),
+        }
+    }
+
+    /// The Building Materials of the parts, in the order frame, glazing, sill inside, sill
+    /// outside, for the cache key.
+    fn materials(&self) -> Vec<String> {
+        [
+            self.frame.as_ref().and_then(|frame| frame.material.clone()),
+            self.glazing
+                .as_ref()
+                .and_then(|glazing| glazing.material.clone()),
+            self.sill_interior
+                .as_ref()
+                .and_then(|sill| sill.material.clone()),
+            self.sill_exterior
+                .as_ref()
+                .and_then(|sill| sill.material.clone()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    /// The frame; `None` for an empty window.
+    pub fn frame(&self) -> Option<&WindowFrame> {
+        self.frame.as_ref()
+    }
+
+    /// The glazing; `None` for an empty window.
+    pub fn glazing(&self) -> Option<&WindowGlazing> {
+        self.glazing.as_ref()
+    }
+
+    /// The sill inside; `None` while it is switched off.
+    pub fn sill_interior(&self) -> Option<&WindowSill> {
+        self.sill_interior.as_ref()
+    }
+
+    /// The sill outside; `None` while it is switched off.
+    pub fn sill_exterior(&self) -> Option<&WindowSill> {
+        self.sill_exterior.as_ref()
+    }
+}
+
+impl WindowFrame {
+    /// The widths of the frame in the view (Ansichtsbreite, metres): top, bottom, left and
+    /// right, left and right seen from outside; four times the same while they are coupled.
+    pub fn widths(&self) -> [f64; 4] {
+        self.widths
+    }
+
+    /// The depth of the frame across the wall (metres).
+    pub fn depth(&self) -> f64 {
+        self.depth
+    }
+
+    /// ID of its Building Material; `None` without one.
+    pub fn material(&self) -> Option<&str> {
+        self.material.as_deref()
+    }
+
+    /// ID of the Surface of its Building Material; `None` without one or if it does not exist.
+    pub fn surface(&self) -> Option<&str> {
+        self.surface.as_deref()
+    }
+}
+
+impl WindowGlazing {
+    /// The thickness of the glass (metres).
+    pub fn thickness(&self) -> f64 {
+        self.thickness
+    }
+
+    /// The number of panes, 1, 2 or 3: information only.
+    pub fn panes(&self) -> u32 {
+        self.panes
+    }
+
+    /// ID of its Building Material; `None` without one.
+    pub fn material(&self) -> Option<&str> {
+        self.material.as_deref()
+    }
+
+    /// ID of the Surface of its Building Material, which makes the glass transparent in 3D;
+    /// `None` without one or if it does not exist.
+    pub fn surface(&self) -> Option<&str> {
+        self.surface.as_deref()
+    }
+}
+
+impl WindowSill {
+    /// How far the sill reaches beyond the face of the wall (Ausladung, metres).
+    pub fn projection(&self) -> f64 {
+        self.projection
+    }
+
+    /// Its thickness (metres), up from the bottom of the rough opening.
+    pub fn thickness(&self) -> f64 {
+        self.thickness
+    }
+
+    /// How far it reaches beyond the rough opening on either side (metres).
+    pub fn side_overhang(&self) -> f64 {
+        self.side_overhang
+    }
+
+    /// ID of its Building Material; `None` without one.
+    pub fn material(&self) -> Option<&str> {
+        self.material.as_deref()
+    }
+
+    /// ID of the Surface of its Building Material; `None` without one or if it does not exist.
+    pub fn surface(&self) -> Option<&str> {
+        self.surface.as_deref()
+    }
+}
+
+/// The Surface of the Building Material `material`, if both exist.
+fn material_surface(snapshot: &ProjectSnapshot, material: Option<&str>) -> Option<String> {
+    let material = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, material?)?;
+    string_field(material.json(), "surfaceRef")
+        .filter(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some())
+        .map(str::to_string)
+}
+
+/// The entries of the Building Materials `materials` and of their Surfaces, as text for the
+/// derivation input of the opening: what its parts look like besides its record.
+fn materials_derivation_input(snapshot: &ProjectSnapshot, materials: &[String]) -> String {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut input = String::new();
+    for id in materials {
+        if seen.contains(&id.as_str()) {
+            continue;
+        }
+        seen.push(id);
+        let Some(material) = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, id) else {
+            continue;
+        };
+        let surface = string_field(material.json(), "surfaceRef")
+            .and_then(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface));
+        for entry in std::iter::once(material).chain(surface) {
+            input.push_str(&format!("\n# cad {}\n{}", entry.id(), entry.json()));
+        }
+    }
+    input
+}
+
+/// The wall faces `[right, left]` across the axis as `[exterior, interior]` for the exterior
+/// side `side`.
+fn exterior_and_interior([right, left]: [f64; 2], side: WallSide) -> [f64; 2] {
+    match side {
+        WallSide::Left => [left, right],
+        WallSide::Right => [right, left],
+    }
+}
+
+/// The exterior and the interior face of a frame `depth` deep in the wall `host_json` by the
+/// installation position of the opening `json` whose exterior lies on the side `side` (see
+/// [`OpeningParameters::inset_faces`]); `None` if the layers of the wall are unreadable.
+fn inset_faces(
+    snapshot: &ProjectSnapshot,
+    host_json: &Value,
+    json: &Value,
+    side: WallSide,
+    depth: f64,
+) -> Option<[f64; 2]> {
+    let [exterior, interior] = exterior_and_interior(wall_faces(snapshot, host_json)?, side);
+    // Towards the interior across the axis.
+    let inwards = match side {
+        WallSide::Left => -1.0,
+        WallSide::Right => 1.0,
+    };
+    let (reference, offset) = installation_position(json);
+    let from_exterior = |face: f64| {
+        let outer = face + inwards * offset;
+        [outer, outer + inwards * depth]
+    };
+    let faces = match reference.as_str() {
+        "exterior" => from_exterior(exterior),
+        "interior" => {
+            let inner = interior - inwards * offset;
+            [inner - inwards * depth, inner]
+        }
+        "core" => from_exterior(core_outside(
+            &wall_layers(snapshot, host_json)?,
+            exterior,
+            side,
+        )),
+        _ => {
+            let middle = (exterior + interior) / 2.0 + inwards * offset;
+            [
+                middle - inwards * depth / 2.0,
+                middle + inwards * depth / 2.0,
+            ]
+        }
+    };
+    Some(faces.map(round_coordinate))
+}
+
+/// Where the outside of the core layers of a wall with `layers` (from its left face) lies
+/// across its axis: the exterior face of its first core layer from the exterior face
+/// `exterior` on the side `side`; that face without a core layer.
+fn core_outside(layers: &[WallLayer], exterior: f64, side: WallSide) -> f64 {
+    if !layers.iter().any(|layer| layer.kind() == LayerKind::Core) {
+        return exterior;
+    }
+    let from_exterior: Vec<&WallLayer> = match side {
+        WallSide::Left => layers.iter().collect(),
+        WallSide::Right => layers.iter().rev().collect(),
+    };
+    let outside: f64 = from_exterior
+        .into_iter()
+        .take_while(|layer| layer.kind() != LayerKind::Core)
+        .map(WallLayer::thickness)
+        .sum();
+    match side {
+        WallSide::Left => exterior - outside,
+        WallSide::Right => exterior + outside,
+    }
 }

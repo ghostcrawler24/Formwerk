@@ -55,6 +55,11 @@ pub struct ParameterDefinition {
     /// „Zeile“. Optional in TypeScript.
     #[specta(optional)]
     pub row_label: Option<String>,
+    /// Whether the value is computed from others and never stored, e.g. the frame size of a
+    /// window (#333): the dialog shows it without letting it be changed. Optional in
+    /// TypeScript, so that a definition without it can be changed.
+    #[specta(optional)]
+    pub read_only: bool,
 }
 
 /// A table with fixed rows, shown as a grid of fields, one per row: no row is added,
@@ -504,6 +509,7 @@ pub(crate) fn definition(
         }),
         detail: parameter.detail,
         row_label: parameter.row_label,
+        read_only: parameter.read_only,
     }
 }
 

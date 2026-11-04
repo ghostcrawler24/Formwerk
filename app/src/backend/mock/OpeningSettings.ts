@@ -23,6 +23,9 @@ import {
   openingRecordPath,
   openingsOf,
   overlapErrors,
+  windowBoundErrors,
+  windowValues,
+  withWindowValue,
   type MockWindowParameters,
 } from "./Openings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
@@ -59,7 +62,7 @@ export function openingParameters(
     return null;
   }
   const { opening } = found;
-  return {
+  return windowValues({
     ...MOCK_WINDOW_PRESETS,
     description: null,
     ...state.parameters.get(entityId),
@@ -67,7 +70,7 @@ export function openingParameters(
     height: roundCoordinate(opening.top - opening.bottom),
     sillHeight: opening.bottom,
     exteriorSide: opening.exteriorSide ?? "left",
-  };
+  });
 }
 
 /** The windows and doors of the project of `state` on a Layer `which` takes. */
@@ -151,6 +154,14 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
     if (unknown !== undefined) {
       return invalid(`invalid change: ${unknown.key} is no parameter of a window`);
     }
+    const computed = settings.find(
+      ({ key, value }) =>
+        value !== null &&
+        MOCK_WINDOW_PARAMETERS.some((parameter) => parameter.key === key && parameter.readOnly),
+    );
+    if (computed !== undefined) {
+      return invalid(`invalid change: ${computed.key} of a window is computed and cannot be set`);
+    }
     for (const setting of settings) {
       const message = setting.key === MOCK_RENOVATION_STATUS ? renovationStatusError(setting) : null;
       if (message !== null) {
@@ -165,9 +176,26 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       if (values === null || found === null) {
         return invalid(`invalid change: ${id} is no 3D Object of the project`);
       }
-      const next: MockWindowParameters = { ...values };
+      let next: MockWindowParameters = { ...values };
       for (const { key, value } of settings) {
-        next[key] = key === "description" && value === "" ? null : value;
+        next = withWindowValue(next, key, key === "description" && value === "" ? null : value);
+      }
+      // A setting whose condition does not hold afterwards, like the kernel (#333).
+      const read = windowValues(next);
+      for (const { key, value } of settings) {
+        const condition = MOCK_WINDOW_PARAMETERS.find((parameter) => parameter.key === key)
+          ?.condition;
+        const other = condition === undefined || condition === null ? null : (read[condition.key] ?? null);
+        if (
+          value !== null &&
+          condition !== undefined &&
+          condition !== null &&
+          condition.values.includes(other) === condition.negated
+        ) {
+          return invalid(
+            `invalid change: ${key} does not apply to ${id} with ${condition.key} ${other === null ? "none" : String(other)}`,
+          );
+        }
       }
       after.set(id, next);
       const bottom = Number(next.sillHeight);
@@ -202,6 +230,9 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
           errors.push(error);
         }
       }
+    }
+    for (const [id, opening] of moved) {
+      errors.push(...windowBoundErrors(opening, after.get(id) ?? {}));
     }
     if (errors.length > 0) {
       return blockedBy(errors);

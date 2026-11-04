@@ -15,6 +15,8 @@ import {
   openingEnds,
   openingsOf,
   overlapErrors,
+  windowBoundErrors,
+  withWindowValue,
   type MockWindowParameters,
 } from "../Openings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
@@ -24,9 +26,10 @@ import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStat
  * its wall (`scene.openings`), with the standard values of the window and then
  * `window.parameters` and its exterior side; its centre half its width after a left anchor
  * point, at a centre one or half its width before a right one, rounded to 1e-9 m. A host that
- * is no wall and an unknown key are the kernel's errors; an overlap with another opening of
- * the wall blocks it in the kernel's wording. The hole in the wall is the geometry's; the mock
- * draws it only in the plan (`withMockPlan`, #332).
+ * is no wall, an unknown key and a computed value (#333) are the kernel's errors; an overlap
+ * with another opening of the wall and a value outside its bounds (#333) block it in the
+ * kernel's wording. The hole in the wall is the geometry's; the mock draws it only in the plan
+ * (`withMockPlan`, #332).
  */
 export function createWindow(window: NewWindow): MockChange {
   return (state, numbers) => {
@@ -49,9 +52,20 @@ export function createWindow(window: NewWindow): MockChange {
     if (statusError !== null) {
       return invalid(statusError);
     }
-    const values: MockWindowParameters = { ...MOCK_WINDOW_PRESETS };
+    const computed = window.parameters.find(
+      ({ key, value }) =>
+        value !== null &&
+        MOCK_WINDOW_PARAMETERS.some((parameter) => parameter.key === key && parameter.readOnly),
+    );
+    if (computed !== undefined) {
+      return invalid(`invalid change: ${computed.key} of a window is computed and cannot be set`);
+    }
+    let values: MockWindowParameters = {};
+    for (const [key, value] of Object.entries(MOCK_WINDOW_PRESETS)) {
+      values = withWindowValue(values, key, value);
+    }
     for (const { key, value } of window.parameters) {
-      values[key] = value;
+      values = withWindowValue(values, key, value);
     }
     values.exteriorSide = window.exteriorSide;
     const windowNumber =
@@ -80,7 +94,10 @@ export function createWindow(window: NewWindow): MockChange {
       locked: false,
       aiAccess: "free",
     };
-    const errors: ProjectDiagnostic[] = overlapErrors(added, openingsOf(scene));
+    const errors: ProjectDiagnostic[] = [
+      ...overlapErrors(added, openingsOf(scene)),
+      ...windowBoundErrors(added, values),
+    ];
     if (errors.length > 0) {
       return blockedBy(errors);
     }

@@ -184,6 +184,10 @@ pub struct ParameterDefinition {
     /// For a table with detail columns: the name of a row, e.g. „Schicht“, with which the
     /// dialog names the row chosen; `None` for „Zeile“ and for every other parameter.
     pub row_label: Option<String>,
+    /// Whether the value is computed from others and never stored, e.g. the frame size of a
+    /// window (#333): the dialog shows it, and setting it is an invalid change. `false` for
+    /// every other parameter.
+    pub read_only: bool,
 }
 
 /// A table with fixed rows, shown as a grid (Raster) of fields, one per row, e.g. the 255
@@ -254,11 +258,12 @@ pub fn check_tool_setting(
 /// The parameters of the Werkzeug-Voreinstellungen of the tool `tool`, by the type of its
 /// components: the parameter list of its Main Node without the description, which belongs
 /// to one component and so is never a preset, picked up by the Pipette or given by the
-/// Spritze, and without the Base Storey (#324), since a new component stands on the active
-/// Storey. `None` for a tool without a list of its own kind, e.g. a column.
+/// Spritze, without the Base Storey (#324), since a new component stands on the active
+/// Storey, and without computed values (`read_only`, #333), e.g. the frame size of a window.
+/// `None` for a tool without a list of its own kind, e.g. a column.
 pub fn preset_parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
     let mut list = component_module(&ComponentKind::from_record_text(tool))?.parameter_list()?;
-    list.retain(|parameter| parameter.key != BASE_STOREY);
+    list.retain(|parameter| parameter.key != BASE_STOREY && !parameter.read_only);
     list.push(renovation::definition());
     Some(list)
 }
@@ -271,9 +276,16 @@ pub fn tool_standard_values(
     snapshot: &ProjectSnapshot,
     tool: &str,
 ) -> Option<Vec<ParameterSetting>> {
-    let mut values =
-        component_module(&ComponentKind::from_record_text(tool))?.standard_values(snapshot)?;
-    values.retain(|value| value.key != BASE_STOREY);
+    let module = component_module(&ComponentKind::from_record_text(tool))?;
+    let read_only = module
+        .parameter_list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|parameter| parameter.read_only)
+        .map(|parameter| parameter.key)
+        .collect::<Vec<_>>();
+    let mut values = module.standard_values(snapshot)?;
+    values.retain(|value| value.key != BASE_STOREY && !read_only.contains(&value.key));
     values.push(renovation::standard_value());
     Some(values)
 }
@@ -468,6 +480,14 @@ pub(crate) fn check_setting(
             "{key} is no parameter of {owner}"
         )));
     };
+    if parameter.read_only {
+        return match setting.value {
+            None => Ok(()),
+            Some(_) => Err(ProjectKernelError::invalid_change(format!(
+                "{key} of {owner} is computed and cannot be set"
+            ))),
+        };
+    }
     let Some(value) = &setting.value else {
         return if parameter.optional {
             Ok(())
