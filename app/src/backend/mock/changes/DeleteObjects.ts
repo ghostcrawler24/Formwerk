@@ -9,9 +9,10 @@ import {
 } from "../MockProject";
 
 /**
- * Deletes the walls and slabs `entityIds`, the components the mock knows (from the scenes and the
- * geometry hints), with the kernel's texts for no ID and an unknown one. It has no files,
- * so nothing sits in a wall, and every deletion is accepted.
+ * Deletes the walls, slabs, windows and doors `entityIds`, the components the mock knows (from
+ * the scenes and the geometry hints), with the kernel's texts for no ID and an unknown one.
+ * The windows and doors of a deleted wall go with it (#332); a deleted window leaves its wall
+ * as it is. Every deletion is accepted.
  */
 export function deleteObjects(entityIds: string[]): MockChange {
   return (state, numbers) => {
@@ -33,15 +34,19 @@ export function deleteObjects(entityIds: string[]): MockChange {
         ...scene,
         meshes: scene.meshes.filter((mesh) => !deleted.has(mesh.entityId)),
         slabs: scene.slabs?.filter((slab) => !deleted.has(slab.entityId)),
+        openings: scene.openings?.filter(
+          ({ entityId, hostId }) => !deleted.has(entityId) && !deleted.has(hostId),
+        ),
         // A wall connected to a deleted one loses that connection.
         walls: scene.walls
           .filter((wall) => !deleted.has(wall.entityId))
           .map((wall) => withoutConnections(wall, (partner) => deleted.has(partner.wallId))),
       })),
     };
-    // Like id-counters.json: the number of a deleted wall is not given out again.
+    // Like id-counters.json: the number of a deleted wall or window is not given out again.
     const wall = highestNumber(entityIdsOf(project), "wall", numbers.wall);
     const slab = highestNumber(entityIdsOf(project), "slab", numbers.slab);
-    return changedTo({ ...state, project: changed }, { numbers: { wall, slab } });
+    const window = highestNumber(entityIdsOf(project), "window", numbers.window ?? 0);
+    return changedTo({ ...state, project: changed }, { numbers: { wall, slab, window } });
   };
 }

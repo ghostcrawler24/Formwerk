@@ -4,8 +4,8 @@
  * the mock keeps them), and the kernel's checks of them in its wording: the Validation
  * Warning „Öffnung passt nicht in die Wand“ (`openingDoesNotFit`, #330, ADR 0014), which every
  * change of a wall makes anew, and the Validation Error of two openings of a wall that overlap
- * (`openingsOverlap`). The hole in the wall is the geometry's: the mock's wall keeps its mesh
- * and its plan (a known difference of the parity test).
+ * (`openingsOverlap`). The hole in the wall is the geometry's: the mock's wall keeps its mesh;
+ * its plan is cut where the cut plane passes through an opening (`withMockPlan`, #332).
  */
 
 import type {

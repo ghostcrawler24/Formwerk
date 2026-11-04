@@ -51,6 +51,30 @@ impl WallOpening {
         self.bottom <= height && height < self.top
     }
 
+    /// The area of the opening in the floor plan of `wall` (#332), which a click hits: the
+    /// rectangle between its ends along their chord, from the right face of the wall to its
+    /// left one, counter-clockwise from the right of the end nearer the start. In an arc wall
+    /// it lies on the chord like the hole.
+    pub fn plan_outline(&self, wall: &WallBody) -> Vec<[f64; 2]> {
+        let [from, to] = self.ends;
+        let chord = [to[0] - from[0], to[1] - from[1]];
+        let length = chord[0].hypot(chord[1]);
+        if length == 0.0 {
+            return Vec::new();
+        }
+        let left = [-chord[1] / length, chord[0] / length];
+        let side = |point: [f64; 2], across: f64| {
+            [point[0] + left[0] * across, point[1] + left[1] * across]
+        };
+        let [right_face, left_face] = wall.faces_across_axis();
+        vec![
+            side(from, right_face),
+            side(to, right_face),
+            side(to, left_face),
+            side(from, left_face),
+        ]
+    }
+
     /// The hole of the opening in `wall`, whose axis lies at the height `z`: the rectangle of
     /// its width along the chord between its ends, across the whole wall and beyond it,
     /// extruded from its bottom to its top, or beyond the bottom and the top of the wall where

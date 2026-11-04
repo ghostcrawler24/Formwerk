@@ -69,6 +69,7 @@ import {
   type MockChange,
   type MockFolder,
   type MockIdCounters,
+  type MockProjectState,
 } from "./mock/MockProject";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
@@ -99,6 +100,12 @@ import {
   MOCK_WINDOW_PRESET_PARAMETERS,
   MOCK_WINDOW_PRESETS,
 } from "./mock/Openings";
+import {
+  changeOpenings,
+  isOpening,
+  openingParameters,
+  sprayOpening,
+} from "./mock/OpeningSettings";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
 import { createSlabFromWalls } from "./mock/changes/CreateSlabFromWalls";
 import { editSlabSlope } from "./mock/changes/EditSlabSlope";
@@ -387,14 +394,20 @@ export class MockBackendClient implements BackendClient {
   /**
    * The values of the walls `entityIds`, merged like the core: thickness, Reference Side and
    * height from their scene data and mesh, the rest from what the mock was given, at first
-   * a wall with direct thickness, without Building Material, on `layer-001`.
+   * a wall with direct thickness, without Building Material, on `layer-001`. Of slabs and of
+   * windows (#332) likewise, with their lists.
    */
   objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
     return this.#query((project) => {
       const walls: MockWallParameters[] = [];
-      const slab = entityIds.length > 0 && entityIds.every((id) => isSlab(project.state, id));
+      const all = (is: (state: MockProjectState, id: string) => boolean) =>
+        entityIds.length > 0 && entityIds.every((id) => is(project.state, id));
+      const slab = all(isSlab);
+      const opening = all(isOpening);
       for (const id of entityIds) {
-        const values = slab
+        const values = opening
+          ? openingParameters(project.state, id)
+          : slab
           ? (slabParameters(project.state, id) as MockSlabParameters | null)
           : wallParameters(project.state, id);
         if (values === null) {
@@ -405,7 +418,12 @@ export class MockBackendClient implements BackendClient {
       if (walls.length === 0) {
         return [];
       }
-      return (slab ? MOCK_SLAB_PARAMETERS : MOCK_WALL_PARAMETERS).map(({ key }): ObjectParameter => {
+      const list = opening
+        ? MOCK_WINDOW_PARAMETERS
+        : slab
+          ? MOCK_SLAB_PARAMETERS
+          : MOCK_WALL_PARAMETERS;
+      return list.map(({ key }): ObjectParameter => {
         const values = walls.map((wall) => wall[key] ?? null);
         const varied = values.some((value) => value !== values[0]);
         return { key, value: varied ? null : (values[0] ?? null), varied };
@@ -418,11 +436,11 @@ export class MockBackendClient implements BackendClient {
     entityIds: string[],
     settings: ParameterSetting[],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
-    const slabs =
+    const all = (is: (state: MockProjectState, id: string) => boolean) =>
       entityIds.length > 0 &&
       this.#project !== null &&
-      entityIds.every((id) => isSlab(this.#project!.state, id));
-    const change = slabs ? changeSlabs : changeParameters;
+      entityIds.every((id) => is(this.#project!.state, id));
+    const change = all(isOpening) ? changeOpenings : all(isSlab) ? changeSlabs : changeParameters;
     return this.#apply(
       changeWithBaseStorey(entityIds, settings, change) ?? change(entityIds, settings),
       "Einstellungen ändern",
@@ -432,6 +450,13 @@ export class MockBackendClient implements BackendClient {
 
   /** „Spritze“ with the saved presets of the wall, see {@link sprayToolPresets}. */
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && isOpening(this.#project.state, entityId)) {
+      return this.#apply(
+        sprayOpening(entityId, this.#toolPresets.get("window") ?? {}),
+        "Spritze",
+        "Die Voreinstellung wurde nicht übertragen",
+      );
+    }
     if (this.#project !== null && isSlab(this.#project.state, entityId)) {
       return this.#apply(
         spraySlab(entityId, this.#toolPresets.get("slab") ?? {}),

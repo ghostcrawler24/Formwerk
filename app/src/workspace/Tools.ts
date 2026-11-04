@@ -46,6 +46,7 @@ import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackSta
 import { useUserOriginAction } from "./UserOriginAction";
 import { useWallInfobox } from "./WallInfobox";
 import { useSlabInfobox } from "./SlabInfobox";
+import { useWindowInfobox } from "./WindowInfobox";
 
 export type { SegmentChoice } from "./ToolRegistry";
 
@@ -325,7 +326,7 @@ export function useTools({
     setTrack(EMPTY_TRACK);
     return keptPoints.length > 0;
   };
-  /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
+  /** Opens the settings dialog for the components `entityIds`, e.g. walls, slabs, windows. */
   const openSettings = useObjectSettingsDialog(onChanged);
 
   // The instances of the last render, and how to switch tools then: the Pipette takes the
@@ -334,13 +335,15 @@ export function useTools({
   const latestSwitchTo = useRef<(next: ToolId) => void>(() => {});
   const pipetteTarget = () =>
     latestInstances.current.findIndex((instance) => instance.presets !== undefined);
+  // The tool with the presets of the slab, window (#332) or another kind, by its `tool`.
+  const componentTarget = (tool: string) =>
+    latestInstances.current.findIndex((instance) => instance.componentPresets?.tool === tool);
   const eyedropper = useEyedropper({
     walls: scene.walls,
     slabs: scene.slabs ?? [],
-    saveSlabPresets: (settings) => {
-      const presets = latestInstances.current.find(
-        (instance) => instance.componentPresets?.tool === "slab",
-      )?.componentPresets;
+    openings: scene.openings ?? [],
+    saveComponentPresets: (tool, settings) => {
+      const presets = latestInstances.current[componentTarget(tool)]?.componentPresets;
       return presets === undefined
         ? Promise.resolve({ status: "ok", data: null })
         : presets.savePresets(settings);
@@ -354,14 +357,7 @@ export function useTools({
     },
     onPicked: (tool) =>
       latestSwitchTo.current(
-        (tool === "slab"
-          ? REGISTRY[
-              latestInstances.current.findIndex(
-                (instance) => instance.componentPresets?.tool === "slab",
-              )
-            ]
-          : REGISTRY[pipetteTarget()]
-        ).id as ToolId,
+        REGISTRY[tool === "wall" ? pipetteTarget() : componentTarget(tool)].id as ToolId,
       ),
     handleChange,
   });
@@ -592,6 +588,14 @@ export function useTools({
   useSlabInfobox({
     selection,
     slabs: scene.slabs,
+    onChange: cancelEdit,
+    handleChange,
+  });
+
+  // The fields of the infobox for the selected window (#332).
+  useWindowInfobox({
+    selection,
+    openings: scene.openings,
     onChange: cancelEdit,
     handleChange,
   });

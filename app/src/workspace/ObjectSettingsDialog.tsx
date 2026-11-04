@@ -247,9 +247,12 @@ export function ObjectSettingsDialog({
   );
 }
 
+/** The kinds of the Bauteil-Liste with a parameter list of their own besides the wall. */
+const TOOLS_OF_KINDS: readonly string[] = ["slab", "window"];
+
 /**
  * The tool whose parameter list the components `entityIds` have: `slab` if the first one is
- * a slab of the Bauteil-Liste (#305), else `wall`.
+ * a slab of the Bauteil-Liste (#305), `window` for a window (#332), else `wall`.
  */
 async function toolOf(backend: BackendClient, entityIds: readonly string[]): Promise<string> {
   const components = await backend.componentList();
@@ -257,7 +260,7 @@ async function toolOf(backend: BackendClient, entityIds: readonly string[]): Pro
     components.status === "ok"
       ? components.data.find((component) => component.id === entityIds[0])
       : undefined;
-  return first?.objectType === "slab" ? "slab" : "wall";
+  return first !== undefined && TOOLS_OF_KINDS.includes(first.objectType) ? first.objectType : "wall";
 }
 
 /** The rows of the edges of the slab `slabId` in the project, none if it has no scene. */

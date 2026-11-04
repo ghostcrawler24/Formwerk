@@ -193,7 +193,7 @@ export interface ToolContext {
    * What the view shows of it: the display meshes, the walls, the slabs (#307) and the
    * windows and doors (#331).
    */
-  readonly scene: SelectableScene & {
+  readonly scene: Omit<SelectableScene, "openings"> & {
     readonly meshes: readonly SceneMesh[];
     readonly walls: readonly SceneWall[];
     readonly slabs?: readonly SceneSlab[] | null;

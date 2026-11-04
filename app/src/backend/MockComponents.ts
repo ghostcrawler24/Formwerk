@@ -8,8 +8,9 @@ import { perimeter as ringPerimeter, pieceLength, ringPieces, signedArea } from 
 
 /**
  * The Bauteil-Liste of the mock (#224): `listed`, what the folder says the core lists (it has
- * windows and doors, names and further object types, which the mock otherwise lacks), else
- * the walls of the scenes of `project`, without names, each on the Storey whose scene has it.
+ * names and further object types, which the mock otherwise lacks), else the walls, slabs,
+ * windows and doors of the scenes of `project`, without names, each on the Storey whose scene
+ * has it.
  * The components among `lockedForAi` are locked for the AI, the others free (#225).
  */
 export function mockComponentList(
@@ -31,6 +32,12 @@ export function mockComponentList(
             objectType: "slab",
             storeyId: scene.storeyId,
             quantities: mockSlabQuantities(slab),
+          })),
+          // The windows and doors (#332), on the Storey of their wall.
+          ...(scene.openings ?? []).map((opening): ComponentEntry => ({
+            id: opening.entityId,
+            objectType: opening.kind,
+            storeyId: scene.storeyId,
           })),
         ]);
   return entries.map((entry) => ({

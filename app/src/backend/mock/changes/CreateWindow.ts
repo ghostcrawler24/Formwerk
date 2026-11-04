@@ -25,8 +25,8 @@ import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStat
  * `window.parameters` and its exterior side; its centre half its width after a left anchor
  * point, at a centre one or half its width before a right one, rounded to 1e-9 m. A host that
  * is no wall and an unknown key are the kernel's errors; an overlap with another opening of
- * the wall blocks it in the kernel's wording. The hole in the wall is the geometry's, which
- * the mock does not draw.
+ * the wall blocks it in the kernel's wording. The hole in the wall is the geometry's; the mock
+ * draws it only in the plan (`withMockPlan`, #332).
  */
 export function createWindow(window: NewWindow): MockChange {
   return (state, numbers) => {

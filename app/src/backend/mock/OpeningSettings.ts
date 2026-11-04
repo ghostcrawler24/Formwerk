@@ -1,0 +1,236 @@
+/*
+ * The settings of the windows in the mock (#332): the values of a window (from its place in the
+ * scene and what the changes gave it), „Einstellungen ändern“ and „Spritze“ of windows like the
+ * kernel, the windows on the Layers of a kind (hidden, locked), and the area of an opening in
+ * the floor plan, which a click hits.
+ */
+
+import type {
+  ParameterSetting,
+  ParameterValue,
+  ProjectDiagnostic,
+  SceneOpening,
+  SceneWall,
+  StoreyScene,
+} from "../BackendClient";
+import { facesAcrossAxis, roundCoordinate } from "../../plan/WallPlan";
+import type { MockAttributeEntry } from "./Attributes";
+import { blockedBy, changedTo, invalid, noChange, type MockChange, type MockProjectState } from "./MockProject";
+import {
+  MOCK_WINDOW_PARAMETERS,
+  MOCK_WINDOW_PRESET_PARAMETERS,
+  MOCK_WINDOW_PRESETS,
+  openingRecordPath,
+  openingsOf,
+  overlapErrors,
+  type MockWindowParameters,
+} from "./Openings";
+import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
+
+/** The opening `entityId` of the project of `state` and the scene that has it, or `null`. */
+function findOpening(
+  state: MockProjectState,
+  entityId: string,
+): { opening: SceneOpening; scene: StoreyScene } | null {
+  for (const scene of state.project.scenes) {
+    const opening = openingsOf(scene).find((candidate) => candidate.entityId === entityId);
+    if (opening !== undefined) {
+      return { opening, scene };
+    }
+  }
+  return null;
+}
+
+/** Whether the mock has the window or door `entityId`. */
+export function isOpening(state: MockProjectState, entityId: string): boolean {
+  return findOpening(state, entityId) !== null;
+}
+
+/**
+ * The values of the window `entityId`: its rough opening, sill height and exterior side from
+ * its place in the scene, the rest from what the changes gave it, else the standard ones.
+ */
+export function openingParameters(
+  state: MockProjectState,
+  entityId: string,
+): MockWindowParameters | null {
+  const found = findOpening(state, entityId);
+  if (found === null) {
+    return null;
+  }
+  const { opening } = found;
+  return {
+    ...MOCK_WINDOW_PRESETS,
+    description: null,
+    ...state.parameters.get(entityId),
+    width: opening.width,
+    height: roundCoordinate(opening.top - opening.bottom),
+    sillHeight: opening.bottom,
+    exteriorSide: opening.exteriorSide ?? "left",
+  };
+}
+
+/** The windows and doors of the project of `state` on a Layer `which` takes. */
+export function openingsOnLayers(
+  state: MockProjectState,
+  which: (layer: MockAttributeEntry) => boolean,
+): Set<string> {
+  const layers = new Set(state.attributes.layer.filter(which).map((layer) => layer.id));
+  return new Set(
+    state.project.scenes
+      .flatMap(openingsOf)
+      .map(({ entityId }) => entityId)
+      .filter((id) => {
+        const layer = openingParameters(state, id)?.layerRef;
+        return typeof layer === "string" && layers.has(layer);
+      }),
+  );
+}
+
+/**
+ * The area of `opening` in the floor plan of its wall `wall`, like the core
+ * (`WallOpening::plan_outline`): the rectangle between its ends, from the right face of the
+ * wall to its left one, counter-clockwise from the right of the end nearer the start.
+ */
+export function openingOutline(opening: SceneOpening, wall: SceneWall): [number, number][] {
+  const [from, to] = opening.ends;
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (length === 0) {
+    return [];
+  }
+  const left = [-(to[1] - from[1]) / length, (to[0] - from[0]) / length];
+  const side = (point: readonly [number, number], across: number): [number, number] => [
+    point[0] + left[0] * across,
+    point[1] + left[1] * across,
+  ];
+  const [right, leftFace] = facesAcrossAxis(wall);
+  return [side(from, right), side(to, right), side(to, leftFace), side(from, leftFace)];
+}
+
+/**
+ * Gesperrter Layer (#171) like the kernel: for the first window of `windows` that is or will
+ * be on a locked Layer of `state`, the error „Das Fenster window-001 liegt auf dem gesperrten
+ * Layer „Tragwerk““ at its record; none if no Layer is locked.
+ */
+function lockErrors(
+  state: MockProjectState,
+  windows: readonly (readonly [SceneOpening, ParameterValue | null | undefined])[],
+): ProjectDiagnostic[] {
+  for (const [opening, layerRef] of windows) {
+    const layer = state.attributes.layer.find(
+      (entry) => entry.id === layerRef && entry.values.locked === true,
+    );
+    if (layer !== undefined) {
+      return [
+        {
+          severity: "error",
+          entityId: opening.entityId,
+          recordPath: openingRecordPath(opening),
+          message: `${opening.kind === "door" ? "Die Tür" : "Das Fenster"} ${opening.entityId} liegt auf dem gesperrten Layer „${String(layer.values.name ?? "")}“`,
+        },
+      ];
+    }
+  }
+  return [];
+}
+
+/**
+ * „Einstellungen ändern“ of the windows `entityIds` like the kernel: their rough opening, sill
+ * height and exterior side move them in their walls, the other values they keep. An unknown key
+ * or Renovation Status is the kernel's error; a window on a locked Layer and a window that then
+ * overlaps another opening of its wall block the change in its wording.
+ */
+export function changeOpenings(entityIds: string[], settings: ParameterSetting[]): MockChange {
+  return (state) => {
+    if (entityIds.length === 0) {
+      return invalid("invalid change: changing the settings needs at least one component");
+    }
+    const unknown = settings.find(
+      ({ key }) => !MOCK_WINDOW_PARAMETERS.some((parameter) => parameter.key === key),
+    );
+    if (unknown !== undefined) {
+      return invalid(`invalid change: ${unknown.key} is no parameter of a window`);
+    }
+    for (const setting of settings) {
+      const message = setting.key === MOCK_RENOVATION_STATUS ? renovationStatusError(setting) : null;
+      if (message !== null) {
+        return invalid(message);
+      }
+    }
+    const after = new Map(state.parameters);
+    const moved = new Map<string, SceneOpening>();
+    for (const id of entityIds) {
+      const values = openingParameters(state, id);
+      const found = findOpening(state, id);
+      if (values === null || found === null) {
+        return invalid(`invalid change: ${id} is no 3D Object of the project`);
+      }
+      const next: MockWindowParameters = { ...values };
+      for (const { key, value } of settings) {
+        next[key] = key === "description" && value === "" ? null : value;
+      }
+      after.set(id, next);
+      const bottom = Number(next.sillHeight);
+      moved.set(id, {
+        ...found.opening,
+        width: Number(next.width),
+        bottom,
+        top: roundCoordinate(bottom + Number(next.height)),
+        exteriorSide: next.exteriorSide === "right" ? "right" : "left",
+      });
+    }
+    const errors = lockErrors(
+      state,
+      entityIds.flatMap((id): [SceneOpening, ParameterValue | null | undefined][] => {
+        const opening = moved.get(id)!;
+        return [
+          [opening, openingParameters(state, id)?.layerRef],
+          [opening, after.get(id)?.layerRef],
+        ];
+      }),
+    );
+    const scenes = state.project.scenes.map((scene) =>
+      scene.openings === undefined || scene.openings === null
+        ? scene
+        : { ...scene, openings: scene.openings.map((opening) => moved.get(opening.entityId) ?? opening) },
+    );
+    // Each pair once, also of two windows that both change.
+    for (const opening of moved.values()) {
+      const scene = scenes.find((candidate) => openingsOf(candidate).includes(opening));
+      for (const error of overlapErrors(opening, scene === undefined ? [] : openingsOf(scene))) {
+        if (!errors.some(({ message }) => message === error.message)) {
+          errors.push(error);
+        }
+      }
+    }
+    if (errors.length > 0) {
+      return blockedBy(errors);
+    }
+    return changedTo({ ...state, project: { ...state.project, scenes }, parameters: after });
+  };
+}
+
+/**
+ * „Spritze“ of the window `entityId` like the core: the presets `saved` of the window (the
+ * standard ones where it saved none, never a description), those that change it, as
+ * {@link changeOpenings}. A window that already has them changes nothing.
+ */
+export function sprayOpening(
+  entityId: string,
+  saved: Readonly<Record<string, ParameterValue | null>>,
+): MockChange {
+  return (state, numbers) => {
+    const values = openingParameters(state, entityId);
+    if (values === null) {
+      return invalid(`invalid change: ${entityId} is no 3D Object of the project`);
+    }
+    const settings = MOCK_WINDOW_PRESET_PARAMETERS.map(({ key }) => ({
+      key,
+      value: key in saved ? (saved[key] ?? null) : (MOCK_WINDOW_PRESETS[key] ?? null),
+    })).filter(({ key, value }) => value !== null && value !== (values[key] ?? null));
+    if (settings.length === 0) {
+      return noChange();
+    }
+    return changeOpenings([entityId], settings)(state, numbers);
+  };
+}

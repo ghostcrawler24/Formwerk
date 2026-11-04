@@ -326,6 +326,83 @@ fn ecke_verschieben_mit_fenster() {
 }
 
 #[test]
+fn fenster_einstellungen_aendern() {
+    check_parity(
+        "fenster-einstellungen-aendern",
+        "„Einstellungen ändern“ an Fenstern (#332): zwei Fenster zusammen höher, eines breiter \
+         und im Bestand, eines so breit, dass es das andere überschneidet (blockiert), dann \
+         Außenseite und Brüstungshöhe, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.0, "center", "left")]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001", "window-002"],
+                    [{ "key": "height", "value": 1.4 }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "width", "value": 1.5 },
+                        { "key": "renovationStatus", "value": "existing" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-002"], [{ "key": "width", "value": 4.0 }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-002"],
+                    [
+                        { "key": "exteriorSide", "value": "right" },
+                        { "key": "sillHeight", "value": 0.5 }
+                    ]
+                ]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_loeschen() {
+    check_parity(
+        "fenster-loeschen",
+        "„Löschen“ eines Fensters (#332): nur das Fenster geht, die Wand bleibt; Rückgängig; \
+         dann die Wand, mit der ihre Fenster gehen; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.0, "center", "left")]),
+            ),
+            call("deleteObjects", json!([["window-001"]])),
+            call("undo", json!([])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn attribute_aendern() {
     check_parity(
         "attribute-aendern",

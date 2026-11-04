@@ -123,17 +123,6 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !arcs.has(entityId)) };
     },
   },
-  {
-    name: "Umriss einer Wand mit Öffnung",
-    why:
-      "Der Kern zieht das Loch eines Fensters oder einer Tür, durch das die Schnittebene geht, " +
-      "aus dem Grundriss der Wand ab (Kerben in WallBody::plan_cut, #331); der Mock zeigt den " +
-      "Umriss ihres ganzen Körpers. Die Öffnungen selbst mit ihrer Lage vergleicht der Test.",
-    scene: (scene) => {
-      const hosts = new Set((scene.openings ?? []).map(({ hostId }) => hostId));
-      return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !hosts.has(entityId)) };
-    },
-  },
 ];
 
 /** A scene as the Golden Files hold it, for {@link KNOWN_DIFFERENCES}. */

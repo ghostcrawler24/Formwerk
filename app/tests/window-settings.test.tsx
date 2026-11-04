@@ -1,0 +1,348 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { SceneOpening } from "../src/backend/BackendClient";
+import {
+  MockBackendClient,
+  mockProject,
+  mockStoreyScene,
+  type MockBackendState,
+} from "../src/backend/MockBackendClient";
+import type { MockAttributeEntry } from "../src/backend/mock/Attributes";
+import { viewportContent, type PreviewShape } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
+import { findToolButton, toolButton } from "./shellButtons";
+
+// Ein Fenster wie die anderen Bauteile (#332): im Grundriss anklicken, mit Tab durchschalten,
+// hervorgehoben sehen, per Doppelklick den gruppierten Einstellungsdialog öffnen, mehrere
+// gemeinsam ändern, löschen (die Wand bleibt), Pipette und Spritze; ein Fenster auf einem
+// gesperrten Layer wählt kein Klick, eines auf einem ausgeblendeten zeigt der Grundriss nicht.
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/** The middle of the view: the middle of wall-001. */
+const CENTRE: Metres = { x: 3, y: 0 };
+
+/** In the holes of window-001 and window-002, beside the axis of the wall. */
+const ON_WINDOW_001: Metres = { x: 1, y: 0.05 };
+const ON_WINDOW_002: Metres = { x: 3.5, y: 0.05 };
+/** On the wall and window-003, which lies above the cut plane. */
+const ON_WINDOW_003: Metres = { x: 5, y: 0.05 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** A window of wall-001 `width` wide with its centre `centre` metres along it. */
+function opening(
+  entityId: string,
+  centre: number,
+  width: number,
+  bottom: number,
+  top: number,
+): SceneOpening {
+  return {
+    entityId,
+    hostId: "wall-001",
+    kind: "window",
+    centerDistance: centre,
+    width,
+    bottom,
+    top,
+    ends: [
+      [centre - width / 2, 0],
+      [centre + width / 2, 0],
+    ],
+    exteriorSide: "left",
+    warning: false,
+    locked: false,
+    aiAccess: "free",
+  };
+}
+
+/**
+ * The mock with Musterhaus: on the Erdgeschoss wall-001 from (0, 0) to (6, 0), with window-001
+ * at 1 m (1.2 m wide) and window-002 at 3.5 m (1.0 m wide), from 0.90 m up to 2.15 m, cut by
+ * the plane at 1.10 m, and window-003 at 5 m (1.2 m wide), from 1.50 m up to 2.50 m, above it.
+ */
+function musterhausBackend(state: Omit<MockBackendState, "folders"> = {}): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
+  ]);
+  project.scenes = [
+    {
+      ...scene,
+      openings: [
+        opening("window-001", 1, 1.2, 0.9, 2.15),
+        opening("window-002", 3.5, 1, 0.9, 2.15),
+        opening("window-003", 5, 1.2, 1.5, 2.5),
+      ],
+    },
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-11-04T09:30:00Z" }],
+    ...state,
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Fenster");
+  return plan;
+}
+
+function at(plan: HTMLElement, point: Metres) {
+  return clientPoint(plan, point, CENTRE);
+}
+
+function moveTo(plan: HTMLElement, point: Metres): void {
+  fireEvent.pointerMove(plan, { ...at(plan, point), pointerId: 1 });
+}
+
+function click(plan: HTMLElement, point: Metres, keys: { shiftKey?: boolean } = {}): void {
+  moveTo(plan, point);
+  fireEvent.click(plan, { ...at(plan, point), ...keys });
+}
+
+function highlighted(plan: HTMLElement): readonly string[] {
+  return viewportContent(plan)?.highlightedIds ?? [];
+}
+
+/** The components the preview shows highlighted by stepping through with Tab. */
+function stepped(plan: HTMLElement): string[] {
+  return (viewportContent(plan)?.preview ?? [])
+    .filter((shape): shape is Extract<PreviewShape, { kind: "outlines" }> => shape.kind === "outlines")
+    .filter((shape) => shape.offset.x === 0 && shape.offset.y === 0)
+    .flatMap((shape) => [...shape.entityIds]);
+}
+
+function command(label: string): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("button", { name: label });
+}
+
+async function settingsDialog(): Promise<HTMLElement> {
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  await within(dialog).findByRole("textbox", { name: "Breite (m)" });
+  return dialog;
+}
+
+/** The openings of the Erdgeschoss as the backend has them now. */
+async function openings(backend: MockBackendClient): Promise<readonly SceneOpening[]> {
+  const state = await backend.projectState();
+  if (state.status !== "ok") {
+    throw new Error(state.error.message);
+  }
+  return state.data.scenes[0].openings ?? [];
+}
+
+test("a click in the hole of a window selects it and highlights it; Tab steps from the wall to a window above the cut plane", async () => {
+  const plan = await openPlan(musterhausBackend());
+  expect(viewportContent(plan)?.objectIds).toEqual([
+    "wall-001",
+    "window-001",
+    "window-002",
+    "window-003",
+  ]);
+
+  click(plan, ON_WINDOW_001);
+  expect(highlighted(plan)).toEqual(["window-001"]);
+  expect(screen.getByRole("contentinfo")).toHaveTextContent("window-001");
+
+  moveTo(plan, ON_WINDOW_003);
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  expect(stepped(plan)).toEqual(["window-003"]);
+  fireEvent.click(plan, at(plan, ON_WINDOW_003));
+  expect(highlighted(plan)).toEqual(["window-003"]);
+});
+
+test("a double click on a window opens its settings in the groups Lage, Maße, Höhe, Darstellung and Allgemein; OK changes it", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  click(plan, ON_WINDOW_001);
+
+  fireEvent.dblClick(plan, at(plan, ON_WINDOW_001));
+
+  const dialog = await settingsDialog();
+  expect(
+    within(dialog)
+      .getAllByRole("group")
+      .map((group) => group.querySelector("legend")?.textContent),
+  ).toEqual(["Lage", "Maße", "Höhe", "Darstellung", "Allgemein"]);
+  const general = within(dialog).getByRole("group", { name: "Allgemein" });
+  expect(within(general).getByRole("combobox", { name: "Umbau-Status" })).toHaveValue("new");
+  expect(within(dialog).getByRole("combobox", { name: "Außenseite" })).toHaveValue("left");
+  expect(within(dialog).getByRole("textbox", { name: "Breite (m)" })).toHaveValue("1.20");
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Breite (m)" }), {
+    target: { value: "1.1" },
+  });
+  fireEvent.change(within(general).getByRole("combobox", { name: "Umbau-Status" }), {
+    target: { value: "existing" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["window-001"],
+    expect.arrayContaining([
+      { key: "width", value: 1.1 },
+      { key: "renovationStatus", value: "existing" },
+    ]),
+  );
+  expect((await openings(backend)).find(({ entityId }) => entityId === "window-001")?.width).toBe(
+    1.1,
+  );
+  expect(command("Rückgängig")).toHaveAttribute(
+    "title",
+    "Rückgängig: Einstellungen ändern (Strg+Z)",
+  );
+});
+
+test("the infobox of the selected window shows its fields; a new width goes to the core", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+
+  click(plan, ON_WINDOW_001);
+
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  const width = await within(infobox).findByRole("textbox", { name: "Breite" });
+  expect(width).toHaveValue("1.20");
+  expect(within(infobox).getByRole("textbox", { name: "Brüstungshöhe" })).toHaveValue("0.90");
+  expect(within(infobox).getByRole("combobox", { name: "Umbau-Status" })).toHaveValue("new");
+  fireEvent.change(width, { target: { value: "1.3" } });
+  fireEvent.keyDown(width, { key: "Enter" });
+
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["window-001"], [{ key: "width", value: 1.3 }]),
+  );
+});
+
+test("two windows selected with Shift change together", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  click(plan, ON_WINDOW_001);
+  click(plan, ON_WINDOW_002, { shiftKey: true });
+  expect(highlighted(plan)).toEqual(["window-001", "window-002"]);
+
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await settingsDialog();
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Höhe (m)" }), {
+    target: { value: "1.4" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["window-001", "window-002"], [
+      { key: "height", value: 1.4 },
+    ]),
+  );
+  await waitFor(async () =>
+    expect(
+      (await openings(backend))
+        .filter(({ entityId }) => entityId !== "window-003")
+        .map(({ top }) => top),
+    ).toEqual([2.3, 2.3]),
+  );
+});
+
+test("Entf deletes the selected window; the wall stays", async () => {
+  const backend = musterhausBackend();
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  const plan = await openPlan(backend);
+  click(plan, ON_WINDOW_002);
+
+  fireEvent.keyDown(document.body, { key: "Delete" });
+
+  await waitFor(() => expect(deleteObjects).toHaveBeenCalledWith(["window-002"]));
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "window-001", "window-003"]),
+  );
+  expect(highlighted(plan)).toEqual([]);
+});
+
+test("Alt+Klick on a window takes its settings into the presets of „Fenster“; Strg+Alt+Klick gives them to another", async () => {
+  const backend = musterhausBackend();
+  const spray = vi.spyOn(backend, "sprayToolPresets");
+  const plan = await openPlan(backend);
+
+  fireEvent.click(plan, { ...at(plan, ON_WINDOW_001), altKey: true });
+
+  await waitFor(() => expect(toolButton("Fenster")).toHaveAttribute("aria-pressed", "true"));
+  const presets = await backend.toolPresets("window");
+  expect(presets.status === "ok" ? presets.data : null).toEqual(
+    expect.arrayContaining([
+      { key: "width", value: 1.2 },
+      { key: "sillHeight", value: 0.9 },
+    ]),
+  );
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.click(plan, { ...at(plan, ON_WINDOW_002), altKey: true, ctrlKey: true });
+
+  await waitFor(() => expect(spray).toHaveBeenCalledWith("window-002"));
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Spritze (Strg+Z)"),
+  );
+  const window002 = (await openings(backend)).find(({ entityId }) => entityId === "window-002");
+  expect(window002?.width).toBe(1.2);
+});
+
+/** „Wand“, which the windows of the mock lie on, and the hidden Layer „Fenster“. */
+const LAYERS: MockAttributeEntry[] = [
+  { id: "layer-001", values: { name: "Wand", visible: true } },
+  { id: "layer-002", values: { name: "Fenster", visible: false } },
+];
+
+test("a window on a locked Layer is not selected by a click", async () => {
+  const backend = musterhausBackend({
+    attributes: { layer: [{ id: "layer-001", values: { name: "Wand", visible: true, locked: true } }] },
+  });
+  const plan = await openPlan(backend);
+  expect(viewportContent(plan)?.objectIds).toContain("window-001");
+
+  click(plan, ON_WINDOW_001);
+
+  expect(highlighted(plan)).toEqual([]);
+});
+
+test("a window set on a hidden Layer does not show; its wall does", async () => {
+  const backend = musterhausBackend({
+    attributes: { layer: LAYERS },
+    toolPresets: { window: { layerRef: "layer-002" } },
+  });
+  const createWindow = vi.spyOn(backend, "createWindow");
+  const plan = await openPlan(backend);
+
+  fireEvent.click(await findToolButton("Fenster"));
+  click(plan, { x: 2.3, y: 0 });
+  click(plan, { x: 2.3, y: 0.6 });
+
+  await waitFor(() => expect(createWindow).toHaveBeenCalledOnce());
+  expect(createWindow.mock.calls[0][0].parameters).toContainEqual({
+    key: "layerRef",
+    value: "layer-002",
+  });
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Fenster anlegen (Strg+Z)"),
+  );
+  expect((await openings(backend)).map(({ entityId }) => entityId)).toEqual([
+    "window-001",
+    "window-002",
+    "window-003",
+  ]);
+  expect(viewportContent(plan)?.objectIds).toEqual([
+    "wall-001",
+    "window-001",
+    "window-002",
+    "window-003",
+  ]);
+});

@@ -11,6 +11,7 @@ import type {
   ProjectState,
   RenovationFilter,
   SceneMesh,
+  SceneOpening,
   SceneSurface,
   SceneWall,
   StoreyScene,
@@ -18,11 +19,12 @@ import type {
 import type { Point } from "../../plan/Plane";
 import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { slopeArrowLines } from "../../plan/SlopeArrow";
-import { footprint } from "../../plan/WallPlan";
+import { footprint, roundCoordinate } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
-import { openingWarnings, withOpenings } from "./Openings";
+import { openingWarnings, openingsOf, withOpenings } from "./Openings";
+import { openingOutline, openingsOnLayers } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
@@ -247,20 +249,36 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * lines are the outlines as contour, each closed. A slab (#303) lies below the cut plane, as
  * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
  * the walls; each of its cut-outs is one more line (#307), and its slope arrows (#314) and
- * slope dividers (#315) are lines of it after all the outlines.
+ * slope dividers (#315) are lines of it after all the outlines. A window or door the cut
+ * plane passes through cuts its wall apart (#332), also one hidden, among `holes` (by default
+ * the openings of `scene`); after the slabs each opening of `scene` is the area of
+ * its hole across its wall (see {@link openingOutline}), an outline without a line, which a
+ * click hits.
  */
-export function withMockPlan(scene: StoreyScene): StoreyScene {
+export function withMockPlan(
+  scene: StoreyScene,
+  holes: readonly SceneOpening[] = openingsOf(scene),
+): StoreyScene {
   const slabs = scene.slabs ?? [];
   const slabIds = new Set(slabs.map((slab) => slab.entityId));
+  const openings = openingsOf(scene);
   const outlines = [
     ...scene.meshes
       .filter((mesh) => !slabIds.has(mesh.entityId))
-      .map((mesh) => ({
-        entityId: mesh.entityId,
-        points: convexHull(mesh.positions),
-        pen: MOCK_CONTOUR_PEN.number,
-        kind: "cut" as "cut" | "view",
-      })),
+      .flatMap((mesh) =>
+        cutByOpenings(
+          convexHull(mesh.positions),
+          holes.filter(
+            ({ hostId, bottom, top }) =>
+              hostId === mesh.entityId && bottom <= MOCK_CUT_PLANE && MOCK_CUT_PLANE < top,
+          ),
+        ).map((points) => ({
+          entityId: mesh.entityId,
+          points,
+          pen: MOCK_CONTOUR_PEN.number,
+          kind: "cut" as "cut" | "view",
+        })),
+      ),
     ...slabs.map((slab) => ({
       entityId: slab.entityId,
       points: ringPolyline(slab.outline),
@@ -268,10 +286,17 @@ export function withMockPlan(scene: StoreyScene): StoreyScene {
       kind: "view" as const,
     })),
   ];
+  const openingOutlines = openings.flatMap((opening) => {
+    const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
+    const points = wall === undefined ? [] : openingOutline(opening, wall);
+    return points.length === 0
+      ? []
+      : [{ entityId: opening.entityId, points, pen: MOCK_CONTOUR_PEN.number, kind: "cut" as const }];
+  });
   return {
     ...structuredClone(scene),
     ...MOCK_EMPTY_PLAN,
-    outlines,
+    outlines: [...outlines, ...openingOutlines],
     pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
     lines: [
       ...[
@@ -370,6 +395,66 @@ export function mockSlabMesh(
     );
   });
   return mesh;
+}
+
+/** Height of the cut plane of the floor plan above the floor of a wall in the mock (metres). */
+const MOCK_CUT_PLANE = 1.1;
+
+/**
+ * The pieces of the convex outline `points` of a wall beside the holes of `openings`, those
+ * of its openings the cut plane passes through, like the notches of the core: the outline
+ * cut at the lines through the two ends of each opening across its chord, the pieces from the
+ * start of the wall to its end. Without an opening the outline itself.
+ */
+function cutByOpenings(
+  points: [number, number][],
+  openings: readonly SceneOpening[],
+): [number, number][][] {
+  let pieces = [points];
+  const along = [...openings].sort((a, b) => a.centerDistance - b.centerDistance);
+  for (const { ends } of along) {
+    const [from, to] = ends;
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (length === 0) {
+      continue;
+    }
+    const direction: [number, number] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+    const at = (point: [number, number]) =>
+      (point[0] - from[0]) * direction[0] + (point[1] - from[1]) * direction[1];
+    pieces = pieces.flatMap((piece) =>
+      [
+        clippedTo(piece, (point) => -at(point)),
+        clippedTo(piece, (point) => at(point) - length),
+      ].filter((clipped) => clipped.length >= 3 && Math.abs(signedArea(clipped.map((point) => ({ point, bulge: 0 })))) > 1e-12),
+    );
+  }
+  return pieces;
+}
+
+/**
+ * The convex polygon `points` where `side` is 0 or more, cut at the line where it is 0 (the
+ * step of Sutherland and Hodgman for one line), rounded like the coordinates of the mock.
+ */
+function clippedTo(
+  points: readonly [number, number][],
+  side: (point: [number, number]) => number,
+): [number, number][] {
+  const kept: [number, number][] = [];
+  points.forEach((point, index) => {
+    const next = points[(index + 1) % points.length];
+    const [a, b] = [side(point), side(next)];
+    if (a >= 0) {
+      kept.push(point);
+    }
+    if ((a >= 0) !== (b >= 0)) {
+      const t = a / (a - b);
+      kept.push([
+        roundCoordinate(point[0] + (next[0] - point[0]) * t),
+        roundCoordinate(point[1] + (next[1] - point[1]) * t),
+      ]);
+    }
+  });
+  return kept;
 }
 
 /**
@@ -471,8 +556,9 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * names of its next Undo Steps `history`, the floor plan of each Storey (see
  * {@link withMockPlan}) drawn with the Pen Set `planPenSets` chose for it, and the scene of
  * all Storeys made from its Storeys' scenes. Walls on a hidden Layer are left out of every
- * scene, like in the core; the mock keeps them in the state, so that they come back when the
- * Layer is shown again. The meshes of walls on a Layer shown as wireframe are wireframe. The
+ * scene, like in the core, and so are slabs, windows and doors; the mock keeps them in the
+ * state, so that they come back when the Layer is shown again (the hole of a window stays in
+ * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
  * those of the openings that no longer fit into their walls (see `openingWarnings`, #330).
  * The state names the Umbau-Filter `renovationFilter`, like the core.
@@ -484,9 +570,14 @@ export function derivedState(
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
 ): ProjectState {
   const copy = structuredClone(state.project);
-  // Slabs lie on a Layer too (#306): on a hidden one they are left out, on a locked one marked.
+  // Slabs lie on a Layer too (#306): on a hidden one they are left out, on a locked one marked;
+  // and so do windows and doors (#332), whose holes stay in their walls.
   const onLayers = (which: (layer: MockAttributeEntry) => boolean) =>
-    new Set([...wallsOnLayers(state, which), ...slabsOnLayers(state, which)]);
+    new Set([
+      ...wallsOnLayers(state, which),
+      ...slabsOnLayers(state, which),
+      ...openingsOnLayers(state, which),
+    ]);
   // Hidden by a Layer or by the Umbau-Filter of the session (#326).
   const hidden = new Set([
     ...onLayers((layer) => layer.values.visible === false),
@@ -508,7 +599,9 @@ export function derivedState(
       ?.filter((slab) => !hidden.has(slab.entityId))
       .map((slab) => withAiAccess(withLock(slab, locked), state.lockedForAi)),
     // Each window and door where its wall puts it now, with its warning (#331).
-    openings: withOpenings(scene).openings,
+    openings: withOpenings(scene)
+      .openings?.filter((opening) => !hidden.has(opening.entityId))
+      .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
   }));
   return {
     ...copy,
@@ -516,7 +609,7 @@ export function derivedState(
     // Settings, like the kernel validates them anew after every change.
     diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingWarnings(state)],
     scenes: shown
-      .map(withMockPlan)
+      .map((scene, index) => withMockPlan(scene, withOpenings(copy.scenes[index]).openings ?? []))
       .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),
     allStoreysScene: mockAllStoreysScene(shown),
     ...history,
@@ -554,7 +647,9 @@ function withPlanPens(
     const status = state.parameters.get(entityId)?.renovationStatus;
     return status === "demolish" || status === "existing" ? status : "new";
   };
-  const entityIds = [...scene.walls, ...(scene.slabs ?? [])].map((component) => component.entityId);
+  const entityIds = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)].map(
+    (component) => component.entityId,
+  );
   return {
     ...scene,
     penSetId: penSet.id,
