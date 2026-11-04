@@ -101,10 +101,11 @@ pub(crate) fn create_window(
             window.exterior_side.value().to_string(),
         )),
     };
+    // The given values in the order of the fields: a division before its tables (#341).
     for setting in schema
         .initial_values(snapshot)
         .iter()
-        .chain(&parameters)
+        .chain(fields::in_field_order(&parameters))
         .chain([&side])
     {
         fields::write(&mut json, setting);

@@ -1213,6 +1213,50 @@ fn the_body_of_a_window_is_one_closed_mesh_of_its_frame_glass_and_sills_with_the
 }
 
 #[test]
+fn a_divided_window_is_one_closed_mesh_of_frame_mullion_transom_sashes_and_glass() {
+    // #341: the window of 1.2 × 1.4 m (frame 1.18 × 1.38 m, 7 cm wide and deep, glass 2.4 cm)
+    // with a mullion 8 cm wide in the middle and a transom 6 cm wide 1.0 m above the bottom of
+    // the frame; below it two fields that open, each with a sash 5 cm wide, above it a
+    // fanlight of two fixed fields. All parts touch, none overlaps.
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.4},"sillHeight":0.8,"exteriorSide":"left","division":{"mullions":[{"position":0.59,"width":0.08}],"transoms":[{"position":1.0,"width":0.06}],"fields":[[{"operation":"turn","hinge":"left"},{"operation":"tiltTurn","hinge":"right"}],[{"operation":"fixed"},{"operation":"fixed"}]]}}}"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let body = WindowBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+    let mesh = body
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the window should become a display mesh")
+        .expect("the window has parts");
+
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["frame", "mullion", "transom", "sash", "glass"]);
+    // In the view: the frame ring, the mullion over the height of 1.24 m inside the frame,
+    // the transom over the two columns of 0.48 m, two sashes round fields of 0.48 × 0.90 m,
+    // all 7 cm deep; the glass of 0.38 × 0.80 m twice below and of 0.48 × 0.28 m twice above,
+    // 2.4 cm thick.
+    let frame = 1.18 * 1.38 - 1.04 * 1.24;
+    let mullion = 0.08 * 1.24;
+    let transom = 0.06 * 2.0 * 0.48;
+    let sashes = 2.0 * (0.48 * 0.90 - 0.38 * 0.80);
+    let glass = 2.0 * 0.38 * 0.80 + 2.0 * 0.48 * 0.28;
+    let expected = (frame + mullion + transom + sashes) * 0.07 + glass * 0.024;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
 fn a_window_in_an_arc_wall_stays_flat_on_its_chord() {
     // #331: a window of 1.2 × 1.2 m in the middle of a half circle of radius 2 round (2, 0),
     // 0.24 m thick around the axis. Its reveals stand square to the chord between its ends,

@@ -243,3 +243,85 @@ fn in_plan_the_cut_parts_of_the_window_are_contour_and_those_below_the_cut_view_
     );
     assert!(body.plan_lines(0.5).is_empty());
 }
+
+/// The division of a window 1.2 m wide (#341): a mullion 8 cm wide in its middle and a
+/// transom 6 cm wide 1.0 m above the bottom of the frame, below it a field that turns and one
+/// that tilts and turns, above it two fixed ones.
+fn divided() -> Value {
+    json!({
+        "division": {
+            "mullions": [{ "position": 0.59, "width": 0.08 }],
+            "transoms": [{ "position": 1.0, "width": 0.06 }],
+            "fields": [
+                [{ "operation": "turn", "hinge": "left" }, { "operation": "tiltTurn", "hinge": "right" }],
+                [{ "operation": "fixed" }, { "operation": "fixed" }]
+            ]
+        }
+    })
+}
+
+#[test]
+fn a_divided_window_has_its_mullions_transoms_sashes_and_a_glass_in_each_field() {
+    let body = body(divided());
+
+    let mesh = mesh(&body);
+
+    assert_eq!(
+        names(&mesh),
+        ["frame", "mullion", "transom", "sash", "glass"]
+    );
+    // The frame from 1.41 to 2.59 along x and from 0.81 to 2.19 up; seen from outside on the
+    // left face its left is the end of the axis, so the mullion 0.55 to 0.63 from its left
+    // lies from 2.04 to 1.96, the whole height inside the frame.
+    assert_eq!(
+        bounds(&mesh, Some("mullion")),
+        [[1.96, -0.035, 0.88], [2.04, 0.035, 2.12]]
+    );
+    // The transom between the frame and the mullion on either side, 0.97 to 1.03 above the
+    // bottom of the frame.
+    assert_eq!(
+        bounds(&mesh, Some("transom")),
+        [[1.48, -0.035, 1.78], [2.52, 0.035, 1.84]]
+    );
+    // The sashes of the two fields below the transom, as deep as the frame.
+    assert_eq!(
+        bounds(&mesh, Some("sash")),
+        [[1.48, -0.035, 0.88], [2.52, 0.035, 1.78]]
+    );
+    // The glass 5 cm inside the sashes below, in the fixed fields up to the frame.
+    assert_eq!(
+        bounds(&mesh, Some("glass")),
+        [[1.48, -0.012, 0.93], [2.52, 0.012, 2.12]]
+    );
+}
+
+#[test]
+fn a_transom_alone_makes_a_fanlight_above_one_field() {
+    let body = body(json!({
+        "division": { "transoms": [{ "position": 1.0, "width": 0.06 }] }
+    }));
+
+    let mesh = mesh(&body);
+
+    // No mullion and no sash: both fields are fixed.
+    assert_eq!(names(&mesh), ["frame", "transom", "glass"]);
+    assert_eq!(
+        bounds(&mesh, Some("transom")),
+        [[1.48, -0.035, 1.78], [2.52, 0.035, 1.84]]
+    );
+}
+
+#[test]
+fn in_plan_the_cut_mullion_and_the_glass_of_each_field_are_contour() {
+    let body = body(json!({
+        "division": { "mullions": [{ "position": 0.59, "width": 0.08 }] }
+    }));
+
+    let lines = body.plan_lines(1.1);
+
+    let of = |kind: PlanLineKind| lines.iter().filter(|line| line.kind == kind).count();
+    // The two jambs, the mullion and the glass of both fields are cut; the bottom of the
+    // frame lies below.
+    assert_eq!(of(PlanLineKind::Contour), 5);
+    assert_eq!(of(PlanLineKind::View), 1);
+}

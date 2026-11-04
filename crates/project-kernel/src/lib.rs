@@ -92,7 +92,8 @@ pub use component::description::{
 };
 pub use component::opening::reveal::OpeningReveal;
 pub use component::opening::typed::{
-    OpeningKind, OpeningParameters, WallSide, WindowFrame, WindowGlazing, WindowParts, WindowSill,
+    DivisionBar, DivisionField, FieldHinge, FieldOperation, OpeningKind, OpeningParameters,
+    WallSide, WindowDivision, WindowFrame, WindowGlazing, WindowParts, WindowSill,
     derive_opening_parameters,
 };
 pub use component::renovation::{

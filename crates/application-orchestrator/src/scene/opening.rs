@@ -5,7 +5,8 @@
 //! `WallParameters::openings`), so it stays where the opening itself is hidden. In the floor
 //! plan an opening is the area of its hole across the wall (#332), which a click hits and the
 //! selection highlights. A window has its own body since #333 (`geometry::WindowBody`): one
-//! mesh with its ID, its groups `frame`, `glass`, `sill-interior` and `sill-exterior` each with
+//! mesh with its ID, its groups `frame`, `glass`, `sill-interior` and `sill-exterior` (and of a
+//! divided window, #341, `mullion`, `transom` and `sash` with the Surface of the frame) each with
 //! the Surface of its Building Material, and the lines of its parts in the floor plan; the
 //! door's comes with #335.
 
@@ -168,7 +169,7 @@ impl SceneMesh {
         let surface_of = |name: &str| {
             let parts = parts?;
             match name {
-                "frame" => parts.frame()?.surface(),
+                "frame" | "mullion" | "transom" | "sash" => parts.frame()?.surface(),
                 "glass" => parts.glazing()?.surface(),
                 "sill-interior" => parts.sill_interior()?.surface(),
                 "sill-exterior" => parts.sill_exterior()?.surface(),

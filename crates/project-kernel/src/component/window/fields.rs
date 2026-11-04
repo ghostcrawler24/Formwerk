@@ -23,7 +23,7 @@ use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue,
+    ParameterOption, ParameterSetting, ParameterValue, ROW, json_rows,
 };
 use crate::parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 
@@ -64,6 +64,22 @@ pub(in crate::component) const FRAME_SIDE_KEYS: [&str; 4] = ["top", "bottom", "l
 /// The two sills, inside and outside, by their key: `parameters.sillInterior` and
 /// `parameters.sillExterior`, each an object while it is switched on.
 pub(in crate::component) const SILLS: [&str; 2] = ["sillInterior", "sillExterior"];
+
+/// Key of the division of the window (Teilung, #341), `parameters.division`: on while the
+/// record has its object, with the tables `mullions`, `transoms` and `fields` in it.
+const DIVISION: &str = "division";
+
+/// The tables of the mullions (Pfosten) and of the transoms (Kämpfer) of the division, each
+/// row `{position, width}`: the position of the middle of a mullion from the left of the
+/// frame seen from outside, of a transom above the bottom of the frame (metres, in the frame
+/// size).
+const BARS: [&str; 2] = ["division.mullions", "division.transoms"];
+
+/// The table of the fields of the division, `parameters.division.fields`: in the record a
+/// grid, a row of fields between two transoms from the bottom, each field
+/// `{operation, hinge}` from the left seen from outside; in the parameter list one row per
+/// field, row by row. A division without it has only fixed fields.
+const FIELDS: &str = "division.fields";
 
 /// How a field of the window is read from the record `json`.
 type Read = fn(&SchemaField, &Value) -> Option<ParameterValue>;
@@ -345,6 +361,9 @@ fn fields() -> Vec<WindowField> {
             ParameterGroup::Frame,
             &standard_window,
         ),
+    ]);
+    fields.extend(division_fields(&standard_window));
+    fields.extend([
         WindowField::new(
             length(
                 "glazing.thickness",
@@ -443,6 +462,361 @@ fn fields() -> Vec<WindowField> {
         })),
     ));
     fields
+}
+
+/// The fields of the division of a window (#341), which a standard window (`standard_window`)
+/// has: its switch, the tables of its mullions and transoms and the table of its fields, the
+/// tables only while it is on.
+fn division_fields(standard_window: &Option<ParameterCondition>) -> Vec<WindowField> {
+    let parameter = ParameterDefinition::new;
+    let group = ParameterGroup::Division;
+    let divided = Some(ParameterCondition {
+        key: DIVISION.to_string(),
+        values: vec![Some(ParameterValue::Switch(true))],
+        negated: false,
+    });
+    let no_rows = || InitialValue::Value(ParameterValue::Rows(Vec::new()));
+    let bar = |key: &str, label: &str, position: &str| {
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: divided.clone(),
+                row_label: Some(label.to_string()),
+                ..parameter(
+                    key,
+                    label,
+                    group,
+                    ParameterKind::Table(vec![
+                        parameter("position", position, group, ParameterKind::Length),
+                        ParameterDefinition {
+                            min: Some(ParameterBound {
+                                value: 0.0,
+                                inclusive: false,
+                            }),
+                            ..parameter("width", "Breite", group, ParameterKind::Length)
+                        },
+                    ]),
+                )
+            })
+            .at(&format!("parameters.{key}"))
+            .standard(ParameterValue::Rows(Vec::new()))
+            .initial(no_rows()),
+        )
+        .written_by(write_bars)
+    };
+    let [mullions, transoms] = BARS;
+    let choice = |options: &[(&str, &str)]| {
+        ParameterKind::Choice(
+            options
+                .iter()
+                .map(|(value, label)| ParameterOption::new(value, label))
+                .collect(),
+        )
+    };
+    vec![
+        // On while the record has the object of the division, like a sill.
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: standard_window.clone(),
+                ..parameter(DIVISION, "Teilung", group, ParameterKind::Switch)
+            })
+            .at("parameters.division")
+            .standard(ParameterValue::Switch(false))
+            .initial(InitialValue::Value(ParameterValue::Switch(false))),
+        )
+        .read_by(|field, json| {
+            Some(ParameterValue::Switch(
+                field_at(json, &field.path).is_some_and(Value::is_object),
+            ))
+        })
+        .written_by(write_sill_switch),
+        bar(mullions, "Pfosten", "Lage von links"),
+        bar(transoms, "Kämpfer", "Lage von unten"),
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: divided.clone(),
+                row_label: Some("Feld".to_string()),
+                ..parameter(
+                    FIELDS,
+                    "Felder",
+                    group,
+                    ParameterKind::Table(vec![
+                        parameter(
+                            "operation",
+                            "Öffnungsart",
+                            group,
+                            choice(&[
+                                ("fixed", "Fest"),
+                                ("turn", "Dreh"),
+                                ("tiltTurn", "Drehkipp"),
+                                ("tilt", "Kipp"),
+                            ]),
+                        ),
+                        ParameterDefinition {
+                            optional: true,
+                            ..parameter(
+                                "hinge",
+                                "Anschlag",
+                                group,
+                                choice(&[("left", "Links"), ("right", "Rechts")]),
+                            )
+                        },
+                    ]),
+                )
+            })
+            .at("parameters.division.fields")
+            .initial(no_rows()),
+        )
+        .read_by(read_fields)
+        .written_by(write_fields),
+    ]
+}
+
+/// The rows `{position, width}` of the mullions (`mullions`) or transoms (`transoms`) of the
+/// division of the window `json`, in their order; none without a division. A value that is
+/// no number reads as 0.
+pub(in crate::component) fn division_bars(json: &Value, key: &str) -> Vec<[f64; 2]> {
+    json.pointer(&format!("/parameters/division/{key}"))
+        .and_then(Value::as_array)
+        .map(|bars| {
+            bars.iter()
+                .map(|bar| {
+                    ["position", "width"]
+                        .map(|key| bar.get(key).and_then(Value::as_f64).unwrap_or(0.0))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Whether the window `json` is divided: whether the record has the object of its division.
+pub(in crate::component) fn is_divided(json: &Value) -> bool {
+    json.pointer("/parameters/division")
+        .is_some_and(Value::is_object)
+}
+
+/// The grid of fields of the division of the window `json` as it stands in the record, its
+/// rows from the bottom; `None` without one.
+pub(in crate::component) fn division_grid(json: &Value) -> Option<&Vec<Value>> {
+    json.pointer("/parameters/division/fields")?.as_array()
+}
+
+/// How many rows and how many fields per row the division of `json` has: one more than it
+/// has transoms and mullions.
+fn grid_size(json: &Value) -> [usize; 2] {
+    [
+        division_bars(json, "transoms"),
+        division_bars(json, "mullions"),
+    ]
+    .map(|bars| bars.len() + 1)
+}
+
+/// A field that does not open.
+fn fixed_field() -> Value {
+    serde_json::json!({ "operation": "fixed" })
+}
+
+/// The fields of the division, one row of the table per field, row by row from the bottom:
+/// those of the grid in the record, each with its position in the rows of the record read
+/// flat, or without one a fixed field for each place of the grid.
+fn read_fields(field: &SchemaField, json: &Value) -> Option<ParameterValue> {
+    let ParameterKind::Table(columns) = &field.definition.kind else {
+        return None;
+    };
+    let cells: Vec<Value> = match division_grid(json) {
+        Some(grid) => grid
+            .iter()
+            .flat_map(|row| row.as_array().cloned().unwrap_or_default())
+            .collect(),
+        None => {
+            let [rows, per_row] = grid_size(json);
+            vec![fixed_field(); rows * per_row]
+        }
+    };
+    Some(ParameterValue::Rows(
+        cells
+            .iter()
+            .enumerate()
+            .map(|(position, cell)| {
+                columns
+                    .iter()
+                    .map(|column| ParameterSetting {
+                        key: column.key.clone(),
+                        value: cell.get(&column.key).and_then(Value::as_str).map(text),
+                    })
+                    .chain([ParameterSetting::number(ROW, position as f64)])
+                    .collect()
+            })
+            .collect(),
+    ))
+}
+
+/// Writes the fields of the division, one row per field, into its grid, as many to a row as
+/// it has places between its mullions, while it is on; places for which there are too few
+/// fixed, too many left as they are (an error of the grid). No rows remove the grid, so that
+/// every field is fixed. A row with its position keeps the other fields of that field in the
+/// record.
+fn write_fields(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
+    let [row_count, per_row] = grid_size(json);
+    let flat = Value::Array(
+        division_grid(json)
+            .map(|grid| {
+                grid.iter()
+                    .flat_map(|row| row.as_array().cloned().unwrap_or_default())
+                    .collect()
+            })
+            .unwrap_or_default(),
+    );
+    let Some(division) = json
+        .pointer_mut("/parameters/division")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    match (value, &field.definition.kind) {
+        (Some(ParameterValue::Rows(rows)), ParameterKind::Table(columns)) if !rows.is_empty() => {
+            let cells = match json_rows(rows, columns, Some(&flat)) {
+                Value::Array(cells) => cells,
+                _ => Vec::new(),
+            };
+            let mut grid: Vec<Value> = cells
+                .chunks(per_row)
+                .map(|row| {
+                    let mut row = row.to_vec();
+                    row.resize_with(per_row, fixed_field);
+                    Value::Array(row)
+                })
+                .collect();
+            // Fewer fields than places, e.g. one row from before a new mullion: the other
+            // places fixed.
+            if grid.len() < row_count {
+                grid.resize_with(row_count, || Value::Array(vec![fixed_field(); per_row]));
+            }
+            division.insert("fields".to_string(), Value::Array(grid));
+        }
+        _ => {
+            division.shift_remove("fields");
+        }
+    }
+}
+
+/// Writes the mullions or transoms of the division while it is on, and fits its grid of fields
+/// to them: a fixed field for each new place, the fields of a place that is gone with it.
+fn write_bars(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
+    write_into_existing(field, json, value);
+    let [rows, per_row] = grid_size(json);
+    if let Some(grid) = json
+        .pointer_mut("/parameters/division/fields")
+        .and_then(Value::as_array_mut)
+    {
+        grid.resize_with(rows, || Value::Array(Vec::new()));
+        for row in grid.iter_mut() {
+            if !row.is_array() {
+                *row = Value::Array(Vec::new());
+            }
+            if let Value::Array(fields) = row {
+                fields.resize_with(per_row, fixed_field);
+            }
+        }
+    }
+}
+
+/// The settings `settings` in the order of the fields of the window, so that the mullions
+/// and transoms of a division are written before its fields, which take their places.
+pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSetting> {
+    let order: Vec<String> = fields()
+        .into_iter()
+        .map(|field| field.field.definition.key)
+        .collect();
+    let mut ordered: Vec<&ParameterSetting> = settings.iter().collect();
+    ordered.sort_by_key(|setting| {
+        order
+            .iter()
+            .position(|key| *key == setting.key)
+            .unwrap_or(order.len())
+    });
+    ordered
+}
+
+/// What the division of the window `json` holds that does not fit its frame (#341), as the
+/// ends of messages like those of [`bound_errors`]: each mullion and transom without a width
+/// greater than zero or outside the frame, then, while they all lie inside it, each field
+/// between them and the frame that is not wider (higher) than zero, in the order of the
+/// record, then a grid of fields that has not one row more than transoms and not one field per
+/// row more than mullions. Nothing for a window without division or an empty one.
+pub(super) fn division_errors(json: &Value) -> Vec<String> {
+    let mut errors = Vec::new();
+    if !is_divided(json) || value_of(WINDOW_KIND, json) == Some(text("empty")) {
+        return errors;
+    }
+    let Some([frame_width, frame_height]) = frame_size(json) else {
+        return errors;
+    };
+    let width_of = |side: &str| match value_of(&format!("frame.widths.{side}"), json) {
+        Some(ParameterValue::Number(width)) => width,
+        _ => 0.0,
+    };
+    let clear = [
+        [width_of("left"), frame_width - width_of("right")],
+        [width_of("bottom"), frame_height - width_of("top")],
+    ]
+    .map(|edges| edges.map(round_coordinate));
+    for ((key, [from, to]), (place, wide)) in BARS
+        .into_iter()
+        .zip(clear)
+        .zip([("column", "wider"), ("row", "higher")])
+    {
+        let bars = division_bars(json, key.trim_start_matches("division."));
+        let mut inside = true;
+        for (number, [position, width]) in bars.iter().enumerate() {
+            let [start, end] =
+                [position - width / 2.0, position + width / 2.0].map(round_coordinate);
+            if *width <= 0.0 {
+                errors.push(format!(
+                    "{key} {} width must be greater than zero",
+                    number + 1
+                ));
+                inside = false;
+            } else if start < from || end > to {
+                errors.push(format!(
+                    "{key} {} must lie inside the frame from {from} to {to}",
+                    number + 1
+                ));
+                inside = false;
+            }
+        }
+        if !inside {
+            continue;
+        }
+        let mut edge = from;
+        let ends = bars
+            .iter()
+            .map(|[position, width]| {
+                [position - width / 2.0, position + width / 2.0].map(round_coordinate)
+            })
+            .chain([[to, to]]);
+        for (number, [start, end]) in ends.enumerate() {
+            if round_coordinate(start - edge) <= 0.0 {
+                errors.push(format!(
+                    "{FIELDS} {place} {} must be {wide} than zero",
+                    number + 1
+                ));
+            }
+            edge = end;
+        }
+    }
+    if let Some(grid) = division_grid(json) {
+        let [rows, per_row] = grid_size(json);
+        let fits = grid.len() == rows
+            && grid
+                .iter()
+                .all(|row| row.as_array().is_some_and(|fields| fields.len() == per_row));
+        if !fits {
+            errors.push(format!(
+                "{FIELDS} must be a grid of {rows} × {per_row} fields (rows × columns)"
+            ));
+        }
+    }
+    errors
 }
 
 /// The frame size (Rahmenmaß) of the window `json`, width and height: its rough opening less

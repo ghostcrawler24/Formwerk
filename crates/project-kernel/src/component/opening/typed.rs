@@ -4,7 +4,8 @@
 //! ([`crate::WallParameters::openings`]), so that its body has their holes and its cache key
 //! follows them. Since #333 they hold the installation of the opening in the depth of its
 //! wall and the parts of a window, frame, glazing and sills, which the geometry builds its
-//! body from ([`WindowParts`]).
+//! body from ([`WindowParts`]); since #341 the division of a window by mullions and transoms
+//! with its fields ([`WindowDivision`]).
 
 use serde_json::Value;
 
@@ -14,7 +15,10 @@ use super::reveal::OpeningReveal;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::component_module;
 use crate::component::wall::wall_faces;
-use crate::component::window::fields::{FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, value_of};
+use crate::component::window::fields::{
+    FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, division_bars, division_grid, frame_size, is_divided,
+    value_of,
+};
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_attribute, met_derivation_input,
@@ -373,6 +377,7 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
 pub struct WindowParts {
     frame: Option<WindowFrame>,
     glazing: Option<WindowGlazing>,
+    division: Option<WindowDivision>,
     sill_interior: Option<WindowSill>,
     sill_exterior: Option<WindowSill>,
 }
@@ -432,16 +437,18 @@ impl WindowParts {
             })
         };
         let [interior, exterior] = SILLS;
+        let frame = standard.then(|| {
+            let material = material("frame.materialRef");
+            WindowFrame {
+                widths: FRAME_SIDE_KEYS.map(|side| length(&format!("frame.widths.{side}"))),
+                depth: length("frame.depth"),
+                surface: material_surface(snapshot, material.as_deref()),
+                material,
+            }
+        });
         Self {
-            frame: standard.then(|| {
-                let material = material("frame.materialRef");
-                WindowFrame {
-                    widths: FRAME_SIDE_KEYS.map(|side| length(&format!("frame.widths.{side}"))),
-                    depth: length("frame.depth"),
-                    surface: material_surface(snapshot, material.as_deref()),
-                    material,
-                }
-            }),
+            division: frame.as_ref().map(|frame| WindowDivision::of(json, frame)),
+            frame,
             glazing: standard.then(|| {
                 let material = material("glazing.materialRef");
                 WindowGlazing {
@@ -484,6 +491,12 @@ impl WindowParts {
     /// The glazing; `None` for an empty window.
     pub fn glazing(&self) -> Option<&WindowGlazing> {
         self.glazing.as_ref()
+    }
+
+    /// The division of the frame into fields by mullions and transoms (#341), one fixed field
+    /// without them; `None` for an empty window.
+    pub fn division(&self) -> Option<&WindowDivision> {
+        self.division.as_ref()
     }
 
     /// The sill inside; `None` while it is switched off.
@@ -567,6 +580,239 @@ impl WindowSill {
     /// ID of the Surface of its Building Material; `None` without one or if it does not exist.
     pub fn surface(&self) -> Option<&str> {
         self.surface.as_deref()
+    }
+}
+
+/// The width of the sash (Flügelrahmen) of a field that opens, in the view (metres), as deep
+/// as the frame: no field of the window (#341).
+const SASH_WIDTH: f64 = 0.05;
+
+/// The division of the frame of a window (Teilung, #341, `parameters.division`): its
+/// mullions (Pfosten) and transoms (Kämpfer) and the fields between them and the frame. All
+/// lengths are in the frame size (Rahmenmaß): across from the left of the frame seen from
+/// outside, up from its bottom.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowDivision {
+    mullions: Vec<DivisionBar>,
+    transoms: Vec<DivisionBar>,
+    columns: Vec<[f64; 2]>,
+    rows: Vec<[f64; 2]>,
+    fields: Vec<Vec<DivisionField>>,
+}
+
+/// A mullion or a transom of a division: where its middle lies and how wide it is (metres).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DivisionBar {
+    position: f64,
+    width: f64,
+}
+
+/// How a field of a division opens (Öffnungsart, `operation`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldOperation {
+    /// Does not open (`fixed`, fest).
+    Fixed,
+    /// Turns on its hinge (`turn`, Dreh).
+    Turn,
+    /// Turns and tilts (`tiltTurn`, Drehkipp).
+    TiltTurn,
+    /// Tilts on its bottom (`tilt`, Kipp).
+    Tilt,
+}
+
+/// The side a field that turns hangs on (Anschlag, `hinge`), seen from outside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldHinge {
+    Left,
+    Right,
+}
+
+/// A field of a division: how it opens and where it lies between the frame and the mullions
+/// and transoms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DivisionField {
+    operation: FieldOperation,
+    hinge: FieldHinge,
+    across: [f64; 2],
+    up: [f64; 2],
+}
+
+impl WindowDivision {
+    /// The division of the window `json` with `frame`: its mullions and transoms while it is
+    /// divided, the fields between them in the order of their positions, each with the
+    /// operation and hinge of its place in the grid of the record, else fixed.
+    fn of(json: &Value, frame: &WindowFrame) -> Self {
+        let divided = is_divided(json);
+        let bars = |key: &str| -> Vec<DivisionBar> {
+            if !divided {
+                return Vec::new();
+            }
+            division_bars(json, key)
+                .into_iter()
+                .map(|[position, width]| DivisionBar { position, width })
+                .collect()
+        };
+        let [mullions, transoms] = ["mullions", "transoms"].map(bars);
+        let [top, bottom, left, right] = frame.widths;
+        let [frame_width, frame_height] = frame_size(json).unwrap_or([0.0, 0.0]);
+        // The places between the sides of the frame and the bars, in the order of their
+        // positions.
+        let places = |bars: &[DivisionBar], from: f64, to: f64| {
+            let mut extents: Vec<[f64; 2]> = bars.iter().map(DivisionBar::extent).collect();
+            extents.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            let mut edge = from;
+            let mut places = Vec::new();
+            for [start, end] in extents {
+                places.push([edge, start].map(round_coordinate));
+                edge = end;
+            }
+            places.push([edge, to].map(round_coordinate));
+            places
+        };
+        let columns = places(&mullions, left, frame_width - right);
+        let rows = places(&transoms, bottom, frame_height - top);
+        let grid = if divided { division_grid(json) } else { None };
+        let fields = rows
+            .iter()
+            .enumerate()
+            .map(|(row, &up)| {
+                columns
+                    .iter()
+                    .enumerate()
+                    .map(|(column, &across)| {
+                        let cell = grid
+                            .and_then(|grid| grid.get(row)?.as_array()?.get(column))
+                            .unwrap_or(&Value::Null);
+                        let text = |key: &str| cell.get(key).and_then(Value::as_str);
+                        DivisionField {
+                            operation: text("operation")
+                                .and_then(FieldOperation::from_value)
+                                .unwrap_or(FieldOperation::Fixed),
+                            hinge: match text("hinge") {
+                                Some("right") => FieldHinge::Right,
+                                _ => FieldHinge::Left,
+                            },
+                            across,
+                            up,
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        Self {
+            mullions,
+            transoms,
+            columns,
+            rows,
+            fields,
+        }
+    }
+
+    /// The mullions, in the order of the record.
+    pub fn mullions(&self) -> &[DivisionBar] {
+        &self.mullions
+    }
+
+    /// The transoms, in the order of the record.
+    pub fn transoms(&self) -> &[DivisionBar] {
+        &self.transoms
+    }
+
+    /// Where the columns of fields lie across the frame, from its left seen from outside:
+    /// between its sides and the mullions, in the order of their positions.
+    pub fn columns(&self) -> &[[f64; 2]] {
+        &self.columns
+    }
+
+    /// Where the rows of fields lie up the frame, from its bottom: between its bottom and top
+    /// and the transoms, in the order of their positions.
+    pub fn rows(&self) -> &[[f64; 2]] {
+        &self.rows
+    }
+
+    /// The fields, row by row from the bottom, each row from the left seen from outside: one
+    /// per place between the mullions and transoms.
+    pub fn fields(&self) -> &[Vec<DivisionField>] {
+        &self.fields
+    }
+}
+
+impl DivisionBar {
+    /// Where its middle lies (metres): from the left of the frame seen from outside for a
+    /// mullion, above its bottom for a transom.
+    pub fn position(&self) -> f64 {
+        self.position
+    }
+
+    /// Its width in the view (metres).
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    /// From where to where it reaches: its position less and plus half its width, rounded
+    /// to 1e-9 m.
+    pub fn extent(&self) -> [f64; 2] {
+        [
+            self.position - self.width / 2.0,
+            self.position + self.width / 2.0,
+        ]
+        .map(round_coordinate)
+    }
+}
+
+impl FieldOperation {
+    /// The operation named so in a record: `fixed`, `turn`, `tiltTurn` or `tilt`.
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "fixed" => Some(Self::Fixed),
+            "turn" => Some(Self::Turn),
+            "tiltTurn" => Some(Self::TiltTurn),
+            "tilt" => Some(Self::Tilt),
+            _ => None,
+        }
+    }
+
+    /// Whether a field of it opens and so has a sash.
+    pub fn opens(self) -> bool {
+        self != Self::Fixed
+    }
+}
+
+impl DivisionField {
+    pub fn operation(&self) -> FieldOperation {
+        self.operation
+    }
+
+    /// The side it hangs on, seen from outside, for a field that turns (`left` without one);
+    /// `None` for a fixed field and one that only tilts.
+    pub fn hinge(&self) -> Option<FieldHinge> {
+        matches!(
+            self.operation,
+            FieldOperation::Turn | FieldOperation::TiltTurn
+        )
+        .then_some(self.hinge)
+    }
+
+    /// From where to where it reaches across the frame, from its left seen from outside.
+    pub fn across(&self) -> [f64; 2] {
+        self.across
+    }
+
+    /// From where to where it reaches up the frame, from its bottom.
+    pub fn up(&self) -> [f64; 2] {
+        self.up
+    }
+
+    /// The width of its sash (Flügelrahmen) round its glass for a field that opens, 5 cm;
+    /// `None` for a fixed field, whose glass sits in the frame.
+    pub fn sash_width(&self) -> Option<f64> {
+        self.operation.opens().then_some(SASH_WIDTH)
+    }
+
+    /// Where its glass lies, across and up: the field less its sash on every side.
+    pub fn glass(&self) -> [[f64; 2]; 2] {
+        let sash = self.sash_width().unwrap_or(0.0);
+        [self.across, self.up].map(|[from, to]| [from + sash, to - sash].map(round_coordinate))
     }
 }
 

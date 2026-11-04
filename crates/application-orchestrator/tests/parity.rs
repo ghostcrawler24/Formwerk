@@ -691,6 +691,151 @@ fn leeres_fenster() {
     );
 }
 
+/// The mullions or transoms `key` of a division with a row per `[position, width]` (#341).
+fn bars(key: &str, bars: &[[f64; 2]]) -> serde_json::Value {
+    let rows: Vec<serde_json::Value> = bars
+        .iter()
+        .map(|[position, width]| {
+            json!([
+                { "key": "position", "value": position },
+                { "key": "width", "value": width }
+            ])
+        })
+        .collect();
+    json!({ "key": key, "value": rows })
+}
+
+/// The fields of a division with a row per `[operation, hinge]`, `""` for no hinge (#341).
+fn division_fields(fields: &[[&str; 2]]) -> serde_json::Value {
+    let rows: Vec<serde_json::Value> = fields
+        .iter()
+        .map(|[operation, hinge]| {
+            let hinge = if hinge.is_empty() {
+                serde_json::Value::Null
+            } else {
+                json!(hinge)
+            };
+            json!([
+                { "key": "operation", "value": operation },
+                { "key": "hinge", "value": hinge }
+            ])
+        })
+        .collect();
+    json!({ "key": "division.fields", "value": rows })
+}
+
+#[test]
+fn fenster_teilung() {
+    check_parity(
+        "fenster-teilung",
+        "Teilung des Fensters (#341): ein Fenster mit einem Pfosten und zwei Drehflügeln, ein \
+         Pfosten außerhalb des Rahmens und zwei sich überlappende (blockiert), ohne Pfosten, die \
+         Teilung aus und ein Pfosten daran (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "division", "value": true },
+                        bars("division.mullions", &[[0.49, 0.08]]),
+                        division_fields(&[["turn", "left"], ["turn", "right"]])
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([bars("division.mullions", &[[0.9, 0.08]])]),
+            ),
+            change_window(
+                "window-001",
+                json!([bars("division.mullions", &[[0.3, 0.1], [0.32, 0.1]])]),
+            ),
+            change_window("window-001", json!([bars("division.mullions", &[])])),
+            change_window("window-001", json!([{ "key": "division", "value": false }])),
+            change_window(
+                "window-001",
+                json!([bars("division.mullions", &[[0.49, 0.08]])]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_oberlicht() {
+    check_parity(
+        "fenster-oberlicht",
+        "Oberlicht (#341): ein Fenster mit einem Kämpfer, unten ein Drehkippflügel, oben ein \
+         Kippflügel, ein Kämpfer ohne Breite (blockiert), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "division", "value": true },
+                        bars("division.transoms", &[[0.9, 0.06]])
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([division_fields(&[["tiltTurn", "left"], ["tilt", ""]])]),
+            ),
+            change_window(
+                "window-001",
+                json!([bars("division.transoms", &[[0.9, 0.0]])]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fensterband() {
+    check_parity(
+        "fensterband",
+        "Fensterband (#341): ein Fenster 4,20 m breit mit fünf Pfosten und sechs Feldern, die \
+         Felder geändert, sieben Felder für sechs Plätze (blockiert), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    3.0,
+                    json!([
+                        { "key": "width", "value": 4.2 },
+                        { "key": "division", "value": true },
+                        bars(
+                            "division.mullions",
+                            &[[0.7, 0.06], [1.4, 0.06], [2.1, 0.06], [2.8, 0.06], [3.5, 0.06]]
+                        )
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([division_fields(&[
+                    ["turn", "left"],
+                    ["fixed", ""],
+                    ["fixed", ""],
+                    ["fixed", ""],
+                    ["fixed", ""],
+                    ["turn", "right"]
+                ])]),
+            ),
+            change_window("window-001", json!([division_fields(&[["fixed", ""]; 7])])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn laibung_schraeg_und_anschlag() {
     check_parity(

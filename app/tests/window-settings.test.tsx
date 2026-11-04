@@ -160,7 +160,7 @@ test("a click in the hole of a window selects it and highlights it; Tab steps fr
   expect(highlighted(plan)).toEqual(["window-003"]);
 });
 
-test("a double click on a window opens its settings in the groups Lage, Maße, Höhe, Rahmen, Verglasung, Fensterbank, Laibung, Darstellung and Allgemein; OK changes it", async () => {
+test("a double click on a window opens its settings in the groups Lage, Maße, Höhe, Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Darstellung and Allgemein; OK changes it", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
@@ -178,6 +178,7 @@ test("a double click on a window opens its settings in the groups Lage, Maße, H
     "Maße",
     "Höhe",
     "Rahmen",
+    "Teilung",
     "Verglasung",
     "Fensterbank",
     "Laibung",

@@ -24,6 +24,7 @@ import {
   openingsOf,
   overlapErrors,
   windowBoundErrors,
+  inFieldOrder,
   windowValues,
   withWindowValue,
   type MockWindowParameters,
@@ -179,7 +180,9 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
         return invalid(`invalid change: ${id} is no 3D Object of the project`);
       }
       let next: MockWindowParameters = { ...values };
-      for (const { key, value } of settings) {
+      // In the order of the fields, like the kernel: the mullions and transoms of a division
+      // before its fields, which take their places (#341).
+      for (const { key, value } of inFieldOrder(settings)) {
         next = withWindowValue(next, key, key === "description" && value === "" ? null : value);
       }
       // A setting whose condition does not hold afterwards, like the kernel (#333).
@@ -273,7 +276,10 @@ export function sprayOpening(
     const settings = MOCK_WINDOW_PRESET_PARAMETERS.map(({ key }) => ({
       key,
       value: key in saved ? (saved[key] ?? null) : (MOCK_WINDOW_PRESETS[key] ?? null),
-    })).filter(({ key, value }) => value !== null && value !== (values[key] ?? null));
+    })).filter(
+      ({ key, value }) =>
+        value !== null && JSON.stringify(value) !== JSON.stringify(values[key] ?? null),
+    );
     if (settings.length === 0) {
       return noChange();
     }

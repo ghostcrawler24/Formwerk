@@ -160,6 +160,16 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `frame.widths.right` (Ansichtsbreite rechts), im Record `parameters.frame.widths.right`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
 - `frame.depth` (Rahmentiefe), im Record `parameters.frame.depth`: Länge in m; Grenzen: > 0; nur mit windowKind = standard
 - `frame.materialRef` (Baustoff Rahmen), im Record `parameters.frame.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `division` (Teilung), im Record `parameters.division`: true oder false; nur mit windowKind = standard
+- `division.mullions` (Pfosten), im Record `parameters.division.mullions`: Tabelle, eine Zeile je Pfosten mit diesen Spalten; nur mit division = true
+  - `position` (Lage von links): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.transoms` (Kämpfer), im Record `parameters.division.transoms`: Tabelle, eine Zeile je Kämpfer mit diesen Spalten; nur mit division = true
+  - `position` (Lage von unten): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.fields` (Felder), im Record `parameters.division.fields`: Tabelle, eine Zeile je Feld mit diesen Spalten; nur mit division = true
+  - `operation` (Öffnungsart): eins von `fixed` (Fest), `turn` (Dreh), `tiltTurn` (Drehkipp), `tilt` (Kipp)
+  - `hinge` (Anschlag): eins von `left` (Links), `right` (Rechts); darf leer sein
 - `glazing.thickness` (Glasdicke), im Record `parameters.glazing.thickness`: Länge in m; Grenzen: > 0; nur mit windowKind = standard
 - `glazing.materialRef` (Baustoff Glas), im Record `parameters.glazing.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
 - `glazing.panes` (Scheiben), im Record `parameters.glazing.panes`: ganze Zahl; Grenzen: ≥ 1, ≤ 3; nur mit windowKind = standard
@@ -192,6 +202,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.
 - Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.
 - Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.
+- Die Teilung (division, nur beim Fenster standard) teilt den Rahmen mit Pfosten (division.mullions, Lage der Mitte von links von außen gesehen) und Kämpfern (division.transoms, Lage der Mitte von unten), je mit Breite größer als 0, im Rahmenmaß gemessen und ganz in der lichten Rahmenöffnung; jedes Feld dazwischen ist breiter als 0. Die Felder (division.fields) sind ein Raster: die Reihen zwischen den Kämpfern von unten, in jeder ein Feld je Platz zwischen den Pfosten von links, je mit Öffnungsart (operation fixed, turn, tiltTurn, tilt) und Anschlag (hinge left oder right); ohne Raster ist jedes Feld fest.
 - Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.
 - Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).

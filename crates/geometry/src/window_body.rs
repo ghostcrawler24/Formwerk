@@ -1,6 +1,8 @@
 //! The body of a window (#333, ADR 0006): its frame, glass and sills as extrusions, boxes in
 //! the frame of reference of its wall, together one solid and one display mesh with the ID of
-//! the window; and its pieces of the floor plan, analytically like the wall's. The window
+//! the window; and its pieces of the floor plan, analytically like the wall's. Since #341 the
+//! frame is divided by mullions and transoms into fields, each with its glass and, if it
+//! opens, its sash, where the Project Kernel's typed opening parameters put them. The window
 //! stays flat: in an arc wall it stands on the chord between its ends on the arc. The hole
 //! it sits in is the wall's ([`crate::WallOpening`]).
 
@@ -45,6 +47,9 @@ pub struct WindowBody {
     pub frame: Option<[f64; 4]>,
     /// The thickness of the glass, in the middle of the frame; `None` for an empty window.
     pub glass: Option<f64>,
+    /// The division of the frame into fields (#341); `None` for an empty window, whose glass,
+    /// if any, fills the frame.
+    pub division: Option<DivisionBody>,
     /// The sill inside and the sill outside, while they are switched on.
     pub sills: [Option<SillBody>; 2],
 }
@@ -59,6 +64,29 @@ pub struct SillBody {
     pub thickness: f64,
     /// How far it reaches beyond the rough opening on either side (metres).
     pub side_overhang: f64,
+}
+
+/// The division of a [`WindowBody`] (#341), in the frame size: across from the left of the
+/// frame seen from outside, up from its bottom (metres).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DivisionBody {
+    /// Where each mullion reaches across; it runs the whole height inside the frame.
+    pub mullions: Vec<[f64; 2]>,
+    /// Where each transom reaches up; it runs across each column between the mullions.
+    pub transoms: Vec<[f64; 2]>,
+    /// Where the columns of fields reach across, between the frame and the mullions.
+    pub columns: Vec<[f64; 2]>,
+    /// The fields, each with its glass and its sash if it opens.
+    pub fields: Vec<FieldBody>,
+}
+
+/// A field of a [`DivisionBody`]: where it reaches across and up, and the width of its sash
+/// round its glass; `None` for a fixed field, whose glass fills it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FieldBody {
+    pub across: [f64; 2],
+    pub up: [f64; 2],
+    pub sash: Option<f64>,
 }
 
 impl From<&OpeningParameters> for WindowBody {
@@ -88,6 +116,23 @@ impl From<&OpeningParameters> for WindowBody {
             glass: parts
                 .and_then(|parts| parts.glazing())
                 .map(|glazing| glazing.thickness()),
+            division: parts
+                .and_then(|parts| parts.division())
+                .map(|division| DivisionBody {
+                    mullions: division.mullions().iter().map(|bar| bar.extent()).collect(),
+                    transoms: division.transoms().iter().map(|bar| bar.extent()).collect(),
+                    columns: division.columns().to_vec(),
+                    fields: division
+                        .fields()
+                        .iter()
+                        .flatten()
+                        .map(|field| FieldBody {
+                            across: field.across(),
+                            up: field.up(),
+                            sash: field.sash_width(),
+                        })
+                        .collect(),
+                }),
             sills: [
                 sill(parts.and_then(|parts| parts.sill_interior())),
                 sill(parts.and_then(|parts| parts.sill_exterior())),
@@ -109,10 +154,14 @@ struct Part {
 
 impl WindowBody {
     /// The parts of the window, in the order of their names: the four members of the frame
-    /// (`frame`), the glass (`glass`), the sill inside (`sill-interior`) and outside
-    /// (`sill-exterior`). The jambs of the frame run its whole height, the head and the
-    /// bottom between them; the glass fills the frame, in the middle of its depth; a sill lies
-    /// on the bottom of the rough opening, from the frame to beyond the face of the wall.
+    /// (`frame`), the mullions (`mullion`), the transoms (`transom`), the sashes (`sash`), the
+    /// glass (`glass`), the sill inside (`sill-interior`) and outside (`sill-exterior`). The
+    /// jambs of the frame run its whole height, the head and the bottom between them; a
+    /// mullion runs the height inside the frame, a transom across each column between the
+    /// mullions (#341); a sash is a frame of its own round the glass of a field that opens,
+    /// as deep as the frame; the glass fills each field or its sash, in the middle of the
+    /// depth of the frame; a sill lies on the bottom of the rough opening, from the frame to
+    /// beyond the face of the wall.
     fn parts(&self) -> Vec<Part> {
         let length = self.chord_length();
         let gap = self.installation_gap;
@@ -151,14 +200,66 @@ impl WindowBody {
             up_from += width_bottom;
             up_to -= width_top;
         }
-        if let Some(thickness) = self.glass {
-            let middle = (outer + inner) / 2.0;
-            parts.push(Part {
-                name: "glass",
-                along: [along_from, along_to],
-                across: [middle - thickness / 2.0, middle + thickness / 2.0],
-                up: [up_from, up_to],
-            });
+        let middle = (outer + inner) / 2.0;
+        let glass = |along: [f64; 2], up: [f64; 2], thickness: f64| Part {
+            name: "glass",
+            along,
+            across: [middle - thickness / 2.0, middle + thickness / 2.0],
+            up,
+        };
+        match (&self.division, self.glass) {
+            (Some(division), glass_thickness) => {
+                // From the frame size, across from its left seen from outside and up from its
+                // bottom, into the chord and up the wall.
+                let frame_from = gap;
+                let frame_to = length - gap;
+                let along = |[from, to]: [f64; 2]| match self.exterior_side {
+                    WallSide::Left => [frame_to - to, frame_to - from],
+                    WallSide::Right => [frame_from + from, frame_from + to],
+                };
+                let base = floor + bottom + gap;
+                let up = |[from, to]: [f64; 2]| [base + from, base + to];
+                let member = |name: &'static str, along: [f64; 2], up: [f64; 2]| Part {
+                    name,
+                    along,
+                    across: frame_across,
+                    up,
+                };
+                for &mullion in &division.mullions {
+                    parts.push(member("mullion", along(mullion), [up_from, up_to]));
+                }
+                for &transom in &division.transoms {
+                    for &column in &division.columns {
+                        parts.push(member("transom", along(column), up(transom)));
+                    }
+                }
+                let mut panes = Vec::new();
+                for field in &division.fields {
+                    let [a0, a1] = along(field.across);
+                    let [u0, u1] = up(field.up);
+                    let sash = field.sash.unwrap_or(0.0);
+                    if field.sash.is_some() {
+                        parts.extend([
+                            member("sash", [a0, a0 + sash], [u0, u1]),
+                            member("sash", [a1 - sash, a1], [u0, u1]),
+                            member("sash", [a0 + sash, a1 - sash], [u0, u0 + sash]),
+                            member("sash", [a0 + sash, a1 - sash], [u1 - sash, u1]),
+                        ]);
+                    }
+                    if let Some(thickness) = glass_thickness {
+                        panes.push(glass(
+                            [a0 + sash, a1 - sash],
+                            [u0 + sash, u1 - sash],
+                            thickness,
+                        ));
+                    }
+                }
+                parts.extend(panes);
+            }
+            (None, Some(thickness)) => {
+                parts.push(glass([along_from, along_to], [up_from, up_to], thickness));
+            }
+            (None, None) => {}
         }
         let [exterior_face, interior_face] = self.wall_faces;
         let inwards = (interior_face - exterior_face).signum();

@@ -54,7 +54,7 @@ Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](
 
 ## Fenster
 
-**Stand:** Als Parameter des Haupt-Nodes gebaut mit [#331](https://github.com/ghostcrawler24/Formwerk/issues/331) (Lage, Rohbaumaß, Brüstungshöhe, Außenseite) und [#333](https://github.com/ghostcrawler24/Formwerk/issues/333) (Einbaufuge, Einbauposition, Rahmen, Verglasung, Fensterbank, leeres Fenster; Feldnamen in [Fenster und Tür › Gebaut in M5](../zeichenwerkzeuge/fenster-tuer.md#gebaut-in-m5)); die Node-Ansicht selbst kommt mit M11.
+**Stand:** Als Parameter des Haupt-Nodes gebaut mit [#331](https://github.com/ghostcrawler24/Formwerk/issues/331) (Lage, Rohbaumaß, Brüstungshöhe, Außenseite), [#333](https://github.com/ghostcrawler24/Formwerk/issues/333) (Einbaufuge, Einbauposition, Rahmen, Verglasung, Fensterbank, leeres Fenster) und [#341](https://github.com/ghostcrawler24/Formwerk/issues/341) (Teilung mit Pfosten, Kämpfern und Feldern mit Öffnungsart und Anschlag, Oberlicht, Fensterband; Feldnamen in [Fenster und Tür › Gebaut in M5](../zeichenwerkzeuge/fenster-tuer.md#gebaut-in-m5)); die Node-Ansicht selbst kommt mit M11.
 
 - **Haupt-Node:**
   - Host-Wand, Abstand der Mitte vom Wandanfang, Breite, Höhe

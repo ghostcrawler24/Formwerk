@@ -10,6 +10,7 @@
 
 import type {
   ParameterDefinition,
+  ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
   SceneOpening,
@@ -39,6 +40,22 @@ const FRAME_SIDES = "frame.sides";
 
 /** The sides of the frame, seen from outside, in the core's order. */
 const FRAME_SIDE_KEYS = ["top", "bottom", "left", "right"] as const;
+
+/** Key of the division of the window (#341), on while its record has it. */
+const DIVISION = "division";
+
+/** The tables of the mullions and of the transoms of the division, rows `{position, width}`. */
+const BARS = ["division.mullions", "division.transoms"] as const;
+
+/**
+ * The table of the fields of the division, one row `{operation, hinge}` per field, row by row
+ * from the bottom; the mock keeps them flat, as many to a row as there are places between the
+ * mullions, `null` for none (every field fixed).
+ */
+const FIELDS = "division.fields";
+
+/** A field of a division that does not open. */
+const FIXED_FIELD: ParameterSetting[] = [{ key: "operation", value: "fixed" }];
 
 /** The parameter list of the window, as the kernel describes it, with the mock's Layers. */
 export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
@@ -99,6 +116,16 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
       material(`${key}.materialRef`, `Baustoff ${side}`, "sill", on),
     ];
   };
+  const divided = onlyWith(DIVISION, true);
+  const bars = (key: string, label: string, position: string) =>
+    parameter(key, label, "division", "table", {
+      ...divided,
+      rowLabel: label,
+      columns: [
+        parameter("position", position, "division", "length"),
+        parameter("width", "Breite", "division", "length", greaterThanZero),
+      ],
+    });
   const side = (key: string, label: string) =>
     parameter(`frame.widths.${key}`, label, "frame", "length", {
       ...greaterThanZero,
@@ -149,6 +176,30 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
     side("right", "Ansichtsbreite rechts"),
     parameter("frame.depth", "Rahmentiefe", "frame", "length", { ...greaterThanZero, ...standardWindow }),
     material("frame.materialRef", "Baustoff Rahmen", "frame", standardWindow),
+    parameter(DIVISION, "Teilung", "division", "switch", standardWindow),
+    bars(BARS[0], "Pfosten", "Lage von links"),
+    bars(BARS[1], "Kämpfer", "Lage von unten"),
+    parameter(FIELDS, "Felder", "division", "table", {
+      ...divided,
+      rowLabel: "Feld",
+      columns: [
+        parameter("operation", "Öffnungsart", "division", "choice", {
+          options: [
+            { value: "fixed", label: "Fest" },
+            { value: "turn", label: "Dreh" },
+            { value: "tiltTurn", label: "Drehkipp" },
+            { value: "tilt", label: "Kipp" },
+          ],
+        }),
+        parameter("hinge", "Anschlag", "division", "choice", {
+          optional: true,
+          options: [
+            { value: "left", label: "Links" },
+            { value: "right", label: "Rechts" },
+          ],
+        }),
+      ],
+    }),
     parameter("glazing.thickness", "Glasdicke", "glazing", "length", {
       ...greaterThanZero,
       ...standardWindow,
@@ -199,6 +250,10 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
   "frame.widths.right": 0.07,
   "frame.depth": 0.07,
   "frame.materialRef": null,
+  [DIVISION]: false,
+  [BARS[0]]: [],
+  [BARS[1]]: [],
+  [FIELDS]: [],
   "glazing.thickness": 0.024,
   "glazing.materialRef": null,
   "glazing.panes": 2,
@@ -234,7 +289,168 @@ export function windowValues(values: MockWindowParameters): MockWindowParameters
   if (values[WINDOW_KIND] === "empty") {
     read[FRAME_SIDES] = null;
   }
+  // The division (#341): each row with its position, as the core reads a table; without
+  // fields of its own a fixed field for each place.
+  const [rows, perRow] = gridSize(values);
+  const fields = storedFields(values) ?? Array.from({ length: rows * perRow }, () => FIXED_FIELD);
+  read[DIVISION] = values[DIVISION] === true;
+  for (const key of BARS) {
+    read[key] = withPositions(
+      barsOf(values, key).map(([position, width]) => [
+        { key: "position", value: position },
+        { key: "width", value: width },
+      ]),
+    );
+  }
+  read[FIELDS] = withPositions(
+    fields.map((field) =>
+      ["operation", "hinge"].map((key) => ({
+        key,
+        value: field.find((cell) => cell.key === key)?.value ?? null,
+      })),
+    ),
+  );
   return read;
+}
+
+/**
+ * `settings` in the order of the parameter list of the window, as the core writes them: the
+ * mullions and transoms of a division before its fields (#341).
+ */
+export function inFieldOrder<T extends { readonly key: string }>(settings: readonly T[]): T[] {
+  const place = (key: string) => {
+    const index = MOCK_WINDOW_PARAMETERS.findIndex((parameter) => parameter.key === key);
+    return index === -1 ? MOCK_WINDOW_PARAMETERS.length : index;
+  };
+  return [...settings].sort((a, b) => place(a.key) - place(b.key));
+}
+
+/** `rows` each with the cell `row`, its position, after its columns, as the core reads them. */
+function withPositions(rows: ParameterSetting[][]): ParameterSetting[][] {
+  return rows.map((row, position) => [...row, { key: "row", value: position }]);
+}
+
+/** The rows `[position, width]` of the mullions or transoms `key` of `values`, none if off. */
+function barsOf(values: MockWindowParameters, key: string): [number, number][] {
+  const rows = values[DIVISION] === true ? values[key] : null;
+  return (Array.isArray(rows) ? rows : []).map((row) =>
+    (["position", "width"] as const).map((column) => {
+      const value = row.find((cell) => cell.key === column)?.value;
+      return typeof value === "number" ? value : 0;
+    }) as [number, number],
+  );
+}
+
+/** How many rows of fields the division of `values` has, and how many fields per row. */
+function gridSize(values: MockWindowParameters): [number, number] {
+  return [barsOf(values, BARS[1]).length + 1, barsOf(values, BARS[0]).length + 1];
+}
+
+/** The fields of the division of `values` as they stand in its record, flat; `null` for none. */
+function storedFields(values: MockWindowParameters): ParameterSetting[][] | null {
+  const fields = values[DIVISION] === true ? values[FIELDS] : null;
+  return Array.isArray(fields) && fields.length > 0 ? fields : null;
+}
+
+/** The cells of `rows` with a value that are columns, as the core writes a table. */
+function cellsOf(rows: ParameterSetting[][], columns: readonly string[]): ParameterSetting[][] {
+  return rows.map((row) =>
+    row.filter(({ key, value }) => columns.includes(key) && value !== null),
+  );
+}
+
+/** `fields` flat in rows of `perRow`, each row and then the grid filled with fixed fields. */
+function fittedFields(fields: ParameterSetting[][], rows: number, perRow: number): ParameterSetting[][] {
+  const length = Math.max(rows, Math.ceil(fields.length / perRow)) * perRow;
+  return Array.from({ length }, (_, place) => fields[place] ?? FIXED_FIELD);
+}
+
+/**
+ * `values` with the table `key` of the division set to `rows` as the core writes it (#341),
+ * while the division is on: the mullions or transoms with the fields fitted to their places,
+ * the fields as many to a row as there are places between the mullions.
+ */
+function withDivisionTable(
+  values: MockWindowParameters,
+  key: string,
+  rows: ParameterSetting[][],
+): MockWindowParameters {
+  if (values[DIVISION] !== true) {
+    return values;
+  }
+  const next: MockWindowParameters = { ...values };
+  if (key === FIELDS) {
+    const [count, perRow] = gridSize(values);
+    const fields = cellsOf(rows, ["operation", "hinge"]);
+    next[FIELDS] = fields.length === 0 ? null : fittedFields(fields, count, perRow);
+    return next;
+  }
+  const [rowsBefore, perRowBefore] = gridSize(values);
+  next[key] = cellsOf(rows, ["position", "width"]);
+  const fields = storedFields(values);
+  if (fields !== null) {
+    const [count, perRow] = gridSize(next);
+    const grid = Array.from({ length: rowsBefore }, (_, row) =>
+      fields.slice(row * perRowBefore, (row + 1) * perRowBefore),
+    );
+    next[FIELDS] = Array.from({ length: count }, (_, row) =>
+      Array.from({ length: perRow }, (_, place) => grid[row]?.[place] ?? FIXED_FIELD),
+    ).flat();
+  }
+  return next;
+}
+
+/**
+ * The kernel's messages of what the division of `values` holds that does not fit its frame
+ * (#341), after the window: mullions and transoms without width or outside the frame, fields
+ * not wider (higher) than zero, a grid that does not fit them.
+ */
+function divisionErrors(values: MockWindowParameters): string[] {
+  if (values[DIVISION] !== true || values[WINDOW_KIND] === "empty") {
+    return [];
+  }
+  const read = windowValues(values);
+  const width = (side: string) => Number(read[`frame.widths.${side}`]);
+  const clear: [number, number][] = [
+    [width("left"), Number(read.frameWidth) - width("right")],
+    [width("bottom"), Number(read.frameHeight) - width("top")],
+  ].map(([from, to]) => [roundCoordinate(from), roundCoordinate(to)]);
+  const messages: string[] = [];
+  BARS.forEach((key, axis) => {
+    const [from, to] = clear[axis];
+    const [place, wide] = axis === 0 ? ["column", "wider"] : ["row", "higher"];
+    const extents = barsOf(values, key).map(([position, barWidth]) => [
+      roundCoordinate(position - barWidth / 2),
+      roundCoordinate(position + barWidth / 2),
+      barWidth,
+    ]);
+    let inside = true;
+    extents.forEach(([start, end, barWidth], index) => {
+      if (barWidth <= 0) {
+        messages.push(`${key} ${index + 1} width must be greater than zero`);
+        inside = false;
+      } else if (start < from || end > to) {
+        messages.push(`${key} ${index + 1} must lie inside the frame from ${from} to ${to}`);
+        inside = false;
+      }
+    });
+    if (!inside) {
+      return;
+    }
+    let edge = from;
+    [...extents, [to, to]].forEach(([start, end], index) => {
+      if (roundCoordinate(start - edge) <= 0) {
+        messages.push(`${FIELDS} ${place} ${index + 1} must be ${wide} than zero`);
+      }
+      edge = end;
+    });
+  });
+  const fields = storedFields(values);
+  const [rows, perRow] = gridSize(values);
+  if (fields !== null && fields.length !== rows * perRow) {
+    messages.push(`${FIELDS} must be a grid of ${rows} × ${perRow} fields (rows × columns)`);
+  }
+  return messages;
 }
 
 /**
@@ -261,17 +477,19 @@ export function withWindowValue(
         delete next[`frame.widths.${side}`];
       }
     }
-  } else if (["sillInterior", "sillExterior"].includes(key) && value !== true) {
+  } else if (["sillInterior", "sillExterior", DIVISION].includes(key) && value !== true) {
     for (const field of Object.keys(next).filter((other) => other.startsWith(`${key}.`))) {
       delete next[field];
     }
+  } else if (([...BARS, FIELDS] as string[]).includes(key)) {
+    return withDivisionTable(next, key, Array.isArray(value) ? value : []);
   }
   // A width of a side only while they are per side, a value of a sill only while it is on.
   const [owner] = key.split(".");
   const intoExisting =
     key.startsWith("frame.widths.")
       ? next[FRAME_SIDES] === "perSide"
-      : ["sillInterior", "sillExterior"].includes(owner) && key !== owner
+      : ["sillInterior", "sillExterior", DIVISION].includes(owner) && key !== owner
         ? next[owner] === true
         : true;
   if (key === "frameWidth" || key === "frameHeight" || !intoExisting) {
@@ -304,7 +522,8 @@ function boundsText({ min, max }: ParameterDefinition): string {
 /**
  * The kernel's Validation Errors of the window `opening` with the values `values` (#333): each
  * value outside the bounds of its field (not the rough opening, which has its own), then each
- * width of the frame of a standard window that is not less than half the frame size across it.
+ * width of the frame of a standard window that is not less than half the frame size across it,
+ * then what its division holds that does not fit the frame (#341).
  */
 export function windowBoundErrors(
   opening: SceneOpening,
@@ -360,6 +579,7 @@ export function windowBoundErrors(
       }
     }
   }
+  messages.push(...divisionErrors(values));
   return messages.map((message) => ({
     severity: "error",
     entityId: opening.entityId,

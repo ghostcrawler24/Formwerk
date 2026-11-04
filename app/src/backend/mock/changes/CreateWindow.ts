@@ -12,6 +12,7 @@ import {
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESETS,
+  inFieldOrder,
   openingEnds,
   openingsOf,
   overlapErrors,
@@ -64,7 +65,8 @@ export function createWindow(window: NewWindow): MockChange {
     for (const [key, value] of Object.entries(MOCK_WINDOW_PRESETS)) {
       values = withWindowValue(values, key, value);
     }
-    for (const { key, value } of window.parameters) {
+    // In the order of the fields, like the kernel: a division before its tables (#341).
+    for (const { key, value } of inFieldOrder(window.parameters)) {
       values = withWindowValue(values, key, value);
     }
     values.exteriorSide = window.exteriorSide;

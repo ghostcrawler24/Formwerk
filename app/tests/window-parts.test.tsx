@@ -86,6 +86,7 @@ test("the settings of a window have the groups Rahmen, Verglasung and Fensterban
     "Maße",
     "Höhe",
     "Rahmen",
+    "Teilung",
     "Verglasung",
     "Fensterbank",
     "Laibung",

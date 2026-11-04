@@ -123,6 +123,64 @@ fn a_window_is_one_mesh_of_its_own_with_frame_glass_and_sills_and_the_surfaces_o
     assert_eq!(meshes_of(&result.state, "wall-001").len(), 1);
 }
 
+/// The mullions or transoms `key` of a division with a row per `[position, width]` (#341).
+fn bars(key: &str, bars: &[[f64; 2]]) -> ParameterSetting {
+    set(
+        key,
+        ParameterValue::Rows(
+            bars.iter()
+                .map(|&[position, width]| {
+                    vec![
+                        set("position", ParameterValue::Number(position)),
+                        set("width", ParameterValue::Number(width)),
+                    ]
+                })
+                .collect(),
+        ),
+    )
+}
+
+#[test]
+fn the_mullions_of_a_divided_window_are_cut_in_the_floor_plan_and_have_the_surface_of_the_frame() {
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let _folder = project(&mut orchestrator);
+
+    // The standard window, its frame 0.98 m wide, with two mullions 6 cm wide into three
+    // fields.
+    let result = orchestrator
+        .create_window(&window(vec![
+            text("frame.materialRef", "material-005"),
+            set("division", ParameterValue::Switch(true)),
+            bars("division.mullions", &[[0.35, 0.06], [0.63, 0.06]]),
+        ]))
+        .unwrap();
+
+    assert_accepted(&result);
+    let scene = ground(&result.state);
+    let contours = scene
+        .lines
+        .iter()
+        .filter(|line| line.entity_id == "window-001" && line.kind == LineKind::Contour)
+        .count();
+    // The two jambs, the two mullions and the glass of the three fields.
+    assert_eq!(contours, 7);
+    let meshes = meshes_of(&result.state, "window-001");
+    let groups: Vec<(&str, Option<&str>)> = meshes[0]
+        .groups
+        .iter()
+        .map(|group| (group.name.as_str(), group.surface_id.as_deref()))
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            ("frame", Some("surface-005")),
+            ("mullion", Some("surface-005")),
+            ("glass", None)
+        ]
+    );
+}
+
 #[test]
 fn an_empty_window_without_sills_has_no_mesh() {
     let user_data = UserDataFolder::new();

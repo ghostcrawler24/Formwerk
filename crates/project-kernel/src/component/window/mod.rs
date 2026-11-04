@@ -1,6 +1,7 @@
 //! Fenster (`window`): an opening in a wall (see `opening/`), its height above the floor of
 //! the wall in `parameters.sillHeight` (Brüstungshöhe), its fields as a table (`fields.rs`,
-//! #331; frame, glazing, sills and installation since #333, with their bounds checked here)
+//! #331; frame, glazing, sills and installation since #333, the division by mullions and
+//! transoms since #341, with their bounds checked here)
 //! and „Fenster anlegen“ (`window_creation.rs`).
 
 pub(crate) mod fields;
@@ -36,6 +37,7 @@ impl ComponentModule for Window {
             "Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.",
             "Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.",
             "Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.",
+            "Die Teilung (division, nur beim Fenster standard) teilt den Rahmen mit Pfosten (division.mullions, Lage der Mitte von links von außen gesehen) und Kämpfern (division.transoms, Lage der Mitte von unten), je mit Breite größer als 0, im Rahmenmaß gemessen und ganz in der lichten Rahmenöffnung; jedes Feld dazwischen ist breiter als 0. Die Felder (division.fields) sind ein Raster: die Reihen zwischen den Kämpfern von unten, in jeder ein Feld je Platz zwischen den Pfosten von links, je mit Öffnungsart (operation fixed, turn, tiltTurn, tilt) und Anschlag (hinge left oder right); ohne Raster ist jedes Feld fest.",
             "Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.",
             "Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.",
             "Das Fenster liegt auf einem Layer des Projekts (layerRef).",
@@ -72,7 +74,7 @@ impl ComponentModule for Window {
             let json = edits
                 .object_mut(id)
                 .expect("a component with a readable record can be edited");
-            for setting in settings {
+            for setting in fields::in_field_order(settings) {
                 fields::write(json, setting);
             }
             let values = values_of(self, snapshot, &list, json);
@@ -97,7 +99,10 @@ impl ComponentModule for Window {
     ) -> Vec<ValidationDiagnostic> {
         let mut diagnostics = opening::validate(snapshot, record, json, &self.kind(), "sillHeight");
         let id = string_field(json, "id").unwrap_or("<unknown>");
-        diagnostics.extend(fields::bound_errors(json).into_iter().map(|message| {
+        let messages = fields::bound_errors(json)
+            .into_iter()
+            .chain(fields::division_errors(json));
+        diagnostics.extend(messages.map(|message| {
             ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
                 format!("window opening {id} {message}"),
