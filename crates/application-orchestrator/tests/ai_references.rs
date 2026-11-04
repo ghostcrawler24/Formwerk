@@ -107,7 +107,7 @@ fn an_order_without_a_reference_has_only_the_key_values_in_the_context() {
 }
 
 #[test]
-fn a_reference_to_a_storey_names_its_components_and_one_to_a_window_gives_no_parameters() {
+fn a_reference_to_a_storey_names_its_components_and_one_to_a_window_gives_its_parameters() {
     let user_data = UserDataFolder::new();
     let provider = answering();
     let (orchestrator, _project, other) = open_with_two_walls(&user_data, provider.clone());
@@ -119,15 +119,14 @@ fn a_reference_to_a_storey_names_its_components_and_one_to_a_window_gives_no_par
     );
 
     // Only the referenced part: the other wall shows up there only as a component of the
-    // Storey, and a window has no parameter list of its own, so no parameters but its
-    // description (#283).
+    // Storey, and the window gives its parameters since it has typed ones (#331).
     let (_, referenced) = context
         .split_once("Referenziert")
         .expect("a referenced part");
     assert!(referenced.contains("storey-ground"), "{referenced}");
     assert!(referenced.contains(&other), "{referenced}");
     assert!(referenced.contains("window-001"), "{referenced}");
-    assert!(!referenced.contains("sillHeight"), "{referenced}");
+    assert!(referenced.contains("sillHeight"), "{referenced}");
     assert!(!referenced.contains("Unbekannt"), "{referenced}");
 }
 
