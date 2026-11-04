@@ -173,6 +173,52 @@ test("an arc angle in the Werkzeug-Voreinstellungen, e.g. picked up with the Pip
   );
 });
 
+test("the slab tool on „Kreis“ and on an arc segment leaves the wall tool on „Einzeln“, drawing a straight wall, and its segment on „Gerade“ (#329)", async () => {
+  const backend = musterhausBackend();
+  const createWall = vi.spyOn(backend, "createWall");
+  const plan = await openWallTool(backend);
+  await expectMethod("Einzeln");
+  const segment = async (name: string) =>
+    within(await screen.findByRole("toolbar", { name: "Segment" })).getByRole("button", { name });
+
+  // The slab tool: „Kreis“, then „Polygon“ with the next piece an arc, given up with Escape.
+  fireEvent.click(await findToolButton("Decke"));
+  await chooseMethod("Kreis");
+  await expectMethod("Kreis");
+  await chooseMethod("Polygon");
+  click(plan, 0, 0);
+  fireEvent.click(await segment("Bogen: drei Punkte"));
+  expect(await segment("Bogen: drei Punkte")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  // The wall tool as it was: „Einzeln“, and two clicks make a straight wall (the presets of
+  // the mock hold no arc angle).
+  fireEvent.click(await findToolButton("Wand"));
+  await expectMethod("Einzeln");
+  click(plan, 0, 2);
+  click(plan, 4, 2);
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.lastCall?.[0].parameters.map(({ key }) => key)).not.toContain("arcAngle");
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.scenes[0].walls.map(({ arcAngle }) => arcAngle)).toEqual(
+    [0],
+  );
+
+  // „Polywand“ starts its next piece straight.
+  await chooseMethod("Polywand");
+  click(plan, 0, 4);
+  expect(await segment("Gerade")).toHaveAttribute("aria-pressed", "true");
+
+  // And the other way round: an arc of the Polywand leaves the slab tool as it was.
+  fireEvent.click(await segment("Bogen: drei Punkte"));
+  expect(await segment("Bogen: drei Punkte")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  fireEvent.click(await findToolButton("Decke"));
+  await expectMethod("Polygon");
+  click(plan, 0, 6);
+  expect(await segment("Gerade")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("„Polywand“ draws point by point and ends with Enter: the walls go as one open chain „Wände anlegen“, one Undo Step", async () => {
   const backend = musterhausBackend();
   const createWalls = vi.spyOn(backend, "createWalls");
