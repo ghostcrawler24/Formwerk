@@ -118,9 +118,14 @@ test("@ searches Storeys, components and parameters and a pick puts #id or #id.p
   type("Mach @höhe");
   await waitFor(() =>
     expect(suggestions()).toEqual(
-      ["wall-001", "wall-002", "wall-003", "wall-004"].map((id) =>
-        expect.stringContaining(`#${id}.height`),
-      ),
+      [
+        "wall-001.height",
+        "window-001.height",
+        "window-001.sillHeight",
+        "wall-002.height",
+        "wall-003.height",
+        "wall-004.height",
+      ].map((reference) => expect.stringContaining(`#${reference}`)),
     ),
   );
   fireEvent.click(within(chat()).getByRole("option", { name: /#wall-003\.height/ }));
