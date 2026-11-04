@@ -144,6 +144,35 @@ test("„Einzeln“ draws one wall from two clicks with „Wand anlegen“, as b
   expect(createWall).toHaveBeenCalledWith(sentWall([0, 0], [4, 0]));
 });
 
+test("an arc angle in the Werkzeug-Voreinstellungen, e.g. picked up with the Pipette from an arc wall, bends no wall: „Einzeln“, chosen from the start, and „Rechteck“ draw straight walls (#329)", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") } },
+    toolPresets: { wall: { arcAngle: -197.6710293287206 } },
+  });
+  const createWall = vi.spyOn(backend, "createWall");
+  const createWalls = vi.spyOn(backend, "createWalls");
+  const plan = await openWallTool(backend);
+  await expectMethod("Einzeln");
+
+  click(plan, 0, 0);
+  click(plan, 4, 0);
+  await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+  expect(createWall.mock.lastCall?.[0].parameters.map(({ key }) => key)).not.toContain("arcAngle");
+
+  await chooseMethod("Rechteck");
+  click(plan, 0, 2);
+  click(plan, 4, 5);
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+  for (const wall of createWalls.mock.lastCall?.[0] ?? []) {
+    expect(wall.parameters.map(({ key }) => key)).not.toContain("arcAngle");
+  }
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.scenes[0].walls.map(({ arcAngle }) => arcAngle)).toEqual(
+    [0, 0, 0, 0, 0],
+  );
+});
+
 test("„Polywand“ draws point by point and ends with Enter: the walls go as one open chain „Wände anlegen“, one Undo Step", async () => {
   const backend = musterhausBackend();
   const createWalls = vi.spyOn(backend, "createWalls");

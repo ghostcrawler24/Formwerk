@@ -35,8 +35,8 @@ export interface PlannedWall {
   readonly end: ConnectedPoint;
   /**
    * The arc angle of the wall, as `placement.arcAngle` (degrees, positive bulging left, 0
-   * straight), for a method that draws arcs; left out, the wall is as the
-   * Werkzeug-Voreinstellungen say.
+   * straight), for a method that draws arcs; left out, the wall is straight, whatever arc
+   * angle the Werkzeug-Voreinstellungen hold (#329).
    */
   readonly arcAngle?: number;
 }

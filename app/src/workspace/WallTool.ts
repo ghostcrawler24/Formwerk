@@ -667,9 +667,10 @@ function useWallInstance({
 }
 
 /**
- * The new wall `wall` on `storeyId` with the presets `loaded`, as sent; a wall with an arc
- * angle of its method has that one instead of any of the presets (none for 0, straight),
- * and with the active Layer `layer` (#177) that one instead of the presets' (`null`: theirs).
+ * The new wall `wall` on `storeyId` with the presets `loaded`, as sent; its arc angle is that
+ * of its method, never one of the presets (none for 0 or none, straight): one the Pipette took
+ * from an arc wall would bend every wall of „Einzeln“ or „Rechteck“ (#329). With the active
+ * Layer `layer` (#177) it has that one instead of the presets' (`null`: theirs).
  */
 function newWall(
   storeyId: string,
@@ -677,13 +678,10 @@ function newWall(
   loaded: WallPresets,
   layer: string | null,
 ): NewWall {
-  const arced =
-    arcAngle === undefined
-      ? loaded.parameters
-      : [
-          ...loaded.parameters.filter(({ key }) => key !== "arcAngle"),
-          ...(arcAngle === 0 ? [] : [{ key: "arcAngle", value: arcAngle }]),
-        ];
+  const arced = [
+    ...loaded.parameters.filter(({ key }) => key !== "arcAngle"),
+    ...(arcAngle === undefined || arcAngle === 0 ? [] : [{ key: "arcAngle", value: arcAngle }]),
+  ];
   const parameters =
     layer === null
       ? arced
