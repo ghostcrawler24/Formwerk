@@ -29,6 +29,7 @@ import type {
   NewWindow,
   MultiplyOpening,
   OpeningMove,
+  OpeningRehost,
   ObjectParameter,
   ObjectTransform,
   ParameterDefinition,
@@ -99,6 +100,7 @@ import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
 import { multiplyOpening } from "./mock/changes/MultiplyOpening";
+import { rehostOpening } from "./mock/changes/RehostOpening";
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
@@ -878,6 +880,15 @@ export class MockBackendClient implements BackendClient {
       multiplyOpening(multiply),
       "Öffnung multiplizieren",
       "Die Öffnung wurde nicht multipliziert",
+    );
+  }
+
+  /** „In andere Wand verschieben“ (#338), see {@link rehostOpening}. */
+  rehostOpening(rehost: OpeningRehost): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      rehostOpening(rehost),
+      "Öffnung in andere Wand verschieben",
+      "Die Öffnung wurde nicht in die andere Wand verschoben",
     );
   }
 

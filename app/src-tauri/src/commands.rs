@@ -19,10 +19,10 @@ use application_orchestrator::ai::{
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
     Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectParameter, ObjectTransform, OpeningMove, Orchestrator, ParameterDefinition,
-    ParameterSetting, ProjectSettings, ProjectState, RecentProject, RenovationFilter,
-    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust, WallChain, WallCurve,
-    WallSplit, WallTrim,
+    NewWindow, ObjectParameter, ObjectTransform, OpeningMove, OpeningRehost, Orchestrator,
+    ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState, RecentProject,
+    RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust,
+    WallChain, WallCurve, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -530,6 +530,18 @@ backend_commands! {
     /// and a distance that is not finite are an error with the kernel's text.
     fn multiply_opening(multiply_opening: MultiplyOpening) -> Result<ChangeResult, ErrorMessage>
         => multiply_opening(&multiply_opening);
+
+    /// „In andere Wand verschieben“: puts the window or door `rehost.entityId` into the wall
+    /// `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
+    /// axis); it keeps ID and values, its file goes into the folder of the new wall, and a
+    /// wall running the other way swaps the sides so that outside stays outside. Accepted, it
+    /// is the Undo Step „Öffnung in andere Wand verschieben“; one reaching beyond the wall
+    /// only has a warning. An overlap with another opening is `blocked`, nothing is written,
+    /// and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
+    /// that is no window or door, a host that is no wall and a centre that is not finite are an
+    /// error with the kernel's text.
+    fn rehost_opening(rehost: OpeningRehost) -> Result<ChangeResult, ErrorMessage>
+        => rehost_opening(&rehost);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

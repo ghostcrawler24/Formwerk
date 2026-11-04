@@ -58,6 +58,7 @@ mod history;
 mod model_commit;
 mod opening_move;
 mod opening_multiply;
+mod opening_rehost;
 mod parameters;
 mod plan_pen_sets;
 mod project_settings;
@@ -97,6 +98,7 @@ pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
+pub use opening_rehost::OpeningRehost;
 pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,

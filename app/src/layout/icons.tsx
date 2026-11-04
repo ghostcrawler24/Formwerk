@@ -208,6 +208,8 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   multiply: <path d="M2 6.5h3.5v5H2zM7.3 6.5h3.5v5H7.3zM12.5 6.5H16v5h-3.5z" strokeLinejoin="round" />,
   // An opening in a wall with an arrow to each side (Entlang der Wand verschieben, #337).
   "move-along": <path d="M2 14.5h14M6.5 4.5h5v7h-5zM4 6.5 1.5 8 4 9.5M14 6.5 16.5 8 14 9.5" />,
+  // An opening in the upper wall with an arrow down into the lower wall (In andere Wand verschieben, #338).
+  rehost: <path d="M2 4.5h14M2 14.5h14M6.5 2.5h5v4h-5zM9 7.5v5M7.3 11l1.7 1.7 1.7-1.7" />,
   // A straight line bent into an arc (Kante krümmen).
   curve: <path d="M2.5 14C5 4 13 4 15.5 14M2.5 14h13" strokeDasharray="1.5 1.5" />,
 

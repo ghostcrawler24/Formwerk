@@ -23,6 +23,7 @@ use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
 use crate::opening_move::OpeningMove;
 use crate::opening_multiply::MultiplyOpening;
+use crate::opening_rehost::OpeningRehost;
 use crate::restoration::undo_and_redo;
 use crate::slab_cutout::NewSlabCutout;
 use crate::slab_edit::SlabOutlineEdit;
@@ -291,6 +292,14 @@ pub enum ProjectChange {
     /// one that overlaps another opening is a Validation Error that blocks the whole change
     /// (ADR 0014).
     MultiplyOpening(MultiplyOpening),
+    /// „In andere Wand verschieben“ (#338): a window or door goes into another wall and keeps
+    /// its ID and values. `references.hostRef` names the new wall, its file goes into the
+    /// folder of that wall (the old file is gone) and its centre along the new wall is given.
+    /// A wall running the other way swaps the sides, so that the side in the room stays. An ID
+    /// that is no window or door, a host that is no wall and a centre that is not finite are an
+    /// invalid change; an opening reaching beyond the new wall only gets a Validation Warning,
+    /// an overlap with another opening of it is a Validation Error that blocks it (ADR 0014).
+    RehostOpening(OpeningRehost),
 }
 
 /// Input of „Wand anlegen“, in metres.

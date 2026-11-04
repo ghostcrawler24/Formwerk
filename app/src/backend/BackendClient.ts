@@ -29,6 +29,7 @@ export type {
   OpeningKind,
   MultiplyOpening,
   OpeningMove,
+  OpeningRehost,
   OutlineOperation,
   OutlinePoint,
   OutlineRing,

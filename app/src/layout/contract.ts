@@ -318,6 +318,7 @@ export type ActionIcon =
   | "multiply"
   | "curve"
   | "move-along"
+  | "rehost"
   // The tool *Decke* and its method Polygon (#303).
   | "slab"
   | "polygon"

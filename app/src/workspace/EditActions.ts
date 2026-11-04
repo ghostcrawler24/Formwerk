@@ -41,6 +41,7 @@ import { MULTIPLY_OPENING_ACTION } from "./MultiplyOpeningAction";
 import { MULTIPLY_ACTION } from "./MultiplyAction";
 import type { MultiplyAction, MultiplyActionChoice, StartRow } from "./Multiplying";
 import { OFFSET_ACTION } from "./OffsetAction";
+import { REHOST_ACTION } from "./RehostAction";
 import type { PetPaletteEntry } from "./PetPalette";
 import { RAISE_ACTION } from "./RaiseAction";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
@@ -113,6 +114,8 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   MOVE_ALONG_ACTION,
   // #339: likewise on a selection of windows and doors only.
   MULTIPLY_OPENING_ACTION,
+  // #338
+  REHOST_ACTION,
 ];
 
 /**

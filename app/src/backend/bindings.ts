@@ -737,6 +737,25 @@ async multiplyOpening(multiplyOpening: MultiplyOpening) : Promise<Result<ChangeR
 }
 },
 /**
+ * „In andere Wand verschieben“: puts the window or door `rehost.entityId` into the wall
+ * `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
+ * axis); it keeps ID and values, its file goes into the folder of the new wall, and a
+ * wall running the other way swaps the sides so that outside stays outside. Accepted, it
+ * is the Undo Step „Öffnung in andere Wand verschieben“; one reaching beyond the wall
+ * only has a warning. An overlap with another opening is `blocked`, nothing is written,
+ * and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
+ * that is no window or door, a host that is no wall and a centre that is not finite are an
+ * error with the kernel's text.
+ */
+async rehostOpening(rehost: OpeningRehost) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("rehost_opening", { rehost }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2420,6 +2439,22 @@ export type OpeningMove = {
 entityId: string; 
 /**
  * The distance of its centre from the start of the axis of its wall, along the axis.
+ */
+centerDistance: number }
+/**
+ * The new host and the new centre of a window or door, as the UI sends it; in metres.
+ */
+export type OpeningRehost = { 
+/**
+ * ID of the window or door.
+ */
+entityId: string; 
+/**
+ * ID of the wall that hosts it from now on.
+ */
+hostRef: string; 
+/**
+ * The distance of its centre from the start of the axis of the new wall, along the axis.
  */
 centerDistance: number }
 /**

@@ -111,7 +111,7 @@ async function centres(backend: MockBackendClient): Promise<Record<string, numbe
   );
 }
 
-test("on a selected window the Pet Palette offers only „Entlang der Wand verschieben“, started by the click; the target click moves the centre along the wall and ignores the way across it", async () => {
+test("on a selected window the Pet Palette offers only the actions of openings, „Entlang der Wand verschieben“ started by the click; the target click moves the centre along the wall and ignores the way across it", async () => {
   const backend = musterhausBackend();
   const moveOpenings = vi.spyOn(backend, "moveOpenings");
   const plan = await openPlan(backend);
@@ -120,7 +120,11 @@ test("on a selected window the Pet Palette offers only „Entlang der Wand versc
 
   click(plan, ON_WINDOW_001);
 
-  expect(entries()).toEqual(["Entlang der Wand verschieben", "Öffnung multiplizieren"]);
+  expect(entries()).toEqual([
+    "Entlang der Wand verschieben",
+    "Öffnung multiplizieren",
+    "In andere Wand verschieben",
+  ]);
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   click(plan, { x: 1.5, y: 0.4 });
 

@@ -22,6 +22,7 @@ use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
 use crate::opening_move::move_openings;
 use crate::opening_multiply::multiply_opening;
+use crate::opening_rehost::rehost_opening;
 use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
@@ -401,6 +402,11 @@ impl ProjectChange {
                 "Öffnung multiplizieren",
                 "Die Öffnung wurde nicht multipliziert",
                 move |snapshot| multiply_opening(snapshot, multiply),
+            ),
+            Self::RehostOpening(rehost) => ChangeDescription::new(
+                "Öffnung in andere Wand verschieben",
+                "Die Öffnung wurde nicht in die andere Wand verschoben",
+                move |snapshot| rehost_opening(snapshot, rehost),
             ),
         }
     }

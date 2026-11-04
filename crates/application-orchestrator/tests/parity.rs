@@ -462,6 +462,46 @@ fn oeffnung_multiplizieren() {
 }
 
 #[test]
+fn oeffnung_andere_wand() {
+    check_parity(
+        "oeffnung-andere-wand",
+        "„In andere Wand verschieben“ (#338): ein Fenster in eine Wand gleicher Richtung, eines \
+         in eine Wand in Gegenrichtung (die Seite im Raum bleibt), eines auf ein anderes \
+         (blockiert), eines über das Wandende hinaus (Warnung), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [6.0, 3.0])])),
+            call("createWall", json!([wall([6.0, 6.0], [0.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.5, "center", "left")]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-001", "hostRef": "wall-002", "centerDistance": 3.0 }]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-002", "hostRef": "wall-003", "centerDistance": 2.0 }]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-002", "hostRef": "wall-002", "centerDistance": 3.4 }]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-002", "hostRef": "wall-002", "centerDistance": 5.8 }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn fenster_loeschen() {
     check_parity(
         "fenster-loeschen",

@@ -4,10 +4,10 @@
 
 use project_kernel::{
     AiAccess, Clipboard, CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform,
-    OpeningAnchor, OpeningMove, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement,
-    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation,
-    WallAdjust, WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide,
-    WallSplit, WallTrim, load_project,
+    OpeningAnchor, OpeningMove, OpeningRehost, OutlineOperation, OutlineRing, ProjectChange,
+    RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry,
+    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEdge, WallEnd,
+    WallEndRef, WallSide, WallSplit, WallTrim, load_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -484,6 +484,16 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Öffnung wurde nicht verschoben",
             false,
         ),
+        (
+            ProjectChange::RehostOpening(OpeningRehost {
+                entity_id: "window-001".to_string(),
+                host_ref: "wall-002".to_string(),
+                center_distance: 2.0,
+            }),
+            "Öffnung in andere Wand verschieben",
+            "Die Öffnung wurde nicht in die andere Wand verschoben",
+            false,
+        ),
     ]
 }
 
@@ -522,10 +532,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::Paste { .. } => 28,
         ProjectChange::CreateWindow(_) => 29,
         ProjectChange::MoveOpenings(_) => 30,
+        ProjectChange::RehostOpening(_) => 31,
     }
 }
 
-const VARIANTS: usize = 30;
+const VARIANTS: usize = 31;
 
 #[test]
 fn every_variant_is_described() {
