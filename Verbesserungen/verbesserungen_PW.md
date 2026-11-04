@@ -22,6 +22,10 @@ TO-DO (nicht in den mailensteinen):
 9. Verwenden von der UI libraries wie Kitchen, 21st.dev etc
 
 
+Verbesserungen M5 A.2 04.11.2026 (eingeplant am 04.11.2026 als Fehler-Tickets zu M5 A, [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)):
+- die einzelwand funktioniert nicht mehr und auch das pet palette ist weg → [#329](https://github.com/ghostcrawler24/Formwerk/issues/329), [#328](https://github.com/ghostcrawler24/Formwerk/issues/328)
+- wenn man eine wand zieht dan wird eine gebogene wand gezeichnet. der standart ist aber eine grade wand. → [#329](https://github.com/ghostcrawler24/Formwerk/issues/329)
+
 
 Verbesserungen M5 A 04.11.2026 (alle eingeplant am 04.11.2026 als Nachtrag zu M5 A, [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)):
 -
