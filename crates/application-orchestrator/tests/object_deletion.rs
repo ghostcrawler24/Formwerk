@@ -15,7 +15,10 @@ fn deleting_a_wall_and_rueckgaengig_bring_it_back_into_the_scene_of_its_storey()
     let project = fixture_project("valid-wall-hosted-opening");
     let mut orchestrator = orchestrator(&user_data);
     let opened = orchestrator.open_project(project.path()).unwrap();
-    assert_eq!(scene_walls(&opened), [("storey-ground", vec!["wall-001"])]);
+    assert_eq!(
+        scene_walls(&opened),
+        [("storey-ground", vec!["wall-001", "window-001"])]
+    );
 
     let deleted = orchestrator.delete_objects(&ids(&["wall-001"])).unwrap();
 
@@ -29,7 +32,7 @@ fn deleting_a_wall_and_rueckgaengig_bring_it_back_into_the_scene_of_its_storey()
     assert_accepted(&undone);
     assert_eq!(
         scene_walls(&undone.state),
-        [("storey-ground", vec!["wall-001"])]
+        [("storey-ground", vec!["wall-001", "window-001"])]
     );
     assert_eq!(history(&undone.state), (None, Some("Löschen")));
     assert!(

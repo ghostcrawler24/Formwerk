@@ -371,7 +371,10 @@ fn a_deleted_component_stays_in_the_preview_marked_deleted() {
     );
     assert_eq!(
         proposed_meshes(&set),
-        [("wall-001".to_string(), AiProposed::Deleted)]
+        [
+            ("wall-001".to_string(), AiProposed::Deleted),
+            ("window-001".to_string(), AiProposed::Deleted),
+        ]
     );
 }
 
