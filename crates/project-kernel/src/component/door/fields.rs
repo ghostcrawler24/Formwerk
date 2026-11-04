@@ -306,8 +306,12 @@ fn fields() -> Vec<DoorField> {
             |_, json| clear_size(json).map(|[_, height]| number(height)),
         ),
         // The height: reference and anchor, the threshold height (anchor at the bottom) and
-        // the head height (anchor at the top), see `opening/height.rs`.
-        DoorField::new(reference),
+        // the head height (anchor at the top), see `opening/height.rs`. A new door measures
+        // from the top of the slab below it (#348); an older one without a reference from the
+        // foot of the wall.
+        DoorField::new(reference.initial(InitialValue::Value(ParameterValue::Text(
+            "slabTop".to_string(),
+        )))),
         DoorField::new(anchor),
         DoorField::new(threshold_height),
         DoorField::new(head_height).read_by(|_, json| head_height_of(json).map(number)),

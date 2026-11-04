@@ -5,12 +5,14 @@
 //! The value is stored at the fixed edge (the anchor): `sillHeight` of a window or
 //! `thresholdHeight` of a door with the anchor at the bottom, `headHeight` with it at the
 //! top. It is measured from the reference: the floor of the wall (`wallBase`, the z of its
-//! axis), the elevation of the Base Storey of the wall (`storey`) or the project zero
-//! (`projectZero`). A record without reference and anchor is the old format: `wallBase`
-//! and `bottom`.
+//! axis), the elevation of the Base Storey of the wall (`storey`), the project zero
+//! (`projectZero`) or the top of the slab below the opening (`slabTop`, #348,
+//! `slab_below.rs`; the floor of the wall without one). A record without reference and anchor
+//! is the old format: `wallBase` and `bottom`.
 
 use serde_json::Value;
 
+use super::slab_below::slab_below;
 use crate::ProjectSnapshot;
 use crate::numerical_interpretation::{number_field, round_coordinate, wall_axis};
 use crate::object_parameters::{
@@ -40,7 +42,8 @@ pub(super) enum HeightReference {
     WallBase,
     Storey,
     ProjectZero,
-    /// The top of the slab below the door (#348): not built yet, a Validation Error.
+    /// The top of the slab below the opening at its centre (#348), the floor of the wall
+    /// without one.
     SlabTop,
 }
 
@@ -72,7 +75,7 @@ fn anchored_at_top(json: &Value) -> bool {
 
 /// The fields of the height (group Höhe): the reference it is measured from,
 /// `parameters.heightReference` (`wallBase`, `storey`, `projectZero`, and `slabTop` for the
-/// door above a slab, which only #348 builds; standard `wallBase`), the anchor,
+/// opening above a slab, #348; standard `wallBase`), the anchor,
 /// `parameters.heightAnchor` (`bottom` or `top`, standard `bottom`: the edge the value
 /// fixes, so that changing the height moves the other one), the height of the bottom edge,
 /// `parameters.<bottom_key>` (only while the anchor is at the bottom; `bottom` is its value
@@ -212,7 +215,10 @@ pub(super) fn bottom_above_floor(
     };
     let floor = wall_axis(host_json)?[0][2];
     let reference = match HeightReference::of(json)? {
-        HeightReference::WallBase | HeightReference::SlabTop => 0.0,
+        HeightReference::WallBase => 0.0,
+        HeightReference::SlabTop => {
+            slab_below(snapshot, host_json, json).map_or(0.0, |slab| slab.top - floor)
+        }
         HeightReference::ProjectZero => -floor,
         HeightReference::Storey => {
             let base_storey = host_json

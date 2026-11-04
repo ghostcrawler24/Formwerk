@@ -612,9 +612,6 @@ export function windowBoundErrors(
     }
   }
   messages.push(...divisionErrors(values));
-  if (values.heightReference === "slabTop") {
-    messages.push("heightReference slabTop is not available yet");
-  }
   return messages.map((message) => ({
     severity: "error",
     entityId: opening.entityId,

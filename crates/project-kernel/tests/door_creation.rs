@@ -136,6 +136,7 @@ fn creating_a_door_writes_one_file_in_the_folder_of_its_wall_with_a_new_id() {
             "parameters": {
                 "opening": { "centerDistanceAlongHost": 2.0, "width": 0.9, "height": 2.1 },
                 "installationGap": 0.01,
+                "heightReference": "slabTop",
                 "thresholdHeight": 0.0,
                 "hingeSide": "left",
                 "swingSide": "right",

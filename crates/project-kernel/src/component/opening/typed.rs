@@ -13,6 +13,7 @@ use super::OpeningPlacement;
 use super::fields::{installation_gap, installation_position};
 use super::height::bottom_above_floor;
 use super::reveal::OpeningReveal;
+use super::slab_below::slab_below_derivation_input;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::component_module;
 use crate::component::door::fields as door_fields;
@@ -181,10 +182,11 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                     object.id(),
                     DerivedOutputKind::OpeningParameters,
                     &format!(
-                        "{}{}{}",
+                        "{}{}{}{}",
                         record.text(),
                         met_derivation_input(snapshot, &[host_id.to_string()]),
-                        materials_derivation_input(snapshot, &materials)
+                        materials_derivation_input(snapshot, &materials),
+                        slab_below_derivation_input(snapshot, host_json, json),
                     ),
                 ),
                 reveal: OpeningReveal::of(json),
@@ -245,7 +247,8 @@ fn ends_in_plan(host_json: &Value, center_distance: f64, width: f64) -> Option<[
 /// Parameters of a window or a door as the kernel interprets its Project Record.
 /// `metadata().cache_key()` is its ID plus the hash of its Project Record's text and of the
 /// Project Record, CAD entries, Storeys and Layer of its host wall (its body sits in the
-/// wall): it changes whenever one of them changes.
+/// wall): it changes whenever one of them changes. Measured from the top of the slab below it
+/// (`slabTop`, #348), it also holds the same of that slab, and of no other slab.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpeningParameters {
     entity_id: String,
@@ -390,9 +393,14 @@ impl OpeningParameters {
 
 /// The derivation input of the openings the wall `wall_id` hosts, in the order of the
 /// snapshot's 3D Objects: the text of each Project Record of a window or door whose
-/// `references.hostRef` names the wall, readable or not. Empty for a wall without openings,
-/// so that its cache key stays as it was.
+/// `references.hostRef` names the wall, readable or not, and that of the slab below one
+/// measured from its top (#348). Empty for a wall without openings, so that its cache key
+/// stays as it was.
 pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str) -> String {
+    let wall_json = snapshot
+        .first_object(wall_id)
+        .and_then(|wall| snapshot.record(wall.record_path()))
+        .and_then(|record| record.json());
     snapshot
         .objects()
         .iter()
@@ -400,8 +408,12 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
         .filter_map(|object| {
             let record = snapshot.record(object.record_path())?;
             let json = record.json()?;
-            (object_host_reference(json) == Some(wall_id))
-                .then(|| format!("\n# hosts {}\n{}", object.id(), record.text()))
+            (object_host_reference(json) == Some(wall_id)).then(|| {
+                let slab = wall_json.map_or_else(String::new, |wall_json| {
+                    slab_below_derivation_input(snapshot, wall_json, json)
+                });
+                format!("\n# hosts {}\n{}{slab}", object.id(), record.text())
+            })
         })
         .collect()
 }

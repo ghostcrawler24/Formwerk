@@ -185,7 +185,8 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   width: 1,
   height: 2.1,
   installationGap: 0.01,
-  heightReference: null,
+  // A new door measures its threshold from the top of the slab below it (#348).
+  heightReference: "slabTop",
   heightAnchor: null,
   thresholdHeight: 0,
   headHeight: null,
@@ -311,9 +312,7 @@ export function doorBoundErrors(
     recordPath: openingRecordPath(opening),
     message: `door opening ${opening.entityId} ${message}`,
   });
-  const slabTop: ProjectDiagnostic[] =
-    values.heightReference === "slabTop" ? [error("heightReference slabTop is not available yet")] : [];
-  const errors = slabTop.concat(MOCK_DOOR_PARAMETERS.flatMap((parameter) => {
+  const errors = MOCK_DOOR_PARAMETERS.flatMap((parameter) => {
     const { key, min, max } = parameter;
     const value = values[key];
     if (["width", "height"].includes(key) || (min === null && max === null) || typeof value !== "number") {
@@ -322,7 +321,7 @@ export function doorBoundErrors(
     const above = min === null || value > min.value || (min.inclusive && value === min.value);
     const below = max === null || value < max.value || (max.inclusive && value === max.value);
     return above && below ? [] : [error(`${key} must be ${boundsText(parameter)}`)];
-  }));
+  });
   if (values["leaf.kind"] !== "glazedCutout") {
     return errors;
   }

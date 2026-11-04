@@ -5,9 +5,8 @@
 
 use project_kernel::{
     ChangeOutcome, ChangeStatus, NewWall, NewWindow, OpeningAnchor, OpeningParameters,
-    ParameterGroup, ParameterSetting, ParameterValue, ProjectChange, StoreyEntry,
-    ValidationSeverity, WallSide, apply_change, derive_opening_parameters, load_project,
-    parameter_list,
+    ParameterGroup, ParameterSetting, ParameterValue, ProjectChange, StoreyEntry, WallSide,
+    apply_change, derive_opening_parameters, load_project, parameter_list,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -253,20 +252,11 @@ fn an_opening_that_no_longer_fits_the_wall_carries_the_warning() {
 }
 
 #[test]
-fn the_reference_slab_top_is_refused_until_the_slab_below_the_door_exists() {
+fn a_window_may_measure_from_the_top_of_the_slab_below_it_and_without_one_from_the_wall_base() {
+    // #348: the project has no slab, so the sill stays 0.8 m above the floor of the wall.
     let fixture = with_window(vec![number("sillHeight", 0.8)]);
-    let outcome = apply_change(
-        fixture.path(),
-        &change(vec![text("heightReference", "slabTop")]),
-    )
-    .unwrap();
-    assert!(
-        outcome
-            .report()
-            .diagnostics()
-            .iter()
-            .any(|diagnostic| diagnostic.severity() == ValidationSeverity::Error)
-    );
+    accepted(&fixture, change(vec![text("heightReference", "slabTop")]));
+    assert_eq!(edges(&fixture), [0.8, 2.2]);
 }
 
 #[test]

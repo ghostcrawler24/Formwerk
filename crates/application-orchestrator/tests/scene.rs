@@ -10,6 +10,7 @@ use application_orchestrator::{
     SceneEmission, SceneFaceGroup, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
     ScenePen, SceneSurface, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
+use application_orchestrator::{NewDoor, OpeningAnchor, WallSide};
 
 mod support;
 use support::{
@@ -1209,4 +1210,66 @@ fn a_wall_standing_in_a_slab_of_concrete_shows_its_cut_layer_and_is_built_again_
     let mut rebuilt = engine.built_walls()[built..].to_vec();
     rebuilt.dedup();
     assert_eq!(rebuilt, ["wall-001", "slab-001"]);
+}
+
+#[test]
+fn a_door_measured_from_the_slab_below_it_moves_in_the_scene_when_the_slab_changes() {
+    // #348: a slab 0.25 m thick, its top raised to 0.1 m, a wall standing in it and a new door
+    // with the Werkzeug-Voreinstellungen, which measure its threshold from the top of the slab.
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(project.path()).unwrap();
+    let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+        .map(|point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
+        .to_vec();
+    let slab = orchestrator
+        .create_slab(&NewSlab {
+            base_storey: "storey-ground".to_string(),
+            outline,
+            parameters: vec![
+                ParameterSetting::number("thickness", 0.25),
+                ParameterSetting::number("baseOffset", 0.1),
+            ],
+        })
+        .unwrap();
+    assert_eq!(slab.status, ChangeStatus::Accepted, "{:?}", slab.report);
+    orchestrator
+        .create_wall(&wall_from([0.5, 1.0], [3.5, 1.0]))
+        .unwrap();
+    let presets = orchestrator.tool_presets("door").unwrap();
+    let door = orchestrator
+        .create_door(&NewDoor {
+            host_ref: "wall-001".to_string(),
+            distance: 1.5,
+            anchor: OpeningAnchor::Center,
+            hinge_side: WallSide::Left,
+            swing_side: WallSide::Left,
+            parameters: presets,
+        })
+        .unwrap();
+    assert_eq!(door.status, ChangeStatus::Accepted, "{:?}", door.report);
+    let edges = |state: &ProjectState| -> Vec<[f64; 2]> {
+        state.scenes[0]
+            .openings
+            .iter()
+            .flatten()
+            .map(|opening| [opening.bottom, opening.top])
+            .collect()
+    };
+    assert_eq!(edges(&door.state), [[0.1, 2.2]]);
+
+    let raised = orchestrator
+        .change_object_parameters(
+            &["slab-001".to_string()],
+            &[ParameterSetting::number("baseOffset", 0.15)],
+        )
+        .unwrap();
+
+    assert_eq!(raised.status, ChangeStatus::Accepted, "{:?}", raised.report);
+    assert_eq!(edges(&raised.state), [[0.15, 2.25]]);
 }

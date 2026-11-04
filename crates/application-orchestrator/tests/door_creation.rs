@@ -179,7 +179,7 @@ fn the_presets_of_the_door_start_with_the_standard_values_and_live_in_the_user_f
             set("width", number(1.0)),
             set("height", number(2.1)),
             set("installationGap", number(0.01)),
-            set("heightReference", None),
+            set("heightReference", text("slabTop")),
             set("heightAnchor", None),
             set("thresholdHeight", number(0.0)),
             set("headHeight", None),

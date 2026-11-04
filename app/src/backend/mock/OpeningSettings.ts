@@ -31,6 +31,7 @@ import {
 } from "./Openings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 import { revealErrors, revealValues, sceneReveal } from "./Reveal";
+import { referenceAboveFloor } from "./SlabBelow";
 import {
   doorBoundErrors,
   doorValues,
@@ -105,15 +106,24 @@ export function openingParameters(
   if (found === null) {
     return null;
   }
-  const { opening } = found;
+  const { opening, scene } = found;
+  const given = state.parameters.get(entityId);
+  // The height is stored from its reference, the scene has it above the floor (#348).
+  const wall = scene.walls.find(({ entityId: id }) => id === opening.hostId);
+  const reference = (heightReference: ParameterValue | null | undefined) =>
+    wall === undefined
+      ? 0
+      : referenceAboveFloor(state, scene, wall, opening.centerDistance, heightReference);
   if (opening.kind === "door") {
     return doorValues({
       ...MOCK_DOOR_PRESETS,
+      // A door without its own values reads as the old format, from the floor of the wall.
+      heightReference: null,
       description: null,
-      ...state.parameters.get(entityId),
+      ...given,
       width: opening.width,
       height: roundCoordinate(opening.top - opening.bottom),
-      thresholdHeight: opening.bottom,
+      thresholdHeight: roundCoordinate(opening.bottom - reference(given?.heightReference)),
       hingeSide: opening.hingeSide ?? "left",
       swingSide: opening.swingSide ?? "left",
       ...revealValues(opening),
@@ -122,10 +132,10 @@ export function openingParameters(
   return windowValues({
     ...MOCK_WINDOW_PRESETS,
     description: null,
-    ...state.parameters.get(entityId),
+    ...given,
     width: opening.width,
     height: roundCoordinate(opening.top - opening.bottom),
-    sillHeight: opening.bottom,
+    sillHeight: roundCoordinate(opening.bottom - reference(given?.heightReference)),
     exteriorSide: opening.exteriorSide ?? "left",
     ...revealValues(opening),
   });
@@ -299,13 +309,26 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       const side = (value: ParameterValue | null | undefined) => (value === "right" ? "right" : "left");
       const isDoor = found.opening.kind === "door";
       // The value stands at the fixed edge: the anchor at the top fixes the top edge, so that
-      // a new height moves the bottom one (#334). The reference is not known to the mock: it
-      // measures from the floor of the wall.
+      // a new height moves the bottom one (#334). Of the references the mock knows only the
+      // top of the slab below the opening (#348): it measures the others from the floor of the
+      // wall.
       const edges = rules.read(next);
-      const bottom =
-        edges.heightAnchor === "top"
-          ? roundCoordinate(Number(edges.headHeight) - Number(next.height))
-          : Number(isDoor ? next.thresholdHeight : next.sillHeight);
+      const wall = found.scene.walls.find(({ entityId }) => entityId === found.opening.hostId);
+      const reference =
+        wall === undefined
+          ? 0
+          : referenceAboveFloor(
+              state,
+              found.scene,
+              wall,
+              found.opening.centerDistance,
+              edges.heightReference,
+            );
+      const bottom = roundCoordinate(
+        (edges.heightAnchor === "top"
+          ? Number(edges.headHeight) - Number(next.height)
+          : Number(isDoor ? next.thresholdHeight : next.sillHeight)) + reference,
+      );
       const opening: SceneOpening = { ...found.opening };
       delete opening.reveal;
       const reveal = sceneReveal(next);

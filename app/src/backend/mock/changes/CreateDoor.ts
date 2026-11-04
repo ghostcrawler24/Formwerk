@@ -19,11 +19,13 @@ import {
 } from "../Doors";
 import { openingEnds, openingsOf, overlapErrors } from "../Openings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
+import { referenceAboveFloor } from "../SlabBelow";
 
 /**
  * „Tür anlegen“ (#335) like the core, as „Fenster anlegen“ (`CreateWindow.ts`): the next door
  * ID, in the scene of the Storey of its wall (`scene.openings`), with the standard values of
- * the door and then `door.parameters`, its hinge side and its swing side; its centre half its
+ * the door and then `door.parameters`, its hinge side and its swing side, its threshold above
+ * the slab below it with the reference `slabTop` (#348, `SlabBelow.ts`); its centre half its
  * width after a left anchor point, at a centre one or half its width before a right one,
  * rounded to 1e-9 m. A host that is no wall, an unknown key and a computed value are the
  * kernel's errors; an overlap with another opening of the wall and a value outside its bounds
@@ -75,13 +77,17 @@ export function createDoor(door: NewDoor): MockChange {
     const doorNumber = highestNumber(entityIdsOf(project), "door", numbers.door ?? 0) + 1;
     const entityId = numberedId("door", doorNumber);
     const width = Number(values.width);
-    const bottom = Number(values.thresholdHeight);
     const centre = roundCoordinate(
       door.anchor === "left"
         ? door.distance + width / 2
         : door.anchor === "right"
           ? door.distance - width / 2
           : door.distance,
+    );
+    // From the top of the slab below it, the standard of a new door (#348).
+    const bottom = roundCoordinate(
+      Number(values.thresholdHeight) +
+        referenceAboveFloor(state, scene, wall, centre, values.heightReference),
     );
     const added: SceneOpening = {
       entityId,

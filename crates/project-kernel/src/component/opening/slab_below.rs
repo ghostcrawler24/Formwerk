@@ -1,0 +1,92 @@
+//! Die Decke unter der Öffnung (#348): what the height reference `slabTop` measures from. Of
+//! the slabs on the Base Storey of the wall whose outline holds the centre of the opening in
+//! plan (not in a cut-out), the one whose top there, with its slope, lies nearest the foot of
+//! the wall; the first of them in the order of the snapshot's 3D Objects where two lie as
+//! near. It is never stored: the kernel finds it again for every derivation, and it stands
+//! in the cache key of the opening and of its wall, no other slab.
+
+use serde_json::Value;
+
+use super::OpeningPlacement;
+use super::height::HeightReference;
+use crate::ProjectSnapshot;
+use crate::component::slab::typed::slab_top_at;
+use crate::component_kind::ComponentKind;
+use crate::derivation::met_derivation_input;
+use crate::numerical_interpretation::{wall_axis, wall_axis_arc};
+use crate::representation::string_field;
+
+/// The slab below an opening and the height of its top at the centre of the opening.
+pub(super) struct SlabBelow {
+    pub(super) id: String,
+    /// In project coordinates (metres).
+    pub(super) top: f64,
+}
+
+/// The slab below the opening `json` in its wall `host_json` (see the module); `None` without
+/// one or where the centre of the opening cannot be read.
+pub(super) fn slab_below(
+    snapshot: &ProjectSnapshot,
+    host_json: &Value,
+    json: &Value,
+) -> Option<SlabBelow> {
+    let centre = centre_in_plan(host_json, OpeningPlacement::of(json)?.center_distance)?;
+    let floor = wall_axis(host_json)?[0][2];
+    let base_storey = host_json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"))?;
+    snapshot
+        .objects()
+        .iter()
+        .filter(|object| object.kind() == &ComponentKind::Slab)
+        .filter_map(|object| {
+            let slab = snapshot.record(object.record_path())?.json()?;
+            let storey = slab
+                .get("references")
+                .and_then(|references| string_field(references, "baseStorey"));
+            (storey == Some(base_storey)).then_some(())?;
+            Some(SlabBelow {
+                id: object.id().to_string(),
+                top: slab_top_at(snapshot, slab, centre)?,
+            })
+        })
+        .min_by(|a, b| (a.top - floor).abs().total_cmp(&(b.top - floor).abs()))
+}
+
+/// The derivation input of the slab the opening `json` in its wall `host_json` measures its
+/// height from: that of [`met_derivation_input`] for the slab below it with the reference
+/// `slabTop`, else nothing, so that the cache key of an opening with another reference stays
+/// as it was.
+pub(super) fn slab_below_derivation_input(
+    snapshot: &ProjectSnapshot,
+    host_json: &Value,
+    json: &Value,
+) -> String {
+    if HeightReference::of(json) != Some(HeightReference::SlabTop) {
+        return String::new();
+    }
+    slab_below(snapshot, host_json, json).map_or_else(String::new, |slab| {
+        format!(
+            "\n# below {}",
+            met_derivation_input(snapshot, std::slice::from_ref(&slab.id))
+        )
+    })
+}
+
+/// The point `center_distance` along the axis of the wall `host_json` in plan, on the arc of
+/// an arc wall.
+fn centre_in_plan(host_json: &Value, center_distance: f64) -> Option<[f64; 2]> {
+    if let Some(arc) = wall_axis_arc(host_json)? {
+        return Some(arc.point(center_distance, 0.0));
+    }
+    let [start, end] = wall_axis(host_json)?;
+    let [dx, dy] = [end[0] - start[0], end[1] - start[1]];
+    let length = dx.hypot(dy);
+    if length == 0.0 {
+        return None;
+    }
+    Some([
+        start[0] + dx / length * center_distance,
+        start[1] + dy / length * center_distance,
+    ])
+}

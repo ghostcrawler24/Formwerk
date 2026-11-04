@@ -1,0 +1,70 @@
+/*
+ * Die Decke unter der Öffnung (#348) in the mock, like the kernel (`opening/slab_below.rs`):
+ * with the height reference `slabTop` a door or window measures its height from the top of
+ * the slab below it. Of the slabs in the scene of its wall whose outline holds the centre of the
+ * opening in plan (not in a cut-out), the one whose top there lies nearest the floor of the
+ * wall; without one the floor of the wall. The mock slopes the top only by the first slope of a
+ * slab without slope dividers, and it moves no opening when the slab below it changes.
+ */
+
+import type { ParameterValue, SceneSlab, SceneWall, StoreyScene } from "../BackendClient";
+import { enclosesPoint, holds } from "../../plan/Polygon";
+import { pointBeside, roundCoordinate } from "../../plan/WallPlan";
+import type { MockProjectState } from "./MockProject";
+
+/**
+ * How far the reference of the height of an opening `centre` metres along its wall `wall` in
+ * `scene` lies above the floor of the wall: for `slabTop` the top of the slab below it less the
+ * floor, else (and without a slab) 0, as the mock measures every other reference from the floor.
+ */
+export function referenceAboveFloor(
+  state: MockProjectState,
+  scene: StoreyScene,
+  wall: SceneWall,
+  centre: number,
+  heightReference: ParameterValue | null | undefined,
+): number {
+  if (heightReference !== "slabTop") {
+    return 0;
+  }
+  const floor = wallFloor(state, scene, wall);
+  const point = pointBeside(wall, centre, 0);
+  const tops = (scene.slabs ?? []).flatMap((slab) => {
+    const top = slabTopAt(slab, point);
+    return top === null ? [] : [top];
+  });
+  if (tops.length === 0) {
+    return 0;
+  }
+  const nearest = tops.reduce((best, top) =>
+    Math.abs(top - floor) < Math.abs(best - floor) ? top : best,
+  );
+  return roundCoordinate(nearest - floor);
+}
+
+/** The z of the floor of `wall` in `scene`: the elevation of its Storey plus its offset. */
+function wallFloor(state: MockProjectState, scene: StoreyScene, wall: SceneWall): number {
+  const elevation =
+    state.project.storeys.find((storey) => storey.id === scene.storeyId)?.elevation ?? 0;
+  return elevation + Number(state.parameters.get(wall.entityId)?.baseOffset ?? 0);
+}
+
+/** The top of `slab` at `point` in plan, where its outline holds it; else `null`. */
+function slabTopAt(slab: SceneSlab, point: [number, number]): number | null {
+  if (
+    !holds(slab.outline, point) ||
+    (slab.cutouts ?? []).some((cutout) => enclosesPoint(cutout, point))
+  ) {
+    return null;
+  }
+  const slope = (slab.slopeDividers ?? []).length === 0 ? slab.slopes?.[0] : undefined;
+  if (slope === undefined) {
+    return slab.top;
+  }
+  const length = Math.hypot(slope.direction[0], slope.direction[1]);
+  const along =
+    ((point[0] - slope.start[0]) * slope.direction[0] +
+      (point[1] - slope.start[1]) * slope.direction[1]) /
+    length;
+  return roundCoordinate(slab.top - slope.slope * along);
+}

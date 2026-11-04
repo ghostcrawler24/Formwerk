@@ -1,5 +1,5 @@
 {
-  "about": "Höhe des Fensters mit Bezug und Anker (#334): ein Fenster mit Sturz fest bei 2,10 m,          die Höhe 1,00 m verschiebt die Unterkante, der Anker zurück auf unten lässt sie stehen, der Bezug Projektnull, der Bezug Oberkante          der Decke (blockiert, bis die Decke unter der Tür kommt), Rückgängig.",
+  "about": "Höhe des Fensters mit Bezug und Anker (#334): ein Fenster mit Sturz fest bei 2,10 m,          die Höhe 1,00 m verschiebt die Unterkante, der Anker zurück auf unten lässt sie stehen, der Bezug Projektnull, der Bezug Oberkante          der Decke (ohne Decke darunter ab Wandunterkante, #348), Rückgängig.",
   "folder": "fenster-hoehe-bezug",
   "start": {
     "status": "ok",
@@ -1105,17 +1105,16 @@
       "answer": {
         "status": "ok",
         "data": {
-          "status": "blocked",
-          "report": [
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
             {
-              "severity": "error",
               "entityId": "window-001",
-              "recordPath": "objects/wall-001/window-001.json",
-              "message": "window opening window-001 heightReference slabTop is not available yet"
+              "operation": "updated",
+              "recordPath": "objects/wall-001/window-001.json"
             }
           ],
-          "message": "Die Einstellungen wurden nicht geändert: window opening window-001 heightReference slabTop is not available yet.",
-          "entries": [],
           "state": {
             "name": "fenster-hoehe-bezug",
             "units": {
@@ -1140,6 +1139,7 @@
             "geometryHints": [],
             "undo": "Einstellungen ändern",
             "undoSteps": [
+              "Einstellungen ändern",
               "Einstellungen ändern",
               "Einstellungen ändern",
               "Einstellungen ändern",
@@ -1314,6 +1314,7 @@
             "geometryHints": [],
             "undo": "Einstellungen ändern",
             "undoSteps": [
+              "Einstellungen ändern",
               "Einstellungen ändern",
               "Einstellungen ändern",
               "Einstellungen ändern",

@@ -894,7 +894,7 @@ fn fenster_rahmen() {
 fn fenster_hoehe_bezug() {
     check_parity(
         "fenster-hoehe-bezug",
-        "Höhe des Fensters mit Bezug und Anker (#334): ein Fenster mit Sturz fest bei 2,10 m,          die Höhe 1,00 m verschiebt die Unterkante, der Anker zurück auf unten lässt sie stehen, der Bezug Projektnull, der Bezug Oberkante          der Decke (blockiert, bis die Decke unter der Tür kommt), Rückgängig.",
+        "Höhe des Fensters mit Bezug und Anker (#334): ein Fenster mit Sturz fest bei 2,10 m,          die Höhe 1,00 m verschiebt die Unterkante, der Anker zurück auf unten lässt sie stehen, der Bezug Projektnull, der Bezug Oberkante          der Decke (ohne Decke darunter ab Wandunterkante, #348), Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -2973,6 +2973,38 @@ fn einfuegen() {
             call("redo", json!([])),
             call("copyToClipboard", json!([["wall-009"]])),
             call("pasteFromClipboard", json!(["storey-cellar"])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_oberkante_decke() {
+    let mut raised = slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]);
+    raised["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "baseOffset", "value": 0.1 }));
+    check_parity(
+        "tuer-oberkante-decke",
+        "Schwelle der Tür ab Oberkante der Decke (#348): eine Decke mit der Oberkante 0,10 m, \
+         eine Tür in einer Wand über ihr (Bezug Oberkante Decke, der Standard einer neuen Tür) \
+         und eine in einer Wand ohne Decke darunter (Wandunterkante), die Schwellenhöhe 0,02 m, \
+         der Bezug zurück auf Wandunterkante, Rückgängig.",
+        &[
+            call("createSlab", json!([raised])),
+            call("createWall", json!([wall([0.5, 1.0], [3.5, 1.0])])),
+            call("createWall", json!([wall([6.0, 1.0], [9.0, 1.0])])),
+            call("createDoor", json!([door("wall-001", 1.5, "left", "left")])),
+            call("createDoor", json!([door("wall-002", 1.5, "left", "left")])),
+            change_window(
+                "door-001",
+                json!([{ "key": "thresholdHeight", "value": 0.02 }]),
+            ),
+            change_window(
+                "door-001",
+                json!([{ "key": "heightReference", "value": "wallBase" }]),
+            ),
+            call("undo", json!([])),
         ],
     );
 }

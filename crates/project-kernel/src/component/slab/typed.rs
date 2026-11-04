@@ -15,9 +15,9 @@ use crate::derivation::{
     met_derivation_input, storey_derivation_input, total_thickness, wall_layers,
 };
 use crate::intersection_group::{intersected_walls, join_bodies, layer_derivation_input};
-use crate::numerical_interpretation::number_field;
+use crate::numerical_interpretation::{number_field, round_coordinate};
 use crate::plane::Point;
-use crate::polygon::Vertex;
+use crate::polygon::{Vertex, encloses_point, holds};
 use crate::representation::{ProjectSnapshot, Storey, string_field};
 
 /// Typed slab parameters of every slab whose values are readable, in the order of the
@@ -98,6 +98,33 @@ pub(super) fn slab_height(snapshot: &ProjectSnapshot, json: &Value) -> f64 {
 /// Reference Side, which validation blocks).
 pub(super) fn slab_top(snapshot: &ProjectSnapshot, json: &Value) -> f64 {
     slab_height(snapshot, json) + slab_reference_offset(snapshot, json).unwrap_or(0.0)
+}
+
+/// The height of the top face of the slab `json` at `point` in plan, where its outline holds
+/// the point and none of its cut-outs encloses it (#348, the slab below a door): its top,
+/// lower or higher by the slope of the slope area the point lies in (#314, #315), rounded to
+/// 1e-9 m. `None` where the slab is not there or cannot be read.
+pub(crate) fn slab_top_at(snapshot: &ProjectSnapshot, json: &Value, point: Point) -> Option<f64> {
+    let outline = vertices(&slab_outline(json)?);
+    if !holds(&outline, point)
+        || slab_cutouts(json)?
+            .iter()
+            .any(|cutout| encloses_point(&vertices(cutout), point))
+    {
+        return None;
+    }
+    let thicknesses: Vec<f64> = wall_layers(snapshot, json)?
+        .iter()
+        .map(WallLayer::thickness)
+        .collect();
+    let top = slab_top(snapshot, json);
+    let (slopes, _) = typed_slopes(json, &outline, top, &thicknesses);
+    // The layers above a layer in slope follow it, so the top falls as far as its face.
+    let fall = slopes
+        .iter()
+        .find(|slope| slope.area.as_ref().is_some_and(|area| holds(area, point)))
+        .map_or(0.0, |slope| slope.height - slope.height_at(point));
+    Some(round_coordinate(top - fall))
 }
 
 /// Parameters of a slab as the kernel interprets its Project Record and the CAD Attributes

@@ -8,6 +8,7 @@
 pub(in crate::component) mod fields;
 pub(crate) mod height;
 pub(crate) mod reveal;
+mod slab_below;
 pub(crate) mod typed;
 
 use std::collections::BTreeMap;
@@ -212,13 +213,9 @@ pub(super) fn validate(
         // The unreadable axis is a Validation Error of the wall itself.
         return diagnostics;
     }
-    if height::HeightReference::of(json) == Some(height::HeightReference::SlabTop) {
+    if height::HeightReference::of(json).is_none() {
         diagnostics.push(error(format!(
-            "{object_type} opening {id} heightReference slabTop is not available yet"
-        )));
-    } else if height::HeightReference::of(json).is_none() {
-        diagnostics.push(error(format!(
-            "{object_type} opening {id} heightReference must be wallBase, storey or projectZero"
+            "{object_type} opening {id} heightReference must be wallBase, storey, projectZero or slabTop"
         )));
     }
     let Some(offset) = host_json.and_then(|host_json| {
