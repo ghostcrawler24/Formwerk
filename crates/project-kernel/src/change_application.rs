@@ -21,6 +21,7 @@ use crate::connection::WallConnections;
 use crate::corner_move::CornerMove;
 use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
+use crate::opening_flip::OpeningFlip;
 use crate::opening_move::OpeningMove;
 use crate::opening_multiply::MultiplyOpening;
 use crate::opening_rehost::OpeningRehost;
@@ -315,6 +316,11 @@ pub enum ProjectChange {
     /// window or door are an invalid change; an overlap with another opening afterwards is a
     /// Validation Error that blocks it (ADR 0014).
     FitOpenings(Vec<String>),
+    /// „Links/rechts spiegeln“ and „Aufschlag wechseln“ (#342): windows and doors change their
+    /// settings under a title of their own (see [`OpeningFlip`]). A door swaps its hinge side or
+    /// its swing side, a window mirrors its division with the hinge of every field. An ID that
+    /// is no window or door and a swing of a window are an invalid change.
+    FlipOpenings(OpeningFlip),
 }
 
 /// Input of „Wand anlegen“, in metres.

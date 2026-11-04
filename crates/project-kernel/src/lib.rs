@@ -35,6 +35,7 @@ mod moving;
 mod numerical_interpretation;
 mod object_parameters;
 mod opening_fit;
+mod opening_flip;
 mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
@@ -131,6 +132,7 @@ pub use object_parameters::{
     check_tool_setting, object_parameters, parameter_list, parameter_record_path,
     preset_parameter_list, tool_standard_values,
 };
+pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
 pub use opening_rehost::OpeningRehost;

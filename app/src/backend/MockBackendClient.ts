@@ -30,6 +30,7 @@ import type {
   MultiplyOpening,
   NewDoor,
   OpeningMove,
+  OpeningFlip,
   OpeningRehost,
   ObjectParameter,
   ObjectTransform,
@@ -102,6 +103,7 @@ import { createWindow } from "./mock/changes/CreateWindow";
 import { createDoor } from "./mock/changes/CreateDoor";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
 import { fitOpenings } from "./mock/changes/FitOpenings";
+import { flipOpenings } from "./mock/changes/FlipOpenings";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
 import { multiplyOpening } from "./mock/changes/MultiplyOpening";
 import { rehostOpening } from "./mock/changes/RehostOpening";
@@ -924,6 +926,21 @@ export class MockBackendClient implements BackendClient {
       "Öffnung in andere Wand verschieben",
       "Die Öffnung wurde nicht in die andere Wand verschoben",
     );
+  }
+
+  /** „Links/rechts spiegeln“ and „Aufschlag wechseln“ (#342), see {@link flipOpenings}. */
+  flipOpenings(flip: OpeningFlip): Promise<Result<ChangeResult, ErrorMessage>> {
+    return flip.flip === "hinge"
+      ? this.#apply(
+          flipOpenings(flip),
+          "Links/rechts spiegeln",
+          "Die Öffnung wurde nicht gespiegelt",
+        )
+      : this.#apply(
+          flipOpenings(flip),
+          "Aufschlag wechseln",
+          "Der Aufschlag wurde nicht gewechselt",
+        );
   }
 
   /** „Decke anlegen“ (#303), see {@link createSlab}. */

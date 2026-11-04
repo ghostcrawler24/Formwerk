@@ -41,6 +41,7 @@ import { MULTIPLY_OPENING_ACTION } from "./MultiplyOpeningAction";
 import { MULTIPLY_ACTION } from "./MultiplyAction";
 import type { MultiplyAction, MultiplyActionChoice, StartRow } from "./Multiplying";
 import { OFFSET_ACTION } from "./OffsetAction";
+import { FLIP_HINGE_ACTION, FLIP_SWING_ACTION } from "./FlipOpeningActions";
 import { REHOST_ACTION } from "./RehostAction";
 import type { PetPaletteEntry } from "./PetPalette";
 import { RAISE_ACTION } from "./RaiseAction";
@@ -117,6 +118,9 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   MULTIPLY_OPENING_ACTION,
   // #338
   REHOST_ACTION,
+  // #342: likewise on a selection of windows and doors only; the swing only of doors.
+  FLIP_HINGE_ACTION,
+  FLIP_SWING_ACTION,
   // #347: last among the actions of openings.
   FIT_ACTION,
 ];
@@ -161,6 +165,11 @@ export interface EditActionDescription {
    * openings only, and there nothing else; on a selection with walls it is left out.
    */
   readonly forOpenings?: boolean;
+  /**
+   * The kind of opening it is for (#342), e.g. „Aufschlag wechseln“ only for doors: the Pet
+   * Palette leaves it out where the selection holds an opening of another kind.
+   */
+  readonly openingKind?: SceneOpening["kind"];
   /** Whether the context menu of the selection offers it, greyed out where it is refused. */
   readonly contextMenu?: boolean;
   /**
@@ -284,7 +293,12 @@ export function petPaletteActions(
   return offered(
     actions.filter(
       (action) =>
-        action.hotspots.includes(kind) && (action.forOpenings === true) === onlyOpenings,
+        action.hotspots.includes(kind) &&
+        (action.forOpenings === true) === onlyOpenings &&
+        (action.openingKind === undefined ||
+          (place?.openings ?? []).every(
+            (opening) => !selection.has(opening.entityId) || opening.kind === action.openingKind,
+          )),
     ),
     selection,
     walls,

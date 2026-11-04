@@ -29,6 +29,7 @@ export type {
   OpeningAnchor,
   OpeningKind,
   MultiplyOpening,
+  OpeningFlip,
   OpeningMove,
   OpeningRehost,
   OutlineOperation,

@@ -113,6 +113,7 @@ fn play(
         "fitOpenings" => orchestrator.fit_openings(&arg::<Vec<String>>(args, 0)),
         "multiplyOpening" => orchestrator.multiply_opening(&arg(args, 0)),
         "rehostOpening" => orchestrator.rehost_opening(&arg(args, 0)),
+        "flipOpenings" => orchestrator.flip_openings(&arg(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),

@@ -21,7 +21,7 @@ use super::super::opening::fields::{
 use super::super::opening::height::{head_height as head_height_of, height_fields};
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
-use crate::numerical_interpretation::round_coordinate;
+use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, ROW, json_rows,
@@ -827,6 +827,56 @@ pub(in crate::component) fn frame_size(json: &Value) -> Option<[f64; 2]> {
         let rough = opening.get(key).and_then(Value::as_f64).unwrap_or(0.0);
         round_coordinate(rough - 2.0 * gap)
     }))
+}
+
+/// Mirrors the window `json` left to right, as seen from outside (#342): the fields of every
+/// row swap places and their hinge (Anschlag), the mullions (Pfosten) stand the same distance
+/// from the right edge of the frame as they stood from the left (ascending again), and the
+/// frame widths of the left and right side swap. Mirroring twice gives back the file.
+pub(crate) fn mirror(json: &mut Value) {
+    let frame_width = frame_size(json).map(|[width, _]| width);
+    if let Some(widths) = json
+        .pointer_mut("/parameters/frame/widths")
+        .and_then(Value::as_object_mut)
+        && let (Some(left), Some(right)) =
+            (widths.get("left").cloned(), widths.get("right").cloned())
+    {
+        widths.insert("left".to_string(), right);
+        widths.insert("right".to_string(), left);
+    }
+    let Some(division) = json
+        .pointer_mut("/parameters/division")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    if let (Some(frame_width), Some(mullions)) = (
+        frame_width,
+        division.get_mut("mullions").and_then(Value::as_array_mut),
+    ) {
+        for mullion in mullions.iter_mut() {
+            if let Some(position) = mullion.get_mut("position")
+                && let Some(from_left) = position.as_f64()
+            {
+                *position = json_number(round_coordinate(frame_width - from_left));
+            }
+        }
+        mullions.reverse();
+    }
+    if let Some(rows) = division.get_mut("fields").and_then(Value::as_array_mut) {
+        for row in rows.iter_mut().filter_map(Value::as_array_mut) {
+            row.reverse();
+            for field in row.iter_mut() {
+                if let Some(hinge) = field.get_mut("hinge") {
+                    match hinge.as_str() {
+                        Some("left") => *hinge = Value::from("right"),
+                        Some("right") => *hinge = Value::from("left"),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// `frame.sides`: `perSide` for a frame with `parameters.frame.widths`, else `coupled`; none

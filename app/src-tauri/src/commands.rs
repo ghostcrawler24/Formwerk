@@ -19,10 +19,10 @@ use application_orchestrator::ai::{
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
     Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
-    NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningMove, OpeningRehost, Orchestrator,
-    ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState, RecentProject,
-    RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust,
-    WallChain, WallCurve, WallSplit, WallTrim,
+    NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
+    Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
+    RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
+    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use tauri::{State, Window};
 
@@ -542,6 +542,15 @@ backend_commands! {
     /// error with the kernel's text.
     fn rehost_opening(rehost: OpeningRehost) -> Result<ChangeResult, ErrorMessage>
         => rehost_opening(&rehost);
+
+    /// „Links/rechts spiegeln“ (`flip.flip` = `hinge`) and „Aufschlag wechseln“ (`swing`) of the
+    /// windows and doors `flip.entityIds`: a door swaps its hinge side or its swing side, a
+    /// window mirrors its division with the hinge of every field; the direction after DIN
+    /// follows. Accepted, it is the Undo Step „Links/rechts spiegeln“ or „Aufschlag wechseln“.
+    /// An ID that is no window or door and the swing of a window are an error with the
+    /// kernel's text.
+    fn flip_openings(flip: OpeningFlip) -> Result<ChangeResult, ErrorMessage>
+        => flip_openings(&flip);
 
     /// „Tür anlegen“: creates a door in the wall `door.hostRef`, its anchor point
     /// (`door.anchor` `left`, `center` or `right`) `door.distance` metres along the axis from

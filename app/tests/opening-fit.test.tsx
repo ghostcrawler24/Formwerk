@@ -204,6 +204,7 @@ test("the Pet Palette of a window offers „In Wand einpassen“ after the actio
     "Entlang der Wand verschieben",
     "Öffnung multiplizieren",
     "In andere Wand verschieben",
+    "Links/rechts spiegeln",
     "In Wand einpassen",
   ]);
 });

@@ -321,6 +321,8 @@ export type ActionIcon =
   | "rehost"
   // An opening beside its wall, brought in (In Wand einpassen, #347).
   | "fit-to-wall"
+  | "flip-hinge"
+  | "flip-swing"
   // The tool *Decke* and its method Polygon (#303).
   | "slab"
   | "polygon"

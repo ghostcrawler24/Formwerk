@@ -212,6 +212,10 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   rehost: <path d="M2 4.5h14M2 14.5h14M6.5 2.5h5v4h-5zM9 7.5v5M7.3 11l1.7 1.7 1.7-1.7" />,
   // An opening between two wall ends with an arrow into each side (In Wand einpassen, #347).
   "fit-to-wall": <path d="M2.5 3v12M15.5 3v12M5.5 9h7M7.5 7 5.5 9l2 2M10.5 7l2 2-2 2" />,
+  // A door seen from above mirrored at a dashed axis: two leaves with their hinge (Links/rechts spiegeln, #342).
+  "flip-hinge": <path d="M9 2v14M7 4.5v9L2 9zM11 4.5v9l5-4.5z" strokeLinejoin="round" />,
+  // A quarter-circle swing arc with an arrow turning it to the other side of the wall (Aufschlag wechseln, #342).
+  "flip-swing": <path d="M2 9h14M4.5 9V3M4.5 3a6 6 0 0 1 6 6M13.5 9v6M13.5 15a6 6 0 0 1-6-6" strokeLinejoin="round" />,
   // A straight line bent into an arc (Kante krümmen).
   curve: <path d="M2.5 14C5 4 13 4 15.5 14M2.5 14h13" strokeDasharray="1.5 1.5" />,
 

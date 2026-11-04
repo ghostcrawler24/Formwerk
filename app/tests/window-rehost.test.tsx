@@ -122,6 +122,7 @@ test("the Pet Palette of a selected window offers „In andere Wand verschieben�
     "Entlang der Wand verschieben",
     "Öffnung multiplizieren",
     "In andere Wand verschieben",
+    "Links/rechts spiegeln",
     "In Wand einpassen",
   ]);
 

@@ -22,6 +22,7 @@ use crate::door_creation::create_door;
 use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
 use crate::opening_fit::fit_openings;
+use crate::opening_flip::{OpeningFlipKind, flip_openings};
 use crate::opening_move::move_openings;
 use crate::opening_multiply::multiply_opening;
 use crate::opening_rehost::rehost_opening;
@@ -420,6 +421,18 @@ impl ProjectChange {
                 "Die Öffnung wurde nicht in die Wand eingepasst",
                 move |snapshot| fit_openings(snapshot, ids),
             ),
+            Self::FlipOpenings(flip) => match flip.flip {
+                OpeningFlipKind::Hinge => ChangeDescription::new(
+                    "Links/rechts spiegeln",
+                    "Die Öffnung wurde nicht gespiegelt",
+                    move |snapshot| flip_openings(snapshot, flip),
+                ),
+                OpeningFlipKind::Swing => ChangeDescription::new(
+                    "Aufschlag wechseln",
+                    "Der Aufschlag wurde nicht gewechselt",
+                    move |snapshot| flip_openings(snapshot, flip),
+                ),
+            },
         }
     }
 }

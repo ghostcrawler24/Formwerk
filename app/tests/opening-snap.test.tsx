@@ -177,7 +177,7 @@ test("moving a window along its wall snaps to the edge of the neighbour", async 
   click(plan, 4);
   expect(
     within(screen.getByRole("toolbar", { name: "Pet Palette" })).getAllByRole("button"),
-  ).toHaveLength(4);
+  ).toHaveLength(5);
   fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2.04, y: 0.4 }, CENTRE), pointerId: 1 });
   await waitFor(() => expect(markerText(plan)).toBe("An Kante von window-001"));
   click(plan, 2.04, 0.4);

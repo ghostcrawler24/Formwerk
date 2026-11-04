@@ -4,10 +4,11 @@
 
 use project_kernel::{
     AiAccess, Clipboard, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectTransform, OpeningAnchor, OpeningMove, OpeningRehost, OutlineOperation,
-    OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit,
-    SlopeOperation, StoreyEntry, Transformation, WallAdjust, WallChain, WallConnections, WallCurve,
-    WallEdge, WallEnd, WallEndRef, WallSide, WallSplit, WallTrim, load_project,
+    NewWindow, ObjectTransform, OpeningAnchor, OpeningFlip, OpeningFlipKind, OpeningMove,
+    OpeningRehost, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
+    SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation, WallAdjust,
+    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
+    WallTrim, load_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -523,6 +524,24 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Öffnung wurde nicht in die Wand eingepasst",
             false,
         ),
+        (
+            ProjectChange::FlipOpenings(OpeningFlip {
+                entity_ids: vec!["door-001".to_string()],
+                flip: OpeningFlipKind::Hinge,
+            }),
+            "Links/rechts spiegeln",
+            "Die Öffnung wurde nicht gespiegelt",
+            false,
+        ),
+        (
+            ProjectChange::FlipOpenings(OpeningFlip {
+                entity_ids: vec!["door-001".to_string()],
+                flip: OpeningFlipKind::Swing,
+            }),
+            "Aufschlag wechseln",
+            "Der Aufschlag wurde nicht gewechselt",
+            false,
+        ),
     ]
 }
 
@@ -565,10 +584,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::RehostOpening(_) => 32,
         ProjectChange::CreateDoor(_) => 33,
         ProjectChange::FitOpenings(_) => 34,
+        ProjectChange::FlipOpenings(_) => 35,
     }
 }
 
-const VARIANTS: usize = 35;
+const VARIANTS: usize = 36;
 
 #[test]
 fn every_variant_is_described() {

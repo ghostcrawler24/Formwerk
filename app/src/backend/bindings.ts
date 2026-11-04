@@ -756,6 +756,22 @@ async rehostOpening(rehost: OpeningRehost) : Promise<Result<ChangeResult, ErrorM
 }
 },
 /**
+ * „Links/rechts spiegeln“ (`flip.flip` = `hinge`) and „Aufschlag wechseln“ (`swing`) of the
+ * windows and doors `flip.entityIds`: a door swaps its hinge side or its swing side, a
+ * window mirrors its division with the hinge of every field; the direction after DIN
+ * follows. Accepted, it is the Undo Step „Links/rechts spiegeln“ or „Aufschlag wechseln“.
+ * An ID that is no window or door and the swing of a window are an error with the
+ * kernel's text.
+ */
+async flipOpenings(flip: OpeningFlip) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("flip_openings", { flip }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Tür anlegen“: creates a door in the wall `door.hostRef`, its anchor point
  * (`door.anchor` `left`, `center` or `right`) `door.distance` metres along the axis from
  * its start, its hinge at the edge `door.hingeSide` (`left` nearer the start, `right`
@@ -2500,6 +2516,30 @@ copies: number }
  * start of the axis (`left`), its centre or its edge nearer the end (`right`).
  */
 export type OpeningAnchor = "left" | "center" | "right"
+/**
+ * The windows and doors to flip, as the UI sends them.
+ */
+export type OpeningFlip = { 
+/**
+ * IDs of the windows and doors.
+ */
+entityIds: string[]; 
+/**
+ * What is flipped.
+ */
+flip: OpeningFlipKind }
+/**
+ * What the UI flips on a window or door.
+ */
+export type OpeningFlipKind = 
+/**
+ * „Links/rechts spiegeln“: the hinge side of a door, the hinges of the fields of a window.
+ */
+"hinge" | 
+/**
+ * „Aufschlag wechseln“: the wall side a door swings to.
+ */
+"swing"
 /**
  * Which kind of opening: a window or a door.
  */

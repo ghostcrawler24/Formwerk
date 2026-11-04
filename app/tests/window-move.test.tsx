@@ -124,6 +124,7 @@ test("on a selected window the Pet Palette offers only the actions of openings, 
     "Entlang der Wand verschieben",
     "Öffnung multiplizieren",
     "In andere Wand verschieben",
+    "Links/rechts spiegeln",
     "In Wand einpassen",
   ]);
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");

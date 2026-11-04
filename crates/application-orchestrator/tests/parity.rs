@@ -712,6 +712,99 @@ fn oeffnung_andere_wand() {
     );
 }
 
+/// „Links/rechts spiegeln“ (`hinge`) or „Aufschlag wechseln“ (`swing`) of `ids` (#342).
+fn flip_openings(ids: &[&str], flip: &str) -> (String, serde_json::Value) {
+    call("flipOpenings", json!([{ "entityIds": ids, "flip": flip }]))
+}
+
+#[test]
+fn tuer_spiegeln() {
+    check_parity(
+        "tuer-spiegeln",
+        "„Links/rechts spiegeln“ (#342) einer Tür: die Bandseite wechselt, der Aufschlag bleibt \
+         (die DIN-Richtung folgt); zweimal gibt den Anfang, zwei Türen auf einmal, eine \
+         unbekannte ID und eine Wand (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 1.0, "left", "right")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 3.0, "right", "left")]),
+            ),
+            flip_openings(&["door-001"], "hinge"),
+            flip_openings(&["door-001"], "hinge"),
+            flip_openings(&["door-001", "door-002"], "hinge"),
+            flip_openings(&["door-009"], "hinge"),
+            flip_openings(&["wall-001"], "hinge"),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn aufschlag_wechseln() {
+    check_parity(
+        "aufschlag-wechseln",
+        "„Aufschlag wechseln“ (#342): die Tür schlägt zur anderen Wandseite auf, die Bandseite \
+         bleibt; mehrere Türen auf einmal, ein Fenster (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 1.0, "left", "right")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 3.0, "right", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 5.0, "center", "left")]),
+            ),
+            flip_openings(&["door-001"], "swing"),
+            flip_openings(&["door-001", "door-002"], "swing"),
+            flip_openings(&["window-001"], "swing"),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_spiegeln() {
+    check_parity(
+        "fenster-spiegeln",
+        "„Links/rechts spiegeln“ (#342) eines Fensters: die Felder tauschen Platz und Anschlag, \
+         die Pfosten stehen vom anderen Rand; ein Fenster ohne Teilung bleibt (keine Änderung), \
+         zweimal gibt den Anfang, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "division", "value": true },
+                        bars("division.mullions", &[[0.3, 0.08]]),
+                        division_fields(&[["turn", "left"], ["tiltTurn", "right"]])
+                    ])
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.5, "center", "left")]),
+            ),
+            flip_openings(&["window-001"], "hinge"),
+            flip_openings(&["window-001"], "hinge"),
+            flip_openings(&["window-002"], "hinge"),
+            call("undo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn fenster_loeschen() {
     check_parity(
