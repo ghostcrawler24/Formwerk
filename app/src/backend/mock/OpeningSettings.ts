@@ -29,6 +29,7 @@ import {
   type MockWindowParameters,
 } from "./Openings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
+import { revealErrors, revealValues, sceneReveal } from "./Reveal";
 
 /** The opening `entityId` of the project of `state` and the scene that has it, or `null`. */
 export function findOpening(
@@ -70,6 +71,7 @@ export function openingParameters(
     height: roundCoordinate(opening.top - opening.bottom),
     sillHeight: opening.bottom,
     exteriorSide: opening.exteriorSide ?? "left",
+    ...revealValues(opening),
   });
 }
 
@@ -199,12 +201,16 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       }
       after.set(id, next);
       const bottom = Number(next.sillHeight);
+      const opening: SceneOpening = { ...found.opening };
+      delete opening.reveal;
+      const reveal = sceneReveal(next);
       moved.set(id, {
-        ...found.opening,
+        ...opening,
         width: Number(next.width),
         bottom,
         top: roundCoordinate(bottom + Number(next.height)),
         exteriorSide: next.exteriorSide === "right" ? "right" : "left",
+        ...(reveal === undefined ? {} : { reveal }),
       });
     }
     const errors = lockErrors(
@@ -222,6 +228,15 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
         ? scene
         : { ...scene, openings: scene.openings.map((opening) => moved.get(opening.entityId) ?? opening) },
     );
+    // The reveal its wall cannot have (#343).
+    for (const [id, opening] of moved) {
+      const wall = scenes
+        .flatMap((scene) => scene.walls)
+        .find(({ entityId }) => entityId === opening.hostId);
+      if (wall !== undefined) {
+        errors.push(...revealErrors(opening, wall, after.get(id) ?? {}, openingRecordPath(opening)));
+      }
+    }
     // Each pair once, also of two windows that both change.
     for (const opening of moved.values()) {
       const scene = scenes.find((candidate) => openingsOf(candidate).includes(opening));

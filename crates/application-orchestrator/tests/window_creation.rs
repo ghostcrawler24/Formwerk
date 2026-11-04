@@ -90,6 +90,7 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
             warning: false,
             locked: false,
             ai_access: Default::default(),
+            reveal: None,
         }]
     );
     // The wall is built again, with the hole of its window.
@@ -187,6 +188,13 @@ fn the_presets_of_the_window_start_with_the_standard_values_and_live_in_the_user
             set("sillExterior.thickness", number(0.03)),
             set("sillExterior.sideOverhang", number(0.02)),
             set("sillExterior.materialRef", None),
+            // The reveal (#343): a new window leaves it out and so has a straight one.
+            set("interiorAngle", None),
+            set("exteriorAngle", None),
+            set("headAngle", None),
+            set("sillAngle", None),
+            set("rebateDepth", None),
+            set("wrapLayer", None),
             set("layerRef", text("layer-001")),
             set("renovationStatus", text("new")),
         ]

@@ -20,6 +20,7 @@ import { axisArc, pointBeside, roundCoordinate, wallLength } from "../../plan/Wa
 import { MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
+import { MOCK_REVEAL_PARAMETERS } from "./Reveal";
 
 /** The code of the warning „Öffnung passt nicht in die Wand“, as the kernel gives it. */
 export const OPENING_DOES_NOT_FIT = "openingDoesNotFit";
@@ -160,6 +161,7 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
     }),
     ...sill("sillInterior", "innen"),
     ...sill("sillExterior", "außen"),
+    ...MOCK_REVEAL_PARAMETERS,
     parameter("layerRef", "Layer", "display", "cadAttribute", {
       attributeKind: "layer",
       options: MOCK_LAYERS,

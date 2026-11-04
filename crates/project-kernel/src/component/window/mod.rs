@@ -37,6 +37,7 @@ impl ComponentModule for Window {
             "Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.",
             "Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.",
             "Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.",
+            "Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.",
             "Das Fenster liegt auf einem Layer des Projekts (layerRef).",
         ]
     }

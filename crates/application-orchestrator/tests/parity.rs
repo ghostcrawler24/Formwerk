@@ -692,6 +692,89 @@ fn leeres_fenster() {
 }
 
 #[test]
+fn laibung_schraeg_und_anschlag() {
+    check_parity(
+        "laibung-schraeg-und-anschlag",
+        "Laibung eines Fensters (#343): außen und innen schräg mit Anschlag (der Grundriss der \
+         Wand zeigt Trapez und Stufe), Sturz und Brüstung schräg, dann ein Winkel über der \
+         Grenze und ein Anschlag so dick wie die Wand (blockiert), Außenseite rechts, \
+         Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "exteriorAngle", "value": 45.0 },
+                        { "key": "interiorAngle", "value": 30.0 },
+                        { "key": "rebateDepth", "value": 0.02 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "headAngle", "value": 15.0 },
+                        { "key": "sillAngle", "value": 10.0 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "interiorAngle", "value": 75.0 },
+                        { "key": "rebateDepth", "value": 0.24 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "exteriorSide", "value": "right" }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn laibung_umschlag() {
+    check_parity(
+        "laibung-umschlag",
+        "Umschlag einer Wandschicht (#343): die eine Schicht der Wand umgeschlagen (sie enthält \
+         die Mitte der Wand, nichts ändert sich am Grundriss), eine Schicht, die die Wand nicht \
+         hat (blockiert), dann ohne Umschlag.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "wrapLayer", "value": 1 }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "wrapLayer", "value": 2 }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "wrapLayer", "value": null }]]),
+            ),
+        ],
+    );
+}
+
+#[test]
 fn attribute_aendern() {
     check_parity(
         "attribute-aendern",

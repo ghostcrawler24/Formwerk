@@ -50,6 +50,7 @@ export type {
   Result,
   SceneMesh,
   SceneOpening,
+  SceneReveal,
   SceneSlab,
   SceneSlope,
   SceneSlopeDivider,

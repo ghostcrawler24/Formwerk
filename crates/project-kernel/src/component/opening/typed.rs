@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use super::OpeningPlacement;
 use super::fields::{installation_gap, installation_position};
+use super::reveal::OpeningReveal;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::component_module;
 use crate::component::wall::wall_faces;
@@ -154,6 +155,7 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                         materials_derivation_input(snapshot, &materials)
                     ),
                 ),
+                reveal: OpeningReveal::of(json),
             })
         })
         .collect()
@@ -170,7 +172,7 @@ fn opening_bottom(json: &Value, kind: OpeningKind) -> Option<f64> {
 }
 
 /// `parameters.exteriorSide` of the window `json`; `left` without one or for another value.
-fn exterior_side(json: &Value) -> WallSide {
+pub(super) fn exterior_side(json: &Value) -> WallSide {
     json.pointer("/parameters/exteriorSide")
         .and_then(Value::as_str)
         .and_then(WallSide::from_value)
@@ -230,6 +232,7 @@ pub struct OpeningParameters {
     ends: [[f64; 2]; 2],
     has_warning: bool,
     metadata: DerivedOutputMetadata,
+    reveal: OpeningReveal,
 }
 
 impl OpeningParameters {
@@ -337,6 +340,11 @@ impl OpeningParameters {
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {
         &self.metadata
+    }
+
+    /// Die Laibung (#343): straight without `parameters.reveal`.
+    pub fn reveal(&self) -> &OpeningReveal {
+        &self.reveal
     }
 }
 

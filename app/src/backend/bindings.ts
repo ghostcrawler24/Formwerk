@@ -3130,7 +3130,12 @@ locked: boolean;
 /**
  * Whether the AI may change it (#225).
  */
-aiAccess: AiAccess }
+aiAccess: AiAccess; 
+/**
+ * Its reveal (#343); left out (`None`) for a straight one without rebate and wrapped
+ * layer, so that an opening without it has a straight reveal.
+ */
+reveal?: SceneReveal | null }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */
@@ -3184,6 +3189,35 @@ color: string;
  * field), in the order of the plan.
  */
 entityIds: string[] }
+/**
+ * The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
+ */
+export type SceneReveal = { 
+/**
+ * Angle of the sides inside the middle of the wall (degrees).
+ */
+interiorAngle: number; 
+/**
+ * Angle of the sides outside the middle of the wall (degrees).
+ */
+exteriorAngle: number; 
+/**
+ * Angle of the head inside the middle of the wall (degrees).
+ */
+headAngle: number; 
+/**
+ * Angle of the sill inside the middle of the wall (degrees).
+ */
+sillAngle: number; 
+/**
+ * How far the outer layer stands into the hole (metres).
+ */
+rebateDepth: number; 
+/**
+ * The layer wrapped round into the reveal, from 1 at the left face as in the record;
+ * `null` for none.
+ */
+wrapLayer: number | null }
 /**
  * A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,
  * the hotspots of the viewport work with them.

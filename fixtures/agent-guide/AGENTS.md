@@ -173,6 +173,12 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `sillExterior.thickness` (Dicke außen), im Record `parameters.sillExterior.thickness`: Länge in m; Grenzen: > 0; nur mit sillExterior = true
 - `sillExterior.sideOverhang` (Seitlicher Überstand außen), im Record `parameters.sillExterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit sillExterior = true
 - `sillExterior.materialRef` (Baustoff außen), im Record `parameters.sillExterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit sillExterior = true
+- `interiorAngle` (Winkel innen), im Record `parameters.reveal.interiorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `exteriorAngle` (Winkel außen), im Record `parameters.reveal.exteriorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `headAngle` (Winkel Sturz), im Record `parameters.reveal.headAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `sillAngle` (Winkel Brüstung), im Record `parameters.reveal.sillAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `rebateDepth` (Anschlag), im Record `parameters.reveal.rebateDepth`: Länge in m; Grenzen: ≥ 0
+- `wrapLayer` (Umgeschlagene Schicht), im Record `parameters.reveal.wrapLayer`: ganze Zahl; darf leer sein; Grenzen: ≥ 1
 - `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
@@ -187,6 +193,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.
 - Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.
 - Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.
+- Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `door` (Tür)

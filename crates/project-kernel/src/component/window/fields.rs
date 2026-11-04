@@ -15,7 +15,9 @@
 
 use serde_json::{Map, Value};
 
-use super::super::opening::fields::{installation_fields, installation_gap, rough_opening_fields};
+use super::super::opening::fields::{
+    installation_fields, installation_gap, reveal_fields, rough_opening_fields,
+};
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::numerical_interpretation::round_coordinate;
@@ -428,6 +430,7 @@ fn fields() -> Vec<WindowField> {
             ),
         ]);
     }
+    fields.extend(reveal_fields().into_iter().map(WindowField::new));
     fields.push(WindowField::new(
         SchemaField::new(parameter(
             "layerRef",

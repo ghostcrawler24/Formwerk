@@ -254,7 +254,8 @@ impl WallBody {
     ///
     /// Each of [`WallBody::openings`] cuts its hole out of every layer, a
     /// [`Solid::Difference`] whose faces in the hole name the reveals (`reveal-left`,
-    /// `reveal-right`, `reveal-bottom`, `reveal-top`, see [`WallOpening`]).
+    /// `reveal-right`, `reveal-bottom`, `reveal-top`, see [`WallOpening`]); the wrapped layer
+    /// of its reveal also gets its strip in the reveal, a [`Solid::Union`] (#343).
     pub fn layer_solids(&self) -> Result<Vec<Solid>, GeometryError> {
         let footprint = self.footprint()?;
         let across = self.lean_per_height() * self.height;
@@ -296,12 +297,9 @@ impl WallBody {
                         }
                     });
                 layer_left = layer_right;
-                self.openings
-                    .iter()
-                    .filter_map(|opening| opening.hole(self, &footprint.body, footprint.z))
-                    .fold(solid, |solid, hole| {
-                        Solid::Difference(Box::new(solid), Box::new(hole))
-                    })
+                self.openings.iter().fold(solid, |solid, opening| {
+                    opening.cut_out_of(self, &footprint.body, footprint.z, index, solid)
+                })
             })
             .collect())
     }
@@ -543,7 +541,7 @@ impl Footprint {
 
     /// The faces of the butting walls the notches of the layer `layer` lie between, along
     /// the axis.
-    fn notch_sides(&self, layer: usize) -> Vec<[corner::Curve; 2]> {
+    fn notch_sides(&self, layer: usize) -> Vec<([corner::Curve; 2], [Option<corner::Bend>; 2])> {
         self.notches
             .iter()
             .filter(|notch| notch.layer == layer)

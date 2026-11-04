@@ -88,6 +88,7 @@ test("the settings of a window have the groups Rahmen, Verglasung and Fensterban
     "Rahmen",
     "Verglasung",
     "Fensterbank",
+    "Laibung",
     "Darstellung",
     "Allgemein",
   ]);
@@ -134,6 +135,7 @@ test("an empty window has neither frame nor glazing in its settings, but its sil
     "Höhe",
     "Rahmen",
     "Fensterbank",
+    "Laibung",
     "Darstellung",
     "Allgemein",
   ]);

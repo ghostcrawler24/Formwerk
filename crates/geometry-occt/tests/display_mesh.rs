@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile, Reveal,
     SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody, contract,
     slab_meshes, wall_meshes,
 };
@@ -946,6 +946,7 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
             bottom: 0.9,
             top: 2.1,
             exterior_side: Some(WallSide::Left),
+            reveal: Reveal::default(),
         }],
         ..second_wall("wall-window")
     };
@@ -972,6 +973,199 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
         for reveal in ["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"] {
             assert!(names.contains(&reveal), "{reveal} in {names:?}");
         }
+    }
+}
+
+/// The window of 1.2 × 1.2 m from 0.9 m above the axis of [`second_wall`], round 2 m along
+/// it, outside on `side`, with the reveal `reveal` (#343).
+fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {
+    WallOpening {
+        entity_id: "window-001".to_string(),
+        ends: [[1.4, 3.0], [2.6, 3.0]],
+        bottom: 0.9,
+        top: 2.1,
+        exterior_side: Some(side),
+        reveal,
+    }
+}
+
+/// The display meshes of `wall`, each closed and outward, with their volumes.
+fn layer_volumes(wall: &WallBody) -> Vec<(DisplayMesh, f64)> {
+    wall.display_meshes(&OpenCascadeEngine)
+        .expect("the wall with its window should become display meshes")
+        .into_iter()
+        .map(|mesh| {
+            assert_valid_buffers(&mesh);
+            assert_closed_and_outward(&mesh);
+            let volume = signed_volume(&mesh);
+            (mesh, volume)
+        })
+        .collect()
+}
+
+fn assert_volume(volume: f64, expected: f64, what: &str) {
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be {what}, {expected}"
+    );
+}
+
+fn group_names(mesh: &DisplayMesh) -> Vec<&str> {
+    mesh.groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect()
+}
+
+#[test]
+fn a_rebate_narrows_the_hole_in_the_outer_layer_at_the_sides_and_the_head() {
+    // #343: a wall of 0.1 + 0.14 m with a rebate of 0.05 m. The outer layer, the one on the
+    // exterior side, keeps 1.1 × 1.15 m of the rough opening of 1.2 × 1.2 m open; the sill
+    // has no rebate. The other layer keeps the rough opening.
+    for (side, outer) in [(WallSide::Left, 0), (WallSide::Right, 1)] {
+        let wall = WallBody {
+            layer_thicknesses: vec![0.1, 0.14],
+            layer_materials: vec![None, None],
+            layer_priorities: vec![0, 0],
+            layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+            openings: vec![window_with(
+                side,
+                Reveal {
+                    rebate_depth: 0.05,
+                    ..Reveal::default()
+                },
+            )],
+            ..second_wall("wall-rebate")
+        };
+
+        let layers = layer_volumes(&wall);
+
+        for (index, ((mesh, volume), thickness)) in layers.iter().zip([0.1, 0.14]).enumerate() {
+            let hole = if index == outer {
+                1.1 * 1.15
+            } else {
+                1.2 * 1.2
+            };
+            assert_volume(
+                *volume,
+                (4.0 * 2.8 - hole) * thickness,
+                &format!("layer {index} without its hole outside on {side:?}"),
+            );
+            for reveal in ["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"] {
+                assert!(group_names(mesh).contains(&reveal), "{reveal}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_splayed_reveal_widens_the_hole_from_the_middle_of_the_wall_towards_each_face() {
+    // #343: a wall of 0.24 m, outside on the left, with the reveal splayed by 15° outside and
+    // 30° inside. From the middle of the wall, where the hole is as wide as the rough opening
+    // (1.2 m), each side gives way by 0.12 m · tan of its angle towards the face, so each half
+    // of the hole is a trapezoid of 0.12 m depth in plan.
+    let wall = WallBody {
+        openings: vec![window_with(
+            WallSide::Left,
+            Reveal {
+                interior_angle: 30.0,
+                exterior_angle: 15.0,
+                ..Reveal::default()
+            },
+        )],
+        ..second_wall("wall-splayed")
+    };
+
+    let layers = layer_volumes(&wall);
+
+    let half = |angle: f64| (1.2 + 0.12 * angle.to_radians().tan()) * 0.12;
+    let hole = (half(15.0) + half(30.0)) * 1.2;
+    assert_volume(
+        layers[0].1,
+        4.0 * 2.8 * 0.24 - hole,
+        "the wall's without its splayed hole",
+    );
+    for reveal in ["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"] {
+        assert!(group_names(&layers[0].0).contains(&reveal), "{reveal}");
+    }
+}
+
+#[test]
+fn a_splayed_head_and_sill_rise_and_fall_from_the_middle_of_the_wall_towards_the_interior() {
+    // #343: a wall of 0.24 m, outside on the left, with the head splayed by 20° and the sill
+    // by 10°. Inside the middle of the wall the hole grows by a wedge above the head and one
+    // below the sill: triangles of 0.12 m and 0.12 m · tan of the angle, 1.2 m wide.
+    let wall = WallBody {
+        openings: vec![window_with(
+            WallSide::Left,
+            Reveal {
+                head_angle: 20.0,
+                sill_angle: 10.0,
+                ..Reveal::default()
+            },
+        )],
+        ..second_wall("wall-head")
+    };
+
+    let layers = layer_volumes(&wall);
+
+    let wedge = |angle: f64| 1.2 * 0.12 * 0.12 * angle.to_radians().tan() / 2.0;
+    let hole = 1.2 * 1.2 * 0.24 + wedge(20.0) + wedge(10.0);
+    assert_volume(
+        layers[0].1,
+        4.0 * 2.8 * 0.24 - hole,
+        "the wall's without its hole and the wedges",
+    );
+    // The head is level outside the middle and slants inside it.
+    let (_, head) = group_triangles(&layers[0].0, "reveal-top");
+    let expected = 1.2 * 0.12 * (1.0 + 1.0 / 20f64.to_radians().cos());
+    assert!(
+        (head - expected).abs() <= 1e-6,
+        "the head {head} should be its level and its slanting part, {expected}"
+    );
+    let (_, sill) = group_triangles(&layers[0].0, "reveal-bottom");
+    let expected = 1.2 * 0.12 * (1.0 + 1.0 / 10f64.to_radians().cos());
+    assert!(
+        (sill - expected).abs() <= 1e-6,
+        "the sill {sill} should be its level and its slanting part, {expected}"
+    );
+}
+
+#[test]
+fn a_wrapped_layer_lines_the_reveal_up_to_the_middle_of_the_wall() {
+    // #343: a wall of 0.06 m insulation outside on the left and 0.24 m core, its axis 0.12 m
+    // from the left face, so the middle of the wall lies 0.03 m right of the axis. The
+    // insulation wraps round into the reveal up to there, flush with its own reveal: a strip
+    // 0.06 m thick and 0.06 + 0.09 m deep along both sides (1.2 m high) and the head (between
+    // the sides), where it narrows its own hole and lines the core's.
+    let wall = WallBody {
+        layer_thicknesses: vec![0.06, 0.24],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Other, LayerKind::Core],
+        openings: vec![window_with(
+            WallSide::Left,
+            Reveal {
+                wrap_layer: Some(0),
+                ..Reveal::default()
+            },
+        )],
+        ..second_wall("wall-wrapped")
+    };
+
+    let layers = layer_volumes(&wall);
+
+    let strip = 0.15 * 0.06 * (2.0 * 1.2 + 1.2 - 2.0 * 0.06);
+    let without = 4.0 * 2.8 - 1.2 * 1.2;
+    assert_volume(
+        layers[0].1,
+        without * 0.06 + strip,
+        "the insulation's with its strip",
+    );
+    assert_volume(layers[1].1, without * 0.24, "the core's without its hole");
+    let names = group_names(&layers[0].0);
+    for name in ["wrap", "reveal-left", "reveal-right", "reveal-top"] {
+        assert!(names.contains(&name), "{name} in {names:?}");
     }
 }
 

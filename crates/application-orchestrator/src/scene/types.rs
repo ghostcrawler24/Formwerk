@@ -114,6 +114,30 @@ pub struct SceneOpening {
     pub locked: bool,
     /// Whether the AI may change it (#225).
     pub ai_access: AiAccess,
+    /// Its reveal (#343); left out (`None`) for a straight one without rebate and wrapped
+    /// layer, so that an opening without it has a straight reveal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub reveal: Option<SceneReveal>,
+}
+
+/// The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneReveal {
+    /// Angle of the sides inside the middle of the wall (degrees).
+    pub interior_angle: f64,
+    /// Angle of the sides outside the middle of the wall (degrees).
+    pub exterior_angle: f64,
+    /// Angle of the head inside the middle of the wall (degrees).
+    pub head_angle: f64,
+    /// Angle of the sill inside the middle of the wall (degrees).
+    pub sill_angle: f64,
+    /// How far the outer layer stands into the hole (metres).
+    pub rebate_depth: f64,
+    /// The layer wrapped round into the reveal, from 1 at the left face as in the record;
+    /// `null` for none.
+    pub wrap_layer: Option<u32>,
 }
 
 impl SceneOpening {

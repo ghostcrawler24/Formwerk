@@ -11,14 +11,15 @@
 
 use geometry::{GeometryEngine, PlanLineKind, WallBody, WallOpening, WindowBody};
 use project_kernel::{
-    OpeningParameters, ProjectSnapshot, derive_opening_parameters, derive_wall_parameters,
+    OpeningParameters, OpeningReveal, ProjectSnapshot, derive_opening_parameters,
+    derive_wall_parameters,
 };
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
     GeometryHint, LineKind, OpeningKind, OutlineKind, SceneFaceGroup, SceneLine, SceneMesh,
-    SceneOpening, SceneOutline,
+    SceneOpening, SceneOutline, SceneReveal,
 };
 use crate::AiAccess;
 
@@ -140,8 +141,22 @@ impl ComponentSource for OpeningSource {
             warning: opening.has_warning(),
             locked: false,
             ai_access: AiAccess::Free,
+            reveal: scene_reveal(opening.reveal()),
         })
     }
+}
+
+/// The reveal `reveal` in the scene (#343); `None` for a straight one without rebate and
+/// wrapped layer.
+fn scene_reveal(reveal: &OpeningReveal) -> Option<SceneReveal> {
+    (*reveal != OpeningReveal::default()).then(|| SceneReveal {
+        interior_angle: reveal.interior_angle(),
+        exterior_angle: reveal.exterior_angle(),
+        head_angle: reveal.head_angle(),
+        sill_angle: reveal.sill_angle(),
+        rebate_depth: reveal.rebate_depth(),
+        wrap_layer: reveal.wrap_layer().map(|layer| layer as u32 + 1),
+    })
 }
 
 impl SceneMesh {

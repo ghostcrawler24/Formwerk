@@ -28,6 +28,7 @@ import { openingOutline, openingParameters, openingsOnLayers } from "./OpeningSe
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
+import { revealSides } from "./Reveal";
 import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
@@ -276,6 +277,7 @@ export function withMockPlan(
             ({ hostId, bottom, top }) =>
               hostId === mesh.entityId && bottom <= MOCK_CUT_PLANE && MOCK_CUT_PLANE < top,
           ),
+          scene.walls.find(({ entityId }) => entityId === mesh.entityId),
         ).map((points) => ({
           entityId: mesh.entityId,
           points,
@@ -405,31 +407,32 @@ export function mockSlabMesh(
 const MOCK_CUT_PLANE = 1.1;
 
 /**
- * The pieces of the convex outline `points` of a wall beside the holes of `openings`, those
- * of its openings the cut plane passes through, like the notches of the core: the outline
- * cut at the lines through the two ends of each opening across its chord, the pieces from the
- * start of the wall to its end. Without an opening the outline itself.
+ * The pieces of the convex outline `points` of the wall `wall` beside the holes of `openings`,
+ * those of its openings the cut plane passes through, like the notches of the core: the outline
+ * cut at the reveals of each opening (square to its chord through its ends, or splayed and with
+ * a rebate, #343, {@link revealSides}), the pieces from the start of the wall to its end.
+ * Without an opening the outline itself.
  */
 function cutByOpenings(
   points: [number, number][],
   openings: readonly SceneOpening[],
+  wall: SceneWall | undefined,
 ): [number, number][][] {
   let pieces = [points];
   const along = [...openings].sort((a, b) => a.centerDistance - b.centerDistance);
-  for (const { ends } of along) {
-    const [from, to] = ends;
-    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    if (length === 0) {
+  for (const opening of along) {
+    const sides = wall === undefined ? null : revealSides(opening, wall);
+    if (sides === null) {
       continue;
     }
-    const direction: [number, number] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
-    const at = (point: [number, number]) =>
-      (point[0] - from[0]) * direction[0] + (point[1] - from[1]) * direction[1];
+    const clipped = (piece: [number, number][], by: ((point: [number, number]) => number)[]) =>
+      by.reduce((kept, side) => clippedTo(kept, side), piece);
     pieces = pieces.flatMap((piece) =>
-      [
-        clippedTo(piece, (point) => -at(point)),
-        clippedTo(piece, (point) => at(point) - length),
-      ].filter((clipped) => clipped.length >= 3 && Math.abs(signedArea(clipped.map((point) => ({ point, bulge: 0 })))) > 1e-12),
+      [clipped(piece, sides.before), clipped(piece, sides.after)].filter(
+        (clipped) =>
+          clipped.length >= 3 &&
+          Math.abs(signedArea(clipped.map((point) => ({ point, bulge: 0 })))) > 1e-12,
+      ),
     );
   }
   return pieces;

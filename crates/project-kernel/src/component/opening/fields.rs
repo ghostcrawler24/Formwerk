@@ -2,7 +2,8 @@
 //! `parameters.opening` and, since #333, the installation in the wall (gap and position in
 //! its depth), as entries of the field table of each kind (see `window/fields.rs`).
 //! The distance of its centre along the wall, `parameters.opening.centerDistanceAlongHost`,
-//! is no parameter but its place in the wall, like the axis of a wall.
+//! is no parameter but its place in the wall, like the axis of a wall. The reveal
+//! (`parameters.reveal`, #343) is shared too.
 
 use serde_json::Value;
 
@@ -39,6 +40,66 @@ pub(in crate::component) fn rough_opening_fields(width: f64, height: f64) -> Vec
         length("width", "Breite", width),
         length("height", "Höhe", height),
     ]
+}
+
+/// The largest angle of a splayed reveal, head or sill (degrees).
+pub(crate) const MAX_REVEAL_ANGLE: f64 = 60.0;
+
+/// The keys of the angles of the reveal in `parameters.reveal`, in the order of the list.
+pub(crate) const REVEAL_ANGLES: [&str; 4] =
+    ["interiorAngle", "exteriorAngle", "headAngle", "sillAngle"];
+
+/// Die Laibung (#343) in `parameters.reveal`, group *Laibung*: the angles of the splayed
+/// reveal inside and outside and of the head and the sill, from 0 (straight) to
+/// [`MAX_REVEAL_ANGLE`]; the depth of the rebate (Maueranschlag) by which the outer layer
+/// stands into the hole, from 0; and the layer of the wall wrapped round into the reveal up to
+/// the frame, from 1 counted from the left face like `referenceLayerBoundary`, none for none.
+/// A window without them has a straight reveal; a new one leaves them out.
+pub(in crate::component) fn reveal_fields() -> Vec<SchemaField> {
+    let zero = ParameterValue::Number(0.0);
+    let from = |value: f64| {
+        Some(ParameterBound {
+            value,
+            inclusive: true,
+        })
+    };
+    let field = |key: &str, label: &str, kind: ParameterKind| {
+        ParameterDefinition::new(key, label, ParameterGroup::Reveal, kind)
+    };
+    let labels = [
+        "Winkel innen",
+        "Winkel außen",
+        "Winkel Sturz",
+        "Winkel Brüstung",
+    ];
+    let mut fields: Vec<SchemaField> = REVEAL_ANGLES
+        .iter()
+        .zip(labels)
+        .map(|(key, label)| {
+            SchemaField::new(ParameterDefinition {
+                min: from(0.0),
+                max: from(MAX_REVEAL_ANGLE),
+                ..field(key, label, ParameterKind::Angle)
+            })
+            .at(&format!("parameters.reveal.{key}"))
+            .standard(zero.clone())
+        })
+        .collect();
+    fields.extend([
+        SchemaField::new(ParameterDefinition {
+            min: from(0.0),
+            ..field("rebateDepth", "Anschlag", ParameterKind::Length)
+        })
+        .at("parameters.reveal.rebateDepth")
+        .standard(zero),
+        SchemaField::new(ParameterDefinition {
+            min: from(1.0),
+            optional: true,
+            ..field("wrapLayer", "Umgeschlagene Schicht", ParameterKind::Integer)
+        })
+        .at("parameters.reveal.wrapLayer"),
+    ]);
+    fields
 }
 
 /// The installation in the wall (#333): the installation gap from zero,

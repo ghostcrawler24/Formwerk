@@ -160,7 +160,7 @@ test("a click in the hole of a window selects it and highlights it; Tab steps fr
   expect(highlighted(plan)).toEqual(["window-003"]);
 });
 
-test("a double click on a window opens its settings in the groups Lage, Maße, Höhe, Rahmen, Verglasung, Fensterbank, Darstellung and Allgemein; OK changes it", async () => {
+test("a double click on a window opens its settings in the groups Lage, Maße, Höhe, Rahmen, Verglasung, Fensterbank, Laibung, Darstellung and Allgemein; OK changes it", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
@@ -180,6 +180,7 @@ test("a double click on a window opens its settings in the groups Lage, Maße, H
     "Rahmen",
     "Verglasung",
     "Fensterbank",
+    "Laibung",
     "Darstellung",
     "Allgemein",
   ]);
@@ -211,6 +212,77 @@ test("a double click on a window opens its settings in the groups Lage, Maße, H
     "title",
     "Rückgängig: Einstellungen ändern (Strg+Z)",
   );
+});
+
+test("the group Laibung of the settings sets the reveal of the window: splayed with a rebate, its wall's plan bends at the middle; a rebate as thick as the wall is refused", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  click(plan, ON_WINDOW_001);
+  fireEvent.dblClick(plan, at(plan, ON_WINDOW_001));
+  const dialog = await settingsDialog();
+  const reveal = within(dialog).getByRole("group", { name: "Laibung" });
+  expect(
+    within(reveal)
+      .getAllByRole("textbox")
+      .map((field) => [field.getAttribute("aria-label"), (field as HTMLInputElement).value]),
+  ).toEqual([
+    ["Winkel innen (°)", "0.0"],
+    ["Winkel außen (°)", "0.0"],
+    ["Winkel Sturz (°)", "0.0"],
+    ["Winkel Brüstung (°)", "0.0"],
+    ["Anschlag (m)", "0.00"],
+    ["Umgeschlagene Schicht", ""],
+  ]);
+
+  fireEvent.change(within(reveal).getByRole("textbox", { name: "Winkel außen (°)" }), {
+    target: { value: "45" },
+  });
+  fireEvent.change(within(reveal).getByRole("textbox", { name: "Anschlag (m)" }), {
+    target: { value: "0.02" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const window001 = (await openings(backend)).find(({ entityId }) => entityId === "window-001");
+  expect(window001?.reveal).toEqual({
+    interiorAngle: 0,
+    exteriorAngle: 45,
+    headAngle: 0,
+    sillAngle: 0,
+    rebateDepth: 0.02,
+    wrapLayer: null,
+  });
+  // The piece of the wall before window-001 (0.4 to 1.6) ends at the reveal: 0.02 into the
+  // hole, bent at the axis, 45° outside to the left face.
+  const state = await backend.projectState();
+  if (state.status !== "ok") {
+    throw new Error(state.error.message);
+  }
+  const before = state.data.scenes[0].outlines.find(
+    ({ entityId, points }) => entityId === "wall-001" && points.some(([x]) => x === 0),
+  );
+  const [, left] = before?.points.reduce(
+    ([low, high], [, y]) => [Math.min(low, y), Math.max(high, y)],
+    [Infinity, -Infinity],
+  ) ?? [0, 0];
+  const xs = before?.points.filter(([x]) => x > 0).map(([x, y]) => [x, y]);
+  expect(xs).toContainEqual([0.42, 0]);
+  expect(xs?.some(([x, y]) => y === left && Math.abs(x - (0.42 - left)) < 1e-9)).toBe(true);
+
+  click(plan, ON_WINDOW_001);
+  fireEvent.dblClick(plan, at(plan, ON_WINDOW_001));
+  const again = await settingsDialog();
+  fireEvent.change(within(again).getByRole("textbox", { name: "Anschlag (m)" }), {
+    target: { value: "0.5" },
+  });
+  fireEvent.click(within(again).getByRole("button", { name: "OK" }));
+  expect(
+    (await screen.findAllByText(/parameters\.reveal\.rebateDepth must be less than 0\.24/)).length,
+  ).toBeGreaterThan(0);
+  expect(
+    (await openings(backend)).find(({ entityId }) => entityId === "window-001")?.reveal
+      ?.rebateDepth,
+  ).toBe(0.02);
 });
 
 test("the infobox of the selected window shows its fields; a new width goes to the core", async () => {

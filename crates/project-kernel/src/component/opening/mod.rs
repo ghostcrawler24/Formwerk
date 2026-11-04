@@ -2,9 +2,11 @@
 //! frame of its host, and the check „Öffnung passt in die Wand“. Where it sits in the wall is
 //! read typed, once, as [`OpeningPlacement`]; the two kinds differ only in the field of the
 //! height above the floor of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds
-//! share stand in `fields.rs`, the typed opening parameters in `typed.rs` (#331).
+//! share stand in `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal
+//! and its check in `reveal.rs` (#343).
 
 pub(in crate::component) mod fields;
+pub(crate) mod reveal;
 pub(crate) mod typed;
 
 use std::collections::BTreeMap;
@@ -190,6 +192,13 @@ pub(super) fn validate(
     // Without a length, the host's axis or arc angle is unreadable, which is a Validation
     // Error of the host wall itself (see `wall/validation.rs`), so the check is never skipped
     // silently.
+    diagnostics.extend(reveal::reveal_errors(
+        snapshot,
+        record,
+        json,
+        host_json,
+        typed::exterior_side(json),
+    ));
 
     let Some(wall_height) = host_json.and_then(|host| resolved_wall_height(snapshot, host)) else {
         return diagnostics;

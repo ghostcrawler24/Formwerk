@@ -3,7 +3,8 @@
 //! layers of the same Building Material as one; a wall below the plane shows its outline,
 //! one above it nothing.
 
-use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, WallBody, WallOpening};
+use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, Reveal, WallBody, WallOpening};
+use project_kernel::WallSide;
 
 /// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
 /// below y = 0): plaster 0.25, concrete 0.5, plaster 0.125.
@@ -140,6 +141,7 @@ fn window(bottom: f64, top: f64) -> WallOpening {
         bottom,
         top,
         exterior_side: None,
+        reveal: Default::default(),
     }
 }
 
@@ -185,6 +187,110 @@ fn a_window_the_plane_passes_through_cuts_every_layer_in_two() {
                 piece(2.6, 4.0, -0.875, -0.75)
             ),
         ]))
+    );
+}
+
+/// Whether `cut` has the areas `expected`, their corners within 1e-9 m.
+fn assert_areas_near(cut: Result<PlanCut, GeometryError>, expected: Vec<CutArea>) {
+    let Ok(PlanCut::Cut(areas)) = cut else {
+        panic!("the plane should cut the wall: {cut:?}");
+    };
+    let near = |a: &CutArea, b: &CutArea| {
+        a.layers == b.layers
+            && a.material == b.material
+            && a.polygon.len() == b.polygon.len()
+            && a.polygon
+                .iter()
+                .zip(&b.polygon)
+                .all(|(p, q)| (p[0] - q[0]).abs() <= 1e-9 && (p[1] - q[1]).abs() <= 1e-9)
+    };
+    assert!(
+        areas.len() == expected.len() && areas.iter().zip(&expected).all(|(a, b)| near(a, b)),
+        "{areas:#?}\nshould be\n{expected:#?}"
+    );
+}
+
+#[test]
+fn a_splayed_reveal_bends_at_the_middle_of_the_wall_and_a_rebate_steps_the_outer_layer() {
+    // #343: the window outside on the left face (y = 0), its reveal splayed by 45° outside
+    // and by atan 0.5 inside, with a rebate of 0.05 m in the outer layer (plaster, from
+    // y = -0.25 to 0). The reveal bends at the middle of the wall, y = -0.4375, in the
+    // concrete; there the hole is the rough opening from 1.4 to 2.6. Towards the left face
+    // each side gives way by the depth, towards the right face by half the depth.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal {
+                exterior_angle: 45.0,
+                interior_angle: 0.5f64.atan().to_degrees(),
+                rebate_depth: 0.05,
+                ..Reveal::default()
+            },
+            ..window(0.9, 2.1)
+        }],
+        ..wall()
+    };
+
+    let cut = wall.plan_cut(0.5 + CUT_PLANE_HEIGHT);
+
+    let plaster = Some("material-plaster");
+    let concrete = Some("material-concrete");
+    assert_areas_near(
+        cut,
+        vec![
+            area(
+                &[0],
+                plaster,
+                vec![[0.0, -0.25], [1.2625, -0.25], [1.0125, 0.0], [0.0, 0.0]],
+            ),
+            area(
+                &[0],
+                plaster,
+                vec![[2.7375, -0.25], [4.0, -0.25], [4.0, 0.0], [2.9875, 0.0]],
+            ),
+            area(
+                &[1],
+                concrete,
+                vec![
+                    [0.0, -0.75],
+                    [1.24375, -0.75],
+                    [1.4, -0.4375],
+                    [1.2125, -0.25],
+                    [0.0, -0.25],
+                ],
+            ),
+            area(
+                &[1],
+                concrete,
+                vec![
+                    [2.75625, -0.75],
+                    [4.0, -0.75],
+                    [4.0, -0.25],
+                    [2.7875, -0.25],
+                    [2.6, -0.4375],
+                ],
+            ),
+            area(
+                &[2],
+                plaster,
+                vec![
+                    [0.0, -0.875],
+                    [1.18125, -0.875],
+                    [1.24375, -0.75],
+                    [0.0, -0.75],
+                ],
+            ),
+            area(
+                &[2],
+                plaster,
+                vec![
+                    [2.81875, -0.875],
+                    [4.0, -0.875],
+                    [4.0, -0.75],
+                    [2.75625, -0.75],
+                ],
+            ),
+        ],
     );
 }
 
