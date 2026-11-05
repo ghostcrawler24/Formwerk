@@ -24,6 +24,7 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
+use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
 use crate::{ai_commands, folder_dialog};
@@ -576,6 +577,31 @@ backend_commands! {
     /// kernel's text.
     fn fit_openings(ids: Vec<String>) -> Result<ChangeResult, ErrorMessage>
         => fit_openings(&ids);
+
+    /// „In Typ übernehmen“: the value `value.key` of the window or door `value.entityId`, which
+    /// overrides its type, goes into the type and leaves the file of the window; every window
+    /// of the type that does not override it gets it. Accepted, it is one Undo Step „In Typ
+    /// übernehmen“ with a Change Entry for the window and one for the type; a value the window
+    /// does not override changes nothing. An ID that is no window or door or one without a
+    /// type, a key that is no value of a type and a value that does not apply to the type
+    /// (a value of a sill the type has off) are an error with the kernel's text.
+    fn take_into_type(value: OpeningTypeValue) -> Result<ChangeResult, ErrorMessage>
+        => take_into_type(&value);
+
+    /// „Auf Typ zurücksetzen“: the value `value.key` leaves the file of the window or door
+    /// `value.entityId`, which then reads the value of its type. Accepted, it is one Undo Step
+    /// „Auf Typ zurücksetzen“; a value the window does not override changes nothing. Errors as
+    /// for `take_into_type`.
+    fn reset_to_type(value: OpeningTypeValue) -> Result<ChangeResult, ErrorMessage>
+        => reset_to_type(&value);
+
+    /// „Als Typ speichern“: a new Window or Door Type named `save.name`, with the next code
+    /// (F01, T01 …), of the values of the window or door `save.entityId`, which then names it
+    /// in `typeRef` and loses those values, so that it looks as before. Accepted, it is one
+    /// Undo Step „Als Typ speichern“ with a Change Entry for the window and one for the new
+    /// type. An ID that is no window or door is an error with the kernel's text.
+    fn save_as_type(save: OpeningTypeSave) -> Result<ChangeResult, ErrorMessage>
+        => save_as_type(&save);
 
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its

@@ -3129,3 +3129,102 @@ fn fenstertyp_loeschen() {
         ],
     );
 }
+
+/// The wall `wall-001` from (0, 0) to (6, 0), the Window Type „F04 Holz-Metall“ (after the
+/// F01–F03 of the standard set) with a frame 9 cm deep and a reveal of 10° inside, and two
+/// windows of it at 1.5 m and 4.5 m (#345).
+fn two_windows_of_a_type() -> Vec<(String, serde_json::Value)> {
+    let typed = json!([{ "key": "typeRef", "value": "window-type-004" }]);
+    vec![
+        call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+        create_window_type(
+            "Holz-Metall",
+            json!([
+                { "key": "frame.depth", "value": 0.09 },
+                { "key": "interiorAngle", "value": 10 }
+            ]),
+        ),
+        call(
+            "createWindow",
+            json!([window_with("wall-001", 1.5, typed.clone())]),
+        ),
+        call("createWindow", json!([window_with("wall-001", 4.5, typed)])),
+    ]
+}
+
+/// A value of the type of `window-001`, `key`, for „In Typ übernehmen“ and „Auf Typ
+/// zurücksetzen“.
+fn type_value(key: &str) -> serde_json::Value {
+    json!([{ "entityId": "window-001", "key": key }])
+}
+
+#[test]
+fn typ_uebernehmen() {
+    let mut calls = two_windows_of_a_type();
+    calls.extend([
+        change_window(
+            "window-001",
+            json!([{ "key": "interiorAngle", "value": 20 }]),
+        ),
+        call("takeIntoType", type_value("interiorAngle")),
+        call("undo", json!([])),
+        call("redo", json!([])),
+        call("takeIntoType", type_value("width")),
+    ]);
+    check_parity(
+        "typ-uebernehmen",
+        "In Typ übernehmen (#345): ein Fenster überschreibt die Laibung innen seines Typs, der \
+         Wert geht in den Typ (Typ und Fenster in einer Änderung), auch das andere Fenster \
+         bekommt ihn; Rückgängig, Wiederholen; die Breite ist kein Wert des Typs.",
+        &calls,
+    );
+}
+
+#[test]
+fn typ_zuruecksetzen() {
+    let mut calls = two_windows_of_a_type();
+    calls.extend([
+        change_window(
+            "window-001",
+            json!([{ "key": "interiorAngle", "value": 20 }]),
+        ),
+        call("resetToType", type_value("interiorAngle")),
+        call("undo", json!([])),
+        call("redo", json!([])),
+    ]);
+    check_parity(
+        "typ-zuruecksetzen",
+        "Auf Typ zurücksetzen (#345): ein Fenster überschreibt die Laibung innen seines Typs \
+         und setzt sie zurück; Rückgängig, Wiederholen.",
+        &calls,
+    );
+}
+
+#[test]
+fn als_typ_speichern() {
+    check_parity(
+        "als-typ-speichern",
+        "Als Typ speichern (#345): ein Fenster ohne Typ mit Laibung wird der Typ F01, ein \
+         zweites Mal F02; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "interiorAngle", "value": 15 }]),
+            ),
+            call(
+                "saveAsType",
+                json!([{ "entityId": "window-001", "name": "Holz-Metall" }]),
+            ),
+            call(
+                "saveAsType",
+                json!([{ "entityId": "window-001", "name": "Kopie" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}

@@ -10,6 +10,7 @@ use project_kernel::{
     WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
     WallTrim, load_project,
 };
+use project_kernel::{OpeningTypeSave, OpeningTypeValue};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -542,6 +543,33 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Aufschlag wurde nicht gewechselt",
             false,
         ),
+        (
+            ProjectChange::ResetToType(OpeningTypeValue {
+                entity_id: "window-001".to_string(),
+                key: "frame.depth".to_string(),
+            }),
+            "Auf Typ zurücksetzen",
+            "Der Wert wurde nicht auf den Typ zurückgesetzt",
+            false,
+        ),
+        (
+            ProjectChange::TakeIntoType(OpeningTypeValue {
+                entity_id: "window-001".to_string(),
+                key: "frame.depth".to_string(),
+            }),
+            "In Typ übernehmen",
+            "Der Wert wurde nicht in den Typ übernommen",
+            false,
+        ),
+        (
+            ProjectChange::SaveAsType(OpeningTypeSave {
+                entity_id: "window-001".to_string(),
+                name: "Alu".to_string(),
+            }),
+            "Als Typ speichern",
+            "Der Typ wurde nicht gespeichert",
+            false,
+        ),
     ]
 }
 
@@ -585,10 +613,13 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::CreateDoor(_) => 33,
         ProjectChange::FitOpenings(_) => 34,
         ProjectChange::FlipOpenings(_) => 35,
+        ProjectChange::ResetToType(_) => 36,
+        ProjectChange::TakeIntoType(_) => 37,
+        ProjectChange::SaveAsType(_) => 38,
     }
 }
 
-const VARIANTS: usize = 36;
+const VARIANTS: usize = 39;
 
 #[test]
 fn every_variant_is_described() {

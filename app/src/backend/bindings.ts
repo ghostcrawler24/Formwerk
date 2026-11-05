@@ -811,6 +811,52 @@ async fitOpenings(ids: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * „In Typ übernehmen“: the value `value.key` of the window or door `value.entityId`, which
+ * overrides its type, goes into the type and leaves the file of the window; every window
+ * of the type that does not override it gets it. Accepted, it is one Undo Step „In Typ
+ * übernehmen“ with a Change Entry for the window and one for the type; a value the window
+ * does not override changes nothing. An ID that is no window or door or one without a
+ * type, a key that is no value of a type and a value that does not apply to the type
+ * (a value of a sill the type has off) are an error with the kernel's text.
+ */
+async takeIntoType(value: OpeningTypeValue) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("take_into_type", { value }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Auf Typ zurücksetzen“: the value `value.key` leaves the file of the window or door
+ * `value.entityId`, which then reads the value of its type. Accepted, it is one Undo Step
+ * „Auf Typ zurücksetzen“; a value the window does not override changes nothing. Errors as
+ * for `take_into_type`.
+ */
+async resetToType(value: OpeningTypeValue) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_to_type", { value }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Als Typ speichern“: a new Window or Door Type named `save.name`, with the next code
+ * (F01, T01 …), of the values of the window or door `save.entityId`, which then names it
+ * in `typeRef` and loses those values, so that it looks as before. Accepted, it is one
+ * Undo Step „Als Typ speichern“ with a Change Entry for the window and one for the new
+ * type. An ID that is no window or door is an error with the kernel's text.
+ */
+async saveAsType(save: OpeningTypeSave) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_as_type", { save }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
@@ -2504,7 +2550,13 @@ value: ParameterValue | null;
 /**
  * Whether the components have different values („verschieden“).
  */
-varied: boolean }
+varied: boolean; 
+/**
+ * For a value of the type of a window or door with a type (#345): whether it comes from
+ * the type or is overridden, of several components overridden if one of them overrides
+ * it; left out for every other value. Optional in TypeScript.
+ */
+origin?: ValueOrigin | null }
 /**
  * Input of „Transformieren“, as the UI sends it: which components, how, and into how many
  * copies.
@@ -2584,6 +2636,30 @@ hostRef: string;
  * The distance of its centre from the start of the axis of the new wall, along the axis.
  */
 centerDistance: number }
+/**
+ * „Als Typ speichern“ of a window or door, as the UI sends it.
+ */
+export type OpeningTypeSave = { 
+/**
+ * ID of the window or door, with or without a type.
+ */
+entityId: string; 
+/**
+ * The name of the new type; its code (Kürzel) is the next free one.
+ */
+name: string }
+/**
+ * A value of the type of a window or door, as the UI sends it.
+ */
+export type OpeningTypeValue = { 
+/**
+ * ID of the window or door, which has a type.
+ */
+entityId: string; 
+/**
+ * The key of the value in its parameter list, e.g. `frame.depth`.
+ */
+key: string }
 /**
  * What an outline of the floor plan shows.
  */
@@ -3790,6 +3866,11 @@ export type Transformation =
  * which must differ; start and end of each axis swap, connections swap along.
  */
 { kind: "mirror"; axis: [([number, number]), ([number, number])] }
+/**
+ * Where a value of a window or door with a type comes from (#345, ADR 0015): its type, or
+ * its own file, which overrides the type („überschrieben“).
+ */
+export type ValueOrigin = "type" | "override"
 /**
  * The unit of volumes: cubic metres.
  */

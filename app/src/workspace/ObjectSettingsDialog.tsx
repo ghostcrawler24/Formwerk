@@ -97,6 +97,10 @@ interface Loaded {
  * a reference the project lacks shown empty. OK sends the changed fields as one
  * `saveToolPresets`, no change to the project and no Undo Step; saved, the dialog closes and
  * `target.onPresetsSaved` is called, an error keeps it open with the message.
+ *
+ * For one window or door with a type (#345) a value it overrides is marked, with „In Typ
+ * übernehmen“ and „Auf Typ zurücksetzen“ at the field (see {@link ParameterList}), each done at
+ * once as its own Undo Step.
  */
 export function ObjectSettingsDialog({
   target,
@@ -213,6 +217,34 @@ export function ObjectSettingsDialog({
     }
   }
 
+  // „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value of the one window or door
+  // (#345): each its own Undo Step at once; the values load anew, the field shows what the
+  // window has now and keeps nothing typed into it, the other fields keep theirs.
+  async function typeValue(key: string, take: boolean) {
+    if (busy || loaded === null) {
+      return;
+    }
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const value = { entityId: target.entityIds[0], key };
+      const result = take ? await backend.takeIntoType(value) : await backend.resetToType(value);
+      if (changeHandler(onChanged, setRefusal)(result) !== "accepted") {
+        return;
+      }
+      const values = await backend.objectParameters([...target.entityIds]);
+      if (values.status === "error") {
+        setRefusal(values.error.message);
+        return;
+      }
+      setLoaded({ parameters: loaded.parameters, values: values.data });
+      const shown = initialForm(loaded.parameters, values.data, units);
+      setForm((current) => ({ ...current, [key]: shown[key] ?? "" }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <form className="dialog-form settings-form" onSubmit={(event) => void confirm(event)}>
       {loaded === null ? null : (
@@ -221,6 +253,14 @@ export function ObjectSettingsDialog({
           values={loaded.values}
           form={form}
           onEdit={(key, text) => setForm((current) => editedForm(current, key, text, units))}
+          typeValues={
+            presets || target.entityIds.length !== 1
+              ? undefined
+              : {
+                  onTake: (key) => void typeValue(key, true),
+                  onReset: (key) => void typeValue(key, false),
+                }
+          }
         />
       )}
       {edges.length === 0 ? null : (

@@ -82,7 +82,10 @@ impl ComponentModule for Window {
                 if setting.key == types::TYPE_REF {
                     types::assign(snapshot, &self.kind(), json, setting.value.as_ref());
                 } else {
-                    fields::write(json, setting);
+                    // What the window holds by the values with its type (#345), e.g. the sill
+                    // of the type whose thickness the window overrides.
+                    let reads = types::resolved(snapshot, json).into_owned();
+                    fields::write_reading(json, setting, &reads);
                 }
             }
             let values = values_of(self, snapshot, &list, json);

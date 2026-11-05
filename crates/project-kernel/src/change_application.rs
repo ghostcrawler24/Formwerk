@@ -321,6 +321,23 @@ pub enum ProjectChange {
     /// its swing side, a window mirrors its division with the hinge of every field. An ID that
     /// is no window or door and a swing of a window are an invalid change.
     FlipOpenings(OpeningFlip),
+    /// „Auf Typ zurücksetzen“ (#345): the value `key` of a window or door with a type leaves
+    /// its file, so that it reads the value of its type again; only its file changes, and none
+    /// if it does not override the value. A key that is no value of a type, an ID that is no
+    /// window or door and one without a type are an invalid change.
+    ResetToType(crate::OpeningTypeValue),
+    /// „In Typ übernehmen“ (#345): the value `key` of a window or door goes into its type and
+    /// leaves its file, in one change of the file of the types and of the window; every window
+    /// of the type that does not override the value gets it. None if the window does not
+    /// override it. A key that is no value of a type, an ID that is no window or door, one
+    /// without a type and a value that does not apply to the type are an invalid change.
+    TakeIntoType(crate::OpeningTypeValue),
+    /// „Als Typ speichern“ (#345): a new Window or Door Type of the values of a window or
+    /// door, with the next ID (in [`ChangeOutcome::new_entity_ids`]) and the next code of its
+    /// kind and the name given, at the end of the file of its kind; the window names it and
+    /// loses the values, so that it looks as before. An ID that is no window or door is an
+    /// invalid change.
+    SaveAsType(crate::OpeningTypeSave),
 }
 
 /// Input of „Wand anlegen“, in metres.

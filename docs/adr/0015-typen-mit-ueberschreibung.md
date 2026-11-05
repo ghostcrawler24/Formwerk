@@ -6,7 +6,7 @@ Fenster und Türen teilen ihre Werte über **Typen**: CAD-Attribute in `cad/wind
 
 Der Typ steht im **Cache-Key** jedes Fensters, das ihn nennt, und damit in dem seiner Wand. Eine Änderung am Typ ändert genau die Datei der Typen; alle Fenster, die den Wert nicht überschreiben, werden neu gebaut, und der Diff zeigt eine Zeile am Typ.
 
-**Typ zuweisen** (das Feld *Typ* im Dialog, in der Infobox und in den Werkzeug-Voreinstellungen) setzt `typeRef` und nimmt dem Fenster alle Werte, die ein Typ hält: Es übernimmt dann Rahmen, Teilung, Verglasung, Fensterbank und Laibung des Typs. **Kein Typ** schreibt die aufgelösten Werte in die Datei des Fensters, es sieht danach aus wie vorher. Gebaut im Ticket [#344](https://github.com/ghostcrawler24/Formwerk/issues/344) aus der Spec [#302](https://github.com/ghostcrawler24/Formwerk/issues/302); *In Typ übernehmen*, *Auf Typ zurücksetzen* und *Als Typ speichern* folgen mit #345. Mit [#346](https://github.com/ghostcrawler24/Formwerk/issues/346): Wird ein benutzter Typ gelöscht, schreibt dieselbe Änderung seine Werte in jedes Fenster, das ihn nennt (so wie *Kein Typ*), und entfernt dessen `typeRef`; der Standardsatz F01–F03 und T01–T03 liegt als Daten im Kernel und kommt nur in neue Projekte.
+**Typ zuweisen** (das Feld *Typ* im Dialog, in der Infobox und in den Werkzeug-Voreinstellungen) setzt `typeRef` und nimmt dem Fenster alle Werte, die ein Typ hält: Es übernimmt dann Rahmen, Teilung, Verglasung, Fensterbank und Laibung des Typs. **Kein Typ** schreibt die aufgelösten Werte in die Datei des Fensters, es sieht danach aus wie vorher. Gebaut im Ticket [#344](https://github.com/ghostcrawler24/Formwerk/issues/344) aus der Spec [#302](https://github.com/ghostcrawler24/Formwerk/issues/302); *In Typ übernehmen*, *Auf Typ zurücksetzen* und *Als Typ speichern* gebaut mit [#345](https://github.com/ghostcrawler24/Formwerk/issues/345). Mit [#346](https://github.com/ghostcrawler24/Formwerk/issues/346): Wird ein benutzter Typ gelöscht, schreibt dieselbe Änderung seine Werte in jedes Fenster, das ihn nennt (so wie *Kein Typ*), und entfernt dessen `typeRef`; der Standardsatz F01–F03 und T01–T03 liegt als Daten im Kernel und kommt nur in neue Projekte.
 
 ## Considered Options
 
@@ -17,6 +17,6 @@ Der Typ steht im **Cache-Key** jedes Fensters, das ihn nennt, und damit in dem s
 ## Consequences
 
 - Die Felder einer Gruppe, die zum Typ gehört, liegen in der Datei des Fensters nur, wenn es sie überschreibt; ein neues Fenster mit Typ aus den Voreinstellungen hat nur Lage, Maße, Höhe, Seite und Layer.
-- Ein Schalter, der in der Datei als Objekt steht (Fensterbank), wird mit dem Typ eingeschaltet; ausschalten überschreibt ihn am Fenster erst mit #345.
+- Ein Schalter, der in der Datei als Objekt steht (Fensterbank, Teilung), wird mit dem Typ eingeschaltet; ausgeschaltet überschreibt ihn das Fenster mit `null` in seiner Datei (#345).
 - Ein Verweis auf einen fehlenden Typ ist ein Validation Error (`window window-001 references.typeRef references missing Window Type window-type-009`); ein Typ, den ein Fenster nennt, wird darum beim Löschen zuerst aus den Fenstern aufgelöst (#346).
 - Das Kürzel ist die nächste Nummer nach dem höchsten Kürzel des Musters (`F{nn}`, `T{nn}`, Daten in `types.rs`); Lücken werden nicht gefüllt. M21 ersetzt es durch seine Nummerierung.

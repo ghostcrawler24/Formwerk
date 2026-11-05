@@ -350,7 +350,11 @@ export type ActionIcon =
   | "anchor-center"
   | "anchor-right"
   // The tool *Tür* (#335).
-  | "door";
+  | "door"
+  // The values of a type at the field and „Als Typ speichern“ (#345).
+  | "take-into-type"
+  | "reset-to-type"
+  | "save-as-type";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
@@ -410,6 +414,8 @@ export interface InfoboxLengthField {
   readonly note?: string;
   /** Whether it takes 0 and less as well, e.g. „Versatz“ to the Storey. */
   readonly signed?: boolean;
+  /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
+  readonly override?: InfoboxOverride;
   /**
    * Changes the value to `metres`. The field keeps showing what was typed until the promise
    * settles, then the value of the project.
@@ -462,4 +468,16 @@ export interface InfoboxChoiceField {
    */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
+  readonly override?: InfoboxOverride;
+}
+
+/**
+ * A value of a field that overrides the type of a window or door (#345): the field stands in a
+ * group named „<label>: überschrieben“ with the buttons „In Typ übernehmen“ and „Auf Typ
+ * zurücksetzen“ beside it; until the promise of one settles, neither sends anything more.
+ */
+export interface InfoboxOverride {
+  readonly onTakeIntoType: () => void | Promise<void>;
+  readonly onResetToType: () => void | Promise<void>;
 }

@@ -345,4 +345,15 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   // The tool *Tür* (#335): a door in plan, the wall on either side, the leaf opened square to
   // it and its swing arc.
   door: <path d="M1.5 15h3M15 15h1.5M4.5 15V4.5M4.5 4.5A10.5 10.5 0 0 1 15 15" />,
+  // The values of a type at the field (#345): the value goes up into the type, a stack of
+  // sheets (In Typ übernehmen); it comes back from it, an arrow turning back (Auf Typ
+  // zurücksetzen); a window becomes a sheet of the stack (Als Typ speichern).
+  "take-into-type": <path d="M3 4.5h12M3 7.5h12M9 16v-6M6.5 12.5 9 10l2.5 2.5" />,
+  "reset-to-type": <path d="M3 4.5h12M5 15.5h5.5a3.5 3.5 0 0 0 0-7H5M7.5 6 5 8.5 7.5 11" />,
+  "save-as-type": (
+    <>
+      <rect x="2.5" y="8.5" width="7" height="7" rx="0.5" />
+      <path d="M6 8.5v7M2.5 12h7M12 3v7M8.5 6.5h7" />
+    </>
+  ),
 };

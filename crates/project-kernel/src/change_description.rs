@@ -26,6 +26,7 @@ use crate::opening_flip::{OpeningFlipKind, flip_openings};
 use crate::opening_move::move_openings;
 use crate::opening_multiply::multiply_opening;
 use crate::opening_rehost::rehost_opening;
+use crate::opening_type_values::{reset_to_type, save_as_type, take_into_type};
 use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
@@ -433,6 +434,21 @@ impl ProjectChange {
                     move |snapshot| flip_openings(snapshot, flip),
                 ),
             },
+            Self::ResetToType(value) => ChangeDescription::new(
+                "Auf Typ zurücksetzen",
+                "Der Wert wurde nicht auf den Typ zurückgesetzt",
+                move |snapshot| reset_to_type(snapshot, value),
+            ),
+            Self::TakeIntoType(value) => ChangeDescription::new(
+                "In Typ übernehmen",
+                "Der Wert wurde nicht in den Typ übernommen",
+                move |snapshot| take_into_type(snapshot, value),
+            ),
+            Self::SaveAsType(save) => ChangeDescription::new(
+                "Als Typ speichern",
+                "Der Typ wurde nicht gespeichert",
+                move |snapshot| save_as_type(snapshot, save),
+            ),
         }
     }
 }

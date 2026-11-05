@@ -15,14 +15,15 @@ use std::borrow::Cow;
 use serde_json::{Map, Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component::component_module;
 use crate::component::door::fields::{self as door, HINGE_SIDE, SWING_SIDE};
 use crate::component::window::fields::{self as window, EXTERIOR_SIDE};
 use crate::component_kind::ComponentKind;
 use crate::object_parameters::{
-    ParameterDefinition, ParameterGroup, ParameterSetting, ParameterValue,
+    ParameterDefinition, ParameterGroup, ParameterKind, ParameterSetting, ParameterValue, component,
 };
 use crate::parameter_schema::{ParameterSchema, SchemaField};
-use crate::{CadAttribute, ProjectSnapshot};
+use crate::{CadAttribute, ProjectKernelError, ProjectSnapshot};
 
 /// Key of the type of a window or door, at `references.typeRef`.
 pub(crate) const TYPE_REF: &str = "typeRef";
@@ -185,6 +186,20 @@ pub(crate) fn assign(
             if let Some(references) = json.get_mut("references").and_then(Value::as_object_mut) {
                 references.shift_remove(TYPE_REF);
             }
+            // A sill or division switched off over the type is off without it (#345).
+            if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
+                for key in type_keys(kind) {
+                    match parameters.get(&key).map(without_nulls) {
+                        Some(Some(value)) => {
+                            parameters.insert(key, value);
+                        }
+                        Some(None) => {
+                            parameters.shift_remove(&key);
+                        }
+                        None => {}
+                    }
+                }
+            }
         }
     }
 }
@@ -252,7 +267,7 @@ pub(crate) fn reference_errors(snapshot: &ProjectSnapshot, json: &Value) -> Vec<
 }
 
 /// The type `entry` as the record of a window or door that has its values as parameters.
-fn as_record(entry: &Value) -> Value {
+pub(crate) fn as_record(entry: &Value) -> Value {
     json!({ "parameters": entry.get("values").cloned().unwrap_or_else(|| json!({})) })
 }
 
@@ -284,6 +299,228 @@ pub(crate) fn write_type_value(
     }
     if let (Some(entry), Some(values)) = (entry.as_object_mut(), record.get_mut("parameters")) {
         entry.insert("values".to_string(), values.take());
+    }
+}
+
+/// Where a value of a window or door with a type comes from (#345): from its type, or from
+/// its own file, which overrides the type („überschrieben“: the field stands in the file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueOrigin {
+    Type,
+    Override,
+}
+
+/// For each value of a type of the window or door `entity_id` of `snapshot`, in the order of
+/// its parameter list, whether it comes from its type or is overridden (see [`ValueOrigin`]);
+/// none for a window or door without a type and for another component. A switch whose object
+/// holds further values (a sill, the division) is overridden while the window has it off
+/// (`null`) or on where the type has it off. An ID that is no 3D Object with a readable record
+/// is a [`ProjectKernelError::InvalidChange`].
+pub fn parameter_origins(
+    snapshot: &ProjectSnapshot,
+    entity_id: &str,
+) -> Result<Vec<(String, ValueOrigin)>, ProjectKernelError> {
+    let (module, _, json) = component(snapshot, entity_id)?;
+    let kind = module.kind();
+    let Some(entry) = type_of(snapshot, json) else {
+        return Ok(Vec::new());
+    };
+    let of_type = as_record(entry.json());
+    let schema = schema_of(&kind);
+    Ok(own_fields(&kind)
+        .into_iter()
+        .map(|field| {
+            let origin = if is_overridden(&schema, &field, json, &of_type) {
+                ValueOrigin::Override
+            } else {
+                ValueOrigin::Type
+            };
+            (field.definition.key, origin)
+        })
+        .collect())
+}
+
+/// The fields of the window or door `kind` that are values of a type and stand in its record
+/// (not `frame.sides`), at their paths below `parameters`.
+fn own_fields(kind: &ComponentKind) -> Vec<SchemaField> {
+    let module = component_module(kind);
+    schema_of(kind)
+        .fields()
+        .iter()
+        .filter(|field| {
+            is_type_value(&field.definition)
+                && field.path.first().map(String::as_str) == Some("parameters")
+                && module.is_some_and(|module| module.record_path(&field.definition.key).is_some())
+        })
+        .cloned()
+        .collect()
+}
+
+/// Whether `field` is a switch whose object holds the values of other fields of `schema`, a
+/// sill or the division: on while the record has the object.
+fn is_switch_object(schema: &ParameterSchema, field: &SchemaField) -> bool {
+    field.definition.kind == ParameterKind::Switch
+        && schema
+            .fields()
+            .iter()
+            .any(|other| other.path.len() > field.path.len() && other.path.starts_with(&field.path))
+}
+
+/// Whether the window `own` overrides the value of `field` of its type, the record `of_type`
+/// (see [`as_record`]): whether the field stands in its file; a switch of `schema` with an
+/// object of values (see [`is_switch_object`]) only while it is off there or on where the
+/// type has it off.
+fn is_overridden(
+    schema: &ParameterSchema,
+    field: &SchemaField,
+    own: &Value,
+    of_type: &Value,
+) -> bool {
+    let Some(value) = value_at(own, &field.path) else {
+        return false;
+    };
+    !is_switch_object(schema, field)
+        || !value.is_object()
+        || !value_at(of_type, &field.path).is_some_and(Value::is_object)
+}
+
+/// The value at `path` below `json`.
+fn value_at<'v>(json: &'v Value, path: &[String]) -> Option<&'v Value> {
+    path.iter().try_fold(json, |json, key| json.get(key))
+}
+
+/// The kind of the window or door `entity_id` of `snapshot`, with the kind of its types; an ID
+/// that is no window or door is a [`ProjectKernelError::InvalidChange`].
+pub(crate) fn opening_kind(
+    snapshot: &ProjectSnapshot,
+    entity_id: &str,
+) -> Result<(ComponentKind, CadAttributeKind), ProjectKernelError> {
+    snapshot
+        .objects()
+        .iter()
+        .find(|object| object.id() == entity_id)
+        .and_then(|object| match object.kind() {
+            ComponentKind::Window => Some((ComponentKind::Window, CadAttributeKind::WindowType)),
+            ComponentKind::Door => Some((ComponentKind::Door, CadAttributeKind::DoorType)),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            ProjectKernelError::invalid_change(format!(
+                "{entity_id} is no window or door of the project"
+            ))
+        })
+}
+
+/// For a command on the value `key` of the type of the window or door `entity_id` of
+/// `snapshot` (#345): its kind, the field of `key` and the entry of its type. A key that is
+/// no value of a type standing in the record, an ID that is no window or door and one without
+/// a type are a [`ProjectKernelError::InvalidChange`].
+pub(crate) fn type_value_field<'s>(
+    snapshot: &'s ProjectSnapshot,
+    entity_id: &str,
+    key: &str,
+) -> Result<(ComponentKind, SchemaField, &'s CadAttribute), ProjectKernelError> {
+    let (kind, type_kind) = opening_kind(snapshot, entity_id)?;
+    let field = own_fields(&kind)
+        .into_iter()
+        .find(|field| field.definition.key == key)
+        .ok_or_else(|| {
+            ProjectKernelError::invalid_change(format!(
+                "{key} is no value of a {}",
+                type_kind.label()
+            ))
+        })?;
+    let (_, _, json) = component(snapshot, entity_id)?;
+    let entry = type_of(snapshot, json)
+        .ok_or_else(|| ProjectKernelError::invalid_change(format!("{entity_id} has no type")))?;
+    Ok((kind, field, entry))
+}
+
+/// Whether the window or door `json` of `kind` overrides the value of `field` of its type
+/// `entry` (see [`parameter_origins`]).
+pub(crate) fn overrides(
+    kind: &ComponentKind,
+    field: &SchemaField,
+    json: &Value,
+    entry: &Value,
+) -> bool {
+    is_overridden(&schema_of(kind), field, json, &as_record(entry))
+}
+
+/// Auf Typ zurücksetzen (#345): removes the value of `field` from the window or door `json`
+/// of `kind` if it overrides its type `entry`, so that it reads the value of the type; an
+/// object left empty on the way goes too, but not the object of a switch the type has off (a
+/// sill the window switches on).
+pub(crate) fn reset(kind: &ComponentKind, field: &SchemaField, json: &mut Value, entry: &Value) {
+    let schema = schema_of(kind);
+    let of_type = as_record(entry);
+    if !is_overridden(&schema, field, json, &of_type) {
+        return;
+    }
+    remove_at(json, &field.path);
+    for end in (2..field.path.len()).rev() {
+        let path = &field.path[..end];
+        let empty = value_at(json, path)
+            .and_then(Value::as_object)
+            .is_some_and(Map::is_empty);
+        let switches_on = schema
+            .fields()
+            .iter()
+            .any(|other| other.path == path && is_switch_object(&schema, other))
+            && !value_at(&of_type, path).is_some_and(Value::is_object);
+        if !empty || switches_on {
+            break;
+        }
+        remove_at(json, path);
+    }
+}
+
+/// Removes the value at `path` below `json`, if it has one.
+fn remove_at(json: &mut Value, path: &[String]) {
+    let Some((key, parent)) = path.split_last() else {
+        return;
+    };
+    if let Some(parent) = parent
+        .iter()
+        .try_fold(json, |json, key| json.get_mut(key))
+        .and_then(Value::as_object_mut)
+    {
+        parent.shift_remove(key);
+    }
+}
+
+/// The values of a new type made of the window or door `json` of `kind` in `snapshot`
+/// („Als Typ speichern“, #345): every value of a type it has, its own or its type's, at its
+/// path below `parameters`; a sill or a division it has off (`null`) the type lacks.
+pub(crate) fn values_of_window(
+    snapshot: &ProjectSnapshot,
+    kind: &ComponentKind,
+    json: &Value,
+) -> Value {
+    let resolved = resolved(snapshot, json);
+    let parameters = resolved.get("parameters").and_then(Value::as_object);
+    let mut values = Map::new();
+    for key in type_keys(kind) {
+        if let Some(value) = parameters.and_then(|parameters| parameters.get(&key))
+            && let Some(value) = without_nulls(value)
+        {
+            values.insert(key, value);
+        }
+    }
+    Value::Object(values)
+}
+
+/// `value` without the `null`s that override a value of a type, which a type does not hold.
+fn without_nulls(value: &Value) -> Option<Value> {
+    match value {
+        Value::Null => None,
+        Value::Object(object) => Some(Value::Object(
+            object
+                .iter()
+                .filter_map(|(key, value)| Some((key.clone(), without_nulls(value)?)))
+                .collect(),
+        )),
+        other => Some(other.clone()),
     }
 }
 

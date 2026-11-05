@@ -39,6 +39,7 @@ mod opening_flip;
 mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
+mod opening_type_values;
 mod parameter_schema;
 mod pen_sets;
 mod plan_attributes;
@@ -100,6 +101,7 @@ pub use component::opening::typed::{
     SwingSymbol, WallSide, WindowDivision, WindowFrame, WindowGlazing, WindowParts, WindowSill,
     derive_opening_parameters,
 };
+pub use component::opening::types::{ValueOrigin, parameter_origins};
 pub use component::renovation::{
     PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,
     plan_status as renovation_plan_status,
@@ -136,6 +138,7 @@ pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
 pub use opening_rehost::OpeningRehost;
+pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use pen_sets::colors_by_renovation_status;
 pub use plan_attributes::{

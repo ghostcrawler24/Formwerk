@@ -8,7 +8,12 @@ import type {
   SceneOpening,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import {
+  useInfobox,
+  type InfoboxField,
+  type InfoboxOverride,
+  type LengthFormat,
+} from "../layout/contract";
 import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
@@ -24,7 +29,9 @@ import { useUnits } from "./Units";
  * (the frame size, #333) are left out; the dialog has them. A computed choice, the direction
  * of rotation after DIN of a door (#335), shows greyed out. The type (#344) is a choice with
  * preview from `attributes` (none until loaded), with „Kein Typ“ first. `parameter` gives the
- * parameter `key` the value `value`. A door has its fields the same way.
+ * parameter `key` the value `value`. A door has its fields the same way. A value that
+ * overrides the type (#345) is marked, with „In Typ übernehmen“ and „Auf Typ zurücksetzen“ from
+ * `typeValues` beside it.
  */
 export function windowFields(
   parameters: readonly ParameterDefinition[],
@@ -32,8 +39,18 @@ export function windowFields(
   format: LengthFormat,
   parameter: (key: string, value: ParameterValue | null) => void | Promise<void>,
   attributes: readonly CadAttributeList[] | null = null,
+  typeValues: InfoboxTypeValues | null = null,
 ): InfoboxField[] {
   const value = (key: string): ParameterValue | null => valueOf(values, key)?.value ?? null;
+  const overridden = (key: string): { override?: InfoboxOverride } =>
+    typeValues === null || valueOf(values, key)?.origin !== "override"
+      ? {}
+      : {
+          override: {
+            onTakeIntoType: () => typeValues.take(key),
+            onResetToType: () => typeValues.reset(key),
+          },
+        };
   return parameters
     .filter(
       ({ condition, readOnly, kind }) =>
@@ -54,6 +71,7 @@ export function windowFields(
             format,
             signed: key === "sillHeight",
             onCommit: (metres) => parameter(key, metres),
+            ...overridden(key),
           },
         ];
       }
@@ -83,11 +101,18 @@ export function windowFields(
             })),
             onChoose: (next) => parameter(key, next),
             ...(readOnly === true ? { readOnly } : {}),
+            ...overridden(key),
           },
         ];
       }
       return [];
     });
+}
+
+/** „In Typ übernehmen“ and „Auf Typ zurücksetzen“ of a value `key` of the window (#345). */
+export interface InfoboxTypeValues {
+  readonly take: (key: string) => void | Promise<void>;
+  readonly reset: (key: string) => void | Promise<void>;
 }
 
 /**
@@ -96,7 +121,8 @@ export function windowFields(
  * for it by the parameter list of its kind, in
  * the units of the project, loaded anew with every new scene; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
- * answer to `handleChange`. Otherwise nothing.
+ * answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
+ * opening overrides (#345) likewise. Otherwise nothing.
  */
 export function useWindowInfobox({
   selection,
@@ -155,6 +181,16 @@ export function useWindowInfobox({
             handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
           },
           attributes,
+          {
+            take: async (key) => {
+              onChange();
+              handleChange(await backend.takeIntoType({ entityId: windowId, key }));
+            },
+            reset: async (key) => {
+              onChange();
+              handleChange(await backend.resetToType({ entityId: windowId, key }));
+            },
+          },
         );
   useInfobox(fields);
 }

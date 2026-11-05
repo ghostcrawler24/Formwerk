@@ -76,3 +76,13 @@
   color: var(--text);
   cursor: pointer;
 }
+
+/* A value that overrides the type of a window or door (#345): marked below, with the buttons
+   „In Typ übernehmen“ and „Auf Typ zurücksetzen“ beside it. */
+.infobox-overridden {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  border-bottom: 2px solid var(--accent);
+}

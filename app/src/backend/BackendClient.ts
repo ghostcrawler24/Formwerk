@@ -32,6 +32,8 @@ export type {
   OpeningFlip,
   OpeningMove,
   OpeningRehost,
+  OpeningTypeSave,
+  OpeningTypeValue,
   OutlineOperation,
   OutlinePoint,
   OutlineRing,
@@ -77,6 +79,7 @@ export type {
   WallTrim,
   ProjectPenSet,
   TableGrid,
+  ValueOrigin,
 } from "./bindings";
 
 export type { AiAccess, ComponentEntry } from "./bindings";

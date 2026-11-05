@@ -32,6 +32,8 @@ import type {
   OpeningMove,
   OpeningFlip,
   OpeningRehost,
+  OpeningTypeSave,
+  OpeningTypeValue,
   ObjectParameter,
   ObjectTransform,
   ParameterDefinition,
@@ -113,6 +115,7 @@ import { flipOpenings } from "./mock/changes/FlipOpenings";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
 import { multiplyOpening } from "./mock/changes/MultiplyOpening";
 import { rehostOpening } from "./mock/changes/RehostOpening";
+import { resetToType, saveAsType, takeIntoType, valueOrigins } from "./mock/changes/OpeningTypeValues";
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
@@ -458,10 +461,23 @@ export class MockBackendClient implements BackendClient {
         : slab
           ? MOCK_SLAB_PARAMETERS
           : MOCK_WALL_PARAMETERS;
+      // Whether the values come from the type of a window or door (#345), like the core.
+      const origins = opening ? entityIds.map((id) => valueOrigins(project.state, id)) : [];
       return list.map(({ key }): ObjectParameter => {
         const values = walls.map((wall) => wall[key] ?? null);
         const varied = values.some((value) => value !== values[0]);
-        return { key, value: varied ? null : (values[0] ?? null), varied };
+        const of = origins.map((origin) => origin.get(key));
+        const origin = of.includes("override")
+          ? "override"
+          : of.length > 0 && of.every((one) => one === "type")
+            ? "type"
+            : null;
+        return {
+          key,
+          value: varied ? null : (values[0] ?? null),
+          varied,
+          ...(origin === null ? {} : { origin }),
+        };
       });
     });
   }
@@ -957,6 +973,29 @@ export class MockBackendClient implements BackendClient {
       "Öffnung multiplizieren",
       "Die Öffnung wurde nicht multipliziert",
     );
+  }
+
+  /** „In Typ übernehmen“ (#345), see {@link takeIntoType}. */
+  takeIntoType(value: OpeningTypeValue): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      takeIntoType(value),
+      "In Typ übernehmen",
+      "Der Wert wurde nicht in den Typ übernommen",
+    );
+  }
+
+  /** „Auf Typ zurücksetzen“ (#345), see {@link resetToType}. */
+  resetToType(value: OpeningTypeValue): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      resetToType(value),
+      "Auf Typ zurücksetzen",
+      "Der Wert wurde nicht auf den Typ zurückgesetzt",
+    );
+  }
+
+  /** „Als Typ speichern“ (#345), see {@link saveAsType}. */
+  saveAsType(save: OpeningTypeSave): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(saveAsType(save), "Als Typ speichern", "Der Typ wurde nicht gespeichert");
   }
 
   /** „In andere Wand verschieben“ (#338), see {@link rehostOpening}. */

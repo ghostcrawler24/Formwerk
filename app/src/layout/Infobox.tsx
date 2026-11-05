@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentType } from "react";
+import { useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 import { PreviewSelect } from "../preview";
 import {
@@ -8,6 +8,7 @@ import {
   type InfoboxCycleField,
   type InfoboxField,
   type InfoboxLengthField,
+  type InfoboxOverride,
 } from "./contract";
 import { CommitInput } from "./CommitInput";
 import { SymbolButton } from "./SymbolButton";
@@ -25,8 +26,62 @@ export function Infobox() {
     <div className="infobox" role="group" aria-label="Infobox">
       {fields.map((field) => {
         const View = FIELD_VIEWS[field.kind] as ComponentType<{ field: InfoboxField }>;
-        return <View key={field.id} field={field} />;
+        const override = "override" in field ? field.override : undefined;
+        return override === undefined ? (
+          <View key={field.id} field={field} />
+        ) : (
+          <OverriddenField key={field.id} label={field.label} override={override}>
+            <View field={field} />
+          </OverriddenField>
+        );
       })}
+    </div>
+  );
+}
+
+/**
+ * A field whose value overrides the type of a window or door (#345), marked: a group named
+ * „`label`: überschrieben“ with „In Typ übernehmen“ and „Auf Typ zurücksetzen“ beside it, which
+ * send nothing more until the one clicked settles.
+ */
+function OverriddenField({
+  label,
+  override,
+  children,
+}: {
+  label: string;
+  override: InfoboxOverride;
+  children: ReactNode;
+}) {
+  const sending = useRef(false);
+  async function send(action: () => void | Promise<void>) {
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    try {
+      await action();
+    } finally {
+      sending.current = false;
+    }
+  }
+  return (
+    <div className="infobox-overridden" role="group" aria-label={`${label}: überschrieben`}>
+      {children}
+      <SymbolButton
+        icon="take-into-type"
+        name="In Typ übernehmen"
+        size={16}
+        className="btn infobox-symbol"
+        onClick={() => void send(override.onTakeIntoType)}
+      />
+      <SymbolButton
+        icon="reset-to-type"
+        name="Auf Typ zurücksetzen"
+        size={16}
+        className="btn infobox-symbol"
+        onClick={() => void send(override.onResetToType)}
+      />
     </div>
   );
 }

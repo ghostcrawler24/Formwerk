@@ -175,6 +175,8 @@ test("a selected door offers both; „Links/rechts spiegeln“ swaps the hinge s
     "Links/rechts spiegeln",
     "Aufschlag wechseln",
     "In Wand einpassen",
+    // #345
+    "Als Typ speichern",
   ]);
   const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
   expect(await within(infobox).findByRole("combobox", { name: "Drehrichtung" })).toHaveDisplayValue(

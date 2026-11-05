@@ -43,6 +43,7 @@ import type { MultiplyAction, MultiplyActionChoice, StartRow } from "./Multiplyi
 import { OFFSET_ACTION } from "./OffsetAction";
 import { FLIP_HINGE_ACTION, FLIP_SWING_ACTION } from "./FlipOpeningActions";
 import { REHOST_ACTION } from "./RehostAction";
+import { SAVE_AS_TYPE_ACTION } from "./SaveAsTypeAction";
 import type { PetPaletteEntry } from "./PetPalette";
 import { RAISE_ACTION } from "./RaiseAction";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
@@ -123,6 +124,8 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   FLIP_SWING_ACTION,
   // #347: last among the actions of openings.
   FIT_ACTION,
+  // #345: a new type of the values of a window or door.
+  SAVE_AS_TYPE_ACTION,
 ];
 
 /**

@@ -138,3 +138,20 @@
 .parameter-field .field-input[aria-invalid="true"] {
   border-color: var(--invalid);
 }
+
+/* A value of a window or door that overrides its type (#345): marked at the left, the buttons
+   „In Typ übernehmen“ and „Auf Typ zurücksetzen“ beside it. */
+.parameter-overridden {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+  padding-left: 4px;
+  border-left: 2px solid var(--accent);
+}
+
+.parameter-type-actions {
+  display: flex;
+  gap: 2px;
+}

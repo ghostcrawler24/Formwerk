@@ -434,7 +434,11 @@ function mockEntities({ project, parameters, attributes }: MockProjectState): Mo
           // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307)
           // or its slope arrows (#314).
           (scene.slabs ?? []).filter((slab) => slab.entityId === entityId),
-          (scene.openings ?? []).filter((opening) => opening.entityId === entityId),
+          // Without its reveal, which follows from its values or those of its type: a change
+          // to the type is no change of the window (#345).
+          (scene.openings ?? [])
+            .filter((opening) => opening.entityId === entityId)
+            .map(({ reveal: _reveal, ...opening }) => opening),
         ]),
         project.geometryHints.filter((hint) => hint.entityId === entityId),
         parameters.get(entityId) ?? null,

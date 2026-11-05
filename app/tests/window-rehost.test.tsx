@@ -124,6 +124,8 @@ test("the Pet Palette of a selected window offers â€žIn andere Wand verschiebenâ
     "In andere Wand verschieben",
     "Links/rechts spiegeln",
     "In Wand einpassen",
+    // #345
+    "Als Typ speichern",
   ]);
 
   fireEvent.click(within(palette()!).getByRole("button", { name: "In andere Wand verschieben" }));

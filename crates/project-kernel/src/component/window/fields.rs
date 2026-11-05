@@ -19,6 +19,7 @@ use super::super::opening::fields::{
     installation_fields, installation_gap, reveal_fields, rough_opening_fields, type_field,
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
+use super::super::opening::types::TYPE_REF;
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::numerical_interpretation::{json_number, round_coordinate};
@@ -85,9 +86,10 @@ const FIELDS: &str = "division.fields";
 /// How a field of the window is read from the record `json`.
 type Read = fn(&SchemaField, &Value) -> Option<ParameterValue>;
 
-/// How the value of a field of the window is written into the record `json`; `None` removes
-/// it.
-type Write = fn(&SchemaField, &mut Value, Option<&ParameterValue>);
+/// How the value of a field of the window is written into the record `json`, what it holds
+/// before read from the record `reads` (the window as its values resolve with its type, #345);
+/// `None` removes it.
+type Write = fn(&SchemaField, &mut Value, &Value, Option<&ParameterValue>);
 
 /// One field of the window, an entry of the table.
 struct WindowField {
@@ -167,8 +169,17 @@ pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<Paramete
 /// Writes `setting` into the record `json` of a window; a key that is no field is passed
 /// over.
 pub(crate) fn write(json: &mut Value, setting: &ParameterSetting) {
+    let reads = json.clone();
+    write_reading(json, setting, &reads);
+}
+
+/// Writes `setting` into the record `json` of a window like [`write`], what it holds before
+/// read from `reads`: the window as its values resolve with its type (#345), so that a value
+/// of a sill, a division or a frame per side that the type switches on is written at the
+/// window.
+pub(crate) fn write_reading(json: &mut Value, setting: &ParameterSetting, reads: &Value) {
     if let Some(field) = field(&setting.key) {
-        (field.write)(&field.field, json, setting.value.as_ref());
+        (field.write)(&field.field, json, reads, setting.value.as_ref());
     }
 }
 
@@ -240,7 +251,7 @@ fn fields() -> Vec<WindowField> {
             )
         }))
         .read_by(read)
-        .written_by(|_, _, _| {})
+        .written_by(|_, _, _, _| {})
         .not_in_record()
     };
     fields.extend([
@@ -655,10 +666,15 @@ fn read_fields(field: &SchemaField, json: &Value) -> Option<ParameterValue> {
 /// fixed, too many left as they are (an error of the grid). No rows remove the grid, so that
 /// every field is fixed. A row with its position keeps the other fields of that field in the
 /// record.
-fn write_fields(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
-    let [row_count, per_row] = grid_size(json);
+fn write_fields(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let [row_count, per_row] = grid_size(reads);
     let flat = Value::Array(
-        division_grid(json)
+        division_grid(reads)
             .map(|grid| {
                 grid.iter()
                     .flat_map(|row| row.as_array().cloned().unwrap_or_default())
@@ -666,8 +682,18 @@ fn write_fields(field: &SchemaField, json: &mut Value, value: Option<&ParameterV
             })
             .unwrap_or_default(),
     );
+    // Into the division of the window, which it gets if it is its type's (#345).
+    if !is_divided(reads) {
+        return;
+    }
     let Some(division) = json
-        .pointer_mut("/parameters/division")
+        .get_mut("parameters")
+        .and_then(Value::as_object_mut)
+        .map(|parameters| {
+            parameters
+                .entry(DIVISION)
+                .or_insert_with(|| Value::Object(Map::new()))
+        })
         .and_then(Value::as_object_mut)
     else {
         return;
@@ -700,10 +726,31 @@ fn write_fields(field: &SchemaField, json: &mut Value, value: Option<&ParameterV
 }
 
 /// Writes the mullions or transoms of the division while it is on, and fits its grid of fields
-/// to them: a fixed field for each new place, the fields of a place that is gone with it.
-fn write_bars(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
-    write_into_existing(field, json, value);
-    let [rows, per_row] = grid_size(json);
+/// to them: a fixed field for each new place, the fields of a place that is gone with it. A
+/// grid the window takes from its type becomes its own with the bars (#345).
+fn write_bars(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let parent = &field.path[..field.path.len() - 1];
+    if !field_at(reads, parent).is_some_and(Value::is_object) {
+        return;
+    }
+    write_at_path(field, json, reads, value);
+    let mut after = reads.clone();
+    write_at_path(field, &mut after, reads, value);
+    let [rows, per_row] = grid_size(&after);
+    if json.pointer("/parameters/division/fields").is_none()
+        && let (Some(grid), Some(division)) = (
+            division_grid(reads),
+            json.pointer_mut("/parameters/division")
+                .and_then(Value::as_object_mut),
+        )
+    {
+        division.insert("fields".to_string(), Value::Array(grid.clone()));
+    }
     if let Some(grid) = json
         .pointer_mut("/parameters/division/fields")
         .and_then(Value::as_array_mut)
@@ -894,8 +941,17 @@ fn read_frame_sides(_field: &SchemaField, json: &Value) -> Option<ParameterValue
 }
 
 /// `perSide` gives every side the coupled width and removes it, `coupled` gives the frame the
-/// width of its top and removes those of the sides; the same choice again changes nothing.
-fn write_frame_sides(_field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
+/// width of its top and removes those of the sides; the same choice again changes nothing. A
+/// window with a type overrides widths per side with `null` (#345), so that it stays coupled.
+fn write_frame_sides(
+    _field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let typed = has_type(json);
+    let widths = frame_widths(reads).cloned();
+    let coupled = reads.pointer("/parameters/frame/width").cloned();
     let Some(frame) = json
         .get_mut("parameters")
         .and_then(Value::as_object_mut)
@@ -910,10 +966,8 @@ fn write_frame_sides(_field: &SchemaField, json: &mut Value, value: Option<&Para
     };
     let standard = Value::from(STANDARD_FRAME[0]);
     match value {
-        Some(ParameterValue::Text(sides))
-            if sides == "perSide" && !frame.contains_key("widths") =>
-        {
-            let width = frame.shift_remove("width").unwrap_or(standard);
+        Some(ParameterValue::Text(sides)) if sides == "perSide" && widths.is_none() => {
+            let width = frame.shift_remove("width").or(coupled).unwrap_or(standard);
             let widths = FRAME_SIDE_KEYS
                 .iter()
                 .map(|side| (side.to_string(), width.clone()))
@@ -921,8 +975,12 @@ fn write_frame_sides(_field: &SchemaField, json: &mut Value, value: Option<&Para
             frame.insert("widths".to_string(), Value::Object(widths));
         }
         Some(ParameterValue::Text(sides)) if sides == "coupled" => {
-            if let Some(widths) = frame.shift_remove("widths") {
+            if let Some(widths) = widths {
                 let width = widths.get("top").cloned().unwrap_or(standard);
+                frame.shift_remove("widths");
+                if typed {
+                    frame.insert("widths".to_string(), Value::Null);
+                }
                 frame.insert("width".to_string(), width);
             }
         }
@@ -949,17 +1007,27 @@ fn frame_widths(json: &Value) -> Option<&Map<String, Value>> {
 }
 
 /// On adds the object of the sill, with no values of its own, which read as the standard
-/// ones; off removes it with them.
-fn write_sill_switch(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
+/// ones; off removes it with them. A window with a type is off with `null` (#345), which
+/// overrides a sill of its type.
+fn write_sill_switch(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let typed = has_type(json);
     let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) else {
         return;
     };
     let key = field.path.last().expect("the path of a sill has its key");
     match value {
         Some(ParameterValue::Switch(true)) => {
-            if !parameters.get(key).is_some_and(Value::is_object) {
+            if !field_at(reads, &field.path).is_some_and(Value::is_object) {
                 parameters.insert(key.clone(), Value::Object(Map::new()));
             }
+        }
+        _ if typed => {
+            parameters.insert(key.clone(), Value::Null);
         }
         _ => {
             parameters.shift_remove(key);
@@ -967,21 +1035,39 @@ fn write_sill_switch(field: &SchemaField, json: &mut Value, value: Option<&Param
     }
 }
 
-/// Writes at the path of the field only into the object it belongs to, if the record has it:
-/// a width of a side into `parameters.frame.widths` while the widths are set per side, a value
-/// of a sill into the sill while it is switched on. So the standard values of a new window,
-/// which name every field, leave the widths coupled and the sills off.
-fn write_into_existing(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
+/// Writes at the path of the field only into the object it belongs to, if the window has it
+/// (in `reads`, also from its type, #345): a width of a side into `parameters.frame.widths`
+/// while the widths are set per side, a value of a sill into the sill while it is switched on.
+/// So the standard values of a new window, which name every field, leave the widths coupled
+/// and the sills off.
+fn write_into_existing(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
     let parent = &field.path[..field.path.len() - 1];
-    if field_at(json, parent).is_some_and(Value::is_object) {
-        write_at_path(field, json, value);
+    if field_at(reads, parent).is_some_and(Value::is_object) {
+        write_at_path(field, json, reads, value);
     }
 }
 
 /// Writes at the path of the field, in the objects on the way, which it creates (see
 /// [`ParameterSchema::write`]).
-fn write_at_path(field: &SchemaField, json: &mut Value, value: Option<&ParameterValue>) {
+fn write_at_path(
+    field: &SchemaField,
+    json: &mut Value,
+    _reads: &Value,
+    value: Option<&ParameterValue>,
+) {
     field.write(json, value, EmptyObjects::Keep);
+}
+
+/// Whether the record `json` of a window names a type (#344).
+fn has_type(json: &Value) -> bool {
+    json.get("references")
+        .and_then(|references| references.get(TYPE_REF))
+        .is_some_and(Value::is_string)
 }
 
 /// The value at `path` below `json`.

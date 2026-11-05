@@ -62,6 +62,7 @@ mod opening_flip;
 mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
+mod opening_type_values;
 mod parameters;
 mod plan_pen_sets;
 mod project_settings;
@@ -104,6 +105,8 @@ pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
 pub use opening_rehost::OpeningRehost;
+pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
+pub use parameters::ValueOrigin;
 pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,

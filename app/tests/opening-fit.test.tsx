@@ -206,6 +206,8 @@ test("the Pet Palette of a window offers „In Wand einpassen“ after the actio
     "In andere Wand verschieben",
     "Links/rechts spiegeln",
     "In Wand einpassen",
+    // #345
+    "Als Typ speichern",
   ]);
 });
 

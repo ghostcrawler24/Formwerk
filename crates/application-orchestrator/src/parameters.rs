@@ -235,6 +235,30 @@ pub struct ObjectParameter {
     pub value: Option<ParameterValue>,
     /// Whether the components have different values („verschieden“).
     pub varied: bool,
+    /// For a value of the type of a window or door with a type (#345): whether it comes from
+    /// the type or is overridden, of several components overridden if one of them overrides
+    /// it; left out for every other value. Optional in TypeScript.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub origin: Option<ValueOrigin>,
+}
+
+/// Where a value of a window or door with a type comes from (#345, ADR 0015): its type, or
+/// its own file, which overrides the type („überschrieben“).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ValueOrigin {
+    Type,
+    Override,
+}
+
+impl From<project_kernel::ValueOrigin> for ValueOrigin {
+    fn from(origin: project_kernel::ValueOrigin) -> Self {
+        match origin {
+            project_kernel::ValueOrigin::Type => Self::Type,
+            project_kernel::ValueOrigin::Override => Self::Override,
+        }
+    }
 }
 
 impl Orchestrator {
@@ -271,20 +295,37 @@ impl Orchestrator {
         for (index, id) in entity_ids.iter().enumerate() {
             let values = project_kernel::object_parameters(snapshot, id)
                 .map_err(|error| kernel_error(snapshot.root(), error))?;
+            // Whether the values come from the type of a window or door (#345).
+            let origins = project_kernel::parameter_origins(snapshot, id)
+                .map_err(|error| kernel_error(snapshot.root(), error))?;
             for setting in values {
                 let value = setting.value.map(ParameterValue::from);
+                let origin = origins
+                    .iter()
+                    .find(|(key, _)| *key == setting.key)
+                    .map(|(_, origin)| ValueOrigin::from(*origin));
                 match merged.iter_mut().find(|merged| merged.key == setting.key) {
                     Some(merged) => {
                         if !merged.varied && merged.value != value {
                             merged.value = None;
                             merged.varied = true;
                         }
+                        merged.origin = match (merged.origin, origin) {
+                            (Some(ValueOrigin::Override), _) | (_, Some(ValueOrigin::Override)) => {
+                                Some(ValueOrigin::Override)
+                            }
+                            (Some(ValueOrigin::Type), Some(ValueOrigin::Type)) => {
+                                Some(ValueOrigin::Type)
+                            }
+                            _ => None,
+                        };
                     }
                     None => merged.push(ObjectParameter {
                         key: setting.key,
                         value,
                         // A parameter that only a later component has differs.
                         varied: index > 0,
+                        origin,
                     }),
                 }
             }

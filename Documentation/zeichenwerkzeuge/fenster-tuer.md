@@ -97,7 +97,7 @@ Fenster und Türen verweisen wahlweise auf einen **Fenstertyp** bzw. **Türtyp**
 
 - **Eine Änderung am Typ** ändert alle Fenster dieses Typs, die den Wert nicht überschreiben. Der Diff zeigt eine Zeile am Typ statt einer pro Fenster.
 - **Ein Fenster ohne Typ** bleibt erlaubt; es trägt dann alle Werte selbst.
-- **Als Typ speichern** macht aus einem ausgewählten Fenster einen neuen Typ. Überschriebene Werte sind in Infobox und Einstellungsdialog markiert, mit *In Typ übernehmen* und *Auf Typ zurücksetzen*.
+- **Als Typ speichern** macht aus einem ausgewählten Fenster einen neuen Typ. Überschriebene Werte sind in Infobox und Einstellungsdialog markiert, mit *In Typ übernehmen* und *Auf Typ zurücksetzen*. Gebaut in [#345](https://github.com/ghostcrawler24/Formwerk/issues/345): *Als Typ speichern* in der Pet Palette der Öffnung, die Knöpfe am markierten Feld; eine Fensterbank des Typs, die das Fenster ausschaltet, steht als `null` in seiner Datei (Einzelheiten unter [Fenster- und Türtypen](cad-attribute.md#fenster--und-türtypen)).
 - Archicad kennt dafür nur Favoriten, die kopiert werden. Formwerk verweist, wie bei Aufbauten.
 
 #### Prüfung und Hilfe
