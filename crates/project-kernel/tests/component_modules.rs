@@ -233,9 +233,18 @@ fn a_window_has_its_bounding_box_in_the_wall_and_its_quantities() {
     assert_eq!(
         window.quantities(&snapshot, json),
         quantities(&[
+            ("frameHeight", 1.18),
+            ("frameShare", 0.272),
+            ("frameWidth", 0.98),
+            ("glassArea", 0.8736),
             ("height", 1.2),
             ("hostCount", 1.0),
             ("openingArea", 1.2),
+            ("revealAreaExterior", 0.528),
+            ("revealAreaInterior", 0.528),
+            ("roughArea", 1.2),
+            ("roughHeight", 1.2),
+            ("roughWidth", 1.0),
             ("width", 1.0),
         ])
     );
@@ -280,9 +289,20 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
     assert_eq!(
         door.quantities(&snapshot, json),
         quantities(&[
+            ("clearHeight", 2.04),
+            ("clearWidth", 0.78),
+            ("frameHeight", 2.08),
+            ("frameShare", 1.0),
+            ("frameWidth", 0.88),
+            ("glassArea", 0.0),
             ("height", 2.1),
             ("hostCount", 1.0),
             ("openingArea", 1.89),
+            ("revealAreaExterior", 0.612),
+            ("revealAreaInterior", 0.612),
+            ("roughArea", 1.89),
+            ("roughHeight", 2.1),
+            ("roughWidth", 0.9),
             ("width", 0.9),
         ])
     );

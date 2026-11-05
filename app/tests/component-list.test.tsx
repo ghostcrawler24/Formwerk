@@ -526,3 +526,91 @@ test("the line of quantities of a slab opens all its quantities, layer by layer 
     ["Schicht 2", "Fläche 11,25 m² · Volumen 0,56 m³"],
   ]);
 });
+
+test("the line of quantities of a window opens its rough size, frame size, glass, frame share and reveal (#349)", async () => {
+  const window = {
+    id: "window-001",
+    objectType: "window",
+    storeyId: "storey-ground",
+    hostId: "wall-001",
+    quantities: {
+      roughWidth: 1.2,
+      roughHeight: 1.4,
+      roughArea: 1.68,
+      frameWidth: 1.18,
+      frameHeight: 1.38,
+      glassArea: 1.0522,
+      frameShare: 0.373691,
+      revealAreaInterior: 0.832,
+      revealAreaExterior: 0.416,
+    },
+  };
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: { project: musterhaus(), components: [...COMPONENTS, window] },
+    },
+  });
+  await openPlan(backend);
+  const region = await panel();
+  const line = await within(region).findByRole("button", {
+    name: "Rohbaufläche 1,68 m² · Glasfläche 1,05 m²",
+  });
+  expect(line).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.click(line);
+
+  expect(
+    within(region)
+      .getAllByRole("term")
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
+  ).toEqual([
+    ["Rohbaumaß", "1,20 × 1,40 m"],
+    ["Rohbaufläche", "1,68 m²"],
+    ["Rahmenmaß", "1,18 × 1,38 m"],
+    ["Glasfläche", "1,05 m²"],
+    ["Rahmenanteil", "37,4 %"],
+    ["Laibung innen", "0,83 m²"],
+    ["Laibung außen", "0,42 m²"],
+  ]);
+});
+
+test("the quantities of a door add its clear size (#349)", async () => {
+  const door = {
+    id: "door-001",
+    objectType: "door",
+    storeyId: "storey-ground",
+    hostId: "wall-001",
+    quantities: {
+      roughWidth: 0.9,
+      roughHeight: 2.1,
+      roughArea: 1.89,
+      frameWidth: 0.88,
+      frameHeight: 2.08,
+      glassArea: 0,
+      frameShare: 1,
+      clearWidth: 0.78,
+      clearHeight: 2.04,
+      revealAreaInterior: 0.612,
+      revealAreaExterior: 0.612,
+    },
+  };
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: { project: musterhaus(), components: [...COMPONENTS, door] },
+    },
+  });
+  await openPlan(backend);
+  const region = await panel();
+
+  fireEvent.click(
+    await within(region).findByRole("button", {
+      name: "Rohbaufläche 1,89 m² · Glasfläche 0,00 m²",
+    }),
+  );
+
+  expect(within(region).getByText("Lichtes Maß").nextElementSibling?.textContent).toBe(
+    "0,78 × 2,04 m",
+  );
+});

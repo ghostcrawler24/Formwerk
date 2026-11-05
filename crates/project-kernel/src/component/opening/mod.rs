@@ -7,6 +7,7 @@
 
 pub(in crate::component) mod fields;
 pub(crate) mod height;
+mod quantities;
 pub(crate) mod reveal;
 mod slab_below;
 pub(crate) mod typed;
@@ -434,7 +435,8 @@ fn center(snapshot: &ProjectSnapshot, json: &Value, center_distance: f64) -> Opt
 }
 
 /// Width, height and area of the opening `json`, and `hostCount`: 1 if its host is a 3D
-/// Object, 0 if it is another entity; without it if the host is missing.
+/// Object, 0 if it is another entity; without it if the host is missing. Then the quantities
+/// of `quantities.rs` (#349).
 pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
     let mut quantities = BTreeMap::new();
     if let Some([width, height]) = OpeningPlacement::size(json) {
@@ -455,5 +457,6 @@ pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<S
             );
         }
     }
+    quantities::add_typed(snapshot, json, &mut quantities);
     quantities
 }

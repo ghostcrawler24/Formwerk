@@ -35,7 +35,9 @@ pub struct ComponentEntry {
     /// The quantities of the component by name (#318), derived and never stored; so far only
     /// those of a slab: `areaGross`, `areaNet`, `perimeter`, `edgeArea`, `volumeNet` and per
     /// layer `layer<n>Area` and `layer<n>Volume` (and `count`, `area`, `thickness`,
-    /// `volume`). Without any, none.
+    /// `volume`), and of a window or door (#349): `roughWidth`, `roughHeight`, `roughArea`,
+    /// `frameWidth`, `frameHeight`, `glassArea`, `frameShare`, `clearWidth` and `clearHeight`
+    /// (door), `revealAreaInterior`, `revealAreaExterior`. Without any, none.
     #[specta(optional)]
     pub quantities: Option<BTreeMap<String, f64>>,
 }
@@ -57,7 +59,7 @@ impl Orchestrator {
                 storey_id: object.storey_references().first().cloned(),
                 host_id: object.host_reference().map(str::to_string),
                 ai_access: AiAccess::locked_if(locked.contains(object.id())),
-                quantities: (object.object_type() == "slab")
+                quantities: matches!(object.object_type(), "slab" | "window" | "door")
                     .then(|| {
                         outputs
                             .quantity_summaries()

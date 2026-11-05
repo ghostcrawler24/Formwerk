@@ -2154,7 +2154,9 @@ aiAccess?: AiAccess;
  * The quantities of the component by name (#318), derived and never stored; so far only
  * those of a slab: `areaGross`, `areaNet`, `perimeter`, `edgeArea`, `volumeNet` and per
  * layer `layer<n>Area` and `layer<n>Volume` (and `count`, `area`, `thickness`,
- * `volume`). Without any, none.
+ * `volume`), and of a window or door (#349): `roughWidth`, `roughHeight`, `roughArea`,
+ * `frameWidth`, `frameHeight`, `glassArea`, `frameShare`, `clearWidth` and `clearHeight`
+ * (door), `revealAreaInterior`, `revealAreaExterior`. Without any, none.
  */
 quantities?: Partial<{ [key in string]: number }> | null }
 /**

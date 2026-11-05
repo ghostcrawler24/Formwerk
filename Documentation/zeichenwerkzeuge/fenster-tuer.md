@@ -117,6 +117,19 @@ Fenster und Türen verweisen wahlweise auf einen **Fenstertyp** bzw. **Türtyp**
 
 Berechnet, nie gespeichert: Rohbau- und Rahmenmaß, Rohbaufläche, **Glasfläche** und **Rahmenanteil**, **lichtes Maß** der Tür, **Laibungsflächen** innen und außen.
 
+*Gebaut (M5, #349).* Die Mengen stehen im Panel *Bauteile* (Zeile unter dem Fenster bzw. der Tür, aufklappbar) und sind für die KI über die bestehenden Wege lesbar. Flache Schlüssel in Metern und Quadratmetern, auf 1e-6 gerundet:
+
+| Schlüssel | Bedeutung |
+| --- | --- |
+| `roughWidth`, `roughHeight`, `roughArea` | Rohbaumaß, das Loch in der Wand, und seine Fläche |
+| `frameWidth`, `frameHeight` | Rahmenmaß: Rohbaumaß abzüglich der Einbaufuge ringsum (hängt nur daran) |
+| `glassArea` | Fenster: Summe der Felder der Teilung, ohne Flügelrahmen (ungeteilt ein festes Feld mit der lichten Rahmenöffnung, leeres Fenster 0). Tür: Glasausschnitt mal Anzahl der Blätter, bei Ganzglas die Blattbreiten mal (lichte Höhe − Bodenluft), glattes Blatt 0 |
+| `frameShare` | Rest der Rohbaufläche ohne Glas, `1 − glassArea / roughArea`; leeres Fenster 0 |
+| `clearWidth`, `clearHeight` | lichtes Maß, nur Tür (zweiflügelig: Gangflügel) |
+| `revealAreaInterior`, `revealAreaExterior` | Laibungsfläche von der Rahmenmitte zur Innen- bzw. Außenfläche der Wand: Seiten, Sturz und (bei Öffnung über dem Boden) Brüstung; bei schräger Laibung die Mantelflächen (Länge `Tiefe / cos(Winkel)`); Sturz und Brüstung neigen sich nur innen. Anschlag und Umschlag zählen nicht mit |
+
+Die älteren Schlüssel `width`, `height`, `openingArea` und `hostCount` bleiben.
+
 ### Fenster
 
 - **Teilung mit Pfosten und Kämpfern:** senkrechte Pfosten und waagrechte Kämpfer mit eigener Breite. Die Felder dazwischen sind frei bemessen (z. B. 1/3 – 2/3), und jedes Feld hat seine Öffnungsart (fest, Dreh, Drehkipp, Kipp) und seinen Anschlag. Das ersetzt die „Anzahl Flügel“ und deckt auch ein Oberlicht im Fenster ab.

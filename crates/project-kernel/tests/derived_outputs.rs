@@ -555,15 +555,24 @@ fn hosted_openings_use_sill_height_before_falling_back_to_threshold_height() {
             [1.5, -0.12, expected_z],
             [2.5, 0.12, expected_z + 1.0],
         );
-        assert_quantities(
-            find_quantities(&outputs, id),
-            &[
+        // The quantities of #349 come on top where the typed opening is readable (see
+        // `opening_quantities.rs`); these are the ones from before.
+        let legacy = ["count", "height", "hostCount", "openingArea", "width"];
+        let quantities = find_quantities(&outputs, id);
+        assert_eq!(
+            quantities
+                .quantities()
+                .iter()
+                .filter(|(name, _)| legacy.contains(&name.as_str()))
+                .map(|(name, value)| (name.as_str(), *value))
+                .collect::<Vec<_>>(),
+            [
                 ("count", 1.0),
                 ("height", 1.0),
                 ("hostCount", 1.0),
                 ("openingArea", 1.0),
                 ("width", 1.0),
-            ],
+            ]
         );
     }
 }

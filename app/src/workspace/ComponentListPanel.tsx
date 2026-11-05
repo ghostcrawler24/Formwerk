@@ -202,6 +202,9 @@ const SLAB_QUANTITIES: readonly (readonly [key: string, label: string, unit: str
 function ComponentQuantities({ entry }: { entry: ComponentEntry }) {
   const [open, setOpen] = useState(false);
   const quantities = entry.quantities;
+  if (quantities !== undefined && quantities !== null && quantities.roughArea !== undefined) {
+    return <OpeningQuantities entry={entry} quantities={quantities} open={open} setOpen={setOpen} />;
+  }
   const area = quantities?.areaNet;
   const volume = quantities?.volumeNet;
   if (quantities === undefined || quantities === null || area === undefined || volume === undefined) {
@@ -242,6 +245,78 @@ function ComponentQuantities({ entry }: { entry: ComponentEntry }) {
               <dd>{value}</dd>
             </div>
           ))}
+        </dl>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The quantities of a window or a door (#349), as the core derives them: the rough size and
+ * area, the frame size, the glass area and frame share, the clear size (of a door) and the
+ * areas of the reveal. The line under the row names the rough area and the glass area; the
+ * button opens all of them.
+ */
+function OpeningQuantities({
+  entry,
+  quantities,
+  open,
+  setOpen,
+}: {
+  entry: ComponentEntry;
+  quantities: Partial<Record<string, number>>;
+  open: boolean;
+  setOpen: (open: (shown: boolean) => boolean) => void;
+}) {
+  const size = (width: string, height: string): string | undefined => {
+    const [w, h] = [quantities[width], quantities[height]];
+    return w === undefined || h === undefined
+      ? undefined
+      : `${formatQuantity(w)} × ${formatQuantity(h)} m`;
+  };
+  const area = (key: string): string | undefined => {
+    const value = quantities[key];
+    return value === undefined ? undefined : `${formatQuantity(value)} m²`;
+  };
+  const share = quantities.frameShare;
+  const lines: [string, string | undefined][] = [
+    ["Rohbaumaß", size("roughWidth", "roughHeight")],
+    ["Rohbaufläche", area("roughArea")],
+    ["Rahmenmaß", size("frameWidth", "frameHeight")],
+    ["Lichtes Maß", size("clearWidth", "clearHeight")],
+    ["Glasfläche", area("glassArea")],
+    [
+      "Rahmenanteil",
+      share === undefined
+        ? undefined
+        : `${(share * 100).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`,
+    ],
+    ["Laibung innen", area("revealAreaInterior")],
+    ["Laibung außen", area("revealAreaExterior")],
+  ];
+  return (
+    <>
+      <button
+        type="button"
+        className="component-list-quantities"
+        title={`${entry.id}: Rohbaufläche, Glasfläche`}
+        aria-expanded={open}
+        onClick={() => setOpen((shown) => !shown)}
+      >
+        Rohbaufläche {area("roughArea")} · Glasfläche {area("glassArea") ?? "–"}
+      </button>
+      {open ? (
+        <dl className="component-list-quantity-list">
+          {lines.flatMap(([label, value]) =>
+            value === undefined
+              ? []
+              : [
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>,
+                ],
+          )}
         </dl>
       ) : null}
     </>

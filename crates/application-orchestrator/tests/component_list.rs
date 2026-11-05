@@ -2,10 +2,15 @@
 //! lists every 3D Object with ID, type, name, Storey and host, straight from the Project
 //! Kernel's snapshot, and changes nothing.
 
-use application_orchestrator::{AiAccess, ComponentEntry, OrchestratorError};
+use application_orchestrator::{
+    AiAccess, ComponentEntry, NewDoor, NewWindow, OpeningAnchor, OrchestratorError,
+    ParameterSetting, WallSide,
+};
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+};
 
 fn entry(
     id: &str,
@@ -95,7 +100,11 @@ fn a_subblock_names_its_host_and_has_no_storey_of_its_own() {
     );
     assert_eq!(list.len(), 3);
     assert!(list.contains(&wall));
-    assert!(list.contains(&door));
+    // The door lists its quantities too (#349); the rest of the entry is as before.
+    assert!(list.iter().any(|listed| ComponentEntry {
+        quantities: None,
+        ..listed.clone()
+    } == door));
     assert!(list.iter().any(|entry| entry.id == "window-001"
         && entry.object_type == "window"
         && entry.host_id.as_deref() == Some("wall-001")));
@@ -125,6 +134,73 @@ fn a_slab_lists_its_quantities_and_a_wall_none() {
     assert!(
         list.iter()
             .filter(|entry| entry.object_type != "slab")
+            .all(|entry| entry.quantities.is_none())
+    );
+}
+
+#[test]
+fn a_window_and_a_door_list_their_quantities_never_stored() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [6.0, 0.0]))
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .create_window(&NewWindow {
+                host_ref: "wall-001".to_string(),
+                distance: 2.0,
+                anchor: OpeningAnchor::Center,
+                exterior_side: WallSide::Left,
+                parameters: vec![
+                    ParameterSetting::number("width", 1.2),
+                    ParameterSetting::number("height", 1.4),
+                ],
+            })
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .create_door(&NewDoor {
+                host_ref: "wall-001".to_string(),
+                distance: 4.5,
+                anchor: OpeningAnchor::Center,
+                hinge_side: WallSide::Left,
+                swing_side: WallSide::Left,
+                parameters: vec![
+                    ParameterSetting::number("width", 0.9),
+                    ParameterSetting::number("height", 2.1),
+                ],
+            })
+            .unwrap(),
+    );
+
+    let list = orchestrator.component_list().unwrap();
+
+    let quantities = |id: &str| {
+        list.iter()
+            .find(|entry| entry.id == id)
+            .and_then(|entry| entry.quantities.clone())
+            .unwrap_or_else(|| panic!("{id} lists quantities"))
+    };
+    let window = quantities("window-001");
+    // 1.2 × 1.4 m rough, 1 cm of gap all round, an undivided window all glass inside the
+    // frame (7 cm): 1.04 × 1.24 m.
+    assert_eq!(window.get("roughArea"), Some(&1.68));
+    assert_eq!(window.get("frameWidth"), Some(&1.18));
+    assert_eq!(window.get("glassArea"), Some(&1.2896));
+    assert_eq!(window.get("clearWidth"), None);
+    let door = quantities("door-001");
+    assert_eq!(door.get("roughArea"), Some(&1.89));
+    assert_eq!(door.get("clearWidth"), Some(&0.78));
+    assert_eq!(door.get("clearHeight"), Some(&2.04));
+    assert!(
+        list.iter()
+            .filter(|entry| entry.object_type == "wall")
             .all(|entry| entry.quantities.is_none())
     );
 }
