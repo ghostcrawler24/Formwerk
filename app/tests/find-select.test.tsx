@@ -314,7 +314,7 @@ test("Layer, Aufbau, Baustoff and Geschoss take their value from the entries of 
     within(within(row).getByRole("combobox", { name: "Feld" }))
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion"]);
+  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion", "Fenstertyp", "Türtyp"]);
 
   chooseField(row, "layer");
   await waitFor(() => expect(valueOptions(row)).toEqual(["Wand", "keiner"]));

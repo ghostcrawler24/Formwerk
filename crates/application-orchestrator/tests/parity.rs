@@ -3023,7 +3023,7 @@ fn create_window_type(name: &str, settings: serde_json::Value) -> (String, serde
 fn fenstertyp_anlegen() {
     check_parity(
         "fenstertyp-anlegen",
-        "Fenstertypen (#344): zwei Typen ohne Kürzel (F01, F02), einer mit dem Kürzel F01 \
+        "Fenstertypen (#344): zwei Typen ohne Kürzel (nach dem Standardsatz F04, F05), einer mit dem Kürzel F01 \
          (blockiert), ein Fenster mit Typ aus den Voreinstellungen und seiner Laibung, dann eine \
          Änderung am Typ, Rückgängig.",
         &[
@@ -3042,14 +3042,14 @@ fn fenstertyp_anlegen() {
                 json!([window_with(
                     "wall-001",
                     1.5,
-                    json!([{ "key": "typeRef", "value": "window-type-001" }])
+                    json!([{ "key": "typeRef", "value": "window-type-004" }])
                 )]),
             ),
             call(
                 "changeCadAttributes",
                 json!([[{
                     "action": "change",
-                    "id": "window-type-001",
+                    "id": "window-type-004",
                     "settings": [{ "key": "frame.depth", "value": 0.12 }],
                 }]]),
             ),
@@ -3076,13 +3076,56 @@ fn fenstertyp_zuweisen() {
             ),
             change_window(
                 "window-001",
-                json!([{ "key": "typeRef", "value": "window-type-001" }]),
+                json!([{ "key": "typeRef", "value": "window-type-004" }]),
             ),
             change_window(
                 "window-001",
                 json!([{ "key": "typeRef", "value": "window-type-009" }]),
             ),
             change_window("window-001", json!([{ "key": "typeRef", "value": null }])),
+        ],
+    );
+}
+
+#[test]
+fn fenstertyp_loeschen() {
+    check_parity(
+        "fenstertyp-loeschen",
+        "Typ löschen und Standardsatz (#346): das neue Projekt bringt F01–F03 und T01–T03 mit, \
+         zwei Fenster nennen F01; F01 löschen (die Fenster behalten seine Werte und verlieren den \
+         Typ), ein Typ, den es nicht gibt (blockiert), dann einen unbenutzten Typ löschen, \
+         Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.0, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "typeRef", "value": "window-type-001" }]),
+            ),
+            change_window(
+                "window-002",
+                json!([{ "key": "typeRef", "value": "window-type-001" }]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "window-type-001" }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "window-type-009" }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "door-type-003" }]]),
+            ),
+            call("undo", json!([])),
         ],
     );
 }

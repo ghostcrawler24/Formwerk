@@ -65,6 +65,8 @@ import {
   type MockAttributes,
 } from "./mock/Attributes";
 import {
+  MOCK_STANDARD_TYPES,
+  typeUsages,
   mockKindParameters,
   mockNewKindValues,
   mockTypeEntryValues,
@@ -115,12 +117,14 @@ import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
   MOCK_WINDOW_PRESETS,
+  openingsOf,
 } from "./mock/Openings";
 import {
   changeOpenings,
   isDoor,
   isOpening,
   openingParameters,
+  openingsOnLayers,
   sprayOpening,
 } from "./mock/OpeningSettings";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
@@ -331,7 +335,8 @@ export class MockBackendClient implements BackendClient {
     const project = newProject(folder);
     // Not committed yet: the first Model Commit of the user is the first commit.
     this.#folders.set(folder, { project, workingChanges: true });
-    return this.#open(project);
+    // A new project brings the Window and Door Types of the standard set (#346).
+    return this.#open(project, { ...this.#startAttributes, ...MOCK_STANDARD_TYPES });
   }
 
   openProject(folder: string): Promise<Result<ProjectState, ErrorMessage>> {
@@ -558,7 +563,7 @@ export class MockBackendClient implements BackendClient {
           id: entry.id,
           name: String(entry.values.name ?? ""),
           values: shown(withRowPositions(mockTypeEntryValues(kind, entry)), kind),
-          usages: usages.get(entry.id)?.length ?? 0,
+          usages: (usages.get(entry.id)?.length ?? 0) + typeUsages(project.state, entry.id),
         })),
         supplied: (MOCK_SUPPLIED[kind] ?? []).map(({ name, values }) => ({
           name,
@@ -789,6 +794,10 @@ export class MockBackendClient implements BackendClient {
         ),
         ...hiddenByRenovationFilter(state, project.renovationFilter),
       ]);
+      const lockedOpenings = openingsOnLayers(
+        state,
+        (layer) => layer.values.visible === false || layer.values.locked === true,
+      );
       return state.project.scenes
         .filter((scene) => storey === null || scene.storeyId === storey)
         .flatMap((scene) =>
@@ -844,6 +853,32 @@ export class MockBackendClient implements BackendClient {
                   return criteria.every((criterion) => criterionHolds(criterion, properties));
                 })
                 .map((slab) => slab.entityId),
+            )
+            // Windows and doors (#346): by the type they name; no height, thickness or name.
+            .concat(
+              openingsOf(scene)
+                .filter((opening) => !lockedOpenings.has(opening.entityId))
+                .filter((opening) => {
+                  const values = openingParameters(state, opening.entityId) ?? {};
+                  const type = typeof values.typeRef === "string" ? values.typeRef : null;
+                  const properties: CriterionProperties = {
+                    type: opening.kind,
+                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
+                    assembly: null,
+                    buildingMaterial: null,
+                    storey: scene.storeyId,
+                    height: null,
+                    thickness: null,
+                    name: null,
+                    renovationStatus:
+                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
+                    function: null,
+                    windowType: opening.kind === "window" ? type : null,
+                    doorType: opening.kind === "door" ? type : null,
+                  };
+                  return criteria.every((criterion) => criterionHolds(criterion, properties));
+                })
+                .map((opening) => opening.entityId),
             ),
         );
     });
@@ -1244,11 +1279,14 @@ export class MockBackendClient implements BackendClient {
    * Opens `project`: it becomes the open project, without Undo Steps, and the first
    * recently used one.
    */
-  #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
+  #open(
+    project: ProjectState,
+    attributes: MockAttributes = this.#startAttributes,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
     this.#ai.discardSet();
     this.#clipboard = null;
     this.#project = new MockProject(project.folder, this.#folders, {
-      attributes: this.#startAttributes,
+      attributes,
       counters: this.#counters,
     });
     const entry: RecentProject = {

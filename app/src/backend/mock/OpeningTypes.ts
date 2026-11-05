@@ -12,6 +12,7 @@
 import type {
   CadAttributeKind,
   ParameterDefinition,
+  ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
 } from "../BackendClient";
@@ -23,10 +24,90 @@ import {
   type MockAttributes,
 } from "./Attributes";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESETS } from "./Doors";
+import type { MockProjectState } from "./MockProject";
 import { MOCK_WINDOW_PARAMETERS, MOCK_WINDOW_PRESETS, type MockWindowParameters } from "./Openings";
 
 /** The key of the type of a window or door. */
 export const TYPE_REF = "typeRef";
+
+/**
+ * The Window and Door Types of the standard set of a new project (#346), like the kernel's
+ * `component/opening/standard_types.rs`: the codes F01 to F03 and T01 to T03 with their names
+ * and values. An existing project does not get them.
+ */
+export const MOCK_STANDARD_TYPES: Pick<MockAttributes, "windowType" | "doorType"> = (() => {
+  const row = (cells: Record<string, ParameterValue>): ParameterSetting[] =>
+    Object.entries(cells).map(([key, value]) => ({ key, value }));
+  const window = (number: number, name: string, values: MockAttributeEntry["values"]) => ({
+    id: `window-type-${String(number).padStart(3, "0")}`,
+    values: { code: `F${String(number).padStart(2, "0")}`, name, ...values },
+  });
+  const sills = {
+    sillExterior: true,
+    "sillExterior.projection": 0.05,
+    sillInterior: true,
+    "sillInterior.projection": 0.03,
+  };
+  const glazing = (thickness: number) => ({
+    "glazing.thickness": thickness,
+    "glazing.panes": 2,
+  });
+  const door = (
+    number: number,
+    name: string,
+    leaf: string,
+    thickness: number,
+    frame: string,
+    frameWidth: number,
+  ) => ({
+    id: `door-type-${String(number).padStart(3, "0")}`,
+    values: {
+      code: `T${String(number).padStart(2, "0")}`,
+      name,
+      doorKind: "single",
+      "leaf.kind": leaf,
+      "leaf.thickness": thickness,
+      "doorFrame.kind": frame,
+      "doorFrame.width": frameWidth,
+      undercut: 0.01,
+      handle: true,
+    },
+  });
+  return {
+    windowType: [
+      window(1, "Holz-Metall 1-flüglig", {
+        "frame.width": 0.07,
+        "frame.depth": 0.08,
+        ...glazing(0.028),
+        ...sills,
+        division: true,
+        "division.fields": [row({ operation: "tiltTurn", hinge: "left" })],
+      }),
+      window(2, "Holz-Metall 2-flüglig", {
+        "frame.width": 0.07,
+        "frame.depth": 0.08,
+        ...glazing(0.028),
+        ...sills,
+        division: true,
+        "division.mullions": [row({ position: 0.6, width: 0.08 })],
+        "division.fields": [
+          row({ operation: "turn", hinge: "left" }),
+          row({ operation: "tiltTurn", hinge: "right" }),
+        ],
+      }),
+      window(3, "Festverglasung", {
+        "frame.width": 0.05,
+        "frame.depth": 0.08,
+        ...glazing(0.032),
+      }),
+    ],
+    doorType: [
+      door(1, "Innentür 80/200", "plain", 0.04, "wraparound", 0.05),
+      door(2, "Wohnungseingang 90/210", "plain", 0.068, "block", 0.07),
+      door(3, "Glastür", "allGlass", 0.012, "block", 0.04),
+    ],
+  };
+})();
 
 /** The kinds of the types and the kind of opening of each. */
 const TYPE_KINDS = { windowType: "window", doorType: "door" } as const;
@@ -159,6 +240,36 @@ export function typeValues(
   }
   const keys = typeKeys(kind);
   return Object.fromEntries(Object.entries(entry.values).filter(([key]) => keys.includes(key)));
+}
+
+/**
+ * The parameters of the windows and doors of `state` when the types `deleted` go (#346): each
+ * that names one gets the values it resolved to into its own and loses `typeRef`, as „Kein
+ * Typ“ does. The map of `state` itself when no deleted ID is a type any opening names.
+ */
+export function withoutDeletedTypes(
+  state: MockProjectState,
+  deleted: readonly string[],
+): MockProjectState["parameters"] {
+  const gone = (id: unknown) => typeof id === "string" && deleted.includes(id);
+  if (![...state.parameters.values()].some((own) => gone(own.typeRef))) {
+    return state.parameters;
+  }
+  return new Map(
+    [...state.parameters].map(([entityId, own]) => {
+      if (!gone(own.typeRef)) {
+        return [entityId, own];
+      }
+      const kind = state.attributes.doorType.some(({ id }) => id === own.typeRef) ? "door" : "window";
+      const { typeRef: _typeRef, ...rest } = own;
+      return [entityId, { ...typeValues(state.attributes, kind, own.typeRef), ...rest }];
+    }),
+  );
+}
+
+/** How many windows and doors of `state` name the type `id` (`typeRef`, #344). */
+export function typeUsages(state: MockProjectState, id: string): number {
+  return [...state.parameters.values()].filter((own) => own.typeRef === id).length;
 }
 
 /** `values` of a window or door of `opening` without the values a type holds. */

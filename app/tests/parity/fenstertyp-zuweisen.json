@@ -188,7 +188,7 @@
           "message": null,
           "entries": [
             {
-              "entityId": "window-type-001",
+              "entityId": "window-type-004",
               "operation": "created",
               "recordPath": "cad/window-types.json"
             }
@@ -483,7 +483,7 @@
         [
           {
             "key": "typeRef",
-            "value": "window-type-001"
+            "value": "window-type-004"
           }
         ]
       ],

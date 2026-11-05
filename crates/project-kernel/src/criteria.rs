@@ -20,12 +20,15 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 ///   Building Material of a layer of the Assembly), `storey` (the Base Storey), `height`
 ///   and `thickness` (the total thickness), both in metres, `name`, `renovationStatus`
 ///   (a component without the field is `new`, #319) and `function` (the function of a slab,
-///   `parameters.function`: `floor` without one; none for any other object).
+///   `parameters.function`: `floor` without one; none for any other object), `windowType`
+///   and `doorType` (the Window or Door Type a window or door names in `references.typeRef`,
+///   #346; none for any other object).
 /// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
 ///   `height` and `thickness`; `contains` for `name`.
 /// - `value`: a text for `type`, `storey`, `name` and `function`; one of `existing`,
-///   `demolish` and `new` for `renovationStatus`; an ID for `layer`, `assembly` and
-///   `buildingMaterial`, or `null` for none (e.g. `assembly is null`: direct thickness);
+///   `demolish` and `new` for `renovationStatus`; an ID for `layer`, `assembly`,
+///   `buildingMaterial`, `windowType` and `doorType`, or `null` for none (e.g. `assembly is
+///   null`: direct thickness);
 ///   a number for `height` and `thickness`.
 ///
 /// A reference to an entry that does not exist is valid and hits nothing.
@@ -37,7 +40,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion, in the order the reasons name them.
-pub(crate) const FIELDS: [&str; 10] = [
+pub(crate) const FIELDS: [&str; 12] = [
     "type",
     "layer",
     "assembly",
@@ -48,6 +51,8 @@ pub(crate) const FIELDS: [&str; 10] = [
     "name",
     RENOVATION_STATUS,
     "function",
+    "windowType",
+    "doorType",
 ];
 
 /// The operators of a criterion, in the order the reasons name them.
@@ -114,6 +119,8 @@ pub(crate) fn check_criterion(
         "layer" => attribute(CadAttributeKind::Layer),
         "assembly" => attribute(CadAttributeKind::Assembly),
         "buildingMaterial" => attribute(CadAttributeKind::BuildingMaterial),
+        "windowType" => attribute(CadAttributeKind::WindowType),
+        "doorType" => attribute(CadAttributeKind::DoorType),
         "storey" => Some(CriterionReference::Storey(id)),
         _ => None,
     })
@@ -132,6 +139,9 @@ struct Properties<'a> {
     name: Option<&'a str>,
     renovation_status: Option<&'a str>,
     function: Option<&'a str>,
+    /// The type a window or door names (#346), by the kind of the object.
+    window_type: Option<&'a str>,
+    door_type: Option<&'a str>,
 }
 
 impl<'a> Properties<'a> {
@@ -161,8 +171,25 @@ impl<'a> Properties<'a> {
             function: parameters
                 .and_then(|parameters| string_field(parameters, "function"))
                 .or((object.kind() == &ComponentKind::Slab).then_some("floor")),
+            window_type: type_of(json, object, &ComponentKind::Window),
+            door_type: type_of(json, object, &ComponentKind::Door),
         }
     }
+}
+
+/// The type the window or door `object` names in `references.typeRef`, if it is of `kind`.
+fn type_of<'a>(
+    json: Option<&'a Value>,
+    object: &Object3d,
+    kind: &ComponentKind,
+) -> Option<&'a str> {
+    (object.kind() == kind)
+        .then(|| {
+            json?
+                .get("references")
+                .and_then(|references| string_field(references, "typeRef"))
+        })
+        .flatten()
 }
 
 /// A criterion checked against its field.
@@ -205,6 +232,8 @@ enum ReferenceField {
     Layer,
     Assembly,
     BuildingMaterial,
+    WindowType,
+    DoorType,
 }
 
 #[derive(Clone, Copy)]
@@ -324,6 +353,8 @@ impl Condition {
             "layer" => reference(ReferenceField::Layer),
             "assembly" => reference(ReferenceField::Assembly),
             "buildingMaterial" => reference(ReferenceField::BuildingMaterial),
+            "windowType" => reference(ReferenceField::WindowType),
+            "doorType" => reference(ReferenceField::DoorType),
             "height" => length(LengthField::Height),
             _ => length(LengthField::Thickness),
         }
@@ -361,6 +392,8 @@ impl Condition {
                 let hit = match field {
                     ReferenceField::Layer => properties.layer == value.as_deref(),
                     ReferenceField::Assembly => properties.assembly == value.as_deref(),
+                    ReferenceField::WindowType => properties.window_type == value.as_deref(),
+                    ReferenceField::DoorType => properties.door_type == value.as_deref(),
                     ReferenceField::BuildingMaterial => match value {
                         None => properties.materials.is_empty(),
                         Some(material) => properties.materials.contains(material),

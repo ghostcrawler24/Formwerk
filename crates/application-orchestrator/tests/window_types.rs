@@ -44,8 +44,8 @@ fn meshes_of<'s>(state: &'s ProjectState, entity_id: &str) -> Vec<&'s SceneMesh>
         .collect()
 }
 
-/// A new project with `wall-001` from (0, 0) to (4, 0) and the Window Type `window-type-001`
-/// „F01“ with a frame 9 cm deep.
+/// A new project with `wall-001` from (0, 0) to (4, 0) and the Window Type `window-type-004`
+/// „F04“ with a frame 9 cm deep.
 fn project(orchestrator: &mut Orchestrator) -> ProjectFixture {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     orchestrator.create_project(folder.path()).unwrap();
@@ -106,7 +106,16 @@ fn the_window_offers_the_types_of_the_project_by_code_and_name() {
         .iter()
         .map(|option| (option.value.as_str(), option.label.as_str()))
         .collect();
-    assert_eq!(options, [("window-type-001", "F01 Holz-Metall")]);
+    // The three of the standard set of a new project (#346), then the one of the test.
+    assert_eq!(
+        options,
+        [
+            ("window-type-001", "F01 Holz-Metall 1-flüglig"),
+            ("window-type-002", "F02 Holz-Metall 2-flüglig"),
+            ("window-type-003", "F03 Festverglasung"),
+            ("window-type-004", "F04 Holz-Metall"),
+        ]
+    );
 }
 
 #[test]
@@ -115,17 +124,17 @@ fn a_type_of_the_presets_gives_the_new_window_its_values() {
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let folder = project(&mut orchestrator);
     orchestrator
-        .save_tool_presets("window", &[set("typeRef", text("window-type-001"))])
+        .save_tool_presets("window", &[set("typeRef", text("window-type-004"))])
         .unwrap();
     let presets = orchestrator.tool_presets("window").unwrap();
-    assert!(presets.contains(&set("typeRef", text("window-type-001"))));
+    assert!(presets.contains(&set("typeRef", text("window-type-004"))));
 
     let result = orchestrator.create_window(&window(presets)).unwrap();
 
     assert_accepted(&result);
     assert_eq!(result.notice, None);
     let record = window_record(&folder);
-    assert_eq!(record["references"]["typeRef"], "window-type-001");
+    assert_eq!(record["references"]["typeRef"], "window-type-004");
     assert!(record["parameters"].get("frame").is_none(), "{record}");
 }
 
@@ -160,7 +169,7 @@ fn the_window_is_built_again_after_a_change_to_its_type() {
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let _folder = project(&mut orchestrator);
     let result = orchestrator
-        .create_window(&window(vec![set("typeRef", text("window-type-001"))]))
+        .create_window(&window(vec![set("typeRef", text("window-type-004"))]))
         .unwrap();
     assert_accepted(&result);
     let groups = |state: &ProjectState| -> Vec<String> {
@@ -174,7 +183,7 @@ fn the_window_is_built_again_after_a_change_to_its_type() {
 
     let result = orchestrator
         .change_cad_attributes(&[CadAttributeEdit::Change {
-            id: "window-type-001".to_string(),
+            id: "window-type-004".to_string(),
             settings: vec![
                 set("division", Some(ParameterValue::Switch(true))),
                 set(

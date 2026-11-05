@@ -69,7 +69,7 @@ pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, Proje
 
     let snapshot = load_project(folder)?;
     let mut ids = IdAssignment::new(&snapshot);
-    let cad_records = standard_set_records(&snapshot, &mut ids);
+    let cad_records = standard_set_records(&snapshot, &mut ids, true);
     for record in cad_records.iter().chain(ids.changed_record().iter()) {
         let text = record
             .after()

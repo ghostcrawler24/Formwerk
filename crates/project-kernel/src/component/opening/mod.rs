@@ -11,6 +11,7 @@ pub(crate) mod height;
 mod quantities;
 pub(crate) mod reveal;
 mod slab_below;
+pub(crate) mod standard_types;
 pub(crate) mod typed;
 pub(crate) mod types;
 

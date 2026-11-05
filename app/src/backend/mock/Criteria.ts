@@ -22,6 +22,8 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   name: ["is", "isNot", "contains"],
   renovationStatus: ["is", "isNot"],
   function: ["is", "isNot"],
+  windowType: ["is", "isNot"],
+  doorType: ["is", "isNot"],
 };
 
 /** Why `criterion` is invalid, in the core's words; `null` if it is valid. */
@@ -49,7 +51,13 @@ export function criterionProblem({ field, operator, value }: Criterion): string 
           .join(", ")
           .replace(/, ([^,]*)$/, " or $1")}, not ${shown}`;
   }
-  if (field === "layer" || field === "assembly" || field === "buildingMaterial") {
+  if (
+    field === "layer" ||
+    field === "assembly" ||
+    field === "buildingMaterial" ||
+    field === "windowType" ||
+    field === "doorType"
+  ) {
     return typeof value === "string" || value === null
       ? null
       : `the value of "${field}" needs to be an ID or null, not ${shown}`;

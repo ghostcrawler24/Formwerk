@@ -11,7 +11,13 @@ import {
   withoutRowPositions,
   type MockAttributeEntry,
 } from "../Attributes";
-import { isTypeKind, mockKindParameters, nextTypeCode, typeErrors } from "../OpeningTypes";
+import {
+  isTypeKind,
+  mockKindParameters,
+  nextTypeCode,
+  typeErrors,
+  withoutDeletedTypes,
+} from "../OpeningTypes";
 import {
   blockedBy,
   changedTo,
@@ -125,6 +131,12 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     if (errors.length > 0) {
       return blockedBy(errors);
     }
-    return changedTo({ ...state, attributes: after }, { numbers: { attributes: counters } });
+    // Deleting a used Window or Door Type gives its windows and doors its values, in the same
+    // change (#346).
+    const parameters = withoutDeletedTypes(state, deleted);
+    return changedTo(
+      { ...state, attributes: after, parameters },
+      { numbers: { attributes: counters } },
+    );
   };
 }

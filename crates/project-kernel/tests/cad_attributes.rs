@@ -79,11 +79,13 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
         [
             "cad/assemblies.json",
             "cad/building-materials.json",
+            "cad/door-types.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
             "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
+            "cad/window-types.json",
             "id-counters.json",
             "project.json",
             "storeys.json",

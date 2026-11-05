@@ -11,6 +11,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::component::opening::standard_types::standard_types;
 use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
@@ -191,7 +192,13 @@ impl LayerKind {
 
 /// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
-pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
+///
+/// With `with_types` also the Window and Door Types (#346), which only a new project gets, after
+/// the others so that no ID of them moves; „CAD-Attribute ergänzen“ gives an old project none.
+pub(crate) fn standard_set(
+    ids: &mut IdAssignment<'_>,
+    with_types: bool,
+) -> Vec<(CadAttributeKind, String)> {
     let layer = ids.next_id("layer");
     let pen_sets = supplied_pen_set_entries(ids);
     let hatches = [(); 6].map(|()| ids.next_id("hatch"));
@@ -359,7 +366,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         }),
     ];
 
-    [
+    let mut files = [
         layers,
         pen_sets,
         hatch_patterns,
@@ -371,7 +378,17 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     .into_iter()
     .zip(CadAttributeKind::STANDARD)
     .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
-    .collect()
+    .collect::<Vec<_>>();
+    if with_types {
+        for (kind, component) in [
+            (CadAttributeKind::WindowType, ComponentKind::Window),
+            (CadAttributeKind::DoorType, ComponentKind::Door),
+        ] {
+            let entries = standard_types(&component, kind.id_prefix(), ids);
+            files.push((kind, cad_file_text(kind, &entries)));
+        }
+    }
+    files
 }
 
 /// The changed records that add the standard set to `snapshot`, which has none of its
@@ -379,8 +396,9 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
 pub(crate) fn standard_set_records(
     snapshot: &ProjectSnapshot,
     ids: &mut IdAssignment<'_>,
+    with_types: bool,
 ) -> Vec<ChangedRecord> {
-    standard_set(ids)
+    standard_set(ids, with_types)
         .into_iter()
         .map(|(kind, text)| ChangedRecord::new(snapshot, kind.record_path(), Some(text)))
         .collect()
@@ -421,7 +439,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
     let mut records = if has_cad_files {
         Vec::new()
     } else {
-        standard_set_records(snapshot, &mut ids)
+        standard_set_records(snapshot, &mut ids, false)
     };
     let layer = wall_layer(&snapshot.with_changes(&records));
 

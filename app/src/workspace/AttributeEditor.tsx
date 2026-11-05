@@ -14,6 +14,7 @@ import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
 import { roundCoordinate } from "../plan/WallPlan";
 import { changeHandler } from "./Changes";
+import { DeleteConfirm } from "./DeleteConfirm";
 import {
   MaterialPriorityView,
   MaterialViewSwitch,
@@ -215,6 +216,8 @@ export function AttributeEditor({
   const [asking, setAsking] = useState(false);
   // The view „Nach Priorität“ of the Building Materials (#183) instead of the parameter list.
   const [byPriority, setByPriority] = useState(false);
+  // The entry whose deletion the editor asks about: a used Window or Door Type (#346).
+  const [asked, setAsked] = useState<string | null>(null);
   const close = () => contract.closeDialog(dialogId);
   // The entry to choose first, as the editor opened.
   const [startId] = useState(start);
@@ -367,7 +370,13 @@ export function AttributeEditor({
               disabled={chosen === null || keptBecause !== null}
               title={keptBecause ?? undefined}
               onClick={() => {
-                if (chosen !== null) {
+                if (chosen === null) {
+                  return;
+                }
+                // A used type goes after a question: its windows keep its values (#346).
+                if (isOpeningType(kind) && chosen.usages > 0) {
+                  setAsked(chosen.key);
+                } else {
                   remove(chosen);
                 }
               }}
@@ -393,6 +402,13 @@ export function AttributeEditor({
               </button>
             )}
           </div>
+          {chosen === null || asked !== chosen.key ? null : (
+            <DeleteConfirm
+              question={typeQuestion(kind, chosen)}
+              onClose={() => setAsked(null)}
+              onDelete={() => remove(chosen)}
+            />
+          )}
         </div>
         <div className="attribute-settings">
           {kind !== "buildingMaterial" ? null : (
@@ -510,13 +526,34 @@ function totalThickness(
  * entry uses it, or it is the last Pen Set of the project (#184); `null` if it can.
  */
 function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[]): string | null {
-  if (draft.usages > 0) {
+  // A used Window or Door Type can go: its windows and doors keep its values (#346).
+  if (draft.usages > 0 && !isOpeningType(kind)) {
     return `Wird von ${draft.usages} Bauteilen oder Attributen verwendet`;
   }
   if (kind === "penSet" && drafts.length === 1) {
     return "Ein Projekt braucht mindestens ein Stiftset";
   }
   return null;
+}
+
+/** Whether `kind` is the Window or Door Types. */
+function isOpeningType(kind: CadAttributeKind): boolean {
+  return kind === "windowType" || kind === "doorType";
+}
+
+/** The question before a used Window or Door Type is deleted. */
+function typeQuestion(kind: CadAttributeKind, draft: Draft): string {
+  const users =
+    kind === "doorType"
+      ? draft.usages === 1
+        ? "1 Tür"
+        : `${draft.usages} Türen`
+      : draft.usages === 1
+        ? "1 Fenster"
+        : `${draft.usages} Fenstern`;
+  return `„${nameOf(draft)}“ wird von ${users} verwendet. ${
+    kind === "doorType" ? "Die Türen behalten" : "Die Fenster behalten"
+  } seine Werte in ihrer eigenen Datei und verlieren den Typ.`;
 }
 
 /**
