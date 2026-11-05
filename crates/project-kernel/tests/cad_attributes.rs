@@ -191,7 +191,15 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
     let materials = entries(root, "cad/building-materials.json");
     assert_eq!(
         names(&materials),
-        ["Beton", "Mauerwerk", "Dämmung", "Putz", "Holz", "Allgemein"]
+        [
+            "Beton",
+            "Mauerwerk",
+            "Dämmung",
+            "Putz",
+            "Holz",
+            "Allgemein",
+            "Glas"
+        ]
     );
     let priorities = materials
         .iter()
@@ -215,7 +223,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
             .iter()
             .map(|material| material["cutForegroundPen"].as_u64().unwrap())
             .collect::<Vec<_>>(),
-        [1, 1, 1, 10, 1, 9]
+        [1, 1, 1, 10, 1, 9, 10]
     );
 
     // Each Surface of the standard set has the supplied texture of its Building Material,
@@ -239,6 +247,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
             ("Putz", "builtin:putz"),
             ("Holz", "builtin:holz"),
             ("Weiß", "none"),
+            ("Glas", "none"),
         ]
     );
 
@@ -266,7 +275,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
     let counters = &read_json(root, "id-counters.json")["counters"];
     assert_eq!(counters["layer"], 1);
     assert_eq!(counters["pen-set"], 4);
-    assert_eq!(counters["material"], 6);
+    assert_eq!(counters["material"], 7);
     assert_eq!(counters["assembly"], 2);
 
     let report = validate_project(&snapshot);

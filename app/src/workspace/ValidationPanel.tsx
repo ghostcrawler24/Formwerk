@@ -9,7 +9,8 @@ import "./ValidationPanel.css";
  * Of `diagnostics`, those the panel „Prüfung“ and the counters of the status bar show with
  * the group „Hinweise“ of the working environment `hints` (#314, #347): all, but the warnings
  * of a small slope (see {@link isSmallSlopeHint}) and the hints of a narrow door (see
- * {@link isNarrowDoorHint}) only while their switches are on.
+ * {@link isNarrowDoorHint}) only while their switches are on, and none of them while the
+ * switch „Hinweise anzeigen“ is off (#302).
  */
 export function shownDiagnostics(
   diagnostics: readonly ProjectDiagnostic[],
@@ -17,8 +18,8 @@ export function shownDiagnostics(
 ): readonly ProjectDiagnostic[] {
   return diagnostics.filter(
     (diagnostic) =>
-      (hints.smallSlope || !isSmallSlopeHint(diagnostic)) &&
-      (hints.narrowDoor || !isNarrowDoorHint(diagnostic)),
+      ((hints.shown && hints.smallSlope) || !isSmallSlopeHint(diagnostic)) &&
+      ((hints.shown && hints.narrowDoor) || !isNarrowDoorHint(diagnostic)),
   );
 }
 

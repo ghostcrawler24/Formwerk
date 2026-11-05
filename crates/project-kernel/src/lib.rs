@@ -34,6 +34,7 @@ mod line_types;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod opening_creation;
 mod opening_fit;
 mod opening_flip;
 mod opening_move;
@@ -134,6 +135,7 @@ pub use object_parameters::{
     check_tool_setting, object_parameters, parameter_list, parameter_record_path,
     preset_parameter_list, tool_standard_values,
 };
+pub use opening_creation::OpeningAnchor;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
@@ -174,7 +176,7 @@ pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
 pub use wall_split::WallSplit;
 pub use wall_trim::WallTrim;
-pub use window_creation::{NewWindow, OpeningAnchor};
+pub use window_creation::NewWindow;
 
 pub fn validate_project_path(
     source: impl AsRef<Path>,

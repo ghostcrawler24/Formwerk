@@ -14,8 +14,9 @@ import type { MockProjectState } from "./MockProject";
 
 /**
  * How far the reference of the height of an opening `centre` metres along its wall `wall` in
- * `scene` lies above the floor of the wall: for `slabTop` the top of the slab below it less the
- * floor, else (and without a slab) 0, as the mock measures every other reference from the floor.
+ * `scene` lies above the floor of the wall, like the kernel (`bottom_above_floor`): for
+ * `slabTop` the top of the slab below it less the floor (without a slab 0), for `projectZero`
+ * less the floor, for `storey` the elevation of the Storey less the floor (#302), else 0.
  */
 export function referenceAboveFloor(
   state: MockProjectState,
@@ -24,10 +25,16 @@ export function referenceAboveFloor(
   centre: number,
   heightReference: ParameterValue | null | undefined,
 ): number {
+  const floor = wallFloor(state, scene, wall);
+  if (heightReference === "projectZero") {
+    return roundCoordinate(-floor);
+  }
+  if (heightReference === "storey") {
+    return roundCoordinate(storeyElevation(state, scene) - floor);
+  }
   if (heightReference !== "slabTop") {
     return 0;
   }
-  const floor = wallFloor(state, scene, wall);
   const point = pointBeside(wall, centre, 0);
   const tops = (scene.slabs ?? []).flatMap((slab) => {
     const top = slabTopAt(slab, point);
@@ -44,9 +51,14 @@ export function referenceAboveFloor(
 
 /** The z of the floor of `wall` in `scene`: the elevation of its Storey plus its offset. */
 function wallFloor(state: MockProjectState, scene: StoreyScene, wall: SceneWall): number {
-  const elevation =
-    state.project.storeys.find((storey) => storey.id === scene.storeyId)?.elevation ?? 0;
-  return elevation + Number(state.parameters.get(wall.entityId)?.baseOffset ?? 0);
+  return (
+    storeyElevation(state, scene) + Number(state.parameters.get(wall.entityId)?.baseOffset ?? 0)
+  );
+}
+
+/** The elevation of the Storey of `scene`, the Base Storey of its walls in the mock. */
+function storeyElevation(state: MockProjectState, scene: StoreyScene): number {
+  return state.project.storeys.find((storey) => storey.id === scene.storeyId)?.elevation ?? 0;
 }
 
 /** The top of `slab` at `point` in plan, where its outline holds it; else `null`. */

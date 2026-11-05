@@ -384,6 +384,36 @@ fn two_openings_of_one_wall_that_overlap_are_a_validation_error_naming_both() {
 }
 
 #[test]
+fn of_many_openings_in_one_wall_only_the_pair_that_overlaps_is_an_error() {
+    // #302: 15 windows 20 cm wide side by side in the 4 m wall, 25 cm apart, and one more over
+    // the 6th of them.
+    let fixture = ProjectFixture::new();
+    for index in 0..15 {
+        let id = format!("window-{:03}", index + 1);
+        fixture.write(
+            &format!("objects/wall-001/{id}.json"),
+            opening_record("window", &id, 0.15 + 0.25 * index as f64, 0.2, 0.5, 1.0),
+        );
+    }
+    fixture.write(
+        "objects/wall-001/window-016.json",
+        opening_record("window", "window-016", 0.15 + 0.25 * 5.0, 0.2, 1.0, 1.0),
+    );
+
+    let report = validate(&fixture);
+
+    assert_eq!(
+        diagnostic_tuples(&report),
+        [(
+            ValidationSeverity::Error,
+            Some(Path::new("objects/wall-001/window-016.json")),
+            Some("window-016"),
+            "window opening window-016 overlaps window opening window-006",
+        )]
+    );
+}
+
+#[test]
 fn openings_that_touch_or_lie_above_each_other_do_not_overlap() {
     let fixture = ProjectFixture::new();
     fixture.write(

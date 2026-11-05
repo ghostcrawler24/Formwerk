@@ -770,18 +770,7 @@ fn write_bars(
 /// The settings `settings` in the order of the fields of the window, so that the mullions
 /// and transoms of a division are written before its fields, which take their places.
 pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSetting> {
-    let order: Vec<String> = fields()
-        .into_iter()
-        .map(|field| field.field.definition.key)
-        .collect();
-    let mut ordered: Vec<&ParameterSetting> = settings.iter().collect();
-    ordered.sort_by_key(|setting| {
-        order
-            .iter()
-            .position(|key| *key == setting.key)
-            .unwrap_or(order.len())
-    });
-    ordered
+    window_fields().in_field_order(settings)
 }
 
 /// What the division of the window `json` holds that does not fit its frame (#341), as the

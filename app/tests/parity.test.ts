@@ -123,6 +123,39 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !arcs.has(entityId)) };
     },
   },
+  // Differences no Golden File plays (#302): named so that none is silent, without `scene`.
+  {
+    name: "Knick der Laibung im Grundriss",
+    why:
+      "Der Kern knickt eine schräge Laibung an der Einbauposition, der Mitte des Rahmens aus " +
+      "insetReference, insetOffset und Rahmentiefe über die Schichten der Wand " +
+      "(OpeningParameters::inset_faces, #343); der Mock knickt in der Mitte der Wanddicke, weil " +
+      "er die Schichten der Wand nicht kennt. Gleich, solange der Rahmen in der Wandmitte sitzt, " +
+      "wie in den Goldens der Laibung.",
+  },
+  {
+    name: "Tür mit Bezug Oberkante Decke nach einer Änderung der Decke",
+    why:
+      "Der Kern leitet die Unterkante einer Öffnung mit heightReference slabTop bei jeder " +
+      "Änderung neu aus der Decke darunter ab (#348); der Mock rechnet sie nur, wenn die Öffnung " +
+      "angelegt oder eingestellt wird, nicht wenn sich die Decke ändert, und ein Gefälle nur mit " +
+      "dem ersten Pfeil einer Decke ohne Teilungslinien.",
+  },
+  {
+    name: "Mengen der Fenster und Türen",
+    why:
+      "Der Kern gibt in der Bauteil-Liste je Fenster und Tür Mengen (Rohbaumaß, Glasfläche, " +
+      "Rahmenanteil, Laibung, #349); der Mock gibt für Öffnungen keine `quantities`. Die " +
+      "Bauteil-Liste ist nicht Teil der Parität, die Mengen prüft Seam A " +
+      "(project-kernel/tests/opening_quantities.rs).",
+  },
+  {
+    name: "Umschlag-Streifen im Grundriss",
+    why:
+      "Der Kern zeigt den Streifen einer umgeschlagenen Schicht in der Laibung der anderen " +
+      "Schichten als eigene Schnittfläche (#302); der Mock zeigt ihn nicht. Schnittflächen und " +
+      "Linien vergleicht die Parität nicht, den Umriss der Wand ändert er nicht.",
+  },
 ];
 
 /** A scene as the Golden Files hold it, for {@link KNOWN_DIFFERENCES}. */
@@ -136,11 +169,14 @@ interface SceneView {
   openings?: { hostId: string }[];
 }
 
-/** A difference of the mock to the core that the comparison leaves out of each scene. */
+/**
+ * A difference of the mock to the core that the comparison leaves out of each scene; without
+ * `scene` one that no Golden File plays, listed with why.
+ */
 interface KnownDifference {
   name: string;
   why: string;
-  scene: (scene: SceneView) => SceneView;
+  scene?: (scene: SceneView) => SceneView;
 }
 
 /** `answer` without the difference `difference` in any of its scenes. */
@@ -154,7 +190,7 @@ function leftOut(answer: unknown, difference: KnownDifference): unknown {
   const value = Object.fromEntries(
     Object.entries(answer).map(([key, entry]) => [key, leftOut(entry, difference)]),
   );
-  return "walls" in value && "outlines" in value
+  return "walls" in value && "outlines" in value && difference.scene !== undefined
     ? difference.scene(value as unknown as SceneView)
     : value;
 }

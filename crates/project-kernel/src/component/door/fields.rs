@@ -180,17 +180,7 @@ pub(crate) fn write_reading(json: &mut Value, setting: &ParameterSetting, reads:
 /// is written after the one its condition reads, e.g. the share of the active leaf after
 /// `doorKind`.
 pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSetting> {
-    let keys: Vec<String> = fields()
-        .into_iter()
-        .map(|field| field.field.definition.key)
-        .collect();
-    let mut ordered: Vec<&ParameterSetting> = settings.iter().collect();
-    ordered.sort_by_key(|setting| {
-        keys.iter()
-            .position(|key| *key == setting.key)
-            .unwrap_or(keys.len())
-    });
-    ordered
+    door_fields().in_field_order(settings)
 }
 
 /// The fields of the door, in the order of the dialog.

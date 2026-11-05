@@ -295,6 +295,44 @@ fn a_splayed_reveal_bends_at_the_middle_of_the_wall_and_a_rebate_steps_the_outer
 }
 
 #[test]
+fn a_wrapped_layer_runs_round_into_the_reveal_of_the_other_layers_up_to_the_frame() {
+    // #343, #302: the window outside on the left face, its frame from y = -0.35 to -0.45 in
+    // the concrete; the outer plaster (y = 0 to -0.25) wraps round into the reveal. In its own
+    // layer it stands 0.25 m into the hole; on the reveal of the concrete it goes on as a strip
+    // 0.25 m thick from y = -0.25 to the frame at y = -0.35, on either side.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal {
+                wrap_layer: Some(0),
+                frame: Some([-0.35, -0.45]),
+                ..Reveal::default()
+            },
+            ..window(0.9, 2.1)
+        }],
+        ..wall()
+    };
+
+    let cut = wall.plan_cut(0.5 + CUT_PLANE_HEIGHT);
+
+    let plaster = Some("material-plaster");
+    let concrete = Some("material-concrete");
+    assert_areas_near(
+        cut,
+        vec![
+            area(&[0], plaster, piece(0.0, 1.65, -0.25, 0.0)),
+            area(&[0], plaster, piece(2.35, 4.0, -0.25, 0.0)),
+            area(&[1], concrete, piece(0.0, 1.4, -0.75, -0.25)),
+            area(&[1], concrete, piece(2.6, 4.0, -0.75, -0.25)),
+            area(&[2], plaster, piece(0.0, 1.4, -0.875, -0.75)),
+            area(&[2], plaster, piece(2.6, 4.0, -0.875, -0.75)),
+            area(&[0], plaster, piece(1.4, 1.65, -0.35, -0.25)),
+            area(&[0], plaster, piece(2.35, 2.6, -0.35, -0.25)),
+        ],
+    );
+}
+
+#[test]
 fn a_window_above_or_below_the_plane_leaves_the_cut_of_the_wall_as_it_is() {
     for opening in [window(1.5, 2.5), window(0.2, 1.1)] {
         let with_window = WallBody {

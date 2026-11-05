@@ -275,7 +275,7 @@ Ein **Fenstertyp** bzw. **Türtyp** hält, was viele Öffnungen teilen; Fenster 
 - **Überschreiben:** Ein Fenster überschreibt einzelne Werte seines Typs; nur sie stehen in seiner Datei. Ohne `typeRef` trägt es alle Werte selbst.
 - **Kürzel** automatisch F01, F02 … bzw. T01, T02 … nach einem Muster als Daten (später mit der Nummerierung aus M21), dazu ein freier Name.
 - **Menü** *Attribute › Fenstertypen* und *Attribute › Türtypen*, gespeichert je als eine Datei unter `cad/` wie die Aufbauten.
-- **Standardsatz:** Neue Projekte bringen 3 Fenstertypen mit (Holz-Metall 1-flüglig, Holz-Metall 2-flüglig, Festverglasung) und 3 Türtypen (Innentür 80/200, Wohnungseingang 90/210 mit Blockzarge, Glastür).
+- **Standardsatz:** Neue Projekte bringen 3 Fenstertypen mit (Holz-Metall 1-flüglig, Holz-Metall 2-flüglig, Festverglasung) und 3 Türtypen (Innentür 80/200, Wohnungseingang 90/210 mit Blockzarge, Glastür), dazu den Baustoff „Glas“ (Oberfläche „Glas“, 80 % transparent) für die Verglasung von F01–F03 und das Blatt von T03 (#302).
 - **Löschen** eines Typs, auf den Fenster verweisen: Die Fenster übernehmen seine Werte in ihre Datei und verlieren den Verweis, in derselben Änderung (gebaut mit #346, siehe unten).
 
 **Gebaut mit [#344](https://github.com/ghostcrawler24/Formwerk/issues/344):**

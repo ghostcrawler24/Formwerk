@@ -21,8 +21,8 @@ import {
   type MockWindowParameters,
 } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
-import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
 import { sceneReveal } from "../Reveal";
+import { openingCentre, openingHost, openingParameterError } from "./CreateOpening";
 
 /**
  * „Fenster anlegen“ (#331) like the core: the next window ID, in the scene of the Storey of
@@ -37,41 +37,28 @@ import { sceneReveal } from "../Reveal";
 export function createWindow(window: NewWindow): MockChange {
   return (state, numbers) => {
     const { project } = state;
-    const scene = project.scenes.find((candidate) =>
-      candidate.walls.some((wall) => wall.entityId === window.hostRef),
-    );
-    const wall = scene?.walls.find((candidate) => candidate.entityId === window.hostRef);
-    if (scene === undefined || wall === undefined) {
-      return invalid(`invalid change: window host ${window.hostRef} is no wall of the project`);
+    const host = openingHost(state, "window", window.hostRef);
+    if (typeof host === "string") {
+      return invalid(host);
     }
-    const unknown = window.parameters.find(
-      ({ key }) => !MOCK_WINDOW_PARAMETERS.some((parameter) => parameter.key === key),
-    );
-    if (unknown !== undefined) {
-      return invalid(`invalid change: ${unknown.key} is no parameter of a window`);
+    const { scene, wall } = host;
+    const error = openingParameterError("window", window.parameters, MOCK_WINDOW_PARAMETERS);
+    if (error !== null) {
+      return invalid(error);
     }
-    const status = window.parameters.find(({ key }) => key === MOCK_RENOVATION_STATUS);
-    const statusError = status === undefined ? null : renovationStatusError(status);
-    if (statusError !== null) {
-      return invalid(statusError);
+    // The presets with those of the window and its exterior side in their place, written in
+    // the order of the fields like the core: a division before its tables (#341).
+    const merged: MockWindowParameters = { ...MOCK_WINDOW_PRESETS };
+    for (const { key, value } of window.parameters) {
+      merged[key] = value;
     }
-    const computed = window.parameters.find(
-      ({ key, value }) =>
-        value !== null &&
-        MOCK_WINDOW_PARAMETERS.some((parameter) => parameter.key === key && parameter.readOnly),
-    );
-    if (computed !== undefined) {
-      return invalid(`invalid change: ${computed.key} of a window is computed and cannot be set`);
-    }
+    merged.exteriorSide = window.exteriorSide;
     let values: MockWindowParameters = {};
-    for (const [key, value] of Object.entries(MOCK_WINDOW_PRESETS)) {
+    for (const { key, value } of inFieldOrder(
+      Object.entries(merged).map(([key, value]) => ({ key, value: value ?? null })),
+    )) {
       values = withWindowValue(values, key, value);
     }
-    // In the order of the fields, like the kernel: a division before its tables (#341).
-    for (const { key, value } of inFieldOrder(window.parameters)) {
-      values = withWindowValue(values, key, value);
-    }
-    values.exteriorSide = window.exteriorSide;
     // With a type the window takes its values from it (#344), whatever the presets hold.
     const typeRef = values.typeRef ?? null;
     if (typeRef !== null) {
@@ -84,13 +71,7 @@ export function createWindow(window: NewWindow): MockChange {
     const entityId = numberedId("window", windowNumber);
     const width = Number(values.width);
     const bottom = Number(values.sillHeight);
-    const centre = roundCoordinate(
-      window.anchor === "left"
-        ? window.distance + width / 2
-        : window.anchor === "right"
-          ? window.distance - width / 2
-          : window.distance,
-    );
+    const centre = openingCentre(window.anchor, window.distance, width);
     const added: SceneOpening = {
       entityId,
       hostId: wall.entityId,

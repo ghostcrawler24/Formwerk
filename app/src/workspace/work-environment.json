@@ -4,5 +4,5 @@
   "grid": { "major": 1, "minor": 0.1, "angle": 0, "visible": true, "snap": false },
   "layers": { "newOnActiveLayer": false },
   "pointer": { "style": "crosshair" },
-  "hints": { "smallSlope": true, "narrowDoor": true }
+  "hints": { "shown": true, "smallSlope": true, "narrowDoor": true }
 }

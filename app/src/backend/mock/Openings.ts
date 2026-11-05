@@ -356,9 +356,20 @@ export function windowValues(values: MockWindowParameters): MockWindowParameters
  * mullions and transoms of a division before its fields (#341).
  */
 export function inFieldOrder<T extends { readonly key: string }>(settings: readonly T[]): T[] {
+  return inOrderOf(MOCK_WINDOW_PARAMETERS, settings);
+}
+
+/**
+ * `settings` in the order of the parameter list `list` of a window or door, those of no
+ * parameter at the end, like `ParameterSchema::in_field_order` of the core (#302).
+ */
+export function inOrderOf<T extends { readonly key: string }>(
+  list: readonly { readonly key: string }[],
+  settings: readonly T[],
+): T[] {
   const place = (key: string) => {
-    const index = MOCK_WINDOW_PARAMETERS.findIndex((parameter) => parameter.key === key);
-    return index === -1 ? MOCK_WINDOW_PARAMETERS.length : index;
+    const index = list.findIndex((parameter) => parameter.key === key);
+    return index === -1 ? list.length : index;
   };
   return [...settings].sort((a, b) => place(a.key) - place(b.key));
 }
@@ -629,6 +640,64 @@ export function windowBoundErrors(
 /** The openings of `scene`; none where it has none. */
 export function openingsOf(scene: StoreyScene): readonly SceneOpening[] {
   return scene.openings ?? [];
+}
+
+/**
+ * `scene` with the windows and doors of the wall `wallId` kept in place in plan when its start
+ * moves `by` metres along the axis, like the kernel (`shift_openings`, „Stutzen“ and
+ * „Anpassen“): their centre shrinks by `by`, rounded to 1e-9 m. Their ends and warnings follow
+ * from the wall (see {@link withOpenings}).
+ */
+export function withShiftedOpenings(scene: StoreyScene, wallId: string, by: number): StoreyScene {
+  if (!openingsOf(scene).some((opening) => opening.hostId === wallId)) {
+    return scene;
+  }
+  return {
+    ...scene,
+    openings: openingsOf(scene).map((opening) =>
+      opening.hostId === wallId
+        ? { ...opening, centerDistance: roundCoordinate(opening.centerDistance - by) }
+        : opening,
+    ),
+  };
+}
+
+/**
+ * `scene` with the windows and doors of the wall `wallId` given to the new walls of `parts`,
+ * each `[distance, new ID]` with the distance from the start of the axis at which that part
+ * begins, in increasing order, like the kernel (`move_openings_into_parts`, „Wand teilen“,
+ * „Stutzen“ of a middle piece and „Teilen“): an opening whose centre lies at the distance of a
+ * part or beyond, up to the next one, goes into it with its centre from where the part begins,
+ * rounded to 1e-9 m; one before the first part stays. The kernel lists them by file,
+ * `objects/<wall>/<id>.json`: by wall, then by ID.
+ */
+export function withOpeningsInParts(
+  scene: StoreyScene,
+  wallId: string,
+  parts: readonly (readonly [number, string])[],
+): StoreyScene {
+  if (!openingsOf(scene).some((opening) => opening.hostId === wallId)) {
+    return scene;
+  }
+  const moved = openingsOf(scene).map((opening) => {
+    const part =
+      opening.hostId === wallId
+        ? [...parts].reverse().find(([distance]) => opening.centerDistance >= distance)
+        : undefined;
+    return part === undefined
+      ? opening
+      : {
+          ...opening,
+          hostId: part[1],
+          centerDistance: roundCoordinate(opening.centerDistance - part[0]),
+        };
+  });
+  return {
+    ...scene,
+    openings: moved.sort(
+      (a, b) => a.hostId.localeCompare(b.hostId) || a.entityId.localeCompare(b.entityId),
+    ),
+  };
 }
 
 /**

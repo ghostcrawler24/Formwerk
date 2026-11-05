@@ -304,7 +304,14 @@ fn overlap_errors(
     };
     let object_type = string_field(json, "type").unwrap_or("opening");
     let mut diagnostics = Vec::new();
-    for other_record in snapshot.object_records() {
+    // Only the 3D Objects of the same wall, told by their index, so that the records and the
+    // coverage of the openings of the other walls are not read for each opening (#302).
+    let others = snapshot
+        .objects()
+        .iter()
+        .filter(|object| object.host_reference() == Some(host_ref))
+        .filter_map(|object| snapshot.record(object.record_path()));
+    for other_record in others {
         let Some(other) = other_record.json() else {
             continue;
         };

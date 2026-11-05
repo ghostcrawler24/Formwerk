@@ -601,6 +601,69 @@ fn a_splayed_reveal_bends_in_contour_and_a_rebate_shows_its_step_on_the_boundary
 }
 
 #[test]
+fn the_strip_of_a_wrapped_layer_on_a_splayed_reveal_is_contour() {
+    // #302: the layers of the test above, the reveal splayed by 45° from the middle of the
+    // frame (y = 0 to -0.06, bend at -0.03); the outer layer (0.15 to 0.05) wraps round into
+    // the reveal, on the middle layer from y = 0.05 to the frame at y = 0, 0.1 m thick.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[1.4, 0.0], [2.6, 0.0]],
+            bottom: 0.9,
+            top: 2.1,
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal {
+                exterior_angle: 45.0,
+                interior_angle: 45.0,
+                wrap_layer: Some(0),
+                frame: Some([0.0, -0.06]),
+                ..Reveal::default()
+            },
+        }],
+        ..layered(
+            "wall-a",
+            [0.0, 0.0],
+            [4.0, 0.0],
+            &[(0.1, 100), (0.15, 500), (0.05, 100)],
+        )
+    };
+
+    assert_draws_like_the_cut_areas(&wall);
+    let lines = plan_lines(&wall, 1.0);
+    let has_contour = |points: &[[f64; 2]]| {
+        lines.iter().any(|line| {
+            line.kind == PlanLineKind::Contour
+                && line.points.len() == points.len()
+                && line
+                    .points
+                    .iter()
+                    .zip(points)
+                    .all(|(p, q)| (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9)
+        })
+    };
+    assert!(
+        has_contour(&[
+            [1.37, 0.0],
+            [1.47, 0.0],
+            [1.42, 0.05],
+            [1.32, 0.05],
+            [1.37, 0.0]
+        ]),
+        "{lines:#?}"
+    );
+    assert!(
+        has_contour(&[
+            [2.53, 0.0],
+            [2.63, 0.0],
+            [2.68, 0.05],
+            [2.58, 0.05],
+            [2.53, 0.0]
+        ]),
+        "{lines:#?}"
+    );
+}
+
+#[test]
 fn a_window_the_plane_passes_through_ends_the_layers_at_its_reveals_in_contour() {
     // #331: a wall of one layer with a window from 1.4 to 2.6 shows contour along its faces
     // up to the window and across the wall at both reveals.

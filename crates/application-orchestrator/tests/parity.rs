@@ -499,6 +499,139 @@ fn ecke_verschieben_mit_fenster() {
 }
 
 #[test]
+fn stutzen_mit_fenster() {
+    check_parity(
+        "stutzen-mit-fenster",
+        "„Stutzen“ mit Fenstern (#302, ADR 0014): am Anfang gestutzt bleiben die Fenster an \
+         ihrer Stelle im Grundriss, eines ragt danach heraus; am Ende gestutzt ragt eines \
+         heraus; ein Mittelstück gibt die Fenster dahinter an die neue Wand, je eines ragt \
+         heraus. Die Änderungen gehen mit Warnungen durch, dann Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWall", json!([wall([1.0, -1.0], [1.0, 1.0])])),
+            call("createWall", json!([wall([5.0, -1.0], [5.0, 1.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.3, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 5.2, "center", "left")]),
+            ),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-001", "point": [0.5, 0.0] }]),
+            ),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-001", "point": [5.5, 0.0] }]),
+            ),
+            call("undo", json!([])),
+            call("undo", json!([])),
+            call("createWall", json!([wall([0.0, 5.0], [6.0, 5.0])])),
+            call("createWall", json!([wall([2.0, 4.0], [2.0, 6.0])])),
+            call("createWall", json!([wall([4.0, 4.0], [4.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-004", 1.7, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-004", 4.3, "center", "left")]),
+            ),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-004", "point": [3.0, 5.0] }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn teilen_mit_fenster() {
+    check_parity(
+        "teilen-mit-fenster",
+        "„Wand teilen“ mit Fenstern (#302, ADR 0014): das Fenster vor dem Teilungspunkt bleibt \
+         und ragt aus der kürzeren Wand heraus, das dahinter geht in die neue Wand; die \
+         Änderung geht mit einer Warnung durch, dann Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 0.6, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.7, "center", "left")]),
+            ),
+            call(
+                "splitWall",
+                json!([{ "wallId": "wall-001", "distance": 1.0, "target": [1.0, 0.2] }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn anpassen_mit_fenster() {
+    check_parity(
+        "anpassen-mit-fenster",
+        "„Anpassen“ mit Fenstern (#302, ADR 0014): der Anfang einer zu kurzen Wand geht bis an \
+         die Ziel-Wand, ihr Fenster bleibt an seiner Stelle; der Anfang einer zu langen Wand \
+         wird gekürzt, ihr Fenster bleibt an seiner Stelle und ragt heraus (Warnung).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [0.0, 4.0])])),
+            call("createWall", json!([wall([1.0, 1.0], [4.0, 1.0])])),
+            call("createWall", json!([wall([-1.0, 3.0], [4.0, 3.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 1.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-003", 1.3, "center", "left")]),
+            ),
+            call(
+                "adjustWalls",
+                json!([{ "wallIds": ["wall-002", "wall-003"], "targetWall": "wall-001" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn versetzen_mit_fenster() {
+    check_parity(
+        "versetzen-mit-fenster",
+        "„Versetzen“ mit Fenster (#302, ADR 0014): die verknüpfte Wand wird an der Ecke kürzer, \
+         ihr Fenster behält den Abstand zum Anfang und ragt heraus; die Änderung geht mit einer \
+         Warnung durch, dann Rückgängig.",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.2, "center", "left")]),
+            ),
+            call("offsetWall", json!(["wall-001", 0.5])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn fenster_einstellungen_aendern() {
     check_parity(
         "fenster-einstellungen-aendern",
@@ -547,6 +680,50 @@ fn fenster_einstellungen_aendern() {
                 ]),
             ),
             call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn oeffnung_verschieben_blockiert_mit_warnung() {
+    check_parity(
+        "oeffnung-verschieben-blockiert-mit-warnung",
+        "„Öffnung verschieben“, blockiert (#337, #302): ein Fenster über das Wandende hinaus und \
+         eines auf ein anderes; der Bericht trägt die Warnung des Zustands nach der Änderung \
+         neben dem Fehler, dann eines nur über das Wandende hinaus (Warnung) und zurück.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 5.0, "center", "left")]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[
+                    { "entityId": "window-003", "centerDistance": 5.8 },
+                    { "entityId": "window-001", "centerDistance": 3.3 }
+                ]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-003", "centerDistance": 5.8 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 3.3 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-003", "centerDistance": 5.0 }]]),
+            ),
         ],
     );
 }
@@ -920,6 +1097,49 @@ fn fenster_hoehe_bezug() {
             change_window(
                 "window-001",
                 json!([{ "key": "heightReference", "value": "slabTop" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_hoehe_bezug_mit_versatz() {
+    let mut raised = wall([0.0, 0.0], [6.0, 0.0]);
+    raised["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "baseOffset", "value": 0.5 }));
+    check_parity(
+        "fenster-hoehe-bezug-mit-versatz",
+        "Höhe des Fensters mit Bezug (#334, #302) in einer Wand mit Versatz 0,5 m: die \
+         Brüstung 0,90 m ab Projektnull und ab Geschoss liegt 0,40 m über der Wandunterkante, \
+         ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragt das Fenster unten \
+         heraus (Warnung).",
+        &[
+            call("createWall", json!([raised])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "projectZero" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "storey" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "wallBase" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "heightReference", "value": "projectZero" },
+                    { "key": "sillHeight", "value": 0.3 }
+                ]),
             ),
             call("undo", json!([])),
         ],

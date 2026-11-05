@@ -19,9 +19,9 @@ import {
 } from "../Doors";
 import { openingEnds, openingsOf, overlapErrors } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
-import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
 import { referenceAboveFloor } from "../SlabBelow";
 import { sceneReveal } from "../Reveal";
+import { openingCentre, openingHost, openingParameterError } from "./CreateOpening";
 
 /**
  * „Tür anlegen“ (#335) like the core, as „Fenster anlegen“ (`CreateWindow.ts`): the next door
@@ -36,31 +36,14 @@ import { sceneReveal } from "../Reveal";
 export function createDoor(door: NewDoor): MockChange {
   return (state, numbers) => {
     const { project } = state;
-    const scene = project.scenes.find((candidate) =>
-      candidate.walls.some((wall) => wall.entityId === door.hostRef),
-    );
-    const wall = scene?.walls.find((candidate) => candidate.entityId === door.hostRef);
-    if (scene === undefined || wall === undefined) {
-      return invalid(`invalid change: door host ${door.hostRef} is no wall of the project`);
+    const host = openingHost(state, "door", door.hostRef);
+    if (typeof host === "string") {
+      return invalid(host);
     }
-    const unknown = door.parameters.find(
-      ({ key }) => !MOCK_DOOR_PARAMETERS.some((parameter) => parameter.key === key),
-    );
-    if (unknown !== undefined) {
-      return invalid(`invalid change: ${unknown.key} is no parameter of a door`);
-    }
-    const status = door.parameters.find(({ key }) => key === MOCK_RENOVATION_STATUS);
-    const statusError = status === undefined ? null : renovationStatusError(status);
-    if (statusError !== null) {
-      return invalid(statusError);
-    }
-    const computed = door.parameters.find(
-      ({ key, value }) =>
-        value !== null &&
-        MOCK_DOOR_PARAMETERS.some((parameter) => parameter.key === key && parameter.readOnly),
-    );
-    if (computed !== undefined) {
-      return invalid(`invalid change: ${computed.key} of a door is computed and cannot be set`);
+    const { scene, wall } = host;
+    const error = openingParameterError("door", door.parameters, MOCK_DOOR_PARAMETERS);
+    if (error !== null) {
+      return invalid(error);
     }
     // The presets with those of the door in their place, written in the order of the fields
     // like the core: a value applying only with another (#336) after it, and only if it applies.
@@ -86,13 +69,7 @@ export function createDoor(door: NewDoor): MockChange {
     const doorNumber = highestNumber(entityIdsOf(project), "door", numbers.door ?? 0) + 1;
     const entityId = numberedId("door", doorNumber);
     const width = Number(values.width);
-    const centre = roundCoordinate(
-      door.anchor === "left"
-        ? door.distance + width / 2
-        : door.anchor === "right"
-          ? door.distance - width / 2
-          : door.distance,
-    );
+    const centre = openingCentre(door.anchor, door.distance, width);
     // From the top of the slab below it, the standard of a new door (#348).
     const bottom = roundCoordinate(
       Number(values.thresholdHeight) +

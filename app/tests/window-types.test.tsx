@@ -139,6 +139,39 @@ test("the door types have their own editor with the values of a door", async () 
   expect(within(dialog).queryByRole("combobox", { name: "Bandseite" })).toBeNull();
 });
 
+test("a new door type gets the next code T0n, a name and the values of a door", async () => {
+  const backend = musterhausBackend(WITH_A_TYPE);
+  const change = vi.spyOn(backend, "changeCadAttributes");
+  const dialog = await openEditor("Türtypen", backend);
+  const entries = within(dialog).getByRole("listbox", { name: "Einträge" });
+  await within(entries).findByRole("option", { name: "T01 Innentür" });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Neu" }));
+
+  expect(await within(entries).findByRole("option", { name: "T02 Neuer Türtyp" })).toBeVisible();
+  expect(within(dialog).getByRole("textbox", { name: "Kürzel" })).toHaveValue("T02");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
+    target: { value: "Wohnungseingang" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Blattdicke (m)" }), {
+    target: { value: "0.068" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+  const [[edit]] = change.mock.calls[0];
+  expect(edit).toMatchObject({ action: "create", kind: "doorType" });
+  const settings = edit.action === "create" ? edit.settings : [];
+  expect(settings).toContainEqual({ key: "name", value: "Wohnungseingang" });
+  expect(settings).toContainEqual({ key: "leaf.thickness", value: 0.068 });
+  const lists = await backend.cadAttributes();
+  const types = lists.status === "ok" ? lists.data.find(({ kind }) => kind === "doorType") : null;
+  expect(types?.entries.map(({ id, values }) => [id, values.find(({ key }) => key === "code")?.value])).toEqual([
+    ["door-type-001", "T01"],
+    ["door-type-002", "T02"],
+  ]);
+});
+
 test("a window gets its type in the infobox, a choice with preview, and takes its values", async () => {
   const backend = musterhausBackend(WITH_A_TYPE);
   const change = vi.spyOn(backend, "changeObjectParameters");

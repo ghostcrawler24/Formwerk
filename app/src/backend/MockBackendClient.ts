@@ -465,7 +465,10 @@ export class MockBackendClient implements BackendClient {
       const origins = opening ? entityIds.map((id) => valueOrigins(project.state, id)) : [];
       return list.map(({ key }): ObjectParameter => {
         const values = walls.map((wall) => wall[key] ?? null);
-        const varied = values.some((value) => value !== values[0]);
+        // By content, like the core: a table of each window is its own array (#302).
+        const varied = values.some(
+          (value) => JSON.stringify(value) !== JSON.stringify(values[0]),
+        );
         const of = origins.map((origin) => origin.get(key));
         const origin = of.includes("override")
           ? "override"

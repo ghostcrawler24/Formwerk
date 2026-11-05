@@ -30,7 +30,7 @@ use crate::derivation::{
 };
 use crate::numerical_interpretation::{round_coordinate, wall_axis, wall_axis_arc};
 use crate::object_parameters::ParameterValue;
-use crate::representation::{ProjectSnapshot, object_host_reference, string_field};
+use crate::representation::{Object3d, ProjectSnapshot, object_host_reference, string_field};
 use crate::validation::ValidationSeverity;
 
 /// Which kind of opening: a window or a door, both hosted by a wall.
@@ -77,127 +77,134 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
     snapshot
         .objects()
         .iter()
-        .filter_map(|object| {
-            let kind = match object.kind() {
-                ComponentKind::Window => OpeningKind::Window,
-                ComponentKind::Door => OpeningKind::Door,
-                _ => return None,
-            };
-            let record = snapshot.record(object.record_path())?;
-            let own = record.json()?;
-            // The values of its type where the window or door has none of its own (#344).
-            let resolved = resolved(snapshot, own);
-            let json = resolved.as_ref();
-            if string_field(json, "role") != Some("subblock") {
-                return None;
-            }
-            let host_id = object_host_reference(json)?;
-            let host = snapshot.first_object(host_id)?;
-            if host.kind() != &ComponentKind::Wall {
-                return None;
-            }
-            let host_json = snapshot.record(host.record_path())?.json()?;
-            let OpeningPlacement {
-                center_distance,
-                width,
-                height,
-            } = OpeningPlacement::of(json)?;
-            if width <= 0.0 || height <= 0.0 {
-                return None;
-            }
-            let bottom =
-                bottom_above_floor(snapshot, host_json, json, height, &[bottom_key(kind)])?;
-            let exterior_side = match kind {
-                OpeningKind::Window => Some(exterior_side(json)),
-                OpeningKind::Door => None,
-            };
-            let window = match kind {
-                OpeningKind::Window => Some(WindowParts::of(snapshot, json)),
-                OpeningKind::Door => None,
-            };
-            let mut door = match kind {
-                OpeningKind::Window => None,
-                OpeningKind::Door => Some(DoorParts::of(snapshot, json)),
-            };
-            let wall_faces = exterior_and_interior(
-                wall_faces(snapshot, host_json)?,
-                exterior_side.unwrap_or(WallSide::Left),
-            );
-            // A wraparound frame (#336) is as deep as the wall at the opening.
-            let wraparound = door
-                .as_mut()
-                .filter(|door| door.frame.kind == DoorFrameKind::Wraparound);
-            if let Some(door) = wraparound {
-                door.frame.depth = round_coordinate((wall_faces[0] - wall_faces[1]).abs());
-            }
-            let depth = window
-                .as_ref()
-                .and_then(|window| window.frame.as_ref())
-                .map(|frame| frame.depth)
-                .or_else(|| door.as_ref().map(|door| door.frame.depth))
-                .unwrap_or(0.0);
-            let inset_faces = match &door {
-                Some(door) if door.frame.kind == DoorFrameKind::Wraparound => {
-                    wall_faces.map(round_coordinate)
-                }
-                _ => inset_faces(
-                    snapshot,
-                    host_json,
-                    json,
-                    exterior_side.unwrap_or(WallSide::Left),
-                    depth,
-                )?,
-            };
-            let gap = installation_gap(json);
-            let materials = window
-                .as_ref()
-                .map(WindowParts::materials)
-                .or_else(|| door.as_ref().map(DoorParts::materials))
-                .unwrap_or_default();
-            Some(OpeningParameters {
-                entity_id: object.id().to_string(),
-                host_id: host_id.to_string(),
-                kind,
-                center_distance,
-                width,
-                height,
-                bottom,
-                floor: wall_axis(host_json)?[0][2],
-                exterior_side,
-                installation_gap: gap,
-                frame_size: [width, height].map(|rough| round_coordinate(rough - 2.0 * gap)),
-                wall_faces,
-                inset_faces,
-                window,
-                door,
-                ends: ends_in_plan(host_json, center_distance, width)?,
-                has_warning: component_module(object.kind()).is_some_and(|module| {
-                    module
-                        .validate(snapshot, record, own)
-                        .iter()
-                        .any(|diagnostic| {
-                            // The hint „schmale Tür“ depends on the Project Settings, not on
-                            // the opening and its wall, and is no misfit.
-                            diagnostic.severity() == ValidationSeverity::Warning
-                                && diagnostic.code() != Some("narrowDoor")
-                        })
-                }),
-                metadata: DerivedOutputMetadata::new(
-                    object.id(),
-                    DerivedOutputKind::OpeningParameters,
-                    &format!(
-                        "{}{}{}{}{}",
-                        record.text(),
-                        type_derivation_input(snapshot, own),
-                        met_derivation_input(snapshot, &[host_id.to_string()]),
-                        materials_derivation_input(snapshot, &materials),
-                        slab_below_derivation_input(snapshot, host_json, json),
-                    ),
-                ),
-                reveal: OpeningReveal::of(json),
-            })
-        })
+        .filter_map(|object| opening_parameters_of(snapshot, object))
         .collect()
+}
+
+/// The typed opening parameters of the 3D Object `object` of `snapshot`, as
+/// [`derive_opening_parameters`] gives them for each; `None` for one that is no window or door
+/// or whose values are not readable. For a single opening without deriving all of them (#302).
+pub(crate) fn opening_parameters_of(
+    snapshot: &ProjectSnapshot,
+    object: &Object3d,
+) -> Option<OpeningParameters> {
+    let kind = match object.kind() {
+        ComponentKind::Window => OpeningKind::Window,
+        ComponentKind::Door => OpeningKind::Door,
+        _ => return None,
+    };
+    let record = snapshot.record(object.record_path())?;
+    let own = record.json()?;
+    // The values of its type where the window or door has none of its own (#344).
+    let resolved = resolved(snapshot, own);
+    let json = resolved.as_ref();
+    if string_field(json, "role") != Some("subblock") {
+        return None;
+    }
+    let host_id = object_host_reference(json)?;
+    let host = snapshot.first_object(host_id)?;
+    if host.kind() != &ComponentKind::Wall {
+        return None;
+    }
+    let host_json = snapshot.record(host.record_path())?.json()?;
+    let OpeningPlacement {
+        center_distance,
+        width,
+        height,
+    } = OpeningPlacement::of(json)?;
+    if width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    let bottom = bottom_above_floor(snapshot, host_json, json, height, &[bottom_key(kind)])?;
+    let exterior_side = match kind {
+        OpeningKind::Window => Some(exterior_side(json)),
+        OpeningKind::Door => None,
+    };
+    let window = match kind {
+        OpeningKind::Window => Some(WindowParts::of(snapshot, json)),
+        OpeningKind::Door => None,
+    };
+    let mut door = match kind {
+        OpeningKind::Window => None,
+        OpeningKind::Door => Some(DoorParts::of(snapshot, json)),
+    };
+    let wall_faces = exterior_and_interior(
+        wall_faces(snapshot, host_json)?,
+        exterior_side.unwrap_or(WallSide::Left),
+    );
+    // A wraparound frame (#336) is as deep as the wall at the opening.
+    let wraparound = door
+        .as_mut()
+        .filter(|door| door.frame.kind == DoorFrameKind::Wraparound);
+    if let Some(door) = wraparound {
+        door.frame.depth = round_coordinate((wall_faces[0] - wall_faces[1]).abs());
+    }
+    let depth = window
+        .as_ref()
+        .and_then(|window| window.frame.as_ref())
+        .map(|frame| frame.depth)
+        .or_else(|| door.as_ref().map(|door| door.frame.depth))
+        .unwrap_or(0.0);
+    let inset_faces = match &door {
+        Some(door) if door.frame.kind == DoorFrameKind::Wraparound => {
+            wall_faces.map(round_coordinate)
+        }
+        _ => inset_faces(
+            snapshot,
+            host_json,
+            json,
+            exterior_side.unwrap_or(WallSide::Left),
+            depth,
+        )?,
+    };
+    let gap = installation_gap(json);
+    let materials = window
+        .as_ref()
+        .map(WindowParts::materials)
+        .or_else(|| door.as_ref().map(DoorParts::materials))
+        .unwrap_or_default();
+    Some(OpeningParameters {
+        entity_id: object.id().to_string(),
+        host_id: host_id.to_string(),
+        kind,
+        center_distance,
+        width,
+        height,
+        bottom,
+        floor: wall_axis(host_json)?[0][2],
+        exterior_side,
+        installation_gap: gap,
+        frame_size: [width, height].map(|rough| round_coordinate(rough - 2.0 * gap)),
+        wall_faces,
+        inset_faces,
+        window,
+        door,
+        ends: ends_in_plan(host_json, center_distance, width)?,
+        has_warning: component_module(object.kind()).is_some_and(|module| {
+            module
+                .validate(snapshot, record, own)
+                .iter()
+                .any(|diagnostic| {
+                    // The hint „schmale Tür“ depends on the Project Settings, not on
+                    // the opening and its wall, and is no misfit.
+                    diagnostic.severity() == ValidationSeverity::Warning
+                        && diagnostic.code() != Some("narrowDoor")
+                })
+        }),
+        metadata: DerivedOutputMetadata::new(
+            object.id(),
+            DerivedOutputKind::OpeningParameters,
+            &format!(
+                "{}{}{}{}{}",
+                record.text(),
+                type_derivation_input(snapshot, own),
+                met_derivation_input(snapshot, &[host_id.to_string()]),
+                materials_derivation_input(snapshot, &materials),
+                slab_below_derivation_input(snapshot, host_json, json),
+            ),
+        ),
+        reveal: OpeningReveal::of(json),
+    })
 }
 
 /// The field of the height of the bottom edge of an opening of the kind `kind`:

@@ -232,3 +232,27 @@ test("a door whose clear width is below the minimum is a hint of its own level, 
   await waitFor(() => expect(counters()).toBe("0 Fehler · 0 Warnungen"));
   expect(levels()).toEqual([]);
 });
+
+test("one switch of the working environment hides every hint, and the warnings stay", async () => {
+  const backend = musterhausBackend([
+    opening("window-001", 5.8),
+    opening("door-001", 2, { kind: "door", width: 0.9, bottom: 0, top: 2.1 }),
+  ]);
+  await openPlan(backend);
+  expect(levels()).toEqual([
+    ["Warnung", "window-001"],
+    ["Hinweis", "door-001"],
+  ]);
+
+  await chooseFromMenu("Einstellungen", "Arbeitsumgebung");
+  const dialog = await screen.findByRole("dialog", { name: "Arbeitsumgebung" });
+  const hints = within(dialog).getByRole("checkbox", { name: "Hinweise anzeigen" });
+  expect(hints).toBeChecked();
+  fireEvent.click(hints);
+  // The single switches stay as they are, but they no longer count.
+  expect(within(dialog).getByRole("checkbox", { name: "Hinweis bei schmaler Tür" })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(counters()).toBe("0 Fehler · 1 Warnung"));
+  expect(levels()).toEqual([["Warnung", "window-001"]]);
+});

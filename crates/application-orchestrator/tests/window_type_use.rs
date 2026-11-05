@@ -175,3 +175,39 @@ fn the_criteria_select_the_windows_of_a_type() {
         ["window-003"]
     );
 }
+
+#[test]
+fn a_window_of_type_f01_in_a_new_project_has_glass_with_a_transparent_surface() {
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let _folder = project(&mut orchestrator);
+
+    let state = orchestrator.project_state().unwrap();
+
+    let scene = state
+        .scenes
+        .iter()
+        .find(|scene| scene.storey_id == "storey-ground")
+        .expect("the ground Storey has a scene");
+    let mesh = scene
+        .meshes
+        .iter()
+        .find(|mesh| mesh.entity_id == "window-001")
+        .expect("window-001 has a mesh");
+    let glass = mesh
+        .groups
+        .iter()
+        .find(|group| group.name == "glass")
+        .expect("the window has glass");
+    let surface = glass
+        .surface_id
+        .as_deref()
+        .expect("the glass has a Surface");
+    let transparency = scene
+        .surfaces
+        .iter()
+        .find(|entry| entry.id == surface)
+        .unwrap_or_else(|| panic!("{surface} in the scene"))
+        .transparency;
+    assert!(transparency > 0.5, "{surface}: {transparency}");
+}

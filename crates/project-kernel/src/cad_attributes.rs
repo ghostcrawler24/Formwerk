@@ -193,7 +193,8 @@ impl LayerKind {
 /// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 ///
-/// With `with_types` also the Window and Door Types (#346), which only a new project gets, after
+/// With `with_types` also the Window and Door Types (#346) and the glass of their glazing
+/// (#302), which only a new project gets, after
 /// the others so that no ID of them moves; „CAD-Attribute ergänzen“ gives an old project none.
 pub(crate) fn standard_set(
     ids: &mut IdAssignment<'_>,
@@ -345,6 +346,28 @@ pub(crate) fn standard_set(
     surface_entries.push(general_surface);
     material_entries.push(general_material);
 
+    // „Glas“ (#302, US 71) of the glazing of the Window and Door Types: a Surface 80 %
+    // transparent, without texture, and its Building Material, after „Allgemein“ so that no ID
+    // moves; only a new project, which gets the types, gets it.
+    let glass = with_types.then(|| {
+        let surface = ids.next_id(CadAttributeKind::Surface.id_prefix());
+        let material_id = ids.next_id(CadAttributeKind::BuildingMaterial.id_prefix());
+        surface_entries.push(json!({
+            "id": surface, "name": "Glas", "color": "#d6eaf0", "texture": null,
+            "textureSize": [1.0, 1.0], "roughness": 0.05, "metalness": 0.0,
+            "transparency": 0.8
+        }));
+        material_entries.push(material(
+            &material_id,
+            "Glas",
+            solid_light,
+            &surface,
+            300,
+            [1.0, 2500.0, 750.0],
+        ));
+        material_id
+    });
+
     let layer_of = |material: &str, thickness: f64, kind: LayerKind| json!({ "materialRef": material, "thickness": thickness, "kind": kind.value() });
     let assembly_entries = vec![
         json!({
@@ -379,12 +402,12 @@ pub(crate) fn standard_set(
     .zip(CadAttributeKind::STANDARD)
     .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
     .collect::<Vec<_>>();
-    if with_types {
+    if let Some(glass) = glass {
         for (kind, component) in [
             (CadAttributeKind::WindowType, ComponentKind::Window),
             (CadAttributeKind::DoorType, ComponentKind::Door),
         ] {
-            let entries = standard_types(&component, kind.id_prefix(), ids);
+            let entries = standard_types(&component, kind.id_prefix(), &glass, ids);
             files.push((kind, cad_file_text(kind, &entries)));
         }
     }

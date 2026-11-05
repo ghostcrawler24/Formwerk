@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::typed::{DoorParts, LeafKind, OpeningParameters, derive_opening_parameters};
+use super::typed::{DoorParts, LeafKind, OpeningParameters, opening_parameters_of};
 use crate::ProjectSnapshot;
 use crate::component::shape::round_quantity;
 use crate::numerical_interpretation::resolved_wall_height;
@@ -36,9 +36,10 @@ pub(super) fn add_typed(
     let Some(id) = string_field(json, "id") else {
         return;
     };
-    let Some(opening) = derive_opening_parameters(snapshot)
-        .into_iter()
-        .find(|opening| opening.entity_id() == id)
+    // Only this opening, not every one of the snapshot for each (#302).
+    let Some(opening) = snapshot
+        .first_object(id)
+        .and_then(|object| opening_parameters_of(snapshot, object))
     else {
         return;
     };

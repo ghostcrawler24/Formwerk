@@ -216,6 +216,23 @@ impl ParameterSchema {
             .collect()
     }
 
+    /// `settings` in the order of the fields, those of no field at the end, each group in its
+    /// own order: so a field is written after the fields before it, e.g. one whose condition
+    /// reads another, or a table whose rows another one places (#302, windows and doors).
+    pub fn in_field_order<'s>(
+        &self,
+        settings: &'s [ParameterSetting],
+    ) -> Vec<&'s ParameterSetting> {
+        let mut ordered: Vec<&ParameterSetting> = settings.iter().collect();
+        ordered.sort_by_key(|setting| {
+            self.fields
+                .iter()
+                .position(|field| field.definition.key == setting.key)
+                .unwrap_or(self.fields.len())
+        });
+        ordered
+    }
+
     /// The values of a new record copied from `record`, e.g. a supplied Pen Set, for each
     /// field in their order: the value at its path without standard value, each row of a
     /// table without its position (see [`copied_value`]).

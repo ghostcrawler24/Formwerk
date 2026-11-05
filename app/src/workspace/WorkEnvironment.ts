@@ -19,6 +19,12 @@ export interface WorkEnvironment {
 /** Gruppe „Hinweise“ der Arbeitsumgebung (#314): welche Hinweise der Prüfung erscheinen. */
 export interface HintEnvironment {
   /**
+   * Schalter „Hinweise anzeigen“ (#302): ob das Panel „Prüfung“ und die Zähler der
+   * Statusleiste überhaupt Hinweise zeigen; aus blendet alle aus, gleich wie die einzelnen
+   * Schalter stehen. Warnungen und Fehler bleiben. Standard an.
+   */
+  readonly shown: boolean;
+  /**
    * Schalter „Hinweis bei kleinem Gefälle“: ob das Panel „Prüfung“ und die Zähler der
    * Statusleiste die Warnung zeigen, dass das Gefälle eines Flachdachs unter dem
    * Mindestgefälle der Projekt-Einstellungen liegt; Standard an.

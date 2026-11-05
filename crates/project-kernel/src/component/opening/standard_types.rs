@@ -62,8 +62,8 @@ fn division_fields(fields: &[[&str; 2]]) -> ParameterSetting {
     }
 }
 
-/// The Window Types of the standard set: name and values.
-fn window_types() -> [(&'static str, Vec<ParameterSetting>); 3] {
+/// The Window Types of the standard set: name and values, the glazing of `glass`.
+fn window_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
     let sills = || {
         vec![
             switch("sillExterior", true),
@@ -77,6 +77,7 @@ fn window_types() -> [(&'static str, Vec<ParameterSetting>); 3] {
         vec![
             number("glazing.thickness", thickness),
             number("glazing.panes", 2.0),
+            text("glazing.materialRef", glass),
         ]
     };
     [
@@ -111,8 +112,8 @@ fn window_types() -> [(&'static str, Vec<ParameterSetting>); 3] {
     ]
 }
 
-/// The Door Types of the standard set: name and values.
-fn door_types() -> [(&'static str, Vec<ParameterSetting>); 3] {
+/// The Door Types of the standard set: name and values, the leaf of the glass door of `glass`.
+fn door_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
     let door = |leaf: &str, thickness: f64, frame: &str, frame_width: f64| {
         vec![
             text("doorKind", "single"),
@@ -130,20 +131,29 @@ fn door_types() -> [(&'static str, Vec<ParameterSetting>); 3] {
             "Wohnungseingang 90/210",
             door("plain", 0.068, "block", 0.07),
         ),
-        ("Glastür", door("allGlass", 0.012, "block", 0.04)),
+        (
+            "Glastür",
+            [
+                door("allGlass", 0.012, "block", 0.04),
+                vec![text("leaf.materialRef", glass)],
+            ]
+            .concat(),
+        ),
     ]
 }
 
 /// The entries of the standard set for the window or door `kind`, with IDs of `prefix` from
-/// `ids` and the codes `F01`–`F03` or `T01`–`T03`.
+/// `ids` and the codes `F01`–`F03` or `T01`–`T03`; their glass is the Building Material
+/// `glass`.
 pub(crate) fn standard_types(
     kind: &ComponentKind,
     prefix: &str,
+    glass: &str,
     ids: &mut IdAssignment<'_>,
 ) -> Vec<Value> {
     let (letter, types) = match kind {
-        ComponentKind::Door => ('T', door_types()),
-        _ => ('F', window_types()),
+        ComponentKind::Door => ('T', door_types(glass)),
+        _ => ('F', window_types(glass)),
     };
     types
         .into_iter()

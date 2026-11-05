@@ -63,14 +63,14 @@ export function multiplyOpening({ entityId, count, distance }: MultiplyOpening):
     const overlaps = copies.flatMap((copy, index) =>
       overlapErrors(copy, [...kept, ...copies.slice(0, index)]),
     );
-    if (overlaps.length > 0) {
-      return blockedBy(overlaps);
-    }
     const scenes = state.project.scenes.map((candidate) =>
       candidate === scene
         ? { ...candidate, openings: [...kept, ...copies] }
         : candidate,
     );
+    if (overlaps.length > 0) {
+      return blockedBy(overlaps, { ...state, project: { ...state.project, scenes } });
+    }
     const parameters = new Map(state.parameters);
     const own = state.parameters.get(entityId);
     if (own !== undefined) {

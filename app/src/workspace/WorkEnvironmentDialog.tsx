@@ -227,11 +227,22 @@ export function WorkEnvironmentDialog({
         <fieldset className="parameter-group">
           <legend>Hinweise</legend>
           <label className="parameter-field">
+            <span>Hinweise anzeigen</span>
+            <input
+              type="checkbox"
+              aria-label="Hinweise anzeigen"
+              title="Die Prüfung zeigt Hinweise; aus blendet alle aus, Warnungen und Fehler bleiben"
+              checked={hints.shown}
+              onChange={(event) => setHints({ ...hints, shown: event.target.checked })}
+            />
+          </label>
+          <label className="parameter-field">
             <span>Hinweis bei kleinem Gefälle</span>
             <input
               type="checkbox"
               aria-label="Hinweis bei kleinem Gefälle"
               title="Die Prüfung meldet ein Flachdach, dessen Gefälle unter dem Mindestgefälle der Projekt-Einstellungen liegt"
+              disabled={!hints.shown}
               checked={hints.smallSlope}
               onChange={(event) => setHints({ ...hints, smallSlope: event.target.checked })}
             />
@@ -242,6 +253,7 @@ export function WorkEnvironmentDialog({
               type="checkbox"
               aria-label="Hinweis bei schmaler Tür"
               title="Die Prüfung meldet eine Tür, deren lichte Breite unter der Mindestbreite der Projekt-Einstellungen liegt"
+              disabled={!hints.shown}
               checked={hints.narrowDoor}
               onChange={(event) => setHints({ ...hints, narrowDoor: event.target.checked })}
             />

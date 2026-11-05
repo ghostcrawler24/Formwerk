@@ -339,8 +339,28 @@ impl WallBody {
                         })
                         .collect::<Vec<_>>()
                 })
+                .chain(self.wrap_areas(&footprint, cut_z))
                 .collect(),
         ))
+    }
+
+    /// The strips of the wrapped layers of the openings the plane at `cut_z` passes through
+    /// where they lie on the reveals of the other layers (#302, see
+    /// [`WallOpening::plan_wrap`]), each an area of its layer, after the areas of the layers.
+    fn wrap_areas(&self, footprint: &Footprint, cut_z: f64) -> Vec<CutArea> {
+        self.openings
+            .iter()
+            .filter(|opening| opening.is_cut_at(cut_z - footprint.z))
+            .filter_map(|opening| opening.plan_wrap(self, &footprint.body))
+            .flat_map(|(layer, strips)| {
+                let material = self.layer_materials.get(layer).cloned().flatten();
+                strips.map(|polygon| CutArea {
+                    layers: vec![layer],
+                    material: material.clone(),
+                    polygon,
+                })
+            })
+            .collect()
     }
 
     /// The lines of the floor plan of the wall with the cut plane at the height `cut_z`
@@ -366,7 +386,17 @@ impl WallBody {
                 }]
             }
             Section::Cut(footprint) => {
-                plan_lines::cut_lines(&footprint, &self.cut_groups(&footprint))
+                let mut lines = plan_lines::cut_lines(&footprint, &self.cut_groups(&footprint));
+                // The strips of wrapped layers on the reveals in contour, closed (#302).
+                lines.extend(self.wrap_areas(&footprint, cut_z).into_iter().map(|area| {
+                    let mut points = area.polygon;
+                    points.push(points[0]);
+                    PlanLine {
+                        kind: PlanLineKind::Contour,
+                        points,
+                    }
+                }));
+                lines
             }
         })
     }

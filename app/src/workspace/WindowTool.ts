@@ -9,7 +9,7 @@ import type {
   WallSide,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useOpenDialog, type ActionIcon, type InfoboxField } from "../layout/contract";
+import { useOpenDialog } from "../layout/contract";
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import { roundToMillimetres } from "./Millimetres";
@@ -21,6 +21,7 @@ import {
   type OpeningReference,
   type OpeningSnapFound,
 } from "./OpeningSnap";
+import { anchorField, snapMarker } from "./OpeningTool";
 import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
@@ -30,17 +31,6 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 
 /** The anchor point of the window tool, for every tab and the session; not stored. */
 export const WINDOW_ANCHOR = sessionSetting<OpeningAnchor>("center");
-
-/** The anchor points of the field „Ankerpunkt“, in its order, each a symbol button. */
-const WINDOW_ANCHORS: readonly {
-  readonly value: OpeningAnchor;
-  readonly label: string;
-  readonly icon: ActionIcon;
-}[] = [
-  { value: "left", label: "Linke Kante", icon: "anchor-left" },
-  { value: "center", label: "Mitte", icon: "anchor-center" },
-  { value: "right", label: "Rechte Kante", icon: "anchor-right" },
-];
 
 /** What the tool tells over no wall. */
 export const ONLY_IN_A_WALL = "Fenster nur in eine Wand setzen";
@@ -293,7 +283,7 @@ function useWindowInstance({
     hint,
     live,
     field,
-    infobox: active ? [anchorField(anchor, setAnchor)] : [],
+    infobox: active ? [anchorField("window-anchor", anchor, setAnchor)] : [],
     componentPresets: {
       tool: "window",
       parameters: presets,
@@ -342,32 +332,6 @@ function windowPreview(wall: SceneWall, centre: number, width: number): PreviewS
       points: [point(from, right), point(to, right), point(to, left), point(from, left)],
     },
   ];
-}
-
-/** The marker of `snap` at its place along `wall`, on the axis. */
-function snapMarker(wall: SceneWall, snap: OpeningSnapFound): PreviewShape {
-  const [x, y] = pointBeside(wall, snap.along, 0);
-  return { kind: "snapMarker", snap: snap.kind, point: { x, y }, text: snap.text };
-}
-
-/**
- * The field „Ankerpunkt“ of the window tool: symbol buttons for the left edge, the centre and
- * the right edge, `anchor` chosen; a new one goes to `onChoose`, for the session.
- */
-function anchorField(anchor: OpeningAnchor, onChoose: (anchor: OpeningAnchor) => void): InfoboxField {
-  return {
-    kind: "choice",
-    id: "window-anchor",
-    label: "Ankerpunkt",
-    value: anchor,
-    options: WINDOW_ANCHORS.map(({ value, label, icon }) => ({ value, label, icon })),
-    onChoose: (value) => {
-      const chosen = WINDOW_ANCHORS.find((option) => option.value === value);
-      if (chosen !== undefined) {
-        onChoose(chosen.value);
-      }
-    },
-  };
 }
 
 /** The Werkzeug-Voreinstellungen of the window from `backend`; none if it has none. */

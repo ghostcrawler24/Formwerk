@@ -66,7 +66,7 @@ export function moveOpenings(moves: OpeningMove[]): MockChange {
       }
     }
     if (errors.length > 0) {
-      return blockedBy(errors);
+      return blockedBy(errors, { ...state, project: { ...state.project, scenes } });
     }
     return changedTo({ ...state, project: { ...state.project, scenes } });
   };

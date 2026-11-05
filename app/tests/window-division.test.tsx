@@ -134,3 +134,45 @@ test("a mullion added in the dialog divides the window into two fields, each wit
     ["fixed", null],
   ]);
 });
+
+test("two windows with tables of the same content show them as the same, not as varied", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
+  ]);
+  const second: SceneOpening = {
+    ...WINDOW,
+    entityId: "window-002",
+    centerDistance: 1,
+    ends: [
+      [0.4, 0],
+      [1.6, 0],
+    ],
+  };
+  project.scenes = [{ ...scene, openings: [WINDOW, second] }];
+  const backend = new MockBackendClient({ folders: { [FOLDER]: { project } } });
+  await backend.openProject(FOLDER);
+  const both = ["window-001", "window-002"];
+  const mullion = [
+    { key: "position", value: 0.59 },
+    { key: "width", value: 0.08 },
+  ];
+  for (const id of both) {
+    // Each window its own table, of the same content.
+    const changed = await backend.changeObjectParameters(
+      [id],
+      [
+        { key: "division", value: true },
+        { key: "division.mullions", value: [structuredClone(mullion)] },
+      ],
+    );
+    expect(changed.status === "ok" && changed.data.status).toBe("accepted");
+  }
+
+  const values = await backend.objectParameters(both);
+
+  const mullions =
+    values.status === "ok" ? values.data.find(({ key }) => key === "division.mullions") : null;
+  expect(mullions?.varied).toBe(false);
+  expect(cells(mullions?.value ?? null, ["position", "width"])).toEqual([[0.59, 0.08]]);
+});

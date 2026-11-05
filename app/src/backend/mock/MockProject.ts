@@ -105,8 +105,15 @@ export type MockOutcome =
     }
   /** Accepted, but nothing changed: no Undo Step, like the core. */
   | { readonly status: "unchanged"; readonly notice: string | null }
-  /** Blocked by the kernel's Validation Errors `errors`; nothing changes. */
-  | { readonly status: "blocked"; readonly errors: readonly ProjectDiagnostic[] }
+  /**
+   * Blocked by the kernel's Validation Errors `errors`; nothing changes. With `after`, the state
+   * the change would have made, whose warnings the report carries like the kernel's.
+   */
+  | {
+      readonly status: "blocked";
+      readonly errors: readonly ProjectDiagnostic[];
+      readonly after?: MockProjectState;
+    }
   /** Blocked with `message` as it is, without a report; nothing changes. */
   | { readonly status: "refused"; readonly message: string }
   /** The kernel's error for an invalid change, in its wording. */
@@ -134,9 +141,16 @@ export function noChange(notice: string | null = null): MockOutcome {
   return { status: "unchanged", notice };
 }
 
-/** The kernel blocks the change with the Validation Errors `errors`. */
-export function blockedBy(errors: readonly ProjectDiagnostic[]): MockOutcome {
-  return { status: "blocked", errors };
+/**
+ * The kernel blocks the change with the Validation Errors `errors`. Its report holds the
+ * diagnostics of the project after the change, which the mock knows with `after`, the state
+ * the change would have made (#302); without, those of the state before.
+ */
+export function blockedBy(
+  errors: readonly ProjectDiagnostic[],
+  after?: MockProjectState,
+): MockOutcome {
+  return after === undefined ? { status: "blocked", errors } : { status: "blocked", errors, after };
 }
 
 /** The change is blocked with `message`, e.g. by the AI (#223). */
@@ -245,7 +259,14 @@ export class MockProject {
         const state = this.answer();
         return ok({
           status: "blocked",
-          report: [...structuredClone(state.diagnostics), ...outcome.errors],
+          report:
+            outcome.after === undefined
+              ? [...structuredClone(state.diagnostics), ...outcome.errors]
+              : reportAfter(
+                  derivedState(outcome.after, this.#planPenSets, this.#renovationFilter, NO_HISTORY)
+                    .diagnostics,
+                  outcome.errors,
+                ),
           message: `${notDone}: ${outcome.errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
           state,
           entries: [],
@@ -485,6 +506,28 @@ function changeEntries(from: MockProjectState, to: MockProjectState): ChangeEntr
       rank[left.operation] - rank[right.operation] ||
       order(left.recordPath, right.recordPath) ||
       order(left.entityId, right.entityId),
+  );
+}
+
+/** No Undo Steps, for a state that only gives its diagnostics. */
+const NO_HISTORY: Pick<ProjectState, "undo" | "undoSteps" | "redo"> = {
+  undo: null,
+  undoSteps: [],
+  redo: null,
+};
+
+/**
+ * The report of a blocked change like the kernel's (#302): the diagnostics of the project
+ * after it, `diagnostics`, with its Validation Errors `errors`, by record as the kernel
+ * validates them, in each record its warnings first.
+ */
+function reportAfter(
+  diagnostics: readonly ProjectDiagnostic[],
+  errors: readonly ProjectDiagnostic[],
+): ProjectDiagnostic[] {
+  const path = ({ recordPath }: ProjectDiagnostic) => recordPath ?? "";
+  return [...diagnostics, ...errors].sort((a, b) =>
+    path(a) < path(b) ? -1 : path(a) > path(b) ? 1 : 0,
   );
 }
 

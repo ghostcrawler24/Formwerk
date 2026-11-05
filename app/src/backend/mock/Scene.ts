@@ -259,11 +259,13 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * plane passes through cuts its wall apart (#332), also one hidden, among `holes` (by default
  * the openings of `scene`); after the slabs each opening of `scene` is the area of
  * its hole across its wall (see {@link openingOutline}), an outline without a line, which a
- * click hits.
+ * click hits. The cut plane lies 1.10 m above the Storey, so above the floor of a wall less
+ * its offset `floorOf` (by default none), like the core (#302).
  */
 export function withMockPlan(
   scene: StoreyScene,
   holes: readonly SceneOpening[] = openingsOf(scene),
+  floorOf: (wallId: string) => number = () => 0,
 ): StoreyScene {
   const slabs = scene.slabs ?? [];
   const openings = openingsOf(scene);
@@ -278,10 +280,10 @@ export function withMockPlan(
       .flatMap((mesh) =>
         cutByOpenings(
           convexHull(mesh.positions),
-          holes.filter(
-            ({ hostId, bottom, top }) =>
-              hostId === mesh.entityId && bottom <= MOCK_CUT_PLANE && MOCK_CUT_PLANE < top,
-          ),
+          holes.filter(({ hostId, bottom, top }) => {
+            const plane = MOCK_CUT_PLANE - floorOf(hostId);
+            return hostId === mesh.entityId && bottom <= plane && plane < top;
+          }),
           scene.walls.find(({ entityId }) => entityId === mesh.entityId),
         ).map((points) => ({
           entityId: mesh.entityId,
@@ -408,7 +410,7 @@ export function mockSlabMesh(
   return mesh;
 }
 
-/** Height of the cut plane of the floor plan above the floor of a wall in the mock (metres). */
+/** Height of the cut plane of the floor plan above the Storey in the mock (metres). */
 const MOCK_CUT_PLANE = 1.1;
 
 /**
@@ -621,7 +623,13 @@ export function derivedState(
     // Settings, like the kernel validates them anew after every change.
     diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingWarnings(state), ...narrowDoorHints(state)],
     scenes: shown
-      .map((scene, index) => withMockPlan(scene, withOpenings(copy.scenes[index]).openings ?? []))
+      .map((scene, index) =>
+        withMockPlan(
+          scene,
+          withOpenings(copy.scenes[index]).openings ?? [],
+          (wallId) => Number(state.parameters.get(wallId)?.baseOffset ?? 0),
+        ),
+      )
       .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),
     allStoreysScene: mockAllStoreysScene(shown),
     ...history,

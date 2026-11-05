@@ -1,9 +1,16 @@
-import type { ProjectState, SceneWall, WallEndRef, WallTrim } from "../../BackendClient";
+import type {
+  ProjectState,
+  SceneWall,
+  StoreyScene,
+  WallEndRef,
+  WallTrim,
+} from "../../BackendClient";
 import { PLANE_TOLERANCE, distance } from "../../../plan/Plane";
 import { WALL_ENDS, endIndex } from "../../../plan/WallPlan";
 import { trimmedPart, type TrimCut } from "../../../plan/WallTrim";
 import { connectionEdits, endPoint, sameEnd } from "../Connections";
 import { changedTo, invalid, nextWall, type MockChange } from "../MockProject";
+import { withOpeningsInParts, withShiftedOpenings } from "../Openings";
 import { rebuiltMesh } from "../Scene";
 
 /**
@@ -13,7 +20,9 @@ import { rebuiltMesh } from "../Scene";
  * connections of the old end and the T joints on the body beyond it. A new end is
  * connected to the crossing wall as a T, or as a corner on an end of it; a T joint whose end
  * no longer lies on the trimmed wall dissolves. The kernel's invalid changes are errors
- * with its text. The mock has no windows or doors, so nothing is blocked.
+ * with its text. Windows and doors keep their place in plan: at a trimmed start their centre
+ * shrinks with it, beyond a middle piece they go into the second wall (see
+ * `withShiftedOpenings`, `withOpeningsInParts`); one that no longer fits gets the warning.
  */
 export function trimWall({ wallId, point }: WallTrim): MockChange {
   return (state, numbers) => {
@@ -70,6 +79,7 @@ export function trimWall({ wallId, point }: WallTrim): MockChange {
 
     let added: SceneWall | null = null;
     let wallNumber: number | null = null;
+    let openingsOfScene = (of: StoreyScene): StoreyScene => of;
     const trimmed = walls.get(wallId)!;
     if (part.from !== null && part.to !== null) {
       const next = nextWall(project, numbers.wall);
@@ -111,6 +121,8 @@ export function trimWall({ wallId, point }: WallTrim): MockChange {
       connectAt(oldEnd, part.from);
       connectAt({ wallId: newId, end: "start" }, part.to);
       added = walls.get(newId)!;
+      const beyond = part.to.along;
+      openingsOfScene = (of) => withOpeningsInParts(of, wallId, [[beyond, newId]]);
     } else {
       const own: WallEndRef = { wallId, end: part.to === null ? "end" : "start" };
       const cut = (part.from ?? part.to)!;
@@ -120,6 +132,9 @@ export function trimWall({ wallId, point }: WallTrim): MockChange {
       leave(own);
       dissolveDetached(wallId);
       connectAt(own, cut);
+      if (own.end === "start") {
+        openingsOfScene = (of) => withShiftedOpenings(of, wallId, cut.along);
+      }
     }
     tidy();
 
@@ -131,7 +146,7 @@ export function trimWall({ wallId, point }: WallTrim): MockChange {
         }
         const mesh = candidate.meshes.find((other) => other.entityId === wallId);
         return {
-          ...candidate,
+          ...openingsOfScene(candidate),
           walls: [
             ...candidate.walls.map((other) => walls.get(other.entityId) ?? other),
             ...(added === null ? [] : [added]),

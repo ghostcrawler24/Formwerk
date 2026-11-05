@@ -213,6 +213,51 @@ impl WallOpening {
         let at_to = |across: f64| hole.point(hole.width - inset + hole.splay(across), across);
         Some([side(&at_from, self.ends[0])?, side(&at_to, self.ends[1])?])
     }
+
+    /// The strip of the wrapped layer of the reveal in plan where it lies on the reveals of
+    /// the other layers (#343, #302), as [`cut_out_of`](Self::cut_out_of) makes it at the cut
+    /// plane: from the face of the wrapped layer towards the frame up to the frame, as thick
+    /// along the chord as the layer, at the end nearer the start and at the other one, each
+    /// counter-clockwise from its corner on the reveal and the right. The index of the layer
+    /// with the two; `None` without a wrapped layer, for one the frame lies in or touches,
+    /// and for an opening without width. Within its own layer the strip is part of the
+    /// layer, whose reveal stands into the hole by its thickness ([`Self::plan_sides`]).
+    pub(crate) fn plan_wrap(
+        &self,
+        wall: &WallBody,
+        body: &Body,
+    ) -> Option<(usize, [Vec<[f64; 2]>; 2])> {
+        let hole = Hole::of(self, wall, body, 0.0)?;
+        let layer = hole.reveal.wrap_layer?;
+        let [far, end] = hole.wrap_span(layer)?;
+        let [left, right] = [hole.faces[layer], hole.faces[layer + 1]];
+        let near = if far == left { right } else { left };
+        if near == end {
+            return None;
+        }
+        let thickness = left - right;
+        let [low, high] = [near.min(end), near.max(end)];
+        let at_from = |inset: f64, across: f64| hole.point(inset - hole.splay(across), across);
+        let at_to =
+            |inset: f64, across: f64| hole.point(hole.width - inset + hole.splay(across), across);
+        Some((
+            layer,
+            [
+                vec![
+                    at_from(0.0, low),
+                    at_from(thickness, low),
+                    at_from(thickness, high),
+                    at_from(0.0, high),
+                ],
+                vec![
+                    at_to(thickness, low),
+                    at_to(0.0, low),
+                    at_to(0.0, high),
+                    at_to(thickness, high),
+                ],
+            ],
+        ))
+    }
 }
 
 /// The hole of a [`WallOpening`] in its wall, worked out: positions along the chord between

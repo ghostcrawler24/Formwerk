@@ -9,7 +9,7 @@ import type {
   WallSide,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useOpenDialog, type ActionIcon, type InfoboxField } from "../layout/contract";
+import { useOpenDialog } from "../layout/contract";
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import { roundToMillimetres } from "./Millimetres";
@@ -21,6 +21,7 @@ import {
   type OpeningReference,
   type OpeningSnapFound,
 } from "./OpeningSnap";
+import { anchorField, snapMarker } from "./OpeningTool";
 import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
@@ -30,17 +31,6 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 
 /** The anchor point of the door tool, for every tab and the session; not stored. */
 export const DOOR_ANCHOR = sessionSetting<OpeningAnchor>("center");
-
-/** The anchor points of the field „Ankerpunkt“, in its order, each a symbol button. */
-const DOOR_ANCHORS: readonly {
-  readonly value: OpeningAnchor;
-  readonly label: string;
-  readonly icon: ActionIcon;
-}[] = [
-  { value: "left", label: "Linke Kante", icon: "anchor-left" },
-  { value: "center", label: "Mitte", icon: "anchor-center" },
-  { value: "right", label: "Rechte Kante", icon: "anchor-right" },
-];
 
 /** What the tool tells over no wall. */
 export const DOOR_ONLY_IN_A_WALL = "Tür nur in eine Wand setzen";
@@ -358,7 +348,7 @@ function useDoorInstance({ scene, handleChange, selection, active }: ToolContext
     hint,
     live,
     field,
-    infobox: active ? [anchorField(anchor, setAnchor)] : [],
+    infobox: active ? [anchorField("door-anchor", anchor, setAnchor)] : [],
     componentPresets: {
       tool: "door",
       parameters: presets,
@@ -409,12 +399,6 @@ function doorPreview(wall: SceneWall, centre: number, width: number): PreviewSha
   ];
 }
 
-/** The marker of `snap` at its place along `wall`, on the axis. */
-function snapMarker(wall: SceneWall, snap: OpeningSnapFound): PreviewShape {
-  const [x, y] = pointBeside(wall, snap.along, 0);
-  return { kind: "snapMarker", snap: snap.kind, point: { x, y }, text: snap.text };
-}
-
 /**
  * The swing symbol of the door `width` wide with its centre `centre` along `wall`, as the
  * kernel draws it in the floor plan: the leaf, as wide as the rough opening less `border`
@@ -450,26 +434,6 @@ function swingSymbol(
       arcAngle: 90 * closed * opened,
     },
   ];
-}
-
-/**
- * The field „Ankerpunkt“ of the door tool: symbol buttons for the left edge, the centre and
- * the right edge, `anchor` chosen; a new one goes to `onChoose`, for the session.
- */
-function anchorField(anchor: OpeningAnchor, onChoose: (anchor: OpeningAnchor) => void): InfoboxField {
-  return {
-    kind: "choice",
-    id: "door-anchor",
-    label: "Ankerpunkt",
-    value: anchor,
-    options: DOOR_ANCHORS.map(({ value, label, icon }) => ({ value, label, icon })),
-    onChoose: (value) => {
-      const chosen = DOOR_ANCHORS.find((option) => option.value === value);
-      if (chosen !== undefined) {
-        onChoose(chosen.value);
-      }
-    },
-  };
 }
 
 /** The Werkzeug-Voreinstellungen of the door from `backend`; none if it has none. */

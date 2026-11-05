@@ -9,7 +9,7 @@
 import type { ParameterDefinition, ParameterValue, ProjectDiagnostic, SceneOpening } from "../BackendClient";
 import { roundCoordinate } from "../../plan/WallPlan";
 import { MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
-import { openingRecordPath, type MockWindowParameters } from "./Openings";
+import { inOrderOf, openingRecordPath, type MockWindowParameters } from "./Openings";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 import { MOCK_REVEAL_PARAMETERS } from "./Reveal";
 
@@ -283,11 +283,7 @@ export function withDoorValue(
  * core writes them: a value after the one its condition reads (#336).
  */
 export function inDoorFieldOrder<Setting extends { key: string }>(settings: readonly Setting[]): Setting[] {
-  const index = (key: string) => {
-    const found = MOCK_DOOR_PARAMETERS.findIndex((parameter) => parameter.key === key);
-    return found === -1 ? MOCK_DOOR_PARAMETERS.length : found;
-  };
-  return [...settings].sort((first, second) => index(first.key) - index(second.key));
+  return inOrderOf(MOCK_DOOR_PARAMETERS, settings);
 }
 
 /** The bounds of `parameter` for a message, like `ParameterDefinition::bounds_text` of the core. */
