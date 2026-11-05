@@ -276,7 +276,6 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **Auswählen und Einstellen** wie beim Fenster: Infobox der ausgewählten Tür (mit der Drehrichtung ausgegraut), Einstellungsdialog mit den Gruppen *Lage*, *Maße* (mit lichtem Maß, nur lesbar), *Höhe*, *Türblatt*, *Zarge*, *Aufschlag* (Drehrichtung ausgegraut), Pipette und Spritze mit der Voreinstellung *Tür*.
 - **Mock:** `mock/Doors.ts` (Parameterliste, Voreinstellung, berechnete Werte), `mock/changes/CreateDoor.ts`; Parität `tuer-anlegen.json` (vier Quadranten, Überschneidung, Rückgängig).
 
-<<<<<<< HEAD
 **Tür im Detail** ([#336](https://github.com/ghostcrawler24/Formwerk/issues/336): zweiflügelig, Blatt, Zarge, Aufschlag-Symbol):
 
 - **Felder** (Kernel `door/fields.rs`, Gruppen *Türblatt*, *Zarge*, *Aufschlag*). Ein Feld mit Bedingung erscheint nur, wo sie gilt, und wird nur dann geschrieben; „Tür anlegen“ und „Einstellungen ändern“ schreiben in der Reihenfolge der Felder (`in_field_order`). Ein Wert für ein Feld, dessen Bedingung danach nicht gilt, ist ein Fehler des Kernels („… does not apply …“).
@@ -289,7 +288,7 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **Körper:** jedes Blatt ab der Bodenluft bis unter die Zarge; der Glasausschnitt als Loch im Blatt (`Difference`) mit Glas 1 cm dick in der Mitte des Blatts (`leaf-glass`, Oberfläche des Baustoffs der Verglasung); das Ganzglasblatt als `leaf-glass` mit dem Baustoff des Blatts; der Griff (`handle`) am Gangflügel auf beiden Seiten, 1,05 m über der Schwelle, 12 cm lang ab 4 cm von der Kante gegenüber dem Band, 5 cm vor dem Blatt, 2 cm hoch.
 - **Grundriss:** je Blatt (Gangflügel zuerst) das geöffnete Blatt als Linie im Öffnungswinkel und sein Aufschlagbogen (Radius = Blattbreite) voll, **gestrichelt** (Striche von 5 cm mit 5 cm Lücke im Modell, vom geöffneten Blatt aus, jeder Strich eine eigene Linie der Art `symbol`) oder **ohne Bogen**; alles im Stift des Symbols.
 - **Mock:** `mock/Doors.ts` mit den Feldern, Bedingungen, Grenzen (auch Obergrenzen), der Prüfung des Ausschnitts und dem lichten Maß zweiflügelig; `inDoorFieldOrder`. Parität `tuer-zweifluegelig.json`, `tuer-blattarten.json`, `tuer-zargenarten.json`, `tuer-aufschlag.json`.
-=======
+
 **Schwelle der Tür ab Oberkante der Decke** ([#348](https://github.com/ghostcrawler24/Formwerk/issues/348)):
 
 - **Bezug** `parameters.heightReference` = `slabTop` (*Oberkante der Decke* in der Gruppe *Höhe*), für Fenster und Tür wählbar: Der gespeicherte Wert an der festen Kante (`thresholdHeight`, `sillHeight` oder `headHeight`) misst ab der Oberkante der **Decke unter der Öffnung**. Ohne Decke darunter misst er ab Wandunterkante.
@@ -297,7 +296,6 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **Cache-Key:** Die gefundene Decke steht mit Record, CAD-Einträgen, Geschossen und Layer (wie `met_derivation_input`) im Cache-Key der Öffnung und über die Öffnungen auch in dem ihrer Wand, keine andere Decke. Ändert sich Aufbau, Versatz oder Gefälle der Decke darunter, wandert die Tür mit, und die Szene wird neu gebaut. Bei anderen Bezügen bleibt der Cache-Key wie bisher.
 - **Neue Tür:** Die Werkzeug-Voreinstellung *Tür* hat `heightReference` = `slabTop` (Anfangswert), „Tür anlegen“ schreibt ihn in die Datei. Eine Tür im alten Format ohne Bezug misst weiter ab Wandunterkante. Beim Fenster ist der Bezug nur wählbar.
 - **Mock** (`mock/SlabBelow.ts`): sucht die Decke unter der Öffnung in der Szene ihres Geschosses wie der Kernel; Gefälle nur über den ersten Pfeil einer Decke ohne Teilungslinien. Ändert sich die Decke, verschiebt der Mock die Tür nicht. Parität `tuer-oberkante-decke.json`.
->>>>>>> 553564e4 (feat: Schwelle der Tür ab Oberkante der Decke (#348))
 
 ## Offen
 
