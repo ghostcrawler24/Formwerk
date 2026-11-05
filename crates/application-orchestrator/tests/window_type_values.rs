@@ -29,9 +29,9 @@ fn number(value: f64) -> Option<ParameterValue> {
     Some(ParameterValue::Number(value))
 }
 
-/// A new project with `wall-001` from (0, 0) to (6, 0), the Window Type `window-type-001`
-/// „F01“ with a frame 9 cm deep, and the windows `window-001` (centre at 1.5 m) and
-/// `window-002` (at 4.5 m) of that type.
+/// A new project (with the standard set F01–F03) with `wall-001` from (0, 0) to (6, 0), the
+/// Window Type `window-type-004` „F04“ with a frame 9 cm deep, and the windows `window-001`
+/// (centre at 1.5 m) and `window-002` (at 4.5 m) of that type.
 fn project(orchestrator: &mut Orchestrator) -> ProjectFixture {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     orchestrator.create_project(folder.path()).unwrap();
@@ -59,7 +59,7 @@ fn project(orchestrator: &mut Orchestrator) -> ProjectFixture {
                     distance,
                     anchor: OpeningAnchor::Center,
                     exterior_side: WallSide::Left,
-                    parameters: vec![set("typeRef", text("window-type-001"))],
+                    parameters: vec![set("typeRef", text("window-type-004"))],
                 })
                 .unwrap(),
         );
@@ -166,7 +166,7 @@ fn take_into_type_is_one_undo_step_over_the_type_and_the_window() {
     assert_eq!(
         entries(&done),
         [
-            updated("window-type-001", "cad/window-types.json"),
+            updated("window-type-004", "cad/window-types.json"),
             updated("window-001", "objects/wall-001/window-001.json"),
         ]
     );
@@ -231,7 +231,7 @@ fn save_as_type_is_one_undo_step_that_makes_a_type_and_gives_it_to_the_window() 
         [
             updated("window-001", "objects/wall-001/window-001.json"),
             (
-                "window-type-002".to_string(),
+                "window-type-005".to_string(),
                 ChangeOperation::Created,
                 "cad/window-types.json".to_string()
             ),
@@ -240,7 +240,7 @@ fn save_as_type_is_one_undo_step_that_makes_a_type_and_gives_it_to_the_window() 
     let saved = values(&orchestrator, &["window-001"]);
     assert_eq!(
         parameter(&saved, "typeRef").value.clone(),
-        text("window-type-002")
+        text("window-type-005")
     );
     assert_eq!(
         parameter(&saved, "frame.depth").origin,
@@ -252,13 +252,13 @@ fn save_as_type_is_one_undo_step_that_makes_a_type_and_gives_it_to_the_window() 
     let undone = values(&orchestrator, &["window-001"]);
     assert_eq!(
         parameter(&undone, "typeRef").value.clone(),
-        text("window-type-001")
+        text("window-type-004")
     );
     orchestrator.redo().unwrap();
     assert_eq!(
         parameter(&values(&orchestrator, &["window-001"]), "typeRef")
             .value
             .clone(),
-        text("window-type-002")
+        text("window-type-005")
     );
 }
