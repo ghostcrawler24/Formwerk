@@ -6,6 +6,7 @@ import type {
   CadAttributeList,
   ObjectParameter,
   ParameterDefinition,
+  ParameterSetting,
   ProjectState,
   ProjectUnits,
 } from "../backend/BackendClient";
@@ -84,6 +85,19 @@ export const ATTRIBUTE_EDITORS: readonly {
     id: "attributes-layer-combination",
     label: "Layer-Kombinationen",
     title: "Layer-Kombinationen umbenennen, duplizieren, löschen und als Tabelle bearbeiten",
+  },
+  // The types of windows and doors (#344), with the values of a window or door.
+  {
+    kind: "windowType",
+    id: "attributes-window-type",
+    label: "Fenstertypen",
+    title: "Fenstertypen mit Kürzel, Rahmen, Teilung, Verglasung, Fensterbank und Laibung bearbeiten",
+  },
+  {
+    kind: "doorType",
+    id: "attributes-door-type",
+    label: "Türtypen",
+    title: "Türtypen mit Kürzel, Türblatt, Zarge und Laibung bearbeiten",
   },
 ];
 
@@ -505,9 +519,13 @@ function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[])
   return null;
 }
 
-/** The name a draft shows in the list: what its field „Name“ holds. */
+/**
+ * The name a draft shows in the list: what its field „Name“ holds, after the code of a Window
+ * or Door Type (#344), e.g. „F01 Holz-Metall“.
+ */
 function nameOf(draft: Draft): string {
-  return draft.form.name ?? "";
+  const name = draft.form.name ?? "";
+  return draft.form.code === undefined || draft.form.code === "" ? name : `${draft.form.code} ${name}`;
 }
 
 /** The Building Materials of `drafts` with what their field „Verschneidungspriorität“ holds. */
@@ -525,6 +543,27 @@ function priorityMaterials(
       priority: typeof value === "number" ? value : null,
     };
   });
+}
+
+/**
+ * The settings `settings` of the new entry `draft` without its code (Kürzel, #344) while it is
+ * the code a new entry starts with or that of another entry, e.g. of a duplicated one: the core
+ * then gives it the next free one, also to several new entries of one change.
+ */
+function withoutTakenCode(
+  list: CadAttributeList,
+  drafts: readonly Draft[],
+  draft: Draft,
+  settings: ParameterSetting[],
+): ParameterSetting[] {
+  const code = settings.find(({ key }) => key === "code")?.value;
+  if (code === undefined) {
+    return settings;
+  }
+  const initial = list.newValues.find(({ key }) => key === "code")?.value;
+  const taken =
+    code === initial || drafts.some((other) => other !== draft && other.form.code === code);
+  return taken ? settings.filter(({ key }) => key !== "code") : settings;
 }
 
 /**
@@ -547,7 +586,7 @@ function editsOf(
       return null;
     }
     if (draft.id === null) {
-      creates.push({ action: "create", kind, settings });
+      creates.push({ action: "create", kind, settings: withoutTakenCode(list, drafts, draft, settings) });
     } else if (settings.length > 0) {
       changes.push({ action: "change", id: draft.id, settings });
     }

@@ -2,12 +2,18 @@
 //! IDs, its name in messages, the name of a new entry, its fields as a [`ParameterSchema`]
 //! (definitions with bounds, standard values and the values of a new entry) and the entries
 //! Formwerk supplies. „Attribute ändern“, the editor and validation read the kind from here,
-//! so a new field of an entry is one line in its table.
+//! so a new field of an entry is one line in its table. A Window Type or Door Type (#344)
+//! takes its fields from the field table of the window or the door instead, so a new field of
+//! a window is a field of its type without a line here.
 
 use serde_json::Value;
 
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, use_label};
+use crate::component::opening::types::{
+    next_door_type_code, next_window_type_code, read_type_value, type_fields, write_type_value,
+};
+use crate::component_kind::ComponentKind;
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
@@ -34,10 +40,19 @@ pub(crate) struct CadAttributeTable {
     fields: fn() -> Vec<SchemaField>,
     /// The entries Formwerk supplies, a new entry may start from one of them.
     supplied: fn() -> Vec<Value>,
+    /// The code of a new entry (Kürzel, e.g. `F01`), for a kind whose entries have one before
+    /// their name: the Window and Door Types (#344).
+    code: Option<FromProject>,
+    /// The kind of component whose values the entries hold below `values`, read and written by
+    /// its field table: the window for a Window Type, the door for a Door Type (#344).
+    values: Option<ComponentKind>,
 }
 
+/// How the value of a new record is taken from the project (see [`InitialValue::FromProject`]).
+type FromProject = fn(&ProjectSnapshot, &ParameterDefinition) -> Option<ParameterValue>;
+
 /// The table of every kind, in the order of [`CadAttributeKind::ALL`].
-const TABLES: [CadAttributeTable; 9] = [
+const TABLES: [CadAttributeTable; 11] = [
     CadAttributeTable {
         kind: CadAttributeKind::Layer,
         record_path: "cad/layers.json",
@@ -46,6 +61,8 @@ const TABLES: [CadAttributeTable; 9] = [
         new_name: "Neuer Layer",
         fields: layer_fields,
         supplied: Vec::new,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::PenSet,
@@ -56,6 +73,8 @@ const TABLES: [CadAttributeTable; 9] = [
         fields: pen_set_fields,
         // „Standard“, „Graustufen“ and „Entwurf“ (#184).
         supplied: supplied_pen_sets,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::HatchPattern,
@@ -65,6 +84,8 @@ const TABLES: [CadAttributeTable; 9] = [
         new_name: "Neues Muster",
         fields: hatch_pattern_fields,
         supplied: Vec::new,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::Surface,
@@ -75,6 +96,8 @@ const TABLES: [CadAttributeTable; 9] = [
         fields: surface_fields,
         // The 30 Surfaces of the Oberflächen-Katalog (#189).
         supplied: surface_catalog,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::BuildingMaterial,
@@ -84,6 +107,8 @@ const TABLES: [CadAttributeTable; 9] = [
         new_name: "Neuer Baustoff",
         fields: building_material_fields,
         supplied: Vec::new,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::Assembly,
@@ -93,6 +118,8 @@ const TABLES: [CadAttributeTable; 9] = [
         new_name: "Neuer Aufbau",
         fields: assembly_fields,
         supplied: Vec::new,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::LineType,
@@ -102,6 +129,8 @@ const TABLES: [CadAttributeTable; 9] = [
         new_name: "Neuer Linientyp",
         fields: line_type_fields,
         supplied: Vec::new,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::CriteriaSet,
@@ -111,6 +140,8 @@ const TABLES: [CadAttributeTable; 9] = [
         new_name: "Neues Kriterien-Set",
         fields: criteria_set_fields,
         supplied: Vec::new,
+        code: None,
+        values: None,
     },
     CadAttributeTable {
         kind: CadAttributeKind::LayerCombination,
@@ -120,6 +151,30 @@ const TABLES: [CadAttributeTable; 9] = [
         new_name: "Neue Layer-Kombination",
         fields: layer_combination_fields,
         supplied: Vec::new,
+        code: None,
+        values: None,
+    },
+    CadAttributeTable {
+        kind: CadAttributeKind::WindowType,
+        record_path: "cad/window-types.json",
+        id_prefix: "window-type",
+        label: "Window Type",
+        new_name: "Neuer Fenstertyp",
+        fields: window_type_fields,
+        supplied: Vec::new,
+        code: Some(next_window_type_code),
+        values: Some(ComponentKind::Window),
+    },
+    CadAttributeTable {
+        kind: CadAttributeKind::DoorType,
+        record_path: "cad/door-types.json",
+        id_prefix: "door-type",
+        label: "Door Type",
+        new_name: "Neuer Türtyp",
+        fields: door_type_fields,
+        supplied: Vec::new,
+        code: Some(next_door_type_code),
+        values: Some(ComponentKind::Door),
     },
 ];
 
@@ -148,6 +203,11 @@ impl CadAttributeTable {
     /// `useWith`. A field inside an object or array has the path to it as its key, with dots,
     /// e.g. `physical.density` or `textureSize.0`.
     pub fn schema(&self) -> ParameterSchema {
+        // Before the name: the code of a Window or Door Type, the next free one (#344).
+        let code = self.code.map(|next| {
+            SchemaField::new(parameter("code", "Kürzel", ParameterKind::Text))
+                .initial(InitialValue::FromProject(next))
+        });
         let name = SchemaField::new(parameter("name", "Name", ParameterKind::Text))
             .initial(InitialValue::Value(text(self.new_name)));
         let uses = self.kind.uses().into_iter().map(|use_with| {
@@ -163,7 +223,9 @@ impl CadAttributeTable {
             CadAttributeKind::Assembly => format!("an {}", self.label),
             _ => format!("a {}", self.label),
         };
-        let fields = std::iter::once(name)
+        let fields = code
+            .into_iter()
+            .chain([name])
             .chain((self.fields)())
             .chain(uses)
             .collect();
@@ -174,6 +236,44 @@ impl CadAttributeTable {
     pub fn supplied(&self) -> Vec<Value> {
         (self.supplied)()
     }
+
+    /// The value of the field `key` of `schema` (the schema of this kind) in `entry`: at its
+    /// path, else its standard value; a value of a Window or Door Type as the field table of
+    /// the window or door reads it (#344).
+    pub fn read(
+        &self,
+        schema: &ParameterSchema,
+        entry: &Value,
+        key: &str,
+    ) -> Option<ParameterValue> {
+        match &self.values {
+            Some(kind) if !matches!(key, "code" | "name") => read_type_value(kind, entry, key),
+            _ => schema.read(entry, key),
+        }
+    }
+
+    /// Writes `setting` into `entry` at the path of its field of `schema` (see
+    /// [`ParameterSchema::write`]); a value of a Window or Door Type below `values`, as the
+    /// field table of the window or door writes it (#344).
+    pub fn write(&self, schema: &ParameterSchema, entry: &mut Value, setting: &ParameterSetting) {
+        match &self.values {
+            Some(kind) if !matches!(setting.key.as_str(), "code" | "name") => {
+                write_type_value(kind, entry, setting);
+            }
+            _ => schema.write(entry, setting),
+        }
+    }
+}
+
+/// The values of a Window Type: the fields of the window without position, size, side and
+/// height (#344).
+fn window_type_fields() -> Vec<SchemaField> {
+    type_fields(&ComponentKind::Window)
+}
+
+/// The values of a Door Type, like those of a Window Type.
+fn door_type_fields() -> Vec<SchemaField> {
+    type_fields(&ComponentKind::Door)
 }
 
 /// The definition of the pen numbers of a Pen Set, whose bounds every pen number has.

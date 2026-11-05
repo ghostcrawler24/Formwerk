@@ -152,6 +152,12 @@ pub enum CadAttributeKind {
     /// parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
     /// group per Layer.
     LayerCombination,
+    /// Fenstertyp, in `cad/window-types.json` (#344): a code (Kürzel, e.g. `F01`), a name
+    /// and the values of a window without position, size, side and height, which the
+    /// windows naming it in `typeRef` take where they have none of their own.
+    WindowType,
+    /// Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
+    DoorType,
 }
 
 /// Something to choose: the value stored and its label.
@@ -393,6 +399,15 @@ impl Orchestrator {
 /// `parameter` of the kernel as the UI gets it, with the CAD Attributes and Storeys of
 /// `snapshot` as the options of the fields that reference them; a reference with a filter
 /// offers only the entries for its use.
+/// The label of `entry` as an option of a reference: its name; a Window or Door Type with its
+/// code before it, e.g. „F01 Holz-Metall“ (#344).
+fn option_label(entry: &project_kernel::CadAttribute) -> String {
+    match entry.json().get("code").and_then(serde_json::Value::as_str) {
+        Some(code) => format!("{code} {}", entry.name()),
+        None => entry.name().to_string(),
+    }
+}
+
 pub(crate) fn definition(
     snapshot: &ProjectSnapshot,
     parameter: project_kernel::ParameterDefinition,
@@ -444,7 +459,7 @@ pub(crate) fn definition(
                 })
                 .map(|entry| ParameterOption {
                     value: entry.id().to_string(),
-                    label: entry.name().to_string(),
+                    label: option_label(entry),
                 })
                 .collect(),
         ),
@@ -526,6 +541,8 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::LineType => Self::LineType,
             project_kernel::CadAttributeKind::CriteriaSet => Self::CriteriaSet,
             project_kernel::CadAttributeKind::LayerCombination => Self::LayerCombination,
+            project_kernel::CadAttributeKind::WindowType => Self::WindowType,
+            project_kernel::CadAttributeKind::DoorType => Self::DoorType,
         }
     }
 }

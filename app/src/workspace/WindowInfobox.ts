@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type {
+  CadAttributeList,
   ObjectParameter,
   ParameterDefinition,
   ParameterValue,
@@ -8,6 +9,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
 import type { Selection } from "./Selection";
@@ -20,14 +22,16 @@ import { useUnits } from "./Units";
  * and less, which the check of the kernel only warns), each choice and each Layer as a choice,
  * of those whose condition holds. The description, fields of other kinds and computed lengths
  * (the frame size, #333) are left out; the dialog has them. A computed choice, the direction
- * of rotation after DIN of a door (#335), shows greyed out. `parameter` gives the parameter
- * `key` the value `value`. A door has its fields the same way.
+ * of rotation after DIN of a door (#335), shows greyed out. The type (#344) is a choice with
+ * preview from `attributes` (none until loaded), with „Kein Typ“ first. `parameter` gives the
+ * parameter `key` the value `value`. A door has its fields the same way.
  */
 export function windowFields(
   parameters: readonly ParameterDefinition[],
   values: readonly ObjectParameter[],
   format: LengthFormat,
-  parameter: (key: string, value: ParameterValue) => void | Promise<void>,
+  parameter: (key: string, value: ParameterValue | null) => void | Promise<void>,
+  attributes: readonly CadAttributeList[] | null = null,
 ): InfoboxField[] {
   const value = (key: string): ParameterValue | null => valueOf(values, key)?.value ?? null;
   return parameters
@@ -37,7 +41,8 @@ export function windowFields(
         (condition === null ||
           condition.values.includes(value(condition.key)) !== condition.negated),
     )
-    .flatMap(({ key, label, kind, options, readOnly }): InfoboxField[] => {
+    .flatMap((definition): InfoboxField[] => {
+      const { key, label, kind, options, readOnly } = definition;
       const current = value(key);
       if (kind === "length" && typeof current === "number") {
         return [
@@ -49,6 +54,19 @@ export function windowFields(
             format,
             signed: key === "sillHeight",
             onCommit: (metres) => parameter(key, metres),
+          },
+        ];
+      }
+      if (kind === "cadAttribute" && hasPreviews(definition)) {
+        const none = definition.optional ? [{ value: "", label: "Kein Typ", preview: null }] : [];
+        return [
+          {
+            kind: "choice",
+            id: `window-${key}`,
+            label,
+            value: typeof current === "string" ? current : "",
+            options: [...none, ...previewOptions(definition, attributes)],
+            onChoose: (next) => parameter(key, next === "" ? null : next),
           },
         ];
       }
@@ -123,12 +141,20 @@ export function useWindowInfobox({
       current = false;
     };
   }, [backend, windowId, kind, openings]);
+  // The types to choose with their previews (#344), anew with every new scene.
+  const attributes = useCadAttributeLists(windowId !== null, openings);
   const fields =
     windowId === null || loaded === null || loaded.windowId !== windowId
       ? []
-      : windowFields(loaded.parameters, loaded.values, format, async (key, value) => {
-          onChange();
-          handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
-        });
+      : windowFields(
+          loaded.parameters,
+          loaded.values,
+          format,
+          async (key, value) => {
+            onChange();
+            handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
+          },
+          attributes,
+        );
   useInfobox(fields);
 }

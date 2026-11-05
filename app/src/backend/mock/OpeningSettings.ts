@@ -29,6 +29,7 @@ import {
   withWindowValue,
   type MockWindowParameters,
 } from "./Openings";
+import { typeKeys, typeKindOf, typeRefError, typeValues, TYPE_REF } from "./OpeningTypes";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 import { revealErrors, revealValues, sceneReveal } from "./Reveal";
 import { referenceAboveFloor } from "./SlabBelow";
@@ -107,7 +108,9 @@ export function openingParameters(
     return null;
   }
   const { opening, scene } = found;
-  const given = state.parameters.get(entityId);
+  // The value of the opening before the value of its type before the standard value (#344).
+  const own = state.parameters.get(entityId);
+  const given = { ...typeValues(state.attributes, opening.kind, own?.typeRef), ...own };
   // The height is stored from its reference, the scene has it above the floor (#348).
   const wall = scene.walls.find(({ entityId: id }) => id === opening.hostId);
   const reference = (heightReference: ParameterValue | null | undefined) =>
@@ -265,6 +268,8 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       }
     }
     const after = new Map(state.parameters);
+    // The values as they resolve, which the checks go by (#344).
+    const resolvedById = new Map<string, MockWindowParameters>();
     const moved = new Map<string, SceneOpening>();
     for (const id of entityIds) {
       const values = openingParameters(state, id);
@@ -277,6 +282,15 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       // before its fields, which take their places (#341); a door by its own fields (#336).
       for (const { key, value } of kind === "door" ? inDoorFieldOrder(settings) : inFieldOrder(settings)) {
         next = rules.write(next, key, key === "description" && value === "" ? null : value);
+      }
+      // Typ zuweisen (#344): the values of the new type where the opening keeps none.
+      if (settings.some(({ key }) => key === TYPE_REF)) {
+        next = {
+          ...rules.presets,
+          description: null,
+          ...typeValues(state.attributes, found.opening.kind, next[TYPE_REF]),
+          ...ownValues(state, id, next, settings, found.opening.kind),
+        };
       }
       // A setting whose condition does not hold afterwards, like the kernel (#333).
       const read = rules.read(next);
@@ -305,7 +319,8 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       ) {
         delete next.headHeight;
       }
-      after.set(id, next);
+      resolvedById.set(id, next);
+      after.set(id, ownValues(state, id, next, settings, found.opening.kind));
       const side = (value: ParameterValue | null | undefined) => (value === "right" ? "right" : "left");
       const isDoor = found.opening.kind === "door";
       // The value stands at the fixed edge: the anchor at the top fixes the top edge, so that
@@ -377,13 +392,52 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       }
     }
     for (const [id, opening] of moved) {
-      errors.push(...rulesOf(opening.kind).boundErrors(opening, after.get(id) ?? {}));
+      const values = resolvedById.get(id) ?? {};
+      errors.push(...rulesOf(opening.kind).boundErrors(opening, values));
+      const missingType = typeRefError(
+        state.attributes,
+        opening,
+        values[TYPE_REF],
+        openingRecordPath(opening),
+      );
+      if (missingType !== null) {
+        errors.push(missingType);
+      }
     }
     if (errors.length > 0) {
       return blockedBy(errors);
     }
     return changedTo({ ...state, project: { ...state.project, scenes }, parameters: after });
   };
+}
+
+/**
+ * What the record of the opening `id` of `kind` keeps of its values `next` after `settings`, as
+ * the kernel writes it (#344): without a type every value; giving it a type takes from it every
+ * value a type holds (Typ zuweisen); with a type it keeps of those only what it had and what
+ * `settings` set.
+ */
+function ownValues(
+  state: MockProjectState,
+  id: string,
+  next: MockWindowParameters,
+  settings: readonly ParameterSetting[],
+  kind: SceneOpening["kind"],
+): MockWindowParameters {
+  if (next[TYPE_REF] === null || next[TYPE_REF] === undefined) {
+    return next;
+  }
+  const keys = typeKeys(typeKindOf(kind));
+  // Like the kernel, the type is given after every other setting of the change.
+  const assigned = settings.some(({ key }) => key === TYPE_REF);
+  const kept = new Set(
+    assigned
+      ? []
+      : [...Object.keys(state.parameters.get(id) ?? {}), ...settings.map(({ key }) => key)],
+  );
+  return Object.fromEntries(
+    Object.entries(next).filter(([key]) => !keys.includes(key) || kept.has(key)),
+  );
 }
 
 /**

@@ -174,6 +174,8 @@ test("a double click on a window opens its settings in the groups Lage, Maße, H
       .getAllByRole("group")
       .map((group) => group.querySelector("legend")?.textContent),
   ).toEqual([
+    // The type (#344).
+    "Aufbau",
     "Lage",
     "Maße",
     "Höhe",

@@ -7,11 +7,11 @@ import type {
 import {
   MOCK_ATTRIBUTE_KINDS,
   mockAttributeErrors,
-  mockAttributeParameters,
   mockSettingProblem,
   withoutRowPositions,
   type MockAttributeEntry,
 } from "../Attributes";
+import { isTypeKind, mockKindParameters, nextTypeCode, typeErrors } from "../OpeningTypes";
 import {
   blockedBy,
   changedTo,
@@ -41,13 +41,15 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
       lineType: [...before.lineType],
       criteriaSet: [...before.criteriaSet],
       layerCombination: [...before.layerCombination],
+      windowType: [...before.windowType],
+      doorType: [...before.doorType],
     };
     const counters = new Map(numbers.attributes);
     const kindOf = (id: string) =>
       MOCK_ATTRIBUTE_KINDS.find(({ kind }) => before[kind].some((entry) => entry.id === id));
     // Like the kernel, each setting in its order: its key and the kind of its value.
     const settingProblem = (kind: CadAttributeKind, settings: ParameterSetting[]) => {
-      const list = mockAttributeParameters(kind, before);
+      const list = mockKindParameters(kind, before);
       const label = MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
       const owner = `${kind === "assembly" ? "an" : "a"} ${label}`;
       for (const setting of settings) {
@@ -76,9 +78,15 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
         const ids = Object.values(after).flatMap((entries) => entries.map((entry) => entry.id));
         const number = highestNumber(ids, prefix, counters.get(prefix) ?? 0) + 1;
         counters.set(prefix, number);
+        // A Window or Door Type without a code gets the next free one (#344).
+        const kind = edit.kind;
+        const code: MockAttributeEntry["values"] =
+          isTypeKind(kind) && !edit.settings.some(({ key }) => key === "code")
+            ? { code: nextTypeCode(kind, after[kind]) }
+            : {};
         after[edit.kind].push({
           id: numberedId(prefix, number),
-          values: withSettings({}, edit.settings),
+          values: withSettings(code, edit.settings),
         });
         continue;
       }
@@ -112,6 +120,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
       })),
     );
     errors.push(...mockAttributeErrors(after));
+    errors.push(...typeErrors(after));
     errors.push(...wallAssemblyErrors(state, after));
     if (errors.length > 0) {
       return blockedBy(errors);

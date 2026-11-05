@@ -22,6 +22,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::cad_attribute_table::pen_number_definition;
+use crate::component::opening::types::value_errors;
+use crate::component_kind::ComponentKind;
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::object_parameters::ParameterDefinition;
@@ -91,6 +93,9 @@ pub(crate) fn validate_cad_records(
                 CadAttributeKind::LineType => check.line_type(entry),
                 CadAttributeKind::CriteriaSet => check.criteria_set(entry),
                 CadAttributeKind::LayerCombination => check.layer_combination(entry),
+                CadAttributeKind::WindowType | CadAttributeKind::DoorType => {
+                    check.opening_type(entry, kind);
+                }
             }
             check.use_with(entry, kind);
         }
@@ -852,6 +857,31 @@ impl<'a> EntryCheck<'a> {
     /// `layers` is a list of Layers `{layerRef, visible, locked, wireframe,
     /// intersectionGroup}`, each named once (#176). A Layer the project lacks is only a
     /// warning: applying the combination passes over it.
+    /// A Window or Door Type (#344): its code, which no other type of its kind has, and its
+    /// values, those of a window or door as its field table checks them (see
+    /// [`value_errors`]).
+    fn opening_type(&mut self, entry: &Value, kind: CadAttributeKind) {
+        match string_field(entry, "code") {
+            None => self.error("code must be a string"),
+            Some(code) => {
+                let first = self.snapshot.cad_attributes().iter().find(|other| {
+                    other.kind() == kind && string_field(other.json(), "code") == Some(code)
+                });
+                if let Some(first) = first.filter(|first| first.id() != self.id) {
+                    let first = first.id().to_string();
+                    self.error(format_args!("code {code} is already used by {first}"));
+                }
+            }
+        }
+        let component = match kind {
+            CadAttributeKind::DoorType => ComponentKind::Door,
+            _ => ComponentKind::Window,
+        };
+        for message in value_errors(&component, kind.label(), entry) {
+            self.error(message);
+        }
+    }
+
     fn layer_combination(&mut self, entry: &Value) {
         let Some(layers) = entry.get("layers").and_then(Value::as_array) else {
             self.error("layers must be a list of Layers");

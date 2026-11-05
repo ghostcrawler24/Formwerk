@@ -14,6 +14,7 @@ use super::fields::{installation_gap, installation_position};
 use super::height::bottom_above_floor;
 use super::reveal::OpeningReveal;
 use super::slab_below::slab_below_derivation_input;
+use super::types::{resolved, type_derivation_input};
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::component_module;
 use crate::component::door::fields as door_fields;
@@ -83,7 +84,10 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 _ => return None,
             };
             let record = snapshot.record(object.record_path())?;
-            let json = record.json()?;
+            let own = record.json()?;
+            // The values of its type where the window or door has none of its own (#344).
+            let resolved = resolved(snapshot, own);
+            let json = resolved.as_ref();
             if string_field(json, "role") != Some("subblock") {
                 return None;
             }
@@ -169,7 +173,7 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                 ends: ends_in_plan(host_json, center_distance, width)?,
                 has_warning: component_module(object.kind()).is_some_and(|module| {
                     module
-                        .validate(snapshot, record, json)
+                        .validate(snapshot, record, own)
                         .iter()
                         .any(|diagnostic| {
                             // The hint „schmale Tür“ depends on the Project Settings, not on
@@ -182,8 +186,9 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
                     object.id(),
                     DerivedOutputKind::OpeningParameters,
                     &format!(
-                        "{}{}{}{}",
+                        "{}{}{}{}{}",
                         record.text(),
+                        type_derivation_input(snapshot, own),
                         met_derivation_input(snapshot, &[host_id.to_string()]),
                         materials_derivation_input(snapshot, &materials),
                         slab_below_derivation_input(snapshot, host_json, json),
@@ -393,9 +398,9 @@ impl OpeningParameters {
 
 /// The derivation input of the openings the wall `wall_id` hosts, in the order of the
 /// snapshot's 3D Objects: the text of each Project Record of a window or door whose
-/// `references.hostRef` names the wall, readable or not, and that of the slab below one
-/// measured from its top (#348). Empty for a wall without openings, so that its cache key
-/// stays as it was.
+/// `references.hostRef` names the wall, readable or not, with its type (#344) and the slab
+/// below one measured from its top (#348). Empty for a wall without openings, so that its
+/// cache key stays as it was.
 pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str) -> String {
     let wall_json = snapshot
         .first_object(wall_id)
@@ -412,7 +417,14 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
                 let slab = wall_json.map_or_else(String::new, |wall_json| {
                     slab_below_derivation_input(snapshot, wall_json, json)
                 });
-                format!("\n# hosts {}\n{}{slab}", object.id(), record.text())
+                format!(
+                    "
+# hosts {}
+{}{}{slab}",
+                    object.id(),
+                    record.text(),
+                    type_derivation_input(snapshot, json)
+                )
             })
         })
         .collect()

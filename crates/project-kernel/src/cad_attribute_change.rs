@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
+use crate::component::opening::types::next_code_among;
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::parameter_schema::ParameterSchema;
@@ -68,14 +69,16 @@ pub fn new_cad_attribute_values(
 /// entry has none, the standard value of the field (e.g. a Layer's `wireframe` or `locked`,
 /// open, #171) or `None`.
 pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
-    let schema = entry.kind().table().schema();
+    let table = entry.kind().table();
+    let schema = table.schema();
     schema
         .fields()
         .iter()
         .map(|field| {
             let key = &field.definition.key;
             ParameterSetting {
-                value: use_with_value(entry, key).or_else(|| schema.read(entry.json(), key)),
+                value: use_with_value(entry, key)
+                    .or_else(|| table.read(&schema, entry.json(), key)),
                 key: key.clone(),
             }
         })
@@ -104,7 +107,8 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 }
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
-/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`,
+/// Objects (`layerRef`, the type of a window or door `references.typeRef` (#344),
+/// `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
 /// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
@@ -122,9 +126,14 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
         };
         let parameters = json.get("parameters");
         let parameter = |key| parameters.and_then(|parameters| string_field(parameters, key));
+        // The type of a window or door (#344).
+        let type_ref = json
+            .get("references")
+            .and_then(|references| string_field(references, "typeRef"));
         count(
             [
                 string_field(json, "layerRef"),
+                type_ref,
                 parameter("materialRef"),
                 parameter("assemblyRef"),
                 parameter("cutContourLineTypeRef"),
@@ -229,6 +238,13 @@ pub(crate) fn change_cad_attributes(
                 check_settings(&schema, settings)?;
                 let id = ids.next_id(kind.id_prefix());
                 let mut entry = serde_json::json!({ "id": id });
+                let entries = entries_of(snapshot, &mut files, *kind)?;
+                // A Window or Door Type without a code gets the next free one (#344).
+                if !settings.iter().any(|setting| setting.key == "code")
+                    && let Some(code) = next_code_among(*kind, &entries.iter().collect::<Vec<_>>())
+                {
+                    entry["code"] = Value::from(code);
+                }
                 write(&mut entry, *kind, &schema, settings);
                 entries_of(snapshot, &mut files, *kind)?.push(entry);
                 new_ids.push(id);
@@ -342,7 +358,7 @@ fn write(
     write_use_with(fields, kind, settings);
     for setting in settings {
         if use_with_switch(setting).is_none() {
-            schema.write(entry, setting);
+            kind.table().write(schema, entry, setting);
         }
     }
     let Some(entry) = entry.as_object_mut() else {

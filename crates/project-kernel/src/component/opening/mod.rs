@@ -3,7 +3,8 @@
 //! read typed, once, as [`OpeningPlacement`]; the two kinds differ only in the field of the
 //! height above the floor of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds
 //! share stand in `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal
-//! and its check in `reveal.rs` (#343).
+//! and its check in `reveal.rs` (#343), the Window and Door Types with their values in
+//! `types.rs` (#344).
 
 pub(in crate::component) mod fields;
 pub(crate) mod height;
@@ -11,6 +12,7 @@ mod quantities;
 pub(crate) mod reveal;
 mod slab_below;
 pub(crate) mod typed;
+pub(crate) mod types;
 
 use std::collections::BTreeMap;
 

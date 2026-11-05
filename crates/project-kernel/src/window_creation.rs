@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::cad_attributes::wall_layer;
 use crate::component::opening::typed::WallSide;
+use crate::component::opening::types::{TYPE_REF, assign};
 use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::window::fields::{self, EXTERIOR_SIDE, window_fields};
 use crate::component_kind::ComponentKind;
@@ -109,6 +110,16 @@ pub(crate) fn create_window(
         .chain([&side])
     {
         fields::write(&mut json, setting);
+    }
+    // With a type of the presets the window takes its values from it (#344), whatever the
+    // presets hold besides.
+    if let Some(setting) = parameters.iter().rfind(|setting| setting.key == TYPE_REF) {
+        assign(
+            snapshot,
+            &ComponentKind::Window,
+            &mut json,
+            setting.value.as_ref(),
+        );
     }
     let width = json
         .pointer("/parameters/opening/width")

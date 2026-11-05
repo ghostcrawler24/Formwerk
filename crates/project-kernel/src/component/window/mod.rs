@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{ComponentModule, opening};
+use super::ComponentModule;
+use super::opening::{self, types};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
@@ -56,12 +57,14 @@ impl ComponentModule for Window {
         Some(fields::standard_values(snapshot))
     }
 
-    fn read(&self, _snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
-        fields::value_of(key, json)
+    /// The value of the window, else of its type, else the standard value (#344).
+    fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
+        fields::value_of(key, &types::resolved(snapshot, json))
     }
 
-    /// The settings written into the records of the windows at the paths of their fields;
-    /// a setting whose condition does not hold afterwards is an invalid change.
+    /// The settings written into the records of the windows at the paths of their fields,
+    /// the type as „Typ zuweisen“ (see [`types::assign`]); a setting whose condition does not
+    /// hold afterwards is an invalid change.
     fn write(
         &self,
         snapshot: &ProjectSnapshot,
@@ -76,7 +79,11 @@ impl ComponentModule for Window {
                 .expect("a component with a readable record can be edited");
             opening::height::keep_fixed_edge(json, settings);
             for setting in fields::in_field_order(settings) {
-                fields::write(json, setting);
+                if setting.key == types::TYPE_REF {
+                    types::assign(snapshot, &self.kind(), json, setting.value.as_ref());
+                } else {
+                    fields::write(json, setting);
+                }
             }
             let values = values_of(self, snapshot, &list, json);
             for setting in settings.iter().filter(|setting| setting.value.is_some()) {
@@ -98,17 +105,24 @@ impl ComponentModule for Window {
         record: &ProjectRecord,
         json: &Value,
     ) -> Vec<ValidationDiagnostic> {
-        let mut diagnostics = opening::validate(snapshot, record, json, &self.kind(), "sillHeight");
+        // The values as they resolve with the type (#344): e.g. the frame, the division and the
+        // reveal of the type in the rough opening of the window.
+        let resolved = types::resolved(snapshot, json);
+        let mut diagnostics =
+            opening::validate(snapshot, record, &resolved, &self.kind(), "sillHeight");
         let id = string_field(json, "id").unwrap_or("<unknown>");
-        let messages = fields::bound_errors(json)
+        let error = |message: String| {
+            ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+        };
+        let messages = fields::bound_errors(&resolved)
             .into_iter()
-            .chain(fields::division_errors(json));
-        diagnostics.extend(messages.map(|message| {
-            ValidationDiagnostic::error(
-                Some(record.relative_path().to_path_buf()),
-                format!("window opening {id} {message}"),
-            )
-        }));
+            .chain(fields::division_errors(&resolved));
+        diagnostics.extend(messages.map(|message| error(format!("window opening {id} {message}"))));
+        diagnostics.extend(
+            types::reference_errors(snapshot, json)
+                .into_iter()
+                .map(|message| error(format!("window {id} {message}"))),
+        );
         diagnostics
     }
 

@@ -175,6 +175,58 @@ fn the_sills_lie_on_the_bottom_of_the_rough_opening_and_reach_beyond_the_faces_o
 }
 
 #[test]
+fn a_window_of_a_type_has_the_frame_and_the_sill_of_its_type_where_it_has_none_of_its_own() {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall(0.0, [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]).to_string(),
+    );
+    // The Window Type (#344) with a frame 9 cm deep and the outside sill; the window has its
+    // own glazing.
+    fixture.write(
+        "cad/window-types.json",
+        json!({
+            "recordSchemaVersion": 1,
+            "entries": [{
+                "id": "window-type-001", "code": "F01", "name": "Holz-Metall",
+                "values": { "frame": { "depth": 0.09 }, "glazing": { "thickness": 0.05 }, "sillExterior": {} }
+            }]
+        })
+        .to_string(),
+    );
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        json!({
+            "id": "window-001", "recordSchemaVersion": 1, "type": "window", "role": "subblock",
+            "name": "Fenster", "layerRef": "layer-001",
+            "references": { "hostRef": "wall-001", "typeRef": "window-type-001" },
+            "placement": { "coordinateFrame": "host" },
+            "parameters": {
+                "opening": { "centerDistanceAlongHost": 2.0, "width": 1.2, "height": 1.4 },
+                "sillHeight": 0.8,
+                "exteriorSide": "left",
+                "glazing": { "thickness": 0.024 }
+            }
+        })
+        .to_string(),
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    let mesh = mesh(&WindowBody::from(&derive_opening_parameters(&snapshot)[0]));
+
+    assert_eq!(names(&mesh), ["frame", "glass", "sill-exterior"]);
+    assert_eq!(
+        bounds(&mesh, Some("frame")),
+        [[1.41, -0.045, 0.81], [2.59, 0.045, 2.19]]
+    );
+    // The glass of the window, not of the type.
+    assert_eq!(
+        bounds(&mesh, Some("glass")),
+        [[1.48, -0.012, 0.88], [2.52, 0.012, 2.12]]
+    );
+}
+
+#[test]
 fn an_empty_window_has_no_frame_and_no_glass_but_its_sills() {
     let empty = body(json!({ "windowKind": "empty" }));
     let with_sill = body(json!({ "windowKind": "empty", "sillExterior": {} }));

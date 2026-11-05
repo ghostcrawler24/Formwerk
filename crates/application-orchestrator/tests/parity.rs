@@ -3008,3 +3008,81 @@ fn tuer_oberkante_decke() {
         ],
     );
 }
+
+/// „Attribute ändern“ that creates the Window Type `name` with `settings` and no code.
+fn create_window_type(name: &str, settings: serde_json::Value) -> (String, serde_json::Value) {
+    let mut list = vec![json!({ "key": "name", "value": name })];
+    list.extend(settings.as_array().unwrap().iter().cloned());
+    call(
+        "changeCadAttributes",
+        json!([[{ "action": "create", "kind": "windowType", "settings": list }]]),
+    )
+}
+
+#[test]
+fn fenstertyp_anlegen() {
+    check_parity(
+        "fenstertyp-anlegen",
+        "Fenstertypen (#344): zwei Typen ohne Kürzel (F01, F02), einer mit dem Kürzel F01 \
+         (blockiert), ein Fenster mit Typ aus den Voreinstellungen und seiner Laibung, dann eine \
+         Änderung am Typ, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            create_window_type(
+                "Holz-Metall",
+                json!([
+                    { "key": "frame.depth", "value": 0.09 },
+                    { "key": "interiorAngle", "value": 10 }
+                ]),
+            ),
+            create_window_type("Festverglasung", json!([])),
+            create_window_type("Kopie", json!([{ "key": "code", "value": "F01" }])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([{ "key": "typeRef", "value": "window-type-001" }])
+                )]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "window-type-001",
+                    "settings": [{ "key": "frame.depth", "value": 0.12 }],
+                }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenstertyp_zuweisen() {
+    check_parity(
+        "fenstertyp-zuweisen",
+        "Typ zuweisen (#344): ein Fenster ohne Typ bekommt den Typ mit Laibung, ein Typ, den es \
+         nicht gibt (blockiert), dann kein Typ: das Fenster behält die Werte seines Typs.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            create_window_type(
+                "Holz-Metall",
+                json!([{ "key": "interiorAngle", "value": 10 }]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "typeRef", "value": "window-type-001" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "typeRef", "value": "window-type-009" }]),
+            ),
+            change_window("window-001", json!([{ "key": "typeRef", "value": null }])),
+        ],
+    );
+}

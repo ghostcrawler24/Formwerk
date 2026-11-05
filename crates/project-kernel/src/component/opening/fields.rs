@@ -7,6 +7,8 @@
 
 use serde_json::Value;
 
+use super::types::TYPE_REF;
+use crate::cad_attributes::CadAttributeKind;
 use crate::object_parameters::{
     ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind, ParameterOption,
     ParameterValue,
@@ -153,6 +155,23 @@ pub(in crate::component) fn installation_fields() -> [SchemaField; 3] {
         .standard(zero.clone())
         .initial(InitialValue::Value(zero)),
     ]
+}
+
+/// The type of the opening (#344), `references.typeRef`: a Window Type of a window (`kind`
+/// [`CadAttributeKind::WindowType`]), a Door Type of a door, which it may lack (group
+/// Aufbau, like the Assembly of a wall). Writing it is „Typ zuweisen“ (see
+/// `opening/types.rs`).
+pub(in crate::component) fn type_field(kind: CadAttributeKind) -> SchemaField {
+    SchemaField::new(ParameterDefinition {
+        optional: true,
+        ..ParameterDefinition::new(
+            TYPE_REF,
+            "Typ",
+            ParameterGroup::Structure,
+            ParameterKind::CadAttribute(kind),
+        )
+    })
+    .at(&format!("references.{TYPE_REF}"))
 }
 
 /// The installation gap of the opening `json`; its standard without one or for a value that

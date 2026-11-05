@@ -18,8 +18,10 @@ import {
   type MockDoorParameters,
 } from "../Doors";
 import { openingEnds, openingsOf, overlapErrors } from "../Openings";
+import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
 import { referenceAboveFloor } from "../SlabBelow";
+import { sceneReveal } from "../Reveal";
 
 /**
  * „Tür anlegen“ (#335) like the core, as „Fenster anlegen“ (`CreateWindow.ts`): the next door
@@ -74,6 +76,13 @@ export function createDoor(door: NewDoor): MockChange {
     }
     values.hingeSide = door.hingeSide;
     values.swingSide = door.swingSide;
+    // With a type the door takes its values from it (#344).
+    const typeRef = values.typeRef ?? null;
+    if (typeRef !== null) {
+      values = withoutTypeValues(values, "door");
+    }
+    const resolved = { ...MOCK_DOOR_PRESETS, ...typeValues(state.attributes, "door", typeRef), ...values };
+    const reveal = sceneReveal(resolved);
     const doorNumber = highestNumber(entityIdsOf(project), "door", numbers.door ?? 0) + 1;
     const entityId = numberedId("door", doorNumber);
     const width = Number(values.width);
@@ -104,10 +113,18 @@ export function createDoor(door: NewDoor): MockChange {
       warning: false,
       locked: false,
       aiAccess: "free",
+      ...(reveal === undefined ? {} : { reveal }),
     };
+    const missingType = typeRefError(
+      state.attributes,
+      added,
+      typeRef,
+      `objects/${wall.entityId}/${entityId}.json`,
+    );
     const errors: ProjectDiagnostic[] = [
       ...overlapErrors(added, openingsOf(scene)),
-      ...doorBoundErrors(added, values),
+      ...doorBoundErrors(added, resolved),
+      ...(missingType === null ? [] : [missingType]),
     ];
     if (errors.length > 0) {
       return blockedBy(errors);

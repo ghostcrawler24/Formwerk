@@ -193,6 +193,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `rebateDepth` (Anschlag), im Record `parameters.reveal.rebateDepth`: Länge in m; Grenzen: ≥ 0
 - `wrapLayer` (Umgeschlagene Schicht), im Record `parameters.reveal.wrapLayer`: ganze Zahl; darf leer sein; Grenzen: ≥ 1
 - `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `typeRef` (Typ), im Record `references.typeRef`: ID eines Eintrags Window Type; darf leer sein
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
@@ -254,6 +255,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `rebateDepth` (Anschlag), im Record `parameters.reveal.rebateDepth`: Länge in m; Grenzen: ≥ 0
 - `wrapLayer` (Umgeschlagene Schicht), im Record `parameters.reveal.wrapLayer`: ganze Zahl; darf leer sein; Grenzen: ≥ 1
 - `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `typeRef` (Typ), im Record `references.typeRef`: ID eines Eintrags Door Type; darf leer sein
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
@@ -428,6 +430,87 @@ Die Einträge stehen in `cad/layer-combinations.json`, unter `entries`, mit IDs 
   - `locked` (Gesperrt): true oder false
   - `wireframe` (Drahtmodell): true oder false
   - `intersectionGroup` (Verschneidungsgruppe): ganze Zahl; Grenzen: ≥ 0
+
+## Attributart `windowType` (Window Type)
+
+Die Einträge stehen in `cad/window-types.json`, unter `entries`, mit IDs wie `window-type-001`.
+
+### Felder eines Eintrags
+
+- `code` (Kürzel): Text
+- `name` (Name): Text
+- `windowKind` (Art): eins von `standard` (Fenster), `empty` (Leeres Fenster); darf leer sein
+- `frame.sides` (Ansichtsbreiten): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); darf leer sein; nur mit windowKind = standard
+- `frame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = coupled
+- `frame.widths.top` (Ansichtsbreite oben): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.bottom` (Ansichtsbreite unten): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.left` (Ansichtsbreite links): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.right` (Ansichtsbreite rechts): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.depth` (Rahmentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit windowKind = standard
+- `frame.materialRef` (Baustoff Rahmen): ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `division` (Teilung): true oder false; darf leer sein; nur mit windowKind = standard
+- `division.mullions` (Pfosten): Tabelle, eine Zeile je Pfosten mit diesen Spalten; darf leer sein; nur mit division = true
+  - `position` (Lage von links): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.transoms` (Kämpfer): Tabelle, eine Zeile je Kämpfer mit diesen Spalten; darf leer sein; nur mit division = true
+  - `position` (Lage von unten): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.fields` (Felder): Tabelle, eine Zeile je Feld mit diesen Spalten; darf leer sein; nur mit division = true
+  - `operation` (Öffnungsart): eins von `fixed` (Fest), `turn` (Dreh), `tiltTurn` (Drehkipp), `tilt` (Kipp)
+  - `hinge` (Anschlag): eins von `left` (Links), `right` (Rechts); darf leer sein
+- `glazing.thickness` (Glasdicke): Länge in m; darf leer sein; Grenzen: > 0; nur mit windowKind = standard
+- `glazing.materialRef` (Baustoff Glas): ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `glazing.panes` (Scheiben): ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 3; nur mit windowKind = standard
+- `sillInterior` (Fensterbank innen): true oder false; darf leer sein
+- `sillInterior.projection` (Ausladung innen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.thickness` (Dicke innen): Länge in m; darf leer sein; Grenzen: > 0; nur mit sillInterior = true
+- `sillInterior.sideOverhang` (Seitlicher Überstand innen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.materialRef` (Baustoff innen): ID eines Eintrags Building Material; darf leer sein; nur mit sillInterior = true
+- `sillExterior` (Fensterbank außen): true oder false; darf leer sein
+- `sillExterior.projection` (Ausladung außen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.thickness` (Dicke außen): Länge in m; darf leer sein; Grenzen: > 0; nur mit sillExterior = true
+- `sillExterior.sideOverhang` (Seitlicher Überstand außen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.materialRef` (Baustoff außen): ID eines Eintrags Building Material; darf leer sein; nur mit sillExterior = true
+- `interiorAngle` (Winkel innen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `exteriorAngle` (Winkel außen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `headAngle` (Winkel Sturz): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `sillAngle` (Winkel Brüstung): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
+- `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
+
+## Attributart `doorType` (Door Type)
+
+Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `door-type-001`.
+
+### Felder eines Eintrags
+
+- `code` (Kürzel): Text
+- `name` (Name): Text
+- `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig); darf leer sein
+- `activeLeafShare` (Anteil Gangflügel): Zahl; darf leer sein; Grenzen: > 0, < 1; nur mit doorKind = double
+- `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas); darf leer sein
+- `leaf.thickness` (Blattdicke): Länge in m; darf leer sein; Grenzen: > 0
+- `leaf.materialRef` (Baustoff Türblatt): ID eines Eintrags Building Material; darf leer sein
+- `leaf.cutout.x` (Ausschnitt ab Bandkante): Länge in m; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.y` (Ausschnitt ab Blattunterkante): Länge in m; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.width` (Breite Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.height` (Höhe Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.glazing` (Verglasung Ausschnitt): ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `undercut` (Bodenluft): Länge in m; darf leer sein; Grenzen: ≥ 0
+- `handle` (Griff): true oder false; darf leer sein
+- `doorFrame.kind` (Zargenart): eins von `block` (Blockzarge), `wraparound` (Umfassungszarge); darf leer sein
+- `doorFrame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0
+- `doorFrame.depth` (Zargentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit doorFrame.kind = block
+- `doorFrame.materialRef` (Baustoff Zarge): ID eines Eintrags Building Material; darf leer sein
+- `swingSymbol.angle` (Öffnungswinkel): Winkel in Grad; darf leer sein; Grenzen: > 0, ≤ 180
+- `swingSymbol.arc` (Aufschlagbogen): eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); darf leer sein
+- `swingSymbol.pen` (Stift des Symbols): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `interiorAngle` (Winkel innen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `exteriorAngle` (Winkel außen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `headAngle` (Winkel Sturz): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `sillAngle` (Winkel Brüstung): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
+- `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
 
 ## Projekt-Dateien
 

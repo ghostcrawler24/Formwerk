@@ -213,6 +213,8 @@ fn the_presets_of_the_door_start_with_the_standard_values_and_live_in_the_user_f
             set("rebateDepth", None),
             set("wrapLayer", None),
             set("layerRef", text("layer-001")),
+            // The Door Type (#344), none.
+            set("typeRef", None),
             set("renovationStatus", text("new")),
         ]
     );

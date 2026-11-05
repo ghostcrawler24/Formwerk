@@ -4,8 +4,9 @@
 //! typed opening, never stored in the Project Record. The expected values are worked by hand.
 
 use project_kernel::{
-    ChangeStatus, NewDoor, NewWall, NewWindow, OpeningAnchor, ParameterSetting, ParameterValue,
-    ProjectChange, WallSide, apply_change, derive_project_outputs, load_project,
+    CadAttributeEdit, CadAttributeKind, ChangeStatus, NewDoor, NewWall, NewWindow, OpeningAnchor,
+    ParameterSetting, ParameterValue, ProjectChange, WallSide, apply_change,
+    derive_project_outputs, load_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -312,4 +313,34 @@ fn the_quantities_are_not_stored_in_the_record() {
     for key in ["roughArea", "glassArea", "frameShare", "revealArea"] {
         assert!(!record.contains(key), "{key} stands in the record");
     }
+}
+
+#[test]
+fn a_window_with_a_type_has_the_glass_area_from_the_frame_of_its_type() {
+    let fixture = project();
+    accepted(
+        &fixture,
+        ProjectChange::ChangeCadAttributes(vec![CadAttributeEdit::Create {
+            kind: CadAttributeKind::WindowType,
+            settings: vec![text("name", "Breit"), number("frame.width", 0.1)],
+        }]),
+    );
+    accepted(
+        &fixture,
+        ProjectChange::CreateWindow(NewWindow {
+            host_ref: "wall-001".to_string(),
+            distance: 2.0,
+            anchor: OpeningAnchor::Center,
+            exterior_side: WallSide::Left,
+            parameters: vec![
+                number("width", 1.2),
+                number("height", 1.4),
+                number("sillHeight", 0.8),
+                text("typeRef", "window-type-001"),
+            ],
+        }),
+    );
+
+    // The frame of the type is 10 cm wide: 1.18 − 0.2 = 0.98 wide, 1.38 − 0.2 = 1.18 high.
+    assert_quantities(&fixture, "window-001", &[("glassArea", 1.1564)]);
 }

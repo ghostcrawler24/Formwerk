@@ -59,13 +59,17 @@ import {
   MOCK_ATTRIBUTES,
   MOCK_ATTRIBUTE_KINDS,
   MOCK_SUPPLIED,
-  mockAttributeParameters,
-  mockNewAttributeValues,
   mockStandardAttributeValue,
   withRowPositions,
   type MockAttributeEntry,
   type MockAttributes,
 } from "./mock/Attributes";
+import {
+  mockKindParameters,
+  mockNewKindValues,
+  mockTypeEntryValues,
+  withTypeOptions,
+} from "./mock/OpeningTypes";
 import { criterionHolds, criterionProblem, type CriterionProperties } from "./mock/Criteria";
 import {
   MockProject,
@@ -398,11 +402,12 @@ export class MockBackendClient implements BackendClient {
         }));
         return slabParameterList(project.state.attributes, storeys);
       }
+      // With the types of the project to choose (#344).
       if (tool === "window") {
-        return structuredClone(MOCK_WINDOW_PARAMETERS);
+        return withTypeOptions(structuredClone(MOCK_WINDOW_PARAMETERS), project.state.attributes, "window");
       }
       if (tool === "door") {
-        return structuredClone(MOCK_DOOR_PARAMETERS);
+        return withTypeOptions(structuredClone(MOCK_DOOR_PARAMETERS), project.state.attributes, "door");
       }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
@@ -540,19 +545,19 @@ export class MockBackendClient implements BackendClient {
         values: Readonly<Record<string, ParameterValue | null>>,
         kind: CadAttributeKind,
       ): ObjectParameter[] =>
-        mockAttributeParameters(kind, attributes).map(({ key }) => ({
+        mockKindParameters(kind, attributes).map(({ key }) => ({
           key,
           value: values[key] ?? mockStandardAttributeValue(kind, key),
           varied: false,
         }));
       return MOCK_ATTRIBUTE_KINDS.map(({ kind }) => ({
         kind,
-        parameters: mockAttributeParameters(kind, attributes),
-        newValues: shown(mockNewAttributeValues(kind, attributes), kind),
+        parameters: mockKindParameters(kind, attributes),
+        newValues: shown(mockNewKindValues(kind, attributes), kind),
         entries: attributes[kind].map((entry) => ({
           id: entry.id,
           name: String(entry.values.name ?? ""),
-          values: shown(withRowPositions(entry.values), kind),
+          values: shown(withRowPositions(mockTypeEntryValues(kind, entry)), kind),
           usages: usages.get(entry.id)?.length ?? 0,
         })),
         supplied: (MOCK_SUPPLIED[kind] ?? []).map(({ name, values }) => ({

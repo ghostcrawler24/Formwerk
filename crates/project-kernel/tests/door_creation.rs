@@ -314,6 +314,8 @@ fn the_door_has_a_parameter_list_with_its_leaf_frame_and_swing() {
             "rebateDepth",
             "wrapLayer",
             "layerRef",
+            // The Door Type (#344).
+            "typeRef",
             "renovationStatus",
             "description",
         ]

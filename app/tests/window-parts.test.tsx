@@ -82,6 +82,8 @@ test("the settings of a window have the groups Rahmen, Verglasung and Fensterban
   const dialog = await windowSettings(await openPlan(musterhausBackend()));
 
   expect(groups(dialog)).toEqual([
+    // The type (#344).
+    "Aufbau",
     "Lage",
     "Maße",
     "Höhe",
@@ -131,6 +133,8 @@ test("an empty window has neither frame nor glazing in its settings, but its sil
   });
 
   expect(groups(dialog)).toEqual([
+    // The type (#344).
+    "Aufbau",
     "Lage",
     "Maße",
     "Höhe",

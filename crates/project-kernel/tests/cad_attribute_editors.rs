@@ -1161,8 +1161,13 @@ fn the_line_and_hatch_columns_of_the_layers_are_detail_of_a_row_called_schicht()
         ]
     );
     assert_eq!(layers.row_label.as_deref(), Some("Schicht"));
-    // No other parameter or column is detail, and no other table names its rows.
-    for kind in CadAttributeKind::ALL {
+    // No other parameter or column is detail, and no other table names its rows; a Window or
+    // Door Type has the fields of the window or door, with their tables (#344).
+    let types = [CadAttributeKind::WindowType, CadAttributeKind::DoorType];
+    for kind in CadAttributeKind::ALL
+        .into_iter()
+        .filter(|kind| !types.contains(kind))
+    {
         for parameter in cad_attribute_parameter_list(kind) {
             assert!(!parameter.detail, "{kind:?} {}", parameter.key);
             if let ParameterKind::Table(columns) = &parameter.kind {

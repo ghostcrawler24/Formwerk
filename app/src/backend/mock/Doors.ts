@@ -162,6 +162,11 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
+    // The Door Type (#344).
+    parameter("typeRef", "Typ", "structure", "cadAttribute", {
+      attributeKind: "doorType",
+      optional: true,
+    }),
     parameter(MOCK_RENOVATION_STATUS, "Umbau-Status", "general", "choice", {
       options: MOCK_RENOVATION_STATUSES,
     }),
@@ -214,6 +219,7 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   "swingSymbol.arc": "solid",
   "swingSymbol.pen": null,
   layerRef: MOCK_LAYERS[0].value,
+  typeRef: null,
   [MOCK_RENOVATION_STATUS]: "new",
 };
 

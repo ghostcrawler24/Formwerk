@@ -16,7 +16,7 @@
 use serde_json::{Map, Value};
 
 use super::super::opening::fields::{
-    installation_fields, installation_gap, reveal_fields, rough_opening_fields,
+    installation_fields, installation_gap, reveal_fields, rough_opening_fields, type_field,
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
 use crate::ProjectSnapshot;
@@ -460,6 +460,7 @@ fn fields() -> Vec<WindowField> {
             wall_layer(snapshot).map(ParameterValue::Text)
         })),
     ));
+    fields.push(WindowField::new(type_field(CadAttributeKind::WindowType)));
     fields
 }
 
@@ -1002,7 +1003,7 @@ fn text(text: &str) -> ParameterValue {
 /// rough opening has its own messages), then each width of the frame of a standard window
 /// that is not less than half the frame size across it, the widths of the left and the right
 /// side against the frame width, those of the top and the bottom against its height.
-pub(super) fn bound_errors(json: &Value) -> Vec<String> {
+pub(in crate::component) fn bound_errors(json: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     for field in fields() {
         let definition = &field.field.definition;

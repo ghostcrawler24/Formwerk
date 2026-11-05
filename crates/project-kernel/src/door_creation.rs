@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::cad_attributes::wall_layer;
 use crate::component::door::fields::{self, HINGE_SIDE, SWING_SIDE, door_fields};
 use crate::component::opening::typed::WallSide;
+use crate::component::opening::types::{TYPE_REF, assign};
 use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component_kind::ComponentKind;
 use crate::id_counters::IdAssignment;
@@ -109,6 +110,15 @@ pub(crate) fn create_door(
     }
     for setting in fields::in_field_order(&settings) {
         fields::write(&mut json, setting);
+    }
+    // With a type of the presets the door takes its values from it (#344).
+    if let Some(setting) = parameters.iter().rfind(|setting| setting.key == TYPE_REF) {
+        assign(
+            snapshot,
+            &ComponentKind::Door,
+            &mut json,
+            setting.value.as_ref(),
+        );
     }
     let width = json
         .pointer("/parameters/opening/width")

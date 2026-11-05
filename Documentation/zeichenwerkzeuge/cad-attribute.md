@@ -20,6 +20,8 @@ Alle Längen in m, Winkel in Grad, Stiftdicken in mm auf dem Papier.
 | `cad/line-types.json` | `line-type-` | `id`, `name`, `kind` (`solid` oder `dashed`; `symbol` folgt mit M11), `dashes: [{ dash, gap }]` (nur bei `dashed`, mindestens eine Zeile, beide > 0; bei `solid` ohne Wirkung), `scale` (`paper`: mm auf dem Plan, Standard, auch wenn das Feld fehlt; `model`: m). Seit [#178](https://github.com/ghostcrawler24/Formwerk/issues/178), im Standardsatz. Ein fehlender Verweis auf einen Linientyp heißt durchgezogen. |
 | `cad/criteria.json` | `criteria-` | `id`, `name`, `criteria: [{ field, operator, value }]`, die alle zusammen gelten (leere Liste = alle Bauteile), im Format von „nach Kriterien auswählen“ (siehe [Auswahl nach Archicad](../ui/ui-README.md#auswahl-nach-archicad)); `value` `null` = „keiner“. Seit [#161](https://github.com/ghostcrawler24/Formwerk/issues/161), nicht im Standardsatz: ohne Datei hat das Projekt keine Kriterien-Sets. |
 | `cad/layer-combinations.json` | `layer-combination-` | `id`, `name`, `layers: [{ layerRef, visible, locked, wireframe, intersectionGroup }]`: je genanntem Layer seine vier Werte (Schalter `true`/`false`, Verschneidungsgruppe ganze Zahl ≥ 0), jeder Layer höchstens einmal. Seit [#176](https://github.com/ghostcrawler24/Formwerk/issues/176), nicht im Standardsatz: ohne Datei hat das Projekt keine Layer-Kombinationen. |
+| `cad/window-types.json` | `window-type-` | `id`, `code` (Kürzel, `F01` …), `name`, `values`: die Werte eines Fensters ohne Lage, Maße, Seite und Höhe, unter den Pfaden, die sie unter `parameters` des Fensters haben (z. B. `values.frame.width`, `values.division.mullions`, `values.reveal.interiorAngle`); jeder darf fehlen (dann gilt der Standardwert). Seit [#344](https://github.com/ghostcrawler24/Formwerk/issues/344), nicht im Standardsatz (folgt mit #346), siehe [Fenster- und Türtypen](#fenster--und-türtypen). |
+| `cad/door-types.json` | `door-type-` | `id`, `code` (`T01` …), `name`, `values` wie beim Fenstertyp, mit den Werten einer Tür (z. B. `values.leaf.thickness`, `values.doorFrame.width`). Seit [#344](https://github.com/ghostcrawler24/Formwerk/issues/344). |
 
 ### Prüfungen
 
@@ -264,7 +266,7 @@ Eine Wand oder Decke mit direkter Dicke (`thickness` + `materialRef`) verhält s
 
 ## Fenster- und Türtypen
 
-**Stand:** Beschlossen am 02.11.2026 für M5, nicht gebaut
+**Stand:** Beschlossen am 02.11.2026 für M5. Gebaut in [#344](https://github.com/ghostcrawler24/Formwerk/issues/344): die beiden Arten, Kürzel, Zuweisen, Auflösen, Cache-Key, Editoren und die Typ-Auswahl, [ADR 0015](../../docs/adr/0015-typen-mit-ueberschreibung.md). *In Typ übernehmen*, *Auf Typ zurücksetzen*, *Als Typ speichern* folgen mit #345, Löschen eines benutzten Typs, Standardsatz und Auswahl nach Typ mit #346.
 
 Ein **Fenstertyp** bzw. **Türtyp** hält, was viele Öffnungen teilen; Fenster und Türen verweisen darauf (`typeRef`) wie Wände auf einen Aufbau (siehe [Fenster und Tür](fenster-tuer.md#typen)).
 
@@ -274,6 +276,16 @@ Ein **Fenstertyp** bzw. **Türtyp** hält, was viele Öffnungen teilen; Fenster 
 - **Menü** *Attribute › Fenstertypen* und *Attribute › Türtypen*, gespeichert je als eine Datei unter `cad/` wie die Aufbauten.
 - **Standardsatz:** Neue Projekte bringen 3 Fenstertypen mit (Holz-Metall 1-flüglig, Holz-Metall 2-flüglig, Festverglasung) und 3 Türtypen (Innentür 80/200, Wohnungseingang 90/210 mit Blockzarge, Glastür).
 - **Löschen** eines Typs, auf den Fenster verweisen: Die Fenster übernehmen seine Werte in ihre Datei und verlieren den Verweis, in derselben Änderung (Vorschlag, im Spec zu bestätigen).
+
+**Gebaut mit [#344](https://github.com/ghostcrawler24/Formwerk/issues/344):**
+
+- **Felder:** `references.typeRef` am Fenster bzw. an der Tür (Parameter `typeRef`, Gruppe *Aufbau*, darf leer sein). Ein Eintrag hat `id`, `code`, `name` und `values` (siehe [Dateien und Felder](#dateien-und-felder)). Welche Werte ein Typ hat, folgt aus der Feldtabelle des Fensters bzw. der Tür: alle Felder außer denen der Gruppen *Lage*, *Maße* und *Höhe*, den Seiten (`exteriorSide`, `hingeSide`, `swingSide`), den berechneten Werten und dem Layer. Beim Fenster sind das `windowKind`, `frame.*`, `division.*`, `glazing.*`, `sillInterior.*`, `sillExterior.*` und die Laibung (`interiorAngle` … unter `reveal`), bei der Tür `leaf.*`, `doorFrame.*` und die Laibung; ein neues Feld der Tabelle ist ohne Weiteres auch ein Wert des Typs. Einbaufuge und Einbauposition (Gruppen *Maße* und *Lage*) bleiben am Fenster.
+- **Auflösen:** Wert am Fenster vor Wert im Typ vor Standardwert. „Überschrieben“ heißt, das Feld steht in der Datei des Fensters.
+- **Zuweisen:** Ein Typ im Feld *Typ* (Dialog, Infobox, Werkzeug-Voreinstellungen) setzt `typeRef` und nimmt dem Fenster die Werte, die ein Typ hält; es übernimmt sie dann alle vom Typ. *Kein Typ* schreibt die Werte, die das Fenster mit dem Typ hatte, in seine Datei. Ein neues Fenster mit Typ aus den Voreinstellungen hat in seiner Datei nur Lage, Maße, Höhe, Seite, Einbau und Layer. Fehlt der Typ der Voreinstellung im Projekt, trägt das neue Fenster seine Werte selbst, mit dem Hinweis „Den Typ „…“ der Voreinstellung gibt es im Projekt nicht; das Fenster trägt seine Werte selbst.“
+- **Kürzel:** Ein neuer Typ ohne Kürzel bekommt das nächste nach dem höchsten des Musters (`F{nn}` bzw. `T{nn}`): nach `F01` und `F07` kommt `F08`, Lücken werden nicht gefüllt; ein Kürzel nach anderem Muster zählt nicht. Das Kürzel ist ein Text und lässt sich ändern.
+- **Prüfung:** `Window Type window-type-002 code F01 is already used by window-type-001` (Kürzel doppelt in einer Art), `… values.sillHeight is no value of a Window Type` (Wert, der beim Fenster bleibt), `… values.glazing.thickness must be greater than zero` (Grenzen wie am Fenster), `… values must be an object`; am Fenster `window window-001 references.typeRef references missing Window Type window-type-009` (bzw. `… must be the ID of a Window Type`). Die Grenzen am Fenster prüft der Kernel mit den aufgelösten Werten, z. B. einen Rahmen des Typs, der für das Rohbaumaß des Fensters zu breit ist.
+- **Cache-Key und Diff:** Der Eintrag des Typs steht im Cache-Key jedes Fensters, das ihn nennt, und in dem seiner Wand. Eine Änderung am Typ ändert nur `cad/window-types.json`. Ein Typ zählt einmal je Fenster als Verwendung und lässt sich darum bis #346 nicht löschen, solange ein Fenster ihn nennt.
+- **UI:** *Attribute › Fenstertypen* und *Attribute › Türtypen*, gebaut wie die übrigen Editoren aus der Parameterliste; die Liste zeigt Kürzel und Name. Die Auswahl *Typ* zeigt die Typen als „F01 Holz-Metall“.
 
 ## Profile
 

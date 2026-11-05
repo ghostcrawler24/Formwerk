@@ -20,7 +20,9 @@ import {
   withWindowValue,
   type MockWindowParameters,
 } from "../Openings";
+import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
+import { sceneReveal } from "../Reveal";
 
 /**
  * „Fenster anlegen“ (#331) like the core: the next window ID, in the scene of the Storey of
@@ -70,6 +72,13 @@ export function createWindow(window: NewWindow): MockChange {
       values = withWindowValue(values, key, value);
     }
     values.exteriorSide = window.exteriorSide;
+    // With a type the window takes its values from it (#344), whatever the presets hold.
+    const typeRef = values.typeRef ?? null;
+    if (typeRef !== null) {
+      values = withoutTypeValues(values, "window");
+    }
+    const resolved = { ...MOCK_WINDOW_PRESETS, ...typeValues(state.attributes, "window", typeRef), ...values };
+    const reveal = sceneReveal(resolved);
     const windowNumber =
       highestNumber(entityIdsOf(project), "window", numbers.window ?? 0) + 1;
     const entityId = numberedId("window", windowNumber);
@@ -95,10 +104,18 @@ export function createWindow(window: NewWindow): MockChange {
       warning: false,
       locked: false,
       aiAccess: "free",
+      ...(reveal === undefined ? {} : { reveal }),
     };
+    const missingType = typeRefError(
+      state.attributes,
+      added,
+      typeRef,
+      `objects/${wall.entityId}/${entityId}.json`,
+    );
     const errors: ProjectDiagnostic[] = [
       ...overlapErrors(added, openingsOf(scene)),
-      ...windowBoundErrors(added, values),
+      ...windowBoundErrors(added, resolved),
+      ...(missingType === null ? [] : [missingType]),
     ];
     if (errors.length > 0) {
       return blockedBy(errors);

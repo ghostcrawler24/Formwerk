@@ -2028,7 +2028,17 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
  * parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
  * group per Layer.
  */
-"layerCombination"
+"layerCombination" | 
+/**
+ * Fenstertyp, in `cad/window-types.json` (#344): a code (Kürzel, e.g. `F01`), a name
+ * and the values of a window without position, size, side and height, which the
+ * windows naming it in `typeRef` take where they have none of their own.
+ */
+"windowType" | 
+/**
+ * Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
+ */
+"doorType"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */

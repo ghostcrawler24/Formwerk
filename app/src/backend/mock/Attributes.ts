@@ -110,6 +110,14 @@ export const MOCK_ATTRIBUTE_KINDS: readonly {
     label: "Layer Combination",
     recordPath: "cad/layer-combinations.json",
   },
+  // The types of windows and doors (#344), see `OpeningTypes.ts`.
+  {
+    kind: "windowType",
+    prefix: "window-type",
+    label: "Window Type",
+    recordPath: "cad/window-types.json",
+  },
+  { kind: "doorType", prefix: "door-type", label: "Door Type", recordPath: "cad/door-types.json" },
 ];
 
 /** The path of the Project Record of the CAD Attributes of `kind`, e.g. `cad/layers.json`. */
@@ -375,6 +383,10 @@ export function mockAttributeParameters(
         }),
       ];
     }
+    // Their values come from the window or door, see `mockKindParameters` (#344).
+    case "windowType":
+    case "doorType":
+      return [parameter("code", "Kürzel", "text"), name];
     case "layerCombination":
       return [
         name,
@@ -699,6 +711,11 @@ export function mockNewAttributeValues(
       return { name: "Neues Kriterien-Set", criteria: [] };
     case "layerCombination":
       return { name: "Neue Layer-Kombination", layers: mockLayerStates(attributes) };
+    // With their code and values, see `mockNewKindValues` (#344).
+    case "windowType":
+      return { name: "Neuer Fenstertyp" };
+    case "doorType":
+      return { name: "Neuer Türtyp" };
   }
 }
 
@@ -815,6 +832,9 @@ export const MOCK_ATTRIBUTES: MockAttributes = {
   criteriaSet: [],
   // Like a project without `cad/layer-combinations.json` (#176).
   layerCombination: [],
+  // Like a project without `cad/window-types.json` and `cad/door-types.json` (#344).
+  windowType: [],
+  doorType: [],
 };
 
 /**

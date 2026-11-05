@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{ComponentModule, opening};
+use super::ComponentModule;
+use super::opening::{self, types};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
@@ -67,12 +68,14 @@ impl ComponentModule for Door {
         Some(fields::standard_values(snapshot))
     }
 
-    fn read(&self, _snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
-        fields::value_of(key, json)
+    /// The value of the door, else of its type, else the standard value (#344).
+    fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
+        fields::value_of(key, &types::resolved(snapshot, json))
     }
 
-    /// The settings written into the records of the doors at the paths of their fields; a
-    /// setting whose condition does not hold afterwards is an invalid change.
+    /// The settings written into the records of the doors at the paths of their fields, the
+    /// type as „Typ zuweisen“ (see [`types::assign`]); a setting whose condition does not
+    /// hold afterwards is an invalid change.
     fn write(
         &self,
         snapshot: &ProjectSnapshot,
@@ -87,7 +90,14 @@ impl ComponentModule for Door {
                 .expect("a component with a readable record can be edited");
             opening::height::keep_fixed_edge(json, settings);
             for setting in fields::in_field_order(settings) {
-                fields::write(json, setting);
+                if setting.key == types::TYPE_REF {
+                    types::assign(snapshot, &self.kind(), json, setting.value.as_ref());
+                } else {
+                    // The condition of a field by the values with the type (#344), e.g. the
+                    // share of the active leaf of a door whose type is double.
+                    let reads = types::resolved(snapshot, json).into_owned();
+                    fields::write_reading(json, setting, &reads);
+                }
             }
             let values = values_of(self, snapshot, &list, json);
             for setting in settings.iter().filter(|setting| setting.value.is_some()) {
@@ -109,21 +119,30 @@ impl ComponentModule for Door {
         record: &ProjectRecord,
         json: &Value,
     ) -> Vec<ValidationDiagnostic> {
+        // The values as they resolve with the type (#344), e.g. its leaf and its reveal.
+        let resolved = types::resolved(snapshot, json);
         let mut diagnostics =
-            opening::validate(snapshot, record, json, &self.kind(), "thresholdHeight");
+            opening::validate(snapshot, record, &resolved, &self.kind(), "thresholdHeight");
         let id = string_field(json, "id").unwrap_or("<unknown>");
-        diagnostics.extend(fields::bound_errors(json).into_iter().map(|message| {
-            ValidationDiagnostic::error(
-                Some(record.relative_path().to_path_buf()),
-                format!("door opening {id} {message}"),
-            )
-        }));
+        let error = |message: String| {
+            ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
+        };
+        diagnostics.extend(
+            fields::bound_errors(&resolved)
+                .into_iter()
+                .map(|message| error(format!("door opening {id} {message}"))),
+        );
+        diagnostics.extend(
+            types::reference_errors(snapshot, json)
+                .into_iter()
+                .map(|message| error(format!("door {id} {message}"))),
+        );
         // A door that is no valid Subblock of a wall gets the hint only once that is mended.
         if !diagnostics
             .iter()
             .any(|diagnostic| diagnostic.severity() == ValidationSeverity::Error)
         {
-            diagnostics.extend(narrow_door(snapshot, record, json));
+            diagnostics.extend(narrow_door(snapshot, record, &resolved));
         }
         diagnostics
     }

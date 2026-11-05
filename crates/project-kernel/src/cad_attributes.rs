@@ -1,5 +1,6 @@
 //! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials,
-//! Assemblies, Line Types, Criteria Sets and Layer Combinations, each kind in one Project
+//! Assemblies, Line Types, Criteria Sets, Layer Combinations and the types of windows and
+//! doors, each kind in one Project
 //! Record under `cad/` of the form `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every
 //! entry is a Project Entity with its own ID, given out by the kernel through
 //! `id-counters.json`.
@@ -52,12 +53,17 @@ pub enum CadAttributeKind {
     /// Saved states of the Layers (#176), in `cad/layer-combinations.json`; not part of the
     /// standard set either.
     LayerCombination,
+    /// Fenstertyp (#344), in `cad/window-types.json`: a code, a name and the values that
+    /// the windows naming it in `references.typeRef` lack (see `component/opening/types.rs`).
+    WindowType,
+    /// Türtyp (#344), in `cad/door-types.json`, like the Window Type for doors.
+    DoorType,
 }
 
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
-    /// Criteria Sets and Layer Combinations.
-    pub const ALL: [CadAttributeKind; 9] = [
+    /// Criteria Sets, Layer Combinations, Window Types and Door Types.
+    pub const ALL: [CadAttributeKind; 11] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
@@ -67,6 +73,8 @@ impl CadAttributeKind {
         CadAttributeKind::LineType,
         CadAttributeKind::CriteriaSet,
         CadAttributeKind::LayerCombination,
+        CadAttributeKind::WindowType,
+        CadAttributeKind::DoorType,
     ];
 
     /// The kinds of the standard set of a new project, in the order it gives out their

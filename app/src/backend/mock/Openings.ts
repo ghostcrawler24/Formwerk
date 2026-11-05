@@ -239,6 +239,11 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
+    // The Window Type (#344); the types of the project as options (`withTypeOptions`).
+    parameter("typeRef", "Typ", "structure", "cadAttribute", {
+      attributeKind: "windowType",
+      optional: true,
+    }),
     parameter(MOCK_RENOVATION_STATUS, "Umbau-Status", "general", "choice", {
       options: MOCK_RENOVATION_STATUSES,
     }),
@@ -293,6 +298,7 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
   "sillExterior.sideOverhang": 0.02,
   "sillExterior.materialRef": null,
   layerRef: MOCK_LAYERS[0].value,
+  typeRef: null,
   [MOCK_RENOVATION_STATUS]: "new",
 };
 

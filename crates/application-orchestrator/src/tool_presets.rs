@@ -404,8 +404,9 @@ pub(crate) fn new_parameters(
 }
 
 /// The parameters of a new window or door (`kind`) in `snapshot` from `settings` (#331): a
-/// Layer the project lacks by the first Layer, with the notice saying so. Which settings
-/// apply with the others is up to the kernel ([`project_kernel::applicable_settings`]).
+/// Layer the project lacks by the first Layer, a type it lacks by none, so that the window
+/// carries the values of the presets itself (#344), each with the notice saying so. Which
+/// settings apply with the others is up to the kernel ([`project_kernel::applicable_settings`]).
 pub(crate) fn new_opening_parameters(
     snapshot: &ProjectSnapshot,
     kind: ComponentKind,
@@ -423,10 +424,27 @@ pub(crate) fn new_opening_parameters(
             .iter()
             .filter(|entry| entry.kind() == CadAttributeKind::Layer)
     };
+    let type_kind = match kind {
+        ComponentKind::Door => CadAttributeKind::DoorType,
+        _ => CadAttributeKind::WindowType,
+    };
     for setting in &mut parameters {
         let Some(ParameterValue::Text(id)) = &setting.value else {
             continue;
         };
+        if setting.key == "typeRef" {
+            let found = snapshot
+                .cad_attributes()
+                .iter()
+                .any(|entry| entry.kind() == type_kind && entry.id() == id);
+            if !found {
+                notices.push(format!(
+                    "Den Typ „{id}“ der Voreinstellung gibt es im Projekt nicht; {subject} trägt seine Werte selbst."
+                ));
+                setting.value = None;
+            }
+            continue;
+        }
         if setting.key != "layerRef" || layers().any(|layer| layer.id() == id) {
             continue;
         }

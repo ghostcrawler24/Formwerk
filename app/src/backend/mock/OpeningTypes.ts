@@ -1,0 +1,238 @@
+/*
+ * The Window and Door Types of the mock (#344), like the kernel's `component/opening/types.rs`
+ * (ADR 0015): an entry has a code, a name and the values of a window or door without its
+ * position, size, side and height, the fields of its parameter list but those of the groups
+ * Lage, Maße, Höhe and Darstellung, its sides and what is computed. A window that names its type
+ * in `typeRef` takes from it every value it has none of its own: its own value before the value
+ * of the type before the standard value. Mock-Grenze: a change to a type does not renew the
+ * reveal of its openings in the scene (the mock keeps the reveal there); the core builds them
+ * anew.
+ */
+
+import type {
+  CadAttributeKind,
+  ParameterDefinition,
+  ParameterValue,
+  ProjectDiagnostic,
+} from "../BackendClient";
+import {
+  mockAttributeParameters,
+  mockNewAttributeValues,
+  mockRecordPath,
+  type MockAttributeEntry,
+  type MockAttributes,
+} from "./Attributes";
+import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESETS } from "./Doors";
+import { MOCK_WINDOW_PARAMETERS, MOCK_WINDOW_PRESETS, type MockWindowParameters } from "./Openings";
+
+/** The key of the type of a window or door. */
+export const TYPE_REF = "typeRef";
+
+/** The kinds of the types and the kind of opening of each. */
+const TYPE_KINDS = { windowType: "window", doorType: "door" } as const;
+
+/** The pattern of the codes of each kind of type: its prefix and how many digits. */
+const CODE_PATTERNS = { windowType: ["F", 2], doorType: ["T", 2] } as const;
+
+/** The groups of the fields that stay with the window or door. */
+const OWN_GROUPS: readonly ParameterDefinition["group"][] = [
+  "placement",
+  "dimensions",
+  "height",
+  "display",
+  "general",
+];
+
+/** The sides of a window or door, which stay with it. */
+const SIDES = ["exteriorSide", "hingeSide", "swingSide"];
+
+/** Whether `kind` is a Window or Door Type. */
+export function isTypeKind(kind: CadAttributeKind): kind is keyof typeof TYPE_KINDS {
+  return kind in TYPE_KINDS;
+}
+
+/** The kind of type a window or door names: a Window Type, a Door Type. */
+export function typeKindOf(opening: "window" | "door"): keyof typeof TYPE_KINDS {
+  return opening === "door" ? "doorType" : "windowType";
+}
+
+function openingParametersOf(kind: keyof typeof TYPE_KINDS): readonly ParameterDefinition[] {
+  return TYPE_KINDS[kind] === "door" ? MOCK_DOOR_PARAMETERS : MOCK_WINDOW_PARAMETERS;
+}
+
+/** Whether the field `parameter` of a window or door is a value of its type. */
+function isTypeValue(parameter: ParameterDefinition): boolean {
+  return (
+    parameter.readOnly !== true &&
+    !OWN_GROUPS.includes(parameter.group) &&
+    !SIDES.includes(parameter.key) &&
+    parameter.key !== TYPE_REF
+  );
+}
+
+/** The keys of the values of a type of `kind`, in the order of the parameter list. */
+export function typeKeys(kind: keyof typeof TYPE_KINDS): string[] {
+  return openingParametersOf(kind)
+    .filter(isTypeValue)
+    .map(({ key }) => key);
+}
+
+/**
+ * The parameter list of an entry of `kind`, like the kernel's: for a Window or Door Type its
+ * code, its name and the values of a window or door, each optional; else the mock's list.
+ */
+export function mockKindParameters(
+  kind: CadAttributeKind,
+  attributes: MockAttributes,
+): ParameterDefinition[] {
+  const list = mockAttributeParameters(kind, attributes);
+  if (!isTypeKind(kind)) {
+    return list;
+  }
+  return [
+    ...list,
+    ...openingParametersOf(kind)
+      .filter(isTypeValue)
+      .map((parameter) => ({ ...parameter, optional: true })),
+  ];
+}
+
+/** The values of a new entry of `kind`: of a type its next code, its name and the presets. */
+export function mockNewKindValues(
+  kind: CadAttributeKind,
+  attributes: MockAttributes,
+): Record<string, ParameterValue | null> {
+  const values = mockNewAttributeValues(kind, attributes);
+  if (!isTypeKind(kind)) {
+    return values;
+  }
+  const presets = TYPE_KINDS[kind] === "door" ? MOCK_DOOR_PRESETS : MOCK_WINDOW_PRESETS;
+  return {
+    code: nextTypeCode(kind, attributes[kind]),
+    ...values,
+    ...Object.fromEntries(typeKeys(kind).map((key) => [key, presets[key] ?? null])),
+  };
+}
+
+/**
+ * The values of the type `entry` of `kind` as the core reads them: its own, else the standard
+ * values of the window or door.
+ */
+export function mockTypeEntryValues(
+  kind: CadAttributeKind,
+  entry: MockAttributeEntry,
+): MockAttributeEntry["values"] {
+  if (!isTypeKind(kind)) {
+    return entry.values;
+  }
+  const presets = TYPE_KINDS[kind] === "door" ? MOCK_DOOR_PRESETS : MOCK_WINDOW_PRESETS;
+  return {
+    ...Object.fromEntries(typeKeys(kind).map((key) => [key, presets[key] ?? null])),
+    ...entry.values,
+  };
+}
+
+/** The next free code of a type of `kind` among `entries`: after the highest of its pattern. */
+export function nextTypeCode(
+  kind: keyof typeof TYPE_KINDS,
+  entries: readonly MockAttributeEntry[],
+): string {
+  const [prefix, digits] = CODE_PATTERNS[kind];
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
+  const highest = Math.max(
+    0,
+    ...entries.map((entry) => Number(pattern.exec(String(entry.values.code ?? ""))?.[1] ?? 0)),
+  );
+  return `${prefix}${String(highest + 1).padStart(digits, "0")}`;
+}
+
+/** The values the type `typeRef` of `attributes` gives a window or door of `opening`. */
+export function typeValues(
+  attributes: MockAttributes,
+  opening: "window" | "door",
+  typeRef: ParameterValue | null | undefined,
+): MockWindowParameters {
+  const kind = typeKindOf(opening);
+  const entry = attributes[kind].find(({ id }) => id === typeRef);
+  if (entry === undefined) {
+    return {};
+  }
+  const keys = typeKeys(kind);
+  return Object.fromEntries(Object.entries(entry.values).filter(([key]) => keys.includes(key)));
+}
+
+/** `values` of a window or door of `opening` without the values a type holds. */
+export function withoutTypeValues(
+  values: MockWindowParameters,
+  opening: "window" | "door",
+): MockWindowParameters {
+  const keys = typeKeys(typeKindOf(opening));
+  return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
+}
+
+/** The parameter list `list` of a window or door with the types of `attributes` to choose. */
+export function withTypeOptions(
+  list: readonly ParameterDefinition[],
+  attributes: MockAttributes,
+  opening: "window" | "door",
+): ParameterDefinition[] {
+  return list.map((parameter) =>
+    parameter.key !== TYPE_REF
+      ? parameter
+      : {
+          ...parameter,
+          options: attributes[typeKindOf(opening)].map(({ id, values }) => ({
+            value: id,
+            label: `${String(values.code ?? "")} ${String(values.name ?? "")}`.trim(),
+          })),
+        },
+  );
+}
+
+/**
+ * The kernel's error of a window or door that names a type `attributes` lack, e.g. `window
+ * window-001 references.typeRef references missing Window Type window-type-009`; `null` for
+ * none.
+ */
+export function typeRefError(
+  attributes: MockAttributes,
+  opening: { readonly entityId: string; readonly kind: "window" | "door" },
+  typeRef: ParameterValue | null | undefined,
+  recordPath: string,
+): ProjectDiagnostic | null {
+  if (typeRef === null || typeRef === undefined) {
+    return null;
+  }
+  const kind = typeKindOf(opening.kind);
+  if (attributes[kind].some(({ id }) => id === typeRef)) {
+    return null;
+  }
+  const label = kind === "doorType" ? "Door Type" : "Window Type";
+  return {
+    severity: "error",
+    entityId: opening.entityId,
+    recordPath,
+    message: `${opening.kind} ${opening.entityId} references.typeRef references missing ${label} ${String(typeRef)}`,
+  };
+}
+
+/** The kernel's errors of the types of `attributes`: a code twice in a kind. */
+export function typeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
+  return (["windowType", "doorType"] as const).flatMap((kind) => {
+    const label = kind === "doorType" ? "Door Type" : "Window Type";
+    const entries = attributes[kind];
+    return entries.flatMap((entry, index) => {
+      const first = entries.find(({ values }) => values.code === entry.values.code);
+      return first !== undefined && entries.indexOf(first) < index
+        ? [
+            {
+              severity: "error" as const,
+              entityId: entry.id,
+              recordPath: mockRecordPath(kind),
+              message: `${label} ${entry.id} code ${String(entry.values.code)} is already used by ${first.id}`,
+            },
+          ]
+        : [];
+    });
+  });
+}

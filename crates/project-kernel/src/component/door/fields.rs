@@ -22,7 +22,7 @@
 use serde_json::Value;
 
 use super::super::opening::fields::{
-    installation_fields, installation_gap, reveal_fields, rough_opening_fields,
+    installation_fields, installation_gap, reveal_fields, rough_opening_fields, type_field,
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
 use crate::ProjectSnapshot;
@@ -155,11 +155,19 @@ pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<Paramete
 /// on the way, which it creates; a computed value, a field whose condition does not hold in
 /// `json` (see [`in_field_order`]) and a key that is no field are passed over.
 pub(crate) fn write(json: &mut Value, setting: &ParameterSetting) {
+    let reads = json.clone();
+    write_reading(json, setting, &reads);
+}
+
+/// Writes `setting` into the record `json` of a door like [`write`], its condition read from
+/// `reads`: the door as its values resolve with its type (#344), so that a field the type
+/// switches on can be written at the door.
+pub(crate) fn write_reading(json: &mut Value, setting: &ParameterSetting, reads: &Value) {
     let Some(field) = field(&setting.key).filter(|field| field.in_record) else {
         return;
     };
     if let Some(condition) = &field.field.definition.condition
-        && !condition.holds(value_of(&condition.key, json).as_ref())
+        && !condition.holds(value_of(&condition.key, reads).as_ref())
     {
         return;
     }
@@ -528,6 +536,7 @@ fn fields() -> Vec<DoorField> {
             wall_layer(snapshot).map(ParameterValue::Text)
         })),
     ));
+    fields.push(DoorField::new(type_field(CadAttributeKind::DoorType)));
     fields
 }
 
@@ -622,7 +631,7 @@ pub(in crate::component) fn material_of(key: &str, json: &Value) -> Option<Strin
 /// stands in the record at the path of a field with bounds, in the order of the fields (the
 /// rough opening has its own messages); then a glazed cutout greater than zero that does not
 /// lie inside each leaf, away from all its edges (of a double door the narrower one counts).
-pub(super) fn bound_errors(json: &Value) -> Vec<String> {
+pub(in crate::component) fn bound_errors(json: &Value) -> Vec<String> {
     let mut errors = field_bound_errors(json);
     if value_of(LEAF_KIND, json) != Some(text("glazedCutout")) {
         return errors;
