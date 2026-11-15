@@ -68,8 +68,13 @@ impl Orchestrator {
             self.geometry_engine.as_ref(),
             &project.snapshot,
             &self.plan_pen_sets,
+            self.renovation_filter,
             &self.component_sources,
         );
-        Ok(ProjectState::of(project, &self.history))
+        Ok(ProjectState::of(
+            project,
+            &self.history,
+            self.renovation_filter,
+        ))
     }
 }

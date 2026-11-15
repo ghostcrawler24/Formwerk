@@ -1,0 +1,626 @@
+{
+  "about": "„Gefälle löschen“ (#314): der Pfeil geht und mit ihm `parameters.slopes`; ein zweites Löschen findet keinen Pfeil (Fehler); Rückgängig bringt ihn zurück.",
+  "folder": "gefaelle-loeschen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "gefaelle-loeschen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                2.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": null,
+            "slope": {
+              "start": [
+                2.0,
+                1.0
+              ],
+              "direction": [
+                0.0,
+                -1.0
+              ],
+              "slope": 0.03,
+              "layer": null
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          2.0,
+                          1.0
+                        ],
+                        "direction": [
+                          0.0,
+                          -1.0
+                        ],
+                        "slope": 0.03
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "delete",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle löschen",
+            "undoSteps": [
+              "Gefälle löschen",
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "delete",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: slab-001 has no slope 1"
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "gefaelle-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Decke anlegen"
+            ],
+            "redo": "Gefälle löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopes": [
+                      {
+                        "start": [
+                          2.0,
+                          1.0
+                        ],
+                        "direction": [
+                          0.0,
+                          -1.0
+                        ],
+                        "slope": 0.03
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

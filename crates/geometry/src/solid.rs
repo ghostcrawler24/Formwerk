@@ -5,8 +5,9 @@
 
 use std::f64::consts::TAU;
 
-/// A solid as a tree of operations. Each face an extrusion makes carries a name, and the
-/// faces of a union or difference keep the names of the faces they lie on.
+/// A solid as a tree of operations. Each face an extrusion makes carries a name, and so
+/// does the cut face of a trim; the faces of a union, difference or trim keep the names of
+/// the faces they lie on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Solid {
     /// A closed horizontal [`Profile`] swept along `vector` (metres): straight up for an
@@ -22,6 +23,36 @@ pub enum Solid {
     /// Everything inside the first solid and outside the second. Where the second cuts
     /// into the first, the faces carry the second solid's names.
     Difference(Box<Solid>, Box<Solid>),
+    /// The part of `solid` behind `plane`, on the side its normal points away from: a cut
+    /// with a plane. Where the plane cuts through the solid it makes one new face, the cut
+    /// face, named `name`; its normal is the plane's. The faces the plane cuts keep their
+    /// names, and a plane that misses the solid keeps all of it.
+    Trim {
+        solid: Box<Solid>,
+        plane: Plane,
+        name: String,
+    },
+}
+
+/// A plane through `point` with the normal `normal` in project coordinates (metres). The
+/// normal may have any length but zero; it points to the plane's front, the side a
+/// [`Solid::Trim`] cuts away.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Plane {
+    /// A point on the plane.
+    pub point: [f64; 3],
+    /// Normal of the plane, towards its front.
+    pub normal: [f64; 3],
+}
+
+impl Plane {
+    /// Distance of `point` from the plane in metres: positive in front of it, negative
+    /// behind it. Not a number for a plane whose normal has no length.
+    pub fn signed_distance(&self, point: [f64; 3]) -> f64 {
+        let [nx, ny, nz] = self.normal;
+        let offset = [0, 1, 2].map(|axis| point[axis] - self.point[axis]);
+        (offset[0] * nx + offset[1] * ny + offset[2] * nz) / (nx * nx + ny * ny + nz * nz).sqrt()
+    }
 }
 
 /// The names of the faces of an extrusion ([`Solid::Extrude`]): neutral texts the engine
@@ -43,8 +74,8 @@ pub struct FaceNames {
 impl Solid {
     /// The names of the solid's faces, each once, in the order they first appear: every
     /// extrusion with the names of its edges in order, then its bottom and its top; the
-    /// first solid of a union or difference before the second. The groups of a display
-    /// mesh follow this order.
+    /// first solid of a union or difference before the second; the trimmed solid before
+    /// the cut face of a trim. The groups of a display mesh follow this order.
     pub fn face_names(&self) -> Vec<&str> {
         let mut names: Vec<&str> = Vec::new();
         self.collect_face_names(&mut names);
@@ -69,6 +100,12 @@ impl Solid {
             Self::Union(first, second) | Self::Difference(first, second) => {
                 first.collect_face_names(names);
                 second.collect_face_names(names);
+            }
+            Self::Trim { solid, name, .. } => {
+                solid.collect_face_names(names);
+                if !names.contains(&name.as_str()) {
+                    names.push(name);
+                }
             }
         }
     }

@@ -294,7 +294,7 @@ fn an_unknown_field_or_operator_or_a_value_of_the_wrong_kind_is_a_validation_err
         messages(&report, ValidationSeverity::Error),
         [
             "Criteria Set criteria-001 criterion 1: unknown field \"colour\"; the fields are \
-             type, layer, assembly, buildingMaterial, storey, height, thickness, name",
+             type, layer, assembly, buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType",
             "Criteria Set criteria-001 criterion 2: the field \"height\" has no operator \
              \"contains\"; it has is, isNot, lessThan, greaterThan",
             "Criteria Set criteria-001 criterion 3: the value of \"thickness\" needs to be a \

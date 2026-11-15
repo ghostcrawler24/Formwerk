@@ -369,9 +369,10 @@ fn a_deleted_component_stays_in_the_preview_marked_deleted() {
         proposed_walls(&set),
         [("wall-001".to_string(), AiProposed::Deleted)]
     );
+    // With the wall go its window and its door, which have bodies of their own (#333, #335).
     assert_eq!(
         proposed_meshes(&set),
-        [("wall-001".to_string(), AiProposed::Deleted)]
+        ["wall-001", "door-001", "window-001"].map(|id| (id.to_string(), AiProposed::Deleted))
     );
 }
 

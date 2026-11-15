@@ -1,0 +1,1726 @@
+{
+  "about": "„Einstellungen ändern“ an der Decke (#305): zwei Decken angelegt, eine neue Bezugsseite (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und Wiederholen.",
+  "folder": "einstellungen-aendern-decke",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "einstellungen-aendern-decke",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                3.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                3.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                6.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                9.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                9.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                2.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-002",
+              "operation": "created",
+              "recordPath": "objects/slab-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-001"
+        ],
+        [
+          {
+            "key": "referenceSide",
+            "value": "bottom"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-001",
+          "slab-002"
+        ],
+        [
+          {
+            "key": "function",
+            "value": "flatRoof"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            },
+            {
+              "entityId": "slab-002",
+              "operation": "updated",
+              "recordPath": "objects/slab-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-002"
+        ],
+        [
+          {
+            "key": "referenceSide",
+            "value": "layer"
+          },
+          {
+            "key": "referenceLayerBoundary",
+            "value": 1
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-002",
+              "recordPath": "objects/slab-002/object.json",
+              "message": "slab slab-002 parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)"
+            }
+          ],
+          "message": "Die Einstellungen wurden nicht geändert: slab slab-002 parameters.referenceSide layer needs an Assembly (parameters.assemblyRef).",
+          "entries": [],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-002"
+        ],
+        [
+          {
+            "key": "referenceSide",
+            "value": "free"
+          },
+          {
+            "key": "referenceOffset",
+            "value": 0.5
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-002",
+              "recordPath": "objects/slab-002/object.json",
+              "message": "slab slab-002 parameters.referenceOffset must be a number from 0 to 0.25, its total thickness"
+            }
+          ],
+          "message": "Die Einstellungen wurden nicht geändert: slab slab-002 parameters.referenceOffset must be a number from 0 to 0.25, its total thickness.",
+          "entries": [],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-002"
+        ],
+        [
+          {
+            "key": "thickness",
+            "value": 0.4
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-002",
+              "operation": "updated",
+              "recordPath": "objects/slab-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.4,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-002",
+              "operation": "updated",
+              "recordPath": "objects/slab-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": "Einstellungen ändern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-002",
+              "operation": "updated",
+              "recordPath": "objects/slab-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.4,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

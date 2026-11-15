@@ -22,9 +22,17 @@ TO-DO (nicht in den mailensteinen):
 9. Verwenden von der UI libraries wie Kitchen, 21st.dev etc
 
 
+Verbesserungen M5 A.2 04.11.2026 (eingeplant am 04.11.2026 als Fehler-Tickets zu M5 A, [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)):
+- die einzelwand funktioniert nicht mehr und auch das pet palette ist weg → [#329](https://github.com/ghostcrawler24/Formwerk/issues/329), [#328](https://github.com/ghostcrawler24/Formwerk/issues/328)
+- wenn man eine wand zieht dan wird eine gebogene wand gezeichnet. der standart ist aber eine grade wand. → [#329](https://github.com/ghostcrawler24/Formwerk/issues/329)
 
-2.11.2026:
-- abbruch, Neu und Bestand sind gerade noch Layers aber sie sollten unabhängig sein von ihnen.
+
+Verbesserungen M5 A 04.11.2026 (alle eingeplant am 04.11.2026 als Nachtrag zu M5 A, [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)):
+-
+- wenn man die wände auf geschoss gebunden einstellt sollen die werte von Versatz, Versatz oben automatisch auf 0.00 machen. → [#323](https://github.com/ghostcrawler24/Formwerk/issues/323)
+- bei der Wand und Decke kann man das refernz geschoss nicht einstellen → [#324](https://github.com/ghostcrawler24/Formwerk/issues/324)
+- Copy und past funktioniert nicht. funktionen wie copy aus eg und og pasten und beim paste wir das eingefügte element mit auswahl dargestellt wie in ArchiCAD → [#325](https://github.com/ghostcrawler24/Formwerk/issues/325)
+- abbruch, Neu und Bestand sind gerade noch Layers aber sie sollten unabhängig sein von ihnen. In ArchiCAD sind es grundlegendere einstellungen. Erstelle eine neue ansicht mit Rot, Gelb und Schwarz machen neben standart, graustufe und Entwurf. 3 neue ansicht Nau und Alt, Abruch und Alt und Alle 3 zusammen. → Umbau-Filter [#326](https://github.com/ghostcrawler24/Formwerk/issues/326), Stiftset „Umbau“ [#327](https://github.com/ghostcrawler24/Formwerk/issues/327) (aus M14 vorgezogen; der Umbau-Status ist seit #319 schon unabhängig von Layern)
 
 Verbesserungen 01.11.2026:
 - KI:

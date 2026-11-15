@@ -7,7 +7,15 @@
  * which tool that is by name. A new tool is a file with its description and an entry here.
  */
 
-import type { SceneMesh, SceneWall } from "../backend/BackendClient";
+import type {
+  ErrorMessage,
+  ParameterSetting,
+  Result,
+  SceneMesh,
+  SceneOpening,
+  SceneSlab,
+  SceneWall,
+} from "../backend/BackendClient";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
 import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
@@ -18,14 +26,25 @@ import { MARQUEE_TOOL } from "./Marquee";
 import { MEASURE_TOOL, type MeasureOver } from "./MeasureTool";
 import type { PointerField } from "./PointerField";
 import { SELECTION_TOOL } from "./SelectionTool";
+import { SLAB_TOOL } from "./SlabTool";
 import type { SelectableScene, Selection } from "./Selection";
 import { WALL_TOOL, type WallTool, type WallSegment } from "./WallTool";
+import { WINDOW_TOOL } from "./WindowTool";
+import { DOOR_TOOL } from "./DoorTool";
 
 /**
  * The tools of a view in the order of the toolbar; exactly one is on, the first at the start
  * („Auswahl“), and Escape goes back to it.
  */
-export const TOOLS = [SELECTION_TOOL, WALL_TOOL, MEASURE_TOOL, MARQUEE_TOOL] as const;
+export const TOOLS = [
+  SELECTION_TOOL,
+  WALL_TOOL,
+  SLAB_TOOL,
+  WINDOW_TOOL,
+  DOOR_TOOL,
+  MEASURE_TOOL,
+  MARQUEE_TOOL,
+] as const;
 
 /** The ID of a tool of {@link TOOLS}, e.g. `"wall"`. */
 export type ToolId = (typeof TOOLS)[number]["id"];
@@ -126,6 +145,14 @@ export interface ToolInstance extends EditAction {
    */
   readonly presets?: ToolPresets;
   /**
+   * The Werkzeug-Voreinstellungen of a tool of a component other than the wall, by the name
+   * of its tool: *Decke* (#305), *Fenster* (#331). Strg+T without a selection and a double
+   * click on its action open them, and the Pipette of that kind takes values into them. Apart
+   * from {@link ToolInstance.presets}, which the infobox of the wall and the Pipette of walls
+   * hang on.
+   */
+  readonly componentPresets?: ComponentToolPresets;
+  /**
    * Takes a length in metres measured by a tool laid over it (see
    * {@link ToolDescription.liesOver}); `null` or missing while it takes none.
    */
@@ -135,6 +162,21 @@ export interface ToolInstance extends EditAction {
 /** The Werkzeug-Voreinstellungen of a tool (see {@link ToolInstance.presets}). */
 export interface ToolPresets
   extends Pick<WallTool, "presets" | "savePresets" | "method" | "chooseMethod" | "activeLayer"> {
+  /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
+  readonly open: () => void;
+}
+
+/**
+ * The Werkzeug-Voreinstellungen of the tool of a component other than the wall (see
+ * {@link ToolInstance.componentPresets}).
+ */
+export interface ComponentToolPresets {
+  /** The tool whose presets they are, as `toolPresets` names it, e.g. `slab` or `window`. */
+  readonly tool: string;
+  /** The presets as saved, `null` until loaded. */
+  readonly parameters: readonly ParameterSetting[] | null;
+  /** Saves `settings` into the presets and loads them anew (no change to the project). */
+  readonly savePresets: (settings: ParameterSetting[]) => Promise<Result<null, ErrorMessage>>;
   /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
   readonly open: () => void;
 }
@@ -149,10 +191,15 @@ export interface SegmentChoice {
 export interface ToolContext {
   /** The Storey of the view. */
   readonly storeyId: string;
-  /** What the view shows of it: the display meshes and the walls. */
-  readonly scene: SelectableScene & {
+  /**
+   * What the view shows of it: the display meshes, the walls, the slabs (#307) and the
+   * windows and doors (#331).
+   */
+  readonly scene: Omit<SelectableScene, "openings"> & {
     readonly meshes: readonly SceneMesh[];
     readonly walls: readonly SceneWall[];
+    readonly slabs?: readonly SceneSlab[] | null;
+    readonly openings?: readonly SceneOpening[] | null;
   };
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;

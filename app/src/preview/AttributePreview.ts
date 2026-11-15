@@ -9,7 +9,8 @@ export type AttributePreview =
   | MaterialPreview
   | SurfacePreview
   | AssemblyPreview
-  | LineTypePreview;
+  | LineTypePreview
+  | OpeningTypePreview;
 
 /** A pen: a colour field as thick as the pen, its width in mm on paper. */
 export interface PenPreview {
@@ -66,6 +67,19 @@ export interface LineTypePreview {
   readonly lineTypeId: string;
   readonly dashes: readonly { readonly dash: number; readonly gap: number }[];
   readonly scale: "paper" | "model";
+}
+
+/**
+ * A Window or Door Type (#344): its front, seen from outside, as a frame divided into `columns`
+ * fields across and `rows` up (a window by its mullions and transoms, a door by its leaves);
+ * an empty window without frame and glass is its opening only.
+ */
+export interface OpeningTypePreview {
+  readonly kind: "windowType" | "doorType";
+  readonly typeId: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly empty: boolean;
 }
 
 /**

@@ -178,11 +178,14 @@ function placedWall(
     };
   }
 
+  // The offset of the floor of the wall above its Storey, which the cut plane and the height
+  // of its openings count from (#302).
+  const baseOffset = typeof values.baseOffset === "number" ? values.baseOffset : null;
   const mesh = mockWallMesh(
     entityId,
     { x: wall.start[0], y: wall.start[1] },
     { x: wall.end[0], y: wall.end[1] },
-    { thickness, height, elevation: storey.elevation, referenceOffset, arcAngle },
+    { thickness, height, elevation: storey.elevation + (baseOffset ?? 0), referenceOffset, arcAngle },
   );
   const newWall: SceneWall = {
     entityId,
@@ -214,6 +217,8 @@ function placedWall(
     referenceSide: values.referenceSide ?? "center",
     referenceLayerBoundary: values.referenceLayerBoundary ?? null,
     referenceOffset: values.referenceSide === "free" ? (values.referenceOffset ?? null) : null,
+    renovationStatus: values.renovationStatus ?? "new",
+    ...(baseOffset === null ? {} : { baseOffset }),
   });
   return {
     state: { ...state, project: changed, parameters },

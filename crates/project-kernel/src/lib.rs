@@ -11,6 +11,7 @@ mod cad_validation;
 mod change_application;
 mod change_description;
 mod change_summary;
+mod clipboard;
 mod component;
 mod component_copies;
 mod component_kind;
@@ -23,6 +24,7 @@ mod criteria;
 mod deletion;
 mod derivation;
 mod derived_outputs;
+mod door_creation;
 mod general_material;
 mod hatch_orientation;
 mod id_counters;
@@ -32,10 +34,18 @@ mod line_types;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
+mod opening_creation;
+mod opening_fit;
+mod opening_flip;
+mod opening_move;
+mod opening_multiply;
+mod opening_rehost;
+mod opening_type_values;
 mod parameter_schema;
 mod pen_sets;
 mod plan_attributes;
 pub mod plane;
+pub mod polygon;
 mod project_settings;
 mod provenance;
 mod record_replacement;
@@ -43,6 +53,12 @@ mod reference_side_switch;
 mod representation;
 mod restoration;
 mod side_surfaces;
+mod slab_creation;
+mod slab_cutout;
+mod slab_edit;
+mod slab_from_walls;
+mod slab_polygon;
+mod slab_slope;
 mod split_objects;
 mod storey_change;
 mod storey_move;
@@ -55,6 +71,7 @@ mod wall_curve;
 mod wall_offset;
 mod wall_split;
 mod wall_trim;
+mod window_creation;
 mod writing;
 
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
@@ -66,17 +83,34 @@ pub use cad_attribute_change::{
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
-    ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewWall, ProjectChange,
-    apply_change, apply_change_from, check_change,
+    ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
+    ProjectChange, apply_change, apply_change_from, check_change,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
     summarize_project_change,
 };
+pub use clipboard::Clipboard;
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
+pub use component::opening::reveal::OpeningReveal;
+pub use component::opening::typed::{
+    DivisionBar, DivisionField, DoorFrame, DoorFrameKind, DoorKind, DoorLeaf, DoorParts,
+    FieldHinge, FieldOperation, LeafCutout, LeafKind, OpeningKind, OpeningParameters, SwingArc,
+    SwingSymbol, WallSide, WindowDivision, WindowFrame, WindowGlazing, WindowParts, WindowSill,
+    derive_opening_parameters,
+};
+pub use component::opening::types::{ValueOrigin, parameter_origins};
+pub use component::renovation::{
+    PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,
+    plan_status as renovation_plan_status,
+};
+pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
+pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
+pub use component::slab::slopes::SlabSlope;
+pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, component_module};
 pub use component_kind::ComponentKind;
@@ -92,6 +126,7 @@ pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
     QuantitySummary, derive_project_outputs,
 };
+pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use object_parameters::{
@@ -100,7 +135,14 @@ pub use object_parameters::{
     check_tool_setting, object_parameters, parameter_list, parameter_record_path,
     preset_parameter_list, tool_standard_values,
 };
+pub use opening_creation::OpeningAnchor;
+pub use opening_flip::{OpeningFlip, OpeningFlipKind};
+pub use opening_move::OpeningMove;
+pub use opening_multiply::MultiplyOpening;
+pub use opening_rehost::OpeningRehost;
+pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
+pub use pen_sets::colors_by_renovation_status;
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
     derive_hatch_patterns, derive_pens,
@@ -120,6 +162,10 @@ pub use representation::{
     ProvenanceLog, Storey, View, ViewOverride, load_project,
 };
 pub use restoration::RecordRestoration;
+pub use slab_cutout::NewSlabCutout;
+pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};
+pub use slab_from_walls::{SlabFromWalls, WallEdge};
+pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
@@ -130,6 +176,7 @@ pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
 pub use wall_split::WallSplit;
 pub use wall_trim::WallTrim;
+pub use window_creation::NewWindow;
 
 pub fn validate_project_path(
     source: impl AsRef<Path>,

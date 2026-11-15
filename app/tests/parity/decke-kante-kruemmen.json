@@ -1,0 +1,1593 @@
+{
+  "about": "„Kante krümmen“ (#311) in einer Decke von 6 × 4 m mit einer Aussparung: eine Kante des Umrisses durch einen Punkt außen, eine Kante der Aussparung, die Kante des Umrisses wieder gerade, ein Punkt auf ihrer Linie jenseits ihrer Enden (Fehler), Rückgängig und Wiederholen.",
+  "folder": "decke-kante-kruemmen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "decke-kante-kruemmen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                4.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                4.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "decke-kante-kruemmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSlabCutout",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": [
+            {
+              "point": [
+                1.0,
+                1.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                2.0,
+                1.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                2.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                1.0,
+                2.0
+              ],
+              "bulge": 0.0
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "decke-kante-kruemmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Aussparung anlegen",
+            "undoSteps": [
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "curveEdge",
+            "edge": 1,
+            "through": [
+              7.0,
+              2.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "decke-kante-kruemmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kante krümmen",
+            "undoSteps": [
+              "Kante krümmen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.109972080349927,
+                        0.08741277310190942
+                      ],
+                      [
+                        6.214860551148492,
+                        0.18086468614490103
+                      ],
+                      [
+                        6.31433421905484,
+                        0.2800606575908944
+                      ],
+                      [
+                        6.408078988380943,
+                        0.38468746859960357
+                      ],
+                      [
+                        6.495798852872688,
+                        0.49441475204090013
+                      ],
+                      [
+                        6.577216830372172,
+                        0.608896035654205
+                      ],
+                      [
+                        6.6520758374099875,
+                        0.7277698360610603
+                      ],
+                      [
+                        6.720139500965864,
+                        0.8506608001764462
+                      ],
+                      [
+                        6.781192904834496,
+                        0.9771808904147559
+                      ],
+                      [
+                        6.835043268239849,
+                        1.1069306099480485
+                      ],
+                      [
+                        6.8815205545551414,
+                        1.2395002641477293
+                      ],
+                      [
+                        6.9204780082064605,
+                        1.3744712542265671
+                      ],
+                      [
+                        6.951792618064674,
+                        1.5114173989962703
+                      ],
+                      [
+                        6.97536550586244,
+                        1.6499062805670683
+                      ],
+                      [
+                        6.9911222384098775,
+                        1.7895006097401585
+                      ],
+                      [
+                        6.99901306262303,
+                        1.9297596067816807
+                      ],
+                      [
+                        6.99901306262303,
+                        2.0702403932183193
+                      ],
+                      [
+                        6.9911222384098775,
+                        2.210499390259841
+                      ],
+                      [
+                        6.97536550586244,
+                        2.3500937194329317
+                      ],
+                      [
+                        6.951792618064674,
+                        2.4885826010037295
+                      ],
+                      [
+                        6.9204780082064605,
+                        2.625528745773433
+                      ],
+                      [
+                        6.8815205545551414,
+                        2.760499735852271
+                      ],
+                      [
+                        6.835043268239849,
+                        2.8930693900519513
+                      ],
+                      [
+                        6.781192904834496,
+                        3.0228191095852432
+                      ],
+                      [
+                        6.720139500965864,
+                        3.1493391998235536
+                      ],
+                      [
+                        6.6520758374099875,
+                        3.2722301639389397
+                      ],
+                      [
+                        6.577216830372172,
+                        3.3911039643457954
+                      ],
+                      [
+                        6.495798852872688,
+                        3.5055852479591003
+                      ],
+                      [
+                        6.408078988380943,
+                        3.6153125314003964
+                      ],
+                      [
+                        6.31433421905484,
+                        3.719939342409105
+                      ],
+                      [
+                        6.214860551148492,
+                        3.819135313855099
+                      ],
+                      [
+                        6.109972080349927,
+                        3.912587226898091
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.5
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "cutout",
+            "index": 0
+          },
+          "operation": {
+            "kind": "curveEdge",
+            "edge": 0,
+            "through": [
+              1.5,
+              0.8
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "decke-kante-kruemmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kante krümmen",
+            "undoSteps": [
+              "Kante krümmen",
+              "Kante krümmen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.109972080349927,
+                        0.08741277310190942
+                      ],
+                      [
+                        6.214860551148492,
+                        0.18086468614490103
+                      ],
+                      [
+                        6.31433421905484,
+                        0.2800606575908944
+                      ],
+                      [
+                        6.408078988380943,
+                        0.38468746859960357
+                      ],
+                      [
+                        6.495798852872688,
+                        0.49441475204090013
+                      ],
+                      [
+                        6.577216830372172,
+                        0.608896035654205
+                      ],
+                      [
+                        6.6520758374099875,
+                        0.7277698360610603
+                      ],
+                      [
+                        6.720139500965864,
+                        0.8506608001764462
+                      ],
+                      [
+                        6.781192904834496,
+                        0.9771808904147559
+                      ],
+                      [
+                        6.835043268239849,
+                        1.1069306099480485
+                      ],
+                      [
+                        6.8815205545551414,
+                        1.2395002641477293
+                      ],
+                      [
+                        6.9204780082064605,
+                        1.3744712542265671
+                      ],
+                      [
+                        6.951792618064674,
+                        1.5114173989962703
+                      ],
+                      [
+                        6.97536550586244,
+                        1.6499062805670683
+                      ],
+                      [
+                        6.9911222384098775,
+                        1.7895006097401585
+                      ],
+                      [
+                        6.99901306262303,
+                        1.9297596067816807
+                      ],
+                      [
+                        6.99901306262303,
+                        2.0702403932183193
+                      ],
+                      [
+                        6.9911222384098775,
+                        2.210499390259841
+                      ],
+                      [
+                        6.97536550586244,
+                        2.3500937194329317
+                      ],
+                      [
+                        6.951792618064674,
+                        2.4885826010037295
+                      ],
+                      [
+                        6.9204780082064605,
+                        2.625528745773433
+                      ],
+                      [
+                        6.8815205545551414,
+                        2.760499735852271
+                      ],
+                      [
+                        6.835043268239849,
+                        2.8930693900519513
+                      ],
+                      [
+                        6.781192904834496,
+                        3.0228191095852432
+                      ],
+                      [
+                        6.720139500965864,
+                        3.1493391998235536
+                      ],
+                      [
+                        6.6520758374099875,
+                        3.2722301639389397
+                      ],
+                      [
+                        6.577216830372172,
+                        3.3911039643457954
+                      ],
+                      [
+                        6.495798852872688,
+                        3.5055852479591003
+                      ],
+                      [
+                        6.408078988380943,
+                        3.6153125314003964
+                      ],
+                      [
+                        6.31433421905484,
+                        3.719939342409105
+                      ],
+                      [
+                        6.214860551148492,
+                        3.819135313855099
+                      ],
+                      [
+                        6.109972080349927,
+                        3.912587226898091
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.5
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.4
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "curveEdge",
+            "edge": 1,
+            "through": [
+              6.0,
+              3.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "decke-kante-kruemmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kante krümmen",
+            "undoSteps": [
+              "Kante krümmen",
+              "Kante krümmen",
+              "Kante krümmen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.4
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "curveEdge",
+            "edge": 1,
+            "through": [
+              6.0,
+              5.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: no arc of edge 1 in the outline of slab-001 runs through (6, 5): it lies on the line of the edge, but not between its ends"
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "decke-kante-kruemmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kante krümmen",
+            "undoSteps": [
+              "Kante krümmen",
+              "Kante krümmen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": "Kante krümmen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.109972080349927,
+                        0.08741277310190942
+                      ],
+                      [
+                        6.214860551148492,
+                        0.18086468614490103
+                      ],
+                      [
+                        6.31433421905484,
+                        0.2800606575908944
+                      ],
+                      [
+                        6.408078988380943,
+                        0.38468746859960357
+                      ],
+                      [
+                        6.495798852872688,
+                        0.49441475204090013
+                      ],
+                      [
+                        6.577216830372172,
+                        0.608896035654205
+                      ],
+                      [
+                        6.6520758374099875,
+                        0.7277698360610603
+                      ],
+                      [
+                        6.720139500965864,
+                        0.8506608001764462
+                      ],
+                      [
+                        6.781192904834496,
+                        0.9771808904147559
+                      ],
+                      [
+                        6.835043268239849,
+                        1.1069306099480485
+                      ],
+                      [
+                        6.8815205545551414,
+                        1.2395002641477293
+                      ],
+                      [
+                        6.9204780082064605,
+                        1.3744712542265671
+                      ],
+                      [
+                        6.951792618064674,
+                        1.5114173989962703
+                      ],
+                      [
+                        6.97536550586244,
+                        1.6499062805670683
+                      ],
+                      [
+                        6.9911222384098775,
+                        1.7895006097401585
+                      ],
+                      [
+                        6.99901306262303,
+                        1.9297596067816807
+                      ],
+                      [
+                        6.99901306262303,
+                        2.0702403932183193
+                      ],
+                      [
+                        6.9911222384098775,
+                        2.210499390259841
+                      ],
+                      [
+                        6.97536550586244,
+                        2.3500937194329317
+                      ],
+                      [
+                        6.951792618064674,
+                        2.4885826010037295
+                      ],
+                      [
+                        6.9204780082064605,
+                        2.625528745773433
+                      ],
+                      [
+                        6.8815205545551414,
+                        2.760499735852271
+                      ],
+                      [
+                        6.835043268239849,
+                        2.8930693900519513
+                      ],
+                      [
+                        6.781192904834496,
+                        3.0228191095852432
+                      ],
+                      [
+                        6.720139500965864,
+                        3.1493391998235536
+                      ],
+                      [
+                        6.6520758374099875,
+                        3.2722301639389397
+                      ],
+                      [
+                        6.577216830372172,
+                        3.3911039643457954
+                      ],
+                      [
+                        6.495798852872688,
+                        3.5055852479591003
+                      ],
+                      [
+                        6.408078988380943,
+                        3.6153125314003964
+                      ],
+                      [
+                        6.31433421905484,
+                        3.719939342409105
+                      ],
+                      [
+                        6.214860551148492,
+                        3.819135313855099
+                      ],
+                      [
+                        6.109972080349927,
+                        3.912587226898091
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.5
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.4
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "decke-kante-kruemmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kante krümmen",
+            "undoSteps": [
+              "Kante krümmen",
+              "Kante krümmen",
+              "Kante krümmen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.4
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

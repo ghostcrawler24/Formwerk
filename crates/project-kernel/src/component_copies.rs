@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::Object3d;
 use crate::ProjectSnapshot;
+use crate::component::slab::outline::write_old_outline;
 use crate::connection::rename_connections;
 use crate::id_counters::{IdAssignment, id_prefix};
 use crate::representation::{block_folder_path, block_record_path};
@@ -62,6 +63,8 @@ pub(crate) fn copy_round<'a>(
         if let Some(fields) = json.as_object_mut() {
             fields.insert("id".into(), Value::from(id.as_str()));
         }
+        // A copy of a slab in the old format is written as an outline (US 78).
+        write_old_outline(&mut json);
         let path = match object.host_reference() {
             Some(host) => {
                 if let Some(host_ref) = json.pointer_mut("/references/hostRef") {
@@ -88,7 +91,10 @@ pub(crate) fn copy_round<'a>(
 
 /// `block` and every 3D Object that sits in it through `references.hostRef`, at any depth,
 /// level by level in the order of the snapshot.
-fn with_hosted<'a>(snapshot: &'a ProjectSnapshot, block: &'a Object3d) -> Vec<&'a Object3d> {
+pub(crate) fn with_hosted<'a>(
+    snapshot: &'a ProjectSnapshot,
+    block: &'a Object3d,
+) -> Vec<&'a Object3d> {
     let mut all = vec![block];
     let mut level = vec![block.id()];
     while !level.is_empty() {

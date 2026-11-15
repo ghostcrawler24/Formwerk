@@ -9,7 +9,7 @@
  * `src/workspace/ToolRegistry.ts`), in its order. The end-to-end tests cannot import the app;
  * `tests/tool-registry.test.tsx` checks that this list is the same.
  */
-export type ToolName = "Auswahl" | "Wand" | "Messen" | "Markierungsbereich";
+export type ToolName = "Auswahl" | "Wand" | "Decke" | "Fenster" | "Tür" | "Messen" | "Markierungsbereich";
 
 /** The input aids of M3.2: snapping, grid and user origin. */
 export type SnapName =

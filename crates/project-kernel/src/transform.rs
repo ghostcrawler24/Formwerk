@@ -1,5 +1,5 @@
 //! „Transformieren“ (`TransformObjects`): components with an axis in the project's
-//! coordinate frame go through one [`Transformation`] in plan, e.g. „Drehen“. Only x and y of
+//! coordinate frame, a slab with its outline (and cut-outs) in the same way (#306), go through one [`Transformation`] in plan, e.g. „Drehen“. Only x and y of
 //! each axis point change, rounded to 1e-9 m; everything else in their records stays as it
 //! was, fields the kernel does not know, their order and the arc angle included. Subblocks
 //! lie in the coordinate frame of their host, so they go along without a change to their
@@ -27,7 +27,9 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::component::placement::CoordinateFrame;
+use crate::component::placement::{
+    CoordinateFrame, has_plan_points, plan_directions_mut, plan_points_mut, turn_bulges,
+};
 use crate::component_copies::copy_round;
 use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
@@ -225,18 +227,14 @@ fn components<'a>(
             .record(object.record_path())
             .and_then(ProjectRecord::json);
         let frame = json.and_then(CoordinateFrame::of);
-        let axis = json
-            .and_then(|json| json.pointer("/placement/axis"))
-            .and_then(Value::as_array);
+        // The axis of a wall or the outline of a slab (#306).
+        let on_plan = json.is_some_and(has_plan_points);
         // „Erhöhen“ changes `parameters.baseOffset` as well, so it needs them.
         let parameters = json
             .and_then(|json| json.get("parameters"))
             .and_then(Value::as_object);
         let raised = matches!(transformation, Transformation::Raise { .. });
-        if frame != Some(CoordinateFrame::Project)
-            || axis.is_none()
-            || (raised && parameters.is_none())
-        {
+        if frame != Some(CoordinateFrame::Project) || !on_plan || (raised && parameters.is_none()) {
             return Err(ProjectKernelError::invalid_change(format!(
                 "{} has no axis in plan to {}",
                 object.id(),
@@ -269,13 +267,12 @@ fn transformed<'a>(
         return edits;
     }
     for component in components {
-        if let Some(axis) = edits
-            .object_mut(component.id())
-            .and_then(|record| record.pointer_mut("/placement/axis"))
-            .and_then(Value::as_array_mut)
-        {
-            for point in axis.iter_mut().filter_map(Value::as_array_mut) {
+        if let Some(record) = edits.object_mut(component.id()) {
+            for point in plan_points_mut(record) {
                 transform_point(transformation, point);
+            }
+            for direction in plan_directions_mut(record) {
+                transform_direction(transformation, direction);
             }
         }
     }
@@ -342,6 +339,22 @@ fn transform_point(transformation: &Transformation, point: &mut [Value]) {
     point[1] = json_number(round_coordinate(new_y));
 }
 
+/// Turns the direction `direction`, `[dx, dy]` of a slope arrow (#314), as `transformation`
+/// turns the plan, rounded: a rotation by its angle, a mirroring at its axis; a move leaves
+/// it. A direction without readable dx and dy stays as it is, for validation to report.
+fn transform_direction(transformation: &Transformation, direction: &mut [Value]) {
+    let (Some(dx), Some(dy)) = (
+        direction.first().and_then(Value::as_f64),
+        direction.get(1).and_then(Value::as_f64),
+    ) else {
+        return;
+    };
+    let [origin_x, origin_y] = transformation.plan_point([0.0, 0.0]);
+    let [x, y] = transformation.plan_point([dx, dy]);
+    direction[0] = json_number(round_coordinate(x - origin_x));
+    direction[1] = json_number(round_coordinate(y - origin_y));
+}
+
 /// Raises the record `json` of a component by `difference` metres: `parameters.baseOffset`
 /// (0 when missing, then added at the end) and the z of every axis point change by it,
 /// rounded to 1e-9 m, so z stays the elevation of the Base Storey plus the offset. A z or an
@@ -398,6 +411,9 @@ fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored:
         }
         if let Some(record) = edits.object_mut(id) {
             swap_start_and_end(record);
+            // A slab keeps the order of its points, so its pieces keep their numbers; its
+            // arcs bulge to the other side.
+            turn_bulges(record);
         }
     }
     edits.swap_ends(mirrored);

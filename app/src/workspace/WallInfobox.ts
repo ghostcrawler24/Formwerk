@@ -290,7 +290,8 @@ export interface WallFieldChanges {
  * „Dicke“ (a length, read only while the parameter list says the thickness does not apply,
  * i.e. with an Assembly, then the total thickness of the Assembly), „Höhe“ (a length, read
  * only while the height does not apply, i.e. with a Top Storey, then the resolved height up
- * to it) and „Bezugsseite“ (the label of its option, with the button to switch on). Each
+ * to it), „Bezugsseite“ (the label of its option, with the button to switch on) and „Bezugsgeschoss“
+ * (a choice of the Storeys, not for the presets, #324). Each
  * field takes its label from the parameter list; one whose parameter the list lacks, or
  * whose length `source` lacks, is left out. Further fields come in here.
  */
@@ -355,6 +356,32 @@ export function wallFields(
       label: side.label,
       value: side.options.find((option) => option.value === value)?.label ?? String(value ?? ""),
       onNext: change.referenceSide,
+    });
+  }
+  // The Base Storey of a wall of the project (#324); the presets have none.
+  const baseStorey = parameterOf(source, "baseStorey");
+  if (baseStorey !== undefined && valueOf(source.values, "baseStorey") !== undefined) {
+    const value = sourceValue(source, "baseStorey");
+    fields.push({
+      kind: "choice",
+      id: "base-storey",
+      label: baseStorey.label,
+      value: typeof value === "string" ? value : "",
+      options: baseStorey.options.map(({ value: option, label }) => ({ value: option, label })),
+      onChoose: (chosen) => change.parameter("baseStorey", chosen),
+    });
+  }
+  // The Renovation Status of every component (#319), after the fields of the wall.
+  const status = parameterOf(source, "renovationStatus");
+  if (status !== undefined) {
+    const value = sourceValue(source, "renovationStatus");
+    fields.push({
+      kind: "choice",
+      id: "renovation-status",
+      label: status.label,
+      value: typeof value === "string" ? value : "",
+      options: status.options.map(({ value: option, label }) => ({ value: option, label })),
+      onChoose: (chosen) => change.parameter("renovationStatus", chosen),
     });
   }
   return fields;

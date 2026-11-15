@@ -1,4 +1,4 @@
-import type { InfoboxField } from "./contract";
+import type { InfoboxField, InfoboxLengthField } from "./contract";
 
 /** The kinds of infobox field, e.g. `length`. */
 export type InfoboxFieldKind = InfoboxField["kind"];
@@ -36,6 +36,7 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
       symbol: field.format.symbol,
       readOnly: field.readOnly ?? false,
       note: field.note ?? null,
+      overridden: field.override !== undefined,
     }),
     live: (field, latest) => {
       const current = () => {
@@ -50,6 +51,7 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
           parse: (text) => current().format.parse(text),
         },
         onCommit: (metres) => current().onCommit(metres),
+        ...liveOverride(field, current),
       };
     },
   },
@@ -72,6 +74,7 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
       options: field.options,
       readOnly: field.readOnly ?? false,
       note: field.note ?? null,
+      overridden: field.override !== undefined,
     }),
     live: (field, latest) => ({
       ...field,
@@ -79,9 +82,31 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
         const found = latest();
         return found?.kind === "choice" ? found.onChoose(value) : undefined;
       },
+      ...liveOverride(field, () => {
+        const found = latest();
+        return found?.kind === "choice" ? found : field;
+      }),
     }),
   },
 };
+
+/**
+ * The marking of a value that overrides its type (#345) of `field`, its buttons calling those
+ * of `current()`; nothing without one.
+ */
+function liveOverride(
+  field: Pick<InfoboxLengthField, "override">,
+  current: () => Pick<InfoboxLengthField, "override">,
+): Pick<InfoboxLengthField, "override"> {
+  return field.override === undefined
+    ? {}
+    : {
+        override: {
+          onTakeIntoType: () => current().override?.onTakeIntoType(),
+          onResetToType: () => current().override?.onResetToType(),
+        },
+      };
+}
 
 /** The handling of the kind of `field`. */
 function kindOf<F extends InfoboxField>(field: F): InfoboxKind<F> {

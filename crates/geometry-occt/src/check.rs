@@ -1,7 +1,9 @@
 //! Checks of every operation of a solid before OpenCascade sees it (ADR 0002, ADR 0006).
 //! An extrusion fails with the first defect in this order: coordinates out of range,
 //! vector not upwards, degenerate segments, open profile, profile touching itself, names
-//! not one per segment. A union or difference is as valid as its operands.
+//! not one per segment. A union or difference is as valid as its operands. A trim fails
+//! with the first defect of the solid it trims, then of its plane: coordinates out of
+//! range, normal without length, nothing of the solid behind the plane.
 //!
 //! Self-intersection is exact for lines and arcs: two segments that do not meet at a
 //! corner must stay [`OpenCascadeEngine::MIN_DIMENSION`] apart, and two that meet at a
@@ -9,8 +11,8 @@
 
 use std::f64::consts::TAU;
 
-use geometry::{Profile, Segment, Solid, SolidDefect, circle_through};
-use glam::DVec2;
+use geometry::{Plane, Profile, Segment, Solid, SolidDefect, circle_through};
+use glam::{DVec2, DVec3};
 
 use crate::OpenCascadeEngine;
 
@@ -37,6 +39,52 @@ pub(crate) fn check_solid(solid: &Solid) -> Result<(), SolidDefect> {
             check_solid(first)?;
             check_solid(second)
         }
+        Solid::Trim { solid, plane, .. } => {
+            check_solid(solid)?;
+            check_trim(solid, plane)
+        }
+    }
+}
+
+fn check_trim(solid: &Solid, plane: &Plane) -> Result<(), SolidDefect> {
+    let in_range = |value: f64| value.is_finite() && value.abs() <= MAX;
+    if !plane.point.into_iter().chain(plane.normal).all(in_range) {
+        return Err(SolidDefect::OutOfRange);
+    }
+    let normal = DVec3::from(plane.normal)
+        .try_normalize()
+        .ok_or(SolidDefect::ZeroNormal)?;
+    // How far the solid reaches behind the plane.
+    let behind = reach(solid, -normal) + DVec3::from(plane.point).dot(normal);
+    if behind < MIN {
+        return Err(SolidDefect::TrimmedAway);
+    }
+    Ok(())
+}
+
+/// How far the solid reaches in `direction` (a unit vector): the largest dot product of
+/// one of its points with it, or an upper bound of it. Exact for extrusions and unions; a
+/// difference counts as its first solid and a trim as the solid it trims. Expects a solid
+/// that passed [`check_solid`].
+pub(crate) fn reach(solid: &Solid, direction: DVec3) -> f64 {
+    match solid {
+        Solid::Extrude {
+            profile, vector, ..
+        } => {
+            let across = direction.truncate();
+            let corners = profile
+                .edges()
+                .filter_map(|(from, segment)| Curve::new(from, segment))
+                .flat_map(|curve| [Some(curve.from()), curve.farthest_along(across)])
+                .flatten();
+            let in_plane = corners
+                .map(|corner| corner.dot(across))
+                .fold(f64::NEG_INFINITY, f64::max);
+            in_plane + profile.z * direction.z + DVec3::from(*vector).dot(direction).max(0.0)
+        }
+        Solid::Union(first, second) => reach(first, direction).max(reach(second, direction)),
+        Solid::Difference(kept, _) => reach(kept, direction),
+        Solid::Trim { solid, .. } => reach(solid, direction),
     }
 }
 
@@ -164,6 +212,18 @@ impl Curve {
                 centre + DVec2::new(angle.cos(), angle.sin()) * radius
             }
         }
+    }
+
+    /// The point of an arc that lies farthest along `direction`, if it is no end of the
+    /// arc; `None` for a line or a direction without length.
+    fn farthest_along(&self, direction: DVec2) -> Option<DVec2> {
+        let Self::Arc { centre, radius, .. } = *self else {
+            return None;
+        };
+        let direction = direction.try_normalize()?;
+        let angle = direction.y.atan2(direction.x);
+        self.covers_angle(angle)
+            .then(|| centre + direction * radius)
     }
 
     /// Unit direction of travel at `point` on the curve.

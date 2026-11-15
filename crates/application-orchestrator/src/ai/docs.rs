@@ -166,7 +166,7 @@ fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String
     if module.parameter_list().is_none() {
         text.push_str(
             "\nDie übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest \
-             nur die Beschreibung, den Record liest read_project_file.\n",
+             nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.\n",
         );
     }
     text.push_str("\n## Regeln\n\n");

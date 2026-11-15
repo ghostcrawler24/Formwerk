@@ -51,6 +51,29 @@ test("the Pet Palette offers the Edit Actions of the list on each kind of hotspo
     ["Erhöhen", null, null],
     ["Versetzen", null, "Nur eine Wand auf einmal lässt sich versetzen."],
     ["Multiplizieren", "Ctrl+U", null],
+    // #310: refused beyond a slab only where the hotspot is known.
+    ["Polygon addieren", null, "Nur an einer Decke."],
+    ["Polygon abziehen", null, "Nur an einer Decke."],
+    // #315 and #314: only at one slab.
+    ["Teilungslinie", null, "Nur an einer Decke auf einmal lässt sich eine Teilungslinie setzen."],
+    ["Gefälle", null, "Nur an einer Decke auf einmal lässt sich ein Gefälle setzen."],
+  ]);
+  expect(shown(petPaletteActions("body", ONE, WALLS)).at(-1)).toEqual([
+    "Gefälle",
+    null,
+    "Nur an einer Decke lässt sich ein Gefälle setzen.",
+  ]);
+  // #315: at the line of a slope divider of a selected slab; „Drehen“ since US 50.
+  expect(shown(petPaletteActions("slopeDivider", new Set(["slab-001"]), WALLS))).toEqual([
+    ["Verschieben", null, null],
+    ["Drehen", null, null],
+    ["Löschen", null, null],
+  ]);
+  // #314: at the shaft of a slope arrow of a selected slab.
+  expect(shown(petPaletteActions("slopeArrow", new Set(["slab-001"]), WALLS))).toEqual([
+    ["Verschieben", null, null],
+    ["Drehen", null, null],
+    ["Löschen", null, null],
   ]);
   expect(shown(petPaletteActions("endpoint", BOTH, WALLS)).at(-1)).toEqual([
     "Schnittpunkt",

@@ -21,6 +21,7 @@ const TOLERANCE: f64 = 1e-5;
 /// from its left face, which is its axis: the faces lie at y = 0, -0.1, -0.3 and -0.35.
 fn three_layers() -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],

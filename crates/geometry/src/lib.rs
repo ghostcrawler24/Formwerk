@@ -13,30 +13,43 @@
 //! At an L corner ([`WallCorner`]) and a T joint ([`WallTee`]) the layers of both walls are
 //! cut against each other by the intersection priority of their Building Materials, also on
 //! arc walls, before solids and plan cut are made from them; a core layer wins against a
-//! finish whatever their priorities ([`LayerKind`]).
+//! finish whatever their priorities ([`LayerKind`]). Where the foot or head of a wall lies in
+//! a slab, their layers are cut against each other by the same rules, the slab's layer
+//! running through at the same rank (#316, [`WallBody::layer_solids_meeting`],
+//! [`SlabBody::layer_solids_meeting`]).
 //!
 //! Every face of a solid carries a name through the engine, and the display mesh groups
 //! its triangles by them (ADR 0007): the faces of a wall's layers are named after the
 //! wall's Element Sides (`left`, `right`, `start`, `end`, `top`, `bottom`).
 //!
-//! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]);
-//! this crate reads no Project Records (ADR 0004).
+//! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]), the
+//! slabs from its typed slab parameters ([`SlabBody`], one extrusion per layer of the
+//! outline); this crate reads no Project Records (ADR 0004).
 
 use std::error::Error;
 use std::fmt;
 
-use project_kernel::{ProjectSnapshot, derive_wall_parameters};
+use project_kernel::{ProjectSnapshot, derive_slab_parameters, derive_wall_parameters};
 
 mod buffer_geometry;
 pub mod contract;
 mod corner;
+mod door_body;
 mod plan_lines;
+mod slab_body;
+mod slab_joint;
 mod solid;
 mod wall_body;
+mod wall_opening;
+mod window_body;
 
+pub use door_body::DoorBody;
 pub use plan_lines::{PlanLine, PlanLineKind};
-pub use solid::{FaceNames, Profile, Segment, Solid, circle_through};
+pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
+pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
+pub use wall_opening::{Reveal, WallOpening};
+pub use window_body::{DivisionBody, FieldBody, SillBody, WindowBody};
 
 /// Height of the floor plan's cut plane above the elevation of its Storey (metres); fixed
 /// in M3, set per View from M14 on.
@@ -124,8 +137,8 @@ pub enum GeometryError {
 /// What makes a [`Solid`] invalid for an engine ([`GeometryError::InvalidSolid`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SolidDefect {
-    /// A coordinate of a profile or an extrusion vector is not a number or beyond the
-    /// largest extent the engine builds.
+    /// A coordinate of a profile, an extrusion vector or a trim's plane is not a number or
+    /// beyond the largest extent the engine builds.
     OutOfRange,
     /// A profile has no segment, a segment is shorter than the smallest dimension the
     /// engine builds, or an arc's three points (nearly) lie on one line.
@@ -139,6 +152,18 @@ pub enum SolidDefect {
     NotUpward,
     /// An extrusion does not have one name per segment of its profile ([`FaceNames`]).
     Unnamed,
+    /// The normal of a trim's plane has no length ([`Plane`]).
+    ZeroNormal,
+    /// A trim's plane cuts away all of the solid, or all but less than the smallest
+    /// dimension the engine builds.
+    TrimmedAway,
+    /// The plane of a slope of a slab runs along the extrusion of its layers, so that it
+    /// cuts no top face off them (#314).
+    PlaneAlongExtrusion,
+    /// The top of a layer in slope of a slab reaches its underside somewhere in its slope
+    /// area, so that the layer runs out to no thickness and the layers above it would press
+    /// into those below.
+    LayerRunsOut,
 }
 
 impl fmt::Display for SolidDefect {
@@ -150,6 +175,10 @@ impl fmt::Display for SolidDefect {
             Self::SelfIntersecting => "a profile crosses or touches itself",
             Self::NotUpward => "an extrusion does not point upwards",
             Self::Unnamed => "an extrusion does not have one name per profile segment",
+            Self::ZeroNormal => "the plane of a trim has a normal without length",
+            Self::TrimmedAway => "the plane of a trim cuts the whole solid away",
+            Self::PlaneAlongExtrusion => "the plane of a slope runs along the extrusion",
+            Self::LayerRunsOut => "a layer in slope runs out to no thickness",
         })
     }
 }
@@ -185,22 +214,47 @@ pub trait GeometryEngine {
 }
 
 /// Builds every wall the Project Kernel offers typed wall parameters for and returns the
-/// display mesh of each of its layers, cut at its L corners, or one error for a wall that
-/// fails, in the order of the snapshot's 3D Objects. A wall without readable parameters is
-/// left out; the kernel
+/// display mesh of each of its layers, cut at its L corners and by the slabs it meets (#316),
+/// or one error for a wall that fails, in the order of the snapshot's 3D Objects. A wall
+/// without readable parameters is left out; the kernel
 /// reports it as a Validation Error.
 pub fn wall_meshes(
     engine: &dyn GeometryEngine,
     snapshot: &ProjectSnapshot,
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
     let walls = derive_wall_parameters(snapshot);
+    let slabs = derive_slab_parameters(snapshot);
     walls
         .iter()
-        .flat_map(
-            |wall| match WallBody::joined(wall, &walls).display_meshes(engine) {
+        .flat_map(|wall| {
+            match WallBody::joined(wall, &walls)
+                .display_meshes_meeting(&SlabBody::meeting(wall, &slabs), engine)
+            {
                 Ok(meshes) => meshes.into_iter().map(Ok).collect(),
                 Err(error) => vec![Err(error)],
-            },
-        )
+            }
+        })
+        .collect()
+}
+
+/// Builds every slab the Project Kernel offers typed slab parameters for and returns the
+/// display mesh of each of its layers, cut by the walls that meet it (#316), or one error for
+/// a slab that fails, in the order of the snapshot's 3D Objects (#303). A slab without
+/// readable parameters is left out; the kernel reports it as a Validation Error.
+pub fn slab_meshes(
+    engine: &dyn GeometryEngine,
+    snapshot: &ProjectSnapshot,
+) -> Vec<Result<DisplayMesh, GeometryError>> {
+    let walls = derive_wall_parameters(snapshot);
+    derive_slab_parameters(snapshot)
+        .iter()
+        .flat_map(|slab| {
+            match SlabBody::from(slab)
+                .display_meshes_meeting(&WallBody::meeting(slab, &walls), engine)
+            {
+                Ok(meshes) => meshes.into_iter().map(Ok).collect(),
+                Err(error) => vec![Err(error)],
+            }
+        })
         .collect()
 }

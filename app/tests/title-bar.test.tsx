@@ -40,6 +40,7 @@ test("the title bar holds the logo, the menus in their order, the project name a
   expect(within(bar).getByRole("heading", { name: "Musterhaus" })).toBeInTheDocument();
   expect(buttonNames(bar)).toEqual([
     "Projekt",
+    "Bearbeiten",
     "Attribute",
     "Einstellungen",
     // The switches of the panels (#235), in the order of the panels.

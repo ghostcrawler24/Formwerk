@@ -130,6 +130,7 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("referenceOffset", ParameterGroup::Geometry),
             ("arcAngle", ParameterGroup::Geometry),
             ("inclination", ParameterGroup::Geometry),
+            ("baseStorey", ParameterGroup::Storeys),
             ("baseOffset", ParameterGroup::Storeys),
             ("topStorey", ParameterGroup::Storeys),
             ("topOffset", ParameterGroup::Storeys),
@@ -151,6 +152,7 @@ fn the_parameter_list_of_the_wall_names_key_group_kind_bounds_and_condition() {
             ("sideSurfaces.end", ParameterGroup::Surfaces),
             ("sideSurfaces.top", ParameterGroup::Surfaces),
             ("sideSurfaces.bottom", ParameterGroup::Surfaces),
+            ("renovationStatus", ParameterGroup::General),
             ("description", ParameterGroup::General),
         ]
     );
@@ -296,6 +298,7 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("referenceOffset".to_string(), None),
             ("arcAngle".to_string(), Some(number(0.0))),
             ("inclination".to_string(), Some(number(0.0))),
+            ("baseStorey".to_string(), Some(text("storey-ground"))),
             ("baseOffset".to_string(), Some(number(0.0))),
             ("topStorey".to_string(), None),
             ("topOffset".to_string(), None),
@@ -320,17 +323,18 @@ fn the_values_of_a_wall_come_from_its_record() {
             ("sideSurfaces.end".to_string(), None),
             ("sideSurfaces.top".to_string(), None),
             ("sideSurfaces.bottom".to_string(), None),
+            ("renovationStatus".to_string(), Some(text("new"))),
             ("description".to_string(), None),
         ]
     );
     let wall_002 = values("wall-002");
     assert_eq!(
-        wall_002[9],
+        wall_002[10],
         ("structure".to_string(), Some(text("assembly")))
     );
-    assert_eq!(wall_002[10], ("thickness".to_string(), None));
+    assert_eq!(wall_002[11], ("thickness".to_string(), None));
     assert_eq!(
-        wall_002[12],
+        wall_002[13],
         (
             "assemblyRef".to_string(),
             Some(text("assembly-exterior-wall"))
@@ -948,5 +952,49 @@ fn applicable_settings_leave_out_what_does_not_apply_with_the_others_and_empty_v
     assert_eq!(
         kept,
         ["structure", "assemblyRef", "referenceSide", "colour"]
+    );
+}
+
+#[test]
+fn a_lower_wall_than_its_door_is_valid_with_a_warning_and_the_door_stays_as_it_is() {
+    let fixture = ProjectFixture::new();
+    for path in [
+        "objects/wall-001/object.json",
+        "objects/wall-001/door-001.json",
+    ] {
+        fixture.write(
+            path,
+            std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../fixtures/valid-wall-hosted-opening")
+                    .join(path),
+            )
+            .unwrap(),
+        );
+    }
+    let door_before = read(&fixture, "objects/wall-001/door-001.json");
+
+    // The door is 2.1 m high.
+    let outcome = apply_change(
+        fixture.path(),
+        &change(&["wall-001"], vec![set("height", number(2.0))]),
+    )
+    .unwrap();
+
+    assert_accepted(&outcome);
+    let warnings = outcome
+        .report()
+        .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        // The door of 0.9 m is narrow (#347), which is no subject of this test.
+        .filter(|diagnostic| diagnostic.code() != Some("narrowDoor"))
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        warnings,
+        ["door opening door-001 extends beyond host wall height 2"]
+    );
+    assert_eq!(
+        read(&fixture, "objects/wall-001/door-001.json"),
+        door_before
     );
 }

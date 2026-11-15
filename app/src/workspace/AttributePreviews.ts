@@ -44,6 +44,8 @@ const PREVIEWED: readonly CadAttributeKind[] = [
   "surface",
   "assembly",
   "lineType",
+  "windowType",
+  "doorType",
 ];
 
 /**
@@ -143,6 +145,25 @@ export function attributePreview(
               }))
             : [],
         scale: textOf(entry, "scale") === "model" ? "model" : "paper",
+      };
+    // Its front with its fields, of a door its leaves (#344).
+    case "windowType": {
+      const divided = entry.division === true;
+      return {
+        kind,
+        typeId: id,
+        columns: divided ? rowsOf(entry, "division.mullions").length + 1 : 1,
+        rows: divided ? rowsOf(entry, "division.transoms").length + 1 : 1,
+        empty: textOf(entry, "windowKind") === "empty",
+      };
+    }
+    case "doorType":
+      return {
+        kind,
+        typeId: id,
+        columns: textOf(entry, "doorKind") === "double" ? 2 : 1,
+        rows: 1,
+        empty: false,
       };
     default:
       return null;

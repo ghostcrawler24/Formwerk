@@ -314,9 +314,22 @@ pub(crate) enum EndCut {
     Square { along: f64 },
     /// Against the partner of an L corner or the through wall of a T joint.
     Joint(CornerCut),
-    /// Along `curve`, a face of a butting wall, which crosses the axis about `along` metres
-    /// from its start.
-    Notch { curve: Curve, along: f64 },
+    /// Along `curve`, a face of a butting wall or a reveal, which crosses the axis about
+    /// `along` metres from its start; left of where it bends, along the curve of `bend`
+    /// (a splayed reveal, #343).
+    Notch {
+        curve: Curve,
+        along: f64,
+        bend: Option<Bend>,
+    },
+}
+
+/// Where the side of a [`Notch`] bends (#343): left of `across` beside the axis it runs along
+/// `curve`, e.g. the reveal of a window splayed on either side of the middle of the wall.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Bend {
+    pub(crate) across: f64,
+    pub(crate) curve: Curve,
 }
 
 /// Who gets a cell of the corner.
@@ -420,7 +433,11 @@ impl EndCut {
         let cut = match self {
             Self::Square { .. } => None,
             Self::Joint(cut) => cut.path(body, right, left, mitre),
-            Self::Notch { curve, along } => {
+            Self::Notch {
+                curve,
+                along,
+                bend: None,
+            } => {
                 let point =
                     |across: f64| body.face(across).meet(*curve, body.point(*along, across));
                 point(right).zip(point(left)).map(|(right, left)| {
@@ -435,6 +452,33 @@ impl EndCut {
                         },
                     ]
                 })
+            }
+            Self::Notch {
+                curve,
+                along,
+                bend: Some(bend),
+            } => {
+                // The sides of a reveal are lines, so the path needs no point between.
+                let point = |across: f64, curve: Curve| {
+                    let point = body.face(across).meet(curve, body.point(*along, across))?;
+                    Some(PathPoint {
+                        point,
+                        through: None,
+                    })
+                };
+                let curve_at = |across: f64| {
+                    if across > bend.across {
+                        bend.curve
+                    } else {
+                        *curve
+                    }
+                };
+                let mut points = vec![point(right, curve_at(right))];
+                if right < bend.across && bend.across < left {
+                    points.push(point(bend.across, *curve));
+                }
+                points.push(point(left, curve_at(left)));
+                points.into_iter().collect()
             }
         };
         cut.unwrap_or_else(|| {
@@ -451,13 +495,15 @@ impl EndCut {
 
 /// Where a layer of a wall is cut away because the layers of a wall butting into it at a
 /// T joint pass through it: between the two faces `sides` of those layers, which cross the
-/// middle of the layer `alongs` metres along the axis from its start, the smaller first.
+/// middle of the layer `alongs` metres along the axis from its start, the smaller first. A
+/// window or door cuts a notch between its reveals, which may bend (`bends`, #343).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Notch {
     /// Index of the layer, from the left face.
     pub(crate) layer: usize,
     sides: [Curve; 2],
     alongs: [f64; 2],
+    bends: [Option<Bend>; 2],
 }
 
 impl Notch {
@@ -466,6 +512,7 @@ impl Notch {
         EndCut::Notch {
             curve: self.sides[0],
             along: self.alongs[0],
+            bend: self.bends[0],
         }
     }
 
@@ -474,12 +521,13 @@ impl Notch {
         EndCut::Notch {
             curve: self.sides[1],
             along: self.alongs[1],
+            bend: self.bends[1],
         }
     }
 
-    /// The faces of the butting layers the notch lies between.
-    pub(crate) fn sides(&self) -> [Curve; 2] {
-        self.sides
+    /// The faces of the butting layers the notch lies between, and where they bend.
+    pub(crate) fn sides(&self) -> ([Curve; 2], [Option<Bend>; 2]) {
+        (self.sides, self.bends)
     }
 }
 
@@ -535,24 +583,99 @@ pub(crate) fn notches(wall: &WallBody, body: &Body) -> Vec<Notch> {
                         layer,
                         sides,
                         alongs: [a, b],
+                        bends: [None; 2],
                     }
                 } else {
                     Notch {
                         layer,
                         sides: [sides[1], sides[0]],
                         alongs: [b, a],
+                        bends: [None; 2],
                     }
                 });
             }
         }
     }
+    merged_notches(notches)
+}
+
+/// The notches the openings `openings` of `wall` (with the axis `body`) cut through each of
+/// its layers in the floor plan (#331): between the reveals of each opening, which on a
+/// straight axis and with a straight reveal run square to its chord through its two ends. A
+/// splayed reveal gives way towards the faces and bends at the middle of the wall, a rebate
+/// and the wrapped layer narrow the notch of their layer (#343, like the hole in 3D,
+/// [`crate::WallOpening::plan_sides`]).
+pub(crate) fn opening_notches(
+    wall: &WallBody,
+    body: &Body,
+    openings: &[&crate::WallOpening],
+) -> Vec<Notch> {
+    let faces = layer_faces(wall);
+    let mut notches = Vec::new();
+    for opening in openings {
+        for layer in 0..wall.layer_thicknesses.len() {
+            let Some(reveals) = opening.plan_sides(wall, body, layer) else {
+                continue;
+            };
+            let middle = (faces[layer] + faces[layer + 1]) / 2.0;
+            let along_of = |side: &RevealSide| {
+                let curve = match side.bend {
+                    Some(bend) if middle > bend.across => bend.curve,
+                    _ => side.curve,
+                };
+                let met = body.face(middle).meet(curve, side.near)?;
+                Some(body.along(met))
+            };
+            let (Some(a), Some(b)) = (along_of(&reveals[0]), along_of(&reveals[1])) else {
+                continue;
+            };
+            notches.push(Notch {
+                layer,
+                sides: reveals.map(|side| side.curve),
+                alongs: [a, b],
+                bends: reveals.map(|side| side.bend),
+            });
+        }
+    }
+    notches
+}
+
+/// A reveal of a window or door in a layer of its wall in plan (#343): the line it runs
+/// along from the right face of the layer, where it bends, and a point near it on the axis.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RevealSide {
+    pub(crate) curve: Curve,
+    pub(crate) bend: Option<Bend>,
+    pub(crate) near: [f64; 2],
+}
+
+/// The line through `from` and `to`, for the sides of a reveal (#343); `None` if they lie on
+/// one point.
+pub(crate) fn line_through(from: [f64; 2], to: [f64; 2]) -> Option<Curve> {
+    Curve::through(from, to)
+}
+
+/// The line through `point` square to the chord between `ends`, the side of a straight reveal;
+/// `None` for a chord without length.
+pub(crate) fn square_to_chord(point: [f64; 2], [from, to]: [[f64; 2]; 2]) -> Option<Curve> {
+    let Some(Curve::Line { direction, .. }) = Curve::through(from, to) else {
+        return None;
+    };
+    Some(Curve::Line {
+        point,
+        direction: [-direction[1], direction[0]],
+    })
+}
+
+/// `notches` by layer and then along the axis, those that overlap in a layer as one.
+pub(crate) fn merged_notches(mut notches: Vec<Notch>) -> Vec<Notch> {
     notches.sort_by(|a, b| {
         a.layer
             .cmp(&b.layer)
             .then(a.alongs[0].total_cmp(&b.alongs[0]))
     });
     // Walls butting into the layer at the same place from both sides cut it away once
-    // (#209).
+    // (#209), and so do an opening and a wall butting into it there (#331).
     let mut merged: Vec<Notch> = Vec::new();
     for notch in notches {
         match merged.last_mut() {
@@ -560,6 +683,7 @@ pub(crate) fn notches(wall: &WallBody, body: &Body) -> Vec<Notch> {
                 if notch.alongs[1] > last.alongs[1] {
                     last.sides[1] = notch.sides[1];
                     last.alongs[1] = notch.alongs[1];
+                    last.bends[1] = notch.bends[1];
                 }
             }
             _ => merged.push(notch),
@@ -940,12 +1064,24 @@ fn corner_cut(
 /// cell: a core layer wins against a finish whatever their priorities (#179), otherwise the
 /// higher intersection priority wins; `Equal` for the same priority.
 fn precedence(wall: &WallBody, layer: usize, other: &WallBody, other_layer: usize) -> Ordering {
-    match (wall.layer_kind(layer), other.layer_kind(other_layer)) {
+    layer_precedence(
+        (wall.layer_kind(layer), wall.layer_priority(layer)),
+        (
+            other.layer_kind(other_layer),
+            other.layer_priority(other_layer),
+        ),
+    )
+}
+
+/// How a layer of the Schichtart and intersection priority `layer` ranks against one of
+/// `other`: a core layer wins against a finish whatever their priorities (#179), otherwise
+/// the higher priority wins; `Equal` for the same priority. Also where a wall meets a slab
+/// (#316).
+pub(crate) fn layer_precedence(layer: (LayerKind, u32), other: (LayerKind, u32)) -> Ordering {
+    match (layer.0, other.0) {
         (LayerKind::Core, LayerKind::Finish) => Ordering::Greater,
         (LayerKind::Finish, LayerKind::Core) => Ordering::Less,
-        _ => wall
-            .layer_priority(layer)
-            .cmp(&other.layer_priority(other_layer)),
+        _ => layer.1.cmp(&other.1),
     }
 }
 

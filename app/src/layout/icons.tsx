@@ -206,6 +206,154 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   offset: <path d="M2.5 6.5h13M2.5 11.5h13M9 3v3.5M9 11.5V15M7.5 13.5L9 15l1.5-1.5" />,
   // A row of three equal squares (Multiplizieren).
   multiply: <path d="M2 6.5h3.5v5H2zM7.3 6.5h3.5v5H7.3zM12.5 6.5H16v5h-3.5z" strokeLinejoin="round" />,
+  // An opening in a wall with an arrow to each side (Entlang der Wand verschieben, #337).
+  "move-along": <path d="M2 14.5h14M6.5 4.5h5v7h-5zM4 6.5 1.5 8 4 9.5M14 6.5 16.5 8 14 9.5" />,
+  // An opening in the upper wall with an arrow down into the lower wall (In andere Wand verschieben, #338).
+  rehost: <path d="M2 4.5h14M2 14.5h14M6.5 2.5h5v4h-5zM9 7.5v5M7.3 11l1.7 1.7 1.7-1.7" />,
+  // An opening between two wall ends with an arrow into each side (In Wand einpassen, #347).
+  "fit-to-wall": <path d="M2.5 3v12M15.5 3v12M5.5 9h7M7.5 7 5.5 9l2 2M10.5 7l2 2-2 2" />,
+  // A door seen from above mirrored at a dashed axis: two leaves with their hinge (Links/rechts spiegeln, #342).
+  "flip-hinge": <path d="M9 2v14M7 4.5v9L2 9zM11 4.5v9l5-4.5z" strokeLinejoin="round" />,
+  // A quarter-circle swing arc with an arrow turning it to the other side of the wall (Aufschlag wechseln, #342).
+  "flip-swing": <path d="M2 9h14M4.5 9V3M4.5 3a6 6 0 0 1 6 6M13.5 9v6M13.5 15a6 6 0 0 1-6-6" strokeLinejoin="round" />,
   // A straight line bent into an arc (Kante krümmen).
   curve: <path d="M2.5 14C5 4 13 4 15.5 14M2.5 14h13" strokeDasharray="1.5 1.5" />,
+
+  // The tool Decke and its method Polygon (#303).
+  // A slab seen at an angle: a flat plate with its thickness (Decke).
+  slab: <path d="M2.5 9.5l6-4 7 2.5-6 4zM2.5 9.5v2.5l7 2.5 6-4V8M9.5 12v2.5" strokeLinejoin="round" />,
+  // A closed outline of five corners with a dot on each (Polygon).
+  polygon: (
+    <>
+      <path d="M3 13l1.5-8 6.5-2 4 6-5 5.5z" strokeLinejoin="round" />
+      <circle cx="3" cy="13" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="11" cy="3" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // The method Kreis of the tool Decke (#304).
+  // A circle with its centre and a dashed radius (Kreis).
+  circle: (
+    <>
+      <circle cx="9" cy="9" r="6.5" />
+      <path d="M9 9h6.5" strokeDasharray="2 1.5" />
+      <circle cx="9" cy="9" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // The Pet Palette at a point and an edge of a slab (#309).
+  // An edge between two corners with a new corner in its middle and a plus (Punkt einfügen).
+  "vertex-insert": (
+    <>
+      <path d="M2.5 13.5h13M12.5 3.5v5M10 6h5" />
+      <circle cx="2.5" cy="13.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="13.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="13.5" r="1.6" />
+    </>
+  ),
+  // Two edges meeting in a corner that is crossed out (Punkt löschen).
+  "vertex-delete": (
+    <>
+      <path d="M2.5 14.5L9 8l6.5 6.5" strokeLinejoin="round" />
+      <path d="M6.5 2.5l5 5M11.5 2.5l-5 5" />
+      <circle cx="2.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  // The method Zauberstab of the tool Decke (#317).
+  // A wand from the bottom left with a star of four rays at its tip (Zauberstab).
+  "magic-wand": (
+    <>
+      <path d="M3 15l7.5-7.5" strokeWidth="2" strokeLinecap="round" />
+      <path d="M12.5 1.5v3M12.5 8.5v3M8 6h3M14 6h3M9.5 3l1.2 1.2M14.3 7.8l1.2 1.2M15.5 3l-1.2 1.2" strokeLinecap="round" />
+    </>
+  ),
+  // A pentagon with a plus sign beside it (Polygon addieren).
+  "polygon-add": (
+    <>
+      <path d="M6 3l4.5 3.3-1.7 5.2H3.2L1.5 6.3z" strokeLinejoin="round" />
+      <path d="M14 10v6M11 13h6" />
+    </>
+  ),
+  // The same pentagon with a minus sign (Polygon abziehen).
+  "polygon-subtract": (
+    <>
+      <path d="M6 3l4.5 3.3-1.7 5.2H3.2L1.5 6.3z" strokeLinejoin="round" />
+      <path d="M11 13h6" />
+    </>
+  ),
+  // „Alle Kanten versetzen“ at an edge of a slab (#311).
+  // A square inside a larger one with an arrow out from it (Alle Kanten versetzen).
+  "offset-all": (
+    <>
+      <path d="M6 6h6v6H6z" strokeLinejoin="round" />
+      <path d="M2.5 2.5h13v13h-13z" strokeLinejoin="round" strokeDasharray="1.5 1.5" />
+      <path d="M12 9h3.5M14 7.5L15.5 9 14 10.5" />
+    </>
+  ),
+  // The Edit Action „Gefälle“ of a slab (#314).
+  // An arrow falling along a sloped line, over the level ground (Gefälle).
+  slope: <path d="M3 5l12 6M12.8 7.7L15 11l-4 .2M2.5 15h13" strokeLinejoin="round" />,
+  // „Kantenwinkel setzen“ at an edge of a slab (#313).
+  // A slab seen from the side whose end face leans away from the upright, with the arc of the
+  // angle between them.
+  "edge-angle": (
+    <>
+      <path d="M2.5 6.5h9l3 5h-12z" strokeLinejoin="round" />
+      <path d="M11.5 6.5v8" strokeDasharray="1.5 1.5" />
+      <path d="M11.5 9.5A3 3 0 0 0 13 9.1" />
+    </>
+  ),
+  // The Edit Action „Teilungslinie“ of a slab (#315).
+  // A slab in plan, divided by a line from edge to edge, an arrow falling to it on each side.
+  "slope-divider": (
+    <>
+      <rect x="2" y="3" width="14" height="12" rx="0.5" />
+      <path d="M9 3v12" strokeDasharray="2 1.5" />
+      <path d="M4 9h3.5M6 7.5L7.5 9 6 10.5M14 9h-3.5M12 7.5L10.5 9l1.5 1.5" strokeLinejoin="round" />
+    </>
+  ),
+  // The tool *Fenster* (#331): a window in elevation, its frame and its cross of mullion and
+  // transom.
+  window: (
+    <>
+      <rect x="3" y="2.5" width="12" height="13" rx="0.5" />
+      <path d="M9 2.5v13M3 8.5h12" />
+    </>
+  ),
+  // The anchor points of the window in the infobox (#331): a window in plan in its wall, the
+  // dot on its left edge, its centre or its right edge.
+  "anchor-left": (
+    <>
+      <path d="M1.5 7h4.5M12 7h4.5M1.5 11h4.5M12 11h4.5M6 7v4M12 7v4M6 9h6" />
+      <circle cx="6" cy="9" r="1.6" fill="currentColor" />
+    </>
+  ),
+  "anchor-center": (
+    <>
+      <path d="M1.5 7h4.5M12 7h4.5M1.5 11h4.5M12 11h4.5M6 7v4M12 7v4M6 9h6" />
+      <circle cx="9" cy="9" r="1.6" fill="currentColor" />
+    </>
+  ),
+  "anchor-right": (
+    <>
+      <path d="M1.5 7h4.5M12 7h4.5M1.5 11h4.5M12 11h4.5M6 7v4M12 7v4M6 9h6" />
+      <circle cx="12" cy="9" r="1.6" fill="currentColor" />
+    </>
+  ),
+  // The tool *Tür* (#335): a door in plan, the wall on either side, the leaf opened square to
+  // it and its swing arc.
+  door: <path d="M1.5 15h3M15 15h1.5M4.5 15V4.5M4.5 4.5A10.5 10.5 0 0 1 15 15" />,
+  // The values of a type at the field (#345): the value goes up into the type, a stack of
+  // sheets (In Typ übernehmen); it comes back from it, an arrow turning back (Auf Typ
+  // zurücksetzen); a window becomes a sheet of the stack (Als Typ speichern).
+  "take-into-type": <path d="M3 4.5h12M3 7.5h12M9 16v-6M6.5 12.5 9 10l2.5 2.5" />,
+  "reset-to-type": <path d="M3 4.5h12M5 15.5h5.5a3.5 3.5 0 0 0 0-7H5M7.5 6 5 8.5 7.5 11" />,
+  "save-as-type": (
+    <>
+      <rect x="2.5" y="8.5" width="7" height="7" rx="0.5" />
+      <path d="M6 8.5v7M2.5 12h7M12 3v7M8.5 6.5h7" />
+    </>
+  ),
 };

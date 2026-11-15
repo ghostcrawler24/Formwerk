@@ -112,6 +112,10 @@ test("the menu of a wall ends with the layer entries; „Layer ausblenden“ hid
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",
     "Alle gleichen auswählen: gleicher Layer",
+    // #325
+    "Ausschneiden",
+    "Kopieren",
+    "Einfügen",
     "Layer ausblenden",
     "Layer sperren",
     "Alle anderen Layer ausblenden",

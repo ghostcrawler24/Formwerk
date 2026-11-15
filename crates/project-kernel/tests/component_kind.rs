@@ -81,8 +81,8 @@ fn a_kind_names_itself_and_its_standard_layer() {
             ("Wand", "Die Wand", "Wand"),
             ("Fenster", "Das Fenster", "Wand"),
             ("Tür", "Die Tür", "Wand"),
-            // No display name of its own yet: messages call it what they call any kind.
-            ("Bauteil", "Das Bauteil", "Wand"),
+            // Since „Decke anlegen“ (#303).
+            ("Decke", "Die Decke", "Wand"),
         ]
     );
 }

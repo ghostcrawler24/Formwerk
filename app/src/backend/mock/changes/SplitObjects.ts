@@ -2,6 +2,7 @@ import type { ProjectState, SceneWall, WallEndRef } from "../../BackendClient";
 import { lineCuts, wallParts } from "../../../plan/LineCuts";
 import { sameEnd } from "../Connections";
 import { changedTo, invalid, nextWall, type MockChange } from "../MockProject";
+import { withOpeningsInParts } from "../Openings";
 import { rebuiltMesh } from "../Scene";
 
 /**
@@ -10,7 +11,9 @@ import { rebuiltMesh } from "../Scene";
  * at each crossing (see `lineCuts`); the wall keeps its ID up to the first cut, each
  * further part is a new wall with its measures and its share of the arc angle, the parts
  * are connected, and the connections of the old end go over to the last part, in the
- * partners as well. A wall the line does not cross stays. No ID, an unknown one, a line of
+ * partners as well; its windows and doors go into the part their centre lies in (see
+ * `withOpeningsInParts`), one that no longer fits gets the warning. A wall the line does not
+ * cross stays. No ID, an unknown one, a line of
  * two same points and a line that crosses none are the kernel's errors.
  */
 export function splitObjects(
@@ -82,13 +85,14 @@ export function splitObjects(
                 end: handedOver(other.connections.end),
               },
             };
+      const starts = cuts.map((along, index) => [along, ids[index + 1]] as const);
       changed = {
         ...changed,
         scenes: changed.scenes.map((scene) => {
           const mesh = scene.meshes.find((candidate) => candidate.entityId === wallId);
           const here = scene.walls.some((candidate) => candidate.entityId === wallId);
           return {
-            ...scene,
+            ...withOpeningsInParts(scene, wallId, starts),
             walls: [...scene.walls.map(after), ...(here ? parts.slice(1) : [])],
             meshes: [
               ...scene.meshes.map((other) =>

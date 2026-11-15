@@ -591,3 +591,65 @@ fn the_parameter_list_of_the_wall_has_base_offset_top_storey_and_top_offset() {
     );
     assert_eq!(parameter("height").condition, Some(unbound));
 }
+
+#[test]
+fn binding_or_rebinding_to_a_top_storey_sets_both_offsets_to_0_unless_the_change_names_them() {
+    let fixture = project();
+    write_wall(
+        &fixture,
+        "wall-001",
+        r#"{"baseStorey":"storey-ground"}"#,
+        0.3,
+        r#","height":2.5,"baseOffset":0.3"#,
+    );
+    let offsets = |fixture: &ProjectFixture| {
+        values(
+            fixture,
+            "wall-001",
+            &["baseOffset", "topStorey", "topOffset"],
+        )
+    };
+    let set = |settings: &[(&str, Option<ParameterValue>)]| {
+        let outcome =
+            apply_change(fixture.path(), &change_settings(&["wall-001"], settings)).unwrap();
+        assert_eq!(
+            outcome.status(),
+            ChangeStatus::Accepted,
+            "{:?}",
+            outcome.report()
+        );
+    };
+
+    // Unbound to a Storey: the wall runs from its Base Storey to the Top Storey.
+    set(&[("topStorey", text("storey-upper"))]);
+    assert_eq!(
+        offsets(&fixture),
+        [number(0.0), text("storey-upper"), number(0.0)]
+    );
+    assert_eq!(heights(&fixture)["wall-001"], (0.0, 3.0));
+
+    // Both stay free afterwards, and the same Storey again is no new binding.
+    set(&[("baseOffset", number(0.1)), ("topOffset", number(-0.2))]);
+    set(&[("topStorey", text("storey-upper"))]);
+    assert_eq!(
+        offsets(&fixture),
+        [number(0.1), text("storey-upper"), number(-0.2)]
+    );
+
+    // From one Storey to another: back to 0.
+    set(&[("topStorey", text("storey-roof"))]);
+    assert_eq!(
+        offsets(&fixture),
+        [number(0.0), text("storey-roof"), number(0.0)]
+    );
+
+    // An offset named by the same change wins.
+    set(&[
+        ("topStorey", text("storey-upper")),
+        ("topOffset", number(0.4)),
+    ]);
+    assert_eq!(
+        offsets(&fixture),
+        [number(0.0), text("storey-upper"), number(0.4)]
+    );
+}

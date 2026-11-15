@@ -13,6 +13,7 @@ import type {
   ErrorMessage,
   ProjectDiagnostic,
   ProjectState,
+  RenovationFilter,
   Result,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
@@ -65,6 +66,12 @@ export interface MockProjectState {
 export interface MockIdNumbers {
   /** Of the walls of the folder. */
   readonly wall: number;
+  /** Of the slabs of the folder (#303). */
+  readonly slab: number;
+  /** Of the windows of the folder (#331); left out, none were given out. */
+  readonly window?: number;
+  /** Of the doors of the folder (#335); left out, none were given out. */
+  readonly door?: number;
   /** Of the Storeys of the folder. */
   readonly storey: number;
   /** Of the CAD Attributes, per ID prefix. */
@@ -77,6 +84,12 @@ export interface MockIdNumbers {
  */
 export interface MockIdCounters {
   readonly walls: Map<string, number>;
+  /** The slabs per folder (#303); left out, none were given out. */
+  readonly slabs?: Map<string, number>;
+  /** The windows per folder (#331); left out, none were given out. */
+  readonly windows?: Map<string, number>;
+  /** The doors per folder (#335); left out, none were given out. */
+  readonly doors?: Map<string, number>;
   readonly storeys: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
@@ -92,8 +105,15 @@ export type MockOutcome =
     }
   /** Accepted, but nothing changed: no Undo Step, like the core. */
   | { readonly status: "unchanged"; readonly notice: string | null }
-  /** Blocked by the kernel's Validation Errors `errors`; nothing changes. */
-  | { readonly status: "blocked"; readonly errors: readonly ProjectDiagnostic[] }
+  /**
+   * Blocked by the kernel's Validation Errors `errors`; nothing changes. With `after`, the state
+   * the change would have made, whose warnings the report carries like the kernel's.
+   */
+  | {
+      readonly status: "blocked";
+      readonly errors: readonly ProjectDiagnostic[];
+      readonly after?: MockProjectState;
+    }
   /** Blocked with `message` as it is, without a report; nothing changes. */
   | { readonly status: "refused"; readonly message: string }
   /** The kernel's error for an invalid change, in its wording. */
@@ -121,9 +141,16 @@ export function noChange(notice: string | null = null): MockOutcome {
   return { status: "unchanged", notice };
 }
 
-/** The kernel blocks the change with the Validation Errors `errors`. */
-export function blockedBy(errors: readonly ProjectDiagnostic[]): MockOutcome {
-  return { status: "blocked", errors };
+/**
+ * The kernel blocks the change with the Validation Errors `errors`. Its report holds the
+ * diagnostics of the project after the change, which the mock knows with `after`, the state
+ * the change would have made (#302); without, those of the state before.
+ */
+export function blockedBy(
+  errors: readonly ProjectDiagnostic[],
+  after?: MockProjectState,
+): MockOutcome {
+  return after === undefined ? { status: "blocked", errors } : { status: "blocked", errors, after };
 }
 
 /** The change is blocked with `message`, e.g. by the AI (#223). */
@@ -164,6 +191,7 @@ export class MockProject {
   #redoSteps: MockUndoStep[] = [];
   /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
   readonly #planPenSets = new Map<string, string>();
+  #renovationFilter: RenovationFilter = "all";
 
   constructor(
     folder: string,
@@ -199,6 +227,9 @@ export class MockProject {
   get numbers(): MockIdNumbers {
     return {
       wall: this.#counters.walls.get(this.folder) ?? 0,
+      slab: this.#counters.slabs?.get(this.folder) ?? 0,
+      window: this.#counters.windows?.get(this.folder) ?? 0,
+      door: this.#counters.doors?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
@@ -228,7 +259,14 @@ export class MockProject {
         const state = this.answer();
         return ok({
           status: "blocked",
-          report: [...structuredClone(state.diagnostics), ...outcome.errors],
+          report:
+            outcome.after === undefined
+              ? [...structuredClone(state.diagnostics), ...outcome.errors]
+              : reportAfter(
+                  derivedState(outcome.after, this.#planPenSets, this.#renovationFilter, NO_HISTORY)
+                    .diagnostics,
+                  outcome.errors,
+                ),
           message: `${notDone}: ${outcome.errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
           state,
           entries: [],
@@ -237,9 +275,18 @@ export class MockProject {
       case "unchanged":
         return accepted(this.answer(), [], outcome.notice);
       case "changed": {
-        const { wall, storey, attributes } = outcome.numbers;
+        const { wall, slab, window, door, storey, attributes } = outcome.numbers;
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
+        }
+        if (slab !== undefined) {
+          this.#counters.slabs?.set(this.folder, slab);
+        }
+        if (window !== undefined) {
+          this.#counters.windows?.set(this.folder, window);
+        }
+        if (door !== undefined) {
+          this.#counters.doors?.set(this.folder, door);
         }
         if (storey !== undefined) {
           this.#counters.storeys.set(this.folder, storey);
@@ -281,12 +328,22 @@ export class MockProject {
     }
   }
 
+  /** The Umbau-Filter of the session (#326), which the scenes and selections follow. */
+  get renovationFilter(): RenovationFilter {
+    return this.#renovationFilter;
+  }
+
+  /** Shows the components `filter` keeps, for the session only: no Working Change, no Undo Step. */
+  chooseRenovationFilter(filter: RenovationFilter): void {
+    this.#renovationFilter = filter;
+  }
+
   /**
    * The state of the project for an answer: a copy with the names of its next Undo Steps and
    * the scenes derived from it (see `derivedState`).
    */
   answer(): ProjectState {
-    return derivedState(this.#state, this.#planPenSets, {
+    return derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
@@ -359,10 +416,14 @@ export function nextWall(
   return { wallNumber, wallId: numberedId("wall", wallNumber) };
 }
 
-/** The IDs of the components of `project` the mock knows: from its scenes and geometry hints. */
+/**
+ * The IDs of the components of `project` the mock knows: from its scenes, their windows and
+ * doors (#331), which have no mesh yet, and its geometry hints.
+ */
 export function entityIdsOf(project: ProjectState): string[] {
   return [
     ...project.scenes.flatMap((scene) => scene.meshes.map((mesh) => mesh.entityId)),
+    ...project.scenes.flatMap((scene) => (scene.openings ?? []).map(({ entityId }) => entityId)),
     ...project.geometryHints.map((hint) => hint.entityId),
   ];
 }
@@ -376,13 +437,29 @@ type MockEntities = Map<string, { recordPath: string; contents: string }>;
  */
 function mockEntities({ project, parameters, attributes }: MockProjectState): MockEntities {
   const entities: MockEntities = new Map();
+  // A window or door lies in the folder of its wall (#331).
+  const hosts = new Map(
+    project.scenes.flatMap((scene) =>
+      (scene.openings ?? []).map(({ entityId, hostId }) => [entityId, hostId] as const),
+    ),
+  );
   for (const entityId of entityIdsOf(project)) {
+    const host = hosts.get(entityId);
     entities.set(entityId, {
-      recordPath: `objects/${entityId}/object.json`,
+      recordPath:
+        host === undefined ? `objects/${entityId}/object.json` : `objects/${host}/${entityId}.json`,
       contents: JSON.stringify([
         project.scenes.map((scene) => [
           scene.walls.filter((wall) => wall.entityId === entityId),
           scene.meshes.filter((mesh) => mesh.entityId === entityId),
+          // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307)
+          // or its slope arrows (#314).
+          (scene.slabs ?? []).filter((slab) => slab.entityId === entityId),
+          // Without its reveal, which follows from its values or those of its type: a change
+          // to the type is no change of the window (#345).
+          (scene.openings ?? [])
+            .filter((opening) => opening.entityId === entityId)
+            .map(({ reveal: _reveal, ...opening }) => opening),
         ]),
         project.geometryHints.filter((hint) => hint.entityId === entityId),
         parameters.get(entityId) ?? null,
@@ -429,6 +506,28 @@ function changeEntries(from: MockProjectState, to: MockProjectState): ChangeEntr
       rank[left.operation] - rank[right.operation] ||
       order(left.recordPath, right.recordPath) ||
       order(left.entityId, right.entityId),
+  );
+}
+
+/** No Undo Steps, for a state that only gives its diagnostics. */
+const NO_HISTORY: Pick<ProjectState, "undo" | "undoSteps" | "redo"> = {
+  undo: null,
+  undoSteps: [],
+  redo: null,
+};
+
+/**
+ * The report of a blocked change like the kernel's (#302): the diagnostics of the project
+ * after it, `diagnostics`, with its Validation Errors `errors`, by record as the kernel
+ * validates them, in each record its warnings first.
+ */
+function reportAfter(
+  diagnostics: readonly ProjectDiagnostic[],
+  errors: readonly ProjectDiagnostic[],
+): ProjectDiagnostic[] {
+  const path = ({ recordPath }: ProjectDiagnostic) => recordPath ?? "";
+  return [...diagnostics, ...errors].sort((a, b) =>
+    path(a) < path(b) ? -1 : path(a) > path(b) ? 1 : 0,
   );
 }
 

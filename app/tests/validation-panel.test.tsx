@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import { findToolButton, showOtherPanels } from "./shellButtons";
+import { chooseFromMenu, findToolButton, showOtherPanels } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -153,5 +153,57 @@ test("a new project state after a change replaces the list and the counters", as
     ["Stufe", "Bauteil-ID", "Meldung"],
     ["Warnung", "view-001", "view view-001 is orphaned: related 3D Object wall-009 is missing"],
     ["Warnung", "view-002", "view view-002 is stale: wall-003 changed"],
+  ]);
+});
+
+test("with „Hinweis bei kleinem Gefälle“ off in „Arbeitsumgebung“, the panel „Prüfung“ and the counters leave out the warning of a small slope by its code, whatever its wording (#314)", async () => {
+  // The warning is told by its code `smallSlope`, not by its text: another wording is left
+  // out all the same, and a warning of that wording without the code stays.
+  const slope = "slab slab-001 slope 1 lies below the minimum slope";
+  const lookalike =
+    "slab slab-002 slope 1 of 1 % is below the minimum slope of 1.5 % for flat roofs";
+  const orphaned = "view view-001 is orphaned: related 3D Object wall-009 is missing";
+  await openMusterhaus(
+    musterhausBackend({
+      ...mockProject(FOLDER, "Musterhaus"),
+      diagnostics: [
+        {
+          severity: "warning",
+          entityId: "slab-001",
+          recordPath: "objects/slab-001/object.json",
+          message: slope,
+          code: "smallSlope",
+        },
+        {
+          severity: "warning",
+          entityId: "slab-002",
+          recordPath: "objects/slab-002/object.json",
+          message: lookalike,
+        },
+        {
+          severity: "warning",
+          entityId: "view-001",
+          recordPath: "views/view-001.json",
+          message: orphaned,
+        },
+      ],
+    }),
+  );
+  await screen.findByRole("region", { name: "Prüfung" });
+  expect(rows()).toHaveLength(4);
+  expect(counters()).toBe("0 Fehler · 3 Warnungen");
+
+  await chooseFromMenu("Einstellungen", "Arbeitsumgebung");
+  const dialog = await screen.findByRole("dialog", { name: "Arbeitsumgebung" });
+  const hint = within(dialog).getByRole("checkbox", { name: "Hinweis bei kleinem Gefälle" });
+  expect(hint).toBeChecked();
+  fireEvent.click(hint);
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(counters()).toBe("0 Fehler · 2 Warnungen"));
+  expect(rows()).toEqual([
+    ["Stufe", "Bauteil-ID", "Meldung"],
+    ["Warnung", "slab-002", lookalike],
+    ["Warnung", "view-001", orphaned],
   ]);
 });

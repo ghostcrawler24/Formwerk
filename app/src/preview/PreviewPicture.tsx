@@ -64,6 +64,9 @@ export function PreviewPicture({ preview }: { preview: AttributePreview | null }
 
 function picture(preview: AttributePreview, id: string): ReactNode {
   switch (preview.kind) {
+    case "windowType":
+    case "doorType":
+      return <OpeningType preview={preview} />;
     case "pen": {
       const thickness = Math.min(Math.max(preview.width * 8, 1), HEIGHT - 6);
       return (
@@ -283,4 +286,37 @@ function tinted(color: string, brightness: number): string {
       .toString(16)
       .padStart(2, "0");
   return `#${channel(match[1])}${channel(match[2])}${channel(match[3])}`;
+}
+
+/**
+ * A Window or Door Type (#344) in the middle of the preview: its frame, upright, with a line
+ * between each two of its fields across and up; a door stands on the bottom edge, open there.
+ */
+function OpeningType({ preview }: { preview: Extract<AttributePreview, { kind: "windowType" | "doorType" }> }) {
+  const height = HEIGHT - 6;
+  const width = preview.kind === "doorType" ? height * 0.5 * preview.columns : height * 0.8;
+  const x = (WIDTH - width) / 2;
+  const y = preview.kind === "doorType" ? HEIGHT - height - 1 : 3;
+  const across = Array.from({ length: Math.max(preview.columns - 1, 0) }, (_, index) => {
+    const at = x + (width * (index + 1)) / preview.columns;
+    return <line key={`c${index}`} x1={at} y1={y} x2={at} y2={y + height} stroke="currentColor" />;
+  });
+  const up = Array.from({ length: Math.max(preview.rows - 1, 0) }, (_, index) => {
+    const at = y + height - (height * (index + 1)) / preview.rows;
+    return <line key={`r${index}`} x1={x} y1={at} x2={x + width} y2={at} stroke="currentColor" />;
+  });
+  return (
+    <g className="attribute-preview-opening">
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        fill="none"
+        stroke="currentColor"
+        strokeDasharray={preview.empty ? "2 2" : undefined}
+      />
+      {preview.empty ? null : [...across, ...up]}
+    </g>
+  );
 }

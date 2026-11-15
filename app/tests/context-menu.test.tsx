@@ -115,6 +115,10 @@ test("a right click on a wall not selected selects it and opens the menu at the 
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",
     "Alle gleichen auswählen: gleicher Layer",
+    // #325
+    "Ausschneiden",
+    "Kopieren",
+    "Einfügen",
     "Layer ausblenden",
     "Layer sperren",
     "Alle anderen Layer ausblenden",

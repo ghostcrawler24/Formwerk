@@ -5,6 +5,7 @@
 
 import type { Criterion } from "../BackendClient";
 import { PLANE_TOLERANCE } from "../../plan/Plane";
+import { MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
 /** What a criterion compares of a component, by field. */
 export type CriterionProperties = Record<string, string | number | null>;
@@ -19,6 +20,10 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   height: ["is", "isNot", "lessThan", "greaterThan"],
   thickness: ["is", "isNot", "lessThan", "greaterThan"],
   name: ["is", "isNot", "contains"],
+  renovationStatus: ["is", "isNot"],
+  function: ["is", "isNot"],
+  windowType: ["is", "isNot"],
+  doorType: ["is", "isNot"],
 };
 
 /** Why `criterion` is invalid, in the core's words; `null` if it is valid. */
@@ -39,7 +44,20 @@ export function criterionProblem({ field, operator, value }: Criterion): string 
       ? null
       : `the value of "${field}" needs to be a number in metres, not ${shown}`;
   }
-  if (field === "layer" || field === "assembly" || field === "buildingMaterial") {
+  if (field === "renovationStatus") {
+    return typeof value === "string" && MOCK_RENOVATION_STATUSES.some((s) => s.value === value)
+      ? null
+      : `the value of "${field}" needs to be ${MOCK_RENOVATION_STATUSES.map((s) => s.value)
+          .join(", ")
+          .replace(/, ([^,]*)$/, " or $1")}, not ${shown}`;
+  }
+  if (
+    field === "layer" ||
+    field === "assembly" ||
+    field === "buildingMaterial" ||
+    field === "windowType" ||
+    field === "doorType"
+  ) {
     return typeof value === "string" || value === null
       ? null
       : `the value of "${field}" needs to be an ID or null, not ${shown}`;

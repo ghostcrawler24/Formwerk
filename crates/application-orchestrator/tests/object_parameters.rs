@@ -110,6 +110,7 @@ fn values_that_differ_between_the_walls_are_varied() {
             key: "height".to_string(),
             value: None,
             varied: true,
+            origin: None,
         }
     );
     assert_eq!(
@@ -118,6 +119,7 @@ fn values_that_differ_between_the_walls_are_varied() {
             key: "thickness".to_string(),
             value: Some(ParameterValue::Number(0.24)),
             varied: false,
+            origin: None,
         }
     );
     assert_eq!(
@@ -126,6 +128,7 @@ fn values_that_differ_between_the_walls_are_varied() {
             key: "materialRef".to_string(),
             value: None,
             varied: false,
+            origin: None,
         },
         "no Building Material on either wall"
     );

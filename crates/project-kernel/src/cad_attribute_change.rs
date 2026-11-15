@@ -16,6 +16,9 @@ use serde_json::{Map, Value};
 
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
+use crate::component::opening::types::{TYPE_REF, assign, next_code_among};
+use crate::component_kind::ComponentKind;
+use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::parameter_schema::ParameterSchema;
@@ -68,14 +71,16 @@ pub fn new_cad_attribute_values(
 /// entry has none, the standard value of the field (e.g. a Layer's `wireframe` or `locked`,
 /// open, #171) or `None`.
 pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
-    let schema = entry.kind().table().schema();
+    let table = entry.kind().table();
+    let schema = table.schema();
     schema
         .fields()
         .iter()
         .map(|field| {
             let key = &field.definition.key;
             ParameterSetting {
-                value: use_with_value(entry, key).or_else(|| schema.read(entry.json(), key)),
+                value: use_with_value(entry, key)
+                    .or_else(|| table.read(&schema, entry.json(), key)),
                 key: key.clone(),
             }
         })
@@ -104,7 +109,8 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 }
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
-/// Objects (`layerRef`, `parameters.materialRef`, `parameters.assemblyRef`,
+/// Objects (`layerRef`, the type of a window or door `references.typeRef` (#344),
+/// `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
 /// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
@@ -122,9 +128,14 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
         };
         let parameters = json.get("parameters");
         let parameter = |key| parameters.and_then(|parameters| string_field(parameters, key));
+        // The type of a window or door (#344).
+        let type_ref = json
+            .get("references")
+            .and_then(|references| string_field(references, "typeRef"));
         count(
             [
                 string_field(json, "layerRef"),
+                type_ref,
                 parameter("materialRef"),
                 parameter("assemblyRef"),
                 parameter("cutContourLineTypeRef"),
@@ -222,6 +233,7 @@ pub(crate) fn change_cad_attributes(
     let mut ids = IdAssignment::new(snapshot);
     let mut files: BTreeMap<CadAttributeKind, Value> = BTreeMap::new();
     let mut new_ids = Vec::new();
+    let mut openings = RecordEdits::new(snapshot);
     for edit in edits {
         match edit {
             CadAttributeEdit::Create { kind, settings } => {
@@ -229,6 +241,13 @@ pub(crate) fn change_cad_attributes(
                 check_settings(&schema, settings)?;
                 let id = ids.next_id(kind.id_prefix());
                 let mut entry = serde_json::json!({ "id": id });
+                let entries = entries_of(snapshot, &mut files, *kind)?;
+                // A Window or Door Type without a code gets the next free one (#344).
+                if !settings.iter().any(|setting| setting.key == "code")
+                    && let Some(code) = next_code_among(*kind, &entries.iter().collect::<Vec<_>>())
+                {
+                    entry["code"] = Value::from(code);
+                }
                 write(&mut entry, *kind, &schema, settings);
                 entries_of(snapshot, &mut files, *kind)?.push(entry);
                 new_ids.push(id);
@@ -253,6 +272,7 @@ pub(crate) fn change_cad_attributes(
                     return Err(no_cad_attribute(id));
                 }
                 ids.retire(id);
+                give_type_values_to_openings(snapshot, &mut openings, kind, id);
             }
         }
     }
@@ -268,8 +288,43 @@ pub(crate) fn change_cad_attributes(
         })
         .filter(|record| record.before() != record.after())
         .collect();
+    records.extend(openings.into_changed_records());
     records.extend(ids.changed_record());
     Ok((new_ids, records))
+}
+
+/// Deleting the Window or Door Type `type_id` (#346): each window or door that names it gets
+/// the values it resolved to into its own record and loses `typeRef`, as „Kein Typ“ does
+/// (`assign`), so that deleting a used type breaks nothing. Nothing for another kind.
+fn give_type_values_to_openings(
+    snapshot: &ProjectSnapshot,
+    openings: &mut RecordEdits<'_>,
+    kind: CadAttributeKind,
+    type_id: &str,
+) {
+    let component_kind = match kind {
+        CadAttributeKind::WindowType => ComponentKind::Window,
+        CadAttributeKind::DoorType => ComponentKind::Door,
+        _ => return,
+    };
+    let users: Vec<String> = snapshot
+        .objects()
+        .iter()
+        .filter(|object| *object.kind() == component_kind)
+        .filter(|object| {
+            snapshot
+                .record(object.record_path())
+                .and_then(|record| record.json())
+                .and_then(|json| json.get("references")?.get(TYPE_REF)?.as_str())
+                == Some(type_id)
+        })
+        .map(|object| object.id().to_string())
+        .collect();
+    for id in users {
+        if let Some(json) = openings.object_mut(&id) {
+            assign(snapshot, &component_kind, json, None);
+        }
+    }
 }
 
 /// Whether each of `settings` names a parameter of the list of `schema` with a value of its
@@ -342,7 +397,7 @@ fn write(
     write_use_with(fields, kind, settings);
     for setting in settings {
         if use_with_switch(setting).is_none() {
-            schema.write(entry, setting);
+            kind.table().write(schema, entry, setting);
         }
     }
     let Some(entry) = entry.as_object_mut() else {

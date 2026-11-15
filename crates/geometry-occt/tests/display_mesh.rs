@@ -1,5 +1,5 @@
 //! Seam G of ADR 0001: `geometry-occt` with fixture project, for the checks before
-//! OpenCascade (ADR 0002), one per operation of a solid (ADR 0006). Load a project through the Project Kernel, build display
+//! OpenCascade (ADR 0002), one per operation of a solid (ADR 0006), the trim among them. Load a project through the Project Kernel, build display
 //! meshes with `OpenCascadeEngine` from the kernel's typed wall parameters (ADR 0004) and
 //! check them against what the kernel derives for the same walls. Expected values come
 //! from `derive_project_outputs`. A wall the engine cannot build yields an error value for
@@ -12,14 +12,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, LayerKind, Profile, Segment, Solid,
-    SolidDefect, WallBody, contract, wall_meshes,
+    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
+    Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody,
+    contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
-    DerivedProjectOutputs, ProjectSnapshot, derive_project_outputs, derive_wall_parameters,
-    load_project,
+    DerivedProjectOutputs, ProjectSnapshot, WallSide, derive_opening_parameters,
+    derive_project_outputs, derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
 
@@ -61,6 +62,581 @@ fn wall_001_matches_kernel_bounds_and_volume() {
     let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
 
     assert_matches_kernel(mesh_for(&meshes, "wall-001"), &outputs);
+}
+
+#[test]
+fn a_slab_becomes_its_outline_times_its_thickness_with_named_faces() {
+    // #303: an L of 10 m², 0.25 m thick, its top on the ground Storey.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0},{"point":[4.0,0.0],"bulge":0.0},{"point":[4.0,2.0],"bulge":0.0},{"point":[2.0,2.0],"bulge":0.0},{"point":[2.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]},"parameters":{"thickness":0.25}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    assert_eq!(meshes.len(), 1);
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "bottom", "edge-1", "edge-2", "edge-3", "edge-4", "edge-5", "edge-6", "top"
+        ]
+    );
+}
+
+#[test]
+fn a_slab_with_a_cut_out_loses_its_volume_and_names_the_faces_of_the_hole() {
+    // #307: 6 × 4 m with a hole of 1 × 2 m, 0.25 m thick: 22 m² × 0.25 m as the kernel says.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0},{"point":[6.0,0.0],"bulge":0.0},{"point":[6.0,4.0],"bulge":0.0},{"point":[0.0,4.0],"bulge":0.0}],"cutouts":[[{"point":[2.0,1.0],"bulge":0.0},{"point":[3.0,1.0],"bulge":0.0},{"point":[3.0,3.0],"bulge":0.0},{"point":[2.0,3.0],"bulge":0.0}]]},"parameters":{"thickness":0.25}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+    assert_eq!(
+        outputs
+            .quantity_summaries()
+            .iter()
+            .find(|summary| summary.entity_id() == "slab-001")
+            .and_then(|summary| summary.quantities().get("volume").copied()),
+        Some(5.5)
+    );
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "bottom",
+            "cutout-1-edge-1",
+            "cutout-1-edge-2",
+            "cutout-1-edge-3",
+            "cutout-1-edge-4",
+            "edge-1",
+            "edge-2",
+            "edge-3",
+            "edge-4",
+            "top"
+        ]
+    );
+}
+
+#[test]
+fn a_slab_with_leaning_edges_matches_the_kernel_and_keeps_the_names_of_its_edges() {
+    // #313: an L of 6 × 6 m, 0.25 m thick. Edge 1 leans 45° out at the bottom, edge 2 10° in;
+    // at the inner corner (3, 4) edge 3 leans 30° in and edge 4 20° out; edge 2 of the
+    // cut-out leans 15° (its face goes into the slab, the hole grows downwards).
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0,"edgeAngle":-45.0},{"point":[6.0,0.0],"bulge":0.0,"edgeAngle":10.0},{"point":[6.0,4.0],"bulge":0.0,"edgeAngle":30.0},{"point":[3.0,4.0],"bulge":0.0,"edgeAngle":-20.0},{"point":[3.0,6.0],"bulge":0.0},{"point":[0.0,6.0],"bulge":0.0}],"cutouts":[[{"point":[1.0,1.0],"bulge":0.0},{"point":[2.0,1.0],"bulge":0.0,"edgeAngle":15.0},{"point":[2.0,2.0],"bulge":0.0},{"point":[1.0,2.0],"bulge":0.0}]]},"parameters":{"thickness":0.25}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "bottom",
+            "cutout-1-edge-1",
+            "cutout-1-edge-2",
+            "cutout-1-edge-3",
+            "cutout-1-edge-4",
+            "edge-1",
+            "edge-2",
+            "edge-3",
+            "edge-4",
+            "edge-5",
+            "edge-6",
+            "top"
+        ]
+    );
+}
+
+#[test]
+fn an_edge_angle_that_would_lay_the_face_flat_is_reported_before_open_cascade() {
+    let mut slab = geometry::SlabBody {
+        entity_id: "slab-001".to_string(),
+        outline: [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+            .map(|point| project_kernel::polygon::Vertex { point, bulge: 0.0 })
+            .to_vec(),
+        top: 0.0,
+        layer_thicknesses: vec![0.25],
+        cutouts: Vec::new(),
+        layer_priorities: Vec::new(),
+        layer_kinds: Vec::new(),
+        edge_angles: vec![0.0, 90.0],
+        cutout_edge_angles: Vec::new(),
+        slopes: Vec::new(),
+        flat_areas: Vec::new(),
+    };
+
+    assert_eq!(
+        slab.display_meshes(&OpenCascadeEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::OutOfRange,
+        })
+    );
+    // 80° in on both long sides of a strip 0.5 m wide: the bottom face would cross itself.
+    slab.outline[2].point = [4.0, 0.5];
+    slab.outline[3].point = [0.0, 0.5];
+    slab.edge_angles = vec![80.0, 0.0, 80.0];
+    assert_eq!(
+        slab.display_meshes(&OpenCascadeEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::SelfIntersecting,
+        })
+    );
+}
+
+#[test]
+fn slabs_with_an_arc_and_as_a_circle_match_the_area_of_their_outline_times_their_thickness() {
+    // #304: a rectangle 4 × 3 m with a half circle bulging out on its right side, and a circle
+    // of two points with bulge 1, each 0.25 m thick; the kernel counts the arcs exactly, the
+    // mesh up to its chords.
+    for (about, outline, edges) in [
+        (
+            "bay",
+            r#"[{"point":[0.0,0.0],"bulge":0.0},{"point":[4.0,0.0],"bulge":1.0},{"point":[4.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]"#,
+            4,
+        ),
+        (
+            "circle",
+            r#"[{"point":[1.0,1.0],"bulge":1.0},{"point":[3.0,1.0],"bulge":1.0}]"#,
+            2,
+        ),
+    ] {
+        let fixture = ProjectFixture::empty_project();
+        fixture.write(
+            "objects/slab-001/object.json",
+            format!(
+                r#"{{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","outline":{outline}}},"parameters":{{"thickness":0.25}}}}"#
+            ),
+        );
+        let snapshot = load_project(fixture.path()).expect("fixture should load");
+        let outputs = derive_project_outputs(&snapshot);
+
+        let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+        let mesh = mesh_for(&meshes, "slab-001");
+        assert_matches_kernel_within(mesh, &outputs, contract::CHORD_TOLERANCE, 1e-3);
+        assert_closed_and_outward(mesh);
+        let mut names: Vec<String> = mesh.groups.iter().map(|group| group.name.clone()).collect();
+        names.sort_unstable();
+        let mut expected: Vec<String> =
+            (1..=edges).map(|number| format!("edge-{number}")).collect();
+        expected.extend(["bottom".to_string(), "top".to_string()]);
+        expected.sort_unstable();
+        assert_eq!(names, expected, "{about}");
+    }
+}
+
+/// A project with the slab `slab-001`, 4 × 3 m from the origin on the ground Storey, with
+/// `parameters`, and the CAD Attributes of the fixture `valid-thickness-rules`, whose
+/// Assembly `assembly-exterior-wall` has three layers (0.015, 0.2, 0.015 m).
+fn project_with_a_slab(parameters: &str) -> ProjectFixture {
+    let fixture = ProjectFixture::empty_project();
+    for kind in [
+        "layers",
+        "pen-sets",
+        "hatch-patterns",
+        "surfaces",
+        "building-materials",
+        "assemblies",
+    ] {
+        let path = format!("cad/{kind}.json");
+        let text = std::fs::read_to_string(fixture_path("valid-thickness-rules").join(&path))
+            .expect("fixture file should be readable");
+        fixture.write(&path, text);
+    }
+    fixture.write(
+        "objects/slab-001/object.json",
+        format!(
+            r#"{{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground"}},"placement":{{"coordinateFrame":"project","outline":[{{"point":[0.0,0.0],"bulge":0.0}},{{"point":[4.0,0.0],"bulge":0.0}},{{"point":[4.0,3.0],"bulge":0.0}},{{"point":[0.0,3.0],"bulge":0.0}}]}},"parameters":{parameters}}}"#
+        ),
+    );
+    fixture
+}
+
+#[test]
+fn a_slab_in_slope_matches_the_kernels_bounds_and_volume() {
+    // #314: 2 % along x from the middle, 0.25 m thick: the top reaches from 0.04 m above the
+    // Storey down to 0.04 m below it, and the volume stays 12 m² × 0.25 m.
+    let fixture = project_with_a_slab(
+        r#"{"thickness":0.25,"slopes":[{"start":[2.0,1.0],"direction":[1.0,0.0],"slope":0.02}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let (min, max) = mesh_bounds(mesh);
+    assert!(
+        (min.z + 0.29).abs() < COORDINATE_TOLERANCE && (max.z - 0.04).abs() < COORDINATE_TOLERANCE
+    );
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["bottom", "edge-1", "edge-2", "edge-3", "edge-4", "top"]
+    );
+}
+
+#[test]
+fn a_slab_in_slope_with_a_leaning_edge_matches_the_kernels_bounds_and_volume() {
+    // #313 with #314: the slab of the test above, edge 1 leaning 45° in at the bottom. Its
+    // face goes through the edge at the height of the top where the slope starts, so it
+    // reaches 0.04 m out at the high end of the top and 0.29 m in at the low end of the
+    // bottom; along the slope from the middle the volume stays 12 m² × 0.25 m less the wedge.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0,"edgeAngle":45.0},{"point":[4.0,0.0],"bulge":0.0},{"point":[4.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]},"parameters":{"thickness":0.25,"slopes":[{"start":[2.0,1.0],"direction":[1.0,0.0],"slope":0.02}]}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_matches_kernel(mesh, &outputs);
+    assert_closed_and_outward(mesh);
+    let (min, max) = mesh_bounds(mesh);
+    assert!(
+        (min.y + 0.04).abs() < COORDINATE_TOLERANCE
+            && (min.z + 0.29).abs() < COORDINATE_TOLERANCE
+            && (max.z - 0.04).abs() < COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}"
+    );
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["bottom", "edge-1", "edge-2", "edge-3", "edge-4", "top"]
+    );
+}
+
+#[test]
+fn a_layer_in_slope_takes_the_layer_above_along_within_the_kernels_bounds() {
+    // #314: the middle layer (0.2 m) falls 2 % along x from x = 0, so it is 0.16 m thick on
+    // average; the layer above follows it, the one below stays flat. Each layer holds the
+    // volume the kernel derives for it (#318).
+    let fixture = project_with_a_slab(
+        r#"{"assemblyRef":"assembly-exterior-wall","slopes":[{"start":[0.0,1.0],"direction":[1.0,0.0],"slope":0.02,"layer":2}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let meshes: Vec<&DisplayMesh> = meshes
+        .iter()
+        .map(|mesh| mesh.as_ref().expect("every layer should become a mesh"))
+        .collect();
+    let volumes: Vec<f64> = meshes.iter().map(|mesh| signed_volume(mesh)).collect();
+    let expected = kernel_layer_volumes(&outputs, "slab-001");
+    assert_eq!(volumes.len(), expected.len());
+    for (volume, expected) in volumes.iter().zip(&expected) {
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "{volumes:?} vs {expected:?}"
+        );
+    }
+    for mesh in &meshes {
+        assert_closed_and_outward(mesh);
+    }
+    let (min, max) = meshes.iter().map(|mesh| mesh_bounds(mesh)).fold(
+        (DVec3::INFINITY, DVec3::NEG_INFINITY),
+        |(min, max), (low, high)| (min.min(low), max.max(high)),
+    );
+    let kernel = outputs
+        .bounding_geometry()
+        .iter()
+        .find(|geometry| geometry.entity_id() == "slab-001")
+        .expect("the kernel should derive the slab's bounding box")
+        .bounding_box();
+    assert!(
+        (min - DVec3::from(*kernel.min())).abs().max_element() <= COORDINATE_TOLERANCE
+            && (max - DVec3::from(*kernel.max())).abs().max_element() <= COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}, kernel {:?}..{:?}",
+        kernel.min(),
+        kernel.max()
+    );
+}
+
+#[test]
+fn a_layer_in_slope_that_runs_out_to_no_thickness_is_reported_before_open_cascade() {
+    // The middle layer (0.2 m) falls 10 % along x from x = 0: from x = 2 on it has no
+    // thickness left; the kernel's validation reports it as well.
+    let fixture = project_with_a_slab(
+        r#"{"assemblyRef":"assembly-exterior-wall","slopes":[{"start":[0.0,1.0],"direction":[1.0,0.0],"slope":0.1,"layer":2}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    assert_eq!(
+        meshes,
+        [Err(GeometryError::InvalidSolid {
+            entity_id: "slab-001".to_string(),
+            defect: SolidDefect::LayerRunsOut,
+        })]
+    );
+}
+
+#[test]
+fn a_slab_with_two_slope_areas_and_a_leaning_edge_is_one_closed_body_within_the_kernels_bounds() {
+    // #313 with #315: a valley at x = 2, both halves of the whole slab (0.25 m) fall 2 %
+    // towards it from their far edge, and edge 1 along y = 0 leans 45° in at the bottom on
+    // both slope areas. Its face goes through the edge at the height of the top where the
+    // slopes start (0), so at a depth d below it the slab lacks a strip d wide: per metre
+    // along x 0.25 × d0 + 0.25² / 2 with d0 = 0.02 × the distance from the far edge, in all
+    // 0.25 × 0.08 + 0.125 = 0.145 m³ of 12 m² × 0.25 m: 2.855 m³, as the kernel derives it
+    // (#318).
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        r#"{"id":"slab-001","recordSchemaVersion":1,"type":"slab","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","outline":[{"point":[0.0,0.0],"bulge":0.0,"edgeAngle":45.0},{"point":[4.0,0.0],"bulge":0.0},{"point":[4.0,3.0],"bulge":0.0},{"point":[0.0,3.0],"bulge":0.0}]},"parameters":{"thickness":0.25,"slopeDividers":[{"from":[2.0,0.0],"to":[2.0,3.0]}],"slopes":[{"start":[0.0,1.5],"direction":[1.0,0.0],"slope":0.02},{"start":[4.0,1.5],"direction":[-1.0,0.0],"slope":0.02}]}}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let mesh = mesh_for(&meshes, "slab-001");
+    assert_closed_and_outward(mesh);
+    let volume = signed_volume(mesh);
+    let expected = kernel_quantity(&outputs, "slab-001", "volumeNet");
+    assert!((expected - 2.855).abs() < 1e-6, "{expected}");
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "{volume} vs {expected}"
+    );
+    let (min, max) = mesh_bounds(mesh);
+    let kernel = outputs
+        .bounding_geometry()
+        .iter()
+        .find(|geometry| geometry.entity_id() == "slab-001")
+        .expect("the kernel should derive the slab's bounding box")
+        .bounding_box();
+    assert!(
+        (min - DVec3::from(*kernel.min())).abs().max_element() <= COORDINATE_TOLERANCE
+            && (max - DVec3::from(*kernel.max())).abs().max_element() <= COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}, kernel {:?}..{:?}",
+        kernel.min(),
+        kernel.max()
+    );
+    let mut names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(
+        names,
+        ["bottom", "edge-1", "edge-2", "edge-3", "edge-4", "top"]
+    );
+}
+
+#[test]
+fn a_slab_with_two_slope_areas_is_one_closed_body_per_layer_within_the_kernels_bounds() {
+    // #315: a valley at x = 2, both halves of the middle layer (0.2 m) fall 2 % towards it
+    // from their far edge, so it is 0.16 m thick at the valley and 0.18 m on average; the
+    // layer above follows, the one below stays flat. Each layer holds the volume the kernel
+    // derives for it (#318).
+    let fixture = project_with_a_slab(
+        r#"{"assemblyRef":"assembly-exterior-wall","slopeDividers":[{"from":[2.0,0.0],"to":[2.0,3.0]}],"slopes":[{"start":[0.0,1.5],"direction":[1.0,0.0],"slope":0.02,"layer":2},{"start":[4.0,1.5],"direction":[-1.0,0.0],"slope":0.02,"layer":2}]}"#,
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    let outputs = derive_project_outputs(&snapshot);
+
+    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+    let meshes: Vec<&DisplayMesh> = meshes
+        .iter()
+        .map(|mesh| mesh.as_ref().expect("every layer should become a mesh"))
+        .collect();
+    let volumes: Vec<f64> = meshes.iter().map(|mesh| signed_volume(mesh)).collect();
+    let expected = kernel_layer_volumes(&outputs, "slab-001");
+    assert_eq!(volumes.len(), expected.len());
+    for (volume, expected) in volumes.iter().zip(&expected) {
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "{volumes:?} vs {expected:?}"
+        );
+    }
+    for mesh in &meshes {
+        assert_closed_and_outward(mesh);
+        // The faces along the valley lie inside the union and are gone.
+        assert!(
+            mesh.groups.iter().all(|group| group.name != SLOPE_DIVIDER),
+            "{:?}",
+            mesh.groups
+        );
+    }
+    let (min, max) = meshes.iter().map(|mesh| mesh_bounds(mesh)).fold(
+        (DVec3::INFINITY, DVec3::NEG_INFINITY),
+        |(min, max), (low, high)| (min.min(low), max.max(high)),
+    );
+    let kernel = outputs
+        .bounding_geometry()
+        .iter()
+        .find(|geometry| geometry.entity_id() == "slab-001")
+        .expect("the kernel should derive the slab's bounding box")
+        .bounding_box();
+    assert!(
+        (min - DVec3::from(*kernel.min())).abs().max_element() <= COORDINATE_TOLERANCE
+            && (max - DVec3::from(*kernel.max())).abs().max_element() <= COORDINATE_TOLERANCE,
+        "mesh bounds {min}..{max}, kernel {:?}..{:?}",
+        kernel.min(),
+        kernel.max()
+    );
+}
+
+#[test]
+fn where_a_wall_stands_in_a_slab_the_layer_of_lower_priority_is_cut_by_the_other() {
+    // #316: a wall 3 m long, 0.2 m thick and 2.8 m high stands with its foot 0.1 m deep in a
+    // slab of 4 × 3 m, 0.25 m thick, raised by 0.1 m. Plaster (200) against concrete (900):
+    // the plaster loses the 3 × 0.2 × 0.1 m in the other, its cut faces named `notch`.
+    let wall_alone = 3.0 * 0.2 * 2.8;
+    let slab_alone = 4.0 * 3.0 * 0.25;
+    let overlap = 3.0 * 0.2 * 0.1;
+    for (about, wall_material, slab_material, wall_volume, slab_volume) in [
+        (
+            "plaster wall in a concrete slab",
+            "material-white-plaster",
+            "material-concrete",
+            wall_alone - overlap,
+            slab_alone,
+        ),
+        (
+            "concrete wall in a plaster slab",
+            "material-concrete",
+            "material-white-plaster",
+            wall_alone,
+            slab_alone - overlap,
+        ),
+    ] {
+        let fixture = ProjectFixture::empty_project();
+        for kind in [
+            "pen-sets",
+            "hatch-patterns",
+            "surfaces",
+            "building-materials",
+        ] {
+            let path = format!("cad/{kind}.json");
+            let text = std::fs::read_to_string(fixture_path("valid-thickness-rules").join(&path))
+                .expect("fixture file should be readable");
+            fixture.write(&path, text);
+        }
+        fixture.write(
+            "objects/wall-001/object.json",
+            json!({
+                "id": "wall-001", "recordSchemaVersion": 1, "type": "wall", "role": "block",
+                "layerRef": "layer-001",
+                "references": { "baseStorey": "storey-ground" },
+                "placement": {
+                    "coordinateFrame": "project",
+                    "axis": [[0.5, 1.0, 0.0], [3.5, 1.0, 0.0]]
+                },
+                "parameters": { "height": 2.8, "thickness": 0.2, "materialRef": wall_material }
+            })
+            .to_string(),
+        );
+        let outline: Vec<Value> = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+            .iter()
+            .map(|point| json!({ "point": point, "bulge": 0.0 }))
+            .collect();
+        fixture.write(
+            "objects/slab-001/object.json",
+            json!({
+                "id": "slab-001", "recordSchemaVersion": 1, "type": "slab", "role": "block",
+                "layerRef": "layer-001",
+                "references": { "baseStorey": "storey-ground" },
+                "placement": { "coordinateFrame": "project", "outline": outline },
+                "parameters": { "thickness": 0.25, "materialRef": slab_material, "baseOffset": 0.1 }
+            })
+            .to_string(),
+        );
+        let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+        let walls = wall_meshes(&OpenCascadeEngine, &snapshot);
+        let slabs = slab_meshes(&OpenCascadeEngine, &snapshot);
+
+        for (mesh, volume, cut) in [
+            (
+                mesh_for(&walls, "wall-001"),
+                wall_volume,
+                wall_volume < wall_alone,
+            ),
+            (
+                mesh_for(&slabs, "slab-001"),
+                slab_volume,
+                slab_volume < slab_alone,
+            ),
+        ] {
+            assert_closed_and_outward(mesh);
+            let measured = signed_volume(mesh);
+            assert!(
+                (measured - volume).abs() < VOLUME_TOLERANCE * volume,
+                "{about}: {} should hold {volume} m³, holds {measured}",
+                mesh.entity_id
+            );
+            assert_eq!(
+                mesh.groups.iter().any(|group| group.name == "notch"),
+                cut,
+                "{about}: {} has a cut face named notch only where it is cut: {:?}",
+                mesh.entity_id,
+                mesh.groups
+            );
+        }
+    }
 }
 
 #[test]
@@ -106,6 +682,7 @@ fn wall_001_converts_to_buffer_geometry_json_with_the_same_vertices_and_triangle
 #[test]
 fn oblique_wall_matches_kernel_bounds_and_volume() {
     let wall = WallBody {
+        openings: Vec::new(),
         entity_id: "wall-oblique".to_string(),
         axis_start: [1.0, 1.0, 0.5],
         axis_end: [4.0, 5.0, 0.5],
@@ -141,6 +718,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
     // On the left face, on the right one, and free in between.
     for reference_offset in [0.0, 0.2, 0.05] {
         let wall = WallBody {
+            openings: Vec::new(),
             entity_id: "wall-beside-axis".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -171,6 +749,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
 fn inclined_walls_match_kernel_bounds_and_volume() {
     for inclination in [30.0, -60.0] {
         let wall = WallBody {
+            openings: Vec::new(),
             entity_id: "wall-inclined".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -202,6 +781,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
     // Bulging left and right, less and more than a half circle, beside and around the axis.
     for (arc_angle, reference_offset) in [(90.0, 0.1), (-120.0, 0.0), (270.0, 0.2)] {
         let wall = WallBody {
+            openings: Vec::new(),
             entity_id: "wall-arc".to_string(),
             axis_start: [1.0, 1.0, 0.5],
             axis_end: [4.0, 5.0, 0.5],
@@ -348,6 +928,524 @@ fn wall_with_a_window_opening_is_a_closed_mesh_with_the_opening_subtracted() {
     assert!(
         (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
         "volume {volume} should be the wall's without the opening, {expected}"
+    );
+}
+
+#[test]
+fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
+    // #331: a wall of 0.1 + 0.14 m, 4 m long and 2.8 m high, with a window of 1.2 × 1.2 m
+    // from 0.9 m above its axis.
+    let wall = WallBody {
+        layer_thicknesses: vec![0.1, 0.14],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[1.4, 3.0], [2.6, 3.0]],
+            bottom: 0.9,
+            top: 2.1,
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal::default(),
+        }],
+        ..second_wall("wall-window")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall with its window should become display meshes");
+
+    assert_eq!(meshes.len(), 2, "one mesh per layer");
+    for (mesh, thickness) in meshes.iter().zip([0.1, 0.14]) {
+        assert_valid_buffers(mesh);
+        assert_closed_and_outward(mesh);
+        let expected = (4.0 * 2.8 - 1.2 * 1.2) * thickness;
+        let volume = signed_volume(mesh);
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "volume {volume} should be the layer's without the opening, {expected}"
+        );
+        let names: Vec<&str> = mesh
+            .groups
+            .iter()
+            .map(|group| group.name.as_str())
+            .collect();
+        for reveal in ["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"] {
+            assert!(names.contains(&reveal), "{reveal} in {names:?}");
+        }
+    }
+}
+
+/// The window of 1.2 × 1.2 m from 0.9 m above the axis of [`second_wall`], round 2 m along
+/// it, outside on `side`, with the reveal `reveal` (#343).
+fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {
+    WallOpening {
+        entity_id: "window-001".to_string(),
+        ends: [[1.4, 3.0], [2.6, 3.0]],
+        bottom: 0.9,
+        top: 2.1,
+        exterior_side: Some(side),
+        reveal,
+    }
+}
+
+/// The display meshes of `wall`, each closed and outward, with their volumes.
+fn layer_volumes(wall: &WallBody) -> Vec<(DisplayMesh, f64)> {
+    wall.display_meshes(&OpenCascadeEngine)
+        .expect("the wall with its window should become display meshes")
+        .into_iter()
+        .map(|mesh| {
+            assert_valid_buffers(&mesh);
+            assert_closed_and_outward(&mesh);
+            let volume = signed_volume(&mesh);
+            (mesh, volume)
+        })
+        .collect()
+}
+
+fn assert_volume(volume: f64, expected: f64, what: &str) {
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be {what}, {expected}"
+    );
+}
+
+fn group_names(mesh: &DisplayMesh) -> Vec<&str> {
+    mesh.groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect()
+}
+
+#[test]
+fn a_rebate_narrows_the_hole_in_the_outer_layer_at_the_sides_and_the_head() {
+    // #343: a wall of 0.1 + 0.14 m with a rebate of 0.05 m. The outer layer, the one on the
+    // exterior side, keeps 1.1 × 1.15 m of the rough opening of 1.2 × 1.2 m open; the sill
+    // has no rebate. The other layer keeps the rough opening.
+    for (side, outer) in [(WallSide::Left, 0), (WallSide::Right, 1)] {
+        let wall = WallBody {
+            layer_thicknesses: vec![0.1, 0.14],
+            layer_materials: vec![None, None],
+            layer_priorities: vec![0, 0],
+            layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+            openings: vec![window_with(
+                side,
+                Reveal {
+                    rebate_depth: 0.05,
+                    ..Reveal::default()
+                },
+            )],
+            ..second_wall("wall-rebate")
+        };
+
+        let layers = layer_volumes(&wall);
+
+        for (index, ((mesh, volume), thickness)) in layers.iter().zip([0.1, 0.14]).enumerate() {
+            let hole = if index == outer {
+                1.1 * 1.15
+            } else {
+                1.2 * 1.2
+            };
+            assert_volume(
+                *volume,
+                (4.0 * 2.8 - hole) * thickness,
+                &format!("layer {index} without its hole outside on {side:?}"),
+            );
+            for reveal in ["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"] {
+                assert!(group_names(mesh).contains(&reveal), "{reveal}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_splayed_reveal_widens_the_hole_from_the_middle_of_the_wall_towards_each_face() {
+    // #343: a wall of 0.24 m, outside on the left, with the reveal splayed by 15° outside and
+    // 30° inside. From the middle of the wall, where the hole is as wide as the rough opening
+    // (1.2 m), each side gives way by 0.12 m · tan of its angle towards the face, so each half
+    // of the hole is a trapezoid of 0.12 m depth in plan.
+    let wall = WallBody {
+        openings: vec![window_with(
+            WallSide::Left,
+            Reveal {
+                interior_angle: 30.0,
+                exterior_angle: 15.0,
+                ..Reveal::default()
+            },
+        )],
+        ..second_wall("wall-splayed")
+    };
+
+    let layers = layer_volumes(&wall);
+
+    let half = |angle: f64| (1.2 + 0.12 * angle.to_radians().tan()) * 0.12;
+    let hole = (half(15.0) + half(30.0)) * 1.2;
+    assert_volume(
+        layers[0].1,
+        4.0 * 2.8 * 0.24 - hole,
+        "the wall's without its splayed hole",
+    );
+    for reveal in ["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"] {
+        assert!(group_names(&layers[0].0).contains(&reveal), "{reveal}");
+    }
+}
+
+#[test]
+fn a_splayed_head_and_sill_rise_and_fall_from_the_middle_of_the_wall_towards_the_interior() {
+    // #343: a wall of 0.24 m, outside on the left, with the head splayed by 20° and the sill
+    // by 10°. Inside the middle of the wall the hole grows by a wedge above the head and one
+    // below the sill: triangles of 0.12 m and 0.12 m · tan of the angle, 1.2 m wide.
+    let wall = WallBody {
+        openings: vec![window_with(
+            WallSide::Left,
+            Reveal {
+                head_angle: 20.0,
+                sill_angle: 10.0,
+                ..Reveal::default()
+            },
+        )],
+        ..second_wall("wall-head")
+    };
+
+    let layers = layer_volumes(&wall);
+
+    let wedge = |angle: f64| 1.2 * 0.12 * 0.12 * angle.to_radians().tan() / 2.0;
+    let hole = 1.2 * 1.2 * 0.24 + wedge(20.0) + wedge(10.0);
+    assert_volume(
+        layers[0].1,
+        4.0 * 2.8 * 0.24 - hole,
+        "the wall's without its hole and the wedges",
+    );
+    // The head is level outside the middle and slants inside it.
+    let (_, head) = group_triangles(&layers[0].0, "reveal-top");
+    let expected = 1.2 * 0.12 * (1.0 + 1.0 / 20f64.to_radians().cos());
+    assert!(
+        (head - expected).abs() <= 1e-6,
+        "the head {head} should be its level and its slanting part, {expected}"
+    );
+    let (_, sill) = group_triangles(&layers[0].0, "reveal-bottom");
+    let expected = 1.2 * 0.12 * (1.0 + 1.0 / 10f64.to_radians().cos());
+    assert!(
+        (sill - expected).abs() <= 1e-6,
+        "the sill {sill} should be its level and its slanting part, {expected}"
+    );
+}
+
+#[test]
+fn a_wrapped_layer_lines_the_reveal_up_to_the_middle_of_the_wall() {
+    // #343: a wall of 0.06 m insulation outside on the left and 0.24 m core, its axis 0.12 m
+    // from the left face, so the middle of the wall lies 0.03 m right of the axis. The
+    // insulation wraps round into the reveal up to there, flush with its own reveal: a strip
+    // 0.06 m thick and 0.06 + 0.09 m deep along both sides (1.2 m high) and the head (between
+    // the sides), where it narrows its own hole and lines the core's.
+    let wall = WallBody {
+        layer_thicknesses: vec![0.06, 0.24],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Other, LayerKind::Core],
+        openings: vec![window_with(
+            WallSide::Left,
+            Reveal {
+                wrap_layer: Some(0),
+                ..Reveal::default()
+            },
+        )],
+        ..second_wall("wall-wrapped")
+    };
+
+    let layers = layer_volumes(&wall);
+
+    let strip = 0.15 * 0.06 * (2.0 * 1.2 + 1.2 - 2.0 * 0.06);
+    let without = 4.0 * 2.8 - 1.2 * 1.2;
+    assert_volume(
+        layers[0].1,
+        without * 0.06 + strip,
+        "the insulation's with its strip",
+    );
+    assert_volume(layers[1].1, without * 0.24, "the core's without its hole");
+    let names = group_names(&layers[0].0);
+    for name in ["wrap", "reveal-left", "reveal-right", "reveal-top"] {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+}
+
+#[test]
+fn the_body_of_a_window_is_one_closed_mesh_of_its_frame_glass_and_sills_with_their_names() {
+    // #333: a window of 1.2 × 1.4 m with a gap of 1 cm, a frame 7 cm wide and deep in the
+    // middle of a wall 0.24 m thick, glass 2.4 cm thick and both sills with their standard
+    // values; the parts touch each other.
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.4},"sillHeight":0.8,"exteriorSide":"left","sillInterior":{},"sillExterior":{}}}"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let body = WindowBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+    let mesh = body
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the window should become a display mesh")
+        .expect("the window has parts");
+
+    assert_eq!(mesh.entity_id, "window-001");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["frame", "glass", "sill-interior", "sill-exterior"]);
+    let thickness = derive_wall_parameters(&snapshot)[0].thickness();
+    let half_wall = thickness / 2.0;
+    let frame = (1.18 * 1.38 - 1.04 * 1.24) * 0.07;
+    let glass = 1.04 * 1.24 * 0.024;
+    // From the frame to 3 cm (inside) and 5 cm (outside) beyond the face of the wall, 2 cm
+    // beyond the rough opening on either side, 2.5 and 3 cm thick.
+    let sills =
+        1.24 * (half_wall - 0.035 + 0.03) * 0.025 + 1.24 * (half_wall - 0.035 + 0.05) * 0.03;
+    let expected = frame + glass + sills;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_divided_window_is_one_closed_mesh_of_frame_mullion_transom_sashes_and_glass() {
+    // #341: the window of 1.2 × 1.4 m (frame 1.18 × 1.38 m, 7 cm wide and deep, glass 2.4 cm)
+    // with a mullion 8 cm wide in the middle and a transom 6 cm wide 1.0 m above the bottom of
+    // the frame; below it two fields that open, each with a sash 5 cm wide, above it a
+    // fanlight of two fixed fields. All parts touch, none overlaps.
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-001.json",
+        r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.4},"sillHeight":0.8,"exteriorSide":"left","division":{"mullions":[{"position":0.59,"width":0.08}],"transoms":[{"position":1.0,"width":0.06}],"fields":[[{"operation":"turn","hinge":"left"},{"operation":"tiltTurn","hinge":"right"}],[{"operation":"fixed"},{"operation":"fixed"}]]}}}"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let body = WindowBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+    let mesh = body
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the window should become a display mesh")
+        .expect("the window has parts");
+
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["frame", "mullion", "transom", "sash", "glass"]);
+    // In the view: the frame ring, the mullion over the height of 1.24 m inside the frame,
+    // the transom over the two columns of 0.48 m, two sashes round fields of 0.48 × 0.90 m,
+    // all 7 cm deep; the glass of 0.38 × 0.80 m twice below and of 0.48 × 0.28 m twice above,
+    // 2.4 cm thick.
+    let frame = 1.18 * 1.38 - 1.04 * 1.24;
+    let mullion = 0.08 * 1.24;
+    let transom = 0.06 * 2.0 * 0.48;
+    let sashes = 2.0 * (0.48 * 0.90 - 0.38 * 0.80);
+    let glass = 2.0 * 0.38 * 0.80 + 2.0 * 0.48 * 0.28;
+    let expected = (frame + mullion + transom + sashes) * 0.07 + glass * 0.024;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_door_cuts_its_rough_opening_from_the_bottom_of_every_layer() {
+    // #335: a wall of 0.1 + 0.14 m, 4 m long and 2.8 m high, with a door of 0.9 × 2.1 m on
+    // its floor: the hole reaches the bottom of the wall.
+    let wall = WallBody {
+        layer_thicknesses: vec![0.1, 0.14],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+        openings: vec![WallOpening {
+            entity_id: "door-001".to_string(),
+            ends: [[1.55, 3.0], [2.45, 3.0]],
+            bottom: 0.0,
+            top: 2.1,
+            exterior_side: None,
+            reveal: Reveal::default(),
+        }],
+        ..second_wall("wall-door")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall with its door should become display meshes");
+
+    assert_eq!(meshes.len(), 2, "one mesh per layer");
+    for (mesh, thickness) in meshes.iter().zip([0.1, 0.14]) {
+        assert_valid_buffers(mesh);
+        assert_closed_and_outward(mesh);
+        let expected = (4.0 * 2.8 - 0.9 * 2.1) * thickness;
+        let volume = signed_volume(mesh);
+        assert!(
+            (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+            "volume {volume} should be the layer's without the door, {expected}"
+        );
+    }
+}
+
+#[test]
+fn the_body_of_a_door_is_one_closed_mesh_of_its_frame_and_leaf_with_their_names() {
+    // #335: a door of 0.9 × 2.1 m with a gap of 1 cm, a block frame 5 cm wide and 10 cm deep
+    // and a leaf 4 cm thick inside it; the parts touch each other.
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/door-001.json",
+        r#"{"id":"door-001","recordSchemaVersion":1,"type":"door","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2.0,"width":0.9,"height":2.1},"thresholdHeight":0.0}}"#,
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let body = DoorBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+    let mesh = body
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the door should become a display mesh")
+        .expect("the door has parts");
+
+    assert_eq!(mesh.entity_id, "door-001");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.1;
+    let leaf = 0.78 * 2.04 * 0.04;
+    let expected = frame + leaf;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+/// The display mesh of `door-001` in `wall-001` of the minimal project (4 m long, 0.24 m
+/// thick), centred 2 m along it, 0.9 × 2.1 m, with `parameters` besides its rough opening
+/// and threshold height, by OpenCascade, closed and with valid buffers.
+fn door_mesh(parameters: &str) -> DisplayMesh {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/door-001.json",
+        format!(
+            r#"{{"id":"door-001","recordSchemaVersion":1,"type":"door","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2.0,"width":0.9,"height":2.1}},"thresholdHeight":0.0,{parameters}}}}}"#
+        ),
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let mesh = DoorBody::from(&derive_opening_parameters(&snapshot)[0])
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the door should become a display mesh")
+        .expect("the door has parts");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    mesh
+}
+
+#[test]
+fn a_leaf_with_a_glazed_cutout_holds_its_glass_and_the_handle_stands_on_either_face() {
+    // #336: the leaf 0.78 m wide, from 2 cm of undercut up to the frame at 2.04 m, 4 cm
+    // thick, less the cutout of 0.4 × 0.8 m; the glass 1 cm thick in it; the handle two
+    // boxes of 12 × 5 × 2 cm.
+    let mesh = door_mesh(r#""undercut":0.02,"handle":true,"leaf":{"kind":"glazedCutout"}"#);
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf", "leaf-glass", "handle"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.1;
+    let leaf = (0.78 * 2.02 - 0.4 * 0.8) * 0.04;
+    let glass = 0.4 * 0.8 * 0.01;
+    let handle = 2.0 * 0.12 * 0.05 * 0.02;
+    let expected = frame + leaf + glass + handle;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_double_door_of_glass_in_a_wraparound_frame_as_deep_as_the_wall() {
+    // #336: the frame 0.24 m deep like the wall, two leaves of glass side by side filling it.
+    let mesh = door_mesh(
+        r#""doorKind":"double","activeLeafShare":0.6,"leaf":{"kind":"allGlass"},"doorFrame":{"kind":"wraparound"}"#,
+    );
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf-glass"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.24;
+    let leaves = 0.78 * 2.04 * 0.04;
+    let expected = frame + leaves;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_window_in_an_arc_wall_stays_flat_on_its_chord() {
+    // #331: a window of 1.2 × 1.2 m in the middle of a half circle of radius 2 round (2, 0),
+    // 0.24 m thick around the axis. Its reveals stand square to the chord between its ends,
+    // so it cuts away the ring between two parallel lines 1.2 m apart.
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/wall-arc/object.json",
+        r#"{"id":"wall-arc","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[4.0,0.0,0.0],[0.0,0.0,0.0]],"arcAngle":-180},"parameters":{"height":2.8,"thickness":0.24}}"#,
+    );
+    let without = wall_meshes(&OpenCascadeEngine, &load_project(fixture.path()).unwrap());
+    let length = std::f64::consts::PI * 2.0;
+    fixture.write(
+        "objects/wall-arc/window-001.json",
+        format!(
+            r#"{{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-arc"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":{},"width":1.2,"height":1.2}},"sillHeight":0.9}}}}"#,
+            length / 2.0
+        ),
+    );
+
+    let meshes = wall_meshes(&OpenCascadeEngine, &load_project(fixture.path()).unwrap());
+
+    let mesh = mesh_for(&meshes, "wall-arc");
+    assert_valid_buffers(mesh);
+    assert_closed_and_outward(mesh);
+    // The area of the ring from radius 1.88 to 2.12 between the two lines, by Simpson's rule
+    // over the chord 2·r·asin(0.6 / r) of each circle between them.
+    let chord = |radius: f64| 2.0 * radius * (0.6 / radius).asin();
+    let steps = 100;
+    let step = 0.24 / f64::from(steps);
+    let area = (0..=steps)
+        .map(|index| {
+            let weight = match index {
+                0 => 1.0,
+                index if index == steps => 1.0,
+                index if index % 2 == 1 => 4.0,
+                _ => 2.0,
+            };
+            weight * chord(1.88 + step * f64::from(index))
+        })
+        .sum::<f64>()
+        * step
+        / 3.0;
+    let expected = signed_volume(mesh_for(&without, "wall-arc")) - area * 1.2;
+    let volume = signed_volume(mesh);
+    assert!(
+        (volume - expected).abs() <= 1e-3 * expected,
+        "volume {volume} should be the arc wall's without the flat opening, {expected}"
     );
 }
 
@@ -698,6 +1796,139 @@ fn extrusion_without_one_name_per_segment_is_reported_before_open_cascade() {
 }
 
 #[test]
+fn plane_of_a_trim_without_normal_is_reported_before_open_cascade() {
+    assert_invalid(
+        trimmed(extrusion(rectangle()), [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]),
+        SolidDefect::ZeroNormal,
+    );
+}
+
+#[test]
+fn plane_of_a_trim_beyond_any_building_is_reported_before_open_cascade() {
+    for (name, point, normal) in [
+        ("point", [0.0, f64::NAN, 1.0], [0.0, 0.0, 1.0]),
+        ("point", [0.0, 0.0, 1e7], [0.0, 0.0, 1.0]),
+        ("normal", [0.0, 0.0, 1.0], [0.0, f64::INFINITY, 1.0]),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(
+                &trimmed(extrusion(rectangle()), point, normal),
+                "wall-invalid"
+            ),
+            Err(invalid(SolidDefect::OutOfRange)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn trim_that_cuts_the_whole_solid_away_is_reported_before_open_cascade() {
+    for (name, point, normal) in [
+        (
+            "plane below the solid, facing up",
+            [0.0, 0.0, -1.0],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "plane on the bottom, facing up",
+            [2.0, 0.1, 0.0],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "plane less than the smallest dimension above the bottom",
+            [0.0, 0.0, 1e-7],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "plane beyond the end, facing back",
+            [4.5, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(
+                &trimmed(extrusion(rectangle()), point, normal),
+                "wall-invalid"
+            ),
+            Err(invalid(SolidDefect::TrimmedAway)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn trim_that_keeps_only_the_bulge_of_an_arc_is_built() {
+    // A semicircle of radius 2 bulging towards +y, trimmed at y = 1.9: only the cap of the
+    // arc beyond the plane stays, though both ends of the arc lie on its front. Beyond
+    // y = 2.1 nothing stays.
+    let half_disc = || {
+        extrusion(Profile {
+            z: 0.0,
+            start: [2.0, 0.0],
+            segments: vec![
+                Segment::Arc {
+                    through: [0.0, 2.0],
+                    end: [-2.0, 0.0],
+                },
+                Segment::Line { end: [2.0, 0.0] },
+            ],
+        })
+    };
+
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &trimmed(half_disc(), [0.0, 1.9, 0.0], [0.0, -1.0, 0.0]),
+            "wall-arc",
+        )
+        .expect("the cap of the arc should stay");
+    let (min, max) = mesh_bounds(&mesh);
+    assert!(
+        (min.y - 1.9).abs() < 1e-5 && (max.y - 2.0).abs() < contract::CHORD_TOLERANCE,
+        "the mesh should reach from the plane to the arc, reaches from {min} to {max}"
+    );
+    assert_eq!(
+        OpenCascadeEngine.tessellate(
+            &trimmed(half_disc(), [0.0, 2.1, 0.0], [0.0, -1.0, 0.0]),
+            "wall-invalid"
+        ),
+        Err(invalid(SolidDefect::TrimmedAway))
+    );
+}
+
+#[test]
+fn trim_whose_plane_misses_the_solid_keeps_it_whole() {
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &trimmed(extrusion(rectangle()), [0.0, 0.0, 5.0], [0.0, 0.0, 1.0]),
+            "wall-whole",
+        )
+        .expect("the whole solid should stay");
+
+    assert!((signed_volume(&mesh) - 4.0 * 0.24 * 2.8).abs() < 1e-5);
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["side-0", "side-1", "side-2", "side-3", "bottom", "top"],
+        "the cut face should have no group"
+    );
+}
+
+#[test]
+fn invalid_solid_of_a_trim_is_reported_before_open_cascade() {
+    let mut profile = rectangle();
+    profile.segments.pop();
+
+    assert_invalid(
+        trimmed(extrusion(profile), [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]),
+        SolidDefect::NotClosed,
+    );
+}
+
+#[test]
 fn through_wall_of_a_t_joint_keeps_its_sides_over_both_pieces_of_its_layer() {
     // The through wall along x from 0 to 6, 0.2 thick around its axis; the butting wall of
     // higher priority comes up from (2, -3) and reaches through it, so the through wall's
@@ -832,6 +2063,16 @@ fn cuboid(min: [f64; 3], max: [f64; 3]) -> Solid {
     )
 }
 
+/// The solid trimmed by the plane through `point` with the normal `normal`, its cut face
+/// named `cut`.
+fn trimmed(solid: Solid, point: [f64; 3], normal: [f64; 3]) -> Solid {
+    Solid::Trim {
+        solid: Box::new(solid),
+        plane: Plane { point, normal },
+        name: "cut".to_string(),
+    }
+}
+
 fn invalid(defect: SolidDefect) -> GeometryError {
     GeometryError::InvalidSolid {
         entity_id: "wall-invalid".to_string(),
@@ -850,6 +2091,7 @@ fn assert_invalid(solid: Solid, defect: SolidDefect) {
 /// change single values.
 fn second_wall(entity_id: &str) -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: entity_id.to_string(),
         axis_start: [0.0, 3.0, 0.0],
         axis_end: [4.0, 3.0, 0.0],
@@ -975,6 +2217,29 @@ fn assert_valid_buffers(mesh: &DisplayMesh) {
             .all(|value| value.is_finite()),
         "positions and normals should be finite"
     );
+}
+
+/// The quantity `key` the kernel derives for the 3D Object `entity_id` (#318).
+fn kernel_quantity(outputs: &DerivedProjectOutputs, entity_id: &str, key: &str) -> f64 {
+    outputs
+        .quantity_summaries()
+        .iter()
+        .find(|summary| summary.entity_id() == entity_id)
+        .and_then(|summary| summary.quantity(key))
+        .unwrap_or_else(|| panic!("the kernel should derive {key} of {entity_id}"))
+}
+
+/// The volumes the kernel derives for the layers of the slab `entity_id`, from the top down
+/// (`layer<n>Volume`, #318).
+fn kernel_layer_volumes(outputs: &DerivedProjectOutputs, entity_id: &str) -> Vec<f64> {
+    let summary = outputs
+        .quantity_summaries()
+        .iter()
+        .find(|summary| summary.entity_id() == entity_id)
+        .expect("the kernel should derive the quantities of the slab");
+    (1..)
+        .map_while(|n| summary.quantity(&format!("layer{n}Volume")))
+        .collect()
 }
 
 /// Bounding box and volume of the mesh match what the kernel derives for the same

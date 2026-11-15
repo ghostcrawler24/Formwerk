@@ -2,12 +2,14 @@
 //! tables of the Hatch Patterns, pens and Line Types they are drawn with.
 
 use project_kernel::{
-    ProjectSnapshot, derive_cut_fills, derive_hatch_patterns, derive_line_types, derive_pens,
+    ProjectSnapshot, RENOVATION_PLAN_COLORS, derive_cut_fills, derive_hatch_patterns,
+    derive_line_types, derive_pens, renovation_plan_status,
 };
 
 use super::source::ComponentSource;
 use super::types::{
     SceneCutPolygon, SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
+    SceneRenovationColor,
 };
 
 /// The floor plan of a Storey's components with the tables it is drawn with.
@@ -18,6 +20,28 @@ pub(super) struct StoreyPlan {
     pub(super) pens: Vec<ScenePen>,
     pub(super) lines: Vec<SceneLine>,
     pub(super) line_types: Vec<SceneLineType>,
+}
+
+/// The colour of each Renovation Status with the components among `components` that have it
+/// (#327), new, demolish and existing in this order, each also with no component; a
+/// component without the field is new.
+pub(super) fn renovation_colors(
+    snapshot: &ProjectSnapshot,
+    components: &[&dyn ComponentSource],
+) -> Vec<SceneRenovationColor> {
+    RENOVATION_PLAN_COLORS
+        .iter()
+        .map(|(status, color)| SceneRenovationColor {
+            status: status.to_string(),
+            color: color.to_string(),
+            entity_ids: components
+                .iter()
+                .map(|component| component.entity_id())
+                .filter(|id| renovation_plan_status(snapshot, id) == *status)
+                .map(str::to_string)
+                .collect(),
+        })
+        .collect()
 }
 
 /// The CAD Attributes of a project the floor plan is drawn with, with the pens of one Pen
@@ -128,7 +152,7 @@ impl PlanAttributes {
             .filter(|fill| self.hatch_pattern(fill.hatch_pattern()).is_some())
     }
 
-    fn hatch_pattern(&self, id: &str) -> Option<&project_kernel::HatchPattern> {
+    pub(super) fn hatch_pattern(&self, id: &str) -> Option<&project_kernel::HatchPattern> {
         self.hatch_patterns
             .iter()
             .find(|pattern| pattern.id() == id)

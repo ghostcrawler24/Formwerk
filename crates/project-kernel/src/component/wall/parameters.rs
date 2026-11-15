@@ -6,17 +6,18 @@ use serde_json::{Map, Value};
 
 use super::Wall;
 use super::fields::{
-    CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN, STRUCTURE, standard_values, value_of, wall_fields,
-    write,
+    BASE_OFFSET, CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN, STRUCTURE, TOP_OFFSET,
+    standard_values, value_of, wall_fields, write,
 };
 use crate::connection::RecordEdits;
 use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
-use crate::numerical_interpretation::{reference_side, resolved_wall_height};
+use crate::numerical_interpretation::{reference_side, resolved_wall_height, wall_top_storey};
 use crate::object_parameters::{
     ParameterKind, ParameterSetting, ParameterValue, check_condition, component, json_value,
     values_of,
 };
 use crate::reference_side_switch::move_reference_lines;
+use crate::storey_move::{TOP_STOREY, check_top_storey, new_base_storey, put_on_storey};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The keys that together give where the reference line lies.
@@ -47,15 +48,20 @@ pub(super) fn write_settings(
             reference_line_after(snapshot, json, settings)
         })?;
     }
+    if let Some(storey) = new_base_storey(settings) {
+        put_on_storey(snapshot, &mut edits, entity_ids, storey)?;
+    }
     for id in entity_ids {
         let (_, list, before) = component(snapshot, id)?;
         let height = resolved_wall_height(snapshot, before);
         let json = edits
             .object_mut(id)
             .expect("a component with a readable record can be edited");
-        for setting in settings {
+        let resets = offsets_reset_by_binding(json, settings);
+        for setting in resets.iter().chain(settings) {
             write(json, setting, height);
         }
+        check_top_storey(snapshot, id, json, settings)?;
         let values = values_of(&Wall, snapshot, &list, json);
         // Emptying a field never conflicts, e.g. the last side of a wall, which turns
         // „Seiten einzeln“ off (#196).
@@ -66,6 +72,37 @@ pub(super) fn write_settings(
     let mut records = edits.into_changed_records();
     records.retain(|record| record.before() != record.after());
     Ok(records)
+}
+
+/// A change of the Top Storey of the wall `json` from none or another Storey to a Storey (#323)
+/// takes `baseOffset` and `topOffset` back to 0, so the wall runs from its Base Storey to the
+/// Top Storey; the ones `settings` name themselves, and offsets that already are 0, are left
+/// out. They come first, so a setting of the change wins.
+fn offsets_reset_by_binding(json: &Value, settings: &[ParameterSetting]) -> Vec<ParameterSetting> {
+    let Some(Some(ParameterValue::Text(storey))) = settings
+        .iter()
+        .find(|setting| setting.key == TOP_STOREY)
+        .map(|setting| &setting.value)
+    else {
+        return Vec::new();
+    };
+    if wall_top_storey(json) == Some(storey.as_str()) {
+        return Vec::new();
+    }
+    let nonzero = |key: &str| {
+        json.get("parameters")
+            .and_then(|parameters| parameters.get(key))
+            .and_then(Value::as_f64)
+            .is_some_and(|offset| offset != 0.0)
+    };
+    [BASE_OFFSET, TOP_OFFSET]
+        .into_iter()
+        .filter(|key| nonzero(key) && !settings.iter().any(|set| set.key == *key))
+        .map(|key| ParameterSetting {
+            key: key.to_string(),
+            value: Some(ParameterValue::Number(0.0)),
+        })
+        .collect()
 }
 
 /// „Wand anlegen“: writes `settings` into `json`, the record of the new wall `id`, in their

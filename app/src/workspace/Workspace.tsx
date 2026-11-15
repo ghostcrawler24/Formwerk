@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import type {
   ProjectDiagnostic,
   ProjectState,
+  RenovationFilter,
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
@@ -37,7 +38,7 @@ import {
 } from "./SurfaceCatalogPanel";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
-import { ValidationPanel } from "./ValidationPanel";
+import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -153,6 +154,20 @@ export function Workspace({
       }),
     [backend, onChanged, showToast],
   );
+  // The Umbau-Filter, which the backend keeps for the session too and names in the state;
+  // not in the project (#326).
+  const renovationFilter = project.renovationFilter ?? "all";
+  const chooseRenovationFilter = useCallback(
+    (filter: RenovationFilter) =>
+      void backend.chooseRenovationFilter(filter).then((result) => {
+        if (result.status === "ok") {
+          onChanged(result.data);
+        } else {
+          showToast(result.error.message);
+        }
+      }),
+    [backend, onChanged, showToast],
+  );
   const placeableRegistrations = useMemo(
     () =>
       workspaceRegistrations({
@@ -172,12 +187,15 @@ export function Workspace({
         setInputAids,
         selectionTargets,
         markedInThreeD,
+        lastStoreyId,
         removeThreeDMarquee: () => {
           if (lastStoreyId !== null) {
             setSessionSetting(MARQUEES, (current) => withMarquee(current, lastStoreyId, null));
           }
         },
         choosePenSet,
+        renovationFilter,
+        chooseRenovationFilter,
         paperScales,
         setPaperScale,
         componentListPlacement,
@@ -200,6 +218,8 @@ export function Workspace({
       markedInThreeD,
       lastStoreyId,
       choosePenSet,
+      renovationFilter,
+      chooseRenovationFilter,
       paperScales,
       setPaperScale,
       componentListPlacement,
@@ -260,8 +280,11 @@ function workspaceRegistrations({
   setInputAids,
   selectionTargets,
   markedInThreeD,
+  lastStoreyId,
   removeThreeDMarquee,
   choosePenSet,
+  renovationFilter,
+  chooseRenovationFilter,
   paperScales,
   setPaperScale,
   componentListPlacement,
@@ -282,8 +305,12 @@ function workspaceRegistrations({
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
   selectionTargets: SelectionTargets;
   markedInThreeD: ReadonlySet<string> | null;
+  /** The Storey of the floor plan shown last; `null` before one was shown. */
+  lastStoreyId: string | null;
   removeThreeDMarquee: () => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
+  renovationFilter: RenovationFilter;
+  chooseRenovationFilter: (filter: RenovationFilter) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (storeyId: string, paperScale: number | null) => void;
   componentListPlacement: ComponentListPlacement;
@@ -336,6 +363,8 @@ function workspaceRegistrations({
               selectionTargets={selectionTargets}
               penSets={project.penSets ?? []}
               onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
+              renovationFilter={renovationFilter}
+              onRenovationFilterChange={chooseRenovationFilter}
               paperScale={paperScales.get(storey.id) ?? DEFAULT_PAPER_SCALE}
               onPaperScaleChange={(paperScale) => setPaperScale(storey.id, paperScale)}
             />
@@ -355,6 +384,8 @@ function workspaceRegistrations({
           onDisplayModeChange={setThreeDMode}
           pointerStyle={inputAids.environment.pointer.style}
           onChanged={onChanged}
+          handleChange={handleChange}
+          pasteStoreyId={lastStoreyId ?? project.storeys[0]?.id ?? null}
           selectionTargets={selectionTargets}
           marked={markedInThreeD}
           onRemoveMarquee={removeThreeDMarquee}
@@ -367,7 +398,12 @@ function workspaceRegistrations({
       place: "right",
       icon: "validation",
       component: (
-        <ValidationPanel diagnostics={project.diagnostics} geometryHints={project.geometryHints} />
+        <ValidationPanel
+          diagnostics={shownDiagnostics(project.diagnostics, inputAids.environment.hints)}
+          geometryHints={project.geometryHints}
+          targets={selectionTargets}
+          handleChange={handleChange}
+        />
       ),
     },
     {
@@ -375,8 +411,14 @@ function workspaceRegistrations({
       title: "Statusleiste",
       place: "statusbar",
       // From the project state, so the counters stay whether the panel „Prüfung“ is shown
-      // or not.
-      component: <Statusbar counters={countersText(project.diagnostics)} />,
+      // or not; like the panel without the hints the working environment leaves out (#314).
+      component: (
+        <Statusbar
+          counters={countersText(
+            shownDiagnostics(project.diagnostics, inputAids.environment.hints),
+          )}
+        />
+      ),
     },
     {
       id: FIND_SELECT_PANEL,

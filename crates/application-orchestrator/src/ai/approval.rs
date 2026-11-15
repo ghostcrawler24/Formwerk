@@ -30,6 +30,7 @@ use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, Set
 use super::lock_question::AiLockQuestion;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
+use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
@@ -396,6 +397,7 @@ impl Orchestrator {
         open.build_preview(
             self.geometry_engine.as_ref(),
             &self.plan_pen_sets,
+            self.renovation_filter,
             &self.component_sources,
             &project.scenes,
             &undecided,
@@ -501,6 +503,7 @@ impl OpenSet {
         &mut self,
         engine: &dyn GeometryEngine,
         pen_sets: &PlanPenSets,
+        renovation_filter: RenovationFilter,
         sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
@@ -511,7 +514,9 @@ impl OpenSet {
             .checked_snapshot()
             .expect("the set was just checked")
             .clone();
-        let after = self.meshes.scenes(engine, &after, pen_sets, sources);
+        let after = self
+            .meshes
+            .scenes(engine, &after, pen_sets, renovation_filter, sources);
         let shown = |id: &str| match proposed.get(id) {
             Some(AiProposed::Deleted) | None => None,
             Some(&kind) => Some(kind),

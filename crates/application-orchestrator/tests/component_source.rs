@@ -173,11 +173,13 @@ fn a_component_source_beside_the_wall_gives_the_scene_its_bodies_and_its_floor_p
             "wall-assembly-001",
             "wall-assembly-001",
             "wall-direct-001",
+            "slab-assembly-001",
+            "slab-direct-001",
             "slab-fake-001",
         ],
-        "the slab's body after the walls' layers"
+        "the slabs' bodies after the walls' layers (the two slabs of the fixture since #303)"
     );
-    assert_eq!(scene.meshes[4], slab_mesh("slab-fake-001"));
+    assert_eq!(scene.meshes[6], slab_mesh("slab-fake-001"));
     assert!(
         scene
             .surfaces

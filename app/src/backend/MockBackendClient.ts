@@ -23,7 +23,17 @@ import type {
   Criterion,
   ErrorMessage,
   ModelCommit,
+  NewSlab,
+  NewSlabCutout,
   NewWall,
+  NewWindow,
+  MultiplyOpening,
+  NewDoor,
+  OpeningMove,
+  OpeningFlip,
+  OpeningRehost,
+  OpeningTypeSave,
+  OpeningTypeValue,
   ObjectParameter,
   ObjectTransform,
   ParameterDefinition,
@@ -31,8 +41,13 @@ import type {
   ParameterValue,
   ProjectSettings,
   ProjectState,
+  RenovationFilter,
   RecentProject,
   Result,
+  SlabFromWalls,
+  SlabOutlineEdit,
+  SlabSlopeEdit,
+  SlopeOperation,
   StoreyEntry,
   WallAdjust,
   WallChain,
@@ -46,13 +61,19 @@ import {
   MOCK_ATTRIBUTES,
   MOCK_ATTRIBUTE_KINDS,
   MOCK_SUPPLIED,
-  mockAttributeParameters,
-  mockNewAttributeValues,
   mockStandardAttributeValue,
   withRowPositions,
   type MockAttributeEntry,
   type MockAttributes,
 } from "./mock/Attributes";
+import {
+  MOCK_STANDARD_TYPES,
+  typeUsages,
+  mockKindParameters,
+  mockNewKindValues,
+  mockTypeEntryValues,
+  withTypeOptions,
+} from "./mock/OpeningTypes";
 import { criterionHolds, criterionProblem, type CriterionProperties } from "./mock/Criteria";
 import {
   MockProject,
@@ -61,9 +82,12 @@ import {
   type MockChange,
   type MockFolder,
   type MockIdCounters,
+  type MockProjectState,
 } from "./mock/MockProject";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
+import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
+import { hiddenByRenovationFilter } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -81,13 +105,58 @@ import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
 import { changeParameters, sprayToolPresets } from "./mock/changes/ChangeParameters";
 import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
+import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
+import { createSlab } from "./mock/changes/CreateSlab";
+import { createWindow } from "./mock/changes/CreateWindow";
+import { createDoor } from "./mock/changes/CreateDoor";
+import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
+import { fitOpenings } from "./mock/changes/FitOpenings";
+import { flipOpenings } from "./mock/changes/FlipOpenings";
+import { moveOpenings } from "./mock/changes/MoveOpenings";
+import { multiplyOpening } from "./mock/changes/MultiplyOpening";
+import { rehostOpening } from "./mock/changes/RehostOpening";
+import { resetToType, saveAsType, takeIntoType, valueOrigins } from "./mock/changes/OpeningTypeValues";
+import {
+  MOCK_WINDOW_PARAMETERS,
+  MOCK_WINDOW_PRESET_PARAMETERS,
+  MOCK_WINDOW_PRESETS,
+  openingsOf,
+} from "./mock/Openings";
+import {
+  changeOpenings,
+  isDoor,
+  isOpening,
+  openingParameters,
+  openingsOnLayers,
+  sprayOpening,
+} from "./mock/OpeningSettings";
+import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
+import { createSlabFromWalls } from "./mock/changes/CreateSlabFromWalls";
+import { editSlabSlope } from "./mock/changes/EditSlabSlope";
+import {
+  MOCK_SLAB_PARAMETERS,
+  MOCK_SLAB_PRESET_PARAMETERS,
+  slabParameterList,
+  MOCK_SLAB_PRESETS,
+  changeSlabs,
+  isSlab,
+  slabParameters,
+  spraySlab,
+  type MockSlabParameters,
+} from "./mock/SlabParameters";
 import { createWall, createWalls } from "./mock/changes/CreateWall";
 import { curveWall } from "./mock/changes/CurveWall";
 import { deleteObjects } from "./mock/changes/DeleteObjects";
+import { editSlabOutline } from "./mock/changes/EditSlabOutline";
 import { joinCorners } from "./mock/changes/JoinCorners";
 import { moveCorner } from "./mock/changes/MoveCorner";
 import { moveObjects } from "./mock/changes/MoveObjects";
 import { moveToStoreys } from "./mock/changes/MoveToStoreys";
+import {
+  copyToClipboard,
+  pasteFromClipboard,
+  type MockClipboard,
+} from "./mock/changes/PasteFromClipboard";
 import { offsetWall } from "./mock/changes/OffsetWall";
 import { splitObjects } from "./mock/changes/SplitObjects";
 import { splitWall } from "./mock/changes/SplitWall";
@@ -147,6 +216,60 @@ const MAX_RECENT_PROJECTS = 10;
 const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
 
 /**
+ * The Undo Step of each operation on the slopes of a slab (#314) or on its slope dividers
+ * (#315) and the start of its message when blocked, as in the core
+ * (`SlopeOperation::title_and_failure`).
+ */
+const SLOPE_WORDING: Readonly<Record<SlopeOperation["kind"], readonly [string, string]>> = {
+  set: ["Gefälle setzen", "Das Gefälle wurde nicht gesetzt"],
+  move: ["Gefälle verschieben", "Das Gefälle wurde nicht verschoben"],
+  turn: ["Gefälle drehen", "Das Gefälle wurde nicht gedreht"],
+  delete: ["Gefälle löschen", "Das Gefälle wurde nicht gelöscht"],
+  setDivider: ["Teilungslinie setzen", "Die Teilungslinie wurde nicht gesetzt"],
+  moveDivider: ["Teilungslinie verschieben", "Die Teilungslinie wurde nicht verschoben"],
+  turnDivider: ["Teilungslinie drehen", "Die Teilungslinie wurde nicht gedreht"],
+  deleteDivider: ["Teilungslinie löschen", "Die Teilungslinie wurde nicht gelöscht"],
+};
+
+/**
+ * The tools with Werkzeug-Voreinstellungen in the mock, by the name `toolPresets` takes: the
+ * parameters of their presets, the whole parameter list of their kind (which `saveToolPresets`
+ * checks a key against) and the core's standard values. A further kind with presets adds its
+ * line here.
+ */
+const MOCK_PRESET_TOOLS: Readonly<
+  Record<
+    string,
+    {
+      readonly presetParameters: readonly ParameterDefinition[];
+      readonly parameters: readonly ParameterDefinition[];
+      readonly standard: Readonly<Record<string, ParameterValue | null>>;
+    }
+  >
+> = {
+  wall: {
+    presetParameters: MOCK_WALL_PRESET_PARAMETERS,
+    parameters: MOCK_WALL_PARAMETERS,
+    standard: MOCK_WALL_PRESETS,
+  },
+  slab: {
+    presetParameters: MOCK_SLAB_PRESET_PARAMETERS,
+    parameters: MOCK_SLAB_PARAMETERS,
+    standard: MOCK_SLAB_PRESETS,
+  },
+  window: {
+    presetParameters: MOCK_WINDOW_PRESET_PARAMETERS,
+    parameters: MOCK_WINDOW_PARAMETERS,
+    standard: MOCK_WINDOW_PRESETS,
+  },
+  door: {
+    presetParameters: MOCK_DOOR_PRESET_PARAMETERS,
+    parameters: MOCK_DOOR_PARAMETERS,
+    standard: MOCK_DOOR_PRESETS,
+  },
+};
+
+/**
  * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
  * (`npm run dev`). It keeps its data in memory and answers like the core would, with the
  * core's messages. Tests pass the state they need and watch calls with `vi.spyOn`.
@@ -169,6 +292,9 @@ export class MockBackendClient implements BackendClient {
   /** The IDs given out, like `id-counters.json`; they outlast closing the project. */
   readonly #counters: MockIdCounters = {
     walls: new Map(),
+    slabs: new Map(),
+    windows: new Map(),
+    doors: new Map(),
     storeys: new Map(),
     attributes: new Map(),
   };
@@ -176,6 +302,8 @@ export class MockBackendClient implements BackendClient {
   readonly #startAttributes: MockAttributes;
   /** The AI of the mock (#217). */
   readonly #ai: MockAi;
+  /** The Zwischenablage of the open project (#325); `null` while empty. */
+  #clipboard: MockClipboard | null = null;
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -210,7 +338,8 @@ export class MockBackendClient implements BackendClient {
     const project = newProject(folder);
     // Not committed yet: the first Model Commit of the user is the first commit.
     this.#folders.set(folder, { project, workingChanges: true });
-    return this.#open(project);
+    // A new project brings the Window and Door Types of the standard set (#346).
+    return this.#open(project, { ...this.#startAttributes, ...MOCK_STANDARD_TYPES });
   }
 
   openProject(folder: string): Promise<Result<ProjectState, ErrorMessage>> {
@@ -231,6 +360,7 @@ export class MockBackendClient implements BackendClient {
 
   closeProject(): Promise<void> {
     this.#project = null;
+    this.#clipboard = null;
     this.#ai.discardSet();
     return Promise.resolve();
   }
@@ -273,6 +403,20 @@ export class MockBackendClient implements BackendClient {
    */
   parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
     return this.#query((project) => {
+      if (tool === "slab") {
+        const storeys = project.state.project.storeys.map(({ id, name }) => ({
+          value: id,
+          label: name,
+        }));
+        return slabParameterList(project.state.attributes, storeys);
+      }
+      // With the types of the project to choose (#344).
+      if (tool === "window") {
+        return withTypeOptions(structuredClone(MOCK_WINDOW_PARAMETERS), project.state.attributes, "window");
+      }
+      if (tool === "door") {
+        return withTypeOptions(structuredClone(MOCK_DOOR_PARAMETERS), project.state.attributes, "door");
+      }
       if (tool !== "wall") {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
       }
@@ -285,13 +429,22 @@ export class MockBackendClient implements BackendClient {
   /**
    * The values of the walls `entityIds`, merged like the core: thickness, Reference Side and
    * height from their scene data and mesh, the rest from what the mock was given, at first
-   * a wall with direct thickness, without Building Material, on `layer-001`.
+   * a wall with direct thickness, without Building Material, on `layer-001`. Of slabs and of
+   * windows (#332) likewise, with their lists.
    */
   objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
     return this.#query((project) => {
       const walls: MockWallParameters[] = [];
+      const all = (is: (state: MockProjectState, id: string) => boolean) =>
+        entityIds.length > 0 && entityIds.every((id) => is(project.state, id));
+      const slab = all(isSlab);
+      const opening = all(isOpening);
       for (const id of entityIds) {
-        const values = wallParameters(project.state, id);
+        const values = opening
+          ? openingParameters(project.state, id)
+          : slab
+          ? (slabParameters(project.state, id) as MockSlabParameters | null)
+          : wallParameters(project.state, id);
         if (values === null) {
           return failure(`invalid change: ${id} is no 3D Object of the project`);
         }
@@ -300,10 +453,34 @@ export class MockBackendClient implements BackendClient {
       if (walls.length === 0) {
         return [];
       }
-      return MOCK_WALL_PARAMETERS.map(({ key }): ObjectParameter => {
+      const doors = opening && entityIds.every((id) => isDoor(project.state, id));
+      const list = doors
+        ? MOCK_DOOR_PARAMETERS
+        : opening
+        ? MOCK_WINDOW_PARAMETERS
+        : slab
+          ? MOCK_SLAB_PARAMETERS
+          : MOCK_WALL_PARAMETERS;
+      // Whether the values come from the type of a window or door (#345), like the core.
+      const origins = opening ? entityIds.map((id) => valueOrigins(project.state, id)) : [];
+      return list.map(({ key }): ObjectParameter => {
         const values = walls.map((wall) => wall[key] ?? null);
-        const varied = values.some((value) => value !== values[0]);
-        return { key, value: varied ? null : (values[0] ?? null), varied };
+        // By content, like the core: a table of each window is its own array (#302).
+        const varied = values.some(
+          (value) => JSON.stringify(value) !== JSON.stringify(values[0]),
+        );
+        const of = origins.map((origin) => origin.get(key));
+        const origin = of.includes("override")
+          ? "override"
+          : of.length > 0 && of.every((one) => one === "type")
+            ? "type"
+            : null;
+        return {
+          key,
+          value: varied ? null : (values[0] ?? null),
+          varied,
+          ...(origin === null ? {} : { origin }),
+        };
       });
     });
   }
@@ -313,8 +490,13 @@ export class MockBackendClient implements BackendClient {
     entityIds: string[],
     settings: ParameterSetting[],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
+    const all = (is: (state: MockProjectState, id: string) => boolean) =>
+      entityIds.length > 0 &&
+      this.#project !== null &&
+      entityIds.every((id) => is(this.#project!.state, id));
+    const change = all(isOpening) ? changeOpenings : all(isSlab) ? changeSlabs : changeParameters;
     return this.#apply(
-      changeParameters(entityIds, settings),
+      changeWithBaseStorey(entityIds, settings, change) ?? change(entityIds, settings),
       "Einstellungen ändern",
       "Die Einstellungen wurden nicht geändert",
     );
@@ -322,6 +504,23 @@ export class MockBackendClient implements BackendClient {
 
   /** „Spritze“ with the saved presets of the wall, see {@link sprayToolPresets}. */
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && isOpening(this.#project.state, entityId)) {
+      return this.#apply(
+        sprayOpening(
+          entityId,
+          this.#toolPresets.get(isDoor(this.#project.state, entityId) ? "door" : "window") ?? {},
+        ),
+        "Spritze",
+        "Die Voreinstellung wurde nicht übertragen",
+      );
+    }
+    if (this.#project !== null && isSlab(this.#project.state, entityId)) {
+      return this.#apply(
+        spraySlab(entityId, this.#toolPresets.get("slab") ?? {}),
+        "Spritze",
+        "Die Voreinstellung wurde nicht übertragen",
+      );
+    }
     return this.#apply(
       sprayToolPresets(entityId, this.#toolPresets.get("wall") ?? {}),
       "Spritze",
@@ -370,20 +569,20 @@ export class MockBackendClient implements BackendClient {
         values: Readonly<Record<string, ParameterValue | null>>,
         kind: CadAttributeKind,
       ): ObjectParameter[] =>
-        mockAttributeParameters(kind, attributes).map(({ key }) => ({
+        mockKindParameters(kind, attributes).map(({ key }) => ({
           key,
           value: values[key] ?? mockStandardAttributeValue(kind, key),
           varied: false,
         }));
       return MOCK_ATTRIBUTE_KINDS.map(({ kind }) => ({
         kind,
-        parameters: mockAttributeParameters(kind, attributes),
-        newValues: shown(mockNewAttributeValues(kind, attributes), kind),
+        parameters: mockKindParameters(kind, attributes),
+        newValues: shown(mockNewKindValues(kind, attributes), kind),
         entries: attributes[kind].map((entry) => ({
           id: entry.id,
           name: String(entry.values.name ?? ""),
-          values: shown(withRowPositions(entry.values), kind),
-          usages: usages.get(entry.id)?.length ?? 0,
+          values: shown(withRowPositions(mockTypeEntryValues(kind, entry)), kind),
+          usages: (usages.get(entry.id)?.length ?? 0) + typeUsages(project.state, entry.id),
         })),
         supplied: (MOCK_SUPPLIED[kind] ?? []).map(({ name, values }) => ({
           name,
@@ -406,25 +605,28 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * The Werkzeug-Voreinstellungen of the wall, as saved in the mock, else the core's standard
-   * values (2.80 m high, 0.24 m thick, centre, straight, on `layer-001`).
+   * The Werkzeug-Voreinstellungen of `tool` (see {@link MOCK_PRESET_TOOLS}), as saved in the
+   * mock, else the core's standard values: of the wall 2.80 m high, 0.24 m thick, centre,
+   * straight, on `layer-001`; of the slab (#303) 0.25 m thick on `layer-001`; of the window
+   * (#331) 1.00 × 1.25 m, 0.90 m above the floor, exterior left, on `layer-001`.
    */
   toolPresets(tool: string): Promise<Result<ParameterSetting[], ErrorMessage>> {
     return this.#query(() => {
-      if (tool !== "wall") {
+      const presets = MOCK_PRESET_TOOLS[tool];
+      if (presets === undefined) {
         return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
       }
       const saved = this.#toolPresets.get(tool) ?? {};
-      return MOCK_WALL_PRESET_PARAMETERS.map(({ key }) => ({
+      return presets.presetParameters.map(({ key }) => ({
         key,
-        value: key in saved ? (saved[key] ?? null) : (MOCK_WALL_PRESETS[key] ?? null),
+        value: key in saved ? (saved[key] ?? null) : (presets.standard[key] ?? null),
       }));
     });
   }
 
   /** Whether presets of `tool` are saved in the mock, from its state or by `saveToolPresets`. */
   hasSavedToolPresets(tool: string): Promise<Result<boolean, ErrorMessage>> {
-    if (tool !== "wall") {
+    if (MOCK_PRESET_TOOLS[tool] === undefined) {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
     }
     return Promise.resolve({
@@ -438,7 +640,8 @@ export class MockBackendClient implements BackendClient {
    * unknown key are an error.
    */
   saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
-    if (tool !== "wall") {
+    const presets = MOCK_PRESET_TOOLS[tool];
+    if (presets === undefined) {
       return error(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
     }
     if (settings.some(({ key }) => key === MOCK_DESCRIPTION)) {
@@ -447,10 +650,17 @@ export class MockBackendClient implements BackendClient {
       );
     }
     const unknown = settings.find(
-      (setting) => !MOCK_WALL_PARAMETERS.some(({ key }) => key === setting.key),
+      (setting) => !presets.parameters.some(({ key }) => key === setting.key),
     );
     if (unknown !== undefined) {
-      return error(`invalid change: ${unknown.key} is no parameter of a wall`);
+      return error(`invalid change: ${unknown.key} is no parameter of a ${tool}`);
+    }
+    for (const setting of settings) {
+      const message =
+        setting.key === MOCK_RENOVATION_STATUS ? renovationStatusError(setting) : null;
+      if (message !== null) {
+        return error(message);
+      }
     }
     const saved = { ...this.#toolPresets.get(tool) };
     for (const { key, value } of settings) {
@@ -551,6 +761,31 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
+  /** „Kopieren“ (#325) into the Zwischenablage of the open project, see {@link copyToClipboard}. */
+  copyToClipboard(entityIds: string[]): Promise<Result<null, ErrorMessage>> {
+    return this.#result((project) => {
+      const copied = copyToClipboard(project.state.project, entityIds);
+      if (typeof copied === "string") {
+        return { status: "error", error: { message: copied } };
+      }
+      this.#clipboard = copied;
+      return { status: "ok", data: null };
+    });
+  }
+
+  /** „Einfügen“ (#325) on `storey`, see {@link pasteFromClipboard}. */
+  pasteFromClipboard(storey: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    const clipboard = this.#clipboard;
+    if (this.#project !== null && clipboard === null) {
+      return error("Die Zwischenablage ist leer.");
+    }
+    return this.#apply(
+      pasteFromClipboard(clipboard as MockClipboard, storey),
+      "Einfügen",
+      "Die Bauteile wurden nicht eingefügt",
+    );
+  }
+
   /**
    * „Nach Kriterien auswählen“ like the core, on what the mock knows of each wall: its type
    * `wall`, Layer, Assembly, Building Material (`materialRef`; the mock Assemblies have
@@ -561,7 +796,8 @@ export class MockBackendClient implements BackendClient {
     criteria: Criterion[],
     storey: string | null,
   ): Promise<Result<string[], ErrorMessage>> {
-    return this.#query(({ state }) => {
+    return this.#query((project) => {
+      const { state } = project;
       for (const [index, criterion] of criteria.entries()) {
         const problem = criterionProblem(criterion);
         if (problem !== null) {
@@ -569,7 +805,15 @@ export class MockBackendClient implements BackendClient {
         }
       }
       // Like the core, nothing on a hidden or locked Layer (#171).
-      const unselectable = wallsOnLayers(
+      // And none the Umbau-Filter hides (#326).
+      const unselectable = new Set([
+        ...wallsOnLayers(
+          state,
+          (layer) => layer.values.visible === false || layer.values.locked === true,
+        ),
+        ...hiddenByRenovationFilter(state, project.renovationFilter),
+      ]);
+      const lockedOpenings = openingsOnLayers(
         state,
         (layer) => layer.values.visible === false || layer.values.locked === true,
       );
@@ -593,10 +837,68 @@ export class MockBackendClient implements BackendClient {
                 height: typeof values.height === "number" ? values.height : null,
                 thickness: wall.thickness,
                 name: null,
+                renovationStatus:
+                  typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
+                function: null,
               };
               return criteria.every((criterion) => criterionHolds(criterion, properties));
             })
-            .map((wall) => wall.entityId),
+            .map((wall) => wall.entityId)
+            .concat(
+              (scene.slabs ?? [])
+                .filter((slab) => !unselectable.has(slab.entityId))
+                .filter((slab) => {
+                  const values = slabParameters(state, slab.entityId) ?? {};
+                  const assembly =
+                    values.structure === "assembly" && typeof values.assemblyRef === "string"
+                      ? values.assemblyRef
+                      : null;
+                  const properties: CriterionProperties = {
+                    type: "slab",
+                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
+                    assembly,
+                    buildingMaterial:
+                      assembly === null && typeof values.materialRef === "string"
+                        ? values.materialRef
+                        : null,
+                    storey: scene.storeyId,
+                    height: null,
+                    thickness: slab.thickness,
+                    name: null,
+                    renovationStatus:
+                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
+                    function: typeof values.function === "string" ? values.function : "floor",
+                  };
+                  return criteria.every((criterion) => criterionHolds(criterion, properties));
+                })
+                .map((slab) => slab.entityId),
+            )
+            // Windows and doors (#346): by the type they name; no height, thickness or name.
+            .concat(
+              openingsOf(scene)
+                .filter((opening) => !lockedOpenings.has(opening.entityId))
+                .filter((opening) => {
+                  const values = openingParameters(state, opening.entityId) ?? {};
+                  const type = typeof values.typeRef === "string" ? values.typeRef : null;
+                  const properties: CriterionProperties = {
+                    type: opening.kind,
+                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
+                    assembly: null,
+                    buildingMaterial: null,
+                    storey: scene.storeyId,
+                    height: null,
+                    thickness: null,
+                    name: null,
+                    renovationStatus:
+                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
+                    function: null,
+                    windowType: opening.kind === "window" ? type : null,
+                    doorType: opening.kind === "door" ? type : null,
+                  };
+                  return criteria.every((criterion) => criterionHolds(criterion, properties));
+                })
+                .map((opening) => opening.entityId),
+            ),
         );
     });
   }
@@ -639,6 +941,141 @@ export class MockBackendClient implements BackendClient {
     return this.#apply(adjustWalls(adjust), "Anpassen", "Die Wände wurden nicht angepasst");
   }
 
+  /** „Fenster anlegen“ (#331), see {@link createWindow}. */
+  createWindow(window: NewWindow): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(createWindow(window), "Fenster anlegen", "Das Fenster wurde nicht angelegt");
+  }
+
+  /** „Tür anlegen“ (#335), see {@link createDoor}. */
+  createDoor(door: NewDoor): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(createDoor(door), "Tür anlegen", "Die Tür wurde nicht angelegt");
+  }
+
+  /** „In Wand einpassen“ (#347), see {@link fitOpenings}. */
+  fitOpenings(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      fitOpenings(entityIds),
+      "In Wand einpassen",
+      "Die Öffnung wurde nicht in die Wand eingepasst",
+    );
+  }
+
+  /** „Öffnung verschieben“ (#337), see {@link moveOpenings}. */
+  moveOpenings(moves: OpeningMove[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      moveOpenings(moves),
+      "Öffnung verschieben",
+      "Die Öffnung wurde nicht verschoben",
+    );
+  }
+
+  /** „Öffnung multiplizieren“ (#339), see {@link multiplyOpening}. */
+  multiplyOpening(multiply: MultiplyOpening): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      multiplyOpening(multiply),
+      "Öffnung multiplizieren",
+      "Die Öffnung wurde nicht multipliziert",
+    );
+  }
+
+  /** „In Typ übernehmen“ (#345), see {@link takeIntoType}. */
+  takeIntoType(value: OpeningTypeValue): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      takeIntoType(value),
+      "In Typ übernehmen",
+      "Der Wert wurde nicht in den Typ übernommen",
+    );
+  }
+
+  /** „Auf Typ zurücksetzen“ (#345), see {@link resetToType}. */
+  resetToType(value: OpeningTypeValue): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      resetToType(value),
+      "Auf Typ zurücksetzen",
+      "Der Wert wurde nicht auf den Typ zurückgesetzt",
+    );
+  }
+
+  /** „Als Typ speichern“ (#345), see {@link saveAsType}. */
+  saveAsType(save: OpeningTypeSave): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(saveAsType(save), "Als Typ speichern", "Der Typ wurde nicht gespeichert");
+  }
+
+  /** „In andere Wand verschieben“ (#338), see {@link rehostOpening}. */
+  rehostOpening(rehost: OpeningRehost): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      rehostOpening(rehost),
+      "Öffnung in andere Wand verschieben",
+      "Die Öffnung wurde nicht in die andere Wand verschoben",
+    );
+  }
+
+  /** „Links/rechts spiegeln“ and „Aufschlag wechseln“ (#342), see {@link flipOpenings}. */
+  flipOpenings(flip: OpeningFlip): Promise<Result<ChangeResult, ErrorMessage>> {
+    return flip.flip === "hinge"
+      ? this.#apply(
+          flipOpenings(flip),
+          "Links/rechts spiegeln",
+          "Die Öffnung wurde nicht gespiegelt",
+        )
+      : this.#apply(
+          flipOpenings(flip),
+          "Aufschlag wechseln",
+          "Der Aufschlag wurde nicht gewechselt",
+        );
+  }
+
+  /** „Decke anlegen“ (#303), see {@link createSlab}. */
+  createSlab(slab: NewSlab): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(createSlab(slab), "Decke anlegen", "Die Decke wurde nicht angelegt");
+  }
+
+  /** „Aussparung anlegen“ (#307), see {@link createSlabCutout}. */
+  createSlabCutout(cutout: NewSlabCutout): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      createSlabCutout(cutout),
+      "Aussparung anlegen",
+      "Die Aussparung wurde nicht angelegt",
+    );
+  }
+
+  /** „Umriss bearbeiten“ (#309), named after its operation, see {@link editSlabOutline}. */
+  editSlabOutline(edit: SlabOutlineEdit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const [title, failure] = {
+      insertPoint: ["Punkt einfügen", "Der Punkt wurde nicht eingefügt"],
+      movePoint: ["Punkt verschieben", "Der Punkt wurde nicht verschoben"],
+      deletePoint: ["Punkt löschen", "Der Punkt wurde nicht gelöscht"],
+      addPolygon: ["Polygon addieren", "Das Polygon wurde nicht addiert"],
+      subtractPolygon: ["Polygon abziehen", "Das Polygon wurde nicht abgezogen"],
+      offsetEdge: ["Kante versetzen", "Die Kante wurde nicht versetzt"],
+      offsetAll: ["Alle Kanten versetzen", "Die Kanten wurden nicht versetzt"],
+      curveEdge: ["Kante krümmen", "Die Kante wurde nicht gekrümmt"],
+      setEdgeAngle: ["Kantenwinkel setzen", "Der Kantenwinkel wurde nicht gesetzt"],
+      setEdgeAngles: ["Kantenwinkel setzen", "Der Kantenwinkel wurde nicht gesetzt"],
+    }[edit.operation.kind];
+    return this.#apply(editSlabOutline(edit), title, failure);
+  }
+
+  /** „Decke aus Wänden“ (#317, Zauberstab), see {@link createSlabFromWalls}. */
+  createSlabFromWalls(wand: SlabFromWalls): Promise<Result<ChangeResult, ErrorMessage>> {
+    return wand.slabId == null
+      ? this.#apply(createSlabFromWalls(wand), "Decke aus Wänden", "Die Decke wurde nicht angelegt")
+      : this.#apply(
+          createSlabFromWalls(wand),
+          "Aussparung aus Wänden",
+          "Die Aussparung wurde nicht angelegt",
+        );
+  }
+
+  /**
+   * „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314), see
+   * {@link editSlabSlope}.
+   */
+  editSlabSlope(edit: SlabSlopeEdit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const [step, notDone] = SLOPE_WORDING[edit.operation.kind];
+    return this.#apply(editSlabSlope(edit), step, notDone);
+  }
+
   /** „Wände anlegen“, see {@link createWalls}. */
   createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
@@ -675,6 +1112,17 @@ export class MockBackendClient implements BackendClient {
   ): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       project.choosePlanPenSet(storeyId, penSetId);
+      return project.answer();
+    });
+  }
+
+  /**
+   * Like the core (#326): the Umbau-Filter of the floor plan, for the session only: the scenes
+   * lack the components it hides, and no selection takes them; no Working Change, no Undo Step.
+   */
+  chooseRenovationFilter(filter: RenovationFilter): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.chooseRenovationFilter(filter);
       return project.answer();
     });
   }
@@ -873,10 +1321,14 @@ export class MockBackendClient implements BackendClient {
    * Opens `project`: it becomes the open project, without Undo Steps, and the first
    * recently used one.
    */
-  #open(project: ProjectState): Promise<Result<ProjectState, ErrorMessage>> {
+  #open(
+    project: ProjectState,
+    attributes: MockAttributes = this.#startAttributes,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
     this.#ai.discardSet();
+    this.#clipboard = null;
     this.#project = new MockProject(project.folder, this.#folders, {
-      attributes: this.#startAttributes,
+      attributes,
       counters: this.#counters,
     });
     const entry: RecentProject = {

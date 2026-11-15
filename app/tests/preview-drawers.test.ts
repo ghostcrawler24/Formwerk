@@ -32,6 +32,7 @@ const SHAPES: { [K in PreviewShape["kind"]]: Extract<PreviewShape, { kind: K }> 
   userOrigin: { kind: "userOrigin", point: P1 },
   area: { kind: "area", points: [P1, P2, { x: 0, y: 5 }] },
   copySign: { kind: "copySign", point: P1, several: false },
+  warningSign: { kind: "warningSign", point: P1, text: "window-001 passt nicht in die Wand" },
 };
 
 /** Alle Fangarten; der Typ lässt eine neue Art nicht unbemerkt durch. */
@@ -51,6 +52,10 @@ const SNAP_KINDS: { [K in SnapKind]: K } = {
   guideLine: "guideLine",
   gridPoint: "gridPoint",
   gridLine: "gridLine",
+  openingCentre: "openingCentre",
+  openingGap: "openingGap",
+  openingEdge: "openingEdge",
+  openingFlush: "openingFlush",
 };
 
 function contextWithLabels(): { context: PreviewContext; labels: string[] } {
@@ -87,7 +92,14 @@ test("jede Art der Vorschau zeichnet etwas: eine Form oder einen Text", () => {
 });
 
 test("Texte der Vorschau gehen an addLabel, mit der Fangmarke und der Maßlinie auch Formen", () => {
-  const labelled = ["snapMarker", "guideLine", "dimension", "label", "copySign"] as const;
+  const labelled = [
+    "snapMarker",
+    "guideLine",
+    "dimension",
+    "label",
+    "copySign",
+    "warningSign",
+  ] as const;
   for (const kind of labelled) {
     const { context, labels } = contextWithLabels();
     drawPreviewShape(SHAPES[kind], context);
@@ -114,7 +126,7 @@ test("eine Fläche unter drei Punkten wird nicht gezeichnet", () => {
 test("am Zoom hängen Fangmarke, Ursprung, Spurlinie, Maßlinie und Texte", () => {
   const bound = PREVIEW_KINDS.filter((kind) => isScreenBound(kind)).sort();
   expect(bound).toEqual(
-    ["copySign", "dimension", "guideLine", "label", "snapMarker", "userOrigin"].sort(),
+    ["copySign", "dimension", "guideLine", "label", "snapMarker", "userOrigin", "warningSign"].sort(),
   );
 });
 

@@ -2,8 +2,9 @@
 //! the other end stays. Only x and y of that axis point change, rounded to 1e-9 m; z and
 //! everything else in the record stay as they were, fields the kernel does not know and
 //! their order included. Windows and doors in the wall keep their distance from the start of
-//! the axis, since they lie in the coordinate frame of their host; validation blocks one that
-//! no longer fits into the wall, like a wall of length zero in plan.
+//! the axis, since they lie in the coordinate frame of their host; one that no longer
+//! fits into the wall gets a Validation Warning (ADR 0014); a wall of length zero in plan is
+//! blocked by validation.
 //!
 //! The wall ends connected to the moved end (Verknüpfung, see `connection.rs`) go to the
 //! target with it, and so do the ends connected to those, so the connection stays; each of

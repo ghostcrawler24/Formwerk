@@ -9,6 +9,8 @@ import {
   type ViewportPointerStyle,
 } from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
+import type { ChangeHandler } from "./Changes";
+import { useClipboardActions } from "./Clipboard";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -40,6 +42,10 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * it selects. Strg+T without a selection does nothing, as in the floor plan with „Auswahl“
  * on: the only tool here has no Werkzeug-Voreinstellungen. While it is shown, its selection
  * is the one `selectionTargets` hands to the panel *Suchen & Auswählen*, for every Storey.
+ * Kopieren, Ausschneiden and Einfügen (#325) work as in the floor plan, with the same keys
+ * and entries of the menu *Bearbeiten* (see {@link useClipboardActions}): Einfügen puts the
+ * copies on `pasteStoreyId`, the Storey of the floor plan shown last; every answer of the
+ * backend goes to `handleChange`.
  *
  * With a Markierungsbereich in the floor plan shown last (#162), it shows only the
  * components that touch it, `marked`, whole; Strg+A selects every component it shows, and
@@ -56,6 +62,8 @@ export function ThreeDView({
   onDisplayModeChange,
   pointerStyle,
   onChanged,
+  handleChange,
+  pasteStoreyId,
   selectionTargets,
   marked,
   onRemoveMarquee,
@@ -66,6 +74,9 @@ export function ThreeDView({
   onDisplayModeChange: (mode: ModelDisplayMode) => void;
   pointerStyle: ViewportPointerStyle;
   onChanged: (state: ProjectState) => void;
+  handleChange: ChangeHandler;
+  /** The Storey Einfügen puts the copies on; `null` without a Storey. */
+  pasteStoreyId: string | null;
   selectionTargets: SelectionTargets;
   /** The IDs of the components in the Markierungsbereich; `null` without one: all. */
   marked: ReadonlySet<string> | null;
@@ -87,6 +98,8 @@ export function ThreeDView({
   );
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = useObjectSettingsDialog(onChanged);
+  // No tool to stop here before „Ausschneiden“ or „Einfügen“.
+  useClipboardActions({ storeyId: pasteStoreyId, selection, before: () => {}, handleChange });
   useShortcuts({
     "Ctrl+T": () => {
       if (selection.ids.size > 0) {

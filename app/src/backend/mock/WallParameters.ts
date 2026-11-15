@@ -25,6 +25,7 @@ import {
   type MockAttributes,
 } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
+import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
@@ -115,8 +116,9 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       min: { value: -90, inclusive: false },
       max: { value: 90, inclusive: false },
     }),
-    parameter("baseOffset", "Versatz", "storeys", "length"),
     // The options are the Storeys of the open project (see `parameterList`).
+    parameter("baseStorey", "Bezugsgeschoss", "storeys", "storey"),
+    parameter("baseOffset", "Versatz", "storeys", "length"),
     parameter("topStorey", "Oberes Geschoss", "storeys", "storey", { optional: true }),
     parameter("topOffset", "Versatz oben", "storeys", "length", {
       optional: true,
@@ -189,7 +191,11 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
         condition: separately(false),
       }),
     ),
-    // Every kind has it, after the list of its own (#283).
+    // Every kind has them, after the list of its own: the Renovation Status (#319), then the
+    // description (#283).
+    parameter(MOCK_RENOVATION_STATUS, "Umbau-Status", "general", "choice", {
+      options: MOCK_RENOVATION_STATUSES,
+    }),
     parameter(MOCK_DESCRIPTION, "Beschreibung", "general", "text", { optional: true }),
   ];
 })();
@@ -199,7 +205,7 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
  * {@link MOCK_WALL_PARAMETERS} without the description, which belongs to one wall (#283).
  */
 export const MOCK_WALL_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_WALL_PARAMETERS.filter(
-  ({ key }) => key !== MOCK_DESCRIPTION,
+  ({ key }) => key !== MOCK_DESCRIPTION && key !== "baseStorey",
 );
 
 /**
@@ -227,6 +233,7 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
   layerRef: MOCK_LAYERS[0].value,
   hatchOrientation: "global",
   separateSides: false,
+  renovationStatus: "new",
 };
 
 /**
@@ -384,6 +391,16 @@ export function withSettings(
   settings: readonly ParameterSetting[],
 ): MockWallParameters {
   const next = { ...values };
+  // Like the kernel (#323): a new Top Storey takes both offsets back to 0, unless the same
+  // change names them.
+  const binding = settings.find(({ key }) => key === "topStorey")?.value;
+  if (typeof binding === "string" && binding !== (values.topStorey ?? null)) {
+    for (const key of ["baseOffset", "topOffset"]) {
+      if (!settings.some((setting) => setting.key === key) && Number(values[key] ?? 0) !== 0) {
+        next[key] = 0;
+      }
+    }
+  }
   for (const { key, value } of settings) {
     // An empty description is left out, like the kernel.
     next[key] = key === MOCK_DESCRIPTION && value === "" ? null : value;
@@ -461,8 +478,10 @@ export function wallParameters(state: MockProjectState, wallId: string): MockWal
     referenceSide: side,
     referenceLayerBoundary: null,
     referenceOffset: side === "free" ? wall.referenceOffset : null,
+    renovationStatus: "new",
     description: null,
     ...given,
+    baseStorey: scene.storeyId,
     height: roundCoordinate(height),
     arcAngle: wall.arcAngle,
     thickness: given?.structure === "assembly" ? null : wall.thickness,

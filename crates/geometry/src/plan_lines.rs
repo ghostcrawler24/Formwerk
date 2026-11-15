@@ -34,6 +34,9 @@ pub enum PlanLineKind {
     End { layer: usize },
     /// The outline of a wall below the cut plane, seen from above (Ansichtslinie).
     View,
+    /// A line of the symbol of a component, neither cut nor seen (Symbollinie), e.g. the
+    /// opened leaf of a door and its swing arc (#335).
+    Symbol,
 }
 
 /// Distance along the axis (metres) within which two ends of lines on a face count as one.

@@ -68,11 +68,13 @@ fn the_project_settings_come_as_parameter_list_with_values_and_the_units_in_the_
         key: "units.length".to_string(),
         value: Some(text("m")),
         varied: false,
+        origin: None,
     }));
     assert!(settings.values.contains(&ObjectParameter {
         key: "projectInfo.address".to_string(),
         value: None,
         varied: false,
+        origin: None,
     }));
     assert_eq!(
         opened.units,

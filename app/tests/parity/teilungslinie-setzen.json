@@ -1,0 +1,1864 @@
+{
+  "about": "„Teilungslinie setzen“ (#315): eine Kehle quer durch die Decke, je Hälfte ein Pfeil zur Kehle hin (gültig), ein steilerer zweiter Pfeil (ungleiche Höhe an der Teilungslinie, Fehler), eine Teilungslinie über den Umriss hinaus und eine im Freien endende (Fehler), eine ohne Länge (Fehler), dann wandert die Teilungslinie mit dem Verschieben der Decke; Löschen der Teilungslinie mit zwei Pfeilen (Fehler), Rückgängig und Wiederholen.",
+  "folder": "teilungslinie-setzen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "teilungslinie-setzen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                2.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "setDivider",
+            "index": null,
+            "from": [
+              2.0,
+              0.0
+            ],
+            "to": [
+              2.0,
+              2.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Teilungslinie setzen",
+            "undoSteps": [
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          2.0,
+                          0.0
+                        ],
+                        "to": [
+                          2.0,
+                          2.0
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": null,
+            "slope": {
+              "start": [
+                0.0,
+                1.0
+              ],
+              "direction": [
+                1.0,
+                0.0
+              ],
+              "slope": 0.02,
+              "layer": null
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          2.0,
+                          0.0
+                        ],
+                        "to": [
+                          2.0,
+                          2.0
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          0.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": null,
+            "slope": {
+              "start": [
+                4.0,
+                1.0
+              ],
+              "direction": [
+                -1.0,
+                0.0
+              ],
+              "slope": 0.02,
+              "layer": null
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          2.0,
+                          0.0
+                        ],
+                        "to": [
+                          2.0,
+                          2.0
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          0.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          4.0,
+                          1.0
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "set",
+            "index": 1,
+            "slope": {
+              "start": [
+                4.0,
+                1.0
+              ],
+              "direction": [
+                -1.0,
+                0.0
+              ],
+              "slope": 0.03,
+              "layer": null
+            }
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 slope areas of slope 1 and slope 2 do not meet at the same height at slope divider 1 (-0.04 m and -0.06 m at [2, 0])"
+            }
+          ],
+          "message": "Das Gefälle wurde nicht gesetzt: slab slab-001 slope areas of slope 1 and slope 2 do not meet at the same height at slope divider 1 (-0.04 m and -0.06 m at [2, 0]).",
+          "entries": [],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          2.0,
+                          0.0
+                        ],
+                        "to": [
+                          2.0,
+                          2.0
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          0.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          4.0,
+                          1.0
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "setDivider",
+            "index": null,
+            "from": [
+              1.0,
+              0.0
+            ],
+            "to": [
+              1.0,
+              3.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 slope divider 2 must lie inside the outline"
+            }
+          ],
+          "message": "Die Teilungslinie wurde nicht gesetzt: slab slab-001 slope divider 2 must lie inside the outline.",
+          "entries": [],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          2.0,
+                          0.0
+                        ],
+                        "to": [
+                          2.0,
+                          2.0
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          0.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          4.0,
+                          1.0
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "setDivider",
+            "index": null,
+            "from": [
+              3.0,
+              0.0
+            ],
+            "to": [
+              3.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 slope divider 2 must end on the outline or on another slope divider"
+            }
+          ],
+          "message": "Die Teilungslinie wurde nicht gesetzt: slab slab-001 slope divider 2 must end on the outline or on another slope divider.",
+          "entries": [],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          2.0,
+                          0.0
+                        ],
+                        "to": [
+                          2.0,
+                          2.0
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          0.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          4.0,
+                          1.0
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "setDivider",
+            "index": null,
+            "from": [
+              1.0,
+              1.0
+            ],
+            "to": [
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the slope divider must have some length"
+        }
+      }
+    },
+    {
+      "call": "moveObjects",
+      "args": [
+        [
+          "slab-001"
+        ],
+        [
+          1.0,
+          0.5
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Verschieben",
+            "undoSteps": [
+              "Verschieben",
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        1.0,
+                        0.5
+                      ],
+                      [
+                        5.0,
+                        0.5
+                      ],
+                      [
+                        5.0,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          1.0,
+                          0.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          5.0,
+                          0.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          5.0,
+                          2.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          1.0,
+                          2.5
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          3.0,
+                          0.5
+                        ],
+                        "to": [
+                          3.0,
+                          2.5
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          1.0,
+                          1.5
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          5.0,
+                          1.5
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabSlope",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "operation": {
+            "kind": "deleteDivider",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 has 2 slopes, but without slope dividers it may have one"
+            }
+          ],
+          "message": "Die Teilungslinie wurde nicht gelöscht: slab slab-001 has 2 slopes, but without slope dividers it may have one.",
+          "entries": [],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Verschieben",
+            "undoSteps": [
+              "Verschieben",
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        1.0,
+                        0.5
+                      ],
+                      [
+                        5.0,
+                        0.5
+                      ],
+                      [
+                        5.0,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          1.0,
+                          0.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          5.0,
+                          0.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          5.0,
+                          2.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          1.0,
+                          2.5
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          3.0,
+                          0.5
+                        ],
+                        "to": [
+                          3.0,
+                          2.5
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          1.0,
+                          1.5
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          5.0,
+                          1.5
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Gefälle setzen",
+            "undoSteps": [
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": "Verschieben",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        0.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          2.0,
+                          0.0
+                        ],
+                        "to": [
+                          2.0,
+                          2.0
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          0.0,
+                          1.0
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          4.0,
+                          1.0
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "teilungslinie-setzen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Verschieben",
+            "undoSteps": [
+              "Verschieben",
+              "Gefälle setzen",
+              "Gefälle setzen",
+              "Teilungslinie setzen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        1.0,
+                        0.5
+                      ],
+                      [
+                        5.0,
+                        0.5
+                      ],
+                      [
+                        5.0,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          1.0,
+                          0.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          5.0,
+                          0.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          5.0,
+                          2.5
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          1.0,
+                          2.5
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0,
+                    "slopeDividers": [
+                      {
+                        "from": [
+                          3.0,
+                          0.5
+                        ],
+                        "to": [
+                          3.0,
+                          2.5
+                        ]
+                      }
+                    ],
+                    "slopes": [
+                      {
+                        "start": [
+                          1.0,
+                          1.5
+                        ],
+                        "direction": [
+                          1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      },
+                      {
+                        "start": [
+                          5.0,
+                          1.5
+                        ],
+                        "direction": [
+                          -1.0,
+                          0.0
+                        ],
+                        "slope": 0.02
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

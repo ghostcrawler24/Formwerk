@@ -42,6 +42,48 @@ export interface ViewportWall extends PlanWall {
 }
 
 /**
+ * A slab in plan (#309), whose points and edges a click can hit while it is selected: its
+ * outline and its cut-outs, closed rings of points each with the bulge of the piece to the
+ * next one (ADR 0013), its slope arrows (#314), each with its start and its direction
+ * of unit length, and its slope dividers (#315), each with its two ends, in metres; none if
+ * it has none. A `SceneSlab` of `BackendClient` is one.
+ */
+export interface ViewportSlab {
+  /** ID of the slab (a Project Entity ID). */
+  readonly entityId: string;
+  readonly outline: readonly ViewportRingPoint[];
+  readonly cutouts?: readonly (readonly ViewportRingPoint[])[] | null;
+  readonly slopes?: readonly ViewportSlope[] | null;
+  readonly slopeDividers?: readonly ViewportSlopeDivider[] | null;
+}
+
+/** A slope divider of a slab in plan (#315): its two ends. */
+export interface ViewportSlopeDivider {
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+}
+
+/** A slope arrow of a slab in plan (#314): its start and its direction of unit length. */
+export interface ViewportSlope {
+  readonly start: readonly [number, number];
+  readonly direction: readonly [number, number];
+}
+
+/** A point of a ring of a slab and the bulge of the piece to the next one (0 straight). */
+export interface ViewportRingPoint {
+  readonly point: readonly [number, number];
+  readonly bulge: number;
+}
+
+/**
+ * A ring of a slab: its outline, or the cut-out at `index`, from 0. An `OutlineRing` of
+ * `BackendClient` is one.
+ */
+export type ViewportRing =
+  | { readonly kind: "outline" }
+  | { readonly kind: "cutout"; readonly index: number };
+
+/**
  * A cut area of the floor plan with its fill: the polygon of a layer, or of neighbouring
  * layers of the same Building Material, of a component. A `SceneCutPolygon` of
  * `BackendClient` is one.
@@ -88,7 +130,8 @@ export interface ViewportOutline {
 /**
  * A line of the floor plan in a pen, by what it shows of a component: a piece of its contour
  * (`"contour"`), the boundary between two of its layers (`"boundary"`), the end of a layer
- * at a free end (`"end"`) or its view line below the cut plane (`"view"`). A `SceneLine` of
+ * at a free end (`"end"`), its view line below the cut plane (`"view"`) or a line of its
+ * symbol (`"symbol"`, the opened leaf of a door and its swing arc, #335). A `SceneLine` of
  * `BackendClient` is one.
  */
 export interface ViewportLine {
@@ -98,7 +141,7 @@ export interface ViewportLine {
   readonly points: readonly (readonly [number, number])[];
   /** Pen number, among the scene's `pens`. */
   readonly pen: number;
-  readonly kind: "contour" | "boundary" | "end" | "view";
+  readonly kind: "contour" | "boundary" | "end" | "view" | "symbol";
   /** Index of the layer of a boundary (the layer before it) or an end line; else `null`. */
   readonly layer: number | null;
   /**
@@ -216,6 +259,11 @@ export interface ViewportPlanLine {
 export interface ViewportScene {
   readonly meshes: readonly ViewportMesh[];
   readonly walls?: readonly ViewportWall[];
+  /**
+   * The slabs in plan, whose points and edges (#309) and slope arrows (#314) a click hits while
+   * they are shown.
+   */
+  readonly slabs?: readonly ViewportSlab[] | null;
   readonly cutPolygons?: readonly ViewportCutPolygon[];
   readonly outlines?: readonly ViewportOutline[];
   /** The hatch patterns the cut polygons name. */
@@ -229,6 +277,23 @@ export interface ViewportScene {
   readonly lines?: readonly ViewportLine[];
   /** The Line Types the lines name (#178); without them every line is solid. */
   readonly lineTypes?: readonly ViewportLineType[];
+  /**
+   * Only with a Pen Set that colours by the Renovation Status (#327, „Umbau“): the colour of
+   * each status with the components that have it. The plan draws the contour, the lines and
+   * the foreground of the hatch of a component in that colour instead of in its pens; widths,
+   * Line Types and backgrounds stay. A component none of them names is new.
+   */
+  readonly renovationColors?: readonly ViewportRenovationColor[] | null;
+}
+
+/** A Renovation Status with its colour and the components that have it (#327). */
+export interface ViewportRenovationColor {
+  /** `new`, `demolish` or `existing`. */
+  readonly status: string;
+  /** Colour as `#rrggbb`. */
+  readonly color: string;
+  /** IDs of the components with that status. */
+  readonly entityIds: readonly string[];
 }
 
 /**
@@ -236,12 +301,33 @@ export interface ViewportScene {
  * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
  * a long edge of a wall that is not its reference line); an end point of the axis of a wall
  * (`"endpoint"`, `end` `"start"` or `"end"`); the reference line of a wall between its ends
- * (`"referenceLine"`, with `point`, the click projected onto the line).
+ * (`"referenceLine"`, with `point`, the click projected onto the line); a point of a ring of a
+ * slab (`"vertex"`, the point `index` of `ring`, from 0, at `point`) and an edge of it between
+ * its points (`"edge"`, the edge `edge` from point `edge` to the next, with `point`, the click
+ * projected onto it), #309; the shaft of a slope arrow of a slab (`"slopeArrow"`, #314, with
+ * `index`, its place in `parameters.slopes` from 0); the line of a slope divider of a slab
+ * (`"slopeDivider"`, #315, with `index`, its place in `parameters.slopeDividers` from 0).
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
   | { readonly kind: "endpoint"; readonly entityId: string; readonly end: WallEnd }
-  | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint };
+  | { readonly kind: "referenceLine"; readonly entityId: string; readonly point: ProjectPoint }
+  | {
+      readonly kind: "vertex";
+      readonly entityId: string;
+      readonly ring: ViewportRing;
+      readonly index: number;
+      readonly point: ProjectPoint;
+    }
+  | {
+      readonly kind: "edge";
+      readonly entityId: string;
+      readonly ring: ViewportRing;
+      readonly edge: number;
+      readonly point: ProjectPoint;
+    }
+  | { readonly kind: "slopeArrow"; readonly entityId: string; readonly index: number }
+  | { readonly kind: "slopeDivider"; readonly entityId: string; readonly index: number };
 
 /**
  * A line of the preview, e.g. the axis of the wall the wall tool would create; with an
@@ -412,6 +498,17 @@ export interface PreviewCopySign {
 }
 
 /**
+ * The warning sign (#347) at `point`, the same size on the screen at every zoom, above it:
+ * a component of the plan that the Prüfung warns about, e.g. a window that does not fit its
+ * wall. `text` says why, as the tooltip.
+ */
+export interface PreviewWarningSign {
+  readonly kind: "warningSign";
+  readonly point: ProjectPoint;
+  readonly text: string;
+}
+
+/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -426,7 +523,8 @@ export type PreviewShape =
   | PreviewLabel
   | PreviewUserOrigin
   | PreviewArea
-  | PreviewCopySign;
+  | PreviewCopySign
+  | PreviewWarningSign;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -561,6 +659,8 @@ export interface ViewportReferenceLine {
 export interface ViewportContent {
   /** The scale of the view, in px per metre. */
   readonly pixelsPerMetre: number;
+  /** The point of the project at the middle of the view, in metres (#347). */
+  readonly centre: ProjectPoint;
   /** The IDs of the shown components, one object per ID, in the order of the scene. */
   readonly objectIds: readonly string[];
   /**
@@ -586,6 +686,12 @@ export interface ViewportContent {
    * a display mesh, in the order of its walls.
    */
   readonly referenceLines: readonly ViewportReferenceLine[];
+  /**
+   * The handles at the points of the highlighted slabs that have a display mesh (#309), one
+   * entry per slab with the points of its outline and then of its cut-outs, in the order of
+   * its slabs.
+   */
+  readonly slabHandles: readonly { readonly entityId: string; readonly points: readonly ProjectPoint[] }[];
   /**
    * The floor plan's cut as drawn at the current zoom, in the order of the scene: the cut
    * areas with a known pattern and the outlines; `null` for a scene without it.

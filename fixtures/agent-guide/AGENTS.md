@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 1 -->
+<!-- Version der Agent-Doku: 2 -->
 
 # Formwerk-Projekt für Agents
 
@@ -41,6 +41,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - `referenceOffset` (Abstand ab links), im Record `parameters.referenceOffset`: Länge in m; Grenzen: ≥ 0; nur mit referenceSide = free
 - `arcAngle` (Bogenwinkel), im Record `placement.arcAngle`: Winkel in Grad; Grenzen: > -360, < 360
 - `inclination` (Neigung), im Record `parameters.inclination`: Winkel in Grad; Grenzen: > -90, < 90
+- `baseStorey` (Bezugsgeschoss), im Record `references.baseStorey`: ID eines Storey
 - `baseOffset` (Versatz), im Record `parameters.baseOffset`: Länge in m
 - `topStorey` (Oberes Geschoss), im Record `references.topStorey`: ID eines Storey; darf leer sein
 - `topOffset` (Versatz oben), im Record `parameters.topOffset`: Länge in m; darf leer sein; nur mit topStorey
@@ -62,6 +63,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - `sideSurfaces.end` (Ende), im Record `parameters.sideSurfaces.end`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
 - `sideSurfaces.top` (Oben), im Record `parameters.sideSurfaces.top`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
 - `sideSurfaces.bottom` (Unten), im Record `parameters.sideSurfaces.bottom`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
 ### Regeln
@@ -74,27 +76,48 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - Links und rechts gelten in Richtung der Achse, vom Anfang (placement.axis[0]) zum Ende gesehen: Mit der Bezugsseite left ist die Achse die linke Längsseite und die Wand liegt rechts davon, mit right umgekehrt; die Schichten des Aufbaus liegen von links nach rechts, und referenceLayerBoundary und referenceOffset zählen von links.
 - Eine Verbindung (references.connections) nennt eine andere bestehende Wand, die zurück verbunden ist; verbundene Enden treffen sich im Grundriss, und ein T-Anschluss liegt auf der Bezugslinie zwischen den Enden der anderen Wand.
 
-## Bauteilart `slab`
+## Bauteilart `slab` (Decke)
 
 ### Felder
 
+- `referenceSide` (Bezugsseite), im Record `parameters.referenceSide`: eins von `top` (Oben), `bottom` (Unten), `center` (Mitte), `layer` (Schicht), `free` (Frei)
+- `referenceLayerBoundary` (Schichtgrenze), im Record `parameters.referenceLayerBoundary`: ganze Zahl; Grenzen: ≥ 1; nur mit referenceSide = layer
+- `referenceOffset` (Abstand ab Oberkante), im Record `parameters.referenceOffset`: Länge in m; Grenzen: ≥ 0; nur mit referenceSide = free
+- `baseStorey` (Bezugsgeschoss), im Record `references.baseStorey`: ID eines Storey
+- `baseOffset` (Versatz), im Record `parameters.baseOffset`: Länge in m
+- `function` (Funktion), im Record `parameters.function`: eins von `floor` (Boden), `ceiling` (Decke), `baseSlab` (Bodenplatte), `flatRoof` (Flachdach)
+- `structure` (Dicke oder Aufbau), kein Feld des Records (folgt aus anderen Feldern): eins von `thickness` (Dicke), `assembly` (Aufbau)
+- `thickness` (Dicke), im Record `parameters.thickness`: Länge in m; Grenzen: > 0; nur mit structure = thickness
+- `materialRef` (Baustoff), im Record `parameters.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit structure = thickness
+- `assemblyRef` (Aufbau), im Record `parameters.assemblyRef`: ID eines Eintrags Assembly für slab; nur mit structure = assembly
+- `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `coverHatchRef` (Deckschraffur), im Record `parameters.coverHatchRef`: ID eines Eintrags Hatch Pattern für cover; darf leer sein
+- `coverForegroundPen` (Vordergrundstift), im Record `parameters.coverForegroundPen`: Nummer eines Stifts, ganze Zahl; Grenzen: ≥ 1, ≤ 255
+- `coverBackgroundPen` (Hintergrundstift), im Record `parameters.coverBackgroundPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `coverHatchOrientation` (Ausrichtung der Deckschraffur), im Record `parameters.coverHatchOrientation`: eins von `global` (Global), `element` (Am Element), `distorted` (Verzerrt)
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
-
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
-- Die Decke steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.
+- Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.
+- Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.
+- Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.
+- Die Deckschraffur (coverHatchRef) nennt ein Schraffur-Muster für Deckschraffur (useWith cover); coverForegroundPen und coverBackgroundPen (Nummer oder null) sind ihre Stifte, coverHatchOrientation ist global, element oder distorted, und distorted braucht parameters.coverHatchFrame, drei Punkte [Ursprung, Punkt der x-Achse, Punkt der y-Achse], die nicht auf einer Geraden liegen.
 - Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.
+- Ein Gefälle (parameters.slopes, höchstens eines ohne Teilungslinien) ist ein Pfeil mit start [x, y], direction [dx, dy] (Länge > 0, die Richtung, in die die Decke fällt), slope als Verhältnis ab 0 (0.02 = 2 %) und optional layer, der Nummer der Schicht von oben, die im Gefälle liegt (ohne: die ganze Decke); am Startpunkt liegt die Decke wie ohne Gefälle. Bei einem Flachdach (function flatRoof) unter minimumSlope der Projekt-Einstellungen gibt es eine Warnung.
+- Teilungslinien (parameters.slopeDividers, je from [x, y] und to [x, y]) sind Strecken innerhalb des Umrisses, die auf dem Umriss oder einer anderen Teilungslinie enden; sie teilen den Umriss in Gefälleflächen. Der Startpunkt jedes Pfeils liegt in der Decke, jede Gefällefläche hat höchstens einen Pfeil (ohne Pfeil liegt sie eben, bis sie ihren bekommt), und benachbarte Gefälleflächen mit Pfeil treffen sich an ihrer Teilungslinie auf gleicher Höhe.
 - Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.
 
 ## Bauteilart `column`
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -105,9 +128,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -118,39 +142,145 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Felder
 
+- `width` (Breite), im Record `parameters.opening.width`: Länge in m; Grenzen: > 0
+- `height` (Höhe), im Record `parameters.opening.height`: Länge in m; Grenzen: > 0
+- `installationGap` (Einbaufuge), im Record `parameters.installationGap`: Länge in m; Grenzen: ≥ 0
+- `frameWidth` (Rahmenmaß Breite), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `frameHeight` (Rahmenmaß Höhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `heightReference` (Bezug der Höhe), im Record `parameters.heightReference`: eins von `wallBase` (Wandunterkante), `storey` (Geschoss), `projectZero` (Projektnull), `slabTop` (Oberkante der Decke)
+- `heightAnchor` (Anker der Höhe), im Record `parameters.heightAnchor`: eins von `bottom` (Unterkante fest), `top` (Oberkante fest)
+- `sillHeight` (Brüstungshöhe), im Record `parameters.sillHeight`: Länge in m; nur mit heightAnchor ≠ top
+- `headHeight` (Sturzhöhe), im Record `parameters.headHeight`: Länge in m; nur mit heightAnchor = top
+- `exteriorSide` (Außenseite), im Record `parameters.exteriorSide`: eins von `left` (Links), `right` (Rechts)
+- `insetReference` (Einbauposition), im Record `parameters.insetReference`: eins von `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht)
+- `insetOffset` (Abstand zur Einbauposition), im Record `parameters.insetOffset`: Länge in m
+- `windowKind` (Art), im Record `parameters.windowKind`: eins von `standard` (Fenster), `empty` (Leeres Fenster)
+- `frame.sides` (Ansichtsbreiten), kein Feld des Records (folgt aus anderen Feldern): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); nur mit windowKind = standard
+- `frame.width` (Ansichtsbreite), im Record `parameters.frame.width`: Länge in m; Grenzen: > 0; nur mit frame.sides = coupled
+- `frame.widths.top` (Ansichtsbreite oben), im Record `parameters.frame.widths.top`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.bottom` (Ansichtsbreite unten), im Record `parameters.frame.widths.bottom`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.left` (Ansichtsbreite links), im Record `parameters.frame.widths.left`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.right` (Ansichtsbreite rechts), im Record `parameters.frame.widths.right`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.depth` (Rahmentiefe), im Record `parameters.frame.depth`: Länge in m; Grenzen: > 0; nur mit windowKind = standard
+- `frame.materialRef` (Baustoff Rahmen), im Record `parameters.frame.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `division` (Teilung), im Record `parameters.division`: true oder false; nur mit windowKind = standard
+- `division.mullions` (Pfosten), im Record `parameters.division.mullions`: Tabelle, eine Zeile je Pfosten mit diesen Spalten; nur mit division = true
+  - `position` (Lage von links): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.transoms` (Kämpfer), im Record `parameters.division.transoms`: Tabelle, eine Zeile je Kämpfer mit diesen Spalten; nur mit division = true
+  - `position` (Lage von unten): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.fields` (Felder), im Record `parameters.division.fields`: Tabelle, eine Zeile je Feld mit diesen Spalten; nur mit division = true
+  - `operation` (Öffnungsart): eins von `fixed` (Fest), `turn` (Dreh), `tiltTurn` (Drehkipp), `tilt` (Kipp)
+  - `hinge` (Anschlag): eins von `left` (Links), `right` (Rechts); darf leer sein
+- `glazing.thickness` (Glasdicke), im Record `parameters.glazing.thickness`: Länge in m; Grenzen: > 0; nur mit windowKind = standard
+- `glazing.materialRef` (Baustoff Glas), im Record `parameters.glazing.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `glazing.panes` (Scheiben), im Record `parameters.glazing.panes`: ganze Zahl; Grenzen: ≥ 1, ≤ 3; nur mit windowKind = standard
+- `sillInterior` (Fensterbank innen), im Record `parameters.sillInterior`: true oder false
+- `sillInterior.projection` (Ausladung innen), im Record `parameters.sillInterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.thickness` (Dicke innen), im Record `parameters.sillInterior.thickness`: Länge in m; Grenzen: > 0; nur mit sillInterior = true
+- `sillInterior.sideOverhang` (Seitlicher Überstand innen), im Record `parameters.sillInterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.materialRef` (Baustoff innen), im Record `parameters.sillInterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit sillInterior = true
+- `sillExterior` (Fensterbank außen), im Record `parameters.sillExterior`: true oder false
+- `sillExterior.projection` (Ausladung außen), im Record `parameters.sillExterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.thickness` (Dicke außen), im Record `parameters.sillExterior.thickness`: Länge in m; Grenzen: > 0; nur mit sillExterior = true
+- `sillExterior.sideOverhang` (Seitlicher Überstand außen), im Record `parameters.sillExterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.materialRef` (Baustoff außen), im Record `parameters.sillExterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit sillExterior = true
+- `interiorAngle` (Winkel innen), im Record `parameters.reveal.interiorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `exteriorAngle` (Winkel außen), im Record `parameters.reveal.exteriorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `headAngle` (Winkel Sturz), im Record `parameters.reveal.headAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `sillAngle` (Winkel Brüstung), im Record `parameters.reveal.sillAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `rebateDepth` (Anschlag), im Record `parameters.reveal.rebateDepth`: Länge in m; Grenzen: ≥ 0
+- `wrapLayer` (Umgeschlagene Schicht), im Record `parameters.reveal.wrapLayer`: ganze Zahl; darf leer sein; Grenzen: ≥ 1
+- `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `typeRef` (Typ), im Record `references.typeRef`: ID eines Eintrags Window Type; darf leer sein
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
-
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
 - Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
-- Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand.
-- Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
+- Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das nur eine Warnung (Code openingDoesNotFit); die Öffnung bleibt, wie sie ist.
+- Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
+- Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber. Mit heightReference (wallBase, storey oder projectZero) misst der Wert stattdessen von der Wandunterkante, der Höhe (elevation) des Base Storey oder von Projektnull, und mit heightAnchor top fixiert headHeight die Oberkante; die Höhe ändern verschiebt dann die Unterkante.
+- Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.
+- Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.
+- Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.
+- Die Teilung (division, nur beim Fenster standard) teilt den Rahmen mit Pfosten (division.mullions, Lage der Mitte von links von außen gesehen) und Kämpfern (division.transoms, Lage der Mitte von unten), je mit Breite größer als 0, im Rahmenmaß gemessen und ganz in der lichten Rahmenöffnung; jedes Feld dazwischen ist breiter als 0. Die Felder (division.fields) sind ein Raster: die Reihen zwischen den Kämpfern von unten, in jeder ein Feld je Platz zwischen den Pfosten von links, je mit Öffnungsart (operation fixed, turn, tiltTurn, tilt) und Anschlag (hinge left oder right); ohne Raster ist jedes Feld fest.
+- Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.
+- Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `door` (Tür)
 
 ### Felder
 
+- `width` (Breite), im Record `parameters.opening.width`: Länge in m; Grenzen: > 0
+- `height` (Höhe), im Record `parameters.opening.height`: Länge in m; Grenzen: > 0
+- `installationGap` (Einbaufuge), im Record `parameters.installationGap`: Länge in m; Grenzen: ≥ 0
+- `clearWidth` (Lichte Breite), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `clearHeight` (Lichte Höhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `heightReference` (Bezug der Höhe), im Record `parameters.heightReference`: eins von `wallBase` (Wandunterkante), `storey` (Geschoss), `projectZero` (Projektnull), `slabTop` (Oberkante der Decke)
+- `heightAnchor` (Anker der Höhe), im Record `parameters.heightAnchor`: eins von `bottom` (Unterkante fest), `top` (Oberkante fest)
+- `thresholdHeight` (Schwellenhöhe), im Record `parameters.thresholdHeight`: Länge in m; nur mit heightAnchor ≠ top
+- `headHeight` (Sturzhöhe), im Record `parameters.headHeight`: Länge in m; nur mit heightAnchor = top
+- `hingeSide` (Bandseite), im Record `parameters.hingeSide`: eins von `left` (Links), `right` (Rechts)
+- `swingSide` (Aufschlagseite), im Record `parameters.swingSide`: eins von `left` (Links), `right` (Rechts)
+- `handing` (Drehrichtung), kein Feld des Records (folgt aus anderen Feldern): eins von `dinLeft` (DIN links), `dinRight` (DIN rechts)
+- `insetReference` (Einbauposition), im Record `parameters.insetReference`: eins von `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht)
+- `insetOffset` (Abstand zur Einbauposition), im Record `parameters.insetOffset`: Länge in m
+- `doorKind` (Art der Tür), im Record `parameters.doorKind`: eins von `single` (Einflügelig), `double` (Zweiflügelig)
+- `activeLeafShare` (Anteil Gangflügel), im Record `parameters.activeLeafShare`: Zahl; Grenzen: > 0, < 1; nur mit doorKind = double
+- `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas)
+- `leaf.thickness` (Blattdicke), im Record `parameters.leaf.thickness`: Länge in m; Grenzen: > 0
+- `leaf.materialRef` (Baustoff Türblatt), im Record `parameters.leaf.materialRef`: ID eines Eintrags Building Material; darf leer sein
+- `leaf.cutout.x` (Ausschnitt ab Bandkante), im Record `parameters.leaf.cutout.x`: Länge in m; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.y` (Ausschnitt ab Blattunterkante), im Record `parameters.leaf.cutout.y`: Länge in m; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.width` (Breite Ausschnitt), im Record `parameters.leaf.cutout.width`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.height` (Höhe Ausschnitt), im Record `parameters.leaf.cutout.height`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.glazing` (Verglasung Ausschnitt), im Record `parameters.leaf.cutout.glazing`: ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `undercut` (Bodenluft), im Record `parameters.undercut`: Länge in m; Grenzen: ≥ 0
+- `handle` (Griff), im Record `parameters.handle`: true oder false
+- `doorFrame.kind` (Zargenart), im Record `parameters.doorFrame.kind`: eins von `block` (Blockzarge), `wraparound` (Umfassungszarge)
+- `doorFrame.width` (Ansichtsbreite), im Record `parameters.doorFrame.width`: Länge in m; Grenzen: > 0
+- `doorFrame.depth` (Zargentiefe), im Record `parameters.doorFrame.depth`: Länge in m; Grenzen: > 0; nur mit doorFrame.kind = block
+- `doorFrame.materialRef` (Baustoff Zarge), im Record `parameters.doorFrame.materialRef`: ID eines Eintrags Building Material; darf leer sein
+- `swingSymbol.angle` (Öffnungswinkel), im Record `parameters.swingSymbol.angle`: Winkel in Grad; Grenzen: > 0, ≤ 180
+- `swingSymbol.arc` (Aufschlagbogen), im Record `parameters.swingSymbol.arc`: eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus)
+- `swingSymbol.pen` (Stift des Symbols), im Record `parameters.swingSymbol.pen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `interiorAngle` (Winkel innen), im Record `parameters.reveal.interiorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `exteriorAngle` (Winkel außen), im Record `parameters.reveal.exteriorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `headAngle` (Winkel Sturz), im Record `parameters.reveal.headAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `sillAngle` (Winkel Brüstung), im Record `parameters.reveal.sillAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
+- `rebateDepth` (Anschlag), im Record `parameters.reveal.rebateDepth`: Länge in m; Grenzen: ≥ 0
+- `wrapLayer` (Umgeschlagene Schicht), im Record `parameters.reveal.wrapLayer`: ganze Zahl; darf leer sein; Grenzen: ≥ 1
+- `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `typeRef` (Typ), im Record `references.typeRef`: ID eines Eintrags Door Type; darf leer sein
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
-
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
 
 ### Regeln
 
 - Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
-- Die Öffnung muss ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand.
+- Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das nur eine Warnung (Code openingDoesNotFit); die Öffnung bleibt, wie sie ist.
+- Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
 - Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
+- Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double): die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.
+- Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.
+- Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.
+- Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts) oder ist ganz aus Glas (allGlass); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.
+- Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.
+- Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `genericObject`
 
 ### Felder
 
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung, den Record liest read_project_file.
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
 
 ### Regeln
 
@@ -283,7 +413,7 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
 
@@ -300,6 +430,87 @@ Die Einträge stehen in `cad/layer-combinations.json`, unter `entries`, mit IDs 
   - `locked` (Gesperrt): true oder false
   - `wireframe` (Drahtmodell): true oder false
   - `intersectionGroup` (Verschneidungsgruppe): ganze Zahl; Grenzen: ≥ 0
+
+## Attributart `windowType` (Window Type)
+
+Die Einträge stehen in `cad/window-types.json`, unter `entries`, mit IDs wie `window-type-001`.
+
+### Felder eines Eintrags
+
+- `code` (Kürzel): Text
+- `name` (Name): Text
+- `windowKind` (Art): eins von `standard` (Fenster), `empty` (Leeres Fenster); darf leer sein
+- `frame.sides` (Ansichtsbreiten): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); darf leer sein; nur mit windowKind = standard
+- `frame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = coupled
+- `frame.widths.top` (Ansichtsbreite oben): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.bottom` (Ansichtsbreite unten): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.left` (Ansichtsbreite links): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.right` (Ansichtsbreite rechts): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.depth` (Rahmentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit windowKind = standard
+- `frame.materialRef` (Baustoff Rahmen): ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `division` (Teilung): true oder false; darf leer sein; nur mit windowKind = standard
+- `division.mullions` (Pfosten): Tabelle, eine Zeile je Pfosten mit diesen Spalten; darf leer sein; nur mit division = true
+  - `position` (Lage von links): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.transoms` (Kämpfer): Tabelle, eine Zeile je Kämpfer mit diesen Spalten; darf leer sein; nur mit division = true
+  - `position` (Lage von unten): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `division.fields` (Felder): Tabelle, eine Zeile je Feld mit diesen Spalten; darf leer sein; nur mit division = true
+  - `operation` (Öffnungsart): eins von `fixed` (Fest), `turn` (Dreh), `tiltTurn` (Drehkipp), `tilt` (Kipp)
+  - `hinge` (Anschlag): eins von `left` (Links), `right` (Rechts); darf leer sein
+- `glazing.thickness` (Glasdicke): Länge in m; darf leer sein; Grenzen: > 0; nur mit windowKind = standard
+- `glazing.materialRef` (Baustoff Glas): ID eines Eintrags Building Material; darf leer sein; nur mit windowKind = standard
+- `glazing.panes` (Scheiben): ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 3; nur mit windowKind = standard
+- `sillInterior` (Fensterbank innen): true oder false; darf leer sein
+- `sillInterior.projection` (Ausladung innen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.thickness` (Dicke innen): Länge in m; darf leer sein; Grenzen: > 0; nur mit sillInterior = true
+- `sillInterior.sideOverhang` (Seitlicher Überstand innen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillInterior = true
+- `sillInterior.materialRef` (Baustoff innen): ID eines Eintrags Building Material; darf leer sein; nur mit sillInterior = true
+- `sillExterior` (Fensterbank außen): true oder false; darf leer sein
+- `sillExterior.projection` (Ausladung außen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.thickness` (Dicke außen): Länge in m; darf leer sein; Grenzen: > 0; nur mit sillExterior = true
+- `sillExterior.sideOverhang` (Seitlicher Überstand außen): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit sillExterior = true
+- `sillExterior.materialRef` (Baustoff außen): ID eines Eintrags Building Material; darf leer sein; nur mit sillExterior = true
+- `interiorAngle` (Winkel innen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `exteriorAngle` (Winkel außen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `headAngle` (Winkel Sturz): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `sillAngle` (Winkel Brüstung): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
+- `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
+
+## Attributart `doorType` (Door Type)
+
+Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `door-type-001`.
+
+### Felder eines Eintrags
+
+- `code` (Kürzel): Text
+- `name` (Name): Text
+- `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig); darf leer sein
+- `activeLeafShare` (Anteil Gangflügel): Zahl; darf leer sein; Grenzen: > 0, < 1; nur mit doorKind = double
+- `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas); darf leer sein
+- `leaf.thickness` (Blattdicke): Länge in m; darf leer sein; Grenzen: > 0
+- `leaf.materialRef` (Baustoff Türblatt): ID eines Eintrags Building Material; darf leer sein
+- `leaf.cutout.x` (Ausschnitt ab Bandkante): Länge in m; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.y` (Ausschnitt ab Blattunterkante): Länge in m; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.width` (Breite Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.height` (Höhe Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.glazing` (Verglasung Ausschnitt): ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `undercut` (Bodenluft): Länge in m; darf leer sein; Grenzen: ≥ 0
+- `handle` (Griff): true oder false; darf leer sein
+- `doorFrame.kind` (Zargenart): eins von `block` (Blockzarge), `wraparound` (Umfassungszarge); darf leer sein
+- `doorFrame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0
+- `doorFrame.depth` (Zargentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit doorFrame.kind = block
+- `doorFrame.materialRef` (Baustoff Zarge): ID eines Eintrags Building Material; darf leer sein
+- `swingSymbol.angle` (Öffnungswinkel): Winkel in Grad; darf leer sein; Grenzen: > 0, ≤ 180
+- `swingSymbol.arc` (Aufschlagbogen): eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); darf leer sein
+- `swingSymbol.pen` (Stift des Symbols): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `interiorAngle` (Winkel innen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `exteriorAngle` (Winkel außen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `headAngle` (Winkel Sturz): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `sillAngle` (Winkel Brüstung): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
+- `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
+- `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
 
 ## Projekt-Dateien
 
@@ -321,6 +532,8 @@ Die Felder stehen in `project.json`, unter `settings`, ausser `name` oben.
 - `units.angle` (Winkel): eins von `deg` (Grad)
 - `units.angleDecimals` (Nachkommastellen): ganze Zahl; Grenzen: ≥ 0, ≤ 6
 - `referenceElevation` (Bezugshöhe ±0.00 über Meer): Länge in m
+- `minimumSlope` (Mindestgefälle Flachdach (%)): Zahl; Grenzen: ≥ 0
+- `minimumDoorClearWidth` (Mindestbreite Tür, lichtes Maß): Länge in m; Grenzen: ≥ 0
 
 ## `storeys`: Storeys
 
@@ -2336,12 +2549,20 @@ _Avoid_: Space, Room-Objekt
 Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
 _Avoid_: Hole, Aussparung
 
+**Empty Window (leeres Fenster)**:
+Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Keine Opening: Es sitzt nur in einer Wand und hat die Rechteckform eines Fensters.
+_Avoid_: Leere Öffnung
+
+**Slope Area (Gefällefläche)**:
+Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe. Gespeichert werden nur die Teilungslinien und je Gefällefläche ein Pfeil, nie die Fläche selbst; ohne Pfeil liegt sie eben.
+_Avoid_: Gefällezone
+
 **Solid Operation (Verschneidung)**:
 Gespeicherte Beziehung, in der ein Operator-Element den Körper eines Ziel-Elements verändert (abziehen, Schnittmenge, vereinigen) und bei jeder Änderung neu wirkt.
 _Avoid_: Trim, Boolean (für die Beziehung; Boolean ist der Node)
 
 **Renovation Status (Umbau-Status)**:
-Ob ein Bauteil Bestand, Abbruch oder Neu ist.
+Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. Das Feld `renovationStatus` steht am Rahmen der Bauteil-Datei jeder Bauteilart; fehlt es, gilt Neu, und Neu wird nie geschrieben. Es ist ein Parameter im gemeinsamen Teil der Parameterliste, ein Feld der Werkzeug-Voreinstellungen und ein Kriterium der Abfrage, unabhängig vom Layer. Die Darstellung folgt mit dem Umbau-Filter (M14).
 _Avoid_: Phase
 
 **CAD Attribute**:
@@ -2361,6 +2582,10 @@ Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes a
 **Assembly (Aufbau)**:
 CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
+
+**Window Type / Door Type (Fenstertyp, Türtyp)**:
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben.
+_Avoid_: Favorit, Vorlage
 
 **Layer Kind (Schichtart)**:
 Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`other`) oder Endbearbeitung (`finish`). An Anschlüssen gewinnt ein Kern gegen eine Endbearbeitung, sonst entscheidet die Verschneidungspriorität des Building Material.

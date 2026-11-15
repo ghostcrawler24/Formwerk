@@ -167,6 +167,44 @@ test("a preset takes a sum in the length unit of the project; an incomplete one 
   ]);
 });
 
+test("choosing „Oberes Geschoss“ in the presets sets „Versatz“ and „Versatz oben“ to 0, and OK saves them so (#323)", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+    toolPresets: { wall: { baseOffset: -0.3 } },
+  });
+  const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+  await openPlan(backend);
+  fireEvent.click(await wallTool());
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await presetsDialog();
+  const storeys = within(dialog).getByRole("group", { name: "Geschosse" });
+  const baseOffset = within(storeys).getByRole("textbox", { name: "Versatz (m)" });
+  expect(baseOffset).toHaveValue("-0.30");
+
+  fireEvent.change(within(storeys).getByRole("combobox", { name: "Oberes Geschoss" }), {
+    target: { value: "storey-upper" },
+  });
+
+  expect(baseOffset).toHaveValue("0.00");
+  expect(within(storeys).getByRole("textbox", { name: "Versatz oben (m)" })).toHaveValue("0.00");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(saveToolPresets).toHaveBeenCalledExactlyOnceWith(
+    "wall",
+    expect.arrayContaining([
+      { key: "topStorey", value: "storey-upper" },
+      { key: "baseOffset", value: 0 },
+    ]),
+  );
+});
+
 test("a preset Assembly the project lacks still gives a wall, with the fallback as a short message", async () => {
   const backend = musterhausBackend({
     wall: { structure: "assembly", assemblyRef: "assembly-099" },

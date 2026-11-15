@@ -67,7 +67,7 @@ pub struct HatchFrame {
 
 impl HatchFrame {
     /// At the project origin along the project's axes.
-    const GLOBAL: Self = Self {
+    pub(crate) const GLOBAL: Self = Self {
         origin: [0.0, 0.0],
         x_axis: [1.0, 0.0],
         y_axis: [0.0, 1.0],

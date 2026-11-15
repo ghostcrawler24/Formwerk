@@ -85,3 +85,40 @@
 .component-list-lock:hover {
   border-color: var(--line);
 }
+
+/* Mengen unter der Zeile (#318). */
+.component-list-quantities {
+  display: block;
+  padding: 0 6px 2px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--dim);
+  text-align: left;
+  cursor: pointer;
+}
+
+.component-list-quantities:hover {
+  background: var(--panel2);
+}
+
+/* Alle Mengen der Decke (US 68/69), aufgeklappt unter der Kurzzeile. */
+.component-list-quantity-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 8px;
+  margin: 0 0 4px;
+  padding: 0 6px 0 16px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.component-list-quantity-list > div {
+  display: contents;
+}
+
+.component-list-quantity-list dd {
+  margin: 0;
+}

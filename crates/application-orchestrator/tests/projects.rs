@@ -265,12 +265,14 @@ fn opening_a_project_from_m3_writes_the_layer_kinds_in_place_of_core_as_working_
         .collect::<Vec<_>>();
     assert_eq!(
         changed,
-        // With the Line Types of the standard set (#178) and „Allgemein“ (#214), and their IDs.
+        // With the Line Types of the standard set (#178), „Allgemein“ (#214) and the Pen Set
+        // „Umbau“ (#327), and their IDs.
         [
             "cad/assemblies.json",
             "cad/building-materials.json",
             "cad/hatch-patterns.json",
             "cad/line-types.json",
+            "cad/pen-sets.json",
             "cad/surfaces.json",
             "id-counters.json"
         ],
@@ -478,6 +480,7 @@ fn a_project_with_a_validation_error_opens_and_its_state_holds_the_error() {
             entity_id: Some("wall-001".to_string()),
             record_path: Some("objects/wall-001/object.json".to_string()),
             message: "wall wall-001 must declare parameters.height".to_string(),
+            code: None,
         }]
     );
     assert_eq!(orchestrator.project_state(), Ok(state));

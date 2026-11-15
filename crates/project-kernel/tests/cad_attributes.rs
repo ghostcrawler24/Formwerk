@@ -79,11 +79,13 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
         [
             "cad/assemblies.json",
             "cad/building-materials.json",
+            "cad/door-types.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
             "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
+            "cad/window-types.json",
             "id-counters.json",
             "project.json",
             "storeys.json",
@@ -96,13 +98,22 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
     assert_eq!(layers[0]["id"], "layer-001");
     assert_eq!(layers[0]["visible"], true);
 
-    // The three supplied Pen Sets, each with the pens 1–255, every pen with a description
-    // (#184); „Standard“ keeps its ID and its pens 1–10 from M3.
+    // The four supplied Pen Sets, each with the pens 1–255, every pen with a description
+    // (#184, #327); „Standard“ keeps its ID and its pens 1–10 from M3.
     let pen_sets = entries(root, "cad/pen-sets.json");
-    assert_eq!(names(&pen_sets), ["Standard", "Graustufen", "Entwurf"]);
+    assert_eq!(
+        names(&pen_sets),
+        ["Standard", "Graustufen", "Entwurf", "Umbau"]
+    );
+    // Only „Umbau“ draws by the Renovation Status instead of by its pens (#327).
+    let colored_by = |set: usize| pen_sets[set].get("colorBy").and_then(Value::as_str);
+    assert_eq!(
+        (0..4).map(colored_by).collect::<Vec<_>>(),
+        [None, None, None, Some("renovationStatus")]
+    );
     assert_eq!(pen_sets[0]["id"], "pen-set-001");
     let pens = |set: usize| pen_sets[set]["pens"].as_array().unwrap();
-    for set in 0..3 {
+    for set in 0..4 {
         let pen_numbers = pens(set)
             .iter()
             .map(|pen| pen["number"].as_u64().unwrap())
@@ -153,7 +164,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
         pens(2)[..8].iter().all(|pen| !is_grey(pen)),
         "Entwurf draws in colour"
     );
-    for set in 1..3 {
+    for set in 1..4 {
         let widths = |set: usize| {
             pens(set)
                 .iter()
@@ -180,7 +191,15 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
     let materials = entries(root, "cad/building-materials.json");
     assert_eq!(
         names(&materials),
-        ["Beton", "Mauerwerk", "Dämmung", "Putz", "Holz", "Allgemein"]
+        [
+            "Beton",
+            "Mauerwerk",
+            "Dämmung",
+            "Putz",
+            "Holz",
+            "Allgemein",
+            "Glas"
+        ]
     );
     let priorities = materials
         .iter()
@@ -204,7 +223,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
             .iter()
             .map(|material| material["cutForegroundPen"].as_u64().unwrap())
             .collect::<Vec<_>>(),
-        [1, 1, 1, 10, 1, 9]
+        [1, 1, 1, 10, 1, 9, 10]
     );
 
     // Each Surface of the standard set has the supplied texture of its Building Material,
@@ -228,6 +247,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
             ("Putz", "builtin:putz"),
             ("Holz", "builtin:holz"),
             ("Weiß", "none"),
+            ("Glas", "none"),
         ]
     );
 
@@ -254,8 +274,8 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
 
     let counters = &read_json(root, "id-counters.json")["counters"];
     assert_eq!(counters["layer"], 1);
-    assert_eq!(counters["pen-set"], 3);
-    assert_eq!(counters["material"], 6);
+    assert_eq!(counters["pen-set"], 4);
+    assert_eq!(counters["material"], 7);
     assert_eq!(counters["assembly"], 2);
 
     let report = validate_project(&snapshot);
@@ -293,7 +313,7 @@ fn each_pen_stands_on_one_line_of_the_pen_set_file() {
         .lines()
         .filter(|line| line.contains("\"number\""))
         .collect::<Vec<_>>();
-    assert_eq!(pen_lines.len(), 3 * 255);
+    assert_eq!(pen_lines.len(), 4 * 255);
     assert!(
         pen_lines
             .iter()
@@ -602,6 +622,56 @@ fn completing_a_project_from_m3_replaces_core_by_the_layer_kind_in_its_place() {
         "`kind` takes the place of `core`, everything else stays"
     );
     assert_eq!(errors(fixture.path()), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn completing_adds_the_pen_set_umbau_once_to_a_project_without_it() {
+    let fixture = new_project();
+    let before = entries(fixture.path(), "cad/pen-sets.json");
+    let umbau = before[3].clone();
+    assert_eq!(umbau["name"], "Umbau");
+    // A project from before #327: the three older Pen Sets, one of them renamed by the user.
+    let mut json = read_json(fixture.path(), "cad/pen-sets.json");
+    json["entries"].as_array_mut().unwrap().truncate(3);
+    json["entries"][2]["name"] = "Mein Entwurf".into();
+    fixture.write(
+        "cad/pen-sets.json",
+        serde_json::to_string_pretty(&json).unwrap()
+            + "
+",
+    );
+
+    let outcome = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    let pen_sets = entries(fixture.path(), "cad/pen-sets.json");
+    assert_eq!(
+        names(&pen_sets),
+        ["Standard", "Graustufen", "Mein Entwurf", "Umbau"]
+    );
+    // The supplied one, at the end, with the next ID of the counters (the 4th was given out).
+    let added = &pen_sets[3];
+    assert_eq!(added["id"], "pen-set-005");
+    assert_eq!(added["colorBy"], "renovationStatus");
+    assert_eq!(added["pens"], umbau["pens"]);
+    assert_eq!(errors(fixture.path()), Vec::<(String, String)>::new());
+
+    // Once: it is found by its marker, not by its name.
+    let mut json = read_json(fixture.path(), "cad/pen-sets.json");
+    json["entries"][3]["name"] = "Bauphasen".into();
+    fixture.write(
+        "cad/pen-sets.json",
+        serde_json::to_string_pretty(&json).unwrap()
+            + "
+",
+    );
+    let again = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+    assert_eq!(again.changed_records(), []);
 }
 
 #[test]

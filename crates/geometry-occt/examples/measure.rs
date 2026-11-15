@@ -145,6 +145,7 @@ fn generated_walls(count: u32) -> Vec<WallBody> {
             ];
             let (sin, cos) = (f64::from(number) * golden_angle).sin_cos();
             WallBody {
+                openings: Vec::new(),
                 entity_id: format!("generated-{number}"),
                 axis_start: start,
                 axis_end: [start[0] + LENGTH * cos, start[1] + LENGTH * sin, 0.0],

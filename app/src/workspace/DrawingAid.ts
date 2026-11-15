@@ -901,6 +901,12 @@ export const SNAPS: Readonly<Record<SnapKind, SnapEntry>> = {
     ...SNAP_LOOKS.gridLine,
     find: ({ target, aids, pixelsPerMetre }) => snapToGridLine(target, aids, pixelsPerMetre),
   },
+  // The snaps of windows and doors are found along their wall (see `OpeningSnap.ts`), not by
+  // the drawing aid, which has none of them.
+  openingCentre: { ...SNAP_LOOKS.openingCentre, find: () => null },
+  openingGap: { ...SNAP_LOOKS.openingGap, find: () => null },
+  openingEdge: { ...SNAP_LOOKS.openingEdge, find: () => null },
+  openingFlush: { ...SNAP_LOOKS.openingFlush, find: () => null },
 };
 
 /**

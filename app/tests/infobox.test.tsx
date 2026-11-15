@@ -379,7 +379,7 @@ test("a wall with a Top Storey shows its height read-only", async () => {
 
   const field = await heightField();
   await waitFor(() => expect(field).toHaveAttribute("readonly"));
-  expect(field).toHaveValue("2.80");
+  expect(field).toHaveValue("3.00");
   expect(field).toHaveAccessibleDescription("Höhe bis zum oberen Geschoss");
   fireEvent.change(field, { target: { value: "2.5" } });
   fireEvent.keyDown(field, { key: "Enter" });

@@ -10,7 +10,7 @@
 //! Windows and doors go into the half in which their centre lies: those beyond the new point
 //! get the new wall as host and their distance from the new point, and their files move into
 //! its folder, with those of everything that sits in them at any depth (Flache Ablage).
-//! Validation blocks an opening that no longer fits into its half.
+//! An opening that no longer fits into its half gets a Validation Warning (ADR 0014).
 
 use std::collections::BTreeSet;
 

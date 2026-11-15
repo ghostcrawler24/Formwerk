@@ -67,17 +67,20 @@ fn the_layers_come_with_their_parameter_list_values_and_usages() {
         key: "visible".to_string(),
         value: Some(ParameterValue::Switch(true)),
         varied: false,
+        origin: None,
     }));
     assert!(layers.new_values.contains(&ObjectParameter {
         key: "name".to_string(),
         value: Some(ParameterValue::Text("Neuer Layer".to_string())),
         varied: false,
+        origin: None,
     }));
     // The fixture's Layer has no `locked`: open, like a new one (#171).
     let open = ObjectParameter {
         key: "locked".to_string(),
         value: Some(ParameterValue::Switch(false)),
         varied: false,
+        origin: None,
     };
     assert!(wand.values.contains(&open));
     assert!(layers.new_values.contains(&open));
@@ -283,9 +286,11 @@ fn a_changed_building_material_builds_only_its_walls_again_in_one_undo_step() {
         [
             "wall-assembly-001",
             "wall-assembly-001",
-            "wall-assembly-001"
+            "wall-assembly-001",
+            "slab-assembly-001",
+            "slab-direct-001"
         ],
-        "only the wall whose Assembly has concrete, one solid per layer"
+        "only the wall whose Assembly has concrete, one solid per layer, and the two slabs with concrete (#303)"
     );
     let concrete_layer = changed.state.scenes[0]
         .cut_polygons
@@ -372,7 +377,7 @@ fn a_new_pen_set_starts_from_one_of_the_supplied_ones() {
             .iter()
             .map(|supplied| supplied.name.as_str())
             .collect::<Vec<_>>(),
-        ["Standard", "Graustufen", "Entwurf"]
+        ["Standard", "Graustufen", "Entwurf", "Umbau"]
     );
     assert!(
         attributes

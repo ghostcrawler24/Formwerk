@@ -52,6 +52,7 @@ fn a_wall_without_length_is_blocked_with_its_validation_error_and_changes_nothin
             record_path: Some("objects/wall-001/object.json".to_string()),
             message: "wall wall-001 placement.axis must have a length greater than zero in plan"
                 .to_string(),
+            code: None,
         }]
     );
     assert_eq!(

@@ -19,9 +19,17 @@ use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_base_offset};
+use crate::object_parameters::{ParameterSetting, ParameterValue};
 use crate::representation::string_field;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+
+/// Key of the Base Storey in the parameter list of wall and slab (#324), `references.baseStorey`.
+pub(crate) const BASE_STOREY: &str = "baseStorey";
+
+/// Key of the wall's Top Storey Reference in its parameter list. It lives in `references`,
+/// not `parameters`.
+pub(crate) const TOP_STOREY: &str = "topStorey";
 
 /// „Auf Geschoss verschieben“ (`copy` false) of the 3D Objects `entity_ids` to the one Storey
 /// in `storeys`, or „Auf Geschoss kopieren“ (`copy` true) to each Storey in `storeys`: the
@@ -85,7 +93,7 @@ pub(crate) fn move_to_storeys(
     }
 
     if copy {
-        copy_to_storeys(snapshot, &components, &targets, &order)
+        copy_to_storeys(snapshot, snapshot, &components, &targets, &order)
     } else {
         move_to_storey(snapshot, &components, targets[0], &order)
             .map(|records| (Vec::new(), records))
@@ -94,15 +102,15 @@ pub(crate) fn move_to_storeys(
 
 /// A component that goes to another Storey: its Base Storey and its Top Storey, if it has
 /// one, by their place in `storeys.json`.
-struct Component<'a> {
-    object: &'a Object3d,
+pub(crate) struct Component<'a> {
+    pub(crate) object: &'a Object3d,
     base: usize,
     top: Option<usize>,
 }
 
-/// The components among `entity_ids` (see [`listed_components`]), each with its Base Storey
-/// and Top Storey.
-fn components<'a>(
+/// The components among `entity_ids` (see [`listed_components`]) of `snapshot`, each with its
+/// Base Storey and Top Storey in `order`.
+pub(crate) fn components<'a>(
     snapshot: &'a ProjectSnapshot,
     entity_ids: &[String],
     order: &StoreyOrder,
@@ -142,12 +150,12 @@ fn components<'a>(
 }
 
 /// The Storeys of the project in the order of `storeys.json`.
-struct StoreyOrder {
+pub(crate) struct StoreyOrder {
     storeys: Vec<(String, f64)>,
 }
 
 impl StoreyOrder {
-    fn new(snapshot: &ProjectSnapshot) -> Self {
+    pub(crate) fn new(snapshot: &ProjectSnapshot) -> Self {
         Self {
             storeys: snapshot
                 .storeys()
@@ -157,7 +165,7 @@ impl StoreyOrder {
         }
     }
 
-    fn index(&self, id: &str) -> Option<usize> {
+    pub(crate) fn index(&self, id: &str) -> Option<usize> {
         self.storeys.iter().position(|(storey, _)| storey == id)
     }
 
@@ -231,6 +239,18 @@ fn move_to_storey(
     order: &StoreyOrder,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let mut edits = RecordEdits::new(snapshot);
+    move_in(&mut edits, components, target, order)?;
+    Ok(edits.into_changed_records())
+}
+
+/// The moving of `components` to the Storey `target` in `edits`, with the connections it
+/// dissolves.
+fn move_in(
+    edits: &mut RecordEdits,
+    components: &[Component],
+    target: usize,
+    order: &StoreyOrder,
+) -> Result<(), ProjectKernelError> {
     let mut moved = BTreeSet::<&str>::new();
     for component in components
         .iter()
@@ -252,13 +272,73 @@ fn move_to_storey(
     edits.dissolve_tees(moved.iter().copied(), |end, through| {
         !(going.contains(end.wall_id.as_str()) && going.contains(through))
     });
-    Ok(edits.into_changed_records())
+    Ok(())
 }
 
-/// „Auf Geschoss kopieren“ of `components` to each Storey of `targets`.
-fn copy_to_storeys(
+/// A new Base Storey in „Einstellungen ändern“ (#324): the components `entity_ids` go to
+/// the Storey `storey` in `edits` as „Auf Geschoss verschieben“ moves them. A Storey the
+/// project lacks and a Top Storey that cannot go along are an
+/// [`ProjectKernelError::InvalidChange`].
+pub(crate) fn put_on_storey(
     snapshot: &ProjectSnapshot,
-    components: &[Component],
+    edits: &mut RecordEdits,
+    entity_ids: &[String],
+    storey: &str,
+) -> Result<(), ProjectKernelError> {
+    let order = StoreyOrder::new(snapshot);
+    let target = order.index(storey).ok_or_else(|| {
+        ProjectKernelError::invalid_change(format!("there is no Storey {storey}"))
+    })?;
+    let components = components(snapshot, entity_ids, &order)?;
+    for component in &components {
+        order.top_storey_on(component, target)?;
+    }
+    move_in(edits, &components, target, &order)
+}
+
+/// The Storey that `settings` name as the Base Storey (`baseStorey`, #324), if they do.
+pub(crate) fn new_base_storey(settings: &[ParameterSetting]) -> Option<&str> {
+    settings.iter().find_map(|setting| match &setting.value {
+        Some(ParameterValue::Text(storey)) if setting.key == BASE_STOREY => Some(storey.as_str()),
+        _ => None,
+    })
+}
+
+/// After `settings` that name a Base Storey or a Top Storey, the Top Storey of the record
+/// `json` of the component `id` may not lie below its Base Storey; else an
+/// [`ProjectKernelError::InvalidChange`].
+pub(crate) fn check_top_storey(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    json: &Value,
+    settings: &[ParameterSetting],
+) -> Result<(), ProjectKernelError> {
+    if !settings
+        .iter()
+        .any(|setting| setting.key == BASE_STOREY || setting.key == TOP_STOREY)
+    {
+        return Ok(());
+    }
+    let order = StoreyOrder::new(snapshot);
+    let elevation = |key: &str| {
+        let id = string_field(json.get("references")?, key)?;
+        order.index(id).map(|index| order.storeys[index].1)
+    };
+    match (elevation(BASE_STOREY), elevation(TOP_STOREY)) {
+        (Some(base), Some(top)) if top < base => Err(ProjectKernelError::invalid_change(format!(
+            "the Top Storey of {id} would lie below its Base Storey"
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// „Auf Geschoss kopieren“ of `components` of `source` to each Storey of `targets` of
+/// `snapshot`, with new IDs of `snapshot`: `source` is `snapshot` itself, or for „Einfügen“
+/// the components as they were when copied (`clipboard.rs`).
+pub(crate) fn copy_to_storeys<'a>(
+    snapshot: &ProjectSnapshot,
+    source: &'a ProjectSnapshot,
+    components: &[Component<'a>],
     targets: &[usize],
     order: &StoreyOrder,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
@@ -270,8 +350,8 @@ fn copy_to_storeys(
         .map(|component| component.object)
         .collect::<Vec<_>>();
     for &target in targets {
-        let round = copy_round(snapshot, &objects, &mut ids, |object| {
-            snapshot
+        let round = copy_round(source, &objects, &mut ids, |object| {
+            source
                 .record(object.record_path())
                 .and_then(ProjectRecord::json)
                 .cloned()

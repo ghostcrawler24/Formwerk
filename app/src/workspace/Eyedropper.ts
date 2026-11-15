@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 
-import type { ParameterSetting, SceneWall } from "../backend/BackendClient";
+import type {
+  ParameterSetting,
+  SceneOpening,
+  SceneSlab,
+  SceneWall,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
@@ -10,6 +15,23 @@ import type { WallTool } from "./WallTool";
 
 /** What a click does with the keys held: the Pipette, the Spritze, or nothing of both. */
 export type EyedropperAction = "eyedropper" | "syringe";
+
+/**
+ * The tools whose components Pipette and Spritze work on: wall, slab (#305), window (#332),
+ * door (#335).
+ */
+export type EyedropperTool = "wall" | "slab" | "window" | "door";
+
+/** A component Pipette and Spritze work on: its ID and whether its Layer is locked. */
+type EyedropperTarget = Pick<SceneWall, "entityId" | "locked">;
+
+/** How the message of a refused Spritze names a component of each tool, like the kernel. */
+const ARTICLE_AND_TYPE: Readonly<Record<EyedropperTool, string>> = {
+  wall: "Die Wand",
+  slab: "Die Decke",
+  window: "Das Fenster",
+  door: "Die Tür",
+};
 
 /**
  * The one decision of what a click on `entityId` does (#155, #199), for the click and for
@@ -22,8 +44,10 @@ export function eyedropperAction(
   keys: Pick<ViewportPointer, "alt" | "ctrl">,
   walls: readonly SceneWall[],
   pickedUp: boolean,
+  slabs: readonly SceneSlab[] = [],
+  openings: readonly SceneOpening[] = [],
 ): EyedropperAction | null {
-  return altClick(entityId, keys, walls, pickedUp)?.action ?? null;
+  return altClick(entityId, keys, walls, pickedUp, slabs, openings)?.action ?? null;
 }
 
 /**
@@ -37,12 +61,32 @@ function altClick(
   keys: Pick<ViewportPointer, "alt" | "ctrl">,
   walls: readonly SceneWall[],
   pickedUp: boolean,
-): { wall: SceneWall; action: EyedropperAction | null } | null {
-  const wall = keys.alt ? walls.find((candidate) => candidate.entityId === entityId) : undefined;
-  if (wall === undefined) {
+  slabs: readonly SceneSlab[] = [],
+  openings: readonly SceneOpening[] = [],
+): { wall: EyedropperTarget; tool: EyedropperTool; action: EyedropperAction | null } | null {
+  if (!keys.alt) {
     return null;
   }
-  return { wall, action: !keys.ctrl ? "eyedropper" : pickedUp ? "syringe" : null };
+  const of = (components: readonly EyedropperTarget[], tool: EyedropperTool) => {
+    const found = components.find((candidate) => candidate.entityId === entityId);
+    return found === undefined ? [] : [{ wall: found, tool }];
+  };
+  const [click] = [
+    ...of(walls, "wall"),
+    ...of(slabs, "slab"),
+    ...of(
+      openings.filter((opening) => opening.kind === "window"),
+      "window",
+    ),
+    ...of(
+      openings.filter((opening) => opening.kind === "door"),
+      "door",
+    ),
+  ];
+  if (click === undefined) {
+    return null;
+  }
+  return { ...click, action: !keys.ctrl ? "eyedropper" : pickedUp ? "syringe" : null };
 }
 
 /** Pipette and Spritze of the floor plan, see {@link useEyedropper}. */
@@ -86,17 +130,34 @@ export interface Eyedropper {
  * the dialog, in this session of the project, or presets saved before (`hasSavedToolPresets`,
  * e.g. in an earlier session); before that Strg+Alt+Klick on a wall does nothing (#199).
  *
+ * A slab (#305) and a window (#332) take both like a wall, with the presets of their tools.
+ *
  * An error of the backend goes to `handleChange` as well, which shows its message.
  */
 export function useEyedropper({
   walls,
+  slabs = [],
+  openings = [],
   savePresets,
+  saveComponentPresets,
   onPicked,
   handleChange,
 }: {
   walls: readonly SceneWall[];
+  /** The slabs of the view: Pipette and Spritze work on them too (#305). */
+  slabs?: readonly SceneSlab[];
+  /** The windows of the view: Pipette and Spritze work on them too (#332). */
+  openings?: readonly SceneOpening[];
   savePresets: WallTool["savePresets"];
-  onPicked: () => void;
+  /**
+   * Saves the presets of the tool `tool` other than the wall, e.g. *Decke* or *Fenster*;
+   * without it the Pipette does nothing on their components.
+   */
+  saveComponentPresets?: (
+    tool: Exclude<EyedropperTool, "wall">,
+    settings: ParameterSetting[],
+  ) => ReturnType<WallTool["savePresets"]>;
+  onPicked: (tool: EyedropperTool) => void;
   handleChange: ChangeHandler;
 }): Eyedropper {
   const backend = useBackend();
@@ -109,21 +170,23 @@ export function useEyedropper({
   });
   useEffect(() => {
     let current = true;
-    void backend.hasSavedToolPresets("wall").then((saved) => {
-      if (current && saved.status === "ok" && saved.data) {
-        setPickedUp(true);
-      }
-    });
+    for (const tool of ["wall", "slab", "window", "door"]) {
+      void backend.hasSavedToolPresets(tool).then((saved) => {
+        if (current && saved.status === "ok" && saved.data) {
+          setPickedUp(true);
+        }
+      });
+    }
     return () => {
       current = false;
     };
   }, [backend]);
 
-  async function pick(wallId: string): Promise<void> {
+  async function pick(wallId: string, tool: EyedropperTool): Promise<void> {
     const [list, values, presets] = await Promise.all([
-      backend.parameterList("wall"),
+      backend.parameterList(tool),
       backend.objectParameters([wallId]),
-      backend.toolPresets("wall"),
+      backend.toolPresets(tool),
     ]);
     if (list.status === "error") {
       handleChange(list);
@@ -144,20 +207,25 @@ export function useEyedropper({
         ? [{ key, value }]
         : [];
     });
-    const saved = await savePresets(settings);
+    const saved = await (tool === "wall"
+      ? savePresets(settings)
+      : saveComponentPresets?.(tool, settings));
+    if (saved === undefined) {
+      return;
+    }
     if (saved.status === "error") {
       handleChange(saved);
       return;
     }
     setPickedUp(true);
-    onPicked();
+    onPicked(tool);
   }
 
   /**
-   * The message of a Spritze on the locked wall `wallId`, worded like the kernel's, with the
-   * name of its Layer.
+   * The message of a Spritze on the locked component `wallId` of the tool `tool`, worded like
+   * the kernel's, with the name of its Layer.
    */
-  async function refuseLocked(wallId: string): Promise<void> {
+  async function refuseLocked(wallId: string, tool: EyedropperTool): Promise<void> {
     const [values, attributes] = await Promise.all([
       backend.objectParameters([wallId]),
       backend.cadAttributes(),
@@ -175,13 +243,13 @@ export function useEyedropper({
     handleChange({
       status: "error",
       error: {
-        message: `Die Voreinstellung wurde nicht übertragen: Die Wand ${wallId} liegt auf ${where}.`,
+        message: `Die Voreinstellung wurde nicht übertragen: ${ARTICLE_AND_TYPE[tool]} ${wallId} liegt auf ${where}.`,
       },
     });
   }
 
   return {
-    actionFor: (entityId) => eyedropperAction(entityId, held, walls, pickedUp),
+    actionFor: (entityId) => eyedropperAction(entityId, held, walls, pickedUp, slabs, openings),
     wallUnderPointer: held.wallId,
     onPointer: (pointer) => {
       if (pointer.kind !== "move") {
@@ -196,17 +264,17 @@ export function useEyedropper({
     },
     markPickedUp: () => setPickedUp(true),
     onPick: (entityId, pointer) => {
-      const click = altClick(entityId, pointer, walls, pickedUp);
+      const click = altClick(entityId, pointer, walls, pickedUp, slabs, openings);
       if (click === null) {
         return false;
       }
-      const { wall, action } = click;
+      const { wall, action, tool } = click;
       if (action === "syringe" && wall.locked) {
-        void refuseLocked(wall.entityId);
+        void refuseLocked(wall.entityId, tool);
       } else if (action === "syringe") {
         void backend.sprayToolPresets(wall.entityId).then(handleChange);
       } else if (action === "eyedropper") {
-        void pick(wall.entityId);
+        void pick(wall.entityId, tool);
       }
       return true;
     },

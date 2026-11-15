@@ -3,8 +3,8 @@
 //! `app/tests/parity.test.ts` plays against the mock. The file holds what the mock must
 //! answer the same: the calls as the UI sends them and, of each answer, its status, message,
 //! notice, report and Change Entries, and of the project state its name, units, Storeys,
-//! diagnostics, Undo Steps and, per scene, the walls and the outlines of the floor plan (see
-//! [`state_view`]). The meshes stay out:
+//! diagnostics, Undo Steps and, per scene, the walls, the slabs and the openings (where there
+//! are some) and the outlines of the floor plan (see [`state_view`]). The meshes stay out:
 //! [`FakeEngine`](super::FakeEngine) builds no real geometry. The project folder stays out
 //! as well, and the values TypeScript takes as optional are left out when they are the
 //! standard (see [`wall_view`]).
@@ -88,25 +88,50 @@ fn play(
     method: &str,
     args: &[Value],
 ) -> Result<Value, ErrorMessage> {
+    // „Kopieren“ (#325) answers without a change.
+    if method == "copyToClipboard" {
+        return orchestrator
+            .copy_to_clipboard(&arg::<Vec<String>>(args, 0))
+            .map(|()| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
     let result = match method {
         "createWall" => orchestrator.create_wall(&arg(args, 0)),
         "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
+        "createSlab" => orchestrator.create_slab(&arg(args, 0)),
+        "createSlabCutout" => orchestrator.create_slab_cutout(&arg(args, 0)),
+        "editSlabOutline" => orchestrator.edit_slab_outline(&arg(args, 0)),
+        "createSlabFromWalls" => orchestrator.create_slab_from_walls(&arg(args, 0)),
+        "editSlabSlope" => orchestrator.edit_slab_slope(&arg(args, 0)),
         "moveObjects" => orchestrator.move_objects(&arg::<Vec<String>>(args, 0), arg(args, 1)),
         "moveCorner" => orchestrator.move_corner(&arg(args, 0)),
         "splitWall" => orchestrator.split_wall(&arg(args, 0)),
         "trimWall" => orchestrator.trim_wall(&arg(args, 0)),
         "offsetWall" => orchestrator.offset_wall(&arg::<String>(args, 0), arg(args, 1)),
         "adjustWalls" => orchestrator.adjust_walls(&arg(args, 0)),
+        "moveOpenings" => orchestrator.move_openings(&arg::<Vec<_>>(args, 0)),
+        "fitOpenings" => orchestrator.fit_openings(&arg::<Vec<String>>(args, 0)),
+        "multiplyOpening" => orchestrator.multiply_opening(&arg(args, 0)),
+        "rehostOpening" => orchestrator.rehost_opening(&arg(args, 0)),
+        "flipOpenings" => orchestrator.flip_openings(&arg(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
+        "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
+        "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
         "changeObjectParameters" => orchestrator
             .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
+        "changeStoreys" => orchestrator.change_storeys(&arg::<Vec<_>>(args, 0)),
         "changeCadAttributes" => match arg::<Option<String>>(args, 1) {
             Some(step_name) => {
                 orchestrator.change_cad_attributes_named(&arg::<Vec<_>>(args, 0), &step_name)
             }
             None => orchestrator.change_cad_attributes(&arg::<Vec<_>>(args, 0)),
         },
+        "createWindow" => orchestrator.create_window(&arg(args, 0)),
+        "createDoor" => orchestrator.create_door(&arg(args, 0)),
+        "takeIntoType" => orchestrator.take_into_type(&arg(args, 0)),
+        "resetToType" => orchestrator.reset_to_type(&arg(args, 0)),
+        "saveAsType" => orchestrator.save_as_type(&arg(args, 0)),
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -164,11 +189,26 @@ fn state_view(state: &ProjectState) -> Value {
         .expect("the scenes are an array")
         .iter()
         .map(|scene| {
-            json!({
+            let mut view = json!({
                 "storeyId": scene["storeyId"],
                 "walls": each(&scene["walls"], wall_view),
                 "outlines": each(&scene["outlines"], outline_view),
-            })
+            });
+            // The slabs only where there are some, so the files of the walls stay (#303).
+            if scene["slabs"]
+                .as_array()
+                .is_some_and(|slabs| !slabs.is_empty())
+            {
+                view["slabs"] = each(&scene["slabs"], slab_view);
+            }
+            // The openings only where there are some, likewise (#331).
+            if scene["openings"]
+                .as_array()
+                .is_some_and(|openings| !openings.is_empty())
+            {
+                view["openings"] = each(&scene["openings"], slab_view);
+            }
+            view
         })
         .collect();
     view.insert("scenes".to_string(), Value::Array(scenes));
@@ -187,6 +227,19 @@ fn wall_view(wall: &Value) -> Value {
     }
     if let Some(Value::Object(connections)) = view.get_mut("connections") {
         connections.retain(|key, ends| key == "start" || key == "end" || ends != &json!([]));
+    }
+    Value::Object(view)
+}
+
+/// A slab of a scene without the values TypeScript takes as optional when they are the
+/// standard: `locked` false, `aiAccess` free (#303); an opening likewise (#331).
+fn slab_view(slab: &Value) -> Value {
+    let mut view = slab.as_object().expect("a slab is an object").clone();
+    if view.get("locked") == Some(&json!(false)) {
+        view.remove("locked");
+    }
+    if view.get("aiAccess") == Some(&json!("free")) {
+        view.remove("aiAccess");
     }
     Value::Object(view)
 }

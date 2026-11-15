@@ -99,10 +99,23 @@ export const PARAMETER_GROUPS: readonly {
   { group: "geometry", label: "Geometrie" },
   { group: "storeys", label: "Geschosse" },
   { group: "structure", label: "Aufbau" },
+  // Of a window or door (#331).
+  { group: "placement", label: "Lage" },
+  { group: "dimensions", label: "Maße" },
+  { group: "height", label: "Höhe" },
+  { group: "frame", label: "Rahmen" },
+  { group: "division", label: "Teilung" },
+  { group: "glazing", label: "Verglasung" },
+  { group: "sill", label: "Fensterbank" },
+  { group: "reveal", label: "Laibung" },
+  { group: "leaf", label: "Türblatt" },
+  { group: "doorFrame", label: "Zarge" },
+  { group: "swing", label: "Aufschlag" },
   { group: "display", label: "Darstellung" },
   { group: "projectInfo", label: "Projektinfo" },
   { group: "units", label: "Einheiten" },
   { group: "elevation", label: "Höhenbezug" },
+  { group: "slope", label: "Gefälle" },
   { group: "general", label: "Allgemein" },
   { group: "surfaces", label: "Oberflächen" },
 ];
@@ -138,13 +151,29 @@ export function withWallSides(
 const SEPARATE_SIDES = "separateSides";
 const ALL_SIDES = "surface";
 
+/** The keys of a wall's Top Storey and of its offsets at the bottom and at the top (#323). */
+const TOP_STOREY = "topStorey";
+const STOREY_OFFSETS = ["baseOffset", "topOffset"] as const;
+
 /**
- * `form` with `text` entered into the field `key`. Switching „Seiten einzeln“ of a wall on
+ * `form` with `text` entered into the field `key`. Choosing another Top Storey of a wall
+ * (#323), from „keines“ or another Storey, sets „Versatz“ and „Versatz oben“ to 0 (in `units`),
+ * like the core; both stay editable afterwards. Switching „Seiten einzeln“ of a wall on
  * (#196) fills every side with what „Alle Seiten“ holds; switching it off asks nothing:
  * „Alle Seiten“ holds again, and the sides, which then do not apply, are not sent.
  */
-export function editedForm(form: ParameterForm, key: string, text: string): ParameterForm {
+export function editedForm(
+  form: ParameterForm,
+  key: string,
+  text: string,
+  units?: ProjectUnits,
+): ParameterForm {
   const edited = { ...form, [key]: text };
+  if (key === TOP_STOREY && text !== "" && text !== form[key] && units !== undefined) {
+    for (const offset of STOREY_OFFSETS.filter((offset) => offset in form)) {
+      edited[offset] = lengthText(0, units);
+    }
+  }
   if (key === SEPARATE_SIDES && text === "true") {
     for (const side of Object.keys(form).filter((field) => field.startsWith("sideSurfaces."))) {
       edited[side] = form[ALL_SIDES] ?? "";
@@ -261,7 +290,8 @@ function valueOfText(
  * Whether the field of `parameter` applies with the fields as they are: always without a
  * condition, otherwise while the field it names holds one of its values (`null` for none),
  * or with `negated` while it holds none of them. Never while that field holds no valid
- * value, e.g. „verschieden“.
+ * value, e.g. „verschieden“, nor while it does not apply itself (#333: the widths of the frame
+ * of an empty window, whose choice of coupled widths does not apply).
  */
 export function applies(
   parameter: ParameterDefinition,
@@ -274,7 +304,7 @@ export function applies(
     return true;
   }
   const other = parameters.find((candidate) => candidate.key === condition.key);
-  if (other === undefined) {
+  if (other === undefined || !applies(other, parameters, form, units)) {
     return false;
   }
   const value = fieldValue(other, form, units);

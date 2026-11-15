@@ -7,6 +7,7 @@ use geometry::{FaceNames, GeometryError, Profile, Solid, WallBody};
 /// A wall of 0.24 along x from 0 to 4 whose axis lies `reference_offset` from its left face.
 fn wall(reference_offset: f64) -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],

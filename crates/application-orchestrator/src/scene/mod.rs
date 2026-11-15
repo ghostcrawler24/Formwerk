@@ -22,7 +22,9 @@
 //! orchestrator does not know yet goes to the engine. `.cache/` on disk comes later.
 
 mod mesh_cache;
+mod opening;
 mod plan;
+mod slab;
 mod source;
 mod types;
 mod wall;
@@ -33,7 +35,8 @@ pub(crate) use source::ComponentSources;
 pub use source::{ComponentSource, PlanPieces};
 pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
-    OutlineKind, SceneCutPolygon, SceneDash, SceneEmission, SceneFaceGroup, SceneHatchLine,
-    SceneHatchOrientation, SceneHatchPattern, SceneLine, SceneLineType, SceneMesh, SceneOutline,
-    ScenePen, SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    OpeningKind, OutlineKind, SceneCutPolygon, SceneDash, SceneEmission, SceneFaceGroup,
+    SceneHatchLine, SceneHatchOrientation, SceneHatchPattern, SceneLine, SceneLineType, SceneMesh,
+    SceneOpening, SceneOutline, ScenePen, SceneRenovationColor, SceneReveal, SceneSlab, SceneSlope,
+    SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };

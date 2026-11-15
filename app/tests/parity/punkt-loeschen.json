@@ -1,0 +1,1045 @@
+{
+  "about": "„Punkt löschen“ (#309) in einer Decke mit fünf Punkten und einer Aussparung: ein Punkt des Umrisses, ein Punkt der Aussparung, einer der letzten drei (Fehler), Rückgängig und Wiederholen.",
+  "folder": "punkt-loeschen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "punkt-loeschen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                7.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                4.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                4.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "punkt-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        7.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          7.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSlabCutout",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": [
+            {
+              "point": [
+                1.0,
+                1.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                2.0,
+                1.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                2.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                1.0,
+                2.0
+              ],
+              "bulge": 0.0
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "punkt-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Aussparung anlegen",
+            "undoSteps": [
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        7.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          7.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "deletePoint",
+            "index": 2
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "punkt-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Punkt löschen",
+            "undoSteps": [
+              "Punkt löschen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "cutout",
+            "index": 0
+          },
+          "operation": {
+            "kind": "deletePoint",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "punkt-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Punkt löschen",
+            "undoSteps": [
+              "Punkt löschen",
+              "Punkt löschen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "cutout",
+            "index": 0
+          },
+          "operation": {
+            "kind": "deletePoint",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: at least 3 points must stay in cut-out 1 of slab-001"
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "punkt-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Punkt löschen",
+            "undoSteps": [
+              "Punkt löschen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": "Punkt löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "punkt-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Punkt löschen",
+            "undoSteps": [
+              "Punkt löschen",
+              "Punkt löschen",
+              "Aussparung anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 0.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

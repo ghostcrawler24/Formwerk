@@ -1,0 +1,196 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type {
+  CadAttributeList,
+  ObjectParameter,
+  ParameterDefinition,
+  ParameterValue,
+  SceneOpening,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import {
+  useInfobox,
+  type InfoboxField,
+  type InfoboxOverride,
+  type LengthFormat,
+} from "../layout/contract";
+import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
+import type { ChangeHandler } from "./Changes";
+import { valueOf } from "./ParameterForm";
+import type { Selection } from "./Selection";
+import { infoboxLengthFormat } from "./WallInfobox";
+import { useUnits } from "./Units";
+
+/**
+ * The fields of the infobox for a window with the parameter list `parameters` and the values
+ * `values` (#332), in the order of the list: each length as a length (the sill height also 0
+ * and less, which the check of the kernel only warns), each choice and each Layer as a choice,
+ * of those whose condition holds. The description, fields of other kinds and computed lengths
+ * (the frame size, #333) are left out; the dialog has them. A computed choice, the direction
+ * of rotation after DIN of a door (#335), shows greyed out. The type (#344) is a choice with
+ * preview from `attributes` (none until loaded), with „Kein Typ“ first. `parameter` gives the
+ * parameter `key` the value `value`. A door has its fields the same way. A value that
+ * overrides the type (#345) is marked, with „In Typ übernehmen“ and „Auf Typ zurücksetzen“ from
+ * `typeValues` beside it.
+ */
+export function windowFields(
+  parameters: readonly ParameterDefinition[],
+  values: readonly ObjectParameter[],
+  format: LengthFormat,
+  parameter: (key: string, value: ParameterValue | null) => void | Promise<void>,
+  attributes: readonly CadAttributeList[] | null = null,
+  typeValues: InfoboxTypeValues | null = null,
+): InfoboxField[] {
+  const value = (key: string): ParameterValue | null => valueOf(values, key)?.value ?? null;
+  const overridden = (key: string): { override?: InfoboxOverride } =>
+    typeValues === null || valueOf(values, key)?.origin !== "override"
+      ? {}
+      : {
+          override: {
+            onTakeIntoType: () => typeValues.take(key),
+            onResetToType: () => typeValues.reset(key),
+          },
+        };
+  return parameters
+    .filter(
+      ({ condition, readOnly, kind }) =>
+        (readOnly !== true || kind === "choice") &&
+        (condition === null ||
+          condition.values.includes(value(condition.key)) !== condition.negated),
+    )
+    .flatMap((definition): InfoboxField[] => {
+      const { key, label, kind, options, readOnly } = definition;
+      const current = value(key);
+      if (kind === "length" && typeof current === "number") {
+        return [
+          {
+            kind: "length",
+            id: `window-${key}`,
+            label,
+            value: current,
+            format,
+            signed: key === "sillHeight",
+            onCommit: (metres) => parameter(key, metres),
+            ...overridden(key),
+          },
+        ];
+      }
+      if (kind === "cadAttribute" && hasPreviews(definition)) {
+        const none = definition.optional ? [{ value: "", label: "Kein Typ", preview: null }] : [];
+        return [
+          {
+            kind: "choice",
+            id: `window-${key}`,
+            label,
+            value: typeof current === "string" ? current : "",
+            options: [...none, ...previewOptions(definition, attributes)],
+            onChoose: (next) => parameter(key, next === "" ? null : next),
+          },
+        ];
+      }
+      if (kind === "choice" || kind === "cadAttribute") {
+        return [
+          {
+            kind: "choice",
+            id: `window-${key}`,
+            label,
+            value: typeof current === "string" ? current : "",
+            options: options.map(({ value: optionValue, label: optionLabel }) => ({
+              value: optionValue,
+              label: optionLabel,
+            })),
+            onChoose: (next) => parameter(key, next),
+            ...(readOnly === true ? { readOnly } : {}),
+            ...overridden(key),
+          },
+        ];
+      }
+      return [];
+    });
+}
+
+/** „In Typ übernehmen“ and „Auf Typ zurücksetzen“ of a value `key` of the window (#345). */
+export interface InfoboxTypeValues {
+  readonly take: (key: string) => void | Promise<void>;
+  readonly reset: (key: string) => void | Promise<void>;
+}
+
+/**
+ * The fields of the infobox for the selected window (#332) or door (#335): with exactly one
+ * component selected and that one an opening of `openings`, the fields of {@link windowFields}
+ * for it by the parameter list of its kind, in
+ * the units of the project, loaded anew with every new scene; a change goes to the core as
+ * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
+ * answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
+ * opening overrides (#345) likewise. Otherwise nothing.
+ */
+export function useWindowInfobox({
+  selection,
+  openings,
+  onChange,
+  handleChange,
+}: {
+  selection: Selection;
+  openings: readonly SceneOpening[] | null | undefined;
+  onChange: () => void;
+  handleChange: ChangeHandler;
+}): void {
+  const backend = useBackend();
+  const units = useUnits();
+  const format = useMemo(() => infoboxLengthFormat(units), [units]);
+  const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
+  const selected = openings?.find((candidate) => candidate.entityId === selectedId);
+  const windowId = selected === undefined ? null : selected.entityId;
+  const kind = selected?.kind ?? "window";
+  const [loaded, setLoaded] = useState<{
+    windowId: string;
+    parameters: ParameterDefinition[];
+    values: ObjectParameter[];
+  } | null>(null);
+  useEffect(() => {
+    if (windowId === null) {
+      return;
+    }
+    let current = true;
+    void Promise.all([backend.parameterList(kind), backend.objectParameters([windowId])]).then(
+      ([parameters, values]) => {
+        if (current) {
+          setLoaded(
+            parameters.status === "ok" && values.status === "ok"
+              ? { windowId, parameters: parameters.data, values: values.data }
+              : null,
+          );
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [backend, windowId, kind, openings]);
+  // The types to choose with their previews (#344), anew with every new scene.
+  const attributes = useCadAttributeLists(windowId !== null, openings);
+  const fields =
+    windowId === null || loaded === null || loaded.windowId !== windowId
+      ? []
+      : windowFields(
+          loaded.parameters,
+          loaded.values,
+          format,
+          async (key, value) => {
+            onChange();
+            handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
+          },
+          attributes,
+          {
+            take: async (key) => {
+              onChange();
+              handleChange(await backend.takeIntoType({ entityId: windowId, key }));
+            },
+            reset: async (key) => {
+              onChange();
+              handleChange(await backend.resetToType({ entityId: windowId, key }));
+            },
+          },
+        );
+  useInfobox(fields);
+}

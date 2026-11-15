@@ -30,7 +30,7 @@ use crate::ai::examples;
 /// The version of the Agent-Doku, a whole number. Raise it with every change of what
 /// `AGENTS.md` or `schema/` say; a project with a smaller version gets them anew when it
 /// opens.
-pub const AGENT_GUIDE_VERSION: u32 = 1;
+pub const AGENT_GUIDE_VERSION: u32 = 2;
 
 /// The file in the project folder.
 pub(crate) const GUIDE_FILE: &str = "AGENTS.md";

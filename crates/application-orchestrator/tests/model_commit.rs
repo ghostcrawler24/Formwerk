@@ -51,11 +51,13 @@ fn a_model_commit_of_a_new_project_is_the_first_commit_and_holds_its_records_and
             "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
+            "cad/door-types.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
             "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
+            "cad/window-types.json",
             "id-counters.json",
             "project.json",
             "schema/object.beam.schema.json",
@@ -112,11 +114,13 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
             "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
+            "cad/door-types.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
             "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
+            "cad/window-types.json",
             "id-counters.json",
             "notizen.txt",
             "objects/wall-001/object.json",
@@ -151,11 +155,13 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
             "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
+            "cad/door-types.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
             "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
+            "cad/window-types.json",
             "id-counters.json",
             "objects/wall-001/object.json",
             "project.json",
@@ -282,6 +288,49 @@ fn the_message_of_a_project_with_validation_warnings_lists_them_after_the_users_
           Warnungen:\n\
           - annotation-orphaned-door-note: annotation annotation-orphaned-door-note is orphaned: related 3D Object door-missing is missing\n\
           - override-orphaned-window-graphics: view override override-orphaned-window-graphics is orphaned: related 3D Object window-missing is missing\n"]
+    );
+}
+
+#[test]
+fn an_opening_that_does_not_fit_its_wall_is_a_warning_in_the_message_and_does_not_block_the_commit()
+{
+    let user_data = UserDataFolder::new();
+    let fixture = ProjectFixture::new();
+    for path in [
+        "objects/wall-001/object.json",
+        "objects/wall-001/window-001.json",
+    ] {
+        fixture.write(
+            path,
+            std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../fixtures/valid-wall-hosted-opening")
+                    .join(path),
+            )
+            .unwrap(),
+        );
+    }
+    // The window reaches 2.5 m along the wall; the wall is 2.4 m long.
+    fixture.write(
+        "objects/wall-001/object.json",
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json"))
+            .unwrap()
+            .replace("[4.0, 0.0, 0.0]", "[2.4, 0.0, 0.0]"),
+    );
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.open_project(fixture.path()).unwrap();
+    set_test_author(fixture.path());
+
+    orchestrator
+        .model_commit("Fenster zu breit")
+        .expect("a warning does not block a Model Commit");
+
+    assert_eq!(
+        history(&Repository::open(fixture.path()).unwrap()),
+        ["Fenster zu breit\n\
+          \n\
+          Warnungen:\n\
+          - window-001: window opening window-001 extends beyond host wall length 2.4\n"]
     );
 }
 
@@ -437,11 +486,13 @@ fn derived_outputs_in_cache_are_neither_committed_nor_changes() {
             "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
+            "cad/door-types.json",
             "cad/hatch-patterns.json",
             "cad/layers.json",
             "cad/line-types.json",
             "cad/pen-sets.json",
             "cad/surfaces.json",
+            "cad/window-types.json",
             "id-counters.json",
             "project.json",
             "schema/object.beam.schema.json",

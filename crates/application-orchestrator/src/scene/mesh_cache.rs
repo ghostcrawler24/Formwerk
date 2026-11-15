@@ -5,14 +5,15 @@ use std::collections::{HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
-    ProjectSnapshot, derive_surfaces, objects_locked_for_ai, objects_on_hidden_layers,
-    objects_on_locked_layers, objects_on_wireframe_layers,
+    ProjectSnapshot, colors_by_renovation_status, derive_surfaces, objects_locked_for_ai,
+    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
-use super::plan::PlanAttributes;
+use super::plan::{PlanAttributes, renovation_colors};
 use super::source::{ComponentSource, ComponentSources};
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
+use crate::renovation_filter::RenovationFilter;
 
 /// The scenes of a loaded project and its geometry hints.
 pub(crate) struct ProjectScenes {
@@ -35,21 +36,25 @@ pub(crate) struct MeshCache {
 impl MeshCache {
     /// The scenes and geometry hints of `snapshot`: the components of the kinds among
     /// `sources`, the walls first. Only components whose Base Storey is a Storey of the project
-    /// and whose Layer is shown are built, and only those with a new cache key go to the
-    /// engine; a rejection is kept like a mesh until the component changes. Components
-    /// that no longer exist or have changed leave the memory. The floor plan of each Storey
-    /// is drawn with the Pen Set `pen_sets` give it (#185).
+    /// and whose Layer is shown and that the Umbau-Filter `renovation_filter` keeps are built,
+    /// and only those with a new cache key go to the engine; a rejection is kept like a mesh
+    /// until the component changes. Components that no longer exist or have changed leave the
+    /// memory. The floor plan of each Storey is drawn with the Pen Set `pen_sets` give it
+    /// (#185).
     pub(crate) fn scenes(
         &mut self,
         engine: &dyn GeometryEngine,
         snapshot: &ProjectSnapshot,
         pen_sets: &PlanPenSets,
+        renovation_filter: RenovationFilter,
         sources: &ComponentSources,
     ) -> ProjectScenes {
         let storeys = snapshot.storeys();
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
-        let hidden = objects_on_hidden_layers(snapshot);
+        // On a hidden Layer, or hidden by the Umbau-Filter of the session (#326).
+        let mut hidden = objects_on_hidden_layers(snapshot);
+        hidden.extend(renovation_filter.hidden(snapshot));
         let all = sources.of(snapshot);
         let components: Vec<&dyn ComponentSource> = all
             .iter()
@@ -107,6 +112,16 @@ impl MeshCache {
                         .filter_map(|component| component.scene_wall())
                         .map(|wall| wall.with_lock(&locked).with_ai_access(&locked_for_ai))
                         .collect();
+                    let slabs = of_storey
+                        .iter()
+                        .filter_map(|component| component.scene_slab())
+                        .map(|slab| slab.with_lock(&locked).with_ai_access(&locked_for_ai))
+                        .collect();
+                    let openings = of_storey
+                        .iter()
+                        .filter_map(|component| component.scene_opening())
+                        .map(|opening| opening.with_lock(&locked).with_ai_access(&locked_for_ai))
+                        .collect();
                     let shown: Vec<&dyn ComponentSource> = of_storey
                         .into_iter()
                         .filter(|component| built(*component).is_ok())
@@ -115,6 +130,9 @@ impl MeshCache {
                     let pen_set_id = pen_sets.of(snapshot, storey.id());
                     let plan = PlanAttributes::of(snapshot, pen_set_id)
                         .plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT);
+                    // „Umbau“ draws by the Renovation Status of the components (#327).
+                    let renovation_colors = colors_by_renovation_status(snapshot, pen_set_id)
+                        .then(|| renovation_colors(snapshot, &shown));
                     StoreyScene {
                         pen_set_id: pen_set_id.map(str::to_string),
                         cut_polygons: plan.cut_polygons,
@@ -126,6 +144,9 @@ impl MeshCache {
                         storey_id: storey.id().to_string(),
                         surfaces: surfaces_of(&meshes, &surfaces),
                         walls,
+                        slabs: Some(slabs),
+                        openings: Some(openings),
+                        renovation_colors,
                         meshes,
                     }
                 })

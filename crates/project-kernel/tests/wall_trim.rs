@@ -419,16 +419,27 @@ fn windows_and_doors_keep_their_place_when_the_start_is_trimmed_and_go_into_the_
 }
 
 #[test]
-fn a_window_in_the_cut_off_part_is_blocked_and_writes_nothing() {
+fn a_window_in_the_cut_off_part_is_valid_with_a_warning_and_stays_as_it_is() {
     // The window from 1.5 to 2.5 m lies in the part beyond the crossing at x = 1.3.
     let fixture = project_with_openings(&[1.3]);
-    let files_before = fixture.files();
+    let window_before = read(&fixture, WINDOW_IN_WALL_001);
 
     let outcome = apply_change(fixture.path(), &trim_wall("wall-001", [3.0, 0.0])).unwrap();
 
-    assert_eq!(outcome.status(), ChangeStatus::Blocked);
-    assert!(outcome.undo().is_none());
-    assert_eq!(fixture.files(), files_before);
+    assert_accepted(&outcome);
+    let warnings = outcome
+        .report()
+        .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        // The door of 0.9 m of the fixture is narrow (#347), which is no subject here.
+        .filter(|diagnostic| diagnostic.code() != Some("narrowDoor"))
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with("window opening window-001 extends beyond host wall length"),
+        "{warnings:?}"
+    );
+    assert_eq!(read(&fixture, WINDOW_IN_WALL_001), window_before);
 }
 
 #[test]

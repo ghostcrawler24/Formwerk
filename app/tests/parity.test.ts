@@ -5,6 +5,8 @@ import type {
   ErrorMessage,
   ProjectState,
   Result,
+  SceneOpening,
+  SceneSlab,
   SceneWall,
   StoreyScene,
 } from "../src/backend/BackendClient";
@@ -15,8 +17,8 @@ import { MockBackendClient } from "../src/backend/MockBackendClient";
  * spielen Aufrufe von `BackendClient` in einem neuen Projekt und halten die Antworten als
  * Golden Files in `tests/parity/` fest. Dieser Test spielt dieselben Aufrufe gegen den Mock und
  * vergleicht, was beide gleich antworten müssen: Status, Meldung, Hinweis, Bericht, Change
- * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände und die
- * Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
+ * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände, die
+ * Decken und Öffnungen (wo es welche gibt) und die Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
  * Geometrie), ebenso der Projektordner; Werte, die TypeScript als optional nimmt, fehlen, wenn
  * sie der Standard sind. Zahlen gelten auf acht Nachkommastellen als gleich (Kern und Mock
  * runden Koordinaten auf 1e-9 m, aber an verschiedenen Stellen). Neu schreiben: `app/README.md`.
@@ -41,8 +43,8 @@ const GOLDEN_FILES = import.meta.glob<GoldenFile>("./parity/*.json", {
   import: "default",
 });
 
-/** A method of the mock the Golden Files call, with any arguments. */
-type Played = (...args: unknown[]) => Promise<Result<ChangeResult, ErrorMessage>>;
+/** A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`. */
+type Played = (...args: unknown[]) => Promise<Result<ChangeResult | null, ErrorMessage>>;
 
 /**
  * What `backend`, a mock without any project, answers to the calls of `golden` after creating
@@ -53,7 +55,9 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
   const steps: GoldenStep[] = [];
   for (const { call, args } of golden.steps) {
     const method = (backend as unknown as Record<string, Played>)[call].bind(backend);
-    steps.push({ call, args, answer: answerView(await method(...args), changeView) });
+    // „Kopieren“ (#325) answers without a change.
+    const view = (data: ChangeResult | null) => (data === null ? null : changeView(data));
+    steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
 }
@@ -119,6 +123,39 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !arcs.has(entityId)) };
     },
   },
+  // Differences no Golden File plays (#302): named so that none is silent, without `scene`.
+  {
+    name: "Knick der Laibung im Grundriss",
+    why:
+      "Der Kern knickt eine schräge Laibung an der Einbauposition, der Mitte des Rahmens aus " +
+      "insetReference, insetOffset und Rahmentiefe über die Schichten der Wand " +
+      "(OpeningParameters::inset_faces, #343); der Mock knickt in der Mitte der Wanddicke, weil " +
+      "er die Schichten der Wand nicht kennt. Gleich, solange der Rahmen in der Wandmitte sitzt, " +
+      "wie in den Goldens der Laibung.",
+  },
+  {
+    name: "Tür mit Bezug Oberkante Decke nach einer Änderung der Decke",
+    why:
+      "Der Kern leitet die Unterkante einer Öffnung mit heightReference slabTop bei jeder " +
+      "Änderung neu aus der Decke darunter ab (#348); der Mock rechnet sie nur, wenn die Öffnung " +
+      "angelegt oder eingestellt wird, nicht wenn sich die Decke ändert, und ein Gefälle nur mit " +
+      "dem ersten Pfeil einer Decke ohne Teilungslinien.",
+  },
+  {
+    name: "Mengen der Fenster und Türen",
+    why:
+      "Der Kern gibt in der Bauteil-Liste je Fenster und Tür Mengen (Rohbaumaß, Glasfläche, " +
+      "Rahmenanteil, Laibung, #349); der Mock gibt für Öffnungen keine `quantities`. Die " +
+      "Bauteil-Liste ist nicht Teil der Parität, die Mengen prüft Seam A " +
+      "(project-kernel/tests/opening_quantities.rs).",
+  },
+  {
+    name: "Umschlag-Streifen im Grundriss",
+    why:
+      "Der Kern zeigt den Streifen einer umgeschlagenen Schicht in der Laibung der anderen " +
+      "Schichten als eigene Schnittfläche (#302); der Mock zeigt ihn nicht. Schnittflächen und " +
+      "Linien vergleicht die Parität nicht, den Umriss der Wand ändert er nicht.",
+  },
 ];
 
 /** A scene as the Golden Files hold it, for {@link KNOWN_DIFFERENCES}. */
@@ -129,13 +166,17 @@ interface SceneView {
     connections: Record<string, unknown[] | undefined>;
   }[];
   outlines: { entityId: string }[];
+  openings?: { hostId: string }[];
 }
 
-/** A difference of the mock to the core that the comparison leaves out of each scene. */
+/**
+ * A difference of the mock to the core that the comparison leaves out of each scene; without
+ * `scene` one that no Golden File plays, listed with why.
+ */
 interface KnownDifference {
   name: string;
   why: string;
-  scene: (scene: SceneView) => SceneView;
+  scene?: (scene: SceneView) => SceneView;
 }
 
 /** `answer` without the difference `difference` in any of its scenes. */
@@ -149,7 +190,7 @@ function leftOut(answer: unknown, difference: KnownDifference): unknown {
   const value = Object.fromEntries(
     Object.entries(answer).map(([key, entry]) => [key, leftOut(entry, difference)]),
   );
-  return "walls" in value && "outlines" in value
+  return "walls" in value && "outlines" in value && difference.scene !== undefined
     ? difference.scene(value as unknown as SceneView)
     : value;
 }
@@ -214,6 +255,12 @@ function stateView(state: ProjectState): unknown {
       storeyId: scene.storeyId,
       walls: scene.walls.map(wallView),
       outlines: scene.outlines.map(outlineView),
+      // The slabs only where there are some, as in the Golden Files (#303).
+      ...((scene.slabs ?? []).length > 0 ? { slabs: (scene.slabs ?? []).map(slabView) } : {}),
+      // The openings likewise (#331).
+      ...((scene.openings ?? []).length > 0
+        ? { openings: (scene.openings ?? []).map(slabView) }
+        : {}),
     })),
   };
 }
@@ -234,6 +281,18 @@ function wallView({ locked, aiAccess, proposed, connections, ...wall }: SceneWal
       end,
       ...Object.fromEntries(Object.entries(tees).filter(([, ends]) => ends.length > 0)),
     },
+  };
+}
+
+/**
+ * A slab of a scene without `locked` and `aiAccess` while they are the standard (#303); an
+ * opening likewise (#331).
+ */
+function slabView({ locked, aiAccess, ...slab }: SceneSlab | SceneOpening): unknown {
+  return {
+    ...slab,
+    ...(locked === true ? { locked } : {}),
+    ...(aiAccess === undefined || aiAccess === "free" ? {} : { aiAccess }),
   };
 }
 

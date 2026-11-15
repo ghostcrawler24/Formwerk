@@ -115,17 +115,19 @@ fn opening_an_older_project_adds_the_general_material_and_leaves_the_other_ids()
         outcome.report()
     );
     let materials = read_json(&fixture, "cad/building-materials.json");
-    assert_eq!(materials["entries"][5]["id"], "material-006");
-    assert_eq!(materials["entries"][5]["name"], "Allgemein");
+    // The fixture is a new project, so „Glas“ (#302, material-007) stays in place and
+    // „Allgemein“ follows it with the next free ID.
+    assert_eq!(materials["entries"][6]["id"], "material-008");
+    assert_eq!(materials["entries"][6]["name"], "Allgemein");
     assert_eq!(
-        materials["entries"].as_array().unwrap()[..5],
+        materials["entries"].as_array().unwrap()[..6],
         before["entries"].as_array().unwrap()[..]
     );
     assert_eq!(
         read_json(&fixture, "id-counters.json")["counters"]["material"],
-        6
+        8
     );
-    assert_eq!(standard_material(&fixture), Some("material-006".into()));
+    assert_eq!(standard_material(&fixture), Some("material-008".into()));
 
     // Opening again adds nothing more.
     let again = apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();

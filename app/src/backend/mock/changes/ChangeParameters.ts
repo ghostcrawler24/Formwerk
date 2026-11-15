@@ -7,6 +7,7 @@ import type {
 } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
+import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
 import { rebuiltMesh } from "../Scene";
 import {
   MOCK_DESCRIPTION,
@@ -51,6 +52,12 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       )
     ) {
       return invalid(`invalid change: ${MOCK_DESCRIPTION} takes a text`);
+    }
+    for (const setting of settings) {
+      const message = setting.key === MOCK_RENOVATION_STATUS ? renovationStatusError(setting) : null;
+      if (message !== null) {
+        return invalid(message);
+      }
     }
     const after = new Map(state.parameters);
     for (const id of entityIds) {
@@ -97,7 +104,21 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       return blockedBy(errors);
     }
 
-    const changedWall = (wall: SceneWall): SceneWall => {
+    // A wall with a Top Storey runs from its Base Storey plus `baseOffset` to the Top Storey
+    // plus `topOffset` (#323); else it has the height of its own.
+    const heightOf = (storeyId: string, values: MockWallParameters): number | null => {
+      const elevation = (id: unknown) =>
+        project.storeys.find((storey) => storey.id === id)?.elevation;
+      const top = elevation(values.topStorey);
+      const base = elevation(storeyId);
+      if (top !== undefined && base !== undefined) {
+        return roundCoordinate(
+          top + Number(values.topOffset ?? 0) - base - Number(values.baseOffset ?? 0),
+        );
+      }
+      return typeof values.height === "number" ? values.height : null;
+    };
+    const changedWall = (wall: SceneWall, storeyId: string): SceneWall => {
       const values = after.get(wall.entityId);
       if (values === undefined || !entityIds.includes(wall.entityId)) {
         return wall;
@@ -113,7 +134,7 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       return {
         ...moved,
         thickness: roundCoordinate(thickness),
-        height: typeof values.height === "number" ? values.height : wall.height,
+        height: heightOf(storeyId, values) ?? wall.height,
         referenceOffset: offset,
         arcAngle,
       };
@@ -122,14 +143,15 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       ...project,
       scenes: project.scenes.map((scene) => ({
         ...scene,
-        walls: scene.walls.map(changedWall),
+        walls: scene.walls.map((wall) => changedWall(wall, scene.storeyId)),
         meshes: scene.meshes.map((mesh) => {
           const wall = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
           if (wall === undefined || !entityIds.includes(mesh.entityId)) {
             return mesh;
           }
-          const height = after.get(mesh.entityId)?.height;
-          return rebuiltMesh(mesh, changedWall(wall), typeof height === "number" ? height : null);
+          const values = after.get(mesh.entityId);
+          const height = values === undefined ? null : heightOf(scene.storeyId, values);
+          return rebuiltMesh(mesh, changedWall(wall, scene.storeyId), height);
         }),
       })),
     };

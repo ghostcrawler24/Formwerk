@@ -317,25 +317,35 @@ fn error_messages(outcome: &ChangeOutcome) -> Vec<String> {
 }
 
 #[test]
-fn a_window_over_the_new_point_that_no_longer_fits_into_its_half_is_blocked_and_writes_nothing() {
+fn a_window_over_the_new_point_that_no_longer_fits_into_its_half_is_valid_with_a_warning() {
     let fixture = project_with_hosted_openings();
-    let files_before = fixture.files();
 
     // The window from 1.5 to 2.5 m: its centre at 2.0 m goes into the new wall, where it
     // would begin 0.5 m before its start.
     let outcome = apply_change(fixture.path(), &split_wall("wall-001", 2.0, [2.0, 1.0])).unwrap();
 
-    assert_eq!(outcome.status(), ChangeStatus::Blocked);
-    let errors = error_messages(&outcome);
-    assert!(
-        errors.iter().any(|error| {
-            error.starts_with("window opening window-001 extends beyond host wall length")
-        }),
-        "{errors:?}"
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
     );
-    assert!(outcome.changed_records().is_empty());
-    assert!(outcome.undo().is_none());
-    assert_eq!(fixture.files(), files_before);
+    assert_eq!(error_messages(&outcome), Vec::<String>::new());
+    let warnings = outcome
+        .report()
+        .diagnostics_of(ValidationSeverity::Warning)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert!(
+        warnings.iter().any(|warning| {
+            warning.starts_with("window opening window-001 extends beyond host wall length")
+        }),
+        "{warnings:?}"
+    );
+    // The window goes into the new wall, keeps its size and sticks out of it.
+    assert_eq!(outcome.new_entity_ids(), ["wall-002"]);
+    assert!(fixture.path().join(WINDOW_IN_WALL_002).exists());
+    assert!(!fixture.path().join(WINDOW_IN_WALL_001).exists());
 }
 
 #[test]

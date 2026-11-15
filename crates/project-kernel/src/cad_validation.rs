@@ -22,6 +22,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::cad_attribute_table::pen_number_definition;
+use crate::component::opening::types::value_errors;
+use crate::component_kind::ComponentKind;
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::object_parameters::ParameterDefinition;
@@ -91,6 +93,9 @@ pub(crate) fn validate_cad_records(
                 CadAttributeKind::LineType => check.line_type(entry),
                 CadAttributeKind::CriteriaSet => check.criteria_set(entry),
                 CadAttributeKind::LayerCombination => check.layer_combination(entry),
+                CadAttributeKind::WindowType | CadAttributeKind::DoorType => {
+                    check.opening_type(entry, kind);
+                }
             }
             check.use_with(entry, kind);
         }
@@ -236,7 +241,7 @@ fn side_surface_errors(subject: &str, sides: &Value, snapshot: &ProjectSnapshot)
 }
 
 /// Whether `id` names a CAD Attribute entry of `kind`.
-fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> bool {
+pub(crate) fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> bool {
     snapshot
         .cad_attributes()
         .iter()
@@ -246,7 +251,7 @@ fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> boo
 /// The end of the message, e.g. `hatch-004 is no Hatch Pattern used with cut`, if `id`
 /// names an entry of `kind` that is not for the use `use_with` (#181); `None` if it is, or if
 /// there is no such entry.
-fn not_used_with(
+pub(crate) fn not_used_with(
     snapshot: &ProjectSnapshot,
     id: &str,
     kind: CadAttributeKind,
@@ -263,7 +268,7 @@ fn not_used_with(
 /// A pen number: an integer within the bounds of the pen numbers of a Pen Set, from 1 to
 /// 255. Every Pen Set has each of them (#184), so a pen number names a pen whichever Pen
 /// Set draws.
-fn pen_number(value: &Value) -> Option<u64> {
+pub(crate) fn pen_number(value: &Value) -> Option<u64> {
     let definition = pen_number_definition();
     value
         .as_u64()
@@ -852,6 +857,31 @@ impl<'a> EntryCheck<'a> {
     /// `layers` is a list of Layers `{layerRef, visible, locked, wireframe,
     /// intersectionGroup}`, each named once (#176). A Layer the project lacks is only a
     /// warning: applying the combination passes over it.
+    /// A Window or Door Type (#344): its code, which no other type of its kind has, and its
+    /// values, those of a window or door as its field table checks them (see
+    /// [`value_errors`]).
+    fn opening_type(&mut self, entry: &Value, kind: CadAttributeKind) {
+        match string_field(entry, "code") {
+            None => self.error("code must be a string"),
+            Some(code) => {
+                let first = self.snapshot.cad_attributes().iter().find(|other| {
+                    other.kind() == kind && string_field(other.json(), "code") == Some(code)
+                });
+                if let Some(first) = first.filter(|first| first.id() != self.id) {
+                    let first = first.id().to_string();
+                    self.error(format_args!("code {code} is already used by {first}"));
+                }
+            }
+        }
+        let component = match kind {
+            CadAttributeKind::DoorType => ComponentKind::Door,
+            _ => ComponentKind::Window,
+        };
+        for message in value_errors(&component, kind.label(), entry) {
+            self.error(message);
+        }
+    }
+
     fn layer_combination(&mut self, entry: &Value) {
         let Some(layers) = entry.get("layers").and_then(Value::as_array) else {
             self.error("layers must be a list of Layers");

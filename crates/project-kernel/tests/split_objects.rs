@@ -465,3 +465,30 @@ fn undo_of_a_split_restores_every_file_byte_for_byte() {
 
     assert_eq!(fixture.files(), files_after);
 }
+
+#[test]
+fn a_window_that_no_longer_fits_into_its_part_is_valid_with_a_warning_and_stays_as_it_is() {
+    let fixture = project_with_corner();
+    // A window from 1.5 to 2.5 m; the cut at x = 2 leaves it 0.5 m beyond the first part
+    // and 0.5 m before the second.
+    let window = r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2.0,"width":1.0,"height":1.2},"sillHeight":0.9}}"#;
+    fixture.write("objects/wall-001/window-001.json", window);
+
+    let outcome = apply_change(
+        fixture.path(),
+        &split_objects(&["wall-001"], [2.0, -1.0], [2.0, 1.0]),
+    )
+    .unwrap();
+
+    assert_accepted(&outcome);
+    let warnings = outcome
+        .report()
+        .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with("window opening window-001 extends beyond host wall length"),
+        "{warnings:?}"
+    );
+}

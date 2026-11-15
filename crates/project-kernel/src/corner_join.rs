@@ -15,8 +15,8 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 /// A wall whose end lies there already keeps its connections, so walls joined there
 /// already change no record. Not exactly two different walls, an ID that is no wall with an axis
 /// in plan and parallel axes are a [`ProjectKernelError::InvalidChange`]. A wall that
-/// becomes zero long or an opening that no longer fits its wall is up to validation, which
-/// blocks it.
+/// becomes zero long is up to validation, which
+/// blocks it; an opening that no longer fits its wall gets a Validation Warning (ADR 0014).
 pub(crate) fn join_corners(
     snapshot: &ProjectSnapshot,
     wall_ids: &[String],

@@ -1,5 +1,6 @@
-import type { ProjectState, SceneMesh, WallEndRef } from "../../BackendClient";
+import type { ProjectState, SceneMesh, SceneSlab, WallEndRef } from "../../BackendClient";
 import { withoutConnections } from "../Connections";
+import { slabsOf } from "../Slabs";
 import {
   changedTo,
   entityIdsOf,
@@ -22,8 +23,13 @@ import {
 export function moveToStoreys(entityIds: string[], storeys: string[], copy: boolean): MockChange {
   return (state, numbers) => {
     const { project } = state;
+    // The scene of a wall or a slab (#306).
     const sceneOf = (wallId: string) =>
-      project.scenes.find((scene) => scene.walls.some((wall) => wall.entityId === wallId));
+      project.scenes.find(
+        (scene) =>
+          scene.walls.some((wall) => wall.entityId === wallId) ||
+          slabsOf(scene).some((slab) => slab.entityId === wallId),
+      );
     const unknownWall = entityIds.find((id) => sceneOf(id) === undefined);
     const targets = storeys.map((id) => project.storeys.find((storey) => storey.id === id));
     const unknownStorey = storeys.find((_, index) => targets[index] === undefined);
@@ -70,10 +76,26 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
           .filter((mesh) => isMoving(mesh.entityId))
           .map((mesh) => raised(mesh, elevationOf(target) - elevationOf(scene.storeyId))),
       );
+      const movedSlabs = project.scenes.flatMap((scene) =>
+        slabsOf(scene)
+          .filter((slab) => isMoving(slab.entityId))
+          .map((slab): SceneSlab => ({
+            ...slab,
+            top: slab.top + elevationOf(target) - elevationOf(scene.storeyId),
+          })),
+      );
       const changed: ProjectState = {
         ...project,
         scenes: project.scenes.map((scene) => ({
           ...scene,
+          ...(scene.slabs === undefined || scene.slabs === null
+            ? {}
+            : {
+                slabs: [
+                  ...scene.slabs.filter((slab) => !isMoving(slab.entityId)),
+                  ...(scene.storeyId === target ? movedSlabs : []),
+                ],
+              }),
           walls: [
             ...scene.walls
               .filter((wall) => !isMoving(wall.entityId))
@@ -93,10 +115,50 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
       return changedTo({ ...state, project: changed });
     }
 
+    return copiesOnStoreys(project, entityIds, storeys)(state, numbers);
+  };
+}
+
+/**
+ * Copies of the walls and slabs `entityIds` of `source`, the project as it is or as it was
+ * when they were copied („Einfügen“, #325), on each of `storeys`, like the kernel's „Auf
+ * Geschoss kopieren“: at the same place, the meshes and slabs at the elevation of the new
+ * Storey; new IDs, Storey by Storey, connected among themselves as their originals are.
+ */
+export function copiesOnStoreys(
+  source: ProjectState,
+  entityIds: readonly string[],
+  storeys: readonly string[],
+): MockChange {
+  return (state, numbers) => {
+    const { project } = state;
+    // The scene of a wall or a slab of `source`.
+    const sceneOf = (wallId: string) =>
+      source.scenes.find(
+        (scene) =>
+          scene.walls.some((wall) => wall.entityId === wallId) ||
+          slabsOf(scene).some((slab) => slab.entityId === wallId),
+      );
+    // The elevation of a Storey of the project, and of one of `source`, where it was copied.
+    const elevationOf = (storeyId: string) =>
+      project.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
+    const sourceElevationOf = (storeyId: string) =>
+      source.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
+    const raised = (mesh: SceneMesh, by: number): SceneMesh => ({
+      ...mesh,
+      positions: mesh.positions.map((value, index) => (index % 3 === 2 ? value + by : value)),
+    });
     let wallNumber = highestNumber(entityIdsOf(project), "wall", numbers.wall);
+    let slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab);
+    const slabIds = new Set(source.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
     const copies = storeys.map((target) => {
+      // Each kind of component counts its own IDs, like the kernel's prefixes.
       const renamed = new Map(
         entityIds.map((id) => {
+          if (slabIds.has(id)) {
+            slabNumber += 1;
+            return [id, numberedId("slab", slabNumber)] as const;
+          }
           wallNumber += 1;
           return [id, numberedId("wall", wallNumber)] as const;
         }),
@@ -126,11 +188,24 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
         return (scene?.meshes ?? [])
           .filter((mesh) => mesh.entityId === id)
           .map((mesh) => ({
-            ...raised(mesh, elevationOf(target) - elevationOf(scene?.storeyId ?? target)),
+            ...raised(mesh, elevationOf(target) - sourceElevationOf(scene?.storeyId ?? target)),
             entityId: renamed.get(id) ?? id,
           }));
       });
-      return { target, walls, meshes };
+      const slabs = entityIds.flatMap((id) => {
+        const scene = sceneOf(id);
+        const slab = slabsOf(scene ?? { slabs: [] }).find((candidate) => candidate.entityId === id);
+        return slab === undefined
+          ? []
+          : [
+              {
+                ...slab,
+                entityId: renamed.get(id) ?? id,
+                top: slab.top + elevationOf(target) - sourceElevationOf(scene?.storeyId ?? target),
+              },
+            ];
+      });
+      return { target, walls, meshes, slabs };
     });
     const changed: ProjectState = {
       ...project,
@@ -140,9 +215,15 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
           ...scene,
           walls: [...scene.walls, ...here.flatMap(({ walls }) => walls)],
           meshes: [...scene.meshes, ...here.flatMap(({ meshes }) => meshes)],
+          ...(scene.slabs === undefined || scene.slabs === null
+            ? {}
+            : { slabs: [...scene.slabs, ...here.flatMap(({ slabs }) => slabs)] }),
         };
       }),
     };
-    return changedTo({ ...state, project: changed }, { numbers: { wall: wallNumber } });
+    return changedTo(
+      { ...state, project: changed },
+      { numbers: { wall: wallNumber, slab: slabNumber } },
+    );
   };
 }

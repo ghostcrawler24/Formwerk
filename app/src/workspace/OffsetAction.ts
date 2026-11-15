@@ -27,8 +27,12 @@ export const OFFSET_ACTION: EditActionDescription = {
   icon: "offset",
   shortcut: null,
   hotspots: ["body"],
-  refusal: (selection) =>
-    selection.size === 1 ? null : "Nur eine Wand auf einmal lässt sich versetzen.",
+  refusal: (selection, walls) =>
+    selection.size !== 1
+      ? "Nur eine Wand auf einmal lässt sich versetzen."
+      : walls.some((wall) => selection.has(wall.entityId))
+        ? null
+        : "Nur eine Wand lässt sich versetzen.",
   use: useOffsetAction,
 };
 

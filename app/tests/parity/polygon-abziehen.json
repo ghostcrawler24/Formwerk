@@ -1,0 +1,1691 @@
+{
+  "about": "„Polygon abziehen“ (#310) in einer Decke von 6 × 4 m: ein Rücksprung am Rand, ein Kreis ganz innen (Aussparung), ein Polygon an dieser Aussparung (verkleinert sie), ein Halbkreis am Rand, ein Polygon, das die Decke teilt (Fehler), eines, das sie ganz wegnähme (Fehler), Rückgängig und Wiederholen.",
+  "folder": "polygon-abziehen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "polygon-abziehen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                4.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                4.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.25
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "polygon-abziehen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "subtractPolygon",
+            "ring": [
+              {
+                "point": [
+                  4.0,
+                  -1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  7.0,
+                  -1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  7.0,
+                  1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  4.0,
+                  1.0
+                ],
+                "bulge": 0.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "polygon-abziehen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Polygon abziehen",
+            "undoSteps": [
+              "Polygon abziehen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "subtractPolygon",
+            "ring": [
+              {
+                "point": [
+                  1.0,
+                  2.0
+                ],
+                "bulge": 1.0
+              },
+              {
+                "point": [
+                  3.0,
+                  2.0
+                ],
+                "bulge": 1.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "polygon-abziehen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Polygon abziehen",
+            "undoSteps": [
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            1.0,
+                            2.0
+                          ],
+                          "bulge": 1.0
+                        },
+                        {
+                          "point": [
+                            3.0,
+                            2.0
+                          ],
+                          "bulge": 1.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "cutout",
+            "index": 0
+          },
+          "operation": {
+            "kind": "subtractPolygon",
+            "ring": [
+              {
+                "point": [
+                  2.0,
+                  1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  4.0,
+                  1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  4.0,
+                  3.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  2.0,
+                  3.0
+                ],
+                "bulge": 0.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "polygon-abziehen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Polygon abziehen",
+            "undoSteps": [
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            3.0
+                          ],
+                          "bulge": 1.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "subtractPolygon",
+            "ring": [
+              {
+                "point": [
+                  2.0,
+                  4.0
+                ],
+                "bulge": 1.0
+              },
+              {
+                "point": [
+                  4.0,
+                  4.0
+                ],
+                "bulge": 0.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "polygon-abziehen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Polygon abziehen",
+            "undoSteps": [
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        4.0,
+                        4.0
+                      ],
+                      [
+                        3.9961946980917453,
+                        3.912844257252342
+                      ],
+                      [
+                        3.984807753012208,
+                        3.8263518223330695
+                      ],
+                      [
+                        3.965925826289068,
+                        3.7411809548974793
+                      ],
+                      [
+                        3.9396926207859084,
+                        3.657979856674331
+                      ],
+                      [
+                        3.90630778703665,
+                        3.5773817382593007
+                      ],
+                      [
+                        3.866025403784439,
+                        3.5
+                      ],
+                      [
+                        3.819152044288992,
+                        3.426423563648954
+                      ],
+                      [
+                        3.766044443118978,
+                        3.3572123903134607
+                      ],
+                      [
+                        3.7071067811865475,
+                        3.2928932188134525
+                      ],
+                      [
+                        3.6427876096865393,
+                        3.233955556881022
+                      ],
+                      [
+                        3.573576436351046,
+                        3.180847955711008
+                      ],
+                      [
+                        3.5,
+                        3.1339745962155616
+                      ],
+                      [
+                        3.4226182617406993,
+                        3.09369221296335
+                      ],
+                      [
+                        3.342020143325669,
+                        3.0603073792140916
+                      ],
+                      [
+                        3.2588190451025207,
+                        3.034074173710932
+                      ],
+                      [
+                        3.1736481776669305,
+                        3.015192246987792
+                      ],
+                      [
+                        3.087155742747658,
+                        3.0038053019082547
+                      ],
+                      [
+                        3.0,
+                        3.0
+                      ],
+                      [
+                        2.912844257252342,
+                        3.0038053019082547
+                      ],
+                      [
+                        2.82635182233307,
+                        3.015192246987792
+                      ],
+                      [
+                        2.7411809548974793,
+                        3.034074173710932
+                      ],
+                      [
+                        2.6579798566743316,
+                        3.0603073792140916
+                      ],
+                      [
+                        2.5773817382593007,
+                        3.09369221296335
+                      ],
+                      [
+                        2.5,
+                        3.133974596215561
+                      ],
+                      [
+                        2.426423563648954,
+                        3.180847955711008
+                      ],
+                      [
+                        2.3572123903134607,
+                        3.233955556881022
+                      ],
+                      [
+                        2.2928932188134525,
+                        3.2928932188134525
+                      ],
+                      [
+                        2.233955556881022,
+                        3.3572123903134603
+                      ],
+                      [
+                        2.180847955711008,
+                        3.426423563648954
+                      ],
+                      [
+                        2.1339745962155616,
+                        3.4999999999999996
+                      ],
+                      [
+                        2.09369221296335,
+                        3.5773817382593007
+                      ],
+                      [
+                        2.0603073792140916,
+                        3.657979856674331
+                      ],
+                      [
+                        2.034074173710932,
+                        3.7411809548974793
+                      ],
+                      [
+                        2.015192246987792,
+                        3.82635182233307
+                      ],
+                      [
+                        2.0038053019082547,
+                        3.912844257252342
+                      ],
+                      [
+                        2.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          4.0
+                        ],
+                        "bulge": -1.0
+                      },
+                      {
+                        "point": [
+                          2.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            3.0
+                          ],
+                          "bulge": 1.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "subtractPolygon",
+            "ring": [
+              {
+                "point": [
+                  3.5,
+                  -1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  4.5,
+                  -1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  4.5,
+                  5.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  3.5,
+                  5.0
+                ],
+                "bulge": 0.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the polygon would cut slab-001 in pieces"
+        }
+      }
+    },
+    {
+      "call": "editSlabOutline",
+      "args": [
+        {
+          "slabId": "slab-001",
+          "ring": {
+            "kind": "outline"
+          },
+          "operation": {
+            "kind": "subtractPolygon",
+            "ring": [
+              {
+                "point": [
+                  -1.0,
+                  -1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  7.0,
+                  -1.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  7.0,
+                  5.0
+                ],
+                "bulge": 0.0
+              },
+              {
+                "point": [
+                  -1.0,
+                  5.0
+                ],
+                "bulge": 0.0
+              }
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the polygon would take away all of slab-001"
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "polygon-abziehen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Polygon abziehen",
+            "undoSteps": [
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Decke anlegen"
+            ],
+            "redo": "Polygon abziehen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            3.0
+                          ],
+                          "bulge": 1.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "polygon-abziehen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Polygon abziehen",
+            "undoSteps": [
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Polygon abziehen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        1.0
+                      ],
+                      [
+                        6.0,
+                        4.0
+                      ],
+                      [
+                        4.0,
+                        4.0
+                      ],
+                      [
+                        3.9961946980917453,
+                        3.912844257252342
+                      ],
+                      [
+                        3.984807753012208,
+                        3.8263518223330695
+                      ],
+                      [
+                        3.965925826289068,
+                        3.7411809548974793
+                      ],
+                      [
+                        3.9396926207859084,
+                        3.657979856674331
+                      ],
+                      [
+                        3.90630778703665,
+                        3.5773817382593007
+                      ],
+                      [
+                        3.866025403784439,
+                        3.5
+                      ],
+                      [
+                        3.819152044288992,
+                        3.426423563648954
+                      ],
+                      [
+                        3.766044443118978,
+                        3.3572123903134607
+                      ],
+                      [
+                        3.7071067811865475,
+                        3.2928932188134525
+                      ],
+                      [
+                        3.6427876096865393,
+                        3.233955556881022
+                      ],
+                      [
+                        3.573576436351046,
+                        3.180847955711008
+                      ],
+                      [
+                        3.5,
+                        3.1339745962155616
+                      ],
+                      [
+                        3.4226182617406993,
+                        3.09369221296335
+                      ],
+                      [
+                        3.342020143325669,
+                        3.0603073792140916
+                      ],
+                      [
+                        3.2588190451025207,
+                        3.034074173710932
+                      ],
+                      [
+                        3.1736481776669305,
+                        3.015192246987792
+                      ],
+                      [
+                        3.087155742747658,
+                        3.0038053019082547
+                      ],
+                      [
+                        3.0,
+                        3.0
+                      ],
+                      [
+                        2.912844257252342,
+                        3.0038053019082547
+                      ],
+                      [
+                        2.82635182233307,
+                        3.015192246987792
+                      ],
+                      [
+                        2.7411809548974793,
+                        3.034074173710932
+                      ],
+                      [
+                        2.6579798566743316,
+                        3.0603073792140916
+                      ],
+                      [
+                        2.5773817382593007,
+                        3.09369221296335
+                      ],
+                      [
+                        2.5,
+                        3.133974596215561
+                      ],
+                      [
+                        2.426423563648954,
+                        3.180847955711008
+                      ],
+                      [
+                        2.3572123903134607,
+                        3.233955556881022
+                      ],
+                      [
+                        2.2928932188134525,
+                        3.2928932188134525
+                      ],
+                      [
+                        2.233955556881022,
+                        3.3572123903134603
+                      ],
+                      [
+                        2.180847955711008,
+                        3.426423563648954
+                      ],
+                      [
+                        2.1339745962155616,
+                        3.4999999999999996
+                      ],
+                      [
+                        2.09369221296335,
+                        3.5773817382593007
+                      ],
+                      [
+                        2.0603073792140916,
+                        3.657979856674331
+                      ],
+                      [
+                        2.034074173710932,
+                        3.7411809548974793
+                      ],
+                      [
+                        2.015192246987792,
+                        3.82635182233307
+                      ],
+                      [
+                        2.0038053019082547,
+                        3.912844257252342
+                      ],
+                      [
+                        2.0,
+                        4.0
+                      ],
+                      [
+                        0.0,
+                        4.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          1.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          4.0
+                        ],
+                        "bulge": -1.0
+                      },
+                      {
+                        "point": [
+                          2.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          4.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "cutouts": [
+                      [
+                        {
+                          "point": [
+                            2.0,
+                            1.0
+                          ],
+                          "bulge": 0.0
+                        },
+                        {
+                          "point": [
+                            2.0,
+                            3.0
+                          ],
+                          "bulge": 1.0
+                        }
+                      ]
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

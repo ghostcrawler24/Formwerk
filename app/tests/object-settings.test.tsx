@@ -293,16 +293,17 @@ test("with an upper Storey chosen the height gives way to the offset at the top,
   fireEvent.change(topStorey, { target: { value: "storey-upper" } });
 
   expect(within(dialog).queryByRole("textbox", { name: "Höhe (m)" })).toBeNull();
-  const topOffset = within(storeys).getByRole("textbox", { name: "Versatz oben (m)" });
-  fireEvent.change(topOffset, { target: { value: "-0,2" } });
-  fireEvent.change(within(storeys).getByRole("textbox", { name: "Versatz (m)" }), {
-    target: { value: "-0.3" },
-  });
-
   fireEvent.change(topStorey, { target: { value: "" } });
   expect(within(dialog).getByRole("textbox", { name: "Höhe (m)" })).toHaveValue("2.80");
   expect(within(storeys).queryByRole("textbox", { name: "Versatz oben (m)" })).toBeNull();
   fireEvent.change(topStorey, { target: { value: "storey-upper" } });
+  // The offsets are free to change after the Storey is chosen (#323).
+  fireEvent.change(within(storeys).getByRole("textbox", { name: "Versatz oben (m)" }), {
+    target: { value: "-0,2" },
+  });
+  fireEvent.change(within(storeys).getByRole("textbox", { name: "Versatz (m)" }), {
+    target: { value: "-0.3" },
+  });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
@@ -311,6 +312,46 @@ test("with an upper Storey chosen the height gives way to the offset at the top,
     ["wall-001"],
     [
       { key: "baseOffset", value: -0.3 },
+      { key: "topStorey", value: "storey-upper" },
+      { key: "topOffset", value: -0.2 },
+    ],
+  );
+});
+
+test("choosing an upper Storey sets „Versatz“ and „Versatz oben“ to 0, which stay editable (#323)", async () => {
+  const project = musterhaus();
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const storeys = within(dialog).getByRole("group", { name: "Geschosse" });
+  const baseOffset = within(storeys).getByRole("textbox", { name: "Versatz (m)" });
+  fireEvent.change(baseOffset, { target: { value: "-0.3" } });
+
+  fireEvent.change(within(storeys).getByRole("combobox", { name: "Oberes Geschoss" }), {
+    target: { value: "storey-upper" },
+  });
+
+  expect(baseOffset).toHaveValue("0.00");
+  const topOffset = within(storeys).getByRole("textbox", { name: "Versatz oben (m)" });
+  expect(topOffset).toHaveValue("0.00");
+
+  fireEvent.change(topOffset, { target: { value: "-0.2" } });
+  expect(topOffset).toHaveValue("-0.2");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["wall-001"],
+    [
       { key: "topStorey", value: "storey-upper" },
       { key: "topOffset", value: -0.2 },
     ],

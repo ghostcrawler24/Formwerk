@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::AiAccess;
 use crate::ai::AiProposed;
+use crate::{AiAccess, OutlinePoint, WallSide};
 
 /// The display meshes of the walls whose Base Storey is one Storey, and the Surfaces they
 /// use.
@@ -53,6 +53,218 @@ pub struct StoreyScene {
     /// TypeScript, so that a scene without it is drawn with the first.
     #[specta(optional)]
     pub pen_set_id: Option<String>,
+    /// The data of each slab of the Storey with typed slab parameters (#303), in the order
+    /// of the project's 3D Objects; also of a slab the engine rejects. Their meshes stand in
+    /// `meshes`, their contours in `outlines` and `lines`. Optional in TypeScript, so that a
+    /// scene without it has no slabs; the core always sends it.
+    #[specta(optional)]
+    pub slabs: Option<Vec<SceneSlab>>,
+    /// Only if the Pen Set of the floor plan colours by the Renovation Status (#327, „Umbau“):
+    /// the colour of each status and the components of the Storey that have it. The floor
+    /// plan draws the contour, the lines and the foreground of the hatch of a component in
+    /// that colour instead of in its pens (widths and Line Types stay); a component in none
+    /// of the lists is new. Optional in TypeScript; left out (`None`) for every other Pen Set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub renovation_colors: Option<Vec<SceneRenovationColor>>,
+    /// The windows and doors of the Storey with typed opening parameters (#331), those
+    /// whose wall stands on it, in the order of the project's 3D Objects. Their holes stand
+    /// in the meshes and the floor plan of their walls, also of one on a hidden Layer, which
+    /// is missing here. Optional in TypeScript, so that a scene without it has no openings;
+    /// the core always sends it.
+    #[specta(optional)]
+    pub openings: Option<Vec<SceneOpening>>,
+}
+
+/// Which kind of opening: a window or a door.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum OpeningKind {
+    Window,
+    Door,
+}
+
+/// A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
+/// with it, e.g. to refuse a window over another one.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneOpening {
+    /// ID of the opening's 3D Object.
+    pub entity_id: String,
+    /// ID of the wall that hosts it.
+    pub host_id: String,
+    pub kind: OpeningKind,
+    /// Distance of its centre along the axis of the wall from its start (metres).
+    pub center_distance: f64,
+    /// Width of the rough opening (metres).
+    pub width: f64,
+    /// Height of its bottom above the floor of the wall, the z of its axis (metres).
+    pub bottom: f64,
+    /// Height of its top above the floor of the wall (metres).
+    pub top: f64,
+    /// Its two ends on the axis of the wall in plan, `[x, y]`, the one nearer the start
+    /// first; in an arc wall on the arc, the opening flat on their chord.
+    pub ends: [[f64; 2]; 2],
+    /// The side of the wall that faces outside, of a window; `null` for a door.
+    pub exterior_side: Option<WallSide>,
+    /// The edge with the hinge of a door (#335): `left` the one nearer the start of the axis,
+    /// `right` the one nearer its end. Left out for a window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub hinge_side: Option<WallSide>,
+    /// The side of the wall the leaf of a door opens to (#335). Left out for a window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub swing_side: Option<WallSide>,
+    /// Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
+    /// its wall (ADR 0014).
+    pub warning: bool,
+    /// Whether its Layer is locked (#171).
+    pub locked: bool,
+    /// Whether the AI may change it (#225).
+    pub ai_access: AiAccess,
+    /// Its reveal (#343); left out (`None`) for a straight one without rebate and wrapped
+    /// layer, so that an opening without it has a straight reveal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub reveal: Option<SceneReveal>,
+}
+
+/// The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneReveal {
+    /// Angle of the sides inside the middle of the wall (degrees).
+    pub interior_angle: f64,
+    /// Angle of the sides outside the middle of the wall (degrees).
+    pub exterior_angle: f64,
+    /// Angle of the head inside the middle of the wall (degrees).
+    pub head_angle: f64,
+    /// Angle of the sill inside the middle of the wall (degrees).
+    pub sill_angle: f64,
+    /// How far the outer layer stands into the hole (metres).
+    pub rebate_depth: f64,
+    /// The layer wrapped round into the reveal, from 1 at the left face as in the record;
+    /// `null` for none.
+    pub wrap_layer: Option<u32>,
+}
+
+impl SceneOpening {
+    /// This opening, locked if its ID is among `locked`.
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+
+    /// This opening, locked for the AI if its ID is among `locked_for_ai` (#225).
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
+}
+
+/// A Renovation Status with the colour the floor plan draws its components in (#327).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneRenovationColor {
+    /// `new`, `demolish` or `existing`.
+    pub status: String,
+    /// Colour as `#rrggbb`.
+    pub color: String,
+    /// IDs of the 3D Objects of the Storey with that status (new also for one without the
+    /// field), in the order of the plan.
+    pub entity_ids: Vec<String>,
+}
+
+/// A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,
+/// the hotspots of the viewport work with them.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSlab {
+    /// ID of the slab's 3D Object.
+    pub entity_id: String,
+    /// The outline in plan, a closed ring of points with the bulge of the piece to the next
+    /// one (ADR 0013).
+    pub outline: Vec<OutlinePoint>,
+    /// The cut-outs (#307), rings like the outline inside it, each a hole through all layers;
+    /// left out (`None`) when there are none, so that a slab without it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub cutouts: Option<Vec<Vec<OutlinePoint>>>,
+    /// Total thickness (metres).
+    pub thickness: f64,
+    /// Height of the top face (metres): the elevation of the Base Storey plus the slab's
+    /// offset, as the Project Kernel derives it.
+    pub top: f64,
+    /// Whether the slab's Layer is locked (#171). Optional in TypeScript, so that a slab
+    /// without it is open.
+    #[specta(optional)]
+    pub locked: bool,
+    /// Whether the AI may change the slab (#225). Optional in TypeScript, so that a slab
+    /// without it is free.
+    #[specta(optional)]
+    pub ai_access: AiAccess,
+    /// The slope arrows (#314), in the order of `parameters.slopes`, as far as the slab may
+    /// have them; left out (`None`) when there are none, so that a slab without it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub slopes: Option<Vec<SceneSlope>>,
+    /// The slope dividers (#315), in the order of `parameters.slopeDividers`; left out
+    /// (`None`) when there are none, so that a slab without it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub slope_dividers: Option<Vec<SceneSlopeDivider>>,
+}
+
+/// A slope divider of a slab (#315), a ridge or a valley between two slope areas, as the
+/// floor plan shows it and the Edit Actions at the line change it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSlopeDivider {
+    /// One end in plan, `[x, y]` in metres.
+    pub from: [f64; 2],
+    /// The other end in plan, `[x, y]` in metres.
+    pub to: [f64; 2],
+}
+
+/// A slope arrow of a slab (#314), as the floor plan shows it and the Edit Actions at the
+/// arrow change it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSlope {
+    /// Start of the arrow in plan, `[x, y]` in metres.
+    pub start: [f64; 2],
+    /// The way the slab falls, of unit length.
+    pub direction: [f64; 2],
+    /// The slope as a ratio of height to length (0.02 is 2 %).
+    pub slope: f64,
+    /// The number of the layer in slope from the top (1 the topmost); left out for the whole
+    /// slab.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub layer: Option<u32>,
+}
+
+impl SceneSlab {
+    /// This slab, locked if its ID is among `locked`.
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+
+    /// This slab, locked for the AI if its ID is among `locked_for_ai` (#225).
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
 }
 
 /// A line of the floor plan, drawn with a pen.
@@ -138,6 +350,9 @@ pub enum LineKind {
     End,
     /// The outline of a wall below the cut plane, seen from above (Ansichtslinie).
     View,
+    /// A line of the symbol of a component, neither cut nor seen (Symbollinie): the opened
+    /// leaf of a door and its swing arc (#335).
+    Symbol,
 }
 
 /// A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers

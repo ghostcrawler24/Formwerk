@@ -111,6 +111,18 @@ impl ProjectSnapshot {
         Self::from_records(self.root.clone(), records)
     }
 
+    /// The project state of only those records whose path `keeps`, built like a loaded
+    /// project, e.g. the components of the Zwischenablage (`clipboard.rs`).
+    pub(crate) fn only(&self, keeps: impl Fn(&Path) -> bool) -> Self {
+        let records = self
+            .records
+            .iter()
+            .filter(|record| keeps(&record.relative_path))
+            .cloned()
+            .collect();
+        Self::from_records(self.root.clone(), records)
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }

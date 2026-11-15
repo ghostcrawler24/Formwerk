@@ -3,10 +3,18 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, CornerMove, NewWall, ObjectTransform, ProjectChange, RecordReplacement, StoreyEntry,
-    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEnd, WallEndRef,
-    WallSplit, WallTrim,
+    AiAccess, Clipboard, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
+    NewWindow, ObjectTransform, OpeningAnchor, OpeningFlip, OpeningFlipKind, OpeningMove,
+    OpeningRehost, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
+    SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation, WallAdjust,
+    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
+    WallTrim, load_project,
 };
+use project_kernel::{OpeningTypeSave, OpeningTypeValue};
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
 
 /// One change per variant of [`ProjectChange`], and per value its description depends on,
 /// with its title, its failure and whether it is exempt from the locks.
@@ -277,6 +285,291 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Records wurden nicht ersetzt",
             false,
         ),
+        (
+            ProjectChange::CreateSlab(NewSlab {
+                base_storey: "storey-ground".to_string(),
+                outline: Vec::new(),
+                parameters: Vec::new(),
+            }),
+            "Decke anlegen",
+            "Die Decke wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::CreateSlabCutout(NewSlabCutout {
+                slab_id: "slab-001".to_string(),
+                ring: Vec::new(),
+            }),
+            "Aussparung anlegen",
+            "Die Aussparung wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::InsertPoint {
+                    edge: 0,
+                    point: [1.0, 0.0],
+                },
+            }),
+            "Punkt einfügen",
+            "Der Punkt wurde nicht eingefügt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::MovePoint {
+                    index: 0,
+                    to: [1.0, 0.0],
+                },
+            }),
+            "Punkt verschieben",
+            "Der Punkt wurde nicht verschoben",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::AddPolygon { ring: Vec::new() },
+            }),
+            "Polygon addieren",
+            "Das Polygon wurde nicht addiert",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::SubtractPolygon { ring: Vec::new() },
+            }),
+            "Polygon abziehen",
+            "Das Polygon wurde nicht abgezogen",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::DeletePoint { index: 0 },
+            }),
+            "Punkt löschen",
+            "Der Punkt wurde nicht gelöscht",
+            false,
+        ),
+        (
+            ProjectChange::CreateSlabFromWalls(SlabFromWalls {
+                base_storey: "storey-ground".to_string(),
+                point: [1.0, 1.0],
+                edge: WallEdge::Inside,
+                slab_id: None,
+                parameters: Vec::new(),
+            }),
+            "Decke aus Wänden",
+            "Die Decke wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::CreateSlabFromWalls(SlabFromWalls {
+                base_storey: "storey-ground".to_string(),
+                point: [1.0, 1.0],
+                edge: WallEdge::Axis,
+                slab_id: Some("slab-001".to_string()),
+                parameters: Vec::new(),
+            }),
+            "Aussparung aus Wänden",
+            "Die Aussparung wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::OffsetEdge {
+                    edge: 0,
+                    distance: 1.0,
+                },
+            }),
+            "Kante versetzen",
+            "Die Kante wurde nicht versetzt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::OffsetAll { distance: -1.0 },
+            }),
+            "Alle Kanten versetzen",
+            "Die Kanten wurden nicht versetzt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::CurveEdge {
+                    edge: 0,
+                    through: [1.0, 1.0],
+                },
+            }),
+            "Kante krümmen",
+            "Die Kante wurde nicht gekrümmt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabSlope(SlabSlopeEdit {
+                slab_id: "slab-001".to_string(),
+                operation: SlopeOperation::Delete { index: 0 },
+            }),
+            "Gefälle löschen",
+            "Das Gefälle wurde nicht gelöscht",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Cutout(0),
+                operation: OutlineOperation::SetEdgeAngle {
+                    edge: 0,
+                    angle: 30.0,
+                },
+            }),
+            "Kantenwinkel setzen",
+            "Der Kantenwinkel wurde nicht gesetzt",
+            false,
+        ),
+        (
+            ProjectChange::EditSlabOutline(SlabOutlineEdit {
+                slab_id: "slab-001".to_string(),
+                ring: OutlineRing::Outline,
+                operation: OutlineOperation::SetEdgeAngles { angles: Vec::new() },
+            }),
+            "Kantenwinkel setzen",
+            "Der Kantenwinkel wurde nicht gesetzt",
+            false,
+        ),
+        (
+            ProjectChange::Paste {
+                clipboard: Clipboard::copy(
+                    &load_project(ProjectFixture::new().path()).unwrap(),
+                    &ids(),
+                )
+                .unwrap(),
+                storey: "storey-ground".to_string(),
+            },
+            "Einfügen",
+            "Die Bauteile wurden nicht eingefügt",
+            false,
+        ),
+        (
+            ProjectChange::CreateWindow(NewWindow {
+                host_ref: "wall-001".to_string(),
+                distance: 2.0,
+                anchor: OpeningAnchor::Center,
+                exterior_side: WallSide::Left,
+                parameters: Vec::new(),
+            }),
+            "Fenster anlegen",
+            "Das Fenster wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::MoveOpenings(vec![OpeningMove {
+                entity_id: "window-001".to_string(),
+                center_distance: 2.0,
+            }]),
+            "Öffnung verschieben",
+            "Die Öffnung wurde nicht verschoben",
+            false,
+        ),
+        (
+            ProjectChange::MultiplyOpening(MultiplyOpening {
+                entity_id: "window-001".to_string(),
+                count: 2,
+                distance: 1.5,
+            }),
+            "Öffnung multiplizieren",
+            "Die Öffnung wurde nicht multipliziert",
+            false,
+        ),
+        (
+            ProjectChange::RehostOpening(OpeningRehost {
+                entity_id: "window-001".to_string(),
+                host_ref: "wall-002".to_string(),
+                center_distance: 2.0,
+            }),
+            "Öffnung in andere Wand verschieben",
+            "Die Öffnung wurde nicht in die andere Wand verschoben",
+            false,
+        ),
+        (
+            ProjectChange::CreateDoor(NewDoor {
+                host_ref: "wall-001".to_string(),
+                distance: 2.0,
+                anchor: OpeningAnchor::Center,
+                hinge_side: WallSide::Left,
+                swing_side: WallSide::Left,
+                parameters: Vec::new(),
+            }),
+            "Tür anlegen",
+            "Die Tür wurde nicht angelegt",
+            false,
+        ),
+        (
+            ProjectChange::FitOpenings(vec!["window-001".to_string()]),
+            "In Wand einpassen",
+            "Die Öffnung wurde nicht in die Wand eingepasst",
+            false,
+        ),
+        (
+            ProjectChange::FlipOpenings(OpeningFlip {
+                entity_ids: vec!["door-001".to_string()],
+                flip: OpeningFlipKind::Hinge,
+            }),
+            "Links/rechts spiegeln",
+            "Die Öffnung wurde nicht gespiegelt",
+            false,
+        ),
+        (
+            ProjectChange::FlipOpenings(OpeningFlip {
+                entity_ids: vec!["door-001".to_string()],
+                flip: OpeningFlipKind::Swing,
+            }),
+            "Aufschlag wechseln",
+            "Der Aufschlag wurde nicht gewechselt",
+            false,
+        ),
+        (
+            ProjectChange::ResetToType(OpeningTypeValue {
+                entity_id: "window-001".to_string(),
+                key: "frame.depth".to_string(),
+            }),
+            "Auf Typ zurücksetzen",
+            "Der Wert wurde nicht auf den Typ zurückgesetzt",
+            false,
+        ),
+        (
+            ProjectChange::TakeIntoType(OpeningTypeValue {
+                entity_id: "window-001".to_string(),
+                key: "frame.depth".to_string(),
+            }),
+            "In Typ übernehmen",
+            "Der Wert wurde nicht in den Typ übernommen",
+            false,
+        ),
+        (
+            ProjectChange::SaveAsType(OpeningTypeSave {
+                entity_id: "window-001".to_string(),
+                name: "Alu".to_string(),
+            }),
+            "Als Typ speichern",
+            "Der Typ wurde nicht gespeichert",
+            false,
+        ),
     ]
 }
 
@@ -307,10 +600,26 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::AdjustWalls(_) => 20,
         ProjectChange::ChangeAiAccess { .. } => 21,
         ProjectChange::ReplaceRecords(_) => 22,
+        ProjectChange::CreateSlab(_) => 23,
+        ProjectChange::CreateSlabCutout(_) => 24,
+        ProjectChange::EditSlabOutline(_) => 25,
+        ProjectChange::CreateSlabFromWalls(_) => 26,
+        ProjectChange::EditSlabSlope(_) => 27,
+        ProjectChange::Paste { .. } => 28,
+        ProjectChange::CreateWindow(_) => 29,
+        ProjectChange::MoveOpenings(_) => 30,
+        ProjectChange::MultiplyOpening(_) => 31,
+        ProjectChange::RehostOpening(_) => 32,
+        ProjectChange::CreateDoor(_) => 33,
+        ProjectChange::FitOpenings(_) => 34,
+        ProjectChange::FlipOpenings(_) => 35,
+        ProjectChange::ResetToType(_) => 36,
+        ProjectChange::TakeIntoType(_) => 37,
+        ProjectChange::SaveAsType(_) => 38,
     }
 }
 
-const VARIANTS: usize = 23;
+const VARIANTS: usize = 39;
 
 #[test]
 fn every_variant_is_described() {

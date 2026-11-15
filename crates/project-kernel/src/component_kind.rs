@@ -93,6 +93,7 @@ impl ComponentKind {
     pub fn display_name(&self) -> &'static str {
         match self {
             Self::Wall => "Wand",
+            Self::Slab => "Decke",
             Self::Window => "Fenster",
             Self::Door => "Tür",
             _ => "Bauteil",
@@ -104,6 +105,7 @@ impl ComponentKind {
     pub fn display_name_with_article(&self) -> &'static str {
         match self {
             Self::Wall => "Die Wand",
+            Self::Slab => "Die Decke",
             Self::Window => "Das Fenster",
             Self::Door => "Die Tür",
             _ => "Das Bauteil",

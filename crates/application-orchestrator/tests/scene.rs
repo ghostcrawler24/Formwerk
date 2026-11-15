@@ -5,11 +5,12 @@ use std::fs;
 
 use application_orchestrator::{AiAccess, LineKind, SceneHatchOrientation, SceneLine};
 use application_orchestrator::{
-    CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewWall, OutlineKind,
-    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneEmission, SceneFaceGroup,
-    SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen, SceneSurface, SceneWall,
-    WallConnections, WallEnd, WallEndRef,
+    CadAttributeEdit, ChangeStatus, GeometryHint, HatchKind, HatchScale, NewSlab, NewWall,
+    OutlineKind, OutlinePoint, ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon,
+    SceneEmission, SceneFaceGroup, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
+    ScenePen, SceneSurface, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
+use application_orchestrator::{NewDoor, OpeningAnchor, WallSide};
 
 mod support;
 use support::{
@@ -331,6 +332,9 @@ fn the_scene_holds_one_mesh_per_layer_with_its_surface_and_the_table_of_the_surf
             ("wall-assembly-001", 1, Some("surface-concrete")),
             ("wall-assembly-001", 2, Some("surface-plaster")),
             ("wall-direct-001", 0, Some("surface-plaster")),
+            // The slabs of the fixture since #303, each the old 1 × 1 m of concrete.
+            ("slab-assembly-001", 0, Some("surface-concrete")),
+            ("slab-direct-001", 0, Some("surface-concrete")),
         ],
         "the exterior wall assembly has three layers, the wall with direct thickness one"
     );
@@ -433,14 +437,17 @@ fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine
             "wall-assembly-001",
             "wall-assembly-001",
             "wall-assembly-001",
-            "wall-direct-001"
+            "wall-direct-001",
+            "slab-assembly-001",
+            "slab-direct-001"
         ],
         "one solid per layer"
     );
     let materials =
         include_str!("../../../fixtures/valid-thickness-rules/cad/building-materials.json");
 
-    // By hand: concrete, only in the assembly of wall-assembly-001, gets another priority.
+    // By hand: concrete, among the walls only in the assembly of wall-assembly-001, gets
+    // another priority; both slabs are of concrete (#303).
     project.write(
         "cad/building-materials.json",
         materials.replace(r#""priority": 900"#, r#""priority": 950"#),
@@ -448,11 +455,13 @@ fn after_a_change_of_a_building_material_only_the_walls_with_it_go_to_the_engine
     orchestrator.open_project(project.path()).unwrap();
 
     assert_eq!(
-        engine.built_walls()[4..],
+        engine.built_walls()[6..],
         [
             "wall-assembly-001",
             "wall-assembly-001",
-            "wall-assembly-001"
+            "wall-assembly-001",
+            "slab-assembly-001",
+            "slab-direct-001"
         ]
     );
 }
@@ -502,8 +511,9 @@ fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_m
             },
         }
     );
+    // The outlines of the walls first, then those of the slabs (#303).
     assert_eq!(
-        scene.outlines.last(),
+        scene.outlines.get(3),
         Some(&SceneOutline {
             entity_id: "wall-direct-001".to_string(),
             points: vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]],
@@ -512,7 +522,8 @@ fn the_floor_plan_holds_a_cut_polygon_per_layer_with_the_hatch_and_pens_of_its_m
         }),
         "each cut polygon has its outline in the contour pen, 1 without `cutContourPen`"
     );
-    assert_eq!(scene.outlines.len(), 4);
+    // Four of the walls' cut areas, then one view line of each slab.
+    assert_eq!(scene.outlines.len(), 6);
     assert_eq!(
         scene.hatch_patterns,
         [
@@ -781,6 +792,9 @@ fn the_scene_of_all_storeys_holds_one_mesh_per_layer_and_the_table_of_the_surfac
             ("wall-assembly-001", 1, Some("surface-concrete")),
             ("wall-assembly-001", 2, Some("surface-plaster")),
             ("wall-direct-001", 0, Some("surface-plaster")),
+            // The slabs of the fixture since #303, each the old 1 × 1 m of concrete.
+            ("slab-assembly-001", 0, Some("surface-concrete")),
+            ("slab-direct-001", 0, Some("surface-concrete")),
         ]
     );
     assert_eq!(
@@ -1060,6 +1074,9 @@ fn the_floor_plan_holds_the_lines_of_each_wall_by_kind_and_layer_in_its_contour_
         "wall-direct-001",
         &["Contour None", "Contour None", "End Some(0)", "End Some(0)"],
     ));
+    // The slabs of the fixture since #303, below the cut plane.
+    expected.extend(of("slab-assembly-001", &["View None"]));
+    expected.extend(of("slab-direct-001", &["View None"]));
     expected.sort();
     assert_eq!(kinds, expected);
 
@@ -1121,4 +1138,138 @@ fn a_wall_below_the_cut_plane_shows_its_view_line_closed() {
             line_type: None,
         }]
     );
+}
+
+#[test]
+fn a_wall_standing_in_a_slab_of_concrete_shows_its_cut_layer_and_is_built_again_with_the_slab() {
+    // #316: a slab of concrete, 0.25 m thick, its top raised to 0.1 m, and a wall of the
+    // general material whose foot lies in it.
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::empty_folder("Musterhaus");
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
+    orchestrator.create_project(project.path()).unwrap();
+    let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+        .map(|point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
+        .to_vec();
+    let slab = orchestrator
+        .create_slab(&NewSlab {
+            base_storey: "storey-ground".to_string(),
+            outline,
+            parameters: vec![
+                ParameterSetting::number("thickness", 0.25),
+                ParameterSetting {
+                    key: "materialRef".to_string(),
+                    value: Some(ParameterValue::Text("material-001".to_string())),
+                },
+                ParameterSetting::number("baseOffset", 0.1),
+            ],
+        })
+        .unwrap();
+    assert_eq!(slab.status, ChangeStatus::Accepted, "{:?}", slab.report);
+
+    let result = orchestrator
+        .create_wall(&wall_from([0.5, 1.0], [3.5, 1.0]))
+        .unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    let face_names = |state: &ProjectState, entity_id: &str| -> Vec<String> {
+        state.scenes[0]
+            .meshes
+            .iter()
+            .filter(|mesh| mesh.entity_id == entity_id)
+            .flat_map(|mesh| mesh.groups.iter().map(|group| group.name.clone()))
+            .collect()
+    };
+    let notch = "notch".to_string();
+    assert!(
+        face_names(&result.state, "wall-001").contains(&notch),
+        "the wall is cut by the concrete: {:?}",
+        face_names(&result.state, "wall-001")
+    );
+    assert!(
+        !face_names(&result.state, "slab-001").contains(&notch),
+        "the concrete runs through: {:?}",
+        face_names(&result.state, "slab-001")
+    );
+    let built = engine.built_walls().len();
+
+    // By hand: the slab gets thicker; the wall it cuts is built again with it.
+    let slab_001 = fs::read_to_string(project.path().join("objects/slab-001/object.json")).unwrap();
+    assert_eq!(slab_001.matches("0.25").count(), 1, "{slab_001}");
+    project.write(
+        "objects/slab-001/object.json",
+        slab_001.replace("0.25", "0.3"),
+    );
+    orchestrator.open_project(project.path()).unwrap();
+
+    let mut rebuilt = engine.built_walls()[built..].to_vec();
+    rebuilt.dedup();
+    assert_eq!(rebuilt, ["wall-001", "slab-001"]);
+}
+
+#[test]
+fn a_door_measured_from_the_slab_below_it_moves_in_the_scene_when_the_slab_changes() {
+    // #348: a slab 0.25 m thick, its top raised to 0.1 m, a wall standing in it and a new door
+    // with the Werkzeug-Voreinstellungen, which measure its threshold from the top of the slab.
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(project.path()).unwrap();
+    let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]
+        .map(|point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
+        .to_vec();
+    let slab = orchestrator
+        .create_slab(&NewSlab {
+            base_storey: "storey-ground".to_string(),
+            outline,
+            parameters: vec![
+                ParameterSetting::number("thickness", 0.25),
+                ParameterSetting::number("baseOffset", 0.1),
+            ],
+        })
+        .unwrap();
+    assert_eq!(slab.status, ChangeStatus::Accepted, "{:?}", slab.report);
+    orchestrator
+        .create_wall(&wall_from([0.5, 1.0], [3.5, 1.0]))
+        .unwrap();
+    let presets = orchestrator.tool_presets("door").unwrap();
+    let door = orchestrator
+        .create_door(&NewDoor {
+            host_ref: "wall-001".to_string(),
+            distance: 1.5,
+            anchor: OpeningAnchor::Center,
+            hinge_side: WallSide::Left,
+            swing_side: WallSide::Left,
+            parameters: presets,
+        })
+        .unwrap();
+    assert_eq!(door.status, ChangeStatus::Accepted, "{:?}", door.report);
+    let edges = |state: &ProjectState| -> Vec<[f64; 2]> {
+        state.scenes[0]
+            .openings
+            .iter()
+            .flatten()
+            .map(|opening| [opening.bottom, opening.top])
+            .collect()
+    };
+    assert_eq!(edges(&door.state), [[0.1, 2.2]]);
+
+    let raised = orchestrator
+        .change_object_parameters(
+            &["slab-001".to_string()],
+            &[ParameterSetting::number("baseOffset", 0.15)],
+        )
+        .unwrap();
+
+    assert_eq!(raised.status, ChangeStatus::Accepted, "{:?}", raised.report);
+    assert_eq!(edges(&raised.state), [[0.15, 2.25]]);
 }

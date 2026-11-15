@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::changes::ChangeResult;
 use crate::projects::kernel_error;
-use crate::tool_presets::new_wall_parameters;
+use crate::tool_presets::new_parameters;
 use crate::{Orchestrator, OrchestratorError};
 
 /// One parameter of a Main Node, from which the UI builds its field.
@@ -55,6 +55,11 @@ pub struct ParameterDefinition {
     /// „Zeile“. Optional in TypeScript.
     #[specta(optional)]
     pub row_label: Option<String>,
+    /// Whether the value is computed from others and never stored, e.g. the frame size of a
+    /// window (#333): the dialog shows it without letting it be changed. Optional in
+    /// TypeScript, so that a definition without it can be changed.
+    #[specta(optional)]
+    pub read_only: bool,
 }
 
 /// A table with fixed rows, shown as a grid of fields, one per row: no row is added,
@@ -74,7 +79,9 @@ pub struct TableGrid {
 
 /// The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
 /// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
-/// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
+/// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
+/// window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
+/// „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -87,6 +94,18 @@ pub enum ParameterGroup {
     Elevation,
     General,
     Surfaces,
+    Slope,
+    Placement,
+    Height,
+    Dimensions,
+    Frame,
+    Division,
+    Glazing,
+    Sill,
+    Reveal,
+    Leaf,
+    DoorFrame,
+    Swing,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
@@ -133,6 +152,12 @@ pub enum CadAttributeKind {
     /// parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
     /// group per Layer.
     LayerCombination,
+    /// Fenstertyp, in `cad/window-types.json` (#344): a code (Kürzel, e.g. `F01`), a name
+    /// and the values of a window without position, size, side and height, which the
+    /// windows naming it in `typeRef` take where they have none of their own.
+    WindowType,
+    /// Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
+    DoorType,
 }
 
 /// Something to choose: the value stored and its label.
@@ -210,6 +235,30 @@ pub struct ObjectParameter {
     pub value: Option<ParameterValue>,
     /// Whether the components have different values („verschieden“).
     pub varied: bool,
+    /// For a value of the type of a window or door with a type (#345): whether it comes from
+    /// the type or is overridden, of several components overridden if one of them overrides
+    /// it; left out for every other value. Optional in TypeScript.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub origin: Option<ValueOrigin>,
+}
+
+/// Where a value of a window or door with a type comes from (#345, ADR 0015): its type, or
+/// its own file, which overrides the type („überschrieben“).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ValueOrigin {
+    Type,
+    Override,
+}
+
+impl From<project_kernel::ValueOrigin> for ValueOrigin {
+    fn from(origin: project_kernel::ValueOrigin) -> Self {
+        match origin {
+            project_kernel::ValueOrigin::Type => Self::Type,
+            project_kernel::ValueOrigin::Override => Self::Override,
+        }
+    }
 }
 
 impl Orchestrator {
@@ -246,20 +295,37 @@ impl Orchestrator {
         for (index, id) in entity_ids.iter().enumerate() {
             let values = project_kernel::object_parameters(snapshot, id)
                 .map_err(|error| kernel_error(snapshot.root(), error))?;
+            // Whether the values come from the type of a window or door (#345).
+            let origins = project_kernel::parameter_origins(snapshot, id)
+                .map_err(|error| kernel_error(snapshot.root(), error))?;
             for setting in values {
                 let value = setting.value.map(ParameterValue::from);
+                let origin = origins
+                    .iter()
+                    .find(|(key, _)| *key == setting.key)
+                    .map(|(_, origin)| ValueOrigin::from(*origin));
                 match merged.iter_mut().find(|merged| merged.key == setting.key) {
                     Some(merged) => {
                         if !merged.varied && merged.value != value {
                             merged.value = None;
                             merged.varied = true;
                         }
+                        merged.origin = match (merged.origin, origin) {
+                            (Some(ValueOrigin::Override), _) | (_, Some(ValueOrigin::Override)) => {
+                                Some(ValueOrigin::Override)
+                            }
+                            (Some(ValueOrigin::Type), Some(ValueOrigin::Type)) => {
+                                Some(ValueOrigin::Type)
+                            }
+                            _ => None,
+                        };
                     }
                     None => merged.push(ObjectParameter {
                         key: setting.key,
                         value,
                         // A parameter that only a later component has differs.
                         varied: index > 0,
+                        origin,
                     }),
                 }
             }
@@ -290,9 +356,11 @@ impl Orchestrator {
         self.apply(&change)
     }
 
-    /// „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen
-    /// of the wall (see [`Orchestrator::tool_presets`]), without its place and geometry: its
-    /// axis, its arc angle and its Storeys with their offsets stay. A field of the presets
+    /// „Spritze“: gives the wall or slab `entity_id` of the open project the
+    /// Werkzeug-Voreinstellungen of its tool (see [`Orchestrator::tool_presets`]), without its
+    /// place and geometry: of a wall its axis, its arc angle and its Storeys with their
+    /// offsets stay, of a slab its outline, its Base Storey and the offset from it (#305). A
+    /// field of the presets
     /// that does not apply to the wall as it then is (e.g. the height of a wall with a Top
     /// Storey, a thickness beside an Assembly) is left out, and a reference the project lacks
     /// falls back as for „Wand anlegen“, with [`ChangeResult::notice`] saying which. Only
@@ -308,10 +376,23 @@ impl Orchestrator {
         &mut self,
         entity_id: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let presets = self.tool_presets("wall")?;
+        let tool = match self
+            .current_project()?
+            .snapshot
+            .objects()
+            .iter()
+            .find(|object| object.id() == entity_id)
+            .map(|object| object.kind())
+        {
+            Some(project_kernel::ComponentKind::Slab) => "slab",
+            Some(project_kernel::ComponentKind::Window) => "window",
+            Some(project_kernel::ComponentKind::Door) => "door",
+            _ => "wall",
+        };
+        let presets = self.tool_presets(tool)?;
         let snapshot = &self.current_project()?.snapshot;
-        let list = project_kernel::parameter_list("wall").expect("the wall has a parameter list");
-        // Neither the arc nor the Storeys and the offsets from them, which give the axis.
+        let list = project_kernel::parameter_list(tool).expect("the tool has a parameter list");
+        // Neither the arc nor the Storeys and the offsets from them, which give the place.
         let transferred = |key: &str| {
             list.iter().any(|parameter| {
                 parameter.key == key
@@ -323,7 +404,7 @@ impl Orchestrator {
             .into_iter()
             .filter(|setting| transferred(&setting.key))
             .collect();
-        let (presets, notice) = new_wall_parameters(snapshot, &presets);
+        let (presets, notice) = new_parameters(snapshot, tool, &presets);
         let current = project_kernel::object_parameters(snapshot, entity_id)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
         // The wall as it would be: its values, with those of the presets in their place.
@@ -337,7 +418,7 @@ impl Orchestrator {
             })
             .collect();
         // Only what changes: an unchanged Reference Side moves no axis.
-        let settings = project_kernel::applicable_settings("wall", &merged)
+        let settings = project_kernel::applicable_settings(tool, &merged)
             .into_iter()
             .filter(|setting| presets.iter().any(|preset| preset.key == setting.key))
             .filter(|setting| !current.contains(setting))
@@ -359,6 +440,15 @@ impl Orchestrator {
 /// `parameter` of the kernel as the UI gets it, with the CAD Attributes and Storeys of
 /// `snapshot` as the options of the fields that reference them; a reference with a filter
 /// offers only the entries for its use.
+/// The label of `entry` as an option of a reference: its name; a Window or Door Type with its
+/// code before it, e.g. „F01 Holz-Metall“ (#344).
+fn option_label(entry: &project_kernel::CadAttribute) -> String {
+    match entry.json().get("code").and_then(serde_json::Value::as_str) {
+        Some(code) => format!("{code} {}", entry.name()),
+        None => entry.name().to_string(),
+    }
+}
+
 pub(crate) fn definition(
     snapshot: &ProjectSnapshot,
     parameter: project_kernel::ParameterDefinition,
@@ -410,7 +500,7 @@ pub(crate) fn definition(
                 })
                 .map(|entry| ParameterOption {
                     value: entry.id().to_string(),
-                    label: entry.name().to_string(),
+                    label: option_label(entry),
                 })
                 .collect(),
         ),
@@ -440,6 +530,18 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::Elevation => ParameterGroup::Elevation,
             project_kernel::ParameterGroup::General => ParameterGroup::General,
             project_kernel::ParameterGroup::Surfaces => ParameterGroup::Surfaces,
+            project_kernel::ParameterGroup::Slope => ParameterGroup::Slope,
+            project_kernel::ParameterGroup::Placement => ParameterGroup::Placement,
+            project_kernel::ParameterGroup::Height => ParameterGroup::Height,
+            project_kernel::ParameterGroup::Dimensions => ParameterGroup::Dimensions,
+            project_kernel::ParameterGroup::Frame => ParameterGroup::Frame,
+            project_kernel::ParameterGroup::Division => ParameterGroup::Division,
+            project_kernel::ParameterGroup::Glazing => ParameterGroup::Glazing,
+            project_kernel::ParameterGroup::Sill => ParameterGroup::Sill,
+            project_kernel::ParameterGroup::Reveal => ParameterGroup::Reveal,
+            project_kernel::ParameterGroup::Leaf => ParameterGroup::Leaf,
+            project_kernel::ParameterGroup::DoorFrame => ParameterGroup::DoorFrame,
+            project_kernel::ParameterGroup::Swing => ParameterGroup::Swing,
         },
         kind,
         attribute_kind,
@@ -464,6 +566,7 @@ pub(crate) fn definition(
         }),
         detail: parameter.detail,
         row_label: parameter.row_label,
+        read_only: parameter.read_only,
     }
 }
 
@@ -479,6 +582,8 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::LineType => Self::LineType,
             project_kernel::CadAttributeKind::CriteriaSet => Self::CriteriaSet,
             project_kernel::CadAttributeKind::LayerCombination => Self::LayerCombination,
+            project_kernel::CadAttributeKind::WindowType => Self::WindowType,
+            project_kernel::CadAttributeKind::DoorType => Self::DoorType,
         }
     }
 }

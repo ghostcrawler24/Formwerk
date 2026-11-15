@@ -33,6 +33,7 @@ use serde_json::{Map, Value};
 
 use crate::axis_arc::AxisArc;
 use crate::component::placement::CoordinateFrame;
+use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
 use crate::validation::CONNECTION_TOLERANCE;
@@ -350,8 +351,10 @@ impl<'a> RecordEdits<'a> {
         }
     }
 
-    /// Adds the record `json` of the new 3D Object `entity_id` at `path`.
-    pub(crate) fn add(&mut self, entity_id: &str, path: impl Into<PathBuf>, json: Value) {
+    /// Adds the record `json` of the new 3D Object `entity_id` at `path`; a slab in the old
+    /// format is written as an outline (US 78).
+    pub(crate) fn add(&mut self, entity_id: &str, path: impl Into<PathBuf>, mut json: Value) {
+        write_old_outline(&mut json);
         self.edited.push(EditedRecord {
             entity_id: entity_id.to_string(),
             path: path.into(),
@@ -372,6 +375,24 @@ impl<'a> RecordEdits<'a> {
             }
         };
         Some(&mut self.edited[index].json)
+    }
+
+    /// The record of the slab `slab_id` for editing, for the changes on a slab („Aussparung
+    /// anlegen“, „Umriss bearbeiten“, „Gefälle“); an ID that is no slab is a
+    /// [`ProjectKernelError::InvalidChange`] „<ID> is no slab“.
+    pub(crate) fn slab_mut(&mut self, slab_id: &str) -> Result<&mut Value, ProjectKernelError> {
+        if self
+            .snapshot
+            .first_object(slab_id)
+            .is_none_or(|object| object.kind() != &ComponentKind::Slab)
+        {
+            return Err(ProjectKernelError::invalid_change(format!(
+                "{slab_id} is no slab"
+            )));
+        }
+        Ok(self
+            .object_mut(slab_id)
+            .expect("a slab of the snapshot has a JSON record"))
     }
 
     /// The connections of the wall `wall_id` as edited so far; none if it is no wall or

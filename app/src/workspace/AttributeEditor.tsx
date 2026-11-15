@@ -6,6 +6,7 @@ import type {
   CadAttributeList,
   ObjectParameter,
   ParameterDefinition,
+  ParameterSetting,
   ProjectState,
   ProjectUnits,
 } from "../backend/BackendClient";
@@ -13,6 +14,7 @@ import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
 import { roundCoordinate } from "../plan/WallPlan";
 import { changeHandler } from "./Changes";
+import { DeleteConfirm } from "./DeleteConfirm";
 import {
   MaterialPriorityView,
   MaterialViewSwitch,
@@ -84,6 +86,19 @@ export const ATTRIBUTE_EDITORS: readonly {
     id: "attributes-layer-combination",
     label: "Layer-Kombinationen",
     title: "Layer-Kombinationen umbenennen, duplizieren, löschen und als Tabelle bearbeiten",
+  },
+  // The types of windows and doors (#344), with the values of a window or door.
+  {
+    kind: "windowType",
+    id: "attributes-window-type",
+    label: "Fenstertypen",
+    title: "Fenstertypen mit Kürzel, Rahmen, Teilung, Verglasung, Fensterbank und Laibung bearbeiten",
+  },
+  {
+    kind: "doorType",
+    id: "attributes-door-type",
+    label: "Türtypen",
+    title: "Türtypen mit Kürzel, Türblatt, Zarge und Laibung bearbeiten",
   },
 ];
 
@@ -201,6 +216,8 @@ export function AttributeEditor({
   const [asking, setAsking] = useState(false);
   // The view „Nach Priorität“ of the Building Materials (#183) instead of the parameter list.
   const [byPriority, setByPriority] = useState(false);
+  // The entry whose deletion the editor asks about: a used Window or Door Type (#346).
+  const [asked, setAsked] = useState<string | null>(null);
   const close = () => contract.closeDialog(dialogId);
   // The entry to choose first, as the editor opened.
   const [startId] = useState(start);
@@ -353,7 +370,13 @@ export function AttributeEditor({
               disabled={chosen === null || keptBecause !== null}
               title={keptBecause ?? undefined}
               onClick={() => {
-                if (chosen !== null) {
+                if (chosen === null) {
+                  return;
+                }
+                // A used type goes after a question: its windows keep its values (#346).
+                if (isOpeningType(kind) && chosen.usages > 0) {
+                  setAsked(chosen.key);
+                } else {
                   remove(chosen);
                 }
               }}
@@ -379,6 +402,13 @@ export function AttributeEditor({
               </button>
             )}
           </div>
+          {chosen === null || asked !== chosen.key ? null : (
+            <DeleteConfirm
+              question={typeQuestion(kind, chosen)}
+              onClose={() => setAsked(null)}
+              onDelete={() => remove(chosen)}
+            />
+          )}
         </div>
         <div className="attribute-settings">
           {kind !== "buildingMaterial" ? null : (
@@ -496,7 +526,8 @@ function totalThickness(
  * entry uses it, or it is the last Pen Set of the project (#184); `null` if it can.
  */
 function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[]): string | null {
-  if (draft.usages > 0) {
+  // A used Window or Door Type can go: its windows and doors keep its values (#346).
+  if (draft.usages > 0 && !isOpeningType(kind)) {
     return `Wird von ${draft.usages} Bauteilen oder Attributen verwendet`;
   }
   if (kind === "penSet" && drafts.length === 1) {
@@ -505,9 +536,33 @@ function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[])
   return null;
 }
 
-/** The name a draft shows in the list: what its field „Name“ holds. */
+/** Whether `kind` is the Window or Door Types. */
+function isOpeningType(kind: CadAttributeKind): boolean {
+  return kind === "windowType" || kind === "doorType";
+}
+
+/** The question before a used Window or Door Type is deleted. */
+function typeQuestion(kind: CadAttributeKind, draft: Draft): string {
+  const users =
+    kind === "doorType"
+      ? draft.usages === 1
+        ? "1 Tür"
+        : `${draft.usages} Türen`
+      : draft.usages === 1
+        ? "1 Fenster"
+        : `${draft.usages} Fenstern`;
+  return `„${nameOf(draft)}“ wird von ${users} verwendet. ${
+    kind === "doorType" ? "Die Türen behalten" : "Die Fenster behalten"
+  } seine Werte in ihrer eigenen Datei und verlieren den Typ.`;
+}
+
+/**
+ * The name a draft shows in the list: what its field „Name“ holds, after the code of a Window
+ * or Door Type (#344), e.g. „F01 Holz-Metall“.
+ */
 function nameOf(draft: Draft): string {
-  return draft.form.name ?? "";
+  const name = draft.form.name ?? "";
+  return draft.form.code === undefined || draft.form.code === "" ? name : `${draft.form.code} ${name}`;
 }
 
 /** The Building Materials of `drafts` with what their field „Verschneidungspriorität“ holds. */
@@ -525,6 +580,27 @@ function priorityMaterials(
       priority: typeof value === "number" ? value : null,
     };
   });
+}
+
+/**
+ * The settings `settings` of the new entry `draft` without its code (Kürzel, #344) while it is
+ * the code a new entry starts with or that of another entry, e.g. of a duplicated one: the core
+ * then gives it the next free one, also to several new entries of one change.
+ */
+function withoutTakenCode(
+  list: CadAttributeList,
+  drafts: readonly Draft[],
+  draft: Draft,
+  settings: ParameterSetting[],
+): ParameterSetting[] {
+  const code = settings.find(({ key }) => key === "code")?.value;
+  if (code === undefined) {
+    return settings;
+  }
+  const initial = list.newValues.find(({ key }) => key === "code")?.value;
+  const taken =
+    code === initial || drafts.some((other) => other !== draft && other.form.code === code);
+  return taken ? settings.filter(({ key }) => key !== "code") : settings;
 }
 
 /**
@@ -547,7 +623,7 @@ function editsOf(
       return null;
     }
     if (draft.id === null) {
-      creates.push({ action: "create", kind, settings });
+      creates.push({ action: "create", kind, settings: withoutTakenCode(list, drafts, draft, settings) });
     } else if (settings.length > 0) {
       changes.push({ action: "change", id: draft.id, settings });
     }

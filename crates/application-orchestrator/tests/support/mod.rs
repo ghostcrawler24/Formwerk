@@ -50,8 +50,10 @@ pub fn orchestrator_with(
 /// the middle of the footprint (from the middle of its last side to the middle of its
 /// second side, the axis of a centred wall) and is as high as the extrusion. The triangle
 /// lies on no face of the solid; the mesh draws it once per face name of the solid, in the
-/// order of [`Solid::face_names`], so every name has a group of one triangle. Clones share
-/// the record, so a test keeps a clone of the engine it gives to the orchestrator.
+/// order of [`Solid::face_names`], so every name has a group of one triangle. A union,
+/// difference or trim is drawn like its first extrusion, with the names of all its faces, the
+/// cut faces among them (a slab with cut-outs, #307, a wall meeting a slab, #316); it builds nothing of the operation itself. Clones share the
+/// record, so a test keeps a clone of the engine it gives to the orchestrator.
 #[derive(Clone, Default)]
 pub struct FakeEngine {
     built: Arc<Mutex<Vec<(String, Solid)>>>,
@@ -82,11 +84,22 @@ impl FakeEngine {
             .collect()
     }
 
+    /// The solids the engine was asked for for the 3D Object `entity_id`, in order.
+    pub fn built_solids(&self, entity_id: &str) -> Vec<Solid> {
+        self.built
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(built, _)| built == entity_id)
+            .map(|(_, solid)| solid.clone())
+            .collect()
+    }
+
     /// Smallest and largest corner in plan of the profile of the solid the engine was
     /// asked for last: where the last wall's footprint lies.
     pub fn last_built_footprint(&self) -> Option<[[f64; 2]; 2]> {
         let built = self.built.lock().unwrap();
-        let (_, Solid::Extrude { profile, .. }) = built.last()? else {
+        let Solid::Extrude { profile, .. } = first_extrusion(&built.last()?.1) else {
             return None;
         };
         Some(profile.edges().fold(
@@ -135,9 +148,9 @@ impl GeometryEngine for FakeEngine {
         }
         let Solid::Extrude {
             profile, vector, ..
-        } = solid
+        } = first_extrusion(solid)
         else {
-            panic!("the fake engine builds extrusions only");
+            unreachable!("the first extrusion of a solid is an extrusion");
         };
         let corners: Vec<[f64; 2]> = profile.edges().map(|(from, _)| from).collect();
         let middle = |side: usize| {
@@ -175,6 +188,16 @@ impl GeometryEngine for FakeEngine {
             indices: [0, 1, 2].repeat(groups.len()),
             groups,
         })
+    }
+}
+
+/// The extrusion `solid` starts with: itself, or the first one of the first solid of a union
+/// or difference, or of the trimmed solid.
+fn first_extrusion(solid: &Solid) -> &Solid {
+    match solid {
+        Solid::Extrude { .. } => solid,
+        Solid::Union(first, _) | Solid::Difference(first, _) => first_extrusion(first),
+        Solid::Trim { solid, .. } => first_extrusion(solid),
     }
 }
 

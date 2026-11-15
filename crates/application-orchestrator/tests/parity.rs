@@ -246,6 +246,1239 @@ fn kruemmen() {
     );
 }
 
+/// A window of the window tool in `wall`, its anchor point `anchor` `distance` metres along
+/// the axis, its exterior on the side `side`: 1 m wide, 1.25 m high, 0.9 m above the floor
+/// of the wall, on the Layer „Wand“, as the UI sends it (#331).
+fn window(wall: &str, distance: f64, anchor: &str, side: &str) -> serde_json::Value {
+    json!({
+        "hostRef": wall,
+        "distance": distance,
+        "anchor": anchor,
+        "exteriorSide": side,
+        "parameters": [
+            { "key": "width", "value": 1.0 },
+            { "key": "height", "value": 1.25 },
+            { "key": "sillHeight", "value": 0.9 },
+            { "key": "layerRef", "value": "layer-001" },
+        ],
+    })
+}
+
+#[test]
+fn fenster_anlegen() {
+    check_parity(
+        "fenster-anlegen",
+        "„Fenster anlegen“ (#331): je ein Fenster mit dem Ankerpunkt links, in der Mitte und \
+         rechts, eines über einem anderen (Überschneidung, blockiert), eines in einer \
+         gekrümmten Wand auf der Sehne, dann Rückgängig und Wiederholen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 0.2, "left", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.8, "right", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.3, "center", "left")]),
+            ),
+            call("createWall", json!([wall([0.0, 5.0], [4.0, 5.0])])),
+            call(
+                "curveWall",
+                json!([{ "wallId": "wall-002", "through": [2.0, 7.0] }]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-002", 3.0, "center", "right")]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// A door of the door tool in `wall`, centred `distance` metres along the axis, its hinge at
+/// the edge `hinge` and swinging to the wall side `swing`: 0.9 m wide, 2.1 m high, on the
+/// Layer „Wand“, as the UI sends it (#335).
+fn door(wall: &str, distance: f64, hinge: &str, swing: &str) -> serde_json::Value {
+    json!({
+        "hostRef": wall,
+        "distance": distance,
+        "anchor": "center",
+        "hingeSide": hinge,
+        "swingSide": swing,
+        "parameters": [
+            { "key": "width", "value": 1.0 },
+            { "key": "height", "value": 2.1 },
+            { "key": "layerRef", "value": "layer-001" },
+        ],
+    })
+}
+
+#[test]
+fn tuer_anlegen() {
+    check_parity(
+        "tuer-anlegen",
+        "„Tür anlegen“ (#335): je eine Tür in den vier Quadranten (Bandseite links oder rechts, \
+         Aufschlag nach links oder rechts), eine über einer anderen (Überschneidung, blockiert), \
+         dann Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [8.0, 0.0])])),
+            call("createDoor", json!([door("wall-001", 1.0, "left", "left")])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 3.0, "right", "left")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 5.0, "left", "right")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 7.0, "right", "right")]),
+            ),
+            call("createDoor", json!([door("wall-001", 6.5, "left", "left")])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// `door` with its hinge on the left, swinging to the left, and `parameters` after the others.
+fn door_with(wall: &str, distance: f64, parameters: serde_json::Value) -> serde_json::Value {
+    let mut door = door(wall, distance, "left", "left");
+    let list = door["parameters"].as_array_mut().unwrap();
+    list.extend(parameters.as_array().unwrap().iter().cloned());
+    door
+}
+
+/// „Einstellungen ändern“ of `door-001` with `settings`.
+fn change_door(settings: serde_json::Value) -> (String, serde_json::Value) {
+    call("changeObjectParameters", json!([["door-001"], settings]))
+}
+
+#[test]
+fn tuer_zweifluegelig() {
+    check_parity(
+        "tuer-zweifluegelig",
+        "Zweiflügelige Tür (#336): eine Tür mit Gang- und Standflügel (Anteil 0,6), ein Anteil \
+         von 1 (blockiert), dann einflügelig mit einem Anteil (gilt nicht), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([
+                        { "key": "width", "value": 1.6 },
+                        { "key": "activeLeafShare", "value": 0.6 },
+                        { "key": "doorKind", "value": "double" }
+                    ])
+                )]),
+            ),
+            change_door(json!([{ "key": "activeLeafShare", "value": 1.0 }])),
+            change_door(json!([
+                { "key": "doorKind", "value": "single" },
+                { "key": "activeLeafShare", "value": 0.4 }
+            ])),
+            change_door(json!([{ "key": "doorKind", "value": "single" }])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_blattarten() {
+    check_parity(
+        "tuer-blattarten",
+        "Blattarten der Tür (#336): ein Blatt mit Glasausschnitt, ein zu breiter Ausschnitt \
+         (blockiert), ein Blatt ganz aus Glas, ohne Bodenluft und Griff, eine negative Bodenluft \
+         (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([{ "key": "leaf.kind", "value": "glazedCutout" }])
+                )]),
+            ),
+            change_door(json!([{ "key": "leaf.cutout.width", "value": 0.8 }])),
+            change_door(json!([
+                { "key": "leaf.kind", "value": "allGlass" },
+                { "key": "undercut", "value": 0.0 },
+                { "key": "handle", "value": false }
+            ])),
+            change_door(json!([{ "key": "undercut", "value": -0.01 }])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_zargenarten() {
+    check_parity(
+        "tuer-zargenarten",
+        "Zargenarten der Tür (#336): eine Umfassungszarge, ihre Tiefe (gilt nicht), dann eine \
+         Blockzarge mit eigener Tiefe, eine Ansichtsbreite von 0 (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([{ "key": "doorFrame.kind", "value": "wraparound" }])
+                )]),
+            ),
+            change_door(json!([{ "key": "doorFrame.depth", "value": 0.2 }])),
+            change_door(json!([
+                { "key": "doorFrame.depth", "value": 0.2 },
+                { "key": "doorFrame.kind", "value": "block" }
+            ])),
+            change_door(json!([{ "key": "doorFrame.width", "value": 0.0 }])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_aufschlag() {
+    check_parity(
+        "tuer-aufschlag",
+        "Aufschlag-Symbol der Tür (#336): 45 Grad, gestrichelt, Stift 3; ein Winkel über 180 \
+         Grad und ein Stift 300 (blockiert), dann ohne Bogen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([
+                        { "key": "swingSymbol.angle", "value": 45.0 },
+                        { "key": "swingSymbol.arc", "value": "dashed" },
+                        { "key": "swingSymbol.pen", "value": 3 }
+                    ])
+                )]),
+            ),
+            change_door(json!([
+                { "key": "swingSymbol.angle", "value": 200.0 },
+                { "key": "swingSymbol.pen", "value": 300 }
+            ])),
+            change_door(json!([{ "key": "swingSymbol.arc", "value": "none" }])),
+        ],
+    );
+}
+
+#[test]
+fn ecke_verschieben_mit_fenster() {
+    check_parity(
+        "ecke-verschieben-mit-fenster",
+        "„Ecke verschieben“ mit Fenster (#330, ADR 0014): die Wand wird über ihre Ecke gekürzt, \
+         bis das Fenster herausragt; die Änderung geht mit einer Warnung am Fenster durch.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.0, "center", "left")]),
+            ),
+            call(
+                "moveCorner",
+                json!([{ "corner": { "wallId": "wall-001", "end": "end" }, "target": [3.0, 0.0] }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn stutzen_mit_fenster() {
+    check_parity(
+        "stutzen-mit-fenster",
+        "„Stutzen“ mit Fenstern (#302, ADR 0014): am Anfang gestutzt bleiben die Fenster an \
+         ihrer Stelle im Grundriss, eines ragt danach heraus; am Ende gestutzt ragt eines \
+         heraus; ein Mittelstück gibt die Fenster dahinter an die neue Wand, je eines ragt \
+         heraus. Die Änderungen gehen mit Warnungen durch, dann Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWall", json!([wall([1.0, -1.0], [1.0, 1.0])])),
+            call("createWall", json!([wall([5.0, -1.0], [5.0, 1.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.3, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 5.2, "center", "left")]),
+            ),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-001", "point": [0.5, 0.0] }]),
+            ),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-001", "point": [5.5, 0.0] }]),
+            ),
+            call("undo", json!([])),
+            call("undo", json!([])),
+            call("createWall", json!([wall([0.0, 5.0], [6.0, 5.0])])),
+            call("createWall", json!([wall([2.0, 4.0], [2.0, 6.0])])),
+            call("createWall", json!([wall([4.0, 4.0], [4.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-004", 1.7, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-004", 4.3, "center", "left")]),
+            ),
+            call(
+                "trimWall",
+                json!([{ "wallId": "wall-004", "point": [3.0, 5.0] }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn teilen_mit_fenster() {
+    check_parity(
+        "teilen-mit-fenster",
+        "„Wand teilen“ mit Fenstern (#302, ADR 0014): das Fenster vor dem Teilungspunkt bleibt \
+         und ragt aus der kürzeren Wand heraus, das dahinter geht in die neue Wand; die \
+         Änderung geht mit einer Warnung durch, dann Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 0.6, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.7, "center", "left")]),
+            ),
+            call(
+                "splitWall",
+                json!([{ "wallId": "wall-001", "distance": 1.0, "target": [1.0, 0.2] }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn anpassen_mit_fenster() {
+    check_parity(
+        "anpassen-mit-fenster",
+        "„Anpassen“ mit Fenstern (#302, ADR 0014): der Anfang einer zu kurzen Wand geht bis an \
+         die Ziel-Wand, ihr Fenster bleibt an seiner Stelle; der Anfang einer zu langen Wand \
+         wird gekürzt, ihr Fenster bleibt an seiner Stelle und ragt heraus (Warnung).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [0.0, 4.0])])),
+            call("createWall", json!([wall([1.0, 1.0], [4.0, 1.0])])),
+            call("createWall", json!([wall([-1.0, 3.0], [4.0, 3.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 1.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-003", 1.3, "center", "left")]),
+            ),
+            call(
+                "adjustWalls",
+                json!([{ "wallIds": ["wall-002", "wall-003"], "targetWall": "wall-001" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn versetzen_mit_fenster() {
+    check_parity(
+        "versetzen-mit-fenster",
+        "„Versetzen“ mit Fenster (#302, ADR 0014): die verknüpfte Wand wird an der Ecke kürzer, \
+         ihr Fenster behält den Abstand zum Anfang und ragt heraus; die Änderung geht mit einer \
+         Warnung durch, dann Rückgängig.",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.2, "center", "left")]),
+            ),
+            call("offsetWall", json!(["wall-001", 0.5])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_einstellungen_aendern() {
+    check_parity(
+        "fenster-einstellungen-aendern",
+        "„Einstellungen ändern“ an Fenstern (#332): zwei Fenster zusammen höher, eines breiter \
+         und im Bestand, eines so breit, dass es das andere überschneidet (blockiert), dann \
+         Außenseite und Brüstungshöhe, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.0, "center", "left")]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001", "window-002"],
+                    [{ "key": "height", "value": 1.4 }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "width", "value": 1.5 },
+                        { "key": "renovationStatus", "value": "existing" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-002"], [{ "key": "width", "value": 4.0 }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-002"],
+                    [
+                        { "key": "exteriorSide", "value": "right" },
+                        { "key": "sillHeight", "value": 0.5 }
+                    ]
+                ]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn oeffnung_verschieben_blockiert_mit_warnung() {
+    check_parity(
+        "oeffnung-verschieben-blockiert-mit-warnung",
+        "„Öffnung verschieben“, blockiert (#337, #302): ein Fenster über das Wandende hinaus und \
+         eines auf ein anderes; der Bericht trägt die Warnung des Zustands nach der Änderung \
+         neben dem Fehler, dann eines nur über das Wandende hinaus (Warnung) und zurück.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 3.0, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 5.0, "center", "left")]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[
+                    { "entityId": "window-003", "centerDistance": 5.8 },
+                    { "entityId": "window-001", "centerDistance": 3.3 }
+                ]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-003", "centerDistance": 5.8 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 3.3 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-003", "centerDistance": 5.0 }]]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn oeffnung_verschieben() {
+    check_parity(
+        "oeffnung-verschieben",
+        "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, \
+         eines auf das andere (blockiert), eines über das Wandende hinaus (Warnung), \
+         dieselbe Mitte (kein Schritt), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.5, "center", "left")]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 2.5 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[
+                    { "entityId": "window-001", "centerDistance": 1.0 },
+                    { "entityId": "window-002", "centerDistance": 5.0 }
+                ]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 4.6 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-002", "centerDistance": 5.8 }]]),
+            ),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 1.0 }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// A door 0.9 m wide at `distance` in `wall`, whose clear width of 0.78 m is below the standard
+/// minimum of 0.80 m (the hint „schmale Tür“, #347).
+fn narrow_door(wall: &str, distance: f64) -> serde_json::Value {
+    let mut door = door(wall, distance, "left", "left");
+    door["parameters"][0]["value"] = json!(0.9);
+    door
+}
+
+/// A window 1.0 m wide at `distance` in `wall` with its sill at 1.0 m and 2.0 m high, which
+/// reaches beyond the 2.8 m of the walls of these tests.
+fn tall_window(wall: &str, distance: f64) -> serde_json::Value {
+    let mut window = window(wall, distance, "center", "left");
+    window["parameters"][1]["value"] = json!(2.0);
+    window["parameters"][2]["value"] = json!(1.0);
+    window
+}
+
+#[test]
+fn in_wand_einpassen() {
+    check_parity(
+        "in-wand-einpassen",
+        "„In Wand einpassen“ (#347): ein Fenster über Wandende und Wandhöhe hinaus (verschoben), \
+         dasselbe noch einmal (kein Schritt), keine Öffnung / eine ID ohne Öffnung (Fehler), \
+         eine schmale Tür (Hinweis), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWindow", json!([tall_window("wall-001", 5.8)])),
+            call("fitOpenings", json!([["window-001"]])),
+            call("fitOpenings", json!([["window-001"]])),
+            call("fitOpenings", json!([[]])),
+            call("fitOpenings", json!([["window-009"]])),
+            call("createWall", json!([wall([0.0, 4.0], [6.0, 4.0])])),
+            call("createDoor", json!([narrow_door("wall-002", 3.0)])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn oeffnung_multiplizieren() {
+    check_parity(
+        "oeffnung-multiplizieren",
+        "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie \
+         über das Wandende hinaus (Warnung), eine Kopie auf das Fenster (blockiert), kein \
+         Fenster / keine Kopie (Fehler), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.0, "center", "left")]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-001", "count": 2, "distance": 1.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-003", "count": 1, "distance": 2.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-001", "count": 1, "distance": 0.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "wall-001", "count": 1, "distance": 1.5 }]),
+            ),
+            call(
+                "multiplyOpening",
+                json!([{ "entityId": "window-001", "count": 0, "distance": 1.5 }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn oeffnung_andere_wand() {
+    check_parity(
+        "oeffnung-andere-wand",
+        "„In andere Wand verschieben“ (#338): ein Fenster in eine Wand gleicher Richtung, eines \
+         in eine Wand in Gegenrichtung (die Seite im Raum bleibt), eines auf ein anderes \
+         (blockiert), eines über das Wandende hinaus (Warnung), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [6.0, 3.0])])),
+            call("createWall", json!([wall([6.0, 6.0], [0.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.5, "center", "left")]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-001", "hostRef": "wall-002", "centerDistance": 3.0 }]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-002", "hostRef": "wall-003", "centerDistance": 2.0 }]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-002", "hostRef": "wall-002", "centerDistance": 3.4 }]),
+            ),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "window-002", "hostRef": "wall-002", "centerDistance": 5.8 }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// „Links/rechts spiegeln“ (`hinge`) or „Aufschlag wechseln“ (`swing`) of `ids` (#342).
+fn flip_openings(ids: &[&str], flip: &str) -> (String, serde_json::Value) {
+    call("flipOpenings", json!([{ "entityIds": ids, "flip": flip }]))
+}
+
+#[test]
+fn tuer_spiegeln() {
+    check_parity(
+        "tuer-spiegeln",
+        "„Links/rechts spiegeln“ (#342) einer Tür: die Bandseite wechselt, der Aufschlag bleibt \
+         (die DIN-Richtung folgt); zweimal gibt den Anfang, zwei Türen auf einmal, eine \
+         unbekannte ID und eine Wand (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 1.0, "left", "right")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 3.0, "right", "left")]),
+            ),
+            flip_openings(&["door-001"], "hinge"),
+            flip_openings(&["door-001"], "hinge"),
+            flip_openings(&["door-001", "door-002"], "hinge"),
+            flip_openings(&["door-009"], "hinge"),
+            flip_openings(&["wall-001"], "hinge"),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn aufschlag_wechseln() {
+    check_parity(
+        "aufschlag-wechseln",
+        "„Aufschlag wechseln“ (#342): die Tür schlägt zur anderen Wandseite auf, die Bandseite \
+         bleibt; mehrere Türen auf einmal, ein Fenster (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 1.0, "left", "right")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 3.0, "right", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 5.0, "center", "left")]),
+            ),
+            flip_openings(&["door-001"], "swing"),
+            flip_openings(&["door-001", "door-002"], "swing"),
+            flip_openings(&["window-001"], "swing"),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_spiegeln() {
+    check_parity(
+        "fenster-spiegeln",
+        "„Links/rechts spiegeln“ (#342) eines Fensters: die Felder tauschen Platz und Anschlag, \
+         die Pfosten stehen vom anderen Rand; ein Fenster ohne Teilung bleibt (keine Änderung), \
+         zweimal gibt den Anfang, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "division", "value": true },
+                        bars("division.mullions", &[[0.3, 0.08]]),
+                        division_fields(&[["turn", "left"], ["tiltTurn", "right"]])
+                    ])
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.5, "center", "left")]),
+            ),
+            flip_openings(&["window-001"], "hinge"),
+            flip_openings(&["window-001"], "hinge"),
+            flip_openings(&["window-002"], "hinge"),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_loeschen() {
+    check_parity(
+        "fenster-loeschen",
+        "„Löschen“ eines Fensters (#332): nur das Fenster geht, die Wand bleibt; Rückgängig; \
+         dann die Wand, mit der ihre Fenster gehen; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.0, "center", "left")]),
+            ),
+            call("deleteObjects", json!([["window-001"]])),
+            call("undo", json!([])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// [`window`] with the further `parameters` (#333).
+fn window_with(wall: &str, distance: f64, parameters: serde_json::Value) -> serde_json::Value {
+    let mut window = window(wall, distance, "center", "left");
+    let list = window["parameters"].as_array_mut().unwrap();
+    list.extend(parameters.as_array().unwrap().iter().cloned());
+    window
+}
+
+/// „Einstellungen ändern“ of `window` with `settings`.
+fn change_window(window: &str, settings: serde_json::Value) -> (String, serde_json::Value) {
+    call("changeObjectParameters", json!([[window], settings]))
+}
+
+#[test]
+fn fenster_rahmen() {
+    check_parity(
+        "fenster-rahmen",
+        "Rahmen und Einbau des Fensters (#333): ein Fenster mit eigener Einbaufuge, \
+         Einbauposition und Rahmen, eines mit zu breitem Rahmen (blockiert), dann die Breiten je \
+         Seite, eine Breite von 0 (blockiert), das berechnete Rahmenmaß (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "installationGap", "value": 0.015 },
+                        { "key": "insetReference", "value": "exterior" },
+                        { "key": "insetOffset", "value": 0.02 },
+                        { "key": "frame.width", "value": 0.09 },
+                        { "key": "frame.depth", "value": 0.06 }
+                    ])
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    4.0,
+                    json!([{ "key": "frame.width", "value": 0.6 }])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "frame.sides", "value": "perSide" },
+                    { "key": "frame.widths.top", "value": 0.12 }
+                ]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "frame.widths.left", "value": 0.0 }]),
+            ),
+            change_window("window-001", json!([{ "key": "frameWidth", "value": 1.0 }])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_hoehe_bezug() {
+    check_parity(
+        "fenster-hoehe-bezug",
+        "Höhe des Fensters mit Bezug und Anker (#334): ein Fenster mit Sturz fest bei 2,10 m,          die Höhe 1,00 m verschiebt die Unterkante, der Anker zurück auf unten lässt sie stehen, der Bezug Projektnull, der Bezug Oberkante          der Decke (ohne Decke darunter ab Wandunterkante, #348), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "heightAnchor", "value": "top" },
+                    { "key": "headHeight", "value": 2.1 }
+                ]),
+            ),
+            change_window("window-001", json!([{ "key": "height", "value": 1.0 }])),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightAnchor", "value": "bottom" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "projectZero" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "slabTop" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_hoehe_bezug_mit_versatz() {
+    let mut raised = wall([0.0, 0.0], [6.0, 0.0]);
+    raised["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "baseOffset", "value": 0.5 }));
+    check_parity(
+        "fenster-hoehe-bezug-mit-versatz",
+        "Höhe des Fensters mit Bezug (#334, #302) in einer Wand mit Versatz 0,5 m: die \
+         Brüstung 0,90 m ab Projektnull und ab Geschoss liegt 0,40 m über der Wandunterkante, \
+         ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragt das Fenster unten \
+         heraus (Warnung).",
+        &[
+            call("createWall", json!([raised])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "projectZero" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "storey" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "heightReference", "value": "wallBase" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "heightReference", "value": "projectZero" },
+                    { "key": "sillHeight", "value": 0.3 }
+                ]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_verglasung() {
+    check_parity(
+        "fenster-verglasung",
+        "Verglasung des Fensters (#333): ein Fenster mit Glasdicke, Baustoff und drei Scheiben, \
+         dann vier Scheiben und eine Glasdicke von 0 (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "glazing.thickness", "value": 0.044 },
+                        { "key": "glazing.materialRef", "value": "material-001" },
+                        { "key": "glazing.panes", "value": 3 }
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "glazing.panes", "value": 4 }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "glazing.thickness", "value": 0.0 }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn fenster_fensterbank() {
+    check_parity(
+        "fenster-fensterbank",
+        "Fensterbänke des Fensters (#333): ein Fenster mit Fensterbank außen, dann die innen \
+         dazu, eine Dicke von 0 (blockiert), die außen aus und ein Wert der ausgeschalteten \
+         (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "sillExterior", "value": true },
+                        { "key": "sillExterior.projection", "value": 0.08 }
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "sillInterior", "value": true },
+                    { "key": "sillInterior.thickness", "value": 0.03 }
+                ]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "sillExterior.thickness", "value": 0.0 }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "sillExterior", "value": false }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "sillExterior.projection", "value": 0.1 }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn leeres_fenster() {
+    check_parity(
+        "leeres-fenster",
+        "Leeres Fenster (#333): ein Fenster ohne Rahmen und Glas, eine Glasdicke daran \
+         (ungültig), dann wieder ein Fenster mit Rahmen und Glas, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([{ "key": "windowKind", "value": "empty" }])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "glazing.thickness", "value": 0.03 }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "windowKind", "value": "standard" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// The mullions or transoms `key` of a division with a row per `[position, width]` (#341).
+fn bars(key: &str, bars: &[[f64; 2]]) -> serde_json::Value {
+    let rows: Vec<serde_json::Value> = bars
+        .iter()
+        .map(|[position, width]| {
+            json!([
+                { "key": "position", "value": position },
+                { "key": "width", "value": width }
+            ])
+        })
+        .collect();
+    json!({ "key": key, "value": rows })
+}
+
+/// The fields of a division with a row per `[operation, hinge]`, `""` for no hinge (#341).
+fn division_fields(fields: &[[&str; 2]]) -> serde_json::Value {
+    let rows: Vec<serde_json::Value> = fields
+        .iter()
+        .map(|[operation, hinge]| {
+            let hinge = if hinge.is_empty() {
+                serde_json::Value::Null
+            } else {
+                json!(hinge)
+            };
+            json!([
+                { "key": "operation", "value": operation },
+                { "key": "hinge", "value": hinge }
+            ])
+        })
+        .collect();
+    json!({ "key": "division.fields", "value": rows })
+}
+
+#[test]
+fn fenster_teilung() {
+    check_parity(
+        "fenster-teilung",
+        "Teilung des Fensters (#341): ein Fenster mit einem Pfosten und zwei Drehflügeln, ein \
+         Pfosten außerhalb des Rahmens und zwei sich überlappende (blockiert), ohne Pfosten, die \
+         Teilung aus und ein Pfosten daran (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "division", "value": true },
+                        bars("division.mullions", &[[0.49, 0.08]]),
+                        division_fields(&[["turn", "left"], ["turn", "right"]])
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([bars("division.mullions", &[[0.9, 0.08]])]),
+            ),
+            change_window(
+                "window-001",
+                json!([bars("division.mullions", &[[0.3, 0.1], [0.32, 0.1]])]),
+            ),
+            change_window("window-001", json!([bars("division.mullions", &[])])),
+            change_window("window-001", json!([{ "key": "division", "value": false }])),
+            change_window(
+                "window-001",
+                json!([bars("division.mullions", &[[0.49, 0.08]])]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenster_oberlicht() {
+    check_parity(
+        "fenster-oberlicht",
+        "Oberlicht (#341): ein Fenster mit einem Kämpfer, unten ein Drehkippflügel, oben ein \
+         Kippflügel, ein Kämpfer ohne Breite (blockiert), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([
+                        { "key": "division", "value": true },
+                        bars("division.transoms", &[[0.9, 0.06]])
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([division_fields(&[["tiltTurn", "left"], ["tilt", ""]])]),
+            ),
+            change_window(
+                "window-001",
+                json!([bars("division.transoms", &[[0.9, 0.0]])]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fensterband() {
+    check_parity(
+        "fensterband",
+        "Fensterband (#341): ein Fenster 4,20 m breit mit fünf Pfosten und sechs Feldern, die \
+         Felder geändert, sieben Felder für sechs Plätze (blockiert), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    3.0,
+                    json!([
+                        { "key": "width", "value": 4.2 },
+                        { "key": "division", "value": true },
+                        bars(
+                            "division.mullions",
+                            &[[0.7, 0.06], [1.4, 0.06], [2.1, 0.06], [2.8, 0.06], [3.5, 0.06]]
+                        )
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([division_fields(&[
+                    ["turn", "left"],
+                    ["fixed", ""],
+                    ["fixed", ""],
+                    ["fixed", ""],
+                    ["fixed", ""],
+                    ["turn", "right"]
+                ])]),
+            ),
+            change_window("window-001", json!([division_fields(&[["fixed", ""]; 7])])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn laibung_schraeg_und_anschlag() {
+    check_parity(
+        "laibung-schraeg-und-anschlag",
+        "Laibung eines Fensters (#343): außen und innen schräg mit Anschlag (der Grundriss der \
+         Wand zeigt Trapez und Stufe), Sturz und Brüstung schräg, dann ein Winkel über der \
+         Grenze und ein Anschlag so dick wie die Wand (blockiert), Außenseite rechts, \
+         Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "exteriorAngle", "value": 45.0 },
+                        { "key": "interiorAngle", "value": 30.0 },
+                        { "key": "rebateDepth", "value": 0.02 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "headAngle", "value": 15.0 },
+                        { "key": "sillAngle", "value": 10.0 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["window-001"],
+                    [
+                        { "key": "interiorAngle", "value": 75.0 },
+                        { "key": "rebateDepth", "value": 0.24 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "exteriorSide", "value": "right" }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn laibung_umschlag() {
+    check_parity(
+        "laibung-umschlag",
+        "Umschlag einer Wandschicht (#343): die eine Schicht der Wand umgeschlagen (sie enthält \
+         die Mitte der Wand, nichts ändert sich am Grundriss), eine Schicht, die die Wand nicht \
+         hat (blockiert), dann ohne Umschlag.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "wrapLayer", "value": 1 }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "wrapLayer", "value": 2 }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["window-001"], [{ "key": "wrapLayer", "value": null }]]),
+            ),
+        ],
+    );
+}
+
 #[test]
 fn attribute_aendern() {
     check_parity(
@@ -336,6 +1569,1882 @@ fn einstellungen_aendern() {
             ),
             call("undo", json!([])),
             call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn einstellungen_aendern_oberes_geschoss() {
+    let mut raised = wall([0.0, 0.0], [4.0, 0.0]);
+    raised["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "baseOffset", "value": 0.5 }));
+    check_parity(
+        "einstellungen-aendern-oberes-geschoss",
+        "„Einstellungen ändern“ mit dem oberen Geschoss (#323): eine Wand mit Versatz 0,5 m, \
+         ein Obergeschoss (vor der Wand), dann das obere Geschoss setzen (Versatz und Versatz oben gehen auf \
+         0), dasselbe Geschoss noch einmal mit einem Versatz oben, Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call("createWall", json!([raised])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "topStorey", "value": "storey-001" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001"],
+                    [
+                        { "key": "topStorey", "value": "storey-001" },
+                        { "key": "topOffset", "value": -0.2 }
+                    ]
+                ]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn einstellungen_aendern_umbau_status() {
+    let mut demolished = wall([0.0, 0.0], [4.0, 0.0]);
+    demolished["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "renovationStatus", "value": "demolish" }));
+    check_parity(
+        "einstellungen-aendern-umbau-status",
+        "„Einstellungen ändern“ mit dem Umbau-Status (#319): eine Wand mit Abbruch angelegt, \
+         dann Bestand für zwei Wände, ein Wert ausserhalb der drei (Fehler), eine leere Angabe \
+         (Fehler), Neu (das Feld entfällt), Rückgängig und Wiederholen.",
+        &[
+            call("createWall", json!([demolished])),
+            call("createWall", json!([wall([0.0, 1.0], [4.0, 1.0])])),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001", "wall-002"],
+                    [{ "key": "renovationStatus", "value": "existing" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "renovationStatus", "value": "ruin" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "renovationStatus", "value": null }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "renovationStatus", "value": "new" }]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// A slab of the slab tool on the ground Storey through `points`, 0.25 m thick, as the UI
+/// sends it.
+fn slab(points: &[[f64; 2]]) -> serde_json::Value {
+    let points: Vec<([f64; 2], f64)> = points.iter().map(|&point| (point, 0.0)).collect();
+    slab_with_bulges(&points)
+}
+
+/// The slab „Decke anlegen“ sends for the outline `points`, each `(point, bulge of the piece
+/// to the next one)`, 0.25 m thick on Layer `layer-001` (#304).
+fn slab_with_bulges(points: &[([f64; 2], f64)]) -> serde_json::Value {
+    let outline: Vec<serde_json::Value> = points
+        .iter()
+        .map(|(point, bulge)| json!({ "point": point, "bulge": bulge }))
+        .collect();
+    json!({
+        "baseStorey": "storey-ground",
+        "outline": outline,
+        "parameters": [
+            { "key": "structure", "value": "thickness" },
+            { "key": "thickness", "value": 0.25 },
+            { "key": "layerRef", "value": "layer-001" },
+        ],
+    })
+}
+
+#[test]
+fn decke_anlegen() {
+    check_parity(
+        "decke-anlegen",
+        "„Decke anlegen“ (#303): ein Polygon (L), ein Rechteck und ein gedrehtes Rechteck, dann ein Umriss, der sich selbst schneidet (Meldung der Prüfung), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[
+                    [0.0, 0.0],
+                    [4.0, 0.0],
+                    [4.0, 2.0],
+                    [2.0, 2.0],
+                    [2.0, 3.0],
+                    [0.0, 3.0]
+                ])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[12.0, 0.0], [15.0, 3.0], [13.0, 5.0], [10.0, 2.0]])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 6.0], [4.0, 9.0], [4.0, 6.0], [0.0, 9.0]])]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn decke_mit_boegen_anlegen() {
+    check_parity(
+        "decke-mit-boegen-anlegen",
+        "„Decke anlegen“ mit Bögen (#304): ein Rechteck mit einem runden Erker (Bulge 1), ein Kreis aus zwei Punkten mit Bulge 1, ein Stadion aus Geraden und tangentialen Halbkreisen, dann ein Bogen, der eine Seite schneidet (Meldung der Prüfung), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([0.0, 0.0], 0.0),
+                    ([4.0, 0.0], 1.0),
+                    ([4.0, 3.0], 0.0),
+                    ([0.0, 3.0], 0.0)
+                ])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[([8.0, 1.0], 1.0), ([10.5, 1.0], 1.0)])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([13.0, 0.0], 0.0),
+                    ([17.0, 0.0], 1.0),
+                    ([17.0, 2.0], 0.0),
+                    ([13.0, 2.0], 1.0)
+                ])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([0.0, 6.0], -0.6),
+                    ([4.0, 6.0], 0.0),
+                    ([4.0, 7.0], 0.0),
+                    ([0.0, 7.0], 0.0)
+                ])]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// The cut-out „Aussparung anlegen“ sends for slab `slab_id` through `points`, straight.
+fn cutout(slab_id: &str, points: &[[f64; 2]]) -> serde_json::Value {
+    let ring: Vec<serde_json::Value> = points
+        .iter()
+        .map(|point| json!({ "point": point, "bulge": 0.0 }))
+        .collect();
+    json!({ "slabId": slab_id, "ring": ring })
+}
+
+#[test]
+fn aussparung_anlegen() {
+    check_parity(
+        "aussparung-anlegen",
+        "„Aussparung anlegen“ (#307) in einer Decke von 6 × 4 m: innen, dann eine, die sie \
+         überlappt (verschmilzt), eine, die den Rand berührt (Einbuchtung), eine außerhalb und \
+         eine über den Rand (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.5, 1.5], [3.0, 1.5], [3.0, 3.0], [1.5, 3.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[4.0, 1.0], [6.0, 1.0], [6.0, 3.0], [4.0, 3.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[7.0, 1.0], [8.0, 1.0], [8.0, 2.0], [7.0, 2.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[2.0, 3.5], [3.0, 3.5], [3.0, 5.0], [2.0, 5.0]]
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// The circle „Aussparung anlegen“ sends for slab `slab_id` round `centre` with `radius`, as
+/// the method „Kreis“ draws it: two points with bulge 1 (#308).
+fn circle_cutout(slab_id: &str, centre: [f64; 2], radius: f64) -> serde_json::Value {
+    json!({
+        "slabId": slab_id,
+        "ring": [
+            { "point": [centre[0] - radius, centre[1]], "bulge": 1.0 },
+            { "point": [centre[0] + radius, centre[1]], "bulge": 1.0 },
+        ],
+    })
+}
+
+/// „Umriss bearbeiten“ of slab-001 on `ring` (`null` the outline, else the cut-out at that
+/// index) with `operation`, as the Pet Palette sends it.
+fn outline_edit(ring: Option<u32>, operation: serde_json::Value) -> serde_json::Value {
+    let ring = match ring {
+        None => json!({ "kind": "outline" }),
+        Some(index) => json!({ "kind": "cutout", "index": index }),
+    };
+    json!({ "slabId": "slab-001", "ring": ring, "operation": operation })
+}
+
+#[test]
+fn punkt_einfuegen() {
+    check_parity(
+        "punkt-einfuegen",
+        "„Punkt einfügen“ (#309) in einer Decke von 6 × 4 m mit einer Aussparung: in eine Kante \
+         des Umrisses, in eine Kante der Aussparung, in eine Kante, die es nicht gibt (Fehler), \
+         Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "insertPoint", "edge": 1, "point": [7.0, 2.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "insertPoint", "edge": 0, "point": [1.5, 0.5] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "insertPoint", "edge": 9, "point": [1.0, 1.0] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn punkt_verschieben() {
+    check_parity(
+        "punkt-verschieben",
+        "„Punkt verschieben“ (#309) in einer Decke von 6 × 4 m mit zwei Aussparungen: ein Punkt \
+         einer Aussparung über den Rand (Einbuchtung), ein Punkt der anderen Aussparung, ein \
+         Punkt des Umrisses, einer, der den Umriss sich schneiden ließe (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[4.0, 1.0], [5.0, 1.0], [5.0, 3.0], [4.0, 3.0]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "movePoint", "index": 1, "to": [7.0, 1.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "movePoint", "index": 2, "to": [2.5, 2.5] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "movePoint", "index": 0, "to": [-1.0, -1.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "movePoint", "index": 2, "to": [3.0, -2.0] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn punkt_loeschen() {
+    check_parity(
+        "punkt-loeschen",
+        "„Punkt löschen“ (#309) in einer Decke mit fünf Punkten und einer Aussparung: ein Punkt \
+         des Umrisses, ein Punkt der Aussparung, einer der letzten drei (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[
+                    [0.0, 0.0],
+                    [6.0, 0.0],
+                    [7.0, 2.0],
+                    [6.0, 4.0],
+                    [0.0, 4.0]
+                ])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "deletePoint", "index": 2 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "deletePoint", "index": 0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "deletePoint", "index": 0 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// A slab of 6 × 4 m whose edge from (6, 0) to (6, 4) is an arc of radius 2.5 round (4.5, 2).
+fn slab_with_an_oriel() -> serde_json::Value {
+    slab_with_bulges(&[
+        ([0.0, 0.0], 0.0),
+        ([6.0, 0.0], 0.5),
+        ([6.0, 4.0], 0.0),
+        ([0.0, 4.0], 0.0),
+    ])
+}
+
+#[test]
+fn decke_kante_versetzen() {
+    check_parity(
+        "decke-kante-versetzen",
+        "„Kante versetzen“ (#311) in einer Decke mit einem Bogen und einer Aussparung: eine gerade \
+         Kante des Umrisses nach außen (der Bogen folgt), den Bogen nach außen, eine Kante der \
+         Aussparung, den Bogen so weit nach innen, dass er verschwände (Fehler), eine Kante, die \
+         es nicht gibt (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call("createSlab", json!([slab_with_an_oriel()])),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 0, "distance": 0.25 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 1, "distance": 1.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "offsetEdge", "edge": 2, "distance": 0.5 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 1, "distance": -4.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 9, "distance": 1.0 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn decke_alle_kanten_versetzen() {
+    check_parity(
+        "decke-alle-kanten-versetzen",
+        "„Alle Kanten versetzen“ (#311) in einer Decke mit einem Bogen und einer kreisrunden \
+         Aussparung: den Umriss nach außen, die Aussparung nach innen, den Umriss nach innen, bis \
+         sein Bogen verschwände (Fehler), so weit nach innen, dass er sich selbst schnitte \
+         (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call("createSlab", json!([slab_with_an_oriel()])),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [2.0, 2.0], 0.5)]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetAll", "distance": 0.5 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "offsetAll", "distance": -0.1 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetAll", "distance": -3.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetAll", "distance": -2.75 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn decke_kante_kruemmen() {
+    check_parity(
+        "decke-kante-kruemmen",
+        "„Kante krümmen“ (#311) in einer Decke von 6 × 4 m mit einer Aussparung: eine Kante des \
+         Umrisses durch einen Punkt außen, eine Kante der Aussparung, die Kante des Umrisses \
+         wieder gerade, ein Punkt auf ihrer Linie jenseits ihrer Enden (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "curveEdge", "edge": 1, "through": [7.0, 2.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "curveEdge", "edge": 0, "through": [1.5, 0.8] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "curveEdge", "edge": 1, "through": [6.0, 3.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "curveEdge", "edge": 1, "through": [6.0, 5.0] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn kantenwinkel_setzen() {
+    check_parity(
+        "kantenwinkel-setzen",
+        "„Kantenwinkel setzen“ (#313) in einer Decke von 6 × 4 m mit einer Aussparung: 30° an \
+         einer Kante des Umrisses, -15° an einer Kante der Aussparung, ein Punkt in die geneigte \
+         Kante (beide Teile behalten den Winkel), ihr unterer Teil versetzt (das Verbindungsstück \
+         bleibt senkrecht), 85° (Fehler), 0° (wieder senkrecht), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 1, "angle": 30.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    json!({ "kind": "setEdgeAngle", "edge": 0, "angle": -15.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "insertPoint", "edge": 1, "point": [6.0, 2.0] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "offsetEdge", "edge": 1, "distance": 0.5 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 3, "angle": 85.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 3, "angle": 0.0 })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn kantenwinkel_setzen_im_dialog() {
+    check_parity(
+        "kantenwinkel-setzen-im-dialog",
+        "„Kantenwinkel setzen“ (#322) aus dem Einstellungsdialog in einer Decke von 6 × 4 m mit          einer Aussparung: 30° und -20° an Kanten des Umrisses und 15° an einer Kante der          Aussparung in einer Änderung, dann die 30° ohne Winkel (wieder senkrecht) und ein Winkel          von 85° dazu (Fehler, nichts ändert sich), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngles", "angles": [
+                        { "ring": { "kind": "outline" }, "edge": 1, "angle": 30.0 },
+                        { "ring": { "kind": "outline" }, "edge": 3, "angle": -20.0 },
+                        { "ring": { "kind": "cutout", "index": 0 }, "edge": 2, "angle": 15.0 }
+                    ] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngles", "angles": [
+                        { "ring": { "kind": "outline" }, "edge": 1, "angle": null }
+                    ] })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngles", "angles": [
+                        { "ring": { "kind": "outline" }, "edge": 0, "angle": 10.0 },
+                        { "ring": { "kind": "outline" }, "edge": 2, "angle": 85.0 }
+                    ] })
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn aussparung_mit_boegen() {
+    check_parity(
+        "aussparung-mit-boegen",
+        "„Aussparung anlegen“ mit Bögen (#308) in einer Decke von 6 × 4 m mit einem halbrunden \
+         Erker (Radius 1): ein Kreis innen, ein zweiter, der ihn überlappt (verschmilzt), ein \
+         Rechteck im Erker, dann ein Kreis auf dem Bogen des Erkers, der das Rechteck \
+         aufnimmt und zur Einbuchtung wird, und ein Kreis über den Rand (Fehler), Rückgängig \
+         und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab_with_bulges(&[
+                    ([0.0, 0.0], 0.0),
+                    ([6.0, 0.0], 0.0),
+                    ([6.0, 1.0], 1.0),
+                    ([6.0, 3.0], 0.0),
+                    ([6.0, 4.0], 0.0),
+                    ([0.0, 4.0], 0.0)
+                ])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [2.0, 2.0], 0.5)]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [2.5, 2.0], 0.5)]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[6.2, 1.8], [6.6, 1.8], [6.6, 2.2], [6.2, 2.2]]
+                )]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [6.0, 2.0], 1.0)]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([circle_cutout("slab-001", [0.2, 2.0], 0.5)]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn decke_verschieben() {
+    check_parity(
+        "decke-verschieben",
+        "„Verschieben“ einer Decke (#306): ihr Umriss geht mit, die Decke daneben bleibt; dann eine fehlende Decke (Fehler).",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call("moveObjects", json!([["slab-001"], [1.0, 0.5]])),
+            call("moveObjects", json!([["slab-007"], [1.0, 0.5]])),
+        ],
+    );
+}
+
+#[test]
+fn decke_drehen() {
+    check_parity(
+        "decke-drehen",
+        "„Drehen“ einer Decke (#306) um 90° um ihren ersten Punkt, dann einer Kopie um 45°.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "rotate", "centre": [0.0, 0.0], "angle": 90.0 },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "rotate", "centre": [1.0, 1.0], "angle": 45.0 },
+                    "copies": 1,
+                }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn decke_spiegeln() {
+    check_parity(
+        "decke-spiegeln",
+        "„Spiegeln“ einer Decke (#306) an einer senkrechten Achse: die Punkte behalten ihre Reihenfolge; dann eine gespiegelte Kopie.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[
+                    [0.0, 0.0],
+                    [4.0, 0.0],
+                    [4.0, 2.0],
+                    [2.0, 2.0],
+                    [2.0, 3.0],
+                    [0.0, 3.0]
+                ])]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "mirror", "axis": [[0.0, 0.0], [0.0, 1.0]] },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "mirror", "axis": [[5.0, 0.0], [5.0, 1.0]] },
+                    "copies": 1,
+                }]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn einstellungen_aendern_bezugsgeschoss() {
+    let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
+    check_parity(
+        "einstellungen-aendern-bezugsgeschoss",
+        "„Einstellungen ändern“ mit dem Bezugsgeschoss (#324): ein Obergeschoss angelegt, eine \
+         Wand und eine Decke angelegt, die Wand auf das Obergeschoss gesetzt (der Versatz bleibt), \
+         beide zurück auf das Erdgeschoss, ein Geschoss, das es nicht gibt (Fehler), die Decke \
+         auf ihr eigenes Geschoss (keine Änderung), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createSlab", json!([slab(&rectangle)])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "baseStorey", "value": "storey-001" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-001", "slab-001"],
+                    [{ "key": "baseStorey", "value": "storey-ground" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "baseStorey", "value": "storey-attic" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-001"], [{ "key": "baseStorey", "value": "storey-ground" }]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn einstellungen_aendern_decke() {
+    let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
+    check_parity(
+        "einstellungen-aendern-decke",
+        "„Einstellungen ändern“ an der Decke (#305): zwei Decken angelegt, eine neue Bezugsseite \
+         (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine \
+         Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call("createSlab", json!([slab(&rectangle)])),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-001"], [{ "key": "referenceSide", "value": "bottom" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001", "slab-002"],
+                    [{ "key": "function", "value": "flatRoof" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-002"],
+                    [
+                        { "key": "referenceSide", "value": "layer" },
+                        { "key": "referenceLayerBoundary", "value": 1 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-002"],
+                    [
+                        { "key": "referenceSide", "value": "free" },
+                        { "key": "referenceOffset", "value": 0.5 }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-002"], [{ "key": "thickness", "value": 0.4 }]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// What the magic wand of the tool *Decke* sends at `point` along `edge`, over the slab
+/// `slab_id` or for a new slab 0.25 m thick on Layer `layer-001` (#317).
+fn magic_wand(point: [f64; 2], edge: &str, slab_id: Option<&str>) -> serde_json::Value {
+    json!({
+        "baseStorey": "storey-ground",
+        "point": point,
+        "edge": edge,
+        "slabId": slab_id,
+        "parameters": slab(&[])["parameters"],
+    })
+}
+
+#[test]
+fn decke_aus_waenden() {
+    check_parity(
+        "decke-aus-waenden",
+        "„Decke aus Wänden“ (#317, Zauberstab): ein Rechteck aus Wänden von 6 × 4 m, durch eine          Wand mit T-Anschlüssen in zwei Räume geteilt, die rechte Wand zum Halbkreis gekrümmt;          eine Decke an den Innenkanten des linken Raums, eine an den Achsen des rechten, eine an          den Außenkanten, darin eine Aussparung aus dem rechten Raum, dann ein Klick außerhalb          (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [
+                        wall([0.0, 0.0], [6.0, 0.0]),
+                        wall([6.0, 0.0], [6.0, 4.0]),
+                        wall([6.0, 4.0], [0.0, 4.0]),
+                        wall([0.0, 4.0], [0.0, 0.0])
+                    ],
+                    "closed"
+                ]),
+            ),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([3.0, 0.0], [3.0, 4.0]),
+                    json!({
+                        "start": [],
+                        "end": [],
+                        "startOnBody": ["wall-001"],
+                        "endOnBody": ["wall-003"],
+                    }),
+                )]),
+            ),
+            call(
+                "curveWall",
+                json!([{ "wallId": "wall-002", "through": [8.0, 2.0] }]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([1.0, 2.0], "inside", None)]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([4.5, 2.0], "axis", None)]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([1.0, 2.0], "outside", None)]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([4.5, 2.0], "inside", Some("slab-003"))]),
+            ),
+            call(
+                "createSlabFromWalls",
+                json!([magic_wand([10.0, 10.0], "inside", None)]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// The polygon `points` as „Polygon addieren/abziehen“ sends it, each `(point, bulge of the
+/// piece to the next one)`.
+fn polygon_operation(kind: &str, points: &[([f64; 2], f64)]) -> serde_json::Value {
+    let ring: Vec<serde_json::Value> = points
+        .iter()
+        .map(|(point, bulge)| json!({ "point": point, "bulge": bulge }))
+        .collect();
+    json!({ "kind": kind, "ring": ring })
+}
+
+#[test]
+fn polygon_addieren() {
+    check_parity(
+        "polygon-addieren",
+        "„Polygon addieren“ (#310) in einer Decke von 6 × 4 m mit einer Aussparung: ein Anbau mit \
+         Halbkreis am Rand, ein Polygon über der Aussparung (schließt sie teilweise), ein Polygon \
+         an der Aussparung (vergrößert sie), eines abseits (Fehler, die Decke bliebe nicht ein \
+         Stück), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "createSlabCutout",
+                json!([cutout(
+                    "slab-001",
+                    &[[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]]
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation("addPolygon", &[([6.0, 1.0], 1.0), ([6.0, 3.0], 0.0)])
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "addPolygon",
+                        &[
+                            ([2.0, 1.5], 0.0),
+                            ([4.0, 1.5], 0.0),
+                            ([4.0, 2.5], 0.0),
+                            ([2.0, 2.5], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    polygon_operation(
+                        "addPolygon",
+                        &[
+                            ([1.0, 0.5], 0.0),
+                            ([1.5, 0.5], 0.0),
+                            ([1.5, 1.5], 0.0),
+                            ([1.0, 1.5], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "addPolygon",
+                        &[([8.0, 0.0], 0.0), ([9.0, 0.0], 0.0), ([9.0, 1.0], 0.0)]
+                    )
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn polygon_abziehen() {
+    check_parity(
+        "polygon-abziehen",
+        "„Polygon abziehen“ (#310) in einer Decke von 6 × 4 m: ein Rücksprung am Rand, ein Kreis \
+         ganz innen (Aussparung), ein Polygon an dieser Aussparung (verkleinert sie), ein \
+         Halbkreis am Rand, ein Polygon, das die Decke teilt (Fehler), eines, das sie ganz \
+         wegnähme (Fehler), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([4.0, -1.0], 0.0),
+                            ([7.0, -1.0], 0.0),
+                            ([7.0, 1.0], 0.0),
+                            ([4.0, 1.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation("subtractPolygon", &[([1.0, 2.0], 1.0), ([3.0, 2.0], 1.0)])
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    Some(0),
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([2.0, 1.0], 0.0),
+                            ([4.0, 1.0], 0.0),
+                            ([4.0, 3.0], 0.0),
+                            ([2.0, 3.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation("subtractPolygon", &[([2.0, 4.0], 1.0), ([4.0, 4.0], 0.0)])
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([3.5, -1.0], 0.0),
+                            ([4.5, -1.0], 0.0),
+                            ([4.5, 5.0], 0.0),
+                            ([3.5, 5.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([-1.0, -1.0], 0.0),
+                            ([7.0, -1.0], 0.0),
+                            ([7.0, 5.0], 0.0),
+                            ([-1.0, 5.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn kantenwinkel_polygon() {
+    check_parity(
+        "kantenwinkel-polygon",
+        "Kantenwinkel (#313) mit „Polygon addieren/abziehen“ (#310) in einer Decke von 6 × 4 m:          30° an der rechten, -20° an der linken Kante, ein Anbau an der oberen Kante und ein          Rücksprung in der rechten (beide Teile behalten 30°, die Kanten der Polygone bleiben          senkrecht).",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]])]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 1, "angle": 30.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    json!({ "kind": "setEdgeAngle", "edge": 3, "angle": -20.0 })
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "addPolygon",
+                        &[
+                            ([2.0, 3.0], 0.0),
+                            ([4.0, 3.0], 0.0),
+                            ([4.0, 5.0], 0.0),
+                            ([2.0, 5.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+            call(
+                "editSlabOutline",
+                json!([outline_edit(
+                    None,
+                    polygon_operation(
+                        "subtractPolygon",
+                        &[
+                            ([5.0, 1.0], 0.0),
+                            ([7.0, 1.0], 0.0),
+                            ([7.0, 2.0], 0.0),
+                            ([5.0, 2.0], 0.0)
+                        ]
+                    )
+                )]),
+            ),
+        ],
+    );
+}
+
+/// „Gefälle setzen“ of the slope `slope` (ratio) from `start` along `direction`, for the
+/// layer `layer` or the whole slab, in place of the arrow `index` or as a new one (#314).
+fn set_slope(
+    index: Option<u32>,
+    start: [f64; 2],
+    direction: [f64; 2],
+    slope: f64,
+    layer: Option<u32>,
+) -> serde_json::Value {
+    json!([{
+        "slabId": "slab-001",
+        "operation": {
+            "kind": "set",
+            "index": index,
+            "slope": { "start": start, "direction": direction, "slope": slope, "layer": layer },
+        },
+    }])
+}
+
+/// The operation `operation` on the slopes of `slab-001` (#314).
+fn slope_operation(operation: serde_json::Value) -> serde_json::Value {
+    json!([{ "slabId": "slab-001", "operation": operation }])
+}
+
+#[test]
+fn gefaelle_setzen() {
+    check_parity(
+        "gefaelle-setzen",
+        "„Gefälle setzen“ (#314): ein Gefälle der ganzen Decke (die Richtung wird auf Länge 1 \
+         gebracht), eine Schicht, die die Decke nicht hat (Fehler der Prüfung), eine Richtung \
+         ohne Länge (Fehler), dann als Flachdach ein Gefälle unter dem Mindestgefälle an \
+         seiner Stelle (Hinweis), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [1.0, 1.0], [2.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(Some(0), [1.0, 1.0], [1.0, 0.0], 0.02, Some(2)),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [1.0, 1.0], [0.0, 0.0], 0.02, None),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-001"], [{ "key": "function", "value": "flatRoof" }]]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(Some(0), [3.0, 0.5], [-1.0, 1.0], 0.01, Some(1)),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn gefaelle_verschieben() {
+    check_parity(
+        "gefaelle-verschieben",
+        "„Gefälle verschieben“ und „Gefälle drehen“ (#314), dann wandert der Pfeil mit \
+         Verschieben, Drehen und Spiegeln der Decke; ein Pfeil, den es nicht gibt (Fehler).",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [1.0, 1.0], [1.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "move", "index": 0, "offset": [0.5, 0.25] })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "turn", "index": 0, "direction": [0.0, 3.0] })),
+            ),
+            call("moveObjects", json!([["slab-001"], [1.0, 0.5]])),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "rotate", "centre": [0.0, 0.0], "angle": 90.0 },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["slab-001"],
+                    "transformation": { "kind": "mirror", "axis": [[0.0, 0.0], [1.0, 1.0]] },
+                    "copies": 0,
+                }]),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "move", "index": 1, "offset": [1.0, 0.0] })),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn gefaelle_loeschen() {
+    check_parity(
+        "gefaelle-loeschen",
+        "„Gefälle löschen“ (#314): der Pfeil geht und mit ihm `parameters.slopes`; ein zweites \
+         Löschen findet keinen Pfeil (Fehler); Rückgängig bringt ihn zurück.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [2.0, 1.0], [0.0, -1.0], 0.03, None),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "delete", "index": 0 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "delete", "index": 0 })),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn teilungslinie_setzen() {
+    check_parity(
+        "teilungslinie-setzen",
+        "„Teilungslinie setzen“ (#315): eine Kehle quer durch die Decke, je Hälfte ein Pfeil zur \
+         Kehle hin (gültig), ein steilerer zweiter Pfeil (ungleiche Höhe an der Teilungslinie, \
+         Fehler), eine Teilungslinie über den Umriss hinaus und eine im Freien endende \
+         (Fehler), eine ohne Länge (Fehler), dann wandert die Teilungslinie mit dem Verschieben \
+         der Decke; Löschen der Teilungslinie mit zwei Pfeilen (Fehler), Rückgängig und \
+         Wiederholen.",
+        &[
+            call(
+                "createSlab",
+                json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [2.0, 0.0], "to": [2.0, 2.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [0.0, 1.0], [1.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(None, [4.0, 1.0], [-1.0, 0.0], 0.02, None),
+            ),
+            call(
+                "editSlabSlope",
+                set_slope(Some(1), [4.0, 1.0], [-1.0, 0.0], 0.03, None),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [1.0, 0.0], "to": [1.0, 3.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [3.0, 0.0], "to": [3.0, 1.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [1.0, 1.0], "to": [1.0, 1.0]
+                })),
+            ),
+            call("moveObjects", json!([["slab-001"], [1.0, 0.5]])),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// `slab-001` of 4 × 2 m from the origin with a valley across it at x = 2.
+fn slab_with_a_valley() -> [(String, serde_json::Value); 2] {
+    [
+        call(
+            "createSlab",
+            json!([slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]])]),
+        ),
+        call(
+            "editSlabSlope",
+            slope_operation(json!({
+                "kind": "setDivider", "index": null, "from": [2.0, 0.0], "to": [2.0, 2.0]
+            })),
+        ),
+    ]
+}
+
+#[test]
+fn teilungslinie_verschieben() {
+    let [slab, valley] = slab_with_a_valley();
+    check_parity(
+        "teilungslinie-verschieben",
+        "„Teilungslinie verschieben“ (#315): die Kehle um 0,5 m (gültig), dann über den Umriss \
+         hinaus (Fehler der Prüfung), eine Teilungslinie, die die Decke nicht hat (Fehler), \
+         Rückgängig und Wiederholen.",
+        &[
+            slab,
+            valley,
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "moveDivider", "index": 0, "offset": [0.5, 0.0] })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "moveDivider", "index": 0, "offset": [5.0, 0.0] })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "moveDivider", "index": 1, "offset": [0.5, 0.0] })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn teilungslinie_loeschen() {
+    let [slab, valley] = slab_with_a_valley();
+    check_parity(
+        "teilungslinie-loeschen",
+        "„Teilungslinie löschen“ (#315): eine zweite Teilungslinie, die auf der Kehle endet; \
+         die Kehle löschen lässt sie im Freien enden (Fehler der Prüfung), erst die zweite, \
+         dann die Kehle löschen (gültig), eine Teilungslinie, die die Decke nicht mehr hat \
+         (Fehler), Rückgängig und Wiederholen.",
+        &[
+            slab,
+            valley,
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "setDivider", "index": null, "from": [0.0, 1.0], "to": [2.0, 1.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 1 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({ "kind": "deleteDivider", "index": 0 })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn teilungslinie_drehen() {
+    let [slab, valley] = slab_with_a_valley();
+    check_parity(
+        "teilungslinie-drehen",
+        "„Teilungslinie drehen“ (US 50): die Kehle um ihren Anfang, ihr Ende geht an eine \
+         andere Stelle des Umrisses (gültig), dann um ihr Ende über den Umriss hinaus (Fehler \
+         der Prüfung), um einen Punkt, der kein Ende ist (Fehler), und ohne Länge (Fehler), \
+         Rückgängig und Wiederholen.",
+        &[
+            slab,
+            valley,
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [2.0, 0.0], "to": [3.0, 2.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [3.0, 2.0], "to": [5.0, 0.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [1.0, 1.0], "to": [1.0, 2.0]
+                })),
+            ),
+            call(
+                "editSlabSlope",
+                slope_operation(json!({
+                    "kind": "turnDivider", "index": 0, "centre": [2.0, 0.0], "to": [2.0, 0.0]
+                })),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn einfuegen() {
+    check_parity(
+        "einfuegen",
+        "„Kopieren“ und „Einfügen“ (#325): Einfügen ohne Ablage (Fehler), zwei verknüpfte Wände          und eine Decke kopiert und auf demselben Geschoss deckungsgleich eingefügt, eine Wand          ausgeschnitten (Kopieren und Löschen) und zweimal eingefügt, Rückgängig und          Wiederholen, dann ein fehlendes Bauteil und ein fehlendes Geschoss (Fehler).",
+        &[
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call(
+                "createSlab",
+                json!([slab(&[[6.0, 0.0], [9.0, 0.0], [9.0, 2.0], [6.0, 2.0]])]),
+            ),
+            call(
+                "copyToClipboard",
+                json!([["wall-001", "wall-002", "slab-001"]]),
+            ),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call("copyToClipboard", json!([["wall-001"]])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            call("copyToClipboard", json!([["wall-009"]])),
+            call("pasteFromClipboard", json!(["storey-cellar"])),
+        ],
+    );
+}
+
+#[test]
+fn tuer_oberkante_decke() {
+    let mut raised = slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]);
+    raised["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "baseOffset", "value": 0.1 }));
+    check_parity(
+        "tuer-oberkante-decke",
+        "Schwelle der Tür ab Oberkante der Decke (#348): eine Decke mit der Oberkante 0,10 m, \
+         eine Tür in einer Wand über ihr (Bezug Oberkante Decke, der Standard einer neuen Tür) \
+         und eine in einer Wand ohne Decke darunter (Wandunterkante), die Schwellenhöhe 0,02 m, \
+         der Bezug zurück auf Wandunterkante, Rückgängig.",
+        &[
+            call("createSlab", json!([raised])),
+            call("createWall", json!([wall([0.5, 1.0], [3.5, 1.0])])),
+            call("createWall", json!([wall([6.0, 1.0], [9.0, 1.0])])),
+            call("createDoor", json!([door("wall-001", 1.5, "left", "left")])),
+            call("createDoor", json!([door("wall-002", 1.5, "left", "left")])),
+            change_window(
+                "door-001",
+                json!([{ "key": "thresholdHeight", "value": 0.02 }]),
+            ),
+            change_window(
+                "door-001",
+                json!([{ "key": "heightReference", "value": "wallBase" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// „Attribute ändern“ that creates the Window Type `name` with `settings` and no code.
+fn create_window_type(name: &str, settings: serde_json::Value) -> (String, serde_json::Value) {
+    let mut list = vec![json!({ "key": "name", "value": name })];
+    list.extend(settings.as_array().unwrap().iter().cloned());
+    call(
+        "changeCadAttributes",
+        json!([[{ "action": "create", "kind": "windowType", "settings": list }]]),
+    )
+}
+
+#[test]
+fn fenstertyp_anlegen() {
+    check_parity(
+        "fenstertyp-anlegen",
+        "Fenstertypen (#344): zwei Typen ohne Kürzel (nach dem Standardsatz F04, F05), einer mit dem Kürzel F01 \
+         (blockiert), ein Fenster mit Typ aus den Voreinstellungen und seiner Laibung, dann eine \
+         Änderung am Typ, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            create_window_type(
+                "Holz-Metall",
+                json!([
+                    { "key": "frame.depth", "value": 0.09 },
+                    { "key": "interiorAngle", "value": 10 }
+                ]),
+            ),
+            create_window_type("Festverglasung", json!([])),
+            create_window_type("Kopie", json!([{ "key": "code", "value": "F01" }])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    1.5,
+                    json!([{ "key": "typeRef", "value": "window-type-004" }])
+                )]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "window-type-004",
+                    "settings": [{ "key": "frame.depth", "value": 0.12 }],
+                }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn fenstertyp_zuweisen() {
+    check_parity(
+        "fenstertyp-zuweisen",
+        "Typ zuweisen (#344): ein Fenster ohne Typ bekommt den Typ mit Laibung, ein Typ, den es \
+         nicht gibt (blockiert), dann kein Typ: das Fenster behält die Werte seines Typs.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            create_window_type(
+                "Holz-Metall",
+                json!([{ "key": "interiorAngle", "value": 10 }]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "typeRef", "value": "window-type-004" }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "typeRef", "value": "window-type-009" }]),
+            ),
+            change_window("window-001", json!([{ "key": "typeRef", "value": null }])),
+        ],
+    );
+}
+
+#[test]
+fn fenstertyp_loeschen() {
+    check_parity(
+        "fenstertyp-loeschen",
+        "Typ löschen und Standardsatz (#346): das neue Projekt bringt F01–F03 und T01–T03 mit, \
+         zwei Fenster nennen F01; F01 löschen (die Fenster behalten seine Werte und verlieren den \
+         Typ), ein Typ, den es nicht gibt (blockiert), dann einen unbenutzten Typ löschen, \
+         Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.0, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "typeRef", "value": "window-type-001" }]),
+            ),
+            change_window(
+                "window-002",
+                json!([{ "key": "typeRef", "value": "window-type-001" }]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "window-type-001" }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "window-type-009" }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "door-type-003" }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// The wall `wall-001` from (0, 0) to (6, 0), the Window Type „F04 Holz-Metall“ (after the
+/// F01–F03 of the standard set) with a frame 9 cm deep and a reveal of 10° inside, and two
+/// windows of it at 1.5 m and 4.5 m (#345).
+fn two_windows_of_a_type() -> Vec<(String, serde_json::Value)> {
+    let typed = json!([{ "key": "typeRef", "value": "window-type-004" }]);
+    vec![
+        call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+        create_window_type(
+            "Holz-Metall",
+            json!([
+                { "key": "frame.depth", "value": 0.09 },
+                { "key": "interiorAngle", "value": 10 }
+            ]),
+        ),
+        call(
+            "createWindow",
+            json!([window_with("wall-001", 1.5, typed.clone())]),
+        ),
+        call("createWindow", json!([window_with("wall-001", 4.5, typed)])),
+    ]
+}
+
+/// A value of the type of `window-001`, `key`, for „In Typ übernehmen“ and „Auf Typ
+/// zurücksetzen“.
+fn type_value(key: &str) -> serde_json::Value {
+    json!([{ "entityId": "window-001", "key": key }])
+}
+
+#[test]
+fn typ_uebernehmen() {
+    let mut calls = two_windows_of_a_type();
+    calls.extend([
+        change_window(
+            "window-001",
+            json!([{ "key": "interiorAngle", "value": 20 }]),
+        ),
+        call("takeIntoType", type_value("interiorAngle")),
+        call("undo", json!([])),
+        call("redo", json!([])),
+        call("takeIntoType", type_value("width")),
+    ]);
+    check_parity(
+        "typ-uebernehmen",
+        "In Typ übernehmen (#345): ein Fenster überschreibt die Laibung innen seines Typs, der \
+         Wert geht in den Typ (Typ und Fenster in einer Änderung), auch das andere Fenster \
+         bekommt ihn; Rückgängig, Wiederholen; die Breite ist kein Wert des Typs.",
+        &calls,
+    );
+}
+
+#[test]
+fn typ_zuruecksetzen() {
+    let mut calls = two_windows_of_a_type();
+    calls.extend([
+        change_window(
+            "window-001",
+            json!([{ "key": "interiorAngle", "value": 20 }]),
+        ),
+        call("resetToType", type_value("interiorAngle")),
+        call("undo", json!([])),
+        call("redo", json!([])),
+    ]);
+    check_parity(
+        "typ-zuruecksetzen",
+        "Auf Typ zurücksetzen (#345): ein Fenster überschreibt die Laibung innen seines Typs \
+         und setzt sie zurück; Rückgängig, Wiederholen.",
+        &calls,
+    );
+}
+
+#[test]
+fn als_typ_speichern() {
+    check_parity(
+        "als-typ-speichern",
+        "Als Typ speichern (#345): ein Fenster ohne Typ mit Laibung wird der Typ F01, ein \
+         zweites Mal F02; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "interiorAngle", "value": 15 }]),
+            ),
+            call(
+                "saveAsType",
+                json!([{ "entityId": "window-001", "name": "Holz-Metall" }]),
+            ),
+            call(
+                "saveAsType",
+                json!([{ "entityId": "window-001", "name": "Kopie" }]),
+            ),
+            call("undo", json!([])),
         ],
     );
 }

@@ -468,13 +468,13 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
         diagnostic_tuples(&report),
         [
             (
-                Error,
+                ValidationSeverity::Warning,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall length 1"
             ),
             (
-                Error,
+                ValidationSeverity::Warning,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall height 1"
@@ -549,9 +549,18 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
                 "window",
                 vec![
                     ("count", 1.0),
+                    ("frameHeight", 1.98),
+                    ("frameShare", 0.1536),
+                    ("frameWidth", 1.98),
+                    ("glassArea", 3.3856),
                     ("height", 2.0),
                     ("hostCount", 1.0),
                     ("openingArea", 4.0),
+                    ("revealAreaExterior", 2.0),
+                    ("revealAreaInterior", 2.0),
+                    ("roughArea", 4.0),
+                    ("roughHeight", 2.0),
+                    ("roughWidth", 2.0),
                     ("width", 2.0)
                 ]
             ),
@@ -751,13 +760,13 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
         diagnostic_tuples(&report),
         [
             (
-                Error,
+                ValidationSeverity::Warning,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall length 1"
             ),
             (
-                Error,
+                ValidationSeverity::Warning,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall height 1"
@@ -804,9 +813,18 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
             .collect::<Vec<_>>(),
         [
             ("count", 1.0),
+            ("frameHeight", 1.98),
+            ("frameShare", 0.1536),
+            ("frameWidth", 1.98),
+            ("glassArea", 3.3856),
             ("height", 2.0),
             ("hostCount", 0.0),
             ("openingArea", 4.0),
+            ("revealAreaExterior", 2.0),
+            ("revealAreaInterior", 2.0),
+            ("roughArea", 4.0),
+            ("roughHeight", 2.0),
+            ("roughWidth", 2.0),
             ("width", 2.0)
         ]
     );

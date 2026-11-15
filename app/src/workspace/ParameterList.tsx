@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type {
   CadAttributeList,
@@ -7,6 +7,7 @@ import type {
   ProjectUnits,
   TableGrid,
 } from "../backend/BackendClient";
+import { SymbolButton } from "../layout/SymbolButton";
 import { PreviewSelect } from "../preview";
 import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import {
@@ -30,7 +31,7 @@ import "./ParameterList.css";
 /**
  * The building block „Parameterliste“: a form built from a parameter list alone, without
  * code of its own per tool. Each group with a field that applies is a fieldset with its
- * heading (Geometrie, Geschosse, Aufbau, Darstellung; Projektinfo, Einheiten, Höhenbezug;
+ * heading (Geometrie, Geschosse, Aufbau, Darstellung; Projektinfo, Einheiten, Höhenbezug, Gefälle;
  * Allgemein; Oberflächen, with „Außen“ and „Innen“ after the Reference Side, see
  * {@link withWallSides}); a field whose condition does not hold with the fields as they are
  * is left out. Numbers are text fields (lengths in the length unit of the project, see
@@ -48,17 +49,23 @@ import "./ParameterList.css";
  * valid value (no number, outside the bounds, nothing chosen) is marked. What the fields
  * hold is `form`, kept by the caller; each entry goes to `onEdit` with the key and the new
  * text. See {@link changedSettings} for what OK sends.
+ *
+ * A value of a window or door that overrides its type (`origin` `override`, #345) is marked:
+ * its field stands in a group named „<Feld>: überschrieben“, with the buttons „In Typ
+ * übernehmen“ and „Auf Typ zurücksetzen“ beside it where `typeValues` is given.
  */
 export function ParameterList({
   parameters,
   values,
   form,
   onEdit,
+  typeValues,
 }: {
   parameters: readonly ParameterDefinition[];
   values: readonly ObjectParameter[];
   form: ParameterForm;
   onEdit: (key: string, text: string) => void;
+  typeValues?: TypeValueActions;
 }) {
   const units = useUnits();
   const attributes = useCadAttributeLists(
@@ -82,8 +89,8 @@ export function ParameterList({
         return (
           <fieldset key={group} className="parameter-group">
             <legend>{label}</legend>
-            {shown.map((parameter) =>
-              parameter.kind === "table" && parameter.grid != null ? (
+            {shown.map((parameter) => {
+              const field = parameter.kind === "table" && parameter.grid != null ? (
                 <TableGridField
                   key={parameter.key}
                   parameter={parameter}
@@ -113,11 +120,73 @@ export function ParameterList({
                   attributes={attributes}
                   onEdit={(text) => onEdit(parameter.key, text)}
                 />
-              ),
-            )}
+              );
+              const origin = values.find((value) => value.key === parameter.key)?.origin;
+              return origin === "override" ? (
+                <OverriddenField
+                  key={parameter.key}
+                  label={fieldLabel(parameter, units)}
+                  onTake={typeValues === undefined ? undefined : () => typeValues.onTake(parameter.key)}
+                  onReset={typeValues === undefined ? undefined : () => typeValues.onReset(parameter.key)}
+                >
+                  {field}
+                </OverriddenField>
+              ) : (
+                field
+              );
+            })}
           </fieldset>
         );
       })}
+    </div>
+  );
+}
+
+/** What the buttons at a value that overrides the type of a window or door do (#345). */
+export interface TypeValueActions {
+  /** „In Typ übernehmen“ of the value `key`. */
+  readonly onTake: (key: string) => void;
+  /** „Auf Typ zurücksetzen“ of the value `key`. */
+  readonly onReset: (key: string) => void;
+}
+
+/**
+ * The field `children` of a value that overrides the type (#345), marked: a group named
+ * „`label`: überschrieben“, with „In Typ übernehmen“ and „Auf Typ zurücksetzen“ beside the field
+ * where they are given.
+ */
+function OverriddenField({
+  label,
+  onTake,
+  onReset,
+  children,
+}: {
+  label: string;
+  onTake?: () => void;
+  onReset?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="parameter-overridden" role="group" aria-label={`${label}: überschrieben`}>
+      {children}
+      {onTake === undefined || onReset === undefined ? null : (
+        <div className="parameter-type-actions">
+          <SymbolButton
+            icon="take-into-type"
+            name="In Typ übernehmen"
+            size={16}
+            className="btn parameter-type-action"
+            onClick={onTake}
+          />
+          <SymbolButton
+            icon="reset-to-type"
+            name="Auf Typ zurücksetzen"
+            size={16}
+            className="btn parameter-type-action"
+            onClick={onReset}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -209,11 +278,13 @@ function FieldInput({
     );
   }
   if (isNumeric(parameter)) {
+    // A computed value, e.g. the frame size of a window (#333), is shown and not changed.
     return (
       <input
         className="field-input"
         type="text"
         inputMode="decimal"
+        readOnly={parameter.readOnly === true}
         aria-label={label}
         aria-invalid={invalid}
         placeholder={varied ? VARIED : undefined}
@@ -249,6 +320,8 @@ function FieldInput({
       className="field-input"
       aria-label={label}
       aria-invalid={invalid}
+      // A computed choice, e.g. the direction of rotation of a door (#335), is shown only.
+      disabled={parameter.readOnly === true}
       value={text}
       onChange={(event) => onEdit(event.target.value)}
     >

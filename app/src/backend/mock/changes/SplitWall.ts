@@ -2,11 +2,13 @@ import type { ProjectState, SceneWall, WallEnd, WallEndRef, WallSplit } from "..
 import { axisLength, onLineOfAxis } from "../../../plan/WallPlan";
 import { sameEnd, unmetConnections } from "../Connections";
 import { blockedBy, changedTo, invalid, nextWall, type MockChange } from "../MockProject";
+import { withOpeningsInParts } from "../Openings";
 import { rebuiltMesh } from "../Scene";
 
 /**
- * Splits a wall of the scenes like the kernel, without rounding and without windows and
- * doors, which the mock does not know: the wall keeps its ID up to the target, the new wall
+ * Splits a wall of the scenes like the kernel, without rounding: the wall keeps its ID up to
+ * the target, its windows and doors from `distance` on go into the new wall (see
+ * `withOpeningsInParts`, an opening that no longer fits gets the warning), the new wall
  * (the next wall ID, never given out again) runs from there to the old end with its
  * thickness and reference side, after the walls of its scene, with a mesh of the height and
  * elevation of the old one (see `mockWallMesh`). Both are connected at the target and to
@@ -71,7 +73,7 @@ export function splitWall({ wallId, distance, target, connections = [] }: WallSp
         const mesh = scene.meshes.find((candidate) => candidate.entityId === wallId);
         const here = scene.walls.some((candidate) => candidate.entityId === wallId);
         return {
-          ...scene,
+          ...withOpeningsInParts(scene, wallId, [[distance, newId]]),
           walls: [...scene.walls.map(after), ...(here ? [second] : [])],
           meshes: [
             ...scene.meshes.map((other) =>

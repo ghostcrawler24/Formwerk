@@ -31,7 +31,7 @@ export function Commands() {
 
 /**
  * The menus of the shell in the title bar (#206): the offered actions placed in a menu
- * ({@link placeOf}) are its entries, „Projekt“, „Attribute“ and „Einstellungen“ in this order
+ * ({@link placeOf}) are its entries, „Projekt“, „Bearbeiten“, „Attribute“ and „Einstellungen“ in this order
  * and only if one of them has an entry. Without entries there is nothing.
  */
 export function Menus() {

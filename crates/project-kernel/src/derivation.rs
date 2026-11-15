@@ -3,10 +3,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
+use crate::component::opening::typed::{
+    OpeningParameters, derive_opening_parameters, hosted_derivation_input,
+};
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::hatch_orientation::{HatchFrame, HatchOrientation, layer_hatch_orientation};
-use crate::intersection_group::{intersected_connections, layer_derivation_input};
+use crate::intersection_group::{
+    intersected_connections, intersected_slabs, join_bodies, layer_derivation_input,
+};
 use crate::numerical_interpretation::{
     number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
     wall_inclination, wall_reference_side, wall_top_storey,
@@ -29,6 +34,8 @@ const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v
 /// parameters as long as they are readable, and every wall without them has a Validation
 /// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
+    let slabs = join_bodies(snapshot, &ComponentKind::Slab);
+    let openings = derive_opening_parameters(snapshot);
     snapshot
         .objects()
         .iter()
@@ -47,6 +54,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
             )?;
             let connections = wall_connections(json).unwrap_or_default();
             let intersected_connections = intersected_connections(snapshot, json, &connections);
+            let intersected_slabs = intersected_slabs(snapshot, json, &slabs);
 
             Some(WallParameters {
                 entity_id: object.id().to_string(),
@@ -67,18 +75,53 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                     object.id(),
                     DerivedOutputKind::WallParameters,
                     &format!(
-                        "{}{}{}{}{}",
+                        "{}{}{}{}{}{}{}",
                         record.text(),
                         cad_derivation_input(snapshot, json),
                         storey_derivation_input(snapshot, json),
                         layer_derivation_input(snapshot, json),
-                        partner_derivation_input(snapshot, &connections)
+                        partner_derivation_input(snapshot, &connections),
+                        met_derivation_input(snapshot, &intersected_slabs),
+                        hosted_derivation_input(snapshot, object.id()),
                     ),
                 ),
+                openings: openings
+                    .iter()
+                    .filter(|opening| opening.host_id() == object.id())
+                    .cloned()
+                    .collect(),
                 connections,
                 intersected_connections,
+                intersected_slabs,
                 side_surfaces: wall_side_surfaces(snapshot, json),
             })
+        })
+        .collect()
+}
+
+/// The derivation input of the walls or slabs `ids` a slab or wall is cut against where they
+/// meet (#316), each in their order: its Project Record's text, its CAD Attribute entries,
+/// its Storeys and its Layer's intersection group and visibility, and for a wall those of the
+/// walls it is connected to, since its corners shape the cut. One that does not exist adds
+/// nothing.
+pub(crate) fn met_derivation_input(snapshot: &ProjectSnapshot, ids: &[String]) -> String {
+    ids.iter()
+        .filter_map(|id| {
+            let object = snapshot.objects().iter().find(|object| object.id() == id)?;
+            let record = snapshot.record(object.record_path())?;
+            let json = record.json()?;
+            let partners = if object.kind() == &ComponentKind::Wall {
+                partner_derivation_input(snapshot, &wall_connections(json).unwrap_or_default())
+            } else {
+                String::new()
+            };
+            Some(format!(
+                "\n# meets {id}\n{}{}{}{}{partners}",
+                record.text(),
+                cad_derivation_input(snapshot, json),
+                storey_derivation_input(snapshot, json),
+                layer_derivation_input(snapshot, json),
+            ))
         })
         .collect()
 }
@@ -117,7 +160,10 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
 /// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
 /// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
 /// Since #173 it also holds the intersection group and the visibility of the Layer of the
-/// wall and of each wall it is connected to, but nothing else of a Layer.
+/// wall and of each wall it is connected to, but nothing else of a Layer. Since #316 it holds
+/// the same of every slab the wall meets ([`WallParameters::intersected_slabs`]), and not of
+/// any other slab. Since #331 it holds the Project Record of every window and door the wall
+/// hosts ([`WallParameters::openings`]), and nothing of them for a wall without one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WallParameters {
     entity_id: String,
@@ -135,7 +181,9 @@ pub struct WallParameters {
     cut_contour_line_type: Option<String>,
     metadata: DerivedOutputMetadata,
     intersected_connections: WallConnections,
+    intersected_slabs: Vec<String>,
     side_surfaces: BTreeMap<String, String>,
+    openings: Vec<OpeningParameters>,
 }
 
 /// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
@@ -258,6 +306,21 @@ impl WallParameters {
     /// its end stays square.
     pub fn intersected_connections(&self) -> &WallConnections {
         &self.intersected_connections
+    }
+
+    /// IDs of the slabs the wall is cut against, in the order of the snapshot's 3D Objects
+    /// (#316): those whose bounding box overlaps the wall's with volume, with the wall's foot
+    /// or head from the slab's bottom to its top, and whose Layer intersects with the wall's
+    /// like that of a connected wall (#173). Nothing of it is stored.
+    pub fn intersected_slabs(&self) -> &[String] {
+        &self.intersected_slabs
+    }
+
+    /// The windows and doors the wall hosts whose values are readable, in the order of the
+    /// snapshot's 3D Objects (#331, see [`crate::derive_opening_parameters`]), also those
+    /// that reach beyond the wall: the geometry cuts their holes out of its layers.
+    pub fn openings(&self) -> &[OpeningParameters] {
+        &self.openings
     }
 
     /// ID of the Surface `parameters.sideSurfaces` gives the side `side` of the wall (#187),
@@ -652,6 +715,8 @@ pub enum DerivedOutputKind {
     GeneratedViewGeometry,
     QuantitySummary,
     WallParameters,
+    SlabParameters,
+    OpeningParameters,
 }
 
 impl DerivedOutputKind {
@@ -661,6 +726,8 @@ impl DerivedOutputKind {
             DerivedOutputKind::GeneratedViewGeometry => "generated-view-geometry",
             DerivedOutputKind::QuantitySummary => "quantity-summary",
             DerivedOutputKind::WallParameters => "wall-parameters",
+            DerivedOutputKind::SlabParameters => "slab-parameters",
+            DerivedOutputKind::OpeningParameters => "opening-parameters",
         }
     }
 }

@@ -16,11 +16,19 @@ use crate::ai_access::{AiAccess, LockedForAi, locked_for_ai};
 use crate::cad_attribute_change::CadAttributeEdit;
 use crate::change_description::ChangeWork;
 use crate::change_summary::{ChangeEntry, change_summary};
+use crate::component::slab::outline::OutlinePoint;
 use crate::connection::WallConnections;
 use crate::corner_move::CornerMove;
 use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
+use crate::opening_flip::OpeningFlip;
+use crate::opening_move::OpeningMove;
+use crate::opening_multiply::MultiplyOpening;
+use crate::opening_rehost::OpeningRehost;
 use crate::restoration::undo_and_redo;
+use crate::slab_cutout::NewSlabCutout;
+use crate::slab_edit::SlabOutlineEdit;
+use crate::slab_from_walls::SlabFromWalls;
 use crate::storey_change::StoreyEntry;
 use crate::transform::ObjectTransform;
 use crate::wall_adjust::WallAdjust;
@@ -51,7 +59,7 @@ pub enum ProjectChange {
     /// plan, the other end and z stay; windows and doors keep their distance from the start
     /// of the axis. The wall ends connected to the moved end go along and stay connected; at
     /// the target the moved ends are connected to the wall ends the change names. An ID that
-    /// is no wall is an invalid change; a wall of length zero, an opening that no longer fits
+    /// is no wall is an invalid change; a wall of length zero
     /// or a wall end to connect to that does not lie at the target is blocked.
     MoveCorner(CornerMove),
     /// „Wand teilen“: a new point on the axis of a wall, at a distance from its start between
@@ -61,9 +69,9 @@ pub enum ProjectChange {
     /// end go over to the new wall, and at the target both are connected to the wall ends
     /// the change names. Windows and doors whose centre lies beyond the new point go into
     /// the new wall. An ID that is no wall, an arc wall (comes later), a distance not between
-    /// the ends and a target on the line of the axis (no new corner) are an invalid change; an opening that no
-    /// longer fits into its half or a wall end to connect to that does not lie at the
-    /// target is blocked.
+    /// the ends and a target on the line of the axis (no new corner) are an invalid change; a
+    /// wall end to connect to that does not lie at the target is blocked. An opening that no
+    /// longer fits into its half stays and gets a Validation Warning (ADR 0014).
     SplitWall(WallSplit),
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
@@ -154,7 +162,7 @@ pub enum ProjectChange {
     /// end strictly between the ends of the crossing wall is connected to it as a T, one on
     /// an end of it as a corner. An ID that is no wall, an arc wall (comes later), a point
     /// not between the ends and no crossing wall are an invalid change; a window or door in
-    /// the part cut off is blocked.
+    /// the part cut off stays and gets a Validation Warning (ADR 0014).
     TrimWall(WallTrim),
     /// „Teilen“: each wall of `entity_ids` (at least one) whose reference line the infinite
     /// line through the two points `line` (`[[x, y]; 2]` in metres) crosses, strictly
@@ -165,7 +173,8 @@ pub enum ProjectChange {
     /// of the old end go over to the last part, windows and doors go into the part in which
     /// their centre lies. A wall the line does not cross stays. No ID, an ID that is no wall,
     /// a line of two same points and a line that crosses none of the walls are an invalid
-    /// change; an opening that no longer fits into its part is blocked.
+    /// change; an opening that no longer fits into its part stays and gets a Validation
+    /// Warning (ADR 0014).
     SplitObjects {
         entity_ids: Vec<String>,
         line: [[f64; 2]; 2],
@@ -176,7 +185,7 @@ pub enum ProjectChange {
     /// connections at its ends stay; a T joint on its body whose end no longer lies on the
     /// reference line dissolves. An ID that is no wall, an axis of length zero and a point on
     /// the line of the axis outside its ends are an invalid change; an opening that no longer
-    /// fits is blocked.
+    /// fits stays and gets a Validation Warning (ADR 0014).
     CurveWall(WallCurve),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with
@@ -184,7 +193,9 @@ pub enum ProjectChange {
     RestoreRecords(Vec<RecordRestoration>),
     /// „CAD-Attribute ergänzen“ for a project from M1 or M2: without any file under `cad/`
     /// it gets the standard set of a new project, and every 3D Object without `layerRef`
-    /// gets the Layer „Wand“ (else the first Layer). A project that has both stays as it is.
+    /// gets the Layer „Wand“ (else the first Layer); every slab in the old format
+    /// (`parameters.size`, US 78) is written as an outline. A project that has all of it
+    /// stays as it is.
     /// It mends errors and makes none: other Validation Errors the project has already do
     /// not block it, only one it would add.
     CompleteCadAttributes,
@@ -217,6 +228,116 @@ pub enum ProjectChange {
     /// apply, and only a Validation Error the project lacks before blocks it. A path
     /// without a record and `id-counters.json` are an invalid change.
     ReplaceRecords(Vec<RecordReplacement>),
+    /// „Decke anlegen“ (#303): a new slab with its outline standing on a Storey (see
+    /// [`NewSlab`]), with a new ID, in [`ChangeOutcome::new_entity_ids`]. An outline with
+    /// fewer than three points, without area or crossing itself, and a Base Storey the
+    /// project lacks are Validation Errors that block it; an unknown key or a value of the
+    /// wrong kind is an invalid change.
+    CreateSlab(NewSlab),
+    /// „Aussparung anlegen“ (#307): a ring becomes a cut-out of a slab, through all its
+    /// layers, written into its record only (see [`NewSlabCutout`]). A ring that overlaps or
+    /// touches cut-outs merges with them; one that touches the outline becomes an
+    /// indentation of it. A ring outside the slab or reaching beyond its outline is an
+    /// invalid change.
+    CreateSlabCutout(NewSlabCutout),
+    /// „Umriss bearbeiten“ (#309): an operation on the outline or a cut-out of a slab (see
+    /// [`SlabOutlineEdit`]), written into its record only; the Undo Step is named after the
+    /// operation, e.g. „Punkt einfügen“. The result is normalised like a new cut-out: a
+    /// cut-out the edit brings onto or beyond the outline becomes an indentation of it. A
+    /// point, edge or cut-out the slab lacks, a ring that would cross itself and deleting one
+    /// of the last three points are an invalid change.
+    EditSlabOutline(SlabOutlineEdit),
+    /// „Decke aus Wänden“ (#317, Zauberstab): a new slab whose outline is the smallest area
+    /// round a point that the walls of a Storey enclose, along their inner faces, outer faces
+    /// or axes; with a slab as target a cut-out of it instead (see [`SlabFromWalls`]). A
+    /// point in a wall or in no enclosed area is an invalid change; the outline is checked as
+    /// with „Decke anlegen“ and „Aussparung anlegen“.
+    CreateSlabFromWalls(SlabFromWalls),
+    /// „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
+    /// the operation on the slope arrows of a slab (see [`crate::SlopeOperation`]), in
+    /// `parameters.slopes` of its record; see `slab_slope.rs`. A layer the slab lacks and a
+    /// second slope without slope dividers are Validation Errors that block it; an ID that is
+    /// no slab, an index without a slope, a direction without length and a negative slope
+    /// are an invalid change.
+    EditSlabSlope(crate::SlabSlopeEdit),
+    /// „Einfügen“ (#325): copies of the components of the Zwischenablage `clipboard` (see
+    /// [`crate::Clipboard`]), as they were when copied, on the Storey `storey`, as with „Auf
+    /// Geschoss kopieren“ to that one Storey: the same place in plan, the same offset from the
+    /// Storey, new IDs in [`ChangeOutcome::new_entity_ids`], connected among themselves as their
+    /// originals were and to nothing else. On the Storey they were copied from they lie on
+    /// their originals. An unknown Storey and a Base Storey or Top Storey the project no
+    /// longer has are an invalid change.
+    Paste {
+        clipboard: crate::Clipboard,
+        storey: String,
+    },
+    /// „Fenster anlegen“ (#331): a new window in a wall, at the distance of its anchor point
+    /// along the axis, with its exterior side and the values of the presets (see
+    /// [`crate::NewWindow`]), in one file in the folder of the wall, with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`]. A host that is no wall, an unknown key or a value of
+    /// the wrong kind is an invalid change; an overlap with another opening of the wall is a
+    /// Validation Error that blocks it, a window reaching beyond the wall only a warning.
+    CreateWindow(crate::NewWindow),
+    /// „Öffnung verschieben“ (#337): the windows and doors of the moves get a new centre along
+    /// their wall, in one change; only `parameters.opening.centerDistanceAlongHost` of their
+    /// files changes. An ID that is no window or door, a centre that is not finite and no move
+    /// at all are an invalid change; an opening that reaches beyond its wall only gets a
+    /// Validation Warning, an overlap with another opening is a Validation Error that blocks
+    /// it (ADR 0014).
+    MoveOpenings(Vec<OpeningMove>),
+    /// „Öffnung multiplizieren“ (#339): `count` copies of a window or door along its wall at
+    /// `distance` from each other, each a file of its own with a new ID in the folder of the
+    /// wall (in [`ChangeOutcome::new_entity_ids`]); only the centre differs from the original.
+    /// An ID that is no window or door, no copy at all and a distance that is not finite are
+    /// an invalid change; a copy that reaches beyond the wall only gets a Validation Warning,
+    /// one that overlaps another opening is a Validation Error that blocks the whole change
+    /// (ADR 0014).
+    MultiplyOpening(MultiplyOpening),
+    /// „In andere Wand verschieben“ (#338): a window or door goes into another wall and keeps
+    /// its ID and values. `references.hostRef` names the new wall, its file goes into the
+    /// folder of that wall (the old file is gone) and its centre along the new wall is given.
+    /// A wall running the other way swaps the sides, so that the side in the room stays. An ID
+    /// that is no window or door, a host that is no wall and a centre that is not finite are an
+    /// invalid change; an opening reaching beyond the new wall only gets a Validation Warning,
+    /// an overlap with another opening of it is a Validation Error that blocks it (ADR 0014).
+    RehostOpening(OpeningRehost),
+    /// „Tür anlegen“ (#335): a new door in a wall, at the distance of its anchor point along
+    /// the axis, with its hinge side and swing side from the quadrant of the second click and
+    /// the values of the presets (see [`crate::NewDoor`]), in one file in the folder of the
+    /// wall, with a new ID in [`ChangeOutcome::new_entity_ids`]. A host that is no wall, an
+    /// unknown key or a value of the wrong kind is an invalid change; an overlap with another
+    /// opening of the wall is a Validation Error that blocks it, a door reaching beyond the
+    /// wall only a warning.
+    CreateDoor(crate::NewDoor),
+    /// „In Wand einpassen“ (#347): the windows and doors with these IDs that reach beyond their
+    /// wall are brought into it, in one change: the centre is shifted into the wall, and the
+    /// width or the height is shrunk only where the opening is wider or taller than the wall,
+    /// the anchor stays. An opening that fits stays as it is. No ID and an ID that is no
+    /// window or door are an invalid change; an overlap with another opening afterwards is a
+    /// Validation Error that blocks it (ADR 0014).
+    FitOpenings(Vec<String>),
+    /// „Links/rechts spiegeln“ and „Aufschlag wechseln“ (#342): windows and doors change their
+    /// settings under a title of their own (see [`OpeningFlip`]). A door swaps its hinge side or
+    /// its swing side, a window mirrors its division with the hinge of every field. An ID that
+    /// is no window or door and a swing of a window are an invalid change.
+    FlipOpenings(OpeningFlip),
+    /// „Auf Typ zurücksetzen“ (#345): the value `key` of a window or door with a type leaves
+    /// its file, so that it reads the value of its type again; only its file changes, and none
+    /// if it does not override the value. A key that is no value of a type, an ID that is no
+    /// window or door and one without a type are an invalid change.
+    ResetToType(crate::OpeningTypeValue),
+    /// „In Typ übernehmen“ (#345): the value `key` of a window or door goes into its type and
+    /// leaves its file, in one change of the file of the types and of the window; every window
+    /// of the type that does not override the value gets it. None if the window does not
+    /// override it. A key that is no value of a type, an ID that is no window or door, one
+    /// without a type and a value that does not apply to the type are an invalid change.
+    TakeIntoType(crate::OpeningTypeValue),
+    /// „Als Typ speichern“ (#345): a new Window or Door Type of the values of a window or
+    /// door, with the next ID (in [`ChangeOutcome::new_entity_ids`]) and the next code of its
+    /// kind and the name given, at the end of the file of its kind; the window names it and
+    /// loses the values, so that it looks as before. An ID that is no window or door is an
+    /// invalid change.
+    SaveAsType(crate::OpeningTypeSave),
 }
 
 /// Input of „Wand anlegen“, in metres.
@@ -241,6 +362,21 @@ pub struct NewWall {
     /// the through wall between its ends, or a partner that is no wall, is a Validation
     /// Error.
     pub connections: WallConnections,
+}
+
+/// Input of „Decke anlegen“, in metres.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewSlab {
+    /// ID of the Base Storey. The top of the slab lies on its elevation.
+    pub base_storey: String,
+    /// The outline in plan, a closed ring of points in the project's frame, the last one
+    /// joined back to the first (`placement.outline`, ADR 0013).
+    pub outline: Vec<OutlinePoint>,
+    /// The parameters of the slab's Main Node, by the keys of its parameter list (see
+    /// [`crate::parameter_list`]), written in this order, e.g. `thickness`, or `structure`
+    /// `assembly` with `assemblyRef`. Without `layerRef` the slab goes on the Layer „Wand“,
+    /// else on the first.
+    pub parameters: Vec<ParameterSetting>,
 }
 
 /// Whether a change reached the project folder.

@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { ProjectState, ProjectStorey, SceneMesh, SceneWall } from "../backend/BackendClient";
+import type {
+  ProjectState,
+  ProjectStorey,
+  SceneMesh,
+  SceneOpening,
+  SceneSlab,
+  SceneWall,
+} from "../backend/BackendClient";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -12,6 +19,7 @@ import type {
 } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
+import { useClipboardActions } from "./Clipboard";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useEditActions } from "./EditActions";
@@ -37,6 +45,8 @@ import type { PointerField } from "./PointerField";
 import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
 import { useUserOriginAction } from "./UserOriginAction";
 import { useWallInfobox } from "./WallInfobox";
+import { useSlabInfobox } from "./SlabInfobox";
+import { useWindowInfobox } from "./WindowInfobox";
 
 export type { SegmentChoice } from "./ToolRegistry";
 
@@ -201,6 +211,10 @@ export function useTools({
   scene: SelectableScene & {
     readonly meshes: readonly SceneMesh[];
     readonly walls: readonly SceneWall[];
+    /** The slabs of the view (#303); none where the scene has none. */
+    readonly slabs?: readonly SceneSlab[] | null;
+    /** The windows and doors of the view (#331); none where the scene has none. */
+    readonly openings?: readonly SceneOpening[] | null;
   };
   cancelInputSignal: number;
   /**
@@ -262,6 +276,8 @@ export function useTools({
   } = useEditActions({
     selection,
     walls: scene.walls,
+    slabs: scene.slabs ?? undefined,
+    openings: scene.openings ?? undefined,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,
@@ -311,7 +327,7 @@ export function useTools({
     setTrack(EMPTY_TRACK);
     return keptPoints.length > 0;
   };
-  /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
+  /** Opens the settings dialog for the components `entityIds`, e.g. walls, slabs, windows. */
   const openSettings = useObjectSettingsDialog(onChanged);
 
   // The instances of the last render, and how to switch tools then: the Pipette takes the
@@ -320,8 +336,19 @@ export function useTools({
   const latestSwitchTo = useRef<(next: ToolId) => void>(() => {});
   const pipetteTarget = () =>
     latestInstances.current.findIndex((instance) => instance.presets !== undefined);
+  // The tool with the presets of the slab, window (#332) or another kind, by its `tool`.
+  const componentTarget = (tool: string) =>
+    latestInstances.current.findIndex((instance) => instance.componentPresets?.tool === tool);
   const eyedropper = useEyedropper({
     walls: scene.walls,
+    slabs: scene.slabs ?? [],
+    openings: scene.openings ?? [],
+    saveComponentPresets: (tool, settings) => {
+      const presets = latestInstances.current[componentTarget(tool)]?.componentPresets;
+      return presets === undefined
+        ? Promise.resolve({ status: "ok", data: null })
+        : presets.savePresets(settings);
+    },
     savePresets: (settings) => {
       const presets = latestInstances.current[pipetteTarget()]?.presets;
       if (presets === undefined) {
@@ -329,7 +356,10 @@ export function useTools({
       }
       return presets.savePresets(settings);
     },
-    onPicked: () => latestSwitchTo.current(REGISTRY[pipetteTarget()].id as ToolId),
+    onPicked: (tool) =>
+      latestSwitchTo.current(
+        REGISTRY[tool === "wall" ? pipetteTarget() : componentTarget(tool)].id as ToolId,
+      ),
     handleChange,
   });
   // The component under the pointer, as the last move reported it (#199).
@@ -415,7 +445,7 @@ export function useTools({
   // The list never changes, so the actions are offered in the same order on every render.
   for (const [index, description] of REGISTRY.entries()) {
     const id = description.id as ToolId;
-    const { presets } = instances[index];
+    const presets = instances[index].presets ?? instances[index].componentPresets;
     useAction({
       ...description.action,
       group: "tool",
@@ -503,7 +533,7 @@ export function useTools({
       if (selection.ids.size > 0) {
         openSettings([...selection.ids]);
       } else {
-        current.presets?.open();
+        (current.presets ?? current.componentPresets)?.open();
       }
     },
   });
@@ -525,6 +555,13 @@ export function useTools({
     handleChange,
   });
   const layers = useLayerEntries({ walls: scene.walls, handleChange });
+  // Kopieren, Ausschneiden and Einfügen (#325), with „Auswahl“, which takes the pasted ones.
+  const clipboard = useClipboardActions({
+    storeyId,
+    selection,
+    before: () => switchTo(DEFAULT_TOOL),
+    handleChange,
+  });
   const contextPick = useContextPick({
     cancels: [userOrigin.cancel, endOver, ...instances.map((instance) => instance.cancel)],
     clearTrack,
@@ -534,6 +571,7 @@ export function useTools({
     openSettings,
     comparable,
     selectSame,
+    clipboard,
     layers,
   });
 
@@ -544,6 +582,22 @@ export function useTools({
     wallTool: current.presets ?? null,
     onChange: cancelEdit,
     switchReferenceSide: () => runEditAction(REFERENCE_SIDE_ACTION),
+    handleChange,
+  });
+
+  // The fields of the infobox for the selected slab (#305).
+  useSlabInfobox({
+    selection,
+    slabs: scene.slabs,
+    onChange: cancelEdit,
+    handleChange,
+  });
+
+  // The fields of the infobox for the selected window (#332).
+  useWindowInfobox({
+    selection,
+    openings: scene.openings,
+    onChange: cancelEdit,
     handleChange,
   });
 

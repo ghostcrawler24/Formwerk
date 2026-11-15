@@ -3,12 +3,16 @@
 //! ends of its layers at a free end, each as its own line; a wall below the cut plane its
 //! view line. Together they draw the same as the outlines of the cut areas.
 
-use geometry::{PlanCut, PlanLine, PlanLineKind, WallBody, WallCorner, WallEnd, WallTee};
+use geometry::{
+    PlanCut, PlanLine, PlanLineKind, Reveal, WallBody, WallCorner, WallEnd, WallOpening, WallTee,
+};
+use project_kernel::WallSide;
 
 /// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
 /// below y = 0): plaster 0.25, concrete 0.5, plaster 0.125.
 fn wall() -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
@@ -34,6 +38,7 @@ fn wall() -> WallBody {
 /// `<entity_id>-material-<index>`.
 fn layered(entity_id: &str, start: [f64; 2], end: [f64; 2], layers: &[(f64, u32)]) -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: entity_id.to_string(),
         axis_start: [start[0], start[1], 0.0],
         axis_end: [end[0], end[1], 0.0],
@@ -525,4 +530,174 @@ fn the_lines_draw_the_same_as_the_outlines_of_the_cut_areas() {
         inclination: 10.0,
         ..layered("wall-a", [0.0, 0.0], [4.0, 0.0], &[(0.1, 100), (0.2, 500)])
     });
+
+    // A window through two layers (#331), and one in the quarter arc on its chord.
+    let window = |ends| WallOpening {
+        entity_id: "window-001".to_string(),
+        ends,
+        bottom: 0.5,
+        top: 2.0,
+        exterior_side: None,
+        reveal: Default::default(),
+    };
+    assert_draws_like_the_cut_areas(&WallBody {
+        openings: vec![window([[1.0, 0.0], [2.2, 0.0]])],
+        ..layered("wall-a", [0.0, 0.0], [4.0, 0.0], &[(0.1, 100), (0.2, 500)])
+    });
+    let on_the_arc = |angle: f64| [8.0 - 4.0 * angle.cos(), 4.0 * angle.sin()];
+    assert_draws_like_the_cut_areas(&WallBody {
+        openings: vec![window([on_the_arc(0.5), on_the_arc(0.8)])],
+        ..quarter.clone()
+    });
+}
+
+#[test]
+fn a_splayed_reveal_bends_in_contour_and_a_rebate_shows_its_step_on_the_boundary() {
+    // #343: three layers of 0.1, 0.15 and 0.05 m round the axis (faces at 0.15, 0.05, -0.1,
+    // -0.15), the window outside on the left with its reveal splayed by 45° on both sides of
+    // the middle of the wall (the axis) and a rebate of 0.04 m in the outer layer.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[1.4, 0.0], [2.6, 0.0]],
+            bottom: 0.9,
+            top: 2.1,
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal {
+                exterior_angle: 45.0,
+                interior_angle: 45.0,
+                rebate_depth: 0.04,
+                ..Reveal::default()
+            },
+        }],
+        ..layered(
+            "wall-a",
+            [0.0, 0.0],
+            [4.0, 0.0],
+            &[(0.1, 100), (0.15, 500), (0.05, 100)],
+        )
+    };
+
+    assert_draws_like_the_cut_areas(&wall);
+    let lines = plan_lines(&wall, 1.0);
+    let has_contour = |points: &[[f64; 2]]| {
+        lines.iter().any(|line| {
+            line.kind == PlanLineKind::Contour
+                && line.points.len() == points.len()
+                && line
+                    .points
+                    .iter()
+                    .zip(points)
+                    .all(|(p, q)| (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9)
+        })
+    };
+    // The reveal of the middle layer bends at the axis, where the hole is 1.4 to 2.6.
+    assert!(
+        has_contour(&[[1.3, -0.1], [1.4, 0.0], [1.35, 0.05]]),
+        "{lines:#?}"
+    );
+    // The outer layer stands 0.04 m into the hole: contour along the boundary up to it.
+    assert!(has_contour(&[[1.35, 0.05], [1.39, 0.05]]), "{lines:#?}");
+}
+
+#[test]
+fn the_strip_of_a_wrapped_layer_on_a_splayed_reveal_is_contour() {
+    // #302: the layers of the test above, the reveal splayed by 45° from the middle of the
+    // frame (y = 0 to -0.06, bend at -0.03); the outer layer (0.15 to 0.05) wraps round into
+    // the reveal, on the middle layer from y = 0.05 to the frame at y = 0, 0.1 m thick.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[1.4, 0.0], [2.6, 0.0]],
+            bottom: 0.9,
+            top: 2.1,
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal {
+                exterior_angle: 45.0,
+                interior_angle: 45.0,
+                wrap_layer: Some(0),
+                frame: Some([0.0, -0.06]),
+                ..Reveal::default()
+            },
+        }],
+        ..layered(
+            "wall-a",
+            [0.0, 0.0],
+            [4.0, 0.0],
+            &[(0.1, 100), (0.15, 500), (0.05, 100)],
+        )
+    };
+
+    assert_draws_like_the_cut_areas(&wall);
+    let lines = plan_lines(&wall, 1.0);
+    let has_contour = |points: &[[f64; 2]]| {
+        lines.iter().any(|line| {
+            line.kind == PlanLineKind::Contour
+                && line.points.len() == points.len()
+                && line
+                    .points
+                    .iter()
+                    .zip(points)
+                    .all(|(p, q)| (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9)
+        })
+    };
+    assert!(
+        has_contour(&[
+            [1.37, 0.0],
+            [1.47, 0.0],
+            [1.42, 0.05],
+            [1.32, 0.05],
+            [1.37, 0.0]
+        ]),
+        "{lines:#?}"
+    );
+    assert!(
+        has_contour(&[
+            [2.53, 0.0],
+            [2.63, 0.0],
+            [2.68, 0.05],
+            [2.58, 0.05],
+            [2.53, 0.0]
+        ]),
+        "{lines:#?}"
+    );
+}
+
+#[test]
+fn a_window_the_plane_passes_through_ends_the_layers_at_its_reveals_in_contour() {
+    // #331: a wall of one layer with a window from 1.4 to 2.6 shows contour along its faces
+    // up to the window and across the wall at both reveals.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[1.4, 0.0], [2.6, 0.0]],
+            bottom: 0.9,
+            top: 2.1,
+            exterior_side: None,
+            reveal: Default::default(),
+        }],
+        ..layered("wall-a", [0.0, 0.0], [4.0, 0.0], &[(0.24, 100)])
+    };
+
+    let lines = plan_lines(&wall, 1.0);
+
+    let across_at = |along: f64| {
+        lines.iter().any(|line| {
+            line.kind == PlanLineKind::Contour
+                && line.points.len() == 2
+                && line
+                    .points
+                    .iter()
+                    .all(|point| (point[0] - along).abs() < 1e-9)
+        })
+    };
+    assert!(across_at(1.4), "{lines:?}");
+    assert!(across_at(2.6), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .flat_map(|line| &line.points)
+            .all(|point| point[0] <= 1.4 + 1e-9 || point[0] >= 2.6 - 1e-9),
+        "no line within the window: {lines:?}"
+    );
 }

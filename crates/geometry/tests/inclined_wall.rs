@@ -15,6 +15,7 @@ fn quarter_lean() -> f64 {
 /// below y = 0, to its right): plaster 0.25, concrete 0.5.
 fn wall(inclination: f64) -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],

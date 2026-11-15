@@ -78,7 +78,7 @@ test("the topbar shows the actions that name a menu in that menu and the others 
     .getAllByRole("button")
     .filter((button) => button.getAttribute("aria-haspopup") === "menu")
     .map((button) => button.textContent);
-  expect(menus).toEqual(["Projekt", "Attribute", "Einstellungen"]);
+  expect(menus).toEqual(["Projekt", "Bearbeiten", "Attribute", "Einstellungen"]);
   expect(toolButton("Wand")).not.toHaveAttribute("aria-haspopup");
   expect(within(topbar).queryByRole("button", { name: "Layer" })).toBeNull();
   expect(screen.queryByRole("menu")).toBeNull();
@@ -97,6 +97,8 @@ test("the topbar shows the actions that name a menu in that menu and the others 
     "Aufbauten",
     "Linientypen",
     "Layer-Kombinationen",
+    "Fenstertypen",
+    "Türtypen",
     "Ebenen",
     "Oberflächen-Katalog",
   ]);
@@ -147,8 +149,12 @@ test("Projekt-Einstellungen shows info, units and elevation and sends only what 
     within(dialog)
       .getAllByRole("group")
       .map((group) => group.querySelector("legend")?.textContent),
-  ).toEqual(["Projektinfo", "Einheiten", "Höhenbezug"]);
+  ).toEqual(["Projektinfo", "Einheiten", "Höhenbezug", "Gefälle", "Allgemein"]);
   expect(within(dialog).getByRole("textbox", { name: "Projektname" })).toHaveValue("Musterhaus");
+  // #314: the least slope of a flat roof, 1.5 % by default.
+  expect(
+    within(dialog).getByRole("textbox", { name: "Mindestgefälle Flachdach (%)" }),
+  ).toHaveValue("1.5");
   expect(within(dialog).getByRole("textbox", { name: "Bauherr" })).toHaveValue("");
   expect(within(dialog).getByRole("combobox", { name: "Länge" })).toHaveValue("m");
   expect(

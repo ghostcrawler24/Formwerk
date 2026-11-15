@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 
 import type {
   ProjectPenSet,
+  RenovationFilter,
   ProjectState,
   ProjectStorey,
   StoreyScene,
@@ -54,7 +55,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
  * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
- * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Its tools hand the
+ * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Beside it
+ * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
+ * `onRenovationFilterChange` (#326). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -93,6 +96,8 @@ export function FloorPlan({
   selectionTargets,
   penSets,
   onPenSetChange,
+  renovationFilter,
+  onRenovationFilterChange,
   paperScale,
   onPaperScaleChange,
 }: {
@@ -113,6 +118,10 @@ export function FloorPlan({
   penSets: readonly ProjectPenSet[];
   /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
   onPenSetChange: (penSetId: string) => void;
+  /** The Umbau-Filter of the session, which hides components in the plan and in 3D (#326). */
+  renovationFilter: RenovationFilter;
+  /** Takes the Umbau-Filter chosen; the scenes without the hidden components come back. */
+  onRenovationFilterChange: (filter: RenovationFilter) => void;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
@@ -131,7 +140,14 @@ export function FloorPlan({
     storeys,
     onChanged,
   });
-  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within);
+  // The point of the project the plan was last moved to by the panel *Prüfung* (#347).
+  const [centreOn, setCentreOn] = useState<{ point: ProjectPoint; signal: number } | null>(null);
+  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within, (entityId) => {
+    const point = placeOf(scene, entityId);
+    if (point !== null) {
+      setCentreOn((last) => ({ point, signal: (last?.signal ?? 0) + 1 }));
+    }
+  });
   const { userOrigin } = aids;
   // Where the last click in the plan was, in px from its top left corner, for the Pet
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
@@ -153,14 +169,31 @@ export function FloorPlan({
   useLayoutEffect(() => {
     setSegmentAt(segmentOpen ? (at) => at ?? clickAt : null);
   }, [segmentOpen, clickAt]);
-  // The user origin and the Markierungsbereich, if set, in the preview of every tool.
+  // The warning signs of the openings that do not fit their walls (#347), the user origin and
+  // the Markierungsbereich, if set, in the preview of every tool.
+  const warnings = useMemo(
+    (): readonly PreviewShape[] =>
+      (scene.openings ?? []).flatMap((opening) =>
+        opening.warning
+          ? [
+              {
+                kind: "warningSign",
+                point: placeOf(scene, opening.entityId) ?? { x: 0, y: 0 },
+                text: `${opening.entityId} passt nicht in die Wand`,
+              } as const,
+            ]
+          : [],
+      ),
+    [scene],
+  );
   const preview = useMemo(
     (): readonly PreviewShape[] => [
+      ...warnings,
       ...(userOrigin === null ? [] : [{ kind: "userOrigin", point: userOrigin } as const]),
       ...(marquee === null ? [] : [marqueeOutline(marquee.points)]),
       ...tools.preview,
     ],
-    [userOrigin, marquee, tools.preview],
+    [warnings, userOrigin, marquee, tools.preview],
   );
   // The pointer, its place over the plan and its coordinates in the status bar (#197).
   const pointer = usePointerState({ aids, preview, tool: tools.pointerTool });
@@ -234,6 +267,7 @@ export function FloorPlan({
         onDrag={tools.onDrag}
         onScale={followScale}
         showAllSignal={showAllSignal}
+        centreOn={centreOn}
       />
       <div className="floor-plan-navigation">
         <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
@@ -248,6 +282,7 @@ export function FloorPlan({
           chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
           onChoose={onPenSetChange}
         />
+        <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
         {marquee !== null && (
           <button type="button" className="btn" onClick={() => setMarquee(null)}>
             Markierungsbereich entfernen
@@ -337,4 +372,54 @@ function PenSetChoice({
       ))}
     </select>
   );
+}
+
+/** The entries of the choice „Umbau-Filter“ (#326), by the Renovation Status they keep. */
+const RENOVATION_FILTERS: readonly { value: RenovationFilter; label: string }[] = [
+  { value: "all", label: "Alle" },
+  { value: "newAndExisting", label: "Neu und Bestand" },
+  { value: "demolitionAndExisting", label: "Abbruch und Bestand" },
+];
+
+/**
+ * The choice „Umbau-Filter“ at the plan (#326): `chosen` of „Alle“, „Neu und Bestand“ and
+ * „Abbruch und Bestand“; another goes to `onChoose`. What it hides is missing in the plan and
+ * in 3D and cannot be selected. Like the Pen Set it holds for the session, not in the project.
+ */
+function RenovationFilterChoice({
+  chosen,
+  onChoose,
+}: {
+  chosen: RenovationFilter;
+  onChoose: (filter: RenovationFilter) => void;
+}) {
+  return (
+    <select
+      className="field-input floor-plan-pen-set"
+      aria-label="Umbau-Filter"
+      title="Umbau-Filter, nach dem Bauteile im Grundriss und in 3D gezeigt werden"
+      value={chosen}
+      onChange={(event) => onChoose(event.target.value as RenovationFilter)}
+    >
+      {RENOVATION_FILTERS.map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
+ * the ends of a window or door, of the axis of a wall; `null` for another component or one the
+ * scene lacks.
+ */
+function placeOf(scene: StoreyScene, entityId: string): ProjectPoint | null {
+  const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
+  const ends =
+    opening?.ends ?? scene.walls.find((candidate) => candidate.entityId === entityId)?.axis;
+  return ends === undefined
+    ? null
+    : { x: (ends[0][0] + ends[1][0]) / 2, y: (ends[0][1] + ends[1][1]) / 2 };
 }

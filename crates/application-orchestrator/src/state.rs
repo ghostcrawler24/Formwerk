@@ -11,6 +11,7 @@ use project_kernel::{
 use serde::Serialize;
 
 use crate::history::{Direction, History};
+use crate::renovation_filter::RenovationFilter;
 use crate::{AllStoreysScene, GeometryHint, OpenProject, ProjectUnits, StoreyScene};
 
 /// State of the open project after every operation.
@@ -48,6 +49,10 @@ pub struct ProjectState {
     /// them offers none.
     #[specta(optional)]
     pub pen_sets: Vec<ProjectPenSet>,
+    /// The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
+    /// here. Optional in TypeScript, so that a state without it shows „Alle“.
+    #[specta(optional)]
+    pub renovation_filter: RenovationFilter,
 }
 
 /// A Pen Set of the open project, to choose for a floor plan.
@@ -88,6 +93,11 @@ pub struct ProjectDiagnostic {
     pub record_path: Option<String>,
     /// Message of the kernel in its wording (English in M1).
     pub message: String,
+    /// What kind of diagnostic it is, for the UI to tell it apart without its wording, e.g.
+    /// `smallSlope` for the warning of a small slope (#314); left out for most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub code: Option<String>,
 }
 
 /// Level of a [`ProjectDiagnostic`].
@@ -101,8 +111,13 @@ pub enum DiagnosticSeverity {
 }
 
 impl ProjectState {
-    /// The state of the open `project` with its `history`.
-    pub(crate) fn of(project: &OpenProject, history: &History) -> Self {
+    /// The state of the open `project` with its `history`, its scenes shown through the
+    /// Umbau-Filter `renovation_filter`.
+    pub(crate) fn of(
+        project: &OpenProject,
+        history: &History,
+        renovation_filter: RenovationFilter,
+    ) -> Self {
         Self {
             folder: project.snapshot.root().to_path_buf(),
             name: project
@@ -138,6 +153,7 @@ impl ProjectState {
                             entity_id: None,
                             record_path: Some(crate::agent_guide::GUIDE_FILE.to_string()),
                             message: message.clone(),
+                            code: None,
                         }),
                 )
                 .collect(),
@@ -157,6 +173,7 @@ impl ProjectState {
                     name: entry.name().to_string(),
                 })
                 .collect(),
+            renovation_filter,
         }
     }
 }
@@ -171,6 +188,7 @@ impl From<&ValidationDiagnostic> for ProjectDiagnostic {
             entity_id: diagnostic.project_entity_id().map(str::to_string),
             record_path: diagnostic.path().map(format_project_record_path),
             message: diagnostic.message().to_string(),
+            code: diagnostic.code().map(str::to_string),
         }
     }
 }

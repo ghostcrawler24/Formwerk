@@ -111,7 +111,7 @@ async moveObjects(entityIds: string[], offset: [number, number]) : Promise<Resul
  * the axis. The wall ends connected to the corner go along and stay connected; at the
  * target it is connected to the wall ends `cornerMove.connections` (e.g. the end snapped
  * to and the ends connected to it). A move that would give the project a Validation Error
- * (e.g. a wall of length zero, an opening that no longer fits, a wall end to connect to
+ * (e.g. a wall of length zero, a wall end to connect to
  * that does not lie at the target) is `blocked`, nothing is written, and `message` says
  * „Die Ecke wurde nicht verschoben: …“. Either way `state` is the state of the project
  * afterwards. An error means there is no open project, the ID names no wall, or the
@@ -133,7 +133,7 @@ async moveCorner(cornerMove: CornerMove) : Promise<Result<ChangeResult, ErrorMes
  * and to the wall ends `wallSplit.connections` (e.g. the end snapped to and the ends
  * connected to it), the connections of the old end go over to the new wall, and windows
  * and doors go into the half in which their centre lies. A split that would give the
- * project a Validation Error (e.g. an opening that no longer fits into its half, a wall
+ * project a Validation Error (e.g. a wall
  * end to connect to that does not lie at the target) is `blocked`, nothing is written, and
  * `message` says „Die Wand wurde nicht geteilt: …“. Either way `state` is the state of the
  * project afterwards. An error means there is no open project, the ID names no wall, the
@@ -347,7 +347,7 @@ async deleteObjects(entityIds: string[]) : Promise<Result<ChangeResult, ErrorMes
  * the intersection of their axes, each at the end nearer to it, and connects them there
  * (Verknüpfung) in one change, the Undo Step „Schnittpunkt“ (none if it changed nothing).
  * A connection of a moved end to another wall dissolves. The Project Kernel validates the
- * change: a wall without length or an opening that no longer fits is `blocked`, nothing is
+ * change: a wall without length is `blocked`, nothing is
  * written, and `message` reads „Die Wände wurden nicht zum Schnittpunkt geführt: …“. Not
  * exactly two walls, an ID that is no wall and parallel axes are an error with the
  * kernel's text („invalid change: …“), and nothing is written.
@@ -454,6 +454,41 @@ async moveToStoreys(entityIds: string[], storeys: string[], copy: boolean) : Pro
 }
 },
 /**
+ * „Kopieren“ (#325): the 3D Objects `entity_ids` of the open project, with the windows
+ * and doors in them, go into the Zwischenablage of the app as they are now, instead of
+ * what it held; not into the clipboard of the system. It holds while the project is open,
+ * over every change of Storey, and ends when a project is opened or closed. It writes
+ * nothing and is no Undo Step. An error means there is no open project, or none, an
+ * unknown ID, a Subblock without its host or a component without a Base Storey („invalid
+ * change: …“); the Zwischenablage then stays as it was.
+ */
+async copyToClipboard(entityIds: string[]) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("copy_to_clipboard", { entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Einfügen“ (#325): copies of what the Zwischenablage holds on the Storey `storey`, as
+ * with „Auf Geschoss kopieren“: at the same place in plan with the same offset from the
+ * Storey, so on the Storey they were copied from they lie on their originals; new IDs,
+ * connected only among themselves; the created Change Entries name them. Accepted, it is
+ * the Undo Step „Einfügen“, and the Zwischenablage stays; blocked, `message` reads „Die
+ * Bauteile wurden nicht eingefügt: …“. An error means there is no open project, the
+ * Zwischenablage is empty („Die Zwischenablage ist leer.“), an unknown Storey („invalid
+ * change: there is no Storey …“), or the project folder could not be read or written.
+ */
+async pasteFromClipboard(storey: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("paste_from_clipboard", { storey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen
  * of the wall (`tool_presets`) like „Einstellungen ändern“, without its place and
  * geometry: its axis, its arc angle and its Storeys with their offsets stay. A field that
@@ -550,13 +585,285 @@ async createWalls(walls: NewWall[], chain: WallChain) : Promise<Result<ChangeRes
 }
 },
 /**
+ * „Decke anlegen“ (#303): creates a slab in the open project on the Storey
+ * `slab.baseStorey`, its top on the Storey's elevation, with the outline `slab.outline`
+ * (a closed ring of points `[x, y]` in metres with the bulge of the piece to the next
+ * point, 0 straight) and the parameters `slab.parameters` of its Main Node, e.g. the
+ * Werkzeug-Voreinstellungen of the tool `slab` (`tool_presets`). A reference the project
+ * lacks falls back instead of blocking the slab (a Layer to the first Layer, an Assembly
+ * to the standard thickness without Building Material, a Building Material to none), and
+ * `notice` says so. Accepted, it is the Undo Step „Decke anlegen“; an outline with fewer
+ * than three points, without area or crossing itself is `blocked`, nothing is written,
+ * and `message` reads „Die Decke wurde nicht angelegt: …“. An error means there is no
+ * open project, a parameter is unknown or of the wrong kind, or the project folder could
+ * not be read or written.
+ */
+async createSlab(slab: NewSlab) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_slab", { slab }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Aussparung anlegen“: cuts the ring `cutout.ring` (points `[x, y]` in metres in plan,
+ * each with the bulge of the piece to the next one, 0 straight) out of the slab
+ * `cutout.slabId`, through all its layers. A ring that overlaps or touches cut-outs
+ * merges with them, one that touches the outline becomes an indentation of it. Accepted,
+ * it is the Undo Step „Aussparung anlegen“ and writes only the slab's record. An error
+ * means there is no open project, the ID is no slab, the ring lies outside the slab,
+ * reaches beyond its outline or cuts it in pieces, a ring or the slab has an arc (not
+ * yet), or the project folder could not be read or written.
+ */
+async createSlabCutout(cutout: NewSlabCutout) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_slab_cutout", { cutout }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
+ * the operation `edit.operation` (`kind` `set`, `move`, `turn` or `delete`) on the slope
+ * arrows of the slab `edit.slabId`, one Undo Step named after it that writes only the
+ * slab's record; „Teilungslinie setzen“, „Teilungslinie verschieben“, „Teilungslinie
+ * löschen“ (#315, `kind` `setDivider`, `moveDivider`, `deleteDivider`) on its slope
+ * dividers. A slope naming a layer the slab lacks or a slope divider outside the outline
+ * is `blocked` („Das Gefälle wurde nicht gesetzt: …“); an error means there is no open
+ * project, the ID is no slab, the index names no slope or slope divider, the direction
+ * or the slope divider has no length or the slope is negative.
+ */
+async editSlabSlope(edit: SlabSlopeEdit) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("edit_slab_slope", { edit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Umriss bearbeiten“: does `edit.operation` to the ring `edit.ring` (the outline or the
+ * cut-out at `index`, from 0) of the slab `edit.slabId`: insert a point after point
+ * `edge` („Punkt einfügen“), move point `index` to `to` („Punkt verschieben“) or delete
+ * it while three stay („Punkt löschen“); points `[x, y]` in metres in plan, counted from
+ * 0. A cut-out brought onto or beyond the outline becomes an indentation of it.
+ * Accepted, it is one Undo Step named after the operation and writes only the slab's
+ * record. An error means there is no open project, the ID is no slab, the slab lacks the
+ * ring, point or edge, the ring would cross itself or lose one of its last three points,
+ * or the project folder could not be read or written.
+ */
+async editSlabOutline(edit: SlabOutlineEdit) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("edit_slab_outline", { edit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Decke aus Wänden“ (Zauberstab): a new slab whose outline is the smallest area round
+ * `wand.point` (`[x, y]` in metres in plan) that the walls of `wand.baseStorey` enclose,
+ * along their inner faces, outer faces or axes (`wand.edge`), counter-clockwise from its
+ * corner at the bottom left, arcs as bulges; with `wand.slabId` a cut-out of that slab
+ * instead. Accepted, it is the Undo Step „Decke aus Wänden“ or „Aussparung aus Wänden“.
+ * An error means there is no open project, the point lies in a wall or in no area the
+ * walls enclose, a parameter is unknown or of the wrong kind, or the project folder could
+ * not be read or written.
+ */
+async createSlabFromWalls(wand: SlabFromWalls) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_slab_from_walls", { wand }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Fenster anlegen“ (#331): a new window in the wall `window.hostRef`, its anchor point
+ * (`window.anchor` `left`, `center` or `right`) `window.distance` metres along the axis
+ * from its start, its exterior on the wall side `window.exteriorSide` (`left` or
+ * `right`), with the parameters `window.parameters` of its Main Node, e.g. the
+ * Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
+ * lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
+ * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`; one reaching beyond the
+ * wall only has a warning. One over another opening of the wall is `blocked`, nothing is
+ * written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
+ * there is no open project, the host is no wall, a parameter is unknown or of the wrong
+ * kind, or the project folder could not be read or written.
+ */
+async createWindow(window: NewWindow) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_window", { window }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
+ * walls (`centerDistance`, metres from the start of the axis), in one change; only the
+ * centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“; one
+ * reaching beyond its wall only has a warning. An overlap with another opening is
+ * `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht
+ * verschoben: …“. An ID that is no window or door, a centre that is not finite and no
+ * move at all are an error with the kernel's text.
+ */
+async moveOpenings(moves: OpeningMove[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_openings", { moves }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Öffnung multiplizieren“: `multiplyOpening.count` copies of the window or door
+ * `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
+ * from the original to the first copy; negative towards the start of the axis). Each copy
+ * gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
+ * Step „Öffnung multiplizieren“, a copy reaching beyond its wall only has a warning. A copy
+ * that overlaps another opening is `blocked`, nothing is written, and `message` reads „Die
+ * Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
+ * and a distance that is not finite are an error with the kernel's text.
+ */
+async multiplyOpening(multiplyOpening: MultiplyOpening) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("multiply_opening", { multiplyOpening }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „In andere Wand verschieben“: puts the window or door `rehost.entityId` into the wall
+ * `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
+ * axis); it keeps ID and values, its file goes into the folder of the new wall, and a
+ * wall running the other way swaps the sides so that outside stays outside. Accepted, it
+ * is the Undo Step „Öffnung in andere Wand verschieben“; one reaching beyond the wall
+ * only has a warning. An overlap with another opening is `blocked`, nothing is written,
+ * and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
+ * that is no window or door, a host that is no wall and a centre that is not finite are an
+ * error with the kernel's text.
+ */
+async rehostOpening(rehost: OpeningRehost) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("rehost_opening", { rehost }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Links/rechts spiegeln“ (`flip.flip` = `hinge`) and „Aufschlag wechseln“ (`swing`) of the
+ * windows and doors `flip.entityIds`: a door swaps its hinge side or its swing side, a
+ * window mirrors its division with the hinge of every field; the direction after DIN
+ * follows. Accepted, it is the Undo Step „Links/rechts spiegeln“ or „Aufschlag wechseln“.
+ * An ID that is no window or door and the swing of a window are an error with the
+ * kernel's text.
+ */
+async flipOpenings(flip: OpeningFlip) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("flip_openings", { flip }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Tür anlegen“: creates a door in the wall `door.hostRef`, its anchor point
+ * (`door.anchor` `left`, `center` or `right`) `door.distance` metres along the axis from
+ * its start, its hinge at the edge `door.hingeSide` (`left` nearer the start, `right`
+ * nearer the end) and its leaf opening to the wall side `door.swingSide`, with the
+ * parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
+ * the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
+ * `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
+ * `objects/<wall>/<door>.json`; one reaching beyond the wall only has a warning. One over
+ * another opening of the wall is `blocked`, nothing is written, and `message` reads „Die
+ * Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
+ * wall, a parameter is unknown or of the wrong kind, or the project folder could not be
+ * read or written.
+ */
+async createDoor(door: NewDoor) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_door", { door }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „In Wand einpassen“: brings the windows and doors `ids` into their walls: the centre is
+ * shifted into the wall, width and height are shrunk only where shifting does not reach
+ * (round the middle of the wall), the anchor stays. One Undo Step „In Wand einpassen“;
+ * an opening that fits stays as it is. An overlap with another opening afterwards is
+ * `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht in die
+ * Wand eingepasst: …“. No ID and an ID that is no window or door are an error with the
+ * kernel's text.
+ */
+async fitOpenings(ids: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fit_openings", { ids }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „In Typ übernehmen“: the value `value.key` of the window or door `value.entityId`, which
+ * overrides its type, goes into the type and leaves the file of the window; every window
+ * of the type that does not override it gets it. Accepted, it is one Undo Step „In Typ
+ * übernehmen“ with a Change Entry for the window and one for the type; a value the window
+ * does not override changes nothing. An ID that is no window or door or one without a
+ * type, a key that is no value of a type and a value that does not apply to the type
+ * (a value of a sill the type has off) are an error with the kernel's text.
+ */
+async takeIntoType(value: OpeningTypeValue) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("take_into_type", { value }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Auf Typ zurücksetzen“: the value `value.key` leaves the file of the window or door
+ * `value.entityId`, which then reads the value of its type. Accepted, it is one Undo Step
+ * „Auf Typ zurücksetzen“; a value the window does not override changes nothing. Errors as
+ * for `take_into_type`.
+ */
+async resetToType(value: OpeningTypeValue) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_to_type", { value }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Als Typ speichern“: a new Window or Door Type named `save.name`, with the next code
+ * (F01, T01 …), of the values of the window or door `save.entityId`, which then names it
+ * in `typeRef` and loses those values, so that it looks as before. Accepted, it is one
+ * Undo Step „Als Typ speichern“ with a Change Entry for the window and one for the new
+ * type. An ID that is no window or door is an error with the kernel's text.
+ */
+async saveAsType(save: OpeningTypeSave) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_as_type", { save }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
  * point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
  * reference line with those of other walls of its Storey, or from the nearest crossing up
  * to its end. A middle piece leaves two walls (the second with a new ID, which takes over
  * the connections of the old end); a new end strictly between the ends of the crossing
  * wall is connected to it as a T, one on an end of it as a corner. Accepted, it is the
- * Undo Step „Stutzen“; blocked (a window or door in the part cut off), `message` reads
+ * Undo Step „Stutzen“; blocked (e.g. an overlap of two openings), `message` reads
  * „Die Wand wurde nicht gestutzt: …“. An ID that is no straight wall, a point not between
  * its ends and a wall that no other wall crosses are an error with the kernel's text, and
  * nothing is written.
@@ -596,7 +903,7 @@ async splitObjects(entityIds: string[], line: [([number, number]), ([number, num
  * sets `placement.arcAngle` from the three, and a point on the chord makes the wall
  * straight. The ends and their connections stay; a T joint on its body whose end leaves
  * the reference line dissolves. Accepted, it is the Undo Step „Kante krümmen“ (the same
- * arc again is none); blocked (e.g. an opening that no longer fits), `message` reads „Die
+ * arc again is none); blocked (e.g. an overlap of two openings), `message` reads „Die
  * Kante wurde nicht gekrümmt: …“. An unknown ID, one that is no wall and a point on the
  * line of the axis outside the wall are an error with the kernel's text („invalid change:
  * …“), and nothing is written.
@@ -614,8 +921,8 @@ async curveWall(wallCurve: WallCurve) : Promise<Result<ChangeResult, ErrorMessag
  * end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
  * reference line; the end is connected to the target as a T strictly between its ends, as
  * a corner on one of its ends, else not at all, and leaves the walls it was connected to
- * if it moves. Accepted, it is the Undo Step „Anpassen“; blocked (a window or door in the
- * part cut off), `message` reads „Die Wände wurden nicht angepasst: …“. Walls parallel to
+ * if it moves. Accepted, it is the Undo Step „Anpassen“; blocked (e.g. an overlap of two openings), `message`
+ * reads „Die Wände wurden nicht angepasst: …“. Walls parallel to
  * the target stay as they are, and `notice` names them („Parallel zur Ziel-Wand und daher
  * nicht angepasst: wall-005.“); with nothing else to do it is no Undo Step. No wall, the
  * target among the walls, an ID that is no wall and an arc wall are an error with the
@@ -661,6 +968,22 @@ async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult,
 async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("choose_plan_pen_set", { storeyId, penSetId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
+ * out the components under demolition, `demolitionAndExisting` the new ones (a component
+ * without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
+ * components, in 2D and in 3D, and which no selection takes. The choice holds for the
+ * session through every change, until the project is opened or closed; nothing is written,
+ * so there is neither a Working Change nor an Undo Step. An error without an open project.
+ */
+async chooseRenovationFilter(filter: RenovationFilter) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filter }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1751,7 +2074,17 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
  * parameter `layers`, a table of Layer, visible, locked, wireframe and intersection
  * group per Layer.
  */
-"layerCombination"
+"layerCombination" | 
+/**
+ * Fenstertyp, in `cad/window-types.json` (#344): a code (Kürzel, e.g. `F01`), a name
+ * and the values of a window without position, size, side and height, which the
+ * windows naming it in `typeRef` take where they have none of their own.
+ */
+"windowType" | 
+/**
+ * Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
+ */
+"doorType"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -1872,7 +2205,16 @@ hostId?: string | null;
  * Whether the AI may change the component (#225), switched by the Schloss of its row.
  * Optional in TypeScript, so that a component without it is free.
  */
-aiAccess?: AiAccess }
+aiAccess?: AiAccess; 
+/**
+ * The quantities of the component by name (#318), derived and never stored; so far only
+ * those of a slab: `areaGross`, `areaNet`, `perimeter`, `edgeArea`, `volumeNet` and per
+ * layer `layer<n>Area` and `layer<n>Volume` (and `count`, `area`, `thickness`,
+ * `volume`), and of a window or door (#349): `roughWidth`, `roughHeight`, `roughArea`,
+ * `frameWidth`, `frameHeight`, `glassArea`, `frameShare`, `clearWidth` and `clearHeight`
+ * (door), `revealAreaInterior`, `revealAreaExterior`. Without any, none.
+ */
+quantities?: Partial<{ [key in string]: number }> | null }
 /**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */
@@ -1931,6 +2273,11 @@ export type DiagnosticSeverity =
  * Validation Warning: the project stays valid.
  */
 "warning"
+/**
+ * One edge angle of [`OutlineOperation::SetEdgeAngles`]: edge `edge` of `ring` leans by
+ * `angle` degrees (-80 to 80), upright without one.
+ */
+export type EdgeAngleSetting = { ring: OutlineRing; edge: number; angle: number | null }
 /**
  * Why an operation did not take place, as the UI gets it: the UI shows the message and
  * needs nothing else of the error.
@@ -2003,7 +2350,12 @@ export type LineKind =
 /**
  * The outline of a wall below the cut plane, seen from above (Ansichtslinie).
  */
-"view"
+"view" | 
+/**
+ * A line of the symbol of a component, neither cut nor seen (Symbollinie): the opened
+ * leaf of a door and its swing arc (#335).
+ */
+"symbol"
 /**
  * Whether a Line Type draws a solid line or one of dashes.
  */
@@ -2037,6 +2389,104 @@ export type ModelCommit = {
  */
 commitId: string }
 /**
+ * A row of copies of a window or door, as the UI sends it; the distance in metres.
+ */
+export type MultiplyOpening = { 
+/**
+ * ID of the window or door to copy.
+ */
+entityId: string; 
+/**
+ * The number of copies, at least one.
+ */
+count: number; 
+/**
+ * The distance between two copies along the axis of the wall, and from the original to
+ * the first copy; negative towards the start of the axis.
+ */
+distance: number }
+/**
+ * Input of „Tür anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewDoor = { 
+/**
+ * ID of the wall the door goes into.
+ */
+hostRef: string; 
+/**
+ * Distance of the anchor point along the axis of the wall from its start, as the
+ * tracker shows it.
+ */
+distance: number; 
+/**
+ * Which point of the door `distance` gives, from the Infobox.
+ */
+anchor: OpeningAnchor; 
+/**
+ * The edge with the hinge, from the quadrant of the second click: `left` the one nearer
+ * the start of the axis, `right` the one nearer its end.
+ */
+hingeSide: WallSide; 
+/**
+ * The side of the wall the leaf opens to, from the quadrant of the second click.
+ */
+swingSide: WallSide; 
+/**
+ * The parameters of the door's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: width, height, leaf, frame, Layer.
+ */
+parameters: ParameterSetting[] }
+/**
+ * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewSlab = { 
+/**
+ * ID of the Base Storey, e.g. `storey-ground`: the top of the slab lies on its elevation.
+ */
+baseStorey: string; 
+/**
+ * The outline in plan, a closed ring of points, the last one joined back to the first.
+ */
+outline: OutlinePoint[]; 
+/**
+ * The parameters of the slab's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: thickness or Assembly, Layer.
+ */
+parameters: ParameterSetting[] }
+/**
+ * Input of „Aussparung anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewSlabCutout = { 
+/**
+ * ID of the slab, e.g. `slab-001`.
+ */
+slabId: string; 
+/**
+ * The ring of the cut-out in plan, in the format of the outline (ADR 0013).
+ */
+ring: OutlinePoint[] }
+/**
+ * A slope arrow as „Gefälle setzen“ gets it; the UI turns a value in % or ° into the ratio.
+ */
+export type NewSlope = { 
+/**
+ * Start of the arrow in plan, `[x, y]` in metres; there the slab lies as without slope.
+ */
+start: [number, number]; 
+/**
+ * The way the slab falls, `[dx, dy]` of any length but 0.
+ */
+direction: [number, number]; 
+/**
+ * The slope as a ratio of height to length, 0 or more (0.02 is 2 %).
+ */
+slope: number; 
+/**
+ * The number of the layer in slope from the top (1 the topmost); `null` for the whole
+ * slab.
+ */
+layer: number | null }
+/**
  * Input of „Wand anlegen“, as the UI sends it; lengths in metres.
  */
 export type NewWall = { 
@@ -2064,6 +2514,32 @@ parameters: ParameterSetting[];
  */
 connections?: WallConnections }
 /**
+ * Input of „Fenster anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewWindow = { 
+/**
+ * ID of the wall the window goes into.
+ */
+hostRef: string; 
+/**
+ * Distance of the anchor point along the axis of the wall from its start, as the
+ * tracker shows it.
+ */
+distance: number; 
+/**
+ * Which point of the window `distance` gives, from the Infobox.
+ */
+anchor: OpeningAnchor; 
+/**
+ * The side of the wall that faces outside, from the second click.
+ */
+exteriorSide: WallSide; 
+/**
+ * The parameters of the window's Main Node, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: width, height, sill height, Layer.
+ */
+parameters: ParameterSetting[] }
+/**
  * The value of a parameter across the components asked for.
  */
 export type ObjectParameter = { key: string; 
@@ -2074,7 +2550,13 @@ value: ParameterValue | null;
 /**
  * Whether the components have different values („verschieden“).
  */
-varied: boolean }
+varied: boolean; 
+/**
+ * For a value of the type of a window or door with a type (#345): whether it comes from
+ * the type or is overridden, of several components overridden if one of them overrides
+ * it; left out for every other value. Optional in TypeScript.
+ */
+origin?: ValueOrigin | null }
 /**
  * Input of „Transformieren“, as the UI sends it: which components, how, and into how many
  * copies.
@@ -2094,6 +2576,91 @@ transformation: Transformation;
  */
 copies: number }
 /**
+ * Which point of a window or door its distance along the wall gives: its edge nearer the
+ * start of the axis (`left`), its centre or its edge nearer the end (`right`).
+ */
+export type OpeningAnchor = "left" | "center" | "right"
+/**
+ * The windows and doors to flip, as the UI sends them.
+ */
+export type OpeningFlip = { 
+/**
+ * IDs of the windows and doors.
+ */
+entityIds: string[]; 
+/**
+ * What is flipped.
+ */
+flip: OpeningFlipKind }
+/**
+ * What the UI flips on a window or door.
+ */
+export type OpeningFlipKind = 
+/**
+ * „Links/rechts spiegeln“: the hinge side of a door, the hinges of the fields of a window.
+ */
+"hinge" | 
+/**
+ * „Aufschlag wechseln“: the wall side a door swings to.
+ */
+"swing"
+/**
+ * Which kind of opening: a window or a door.
+ */
+export type OpeningKind = "window" | "door"
+/**
+ * The new centre of a window or door, as the UI sends it; in metres.
+ */
+export type OpeningMove = { 
+/**
+ * ID of the window or door.
+ */
+entityId: string; 
+/**
+ * The distance of its centre from the start of the axis of its wall, along the axis.
+ */
+centerDistance: number }
+/**
+ * The new host and the new centre of a window or door, as the UI sends it; in metres.
+ */
+export type OpeningRehost = { 
+/**
+ * ID of the window or door.
+ */
+entityId: string; 
+/**
+ * ID of the wall that hosts it from now on.
+ */
+hostRef: string; 
+/**
+ * The distance of its centre from the start of the axis of the new wall, along the axis.
+ */
+centerDistance: number }
+/**
+ * „Als Typ speichern“ of a window or door, as the UI sends it.
+ */
+export type OpeningTypeSave = { 
+/**
+ * ID of the window or door, with or without a type.
+ */
+entityId: string; 
+/**
+ * The name of the new type; its code (Kürzel) is the next free one.
+ */
+name: string }
+/**
+ * A value of the type of a window or door, as the UI sends it.
+ */
+export type OpeningTypeValue = { 
+/**
+ * ID of the window or door, which has a type.
+ */
+entityId: string; 
+/**
+ * The key of the value in its parameter list, e.g. `frame.depth`.
+ */
+key: string }
+/**
  * What an outline of the floor plan shows.
  */
 export type OutlineKind = 
@@ -2105,6 +2672,81 @@ export type OutlineKind =
  * The outline of a wall below the cut plane, seen from above.
  */
 "view"
+/**
+ * What „Umriss bearbeiten“ does to a ring, by its `kind`. Points and edges are counted from 0
+ * in the order of the ring; edge `i` runs from point `i` to the next one.
+ */
+export type OutlineOperation = 
+/**
+ * „Punkt einfügen“: a new point after point `edge`, at `point`, `[x, y]`.
+ */
+{ kind: "insertPoint"; edge: number; point: [number, number] } | 
+/**
+ * „Punkt verschieben“: point `index` goes to `to`, `[x, y]`.
+ */
+{ kind: "movePoint"; index: number; to: [number, number] } | 
+/**
+ * „Punkt löschen“: point `index` goes, while three stay.
+ */
+{ kind: "deletePoint"; index: number } | 
+/**
+ * „Polygon addieren“ (#310): the polygon `ring`, in the format of the outline, is united
+ * with the ring.
+ */
+{ kind: "addPolygon"; ring: OutlinePoint[] } | 
+/**
+ * „Polygon abziehen“ (#310): the polygon `ring` is taken from the ring.
+ */
+{ kind: "subtractPolygon"; ring: OutlinePoint[] } | 
+/**
+ * „Kante versetzen“ (#311): edge `edge` goes `distance` across itself, away from the area
+ * the ring encloses for a positive distance; its neighbours follow.
+ */
+{ kind: "offsetEdge"; edge: number; distance: number } | 
+/**
+ * „Alle Kanten versetzen“ (#311): every edge goes `distance` across itself, the ring grows
+ * for a positive distance and shrinks for a negative one.
+ */
+{ kind: "offsetAll"; distance: number } | 
+/**
+ * „Kante krümmen“ (#311): edge `edge` becomes the arc through its ends and `through`,
+ * `[x, y]`, or straight for a point on the chord.
+ */
+{ kind: "curveEdge"; edge: number; through: [number, number] } | 
+/**
+ * „Kantenwinkel setzen“ (#313): the face of edge `edge`, a straight one, leans by `angle`
+ * degrees (-80 to 80), positive where its top reaches farther out of the slab; 0 upright.
+ */
+{ kind: "setEdgeAngle"; edge: number; angle: number } | 
+/**
+ * „Kantenwinkel setzen“ for several edges at once (#322, the settings dialog of the slab):
+ * all `angles` are set or none; the `ring` of the edit is not read.
+ */
+{ kind: "setEdgeAngles"; angles: EdgeAngleSetting[] }
+/**
+ * One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
+ * piece from it to the next point, the tangent of a quarter of the arc's central angle (0
+ * straight), and the edge angle of that piece (#313).
+ */
+export type OutlinePoint = { 
+/**
+ * `[x, y]` in metres, in the project's frame.
+ */
+point: [number, number]; 
+/**
+ * The bulge of the piece to the next point, 0 for a straight one.
+ */
+bulge: number; 
+/**
+ * The edge angle of the piece to the next point in degrees (#313), positive where the
+ * top of its face reaches farther out of the slab than its bottom; none upright.
+ */
+edgeAngle?: number | null }
+/**
+ * A ring of a slab, by its `kind`: its outline, or the cut-out at `index` of
+ * `placement.cutouts`, from 0 (cut-out k = index + 1).
+ */
+export type OutlineRing = { kind: "outline" } | { kind: "cutout"; index: number }
 /**
  * A lower or upper bound of a number.
  */
@@ -2185,13 +2827,21 @@ detail?: boolean;
  * For a table with detail columns: the name of a row, e.g. „Schicht“; `null` for
  * „Zeile“. Optional in TypeScript.
  */
-rowLabel?: string | null }
+rowLabel?: string | null; 
+/**
+ * Whether the value is computed from others and never stored, e.g. the frame size of a
+ * window (#333): the dialog shows it without letting it be changed. Optional in
+ * TypeScript, so that a definition without it can be changed.
+ */
+readOnly?: boolean }
 /**
  * The group a parameter is shown in: „Geometrie“, „Geschosse“, „Aufbau“, „Darstellung“,
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
- * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall.
+ * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
+ * window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
+ * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
@@ -2234,7 +2884,12 @@ recordPath: string | null;
 /**
  * Message of the kernel in its wording (English in M1).
  */
-message: string }
+message: string; 
+/**
+ * What kind of diagnostic it is, for the UI to tell it apart without its wording, e.g.
+ * `smallSlope` for the warning of a small slope (#314); left out for most.
+ */
+code?: string | null }
 /**
  * A Pen Set of the open project, to choose for a floor plan.
  */
@@ -2309,7 +2964,12 @@ redo: string | null;
  * of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
  * them offers none.
  */
-penSets?: ProjectPenSet[] }
+penSets?: ProjectPenSet[]; 
+/**
+ * The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
+ * here. Optional in TypeScript, so that a state without it shows „Alle“.
+ */
+renovationFilter?: RenovationFilter }
 /**
  * A Storey of the open project.
  */
@@ -2354,6 +3014,22 @@ name: string;
  * `2026-10-18T09:30:00Z`.
  */
 lastOpened: string }
+/**
+ * Which components the scenes show.
+ */
+export type RenovationFilter = 
+/**
+ * All of them (Alle).
+ */
+"all" | 
+/**
+ * New components and those that exist, none under demolition (Neu und Bestand).
+ */
+"newAndExisting" | 
+/**
+ * Components under demolition and those that exist, no new ones (Abbruch und Bestand).
+ */
+"demolitionAndExisting"
 /**
  * A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
  * of the same Building Material, which show without a line between them.
@@ -2608,6 +3284,71 @@ proposed?: AiProposed | null;
  */
 groups: SceneFaceGroup[] }
 /**
+ * A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
+ * with it, e.g. to refuse a window over another one.
+ */
+export type SceneOpening = { 
+/**
+ * ID of the opening's 3D Object.
+ */
+entityId: string; 
+/**
+ * ID of the wall that hosts it.
+ */
+hostId: string; kind: OpeningKind; 
+/**
+ * Distance of its centre along the axis of the wall from its start (metres).
+ */
+centerDistance: number; 
+/**
+ * Width of the rough opening (metres).
+ */
+width: number; 
+/**
+ * Height of its bottom above the floor of the wall, the z of its axis (metres).
+ */
+bottom: number; 
+/**
+ * Height of its top above the floor of the wall (metres).
+ */
+top: number; 
+/**
+ * Its two ends on the axis of the wall in plan, `[x, y]`, the one nearer the start
+ * first; in an arc wall on the arc, the opening flat on their chord.
+ */
+ends: [([number, number]), ([number, number])]; 
+/**
+ * The side of the wall that faces outside, of a window; `null` for a door.
+ */
+exteriorSide: WallSide | null; 
+/**
+ * The edge with the hinge of a door (#335): `left` the one nearer the start of the axis,
+ * `right` the one nearer its end. Left out for a window.
+ */
+hingeSide?: WallSide | null; 
+/**
+ * The side of the wall the leaf of a door opens to (#335). Left out for a window.
+ */
+swingSide?: WallSide | null; 
+/**
+ * Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
+ * its wall (ADR 0014).
+ */
+warning: boolean; 
+/**
+ * Whether its Layer is locked (#171).
+ */
+locked: boolean; 
+/**
+ * Whether the AI may change it (#225).
+ */
+aiAccess: AiAccess; 
+/**
+ * Its reveal (#343); left out (`None`) for a straight one without rebate and wrapped
+ * layer, so that an opening without it has a straight reveal.
+ */
+reveal?: SceneReveal | null }
+/**
  * A closed outline in the floor plan, drawn with a pen.
  */
 export type SceneOutline = { 
@@ -2643,6 +3384,135 @@ color: string;
  * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
  */
 width: number }
+/**
+ * A Renovation Status with the colour the floor plan draws its components in (#327).
+ */
+export type SceneRenovationColor = { 
+/**
+ * `new`, `demolish` or `existing`.
+ */
+status: string; 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string; 
+/**
+ * IDs of the 3D Objects of the Storey with that status (new also for one without the
+ * field), in the order of the plan.
+ */
+entityIds: string[] }
+/**
+ * The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
+ */
+export type SceneReveal = { 
+/**
+ * Angle of the sides inside the middle of the wall (degrees).
+ */
+interiorAngle: number; 
+/**
+ * Angle of the sides outside the middle of the wall (degrees).
+ */
+exteriorAngle: number; 
+/**
+ * Angle of the head inside the middle of the wall (degrees).
+ */
+headAngle: number; 
+/**
+ * Angle of the sill inside the middle of the wall (degrees).
+ */
+sillAngle: number; 
+/**
+ * How far the outer layer stands into the hole (metres).
+ */
+rebateDepth: number; 
+/**
+ * The layer wrapped round into the reveal, from 1 at the left face as in the record;
+ * `null` for none.
+ */
+wrapLayer: number | null }
+/**
+ * A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,
+ * the hotspots of the viewport work with them.
+ */
+export type SceneSlab = { 
+/**
+ * ID of the slab's 3D Object.
+ */
+entityId: string; 
+/**
+ * The outline in plan, a closed ring of points with the bulge of the piece to the next
+ * one (ADR 0013).
+ */
+outline: OutlinePoint[]; 
+/**
+ * The cut-outs (#307), rings like the outline inside it, each a hole through all layers;
+ * left out (`None`) when there are none, so that a slab without it has none.
+ */
+cutouts?: OutlinePoint[][] | null; 
+/**
+ * Total thickness (metres).
+ */
+thickness: number; 
+/**
+ * Height of the top face (metres): the elevation of the Base Storey plus the slab's
+ * offset, as the Project Kernel derives it.
+ */
+top: number; 
+/**
+ * Whether the slab's Layer is locked (#171). Optional in TypeScript, so that a slab
+ * without it is open.
+ */
+locked?: boolean; 
+/**
+ * Whether the AI may change the slab (#225). Optional in TypeScript, so that a slab
+ * without it is free.
+ */
+aiAccess?: AiAccess; 
+/**
+ * The slope arrows (#314), in the order of `parameters.slopes`, as far as the slab may
+ * have them; left out (`None`) when there are none, so that a slab without it has none.
+ */
+slopes?: SceneSlope[] | null; 
+/**
+ * The slope dividers (#315), in the order of `parameters.slopeDividers`; left out
+ * (`None`) when there are none, so that a slab without it has none.
+ */
+slopeDividers?: SceneSlopeDivider[] | null }
+/**
+ * A slope arrow of a slab (#314), as the floor plan shows it and the Edit Actions at the
+ * arrow change it.
+ */
+export type SceneSlope = { 
+/**
+ * Start of the arrow in plan, `[x, y]` in metres.
+ */
+start: [number, number]; 
+/**
+ * The way the slab falls, of unit length.
+ */
+direction: [number, number]; 
+/**
+ * The slope as a ratio of height to length (0.02 is 2 %).
+ */
+slope: number; 
+/**
+ * The number of the layer in slope from the top (1 the topmost); left out for the whole
+ * slab.
+ */
+layer?: number | null }
+/**
+ * A slope divider of a slab (#315), a ridge or a valley between two slope areas, as the
+ * floor plan shows it and the Edit Actions at the line change it.
+ */
+export type SceneSlopeDivider = { 
+/**
+ * One end in plan, `[x, y]` in metres.
+ */
+from: [number, number]; 
+/**
+ * The other end in plan, `[x, y]` in metres.
+ */
+to: [number, number] }
 /**
  * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
  */
@@ -2743,6 +3613,102 @@ aiAccess?: AiAccess;
  */
 proposed?: AiProposed | null }
 /**
+ * Input of „Decke aus Wänden“, as the UI sends it; lengths in metres.
+ */
+export type SlabFromWalls = { 
+/**
+ * ID of the Storey whose walls count, e.g. `storey-ground`; the new slab stands on it.
+ */
+baseStorey: string; 
+/**
+ * The point clicked in plan, `[x, y]`, inside the area.
+ */
+point: [number, number]; 
+/**
+ * Which edges of the walls the outline follows.
+ */
+edge: WallEdge; 
+/**
+ * The slab the area becomes a cut-out of; `null` for a new slab.
+ */
+slabId: string | null; 
+/**
+ * The parameters of a new slab, e.g. the Werkzeug-Voreinstellungen: thickness or
+ * Assembly, Layer.
+ */
+parameters: ParameterSetting[] }
+/**
+ * Input of „Umriss bearbeiten“, as the UI sends it; lengths in metres.
+ */
+export type SlabOutlineEdit = { 
+/**
+ * ID of the slab, e.g. `slab-001`.
+ */
+slabId: string; 
+/**
+ * The ring edited: the outline or a cut-out.
+ */
+ring: OutlineRing; 
+/**
+ * What is done to the ring.
+ */
+operation: OutlineOperation }
+/**
+ * Input of the change on the slopes of a slab, as the UI sends it.
+ */
+export type SlabSlopeEdit = { 
+/**
+ * ID of the slab, e.g. `slab-001`.
+ */
+slabId: string; 
+/**
+ * What happens to its slopes.
+ */
+operation: SlopeOperation }
+/**
+ * An operation on the slope arrows of a slab, or on its slope dividers (#315), by its
+ * `kind`; `index` counts the entries of `parameters.slopes`, or of
+ * `parameters.slopeDividers`, from 0.
+ */
+export type SlopeOperation = 
+/**
+ * „Gefälle setzen“: `slope` as a new last arrow, or in place of the arrow `index`.
+ */
+{ kind: "set"; index: number | null; slope: NewSlope } | 
+/**
+ * „Gefälle verschieben“: the start of the arrow `index` moves by `offset`, `[dx, dy]`
+ * in metres.
+ */
+{ kind: "move"; index: number; offset: [number, number] } | 
+/**
+ * „Gefälle drehen“: the arrow `index` points along `direction`, `[dx, dy]` of any
+ * length but 0.
+ */
+{ kind: "turn"; index: number; direction: [number, number] } | 
+/**
+ * „Gefälle löschen“: the arrow `index` goes.
+ */
+{ kind: "delete"; index: number } | 
+/**
+ * „Teilungslinie setzen“: the slope divider from `from` to `to`, `[x, y]` in metres, as a
+ * new last one, or in place of the slope divider `index`.
+ */
+{ kind: "setDivider"; index: number | null; from: [number, number]; to: [number, number] } | 
+/**
+ * „Teilungslinie verschieben“: both ends of the slope divider `index` move by `offset`,
+ * `[dx, dy]` in metres.
+ */
+{ kind: "moveDivider"; index: number; offset: [number, number] } | 
+/**
+ * „Teilungslinie drehen“: the slope divider `index` turns about its end at `centre`,
+ * `[x, y]` in metres, which stays; its other end goes to `to`.
+ */
+{ kind: "turnDivider"; index: number; centre: [number, number]; to: [number, number] } | 
+/**
+ * „Teilungslinie löschen“: the slope divider `index` goes.
+ */
+{ kind: "deleteDivider"; index: number }
+/**
  * One Storey in the new list of „Geschosse ändern“, as the UI sends it.
  */
 export type StoreyEntry = { 
@@ -2827,7 +3793,30 @@ lineTypes: SceneLineType[];
  * Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
  * TypeScript, so that a scene without it is drawn with the first.
  */
-penSetId?: string | null }
+penSetId?: string | null; 
+/**
+ * The data of each slab of the Storey with typed slab parameters (#303), in the order
+ * of the project's 3D Objects; also of a slab the engine rejects. Their meshes stand in
+ * `meshes`, their contours in `outlines` and `lines`. Optional in TypeScript, so that a
+ * scene without it has no slabs; the core always sends it.
+ */
+slabs?: SceneSlab[] | null; 
+/**
+ * Only if the Pen Set of the floor plan colours by the Renovation Status (#327, „Umbau“):
+ * the colour of each status and the components of the Storey that have it. The floor
+ * plan draws the contour, the lines and the foreground of the hatch of a component in
+ * that colour instead of in its pens (widths and Line Types stay); a component in none
+ * of the lists is new. Optional in TypeScript; left out (`None`) for every other Pen Set.
+ */
+renovationColors?: SceneRenovationColor[] | null; 
+/**
+ * The windows and doors of the Storey with typed opening parameters (#331), those
+ * whose wall stands on it, in the order of the project's 3D Objects. Their holes stand
+ * in the meshes and the floor plan of their walls, also of one on a hidden Layer, which
+ * is missing here. Optional in TypeScript, so that a scene without it has no openings;
+ * the core always sends it.
+ */
+openings?: SceneOpening[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */
@@ -2877,6 +3866,11 @@ export type Transformation =
  * which must differ; start and end of each axis swap, connections swap along.
  */
 { kind: "mirror"; axis: [([number, number]), ([number, number])] }
+/**
+ * Where a value of a window or door with a type comes from (#345, ADR 0015): its type, or
+ * its own file, which overrides the type („überschrieben“).
+ */
+export type ValueOrigin = "type" | "override"
 /**
  * The unit of volumes: cubic metres.
  */
@@ -2950,6 +3944,22 @@ wallId: string;
  */
 through: [number, number] }
 /**
+ * Which edges of the walls the outline of „Decke aus Wänden“ follows.
+ */
+export type WallEdge = 
+/**
+ * The faces of the walls towards the area (Innenkanten).
+ */
+"inside" | 
+/**
+ * The faces of the walls away from it, round all walls that enclose it (Außenkanten).
+ */
+"outside" | 
+/**
+ * The axes of the walls (Achsen).
+ */
+"axis"
+/**
  * One end of a wall's axis.
  */
 export type WallEnd = 
@@ -2973,6 +3983,10 @@ wallId: string;
  * Which end of its axis.
  */
 end: WallEnd }
+/**
+ * A side of a wall, seen from the start of its axis to its end.
+ */
+export type WallSide = "left" | "right"
 /**
  * Input of „Wand teilen“, as the UI sends it; in metres.
  */

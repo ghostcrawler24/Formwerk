@@ -90,6 +90,14 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
           storeyId: storey.id,
           walls: scene?.walls ?? [],
           surfaces: scene?.surfaces ?? [],
+          ...(scene?.slabs == null
+            ? {}
+            : {
+                slabs: scene.slabs!.map((slab) => ({
+                  ...slab,
+                  top: roundCoordinate(slab.top + offset),
+                })),
+              }),
           ...MOCK_EMPTY_PLAN,
           meshes: (scene?.meshes ?? []).map((mesh) => ({
             ...mesh,

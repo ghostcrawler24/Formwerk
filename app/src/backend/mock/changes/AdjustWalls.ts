@@ -2,6 +2,7 @@ import type { ProjectState, SceneWall, WallAdjust, WallEndRef } from "../../Back
 import { adjustedWalls } from "../../../plan/WallAdjust";
 import { connectionEdits } from "../Connections";
 import { changedTo, invalid, noChange, type MockChange } from "../MockProject";
+import { withShiftedOpenings } from "../Openings";
 import { rebuiltMesh } from "../Scene";
 
 /**
@@ -10,8 +11,9 @@ import { rebuiltMesh } from "../Scene";
  * connected to it as a T, or as a corner on an end of it; a moved end leaves its
  * connections, and a T joint whose end no longer lies on an adjusted wall dissolves. Walls
  * parallel to the target stay as they are, and the notice names them. The kernel's invalid
- * changes are errors with its text. The mock adjusts only walls of the target's Storey and
- * has no windows or doors, so nothing is blocked.
+ * changes are errors with its text. The mock adjusts only walls of the target's Storey.
+ * Windows and doors of a wall whose start moves keep their place in plan (see
+ * `withShiftedOpenings`); one that no longer fits gets the warning.
  */
 export function adjustWalls({ wallIds, targetWall }: WallAdjust): MockChange {
   return (state) => {
@@ -75,13 +77,24 @@ export function adjustWalls({ wallIds, targetWall }: WallAdjust): MockChange {
         ? null
         : `Parallel zur Ziel-Wand und daher nicht angepasst: ${parallel.join(", ")}.`;
 
+    // Like the kernel: how far each moved start went along its old axis, towards the end.
+    const shifted = adjusted
+      .filter(({ end, moved }) => moved && end === "start")
+      .reduce((of, { wall, axis }) => {
+        const [[startX, startY], [endX, endY]] = wall.axis;
+        const length = Math.hypot(endX - startX, endY - startY);
+        const by =
+          ((axis[0][0] - startX) * (endX - startX) + (axis[0][1] - startY) * (endY - startY)) /
+          length;
+        return withShiftedOpenings(of, wall.entityId, by);
+      }, scene);
     const changed: ProjectState = {
       ...project,
       scenes: project.scenes.map((candidate) =>
         candidate !== scene
           ? candidate
           : {
-              ...candidate,
+              ...shifted,
               walls: candidate.walls.map((other) => edits.walls.get(other.entityId) ?? other),
               meshes: candidate.meshes.map((mesh) =>
                 adjusted.some(({ wall, moved }) => moved && wall.entityId === mesh.entityId)

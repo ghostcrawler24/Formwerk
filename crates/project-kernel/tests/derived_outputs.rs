@@ -481,7 +481,13 @@ fn degenerate_and_malformed_numerical_inputs_preserve_partial_results_and_defaul
     assert!(find_bounds(&outputs, "slab-malformed-numbers").is_none());
     assert_quantities(
         find_quantities(&outputs, "slab-malformed-numbers"),
-        &[("area", 1.0), ("count", 1.0)],
+        &[
+            ("area", 1.0),
+            ("areaGross", 1.0),
+            ("areaNet", 1.0),
+            ("count", 1.0),
+            ("perimeter", 4.0),
+        ],
     );
 
     assert_bounds(
@@ -549,15 +555,24 @@ fn hosted_openings_use_sill_height_before_falling_back_to_threshold_height() {
             [1.5, -0.12, expected_z],
             [2.5, 0.12, expected_z + 1.0],
         );
-        assert_quantities(
-            find_quantities(&outputs, id),
-            &[
+        // The quantities of #349 come on top where the typed opening is readable (see
+        // `opening_quantities.rs`); these are the ones from before.
+        let legacy = ["count", "height", "hostCount", "openingArea", "width"];
+        let quantities = find_quantities(&outputs, id);
+        assert_eq!(
+            quantities
+                .quantities()
+                .iter()
+                .filter(|(name, _)| legacy.contains(&name.as_str()))
+                .map(|(name, value)| (name.as_str(), *value))
+                .collect::<Vec<_>>(),
+            [
                 ("count", 1.0),
                 ("height", 1.0),
                 ("hostCount", 1.0),
                 ("openingArea", 1.0),
                 ("width", 1.0),
-            ],
+            ]
         );
     }
 }
@@ -1001,6 +1016,8 @@ fn assert_metadata(
         DerivedOutputKind::GeneratedViewGeometry => "generated-view-geometry",
         DerivedOutputKind::QuantitySummary => "quantity-summary",
         DerivedOutputKind::WallParameters => "wall-parameters",
+        DerivedOutputKind::SlabParameters => "slab-parameters",
+        DerivedOutputKind::OpeningParameters => "opening-parameters",
     };
     assert_eq!(metadata.project_entity_id(), entity_id);
     assert_eq!(metadata.output_kind(), output_kind);

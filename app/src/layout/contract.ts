@@ -152,14 +152,16 @@ export interface StatusChoice {
 export type Status = Readonly<Record<StatusField, string | null>>;
 
 /**
- * A menu an action can belong to: „Projekt“ (`project`), „Attribute“ (`attributes`) and
- * „Einstellungen“ (`settings`). The topbar shows them in this order, see {@link MENUS}.
+ * A menu an action can belong to: „Projekt“ (`project`), „Bearbeiten“ (`edit`, #325),
+ * „Attribute“ (`attributes`) and „Einstellungen“ (`settings`). The topbar shows them in this
+ * order, see {@link MENUS}.
  */
-export type Menu = "project" | "attributes" | "settings";
+export type Menu = "project" | "edit" | "attributes" | "settings";
 
 /** The menus in the order they are shown, each with its label. */
 export const MENUS: readonly { readonly menu: Menu; readonly label: string }[] = [
   { menu: "project", label: "Projekt" },
+  { menu: "edit", label: "Bearbeiten" },
   { menu: "attributes", label: "Attribute" },
   { menu: "settings", label: "Einstellungen" },
 ];
@@ -314,7 +316,45 @@ export type ActionIcon =
   | "raise"
   | "offset"
   | "multiply"
-  | "curve";
+  | "curve"
+  | "move-along"
+  | "rehost"
+  // An opening beside its wall, brought in (In Wand einpassen, #347).
+  | "fit-to-wall"
+  | "flip-hinge"
+  | "flip-swing"
+  // The tool *Decke* and its method Polygon (#303).
+  | "slab"
+  | "polygon"
+  // The method Kreis of the tool *Decke* (#304).
+  | "circle"
+  // The Pet Palette at a point and an edge of a slab (#309).
+  | "vertex-insert"
+  | "vertex-delete"
+  // The method Zauberstab of the tool *Decke* (#317).
+  | "magic-wand"
+  // The Pet Palette at a slab: add a polygon to its outline, take one from it (#310).
+  | "polygon-add"
+  | "polygon-subtract"
+  // „Alle Kanten versetzen“ at an edge of a slab (#311).
+  | "offset-all"
+  // The Edit Action „Gefälle“ of a slab (#314).
+  | "slope"
+  // „Kantenwinkel setzen“ at an edge of a slab (#313).
+  | "edge-angle"
+  // The Edit Action „Teilungslinie“ of a slab (#315).
+  | "slope-divider"
+  // The tool *Fenster* and the anchor points of its infobox (#331).
+  | "window"
+  | "anchor-left"
+  | "anchor-center"
+  | "anchor-right"
+  // The tool *Tür* (#335).
+  | "door"
+  // The values of a type at the field and „Als Typ speichern“ (#345).
+  | "take-into-type"
+  | "reset-to-type"
+  | "save-as-type";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
@@ -356,9 +396,9 @@ export interface LengthFormat {
 
 /**
  * A length, shown and typed as `format` says. Enter or leaving the field commits what was
- * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 and another
- * than `value`; anything else marks the field and commits nothing. Escape drops what was
- * typed. A field with `readOnly` only shows `value`.
+ * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 (any number
+ * with `signed`) and another than `value`; anything else marks the field and commits nothing.
+ * Escape drops what was typed. A field with `readOnly` only shows `value`.
  */
 export interface InfoboxLengthField {
   readonly kind: "length";
@@ -372,6 +412,10 @@ export interface InfoboxLengthField {
   /** Whether it cannot be changed here; `note` then says why, e.g. „Dicke aus dem Aufbau“. */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** Whether it takes 0 and less as well, e.g. „Versatz“ to the Storey. */
+  readonly signed?: boolean;
+  /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
+  readonly override?: InfoboxOverride;
   /**
    * Changes the value to `metres`. The field keeps showing what was typed until the promise
    * settles, then the value of the project.
@@ -424,4 +468,16 @@ export interface InfoboxChoiceField {
    */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
+  readonly override?: InfoboxOverride;
+}
+
+/**
+ * A value of a field that overrides the type of a window or door (#345): the field stands in a
+ * group named „<label>: überschrieben“ with the buttons „In Typ übernehmen“ and „Auf Typ
+ * zurücksetzen“ beside it; until the promise of one settles, neither sends anything more.
+ */
+export interface InfoboxOverride {
+  readonly onTakeIntoType: () => void | Promise<void>;
+  readonly onResetToType: () => void | Promise<void>;
 }

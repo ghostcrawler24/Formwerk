@@ -14,15 +14,28 @@ use std::path::Path;
 use crate::ai_access::{AiAccess, change_ai_access};
 use crate::cad_attribute_change::change_cad_attributes;
 use crate::cad_attributes::complete_cad_attributes;
+use crate::clipboard::paste;
 use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
+use crate::door_creation::create_door;
 use crate::moving::move_objects;
 use crate::object_parameters::change_object_parameters;
+use crate::opening_fit::fit_openings;
+use crate::opening_flip::{OpeningFlipKind, flip_openings};
+use crate::opening_move::move_openings;
+use crate::opening_multiply::multiply_opening;
+use crate::opening_rehost::rehost_opening;
+use crate::opening_type_values::{reset_to_type, save_as_type, take_into_type};
 use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
+use crate::slab_creation::create_slab;
+use crate::slab_cutout::create_slab_cutout;
+use crate::slab_edit::edit_slab_outline;
+use crate::slab_from_walls::create_slab_from_walls;
+use crate::slab_slope::edit_slab_slope;
 use crate::split_objects::split_objects;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
@@ -33,6 +46,7 @@ use crate::wall_curve::curve_wall;
 use crate::wall_offset::offset_wall;
 use crate::wall_split::split_wall;
 use crate::wall_trim::trim_wall;
+use crate::window_creation::create_window;
 use crate::{
     ChangedRecord, ProjectChange, ProjectKernelError, ProjectSnapshot, ValidationDiagnostic,
     ValidationReport, ValidationSeverity, validate_project,
@@ -338,6 +352,103 @@ impl ProjectChange {
                 move |snapshot| replace_records(snapshot, replacements),
             )
             .blocked_by_new_errors(),
+            Self::CreateSlab(slab) => ChangeDescription::new(
+                "Decke anlegen",
+                "Die Decke wurde nicht angelegt",
+                move |snapshot| create_slab(snapshot, slab),
+            ),
+            Self::CreateSlabCutout(cutout) => ChangeDescription::new(
+                "Aussparung anlegen",
+                "Die Aussparung wurde nicht angelegt",
+                move |snapshot| create_slab_cutout(snapshot, cutout),
+            ),
+            Self::EditSlabOutline(edit) => {
+                let (title, failure) = edit.operation.title_and_failure();
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    edit_slab_outline(snapshot, edit)
+                })
+            }
+            Self::CreateSlabFromWalls(from_walls) => {
+                let (title, failure) = if from_walls.slab_id.is_some() {
+                    (
+                        "Aussparung aus Wänden",
+                        "Die Aussparung wurde nicht angelegt",
+                    )
+                } else {
+                    ("Decke aus Wänden", "Die Decke wurde nicht angelegt")
+                };
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    create_slab_from_walls(snapshot, from_walls)
+                })
+            }
+            Self::EditSlabSlope(edit) => {
+                let (title, failure) = edit.operation.title_and_failure();
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    edit_slab_slope(snapshot, edit)
+                })
+            }
+            Self::Paste { clipboard, storey } => ChangeDescription::new(
+                "Einfügen",
+                "Die Bauteile wurden nicht eingefügt",
+                move |snapshot| paste(snapshot, clipboard, storey),
+            ),
+            Self::CreateWindow(window) => ChangeDescription::new(
+                "Fenster anlegen",
+                "Das Fenster wurde nicht angelegt",
+                move |snapshot| create_window(snapshot, window),
+            ),
+            Self::MoveOpenings(moves) => ChangeDescription::new(
+                "Öffnung verschieben",
+                "Die Öffnung wurde nicht verschoben",
+                move |snapshot| move_openings(snapshot, moves),
+            ),
+            Self::MultiplyOpening(multiply) => ChangeDescription::new(
+                "Öffnung multiplizieren",
+                "Die Öffnung wurde nicht multipliziert",
+                move |snapshot| multiply_opening(snapshot, multiply),
+            ),
+            Self::RehostOpening(rehost) => ChangeDescription::new(
+                "Öffnung in andere Wand verschieben",
+                "Die Öffnung wurde nicht in die andere Wand verschoben",
+                move |snapshot| rehost_opening(snapshot, rehost),
+            ),
+            Self::CreateDoor(door) => ChangeDescription::new(
+                "Tür anlegen",
+                "Die Tür wurde nicht angelegt",
+                move |snapshot| create_door(snapshot, door),
+            ),
+            Self::FitOpenings(ids) => ChangeDescription::new(
+                "In Wand einpassen",
+                "Die Öffnung wurde nicht in die Wand eingepasst",
+                move |snapshot| fit_openings(snapshot, ids),
+            ),
+            Self::FlipOpenings(flip) => match flip.flip {
+                OpeningFlipKind::Hinge => ChangeDescription::new(
+                    "Links/rechts spiegeln",
+                    "Die Öffnung wurde nicht gespiegelt",
+                    move |snapshot| flip_openings(snapshot, flip),
+                ),
+                OpeningFlipKind::Swing => ChangeDescription::new(
+                    "Aufschlag wechseln",
+                    "Der Aufschlag wurde nicht gewechselt",
+                    move |snapshot| flip_openings(snapshot, flip),
+                ),
+            },
+            Self::ResetToType(value) => ChangeDescription::new(
+                "Auf Typ zurücksetzen",
+                "Der Wert wurde nicht auf den Typ zurückgesetzt",
+                move |snapshot| reset_to_type(snapshot, value),
+            ),
+            Self::TakeIntoType(value) => ChangeDescription::new(
+                "In Typ übernehmen",
+                "Der Wert wurde nicht in den Typ übernommen",
+                move |snapshot| take_into_type(snapshot, value),
+            ),
+            Self::SaveAsType(save) => ChangeDescription::new(
+                "Als Typ speichern",
+                "Der Typ wurde nicht gespeichert",
+                move |snapshot| save_as_type(snapshot, save),
+            ),
         }
     }
 }

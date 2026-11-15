@@ -85,9 +85,9 @@ fn without_saved_presets_the_wall_starts_with_the_standard_values_on_the_layer_w
     assert_eq!(value("cutContourLineTypeRef"), text("line-type-001"));
     assert_eq!(value("layerRef"), text("layer-001"));
     assert_eq!(
-        orchestrator.tool_presets("door"),
+        orchestrator.tool_presets("column"),
         Err(OrchestratorError::NoParameterList {
-            tool: "door".to_string()
+            tool: "column".to_string()
         })
     );
 }
@@ -108,9 +108,9 @@ fn whether_presets_are_saved_outlasts_a_restart_and_is_per_tool() {
     let restarted = orchestrator_with(FakeEngine::new(), &user_data);
     assert_eq!(restarted.has_saved_tool_presets("wall"), Ok(true));
     assert_eq!(
-        restarted.has_saved_tool_presets("door"),
+        restarted.has_saved_tool_presets("column"),
         Err(OrchestratorError::NoParameterList {
-            tool: "door".to_string()
+            tool: "column".to_string()
         })
     );
 }
@@ -307,4 +307,51 @@ fn a_preset_offset_raises_the_new_wall_and_a_missing_top_storey_is_left_out() {
              die Wand hat kein oberes Geschoss."
         )
     );
+}
+
+#[test]
+fn a_preset_with_the_renovation_status_makes_a_new_wall_with_that_status() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let standard = orchestrator.tool_presets("wall").unwrap();
+    assert_eq!(
+        standard
+            .iter()
+            .find(|setting| setting.key == "renovationStatus")
+            .and_then(|setting| setting.value.clone()),
+        text("new"),
+        "new is the standard of the presets"
+    );
+
+    orchestrator
+        .save_tool_presets("wall", &[set("renovationStatus", text("demolish"))])
+        .unwrap();
+    assert_eq!(
+        orchestrator.save_tool_presets("wall", &[set("renovationStatus", text("ruin"))]),
+        Err(OrchestratorError::ProjectKernel {
+            message: "invalid change: renovationStatus takes one of existing, demolish, new"
+                .to_string()
+        })
+    );
+    // The UI sends the presets as the parameters of the new wall.
+    let presets = orchestrator.tool_presets("wall").unwrap();
+    let result = orchestrator.create_wall(&wall_with(presets)).unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    let record = fs::read_to_string(folder.path().join("objects/wall-001/object.json")).unwrap();
+    let json: Value = serde_json::from_str(&record).unwrap();
+    assert_eq!(json["renovationStatus"], json!("demolish"));
+    assert!(json["parameters"].get("renovationStatus").is_none());
+    let file: Value = serde_json::from_str(
+        &fs::read_to_string(user_data.path().join("tool-presets.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(file["wall"]["renovationStatus"], json!("demolish"));
 }

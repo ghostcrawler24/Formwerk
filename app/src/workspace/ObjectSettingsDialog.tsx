@@ -13,6 +13,7 @@ import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { changedAngles, edgeRows, initialEdgeTexts, SlabEdgeAngles, type EdgeRow, type EdgeTexts } from "./SlabEdgeAngles";
 import { useUnits } from "./Units";
 
 /** The id of the settings dialog with the layout contract. */
@@ -50,7 +51,8 @@ export function useObjectSettingsDialog(
     title: "Einstellungen",
     component: (target) => <ObjectSettingsDialog target={target} onChanged={onChanged} />,
   });
-  return (entityIds) => open({ tool: "wall", entityIds });
+  // The tool is the type of the components, resolved by the dialog (walls and slabs).
+  return (entityIds) => open({ tool: "", entityIds });
 }
 
 /**
@@ -95,6 +97,10 @@ interface Loaded {
  * a reference the project lacks shown empty. OK sends the changed fields as one
  * `saveToolPresets`, no change to the project and no Undo Step; saved, the dialog closes and
  * `target.onPresetsSaved` is called, an error keeps it open with the message.
+ *
+ * For one window or door with a type (#345) a value it overrides is marked, with „In Typ
+ * übernehmen“ and „Auf Typ zurücksetzen“ at the field (see {@link ParameterList}), each done at
+ * once as its own Undo Step.
  */
 export function ObjectSettingsDialog({
   target,
@@ -111,17 +117,28 @@ export function ObjectSettingsDialog({
   // Why the core did not change the settings, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The edges of the one slab selected (#322): their rows and what the fields hold.
+  const [edges, setEdges] = useState<readonly EdgeRow[]>([]);
+  const [edgeTexts, setEdgeTexts] = useState<EdgeTexts>({});
   const presets = target.entityIds.length === 0;
   const close = () => contract.closeDialog(presets ? TOOL_PRESETS_DIALOG : OBJECT_SETTINGS_DIALOG);
 
   useEffect(() => {
     let current = true;
-    void Promise.all([
-      backend.parameterList(target.tool),
-      presets
-        ? presetValues(backend, target.tool)
-        : backend.objectParameters([...target.entityIds]),
-    ]).then(([parameters, values]) => {
+    void (async () => {
+      const tool =
+        target.tool !== "" ? target.tool : await toolOf(backend, target.entityIds);
+      return Promise.all([
+        backend.parameterList(tool),
+        presets
+          ? presetValues(backend, tool)
+          : backend.objectParameters([...target.entityIds]),
+        // Edge angles belong to a single slab, not to the presets or several slabs.
+        !presets && tool === "slab" && target.entityIds.length === 1
+          ? slabRows(backend, target.entityIds[0])
+          : [],
+      ]);
+    })().then(([parameters, values, rows]) => {
       if (!current) {
         return;
       }
@@ -136,6 +153,8 @@ export function ObjectSettingsDialog({
           : parameters.data;
         setLoaded({ parameters: fields, values: shown });
         setForm(initialForm(fields, shown, units));
+        setEdges(rows);
+        setEdgeTexts(initialEdgeTexts(rows));
       }
     });
     return () => {
@@ -145,13 +164,14 @@ export function ObjectSettingsDialog({
 
   const settings =
     loaded === null ? null : changedSettings(loaded.parameters, loaded.values, form, units);
+  const angles = changedAngles(edges, edgeTexts);
 
   async function confirm(event: FormEvent) {
     event.preventDefault();
-    if (busy || settings === null) {
+    if (busy || settings === null || angles === null) {
       return;
     }
-    if (settings.length === 0) {
+    if (settings.length === 0 && angles.length === 0) {
       close();
       return;
     }
@@ -174,10 +194,52 @@ export function ObjectSettingsDialog({
     try {
       // The core's message stays in the dialog, not in a toast.
       const handleChange = changeHandler(onChanged, setRefusal);
-      const result = await backend.changeObjectParameters([...target.entityIds], settings);
-      if (handleChange(result) === "accepted") {
-        close();
+      if (settings.length > 0) {
+        const result = await backend.changeObjectParameters([...target.entityIds], settings);
+        if (handleChange(result) !== "accepted") {
+          return;
+        }
       }
+      // The edge angles are one Undo Step „Kantenwinkel setzen“ of their own.
+      if (angles.length > 0) {
+        const result = await backend.editSlabOutline({
+          slabId: target.entityIds[0],
+          ring: { kind: "outline" },
+          operation: { kind: "setEdgeAngles", angles },
+        });
+        if (handleChange(result) !== "accepted") {
+          return;
+        }
+      }
+      close();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value of the one window or door
+  // (#345): each its own Undo Step at once; the values load anew, the field shows what the
+  // window has now and keeps nothing typed into it, the other fields keep theirs.
+  async function typeValue(key: string, take: boolean) {
+    if (busy || loaded === null) {
+      return;
+    }
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const value = { entityId: target.entityIds[0], key };
+      const result = take ? await backend.takeIntoType(value) : await backend.resetToType(value);
+      if (changeHandler(onChanged, setRefusal)(result) !== "accepted") {
+        return;
+      }
+      const values = await backend.objectParameters([...target.entityIds]);
+      if (values.status === "error") {
+        setRefusal(values.error.message);
+        return;
+      }
+      setLoaded({ parameters: loaded.parameters, values: values.data });
+      const shown = initialForm(loaded.parameters, values.data, units);
+      setForm((current) => ({ ...current, [key]: shown[key] ?? "" }));
     } finally {
       setBusy(false);
     }
@@ -190,7 +252,22 @@ export function ObjectSettingsDialog({
           parameters={loaded.parameters}
           values={loaded.values}
           form={form}
-          onEdit={(key, text) => setForm((current) => editedForm(current, key, text))}
+          onEdit={(key, text) => setForm((current) => editedForm(current, key, text, units))}
+          typeValues={
+            presets || target.entityIds.length !== 1
+              ? undefined
+              : {
+                  onTake: (key) => void typeValue(key, true),
+                  onReset: (key) => void typeValue(key, false),
+                }
+          }
+        />
+      )}
+      {edges.length === 0 ? null : (
+        <SlabEdgeAngles
+          rows={edges}
+          texts={edgeTexts}
+          onEdit={(key, text) => setEdgeTexts((current) => ({ ...current, [key]: text }))}
         />
       )}
       {refusal === null ? null : (
@@ -199,7 +276,7 @@ export function ObjectSettingsDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        <button type="submit" className="btn primary" disabled={busy || settings === null}>
+        <button type="submit" className="btn primary" disabled={busy || settings === null || angles === null}>
           OK
         </button>
         <button type="button" className="btn" onClick={close}>
@@ -208,6 +285,33 @@ export function ObjectSettingsDialog({
       </div>
     </form>
   );
+}
+
+/** The kinds of the Bauteil-Liste with a parameter list of their own besides the wall. */
+const TOOLS_OF_KINDS: readonly string[] = ["slab", "window", "door"];
+
+/**
+ * The tool whose parameter list the components `entityIds` have: `slab` if the first one is
+ * a slab of the Bauteil-Liste (#305), `window` for a window (#332), `door` for a door (#335),
+ * else `wall`.
+ */
+async function toolOf(backend: BackendClient, entityIds: readonly string[]): Promise<string> {
+  const components = await backend.componentList();
+  const first =
+    components.status === "ok"
+      ? components.data.find((component) => component.id === entityIds[0])
+      : undefined;
+  return first !== undefined && TOOLS_OF_KINDS.includes(first.objectType) ? first.objectType : "wall";
+}
+
+/** The rows of the edges of the slab `slabId` in the project, none if it has no scene. */
+async function slabRows(backend: BackendClient, slabId: string): Promise<EdgeRow[]> {
+  const state = await backend.projectState();
+  const slab =
+    state.status === "ok"
+      ? state.data.scenes.flatMap((scene) => scene.slabs ?? []).find((candidate) => candidate.entityId === slabId)
+      : undefined;
+  return slab === undefined ? [] : edgeRows(slab);
 }
 
 /** The Werkzeug-Voreinstellungen of `tool` as the values of the dialog, never „verschieden“. */

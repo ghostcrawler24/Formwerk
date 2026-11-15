@@ -117,8 +117,8 @@ fn lengths_are_rounded_to_the_millimetre() {
 #[test]
 fn the_other_kinds_give_none() {
     let snapshot = load_project(HOSTED_OPENING).expect("fixture should load");
+    // The slab gives its net area and volume (#318, below).
     for kind in [
-        ComponentKind::Slab,
         ComponentKind::Column,
         ComponentKind::Beam,
         ComponentKind::GenericObject,
@@ -199,4 +199,16 @@ fn the_centre_of_an_opening_in_a_curved_wall_lies_on_the_arc() {
     let [x, y] = [center[0].as_f64().unwrap(), center[1].as_f64().unwrap()];
     assert!((x - 2.0).abs() < 1e-3, "{center}");
     assert!((y.abs() - 2.0).abs() < 1e-3, "{center}");
+}
+
+#[test]
+fn a_slab_gives_its_net_area_and_net_volume_for_the_overview_of_the_ai() {
+    // 1 × 1 m, 0.3 m thick (#318).
+    let snapshot =
+        load_project("../../fixtures/valid-thickness-rules").expect("fixture should load");
+
+    assert_eq!(
+        key_values(&snapshot, "slab-direct-001"),
+        json!({ "areaNet": 1.0, "volumeNet": 0.3 })
+    );
 }

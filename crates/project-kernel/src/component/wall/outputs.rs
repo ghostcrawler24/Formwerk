@@ -19,6 +19,7 @@ use crate::numerical_interpretation::{
     lean_across_axis, number_field, resolved_wall_height, wall_arc_angle, wall_axis, wall_axis_arc,
     wall_axis_length, wall_inclination, wall_reference_side,
 };
+use crate::polygon::{Vertex, reversed, signed_area};
 use crate::representation::string_field;
 
 pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
@@ -59,6 +60,46 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
     ];
 
     Some(aabb_from_points(&points))
+}
+
+/// Where the wall `json` stands in plan, as a ring counter-clockwise, for whether it meets a
+/// slab (#316): of a straight wall the rectangle along its axis between its faces, reaching
+/// across as far as its head leans; of an arc wall the rectangle of its bounding box in plan.
+/// `None` where the bounding box is.
+pub(crate) fn plan_footprint(snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<Vertex>> {
+    let corners = if wall_axis_arc(json)?.is_some() {
+        let BoundingBox { min, max } = bounding_box(snapshot, json)?;
+        [
+            [min[0], min[1]],
+            [max[0], min[1]],
+            [max[0], max[1]],
+            [min[0], max[1]],
+        ]
+    } else {
+        let [start, end] = wall_axis(json)?;
+        let height = resolved_wall_height(snapshot, json)?;
+        let [right_face, left_face] = wall_faces(snapshot, json)?;
+        let lean = lean_across_axis(wall_inclination(json)?, height);
+        let across = [right_face, left_face, right_face + lean, left_face + lean];
+        let low = across.iter().copied().fold(f64::INFINITY, f64::min);
+        let high = across.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let direction = normalized_vector(start, end)?;
+        let normal = [-direction[1], direction[0], 0.0];
+        let at = |point: [f64; 3], lateral: f64| {
+            let [x, y, _] = offset_point(point, direction, normal, 0.0, lateral, 0.0);
+            [x, y]
+        };
+        [at(start, low), at(end, low), at(end, high), at(start, high)]
+    };
+    let ring: Vec<Vertex> = corners
+        .into_iter()
+        .map(|point| Vertex { point, bulge: 0.0 })
+        .collect();
+    Some(if signed_area(&ring) < 0.0 {
+        reversed(&ring)
+    } else {
+        ring
+    })
 }
 
 pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {

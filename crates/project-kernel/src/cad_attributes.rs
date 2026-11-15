@@ -1,5 +1,6 @@
 //! CAD Attributes: Layers, Pen Sets, Hatch Patterns, Surfaces, Building Materials,
-//! Assemblies, Line Types, Criteria Sets and Layer Combinations, each kind in one Project
+//! Assemblies, Line Types, Criteria Sets, Layer Combinations and the types of windows and
+//! doors, each kind in one Project
 //! Record under `cad/` of the form `{ "recordSchemaVersion": 1, "entries": [ … ] }`. Every
 //! entry is a Project Entity with its own ID, given out by the kernel through
 //! `id-counters.json`.
@@ -10,11 +11,13 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::component::opening::standard_types::standard_types;
+use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
-use crate::pen_sets::{complete_pens, supplied_pen_set_entries};
+use crate::pen_sets::{complete_pen_sets, supplied_pen_set_entries};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
@@ -51,12 +54,17 @@ pub enum CadAttributeKind {
     /// Saved states of the Layers (#176), in `cad/layer-combinations.json`; not part of the
     /// standard set either.
     LayerCombination,
+    /// Fenstertyp (#344), in `cad/window-types.json`: a code, a name and the values that
+    /// the windows naming it in `references.typeRef` lack (see `component/opening/types.rs`).
+    WindowType,
+    /// Türtyp (#344), in `cad/door-types.json`, like the Window Type for doors.
+    DoorType,
 }
 
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
-    /// Criteria Sets and Layer Combinations.
-    pub const ALL: [CadAttributeKind; 9] = [
+    /// Criteria Sets, Layer Combinations, Window Types and Door Types.
+    pub const ALL: [CadAttributeKind; 11] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
@@ -66,6 +74,8 @@ impl CadAttributeKind {
         CadAttributeKind::LineType,
         CadAttributeKind::CriteriaSet,
         CadAttributeKind::LayerCombination,
+        CadAttributeKind::WindowType,
+        CadAttributeKind::DoorType,
     ];
 
     /// The kinds of the standard set of a new project, in the order it gives out their
@@ -182,7 +192,14 @@ impl LayerKind {
 
 /// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
-pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind, String)> {
+///
+/// With `with_types` also the Window and Door Types (#346) and the glass of their glazing
+/// (#302), which only a new project gets, after
+/// the others so that no ID of them moves; „CAD-Attribute ergänzen“ gives an old project none.
+pub(crate) fn standard_set(
+    ids: &mut IdAssignment<'_>,
+    with_types: bool,
+) -> Vec<(CadAttributeKind, String)> {
     let layer = ids.next_id("layer");
     let pen_sets = supplied_pen_set_entries(ids);
     let hatches = [(); 6].map(|()| ids.next_id("hatch"));
@@ -329,6 +346,28 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     surface_entries.push(general_surface);
     material_entries.push(general_material);
 
+    // „Glas“ (#302, US 71) of the glazing of the Window and Door Types: a Surface 80 %
+    // transparent, without texture, and its Building Material, after „Allgemein“ so that no ID
+    // moves; only a new project, which gets the types, gets it.
+    let glass = with_types.then(|| {
+        let surface = ids.next_id(CadAttributeKind::Surface.id_prefix());
+        let material_id = ids.next_id(CadAttributeKind::BuildingMaterial.id_prefix());
+        surface_entries.push(json!({
+            "id": surface, "name": "Glas", "color": "#d6eaf0", "texture": null,
+            "textureSize": [1.0, 1.0], "roughness": 0.05, "metalness": 0.0,
+            "transparency": 0.8
+        }));
+        material_entries.push(material(
+            &material_id,
+            "Glas",
+            solid_light,
+            &surface,
+            300,
+            [1.0, 2500.0, 750.0],
+        ));
+        material_id
+    });
+
     let layer_of = |material: &str, thickness: f64, kind: LayerKind| json!({ "materialRef": material, "thickness": thickness, "kind": kind.value() });
     let assembly_entries = vec![
         json!({
@@ -350,7 +389,7 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
         }),
     ];
 
-    [
+    let mut files = [
         layers,
         pen_sets,
         hatch_patterns,
@@ -362,7 +401,17 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
     .into_iter()
     .zip(CadAttributeKind::STANDARD)
     .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
-    .collect()
+    .collect::<Vec<_>>();
+    if let Some(glass) = glass {
+        for (kind, component) in [
+            (CadAttributeKind::WindowType, ComponentKind::Window),
+            (CadAttributeKind::DoorType, ComponentKind::Door),
+        ] {
+            let entries = standard_types(&component, kind.id_prefix(), &glass, ids);
+            files.push((kind, cad_file_text(kind, &entries)));
+        }
+    }
+    files
 }
 
 /// The changed records that add the standard set to `snapshot`, which has none of its
@@ -370,8 +419,9 @@ pub(crate) fn standard_set(ids: &mut IdAssignment<'_>) -> Vec<(CadAttributeKind,
 pub(crate) fn standard_set_records(
     snapshot: &ProjectSnapshot,
     ids: &mut IdAssignment<'_>,
+    with_types: bool,
 ) -> Vec<ChangedRecord> {
-    standard_set(ids)
+    standard_set(ids, with_types)
         .into_iter()
         .map(|(kind, text)| ChangedRecord::new(snapshot, kind.record_path(), Some(text)))
         .collect()
@@ -394,14 +444,16 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
 
 /// „CAD-Attribute ergänzen“ for a project from M1 or M2: the standard set if the project has
 /// none of the files under `cad/`, and `layerRef` with [`wall_layer`] for every 3D
-/// Object without one, beside its `references`; for a project from M3 the Line Types of the
+/// Object without one, beside its `references`, and every slab in the old format as an outline
+/// (US 78, see [`write_old_outline`]); for a project from M3 the Line Types of the
 /// standard set if it has no `cad/line-types.json` (#178) and `kind` in place of `core` of
 /// every Assembly layer ([`complete_layer_kinds`]); then `id-counters.json` if IDs were
 /// given out. Nothing for a project that has all of it. Other fields of a record keep
 /// their order.
 ///
-/// Whether or not the files were there, every Pen Set gets the pens 1–255 it lacks (#184,
-/// see [`complete_pens`]).
+/// Whether or not the files were there, every Pen Set gets the pens 1–255 it lacks (#184)
+/// and the project the supplied Pen Set „Umbau“ if it has none that colours by the Renovation
+/// Status (#327, see [`complete_pen_sets`]).
 pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
     let mut ids = IdAssignment::new(snapshot);
     let has_cad_files = CadAttributeKind::STANDARD
@@ -410,26 +462,31 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
     let mut records = if has_cad_files {
         Vec::new()
     } else {
-        standard_set_records(snapshot, &mut ids)
+        standard_set_records(snapshot, &mut ids, false)
     };
     let layer = wall_layer(&snapshot.with_changes(&records));
 
-    if let Some(layer) = layer {
-        for record in snapshot.object_records() {
-            let Some(mut json) = record.json().cloned() else {
-                continue;
-            };
-            let Some(fields) = json.as_object_mut() else {
-                continue;
-            };
-            if fields.contains_key("layerRef") {
-                continue;
-            }
+    for record in snapshot.object_records() {
+        let Some(mut json) = record.json().cloned() else {
+            continue;
+        };
+        let Some(fields) = json.as_object_mut() else {
+            continue;
+        };
+        let mut completed = false;
+        if let Some(layer) = layer
+            .as_deref()
+            .filter(|_| !fields.contains_key("layerRef"))
+        {
             let index = fields
                 .keys()
                 .position(|key| key == "references" || key == "placement")
                 .unwrap_or(fields.len());
-            fields.shift_insert(index, "layerRef".to_string(), Value::from(layer.as_str()));
+            fields.shift_insert(index, "layerRef".to_string(), Value::from(layer));
+            completed = true;
+        }
+        completed |= write_old_outline(&mut json);
+        if completed {
             records.push(ChangedRecord::new(
                 snapshot,
                 record.relative_path(),
@@ -440,7 +497,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
     records.extend(complete_line_types(snapshot, &mut ids, &records));
     records.extend(complete_general_material(snapshot, &mut ids, &records));
     records.extend(complete_layer_kinds(snapshot));
-    records.extend(complete_pens(snapshot));
+    records.extend(complete_pen_sets(snapshot, &mut ids));
     records.extend(ids.changed_record());
     records
 }

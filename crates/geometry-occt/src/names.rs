@@ -1,17 +1,18 @@
 //! Names of the faces of a solid on the triangles of its OpenCascade mesh (ADR 0007).
 //!
-//! opencascade-rs builds extrusions, unions and differences without a history of their
-//! faces, and its mesh is one flat list of triangles. Every face of the built shape still
-//! lies on a face of one of the solid's extrusions: a union or difference cuts faces into
-//! pieces but makes none of its own, and the triangulation puts the corners of every
-//! triangle onto the face it covers. So each triangle gets the name of the extrusion face
-//! its three corners lie on: the face whose surface they lie closest to within its bounds
-//! (the largest distance of the three corners counts), among the faces whose normal runs
-//! along the triangle's. The normal tells a bottom or top apart from the side of an arc
-//! segment that its corners also touch. Where faces of two extrusions coincide, the one
-//! that comes first in the solid wins.
+//! opencascade-rs builds extrusions, unions, differences and trims without a history of
+//! their faces, and its mesh is one flat list of triangles. Every face of the built shape
+//! still lies on a face of one of the solid's extrusions or on the plane of one of its
+//! trims: a union or difference cuts faces into pieces but makes none of its own, a trim
+//! makes only its cut face, and the triangulation puts the corners of every triangle onto
+//! the face it covers. So each triangle gets the name of the face its three corners lie
+//! on: the face whose surface they lie closest to within its bounds (the largest distance
+//! of the three corners counts; a trim's plane has no bounds), among the faces whose normal
+//! runs along the triangle's. The normal tells a bottom or top apart from the side of an
+//! arc segment that its corners also touch. Where faces coincide, the one that comes first
+//! wins: the faces of the extrusions in the order of the solid, then the trims' planes.
 
-use geometry::{FaceGroup, Profile, Solid};
+use geometry::{FaceGroup, Plane, Profile, Solid};
 use glam::{DVec2, DVec3};
 
 use crate::check::Curve;
@@ -37,11 +38,19 @@ pub(crate) fn grouped(
     indices: &[u32],
 ) -> (Vec<u32>, Vec<FaceGroup>) {
     let names = solid.face_names();
-    let mut extrusions = Vec::new();
-    collect_extrusions(solid, &mut extrusions);
+    let position = |name: &str| names.iter().position(|other| *other == name).unwrap_or(0);
+    let (mut extrusions, mut cuts) = (Vec::new(), Vec::new());
+    collect_operations(solid, &mut extrusions, &mut cuts);
     let faces: Vec<NamedFace> = extrusions
         .iter()
         .flat_map(|extrusion| extrusion.faces(&names))
+        .chain(cuts.iter().map(|(plane, name)| NamedFace {
+            name: position(name),
+            kind: FaceKind::Cut {
+                point: DVec3::from(plane.point),
+                normal: DVec3::from(plane.normal).normalize(),
+            },
+        }))
         .collect();
 
     let mut triangles_by_name: Vec<Vec<u32>> = vec![Vec::new(); names.len()];
@@ -95,8 +104,13 @@ fn nearest_face<'a>(faces: &'a [NamedFace<'a>], corners: [DVec3; 3]) -> Option<&
     nearest(true).or_else(|| nearest(false))
 }
 
-/// The extrusions of the solid, in its order.
-fn collect_extrusions<'a>(solid: &'a Solid, extrusions: &mut Vec<Extrusion<'a>>) {
+/// The extrusions of the solid and the planes of its trims with the names of their cut
+/// faces, each in the solid's order.
+fn collect_operations<'a>(
+    solid: &'a Solid,
+    extrusions: &mut Vec<Extrusion<'a>>,
+    cuts: &mut Vec<(&'a Plane, &'a str)>,
+) {
     match solid {
         Solid::Extrude {
             profile,
@@ -121,8 +135,12 @@ fn collect_extrusions<'a>(solid: &'a Solid, extrusions: &mut Vec<Extrusion<'a>>)
             top: &names.top,
         }),
         Solid::Union(first, second) | Solid::Difference(first, second) => {
-            collect_extrusions(first, extrusions);
-            collect_extrusions(second, extrusions);
+            collect_operations(first, extrusions, cuts);
+            collect_operations(second, extrusions, cuts);
+        }
+        Solid::Trim { solid, plane, name } => {
+            collect_operations(solid, extrusions, cuts);
+            cuts.push((plane, name));
         }
     }
 }
@@ -145,15 +163,13 @@ impl<'a> Extrusion<'a> {
     fn faces(&'a self, names: &[&str]) -> Vec<NamedFace<'a>> {
         let position = |name: &str| names.iter().position(|other| *other == name).unwrap_or(0);
         let sides = self.sides.iter().map(|(curve, name)| NamedFace {
-            extrusion: self,
             name: position(name),
-            kind: FaceKind::Side(*curve),
+            kind: FaceKind::Side(self, *curve),
         });
         let caps =
             [(self.bottom, DVec3::ZERO), (self.top, self.vector)].map(|(name, shift)| NamedFace {
-                extrusion: self,
                 name: position(name),
-                kind: FaceKind::Cap(shift),
+                kind: FaceKind::Cap(self, shift),
             });
         sides.chain(caps).collect()
     }
@@ -178,19 +194,21 @@ impl<'a> Extrusion<'a> {
     }
 }
 
-/// A face of an extrusion and the position of its name in [`Solid::face_names`].
+/// A face of an extrusion or the plane of a trim and the position of its name in
+/// [`Solid::face_names`].
 struct NamedFace<'a> {
-    extrusion: &'a Extrusion<'a>,
     name: usize,
-    kind: FaceKind,
+    kind: FaceKind<'a>,
 }
 
-enum FaceKind {
+enum FaceKind<'a> {
     /// The face a segment of the profile sweeps along the vector.
-    Side(Curve),
+    Side(&'a Extrusion<'a>, Curve),
     /// The profile itself moved by the vector: zero at the bottom, the whole vector at
     /// the top.
-    Cap(DVec3),
+    Cap(&'a Extrusion<'a>, DVec3),
+    /// The plane of a trim through `point` with the unit normal `normal`.
+    Cut { point: DVec3, normal: DVec3 },
 }
 
 impl NamedFace<'_> {
@@ -198,21 +216,22 @@ impl NamedFace<'_> {
     /// has none there.
     fn normal_at(&self, point: DVec3) -> Option<DVec3> {
         match &self.kind {
-            FaceKind::Side(curve) => {
-                let (from, _) = self.extrusion.swept_from(point);
+            FaceKind::Side(extrusion, curve) => {
+                let (from, _) = extrusion.swept_from(point);
                 let direction = curve.direction_at(from);
                 direction
                     .extend(0.0)
-                    .cross(self.extrusion.vector)
+                    .cross(extrusion.vector)
                     .try_normalize()
             }
-            FaceKind::Cap(_) => Some(DVec3::Z),
+            FaceKind::Cap(..) => Some(DVec3::Z),
+            FaceKind::Cut { normal, .. } => Some(*normal),
         }
     }
 
     /// The largest distance of the corners from the face, each measured in the profile's
-    /// plane from the segment or the profile and along the vector from the face's ends;
-    /// any value from `limit` up once one corner reaches it.
+    /// plane from the segment or the profile and along the vector from the face's ends, or
+    /// from a trim's plane; any value from `limit` up once one corner reaches it.
     fn distance(&self, corners: [DVec3; 3], limit: f64) -> f64 {
         let mut largest: f64 = 0.0;
         for corner in corners {
@@ -225,20 +244,20 @@ impl NamedFace<'_> {
     }
 
     fn corner_distance(&self, corner: DVec3, limit: f64) -> f64 {
-        let extrusion = self.extrusion;
         match &self.kind {
-            FaceKind::Side(curve) => {
+            FaceKind::Side(extrusion, curve) => {
                 let (from, along) = extrusion.swept_from(corner);
                 let beyond = (along - along.clamp(0.0, 1.0)).abs() * extrusion.vector.length();
                 curve.distance_to(from) + beyond
             }
-            FaceKind::Cap(shift) => {
+            FaceKind::Cap(extrusion, shift) => {
                 let height = (corner.z - extrusion.profile.z - shift.z).abs();
                 if height >= limit {
                     return height;
                 }
                 height + extrusion.distance_from_area(corner.truncate() - shift.truncate())
             }
+            FaceKind::Cut { point, normal } => (corner - *point).dot(*normal).abs(),
         }
     }
 }

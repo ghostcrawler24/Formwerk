@@ -18,10 +18,13 @@ use application_orchestrator::ai::{
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
-    Criterion, ErrorMessage, ModelCommit, NewWall, ObjectParameter, ObjectTransform, Orchestrator,
-    ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState, RecentProject,
-    StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
+    NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
+    Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
+    RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
+    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
+use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
 use crate::{ai_commands, folder_dialog};
@@ -157,7 +160,7 @@ backend_commands! {
     /// the axis. The wall ends connected to the corner go along and stay connected; at the
     /// target it is connected to the wall ends `cornerMove.connections` (e.g. the end snapped
     /// to and the ends connected to it). A move that would give the project a Validation Error
-    /// (e.g. a wall of length zero, an opening that no longer fits, a wall end to connect to
+    /// (e.g. a wall of length zero, a wall end to connect to
     /// that does not lie at the target) is `blocked`, nothing is written, and `message` says
     /// „Die Ecke wurde nicht verschoben: …“. Either way `state` is the state of the project
     /// afterwards. An error means there is no open project, the ID names no wall, or the
@@ -172,7 +175,7 @@ backend_commands! {
     /// and to the wall ends `wallSplit.connections` (e.g. the end snapped to and the ends
     /// connected to it), the connections of the old end go over to the new wall, and windows
     /// and doors go into the half in which their centre lies. A split that would give the
-    /// project a Validation Error (e.g. an opening that no longer fits into its half, a wall
+    /// project a Validation Error (e.g. a wall
     /// end to connect to that does not lie at the target) is `blocked`, nothing is written, and
     /// `message` says „Die Wand wurde nicht geteilt: …“. Either way `state` is the state of the
     /// project afterwards. An error means there is no open project, the ID names no wall, the
@@ -282,7 +285,7 @@ backend_commands! {
     /// the intersection of their axes, each at the end nearer to it, and connects them there
     /// (Verknüpfung) in one change, the Undo Step „Schnittpunkt“ (none if it changed nothing).
     /// A connection of a moved end to another wall dissolves. The Project Kernel validates the
-    /// change: a wall without length or an opening that no longer fits is `blocked`, nothing is
+    /// change: a wall without length is `blocked`, nothing is
     /// written, and `message` reads „Die Wände wurden nicht zum Schnittpunkt geführt: …“. Not
     /// exactly two walls, an ID that is no wall and parallel axes are an error with the
     /// kernel's text („invalid change: …“), and nothing is written.
@@ -345,6 +348,27 @@ backend_commands! {
     /// storey-upper“) are an error with the kernel's text („invalid change: …“).
     fn move_to_storeys(entity_ids: Vec<String>, storeys: Vec<String>, copy: bool)
         -> Result<ChangeResult, ErrorMessage> => move_to_storeys(&entity_ids, &storeys, copy);
+
+    /// „Kopieren“ (#325): the 3D Objects `entity_ids` of the open project, with the windows
+    /// and doors in them, go into the Zwischenablage of the app as they are now, instead of
+    /// what it held; not into the clipboard of the system. It holds while the project is open,
+    /// over every change of Storey, and ends when a project is opened or closed. It writes
+    /// nothing and is no Undo Step. An error means there is no open project, or none, an
+    /// unknown ID, a Subblock without its host or a component without a Base Storey („invalid
+    /// change: …“); the Zwischenablage then stays as it was.
+    fn copy_to_clipboard(entity_ids: Vec<String>) -> Result<(), ErrorMessage>
+        => copy_to_clipboard(&entity_ids);
+
+    /// „Einfügen“ (#325): copies of what the Zwischenablage holds on the Storey `storey`, as
+    /// with „Auf Geschoss kopieren“: at the same place in plan with the same offset from the
+    /// Storey, so on the Storey they were copied from they lie on their originals; new IDs,
+    /// connected only among themselves; the created Change Entries name them. Accepted, it is
+    /// the Undo Step „Einfügen“, and the Zwischenablage stays; blocked, `message` reads „Die
+    /// Bauteile wurden nicht eingefügt: …“. An error means there is no open project, the
+    /// Zwischenablage is empty („Die Zwischenablage ist leer.“), an unknown Storey („invalid
+    /// change: there is no Storey …“), or the project folder could not be read or written.
+    fn paste_from_clipboard(storey: String) -> Result<ChangeResult, ErrorMessage>
+        => paste_from_clipboard(&storey);
 
     /// „Spritze“: gives the wall `entity_id` of the open project the Werkzeug-Voreinstellungen
     /// of the wall (`tool_presets`) like „Einstellungen ändern“, without its place and
@@ -414,13 +438,178 @@ backend_commands! {
     fn create_walls(walls: Vec<NewWall>, chain: WallChain) -> Result<ChangeResult, ErrorMessage>
         => create_walls(&walls, chain);
 
+    /// „Decke anlegen“ (#303): creates a slab in the open project on the Storey
+    /// `slab.baseStorey`, its top on the Storey's elevation, with the outline `slab.outline`
+    /// (a closed ring of points `[x, y]` in metres with the bulge of the piece to the next
+    /// point, 0 straight) and the parameters `slab.parameters` of its Main Node, e.g. the
+    /// Werkzeug-Voreinstellungen of the tool `slab` (`tool_presets`). A reference the project
+    /// lacks falls back instead of blocking the slab (a Layer to the first Layer, an Assembly
+    /// to the standard thickness without Building Material, a Building Material to none), and
+    /// `notice` says so. Accepted, it is the Undo Step „Decke anlegen“; an outline with fewer
+    /// than three points, without area or crossing itself is `blocked`, nothing is written,
+    /// and `message` reads „Die Decke wurde nicht angelegt: …“. An error means there is no
+    /// open project, a parameter is unknown or of the wrong kind, or the project folder could
+    /// not be read or written.
+    fn create_slab(slab: NewSlab) -> Result<ChangeResult, ErrorMessage> => create_slab(&slab);
+
+    /// „Aussparung anlegen“: cuts the ring `cutout.ring` (points `[x, y]` in metres in plan,
+    /// each with the bulge of the piece to the next one, 0 straight) out of the slab
+    /// `cutout.slabId`, through all its layers. A ring that overlaps or touches cut-outs
+    /// merges with them, one that touches the outline becomes an indentation of it. Accepted,
+    /// it is the Undo Step „Aussparung anlegen“ and writes only the slab's record. An error
+    /// means there is no open project, the ID is no slab, the ring lies outside the slab,
+    /// reaches beyond its outline or cuts it in pieces, a ring or the slab has an arc (not
+    /// yet), or the project folder could not be read or written.
+    fn create_slab_cutout(cutout: NewSlabCutout) -> Result<ChangeResult, ErrorMessage>
+        => create_slab_cutout(&cutout);
+    /// „Gefälle setzen“, „Gefälle verschieben“, „Gefälle drehen“, „Gefälle löschen“ (#314):
+    /// the operation `edit.operation` (`kind` `set`, `move`, `turn` or `delete`) on the slope
+    /// arrows of the slab `edit.slabId`, one Undo Step named after it that writes only the
+    /// slab's record; „Teilungslinie setzen“, „Teilungslinie verschieben“, „Teilungslinie
+    /// löschen“ (#315, `kind` `setDivider`, `moveDivider`, `deleteDivider`) on its slope
+    /// dividers. A slope naming a layer the slab lacks or a slope divider outside the outline
+    /// is `blocked` („Das Gefälle wurde nicht gesetzt: …“); an error means there is no open
+    /// project, the ID is no slab, the index names no slope or slope divider, the direction
+    /// or the slope divider has no length or the slope is negative.
+    fn edit_slab_slope(edit: SlabSlopeEdit) -> Result<ChangeResult, ErrorMessage>
+        => edit_slab_slope(&edit);
+
+    /// „Umriss bearbeiten“: does `edit.operation` to the ring `edit.ring` (the outline or the
+    /// cut-out at `index`, from 0) of the slab `edit.slabId`: insert a point after point
+    /// `edge` („Punkt einfügen“), move point `index` to `to` („Punkt verschieben“) or delete
+    /// it while three stay („Punkt löschen“); points `[x, y]` in metres in plan, counted from
+    /// 0. A cut-out brought onto or beyond the outline becomes an indentation of it.
+    /// Accepted, it is one Undo Step named after the operation and writes only the slab's
+    /// record. An error means there is no open project, the ID is no slab, the slab lacks the
+    /// ring, point or edge, the ring would cross itself or lose one of its last three points,
+    /// or the project folder could not be read or written.
+    fn edit_slab_outline(edit: SlabOutlineEdit) -> Result<ChangeResult, ErrorMessage>
+        => edit_slab_outline(&edit);
+
+    /// „Decke aus Wänden“ (Zauberstab): a new slab whose outline is the smallest area round
+    /// `wand.point` (`[x, y]` in metres in plan) that the walls of `wand.baseStorey` enclose,
+    /// along their inner faces, outer faces or axes (`wand.edge`), counter-clockwise from its
+    /// corner at the bottom left, arcs as bulges; with `wand.slabId` a cut-out of that slab
+    /// instead. Accepted, it is the Undo Step „Decke aus Wänden“ or „Aussparung aus Wänden“.
+    /// An error means there is no open project, the point lies in a wall or in no area the
+    /// walls enclose, a parameter is unknown or of the wrong kind, or the project folder could
+    /// not be read or written.
+    fn create_slab_from_walls(wand: SlabFromWalls) -> Result<ChangeResult, ErrorMessage>
+        => create_slab_from_walls(&wand);
+
+    /// „Fenster anlegen“ (#331): a new window in the wall `window.hostRef`, its anchor point
+    /// (`window.anchor` `left`, `center` or `right`) `window.distance` metres along the axis
+    /// from its start, its exterior on the wall side `window.exteriorSide` (`left` or
+    /// `right`), with the parameters `window.parameters` of its Main Node, e.g. the
+    /// Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
+    /// lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
+    /// „Fenster anlegen“ and writes `objects/<wall>/<window>.json`; one reaching beyond the
+    /// wall only has a warning. One over another opening of the wall is `blocked`, nothing is
+    /// written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
+    /// there is no open project, the host is no wall, a parameter is unknown or of the wrong
+    /// kind, or the project folder could not be read or written.
+    fn create_window(window: NewWindow) -> Result<ChangeResult, ErrorMessage>
+        => create_window(&window);
+
+    /// „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
+    /// walls (`centerDistance`, metres from the start of the axis), in one change; only the
+    /// centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“; one
+    /// reaching beyond its wall only has a warning. An overlap with another opening is
+    /// `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht
+    /// verschoben: …“. An ID that is no window or door, a centre that is not finite and no
+    /// move at all are an error with the kernel's text.
+    fn move_openings(moves: Vec<OpeningMove>) -> Result<ChangeResult, ErrorMessage>
+        => move_openings(&moves);
+
+    /// „Öffnung multiplizieren“: `multiplyOpening.count` copies of the window or door
+    /// `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
+    /// from the original to the first copy; negative towards the start of the axis). Each copy
+    /// gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
+    /// Step „Öffnung multiplizieren“, a copy reaching beyond its wall only has a warning. A copy
+    /// that overlaps another opening is `blocked`, nothing is written, and `message` reads „Die
+    /// Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
+    /// and a distance that is not finite are an error with the kernel's text.
+    fn multiply_opening(multiply_opening: MultiplyOpening) -> Result<ChangeResult, ErrorMessage>
+        => multiply_opening(&multiply_opening);
+
+    /// „In andere Wand verschieben“: puts the window or door `rehost.entityId` into the wall
+    /// `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
+    /// axis); it keeps ID and values, its file goes into the folder of the new wall, and a
+    /// wall running the other way swaps the sides so that outside stays outside. Accepted, it
+    /// is the Undo Step „Öffnung in andere Wand verschieben“; one reaching beyond the wall
+    /// only has a warning. An overlap with another opening is `blocked`, nothing is written,
+    /// and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
+    /// that is no window or door, a host that is no wall and a centre that is not finite are an
+    /// error with the kernel's text.
+    fn rehost_opening(rehost: OpeningRehost) -> Result<ChangeResult, ErrorMessage>
+        => rehost_opening(&rehost);
+
+    /// „Links/rechts spiegeln“ (`flip.flip` = `hinge`) and „Aufschlag wechseln“ (`swing`) of the
+    /// windows and doors `flip.entityIds`: a door swaps its hinge side or its swing side, a
+    /// window mirrors its division with the hinge of every field; the direction after DIN
+    /// follows. Accepted, it is the Undo Step „Links/rechts spiegeln“ or „Aufschlag wechseln“.
+    /// An ID that is no window or door and the swing of a window are an error with the
+    /// kernel's text.
+    fn flip_openings(flip: OpeningFlip) -> Result<ChangeResult, ErrorMessage>
+        => flip_openings(&flip);
+
+    /// „Tür anlegen“: creates a door in the wall `door.hostRef`, its anchor point
+    /// (`door.anchor` `left`, `center` or `right`) `door.distance` metres along the axis from
+    /// its start, its hinge at the edge `door.hingeSide` (`left` nearer the start, `right`
+    /// nearer the end) and its leaf opening to the wall side `door.swingSide`, with the
+    /// parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
+    /// the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
+    /// `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
+    /// `objects/<wall>/<door>.json`; one reaching beyond the wall only has a warning. One over
+    /// another opening of the wall is `blocked`, nothing is written, and `message` reads „Die
+    /// Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
+    /// wall, a parameter is unknown or of the wrong kind, or the project folder could not be
+    /// read or written.
+    fn create_door(door: NewDoor) -> Result<ChangeResult, ErrorMessage>
+        => create_door(&door);
+
+    /// „In Wand einpassen“: brings the windows and doors `ids` into their walls: the centre is
+    /// shifted into the wall, width and height are shrunk only where shifting does not reach
+    /// (round the middle of the wall), the anchor stays. One Undo Step „In Wand einpassen“;
+    /// an opening that fits stays as it is. An overlap with another opening afterwards is
+    /// `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht in die
+    /// Wand eingepasst: …“. No ID and an ID that is no window or door are an error with the
+    /// kernel's text.
+    fn fit_openings(ids: Vec<String>) -> Result<ChangeResult, ErrorMessage>
+        => fit_openings(&ids);
+
+    /// „In Typ übernehmen“: the value `value.key` of the window or door `value.entityId`, which
+    /// overrides its type, goes into the type and leaves the file of the window; every window
+    /// of the type that does not override it gets it. Accepted, it is one Undo Step „In Typ
+    /// übernehmen“ with a Change Entry for the window and one for the type; a value the window
+    /// does not override changes nothing. An ID that is no window or door or one without a
+    /// type, a key that is no value of a type and a value that does not apply to the type
+    /// (a value of a sill the type has off) are an error with the kernel's text.
+    fn take_into_type(value: OpeningTypeValue) -> Result<ChangeResult, ErrorMessage>
+        => take_into_type(&value);
+
+    /// „Auf Typ zurücksetzen“: the value `value.key` leaves the file of the window or door
+    /// `value.entityId`, which then reads the value of its type. Accepted, it is one Undo Step
+    /// „Auf Typ zurücksetzen“; a value the window does not override changes nothing. Errors as
+    /// for `take_into_type`.
+    fn reset_to_type(value: OpeningTypeValue) -> Result<ChangeResult, ErrorMessage>
+        => reset_to_type(&value);
+
+    /// „Als Typ speichern“: a new Window or Door Type named `save.name`, with the next code
+    /// (F01, T01 …), of the values of the window or door `save.entityId`, which then names it
+    /// in `typeRef` and loses those values, so that it looks as before. Accepted, it is one
+    /// Undo Step „Als Typ speichern“ with a Change Entry for the window and one for the new
+    /// type. An ID that is no window or door is an error with the kernel's text.
+    fn save_as_type(save: OpeningTypeSave) -> Result<ChangeResult, ErrorMessage>
+        => save_as_type(&save);
+
     /// „Stutzen“: cuts off the part of the straight wall `wallTrim.wallId` around the clicked
     /// point `wallTrim.point`, `[x, y]` in metres in plan, between the nearest crossings of its
     /// reference line with those of other walls of its Storey, or from the nearest crossing up
     /// to its end. A middle piece leaves two walls (the second with a new ID, which takes over
     /// the connections of the old end); a new end strictly between the ends of the crossing
     /// wall is connected to it as a T, one on an end of it as a corner. Accepted, it is the
-    /// Undo Step „Stutzen“; blocked (a window or door in the part cut off), `message` reads
+    /// Undo Step „Stutzen“; blocked (e.g. an overlap of two openings), `message` reads
     /// „Die Wand wurde nicht gestutzt: …“. An ID that is no straight wall, a point not between
     /// its ends and a wall that no other wall crosses are an error with the kernel's text, and
     /// nothing is written.
@@ -446,7 +635,7 @@ backend_commands! {
     /// sets `placement.arcAngle` from the three, and a point on the chord makes the wall
     /// straight. The ends and their connections stay; a T joint on its body whose end leaves
     /// the reference line dissolves. Accepted, it is the Undo Step „Kante krümmen“ (the same
-    /// arc again is none); blocked (e.g. an opening that no longer fits), `message` reads „Die
+    /// arc again is none); blocked (e.g. an overlap of two openings), `message` reads „Die
     /// Kante wurde nicht gekrümmt: …“. An unknown ID, one that is no wall and a point on the
     /// line of the axis outside the wall are an error with the kernel's text („invalid change:
     /// …“), and nothing is written.
@@ -457,8 +646,8 @@ backend_commands! {
     /// end nearer to the straight wall `wallAdjust.targetWall`, up to the line through its
     /// reference line; the end is connected to the target as a T strictly between its ends, as
     /// a corner on one of its ends, else not at all, and leaves the walls it was connected to
-    /// if it moves. Accepted, it is the Undo Step „Anpassen“; blocked (a window or door in the
-    /// part cut off), `message` reads „Die Wände wurden nicht angepasst: …“. Walls parallel to
+    /// if it moves. Accepted, it is the Undo Step „Anpassen“; blocked (e.g. an overlap of two openings), `message`
+    /// reads „Die Wände wurden nicht angepasst: …“. Walls parallel to
     /// the target stay as they are, and `notice` names them („Parallel zur Ziel-Wand und daher
     /// nicht angepasst: wall-005.“); with nothing else to do it is no Undo Step. No wall, the
     /// target among the walls, an ID that is no wall and an arc wall are an error with the
@@ -489,6 +678,15 @@ backend_commands! {
     fn choose_plan_pen_set(storey_id: String, pen_set_id: Option<String>)
         -> Result<ProjectState, ErrorMessage>
         => choose_plan_pen_set(&storey_id, pen_set_id.as_deref());
+
+    /// The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
+    /// out the components under demolition, `demolitionAndExisting` the new ones (a component
+    /// without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
+    /// components, in 2D and in 3D, and which no selection takes. The choice holds for the
+    /// session through every change, until the project is opened or closed; nothing is written,
+    /// so there is neither a Working Change nor an Undo Step. An error without an open project.
+    fn choose_renovation_filter(filter: RenovationFilter) -> Result<ProjectState, ErrorMessage>
+        => choose_renovation_filter(filter);
 
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
     /// session; without, `tool_presets` gives the standard values. An error for a tool without a

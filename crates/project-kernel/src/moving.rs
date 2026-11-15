@@ -1,4 +1,5 @@
-//! „Verschieben“: components with an axis in the project's coordinate frame move by an
+//! „Verschieben“: components with an axis (a slab: its outline, #306) in the project's
+//! coordinate frame move by an
 //! offset in plan. Only x and y of each axis point change, rounded to 1e-9 m; everything
 //! else in their records stays as it was, fields the kernel does not know and their order
 //! included. Subblocks lie in the coordinate frame of their host, so they move with it
@@ -8,9 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::Value;
-
-use crate::component::placement::CoordinateFrame;
+use crate::component::placement::{CoordinateFrame, has_plan_points, plan_points_mut};
 use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::{json_number, round_coordinate};
@@ -51,14 +50,14 @@ pub(crate) fn move_objects(
         if frame != Some(CoordinateFrame::Project) {
             return Err(no_axis());
         }
-        let Some(axis) = edits
+        // The axis of a wall, the outline of a slab.
+        let Some(moved) = edits
             .object_mut(object.id())
-            .and_then(|moved| moved.pointer_mut("/placement/axis"))
-            .and_then(Value::as_array_mut)
+            .filter(|moved| has_plan_points(moved))
         else {
             return Err(no_axis());
         };
-        for point in axis.iter_mut().filter_map(Value::as_array_mut) {
+        for point in plan_points_mut(moved) {
             // x and y; z stays.
             for (coordinate, delta) in point.iter_mut().zip(offset) {
                 if let Some(value) = coordinate.as_f64() {

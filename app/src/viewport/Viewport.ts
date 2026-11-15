@@ -84,6 +84,7 @@ import type {
   ViewportGrid,
   ViewportGridLine,
   ViewportLine,
+  ViewportRenovationColor,
   ViewportLineWeight,
   ViewportOptions,
   ViewportPlanArea,
@@ -93,6 +94,7 @@ import type {
   ViewportPointerTool,
   ViewportReferenceLine,
   ViewportScene,
+  ViewportSlab,
   ViewportWall,
 } from "./ViewportTypes";
 
@@ -151,6 +153,8 @@ export class Viewport {
   #bodies: HitBody[] = [];
   /** The walls of the scene in plan, whose end points a click can hit. */
   #walls: readonly ViewportWall[] = [];
+  /** The slabs of the scene in plan, whose points, edges (#309) and slope arrows (#314) a click can hit. */
+  #slabs: readonly ViewportSlab[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
   readonly #highlightFillMaterial: MeshBasicMaterial;
@@ -179,8 +183,11 @@ export class Viewport {
   readonly #handleMaterial: PointsMaterial;
   /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
   #plan:
-    | (Required<Omit<ViewportScene, "meshes" | "walls" | "lines">> & {
+    | (Required<
+        Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines" | "renovationColors">
+      > & {
         readonly lines: readonly ViewportLine[] | null;
+        readonly renovationColors: readonly ViewportRenovationColor[] | null;
       })
     | null = null;
   /** The scale the plan was last drawn at. */
@@ -356,6 +363,7 @@ export class Viewport {
    */
   setScene(scene: ViewportScene): void {
     this.#walls = structuredClone(scene.walls ?? []);
+    this.#slabs = structuredClone(scene.slabs ?? []);
     if (scene.outlines !== undefined) {
       this.#plan = structuredClone({
         cutPolygons: scene.cutPolygons ?? [],
@@ -364,6 +372,7 @@ export class Viewport {
         pens: scene.pens ?? [],
         lines: scene.lines ?? null,
         lineTypes: scene.lineTypes ?? [],
+        renovationColors: scene.renovationColors ?? null,
       });
       this.#drawPlan();
       return;
@@ -565,10 +574,20 @@ export class Viewport {
     this.#updateCamera();
   }
 
+  /**
+   * Moves the view so that `point` is in its middle, the scale staying (#347), e.g. to show
+   * a component a panel names.
+   */
+  centerOn(point: ProjectPoint): void {
+    this.#centre = { x: point.x, y: point.y };
+    this.#updateCamera();
+  }
+
   /** What the viewport shows, as plain data. */
   content(): ViewportContent {
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
+      centre: this.#centre,
       objectIds: this.#objects.children.map((object) => object.name),
       underlayIds: this.#underlay.children.map((object) => object.name),
       preview: this.#preview.map((shape) =>
@@ -581,6 +600,7 @@ export class Viewport {
         .filter((id) => this.#highlighted.has(id)),
       proposed: this.#proposed.content(),
       referenceLines: this.#referenceLines(),
+      slabHandles: this.#slabHandles(),
       plan: this.#planContent,
       grid: this.#gridContent,
       pointer: this.#pointer.shape(),
@@ -917,11 +937,17 @@ export class Viewport {
 
   /**
    * What a click at `point` hits: the topmost component, or none, every hotspot there and all
-   * components there, see {@link hitTest}; of the walls only those with a display mesh.
+   * components there, see {@link hitTest}; of the walls and slabs only those with a display mesh.
    */
   #hitAt(point: ProjectPoint): Hit {
-    const shapes = { walls: this.#shownWalls(), bodies: this.#bodies };
+    const shapes = { walls: this.#shownWalls(), slabs: this.#shownSlabs(), bodies: this.#bodies };
     return hitTest(shapes, point, this.#pixelsPerMetre);
+  }
+
+  /** The slabs of the scene that are shown; one without shows nothing to hit. */
+  #shownSlabs(): ViewportSlab[] {
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    return this.#slabs.filter((slab) => shown.has(slab.entityId));
   }
 
   /** Reports `entityIds` to {@link ViewportOptions.onHover} if they are other than before. */
@@ -1078,6 +1104,17 @@ export class Viewport {
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
     const lineTypes = new Map(plan.lineTypes.map((lineType) => [lineType.id, lineType]));
     const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
+    // With „Umbau“ (#327) the colour of a component is that of its status, new without one.
+    const statusColours = new Map(
+      (plan.renovationColors ?? []).flatMap(({ color, entityIds }) =>
+        entityIds.map((entityId) => [entityId, color] as const),
+      ),
+    );
+    const newColour = plan.renovationColors?.find(({ status }) => status === "new")?.color;
+    const colourOfEntity = (entityId: string, pen: number) =>
+      plan.renovationColors === null
+        ? colourOf(pen)
+        : (statusColours.get(entityId) ?? newColour ?? colourOf(pen));
     // One width for every line: that of its pen, with thin lines 1 px.
     const widthOf = (pen: number) =>
       this.#lineWeight === "thin"
@@ -1108,7 +1145,7 @@ export class Viewport {
           planPart(new Mesh(shapeOf(polygon.points), planMaterial(background, 1)), "fill", 0),
         );
       }
-      const foreground = colourOf(polygon.foregroundPen);
+      const foreground = colourOfEntity(polygon.entityId, polygon.foregroundPen);
       const opacity = pattern.opacity / 100;
       const spacings: number[] = [];
       const segments: PlanSegment[] = [];
@@ -1164,7 +1201,7 @@ export class Viewport {
       kind: ViewportPlanLine["kind"],
       lineType: string | null = null,
     ) => {
-      const color = colourOf(pen);
+      const color = colourOfEntity(entityId, pen);
       const width = widthOf(pen);
       const type = lineType === null ? undefined : lineTypes.get(lineType);
       const dashes =
@@ -1303,8 +1340,8 @@ export class Viewport {
       height: this.#height,
       centre: this.#centre,
       shownOf: (ids) => this.#shownOf(ids),
-      addLabel: (className, text, point, left, top) =>
-        this.#addLabel(className, text, point, left, top),
+      addLabel: (className, text, point, left, top, tooltip) =>
+        this.#addLabel(className, text, point, left, top, tooltip),
     };
     for (const shape of this.#preview) {
       drawPreviewShape(shape, context);
@@ -1315,10 +1352,20 @@ export class Viewport {
    * Puts the text `text` as an element of the class `className` over the canvas, its top
    * left corner `left` and `top` px on the screen from `point`.
    */
-  #addLabel(className: string, text: string, point: ProjectPoint, left: number, top: number): void {
+  #addLabel(
+    className: string,
+    text: string,
+    point: ProjectPoint,
+    left: number,
+    top: number,
+    tooltip?: string,
+  ): void {
     const label = document.createElement("div");
     label.className = className;
     label.textContent = text;
+    if (tooltip !== undefined) {
+      label.title = tooltip;
+    }
     // In px from the top left corner of the element.
     const { x, y } = point;
     label.style.left = `${this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre + left}px`;
@@ -1354,6 +1401,27 @@ export class Viewport {
         overScene(new Points(handles, this.#handleMaterial)),
       );
     }
+    for (const { points } of this.#slabHandles()) {
+      const handles = new BufferGeometry().setFromPoints(
+        points.map((point) => new Vector3(point.x, point.y, 0)),
+      );
+      this.#referenceShapes.add(overScene(new Points(handles, this.#handleMaterial)));
+    }
+  }
+
+  /**
+   * The handles of the highlighted slabs that have a display mesh (#309): the points of the
+   * outline, then of the cut-outs.
+   */
+  #slabHandles(): { entityId: string; points: ProjectPoint[] }[] {
+    return this.#shownSlabs()
+      .filter((slab) => this.#highlighted.has(slab.entityId))
+      .map((slab) => ({
+        entityId: slab.entityId,
+        points: [slab.outline, ...(slab.cutouts ?? [])].flatMap((ring) =>
+          ring.map(({ point: [x, y] }) => ({ x, y })),
+        ),
+      }));
   }
 
   #clearReferenceLines(): void {

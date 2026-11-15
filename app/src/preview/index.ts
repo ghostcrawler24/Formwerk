@@ -14,6 +14,7 @@ export type {
   HatchPatternPreview,
   LineTypePreview,
   MaterialPreview,
+  OpeningTypePreview,
   PenPreview,
   PreviewHatch,
   SurfacePreview,

@@ -10,7 +10,10 @@
 //! UI, never a panic. Each group of operations has its own module with an `impl
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
 //! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
-//! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen),
+//! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
+//! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
+//! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
+//! of a slab in `slab_slope.rs`, „Fenster anlegen“ in `window_creation.rs`, „Tür anlegen“ in `door_creation.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -22,7 +25,8 @@
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
 //! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
-//! Pen Set chosen for each floor plan.
+//! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
+//! `clipboard.rs` the Zwischenablage and „Einfügen“.
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -33,7 +37,7 @@
 use std::path::PathBuf;
 
 use geometry::GeometryEngine;
-use project_kernel::{ProjectSnapshot, ValidationReport, validate_project};
+use project_kernel::{Clipboard, ProjectSnapshot, ValidationReport, validate_project};
 use version_control::VersionControl;
 
 use crate::history::History;
@@ -46,17 +50,31 @@ mod ai_access;
 mod cad_attributes;
 mod calendar;
 mod changes;
+mod clipboard;
 mod components;
 mod criteria;
+mod door_creation;
 mod error;
 mod history;
 mod model_commit;
+mod opening_fit;
+mod opening_flip;
+mod opening_move;
+mod opening_multiply;
+mod opening_rehost;
+mod opening_type_values;
 mod parameters;
 mod plan_pen_sets;
 mod project_settings;
 mod projects;
 mod recent_projects;
+mod renovation_filter;
 mod scene;
+mod slab_creation;
+mod slab_cutout;
+mod slab_edit;
+mod slab_from_walls;
+mod slab_slope;
 mod state;
 mod storey_change;
 mod storey_move;
@@ -66,6 +84,7 @@ mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
 mod wall_offset;
+mod window_creation;
 mod wire;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
@@ -79,8 +98,15 @@ pub use changes::{
 };
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
+pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use model_commit::ModelCommit;
+pub use opening_flip::{OpeningFlip, OpeningFlipKind};
+pub use opening_move::OpeningMove;
+pub use opening_multiply::MultiplyOpening;
+pub use opening_rehost::OpeningRehost;
+pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
+pub use parameters::ValueOrigin;
 pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
@@ -89,16 +115,24 @@ pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
 pub use recent_projects::RecentProject;
+pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall,
+    StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
+pub use scene::{OpeningKind, SceneOpening, SceneReveal};
+pub use slab_creation::{NewSlab, OutlinePoint};
+pub use slab_cutout::NewSlabCutout;
+pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
+pub use slab_from_walls::{SlabFromWalls, WallEdge};
+pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use state::ProjectPenSet;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use storey_change::StoreyEntry;
@@ -106,6 +140,7 @@ pub use transform::{ObjectTransform, Transformation};
 pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
+pub use window_creation::{NewWindow, OpeningAnchor, WallSide};
 
 /// The Application Orchestrator with at most one open project.
 ///
@@ -125,8 +160,14 @@ pub struct Orchestrator {
     /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
     /// here for the same reason.
     plan_pen_sets: PlanPenSets,
+    /// The Umbau-Filter of the session (#326, `renovation_filter.rs`); kept here for the same
+    /// reason.
+    renovation_filter: RenovationFilter,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
+    /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
+    /// reason as the Undo Steps.
+    clipboard: Option<Clipboard>,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -157,7 +198,9 @@ impl Orchestrator {
             component_sources: ComponentSources::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
+            renovation_filter: RenovationFilter::default(),
             ai: ai::AiState::default(),
+            clipboard: None,
         }
     }
 
@@ -197,6 +240,7 @@ impl Orchestrator {
                 self.geometry_engine.as_ref(),
                 &snapshot,
                 &self.plan_pen_sets,
+                self.renovation_filter,
                 &self.component_sources,
             ),
             snapshot,

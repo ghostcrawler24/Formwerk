@@ -49,11 +49,14 @@ fn module(kind: ComponentKind) -> &'static dyn ComponentModule {
     component_module(&kind).expect("a known kind has a module")
 }
 
+/// The messages of the validation of the entity `id`, without the hint „schmale Tür“ (#347):
+/// the door of the fixture is 0.9 m wide, which is narrow, and is no subject of these tests.
 fn messages(module: &dyn ComponentModule, snapshot: &ProjectSnapshot, id: &str) -> Vec<String> {
     let (record, json) = record(snapshot, id);
     module
         .validate(snapshot, record, json)
         .iter()
+        .filter(|diagnostic| diagnostic.code() != Some("narrowDoor"))
         .map(|diagnostic| diagnostic.message().to_string())
         .collect()
 }
@@ -180,9 +183,16 @@ fn the_wall_has_its_bounding_box_and_quantities() {
 }
 
 #[test]
-fn a_window_has_no_parameter_list_and_checks_that_it_fits_into_its_wall() {
+fn a_window_has_a_parameter_list_and_checks_that_it_fits_into_its_wall() {
     let window = module(ComponentKind::Window);
-    assert_eq!(window.parameter_list(), None);
+    // Since #331 the window has fields of its own, beginning with its rough opening.
+    let keys: Vec<String> = window
+        .parameter_list()
+        .expect("the window has a parameter list")
+        .into_iter()
+        .map(|parameter| parameter.key)
+        .collect();
+    assert_eq!(keys[..2], ["width", "height"]);
 
     let (_fixture, snapshot) = project(WALL, WINDOW, DOOR);
     assert!(messages(window, &snapshot, "window-001").is_empty());
@@ -223,9 +233,18 @@ fn a_window_has_its_bounding_box_in_the_wall_and_its_quantities() {
     assert_eq!(
         window.quantities(&snapshot, json),
         quantities(&[
+            ("frameHeight", 1.18),
+            ("frameShare", 0.272),
+            ("frameWidth", 0.98),
+            ("glassArea", 0.8736),
             ("height", 1.2),
             ("hostCount", 1.0),
             ("openingArea", 1.2),
+            ("revealAreaExterior", 0.528),
+            ("revealAreaInterior", 0.528),
+            ("roughArea", 1.2),
+            ("roughHeight", 1.2),
+            ("roughWidth", 1.0),
             ("width", 1.0),
         ])
     );
@@ -234,7 +253,14 @@ fn a_window_has_its_bounding_box_in_the_wall_and_its_quantities() {
 #[test]
 fn a_door_stands_on_its_threshold_height_not_on_a_sill() {
     let door = module(ComponentKind::Door);
-    assert_eq!(door.parameter_list(), None);
+    // Since #335 the door has fields of its own, beginning with its rough opening.
+    let keys: Vec<String> = door
+        .parameter_list()
+        .expect("the door has a parameter list")
+        .into_iter()
+        .map(|parameter| parameter.key)
+        .collect();
+    assert_eq!(keys[..2], ["width", "height"]);
 
     let (_fixture, snapshot) = project(WALL, WINDOW, DOOR);
     assert!(messages(door, &snapshot, "door-001").is_empty());
@@ -263,9 +289,20 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
     assert_eq!(
         door.quantities(&snapshot, json),
         quantities(&[
+            ("clearHeight", 2.04),
+            ("clearWidth", 0.78),
+            ("frameHeight", 2.08),
+            ("frameShare", 1.0),
+            ("frameWidth", 0.88),
+            ("glassArea", 0.0),
             ("height", 2.1),
             ("hostCount", 1.0),
             ("openingArea", 1.89),
+            ("revealAreaExterior", 0.612),
+            ("revealAreaInterior", 0.612),
+            ("roughArea", 1.89),
+            ("roughHeight", 2.1),
+            ("roughWidth", 0.9),
             ("width", 0.9),
         ])
     );

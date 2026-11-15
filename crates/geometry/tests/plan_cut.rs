@@ -3,12 +3,14 @@
 //! layers of the same Building Material as one; a wall below the plane shows its outline,
 //! one above it nothing.
 
-use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, WallBody};
+use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, Reveal, WallBody, WallOpening};
+use project_kernel::WallSide;
 
 /// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
 /// below y = 0): plaster 0.25, concrete 0.5, plaster 0.125.
 fn wall() -> WallBody {
     WallBody {
+        openings: Vec::new(),
         entity_id: "wall-001".to_string(),
         axis_start: [0.0, 0.0, 0.5],
         axis_end: [4.0, 0.0, 0.5],
@@ -129,4 +131,219 @@ fn a_wall_with_an_inclined_axis_has_no_plan_cut() {
             entity_id: "wall-001".to_string()
         })
     );
+}
+
+/// A window from 1.4 m to 2.6 m along the wall, `bottom` to `top` above its axis.
+fn window(bottom: f64, top: f64) -> WallOpening {
+    WallOpening {
+        entity_id: "window-001".to_string(),
+        ends: [[1.4, 0.0], [2.6, 0.0]],
+        bottom,
+        top,
+        exterior_side: None,
+        reveal: Default::default(),
+    }
+}
+
+/// The polygon of the wall between `right` and `left` across the axis from `from` to `to`
+/// along it, counter-clockwise from the right face at `from`.
+fn piece(from: f64, to: f64, right: f64, left: f64) -> Vec<[f64; 2]> {
+    vec![[from, right], [to, right], [to, left], [from, left]]
+}
+
+#[test]
+fn a_window_the_plane_passes_through_cuts_every_layer_in_two() {
+    // #331: the window from 0.9 to 2.1 above the axis, the plane 1.1 above it.
+    let wall = WallBody {
+        openings: vec![window(0.9, 2.1)],
+        ..wall()
+    };
+
+    let cut = wall.plan_cut(0.5 + CUT_PLANE_HEIGHT);
+
+    assert_eq!(
+        cut,
+        Ok(PlanCut::Cut(vec![
+            area(&[0], Some("material-plaster"), piece(0.0, 1.4, -0.25, 0.0)),
+            area(&[0], Some("material-plaster"), piece(2.6, 4.0, -0.25, 0.0)),
+            area(
+                &[1],
+                Some("material-concrete"),
+                piece(0.0, 1.4, -0.75, -0.25)
+            ),
+            area(
+                &[1],
+                Some("material-concrete"),
+                piece(2.6, 4.0, -0.75, -0.25)
+            ),
+            area(
+                &[2],
+                Some("material-plaster"),
+                piece(0.0, 1.4, -0.875, -0.75)
+            ),
+            area(
+                &[2],
+                Some("material-plaster"),
+                piece(2.6, 4.0, -0.875, -0.75)
+            ),
+        ]))
+    );
+}
+
+/// Whether `cut` has the areas `expected`, their corners within 1e-9 m.
+fn assert_areas_near(cut: Result<PlanCut, GeometryError>, expected: Vec<CutArea>) {
+    let Ok(PlanCut::Cut(areas)) = cut else {
+        panic!("the plane should cut the wall: {cut:?}");
+    };
+    let near = |a: &CutArea, b: &CutArea| {
+        a.layers == b.layers
+            && a.material == b.material
+            && a.polygon.len() == b.polygon.len()
+            && a.polygon
+                .iter()
+                .zip(&b.polygon)
+                .all(|(p, q)| (p[0] - q[0]).abs() <= 1e-9 && (p[1] - q[1]).abs() <= 1e-9)
+    };
+    assert!(
+        areas.len() == expected.len() && areas.iter().zip(&expected).all(|(a, b)| near(a, b)),
+        "{areas:#?}\nshould be\n{expected:#?}"
+    );
+}
+
+#[test]
+fn a_splayed_reveal_bends_at_the_middle_of_the_wall_and_a_rebate_steps_the_outer_layer() {
+    // #343: the window outside on the left face (y = 0), its reveal splayed by 45° outside
+    // and by atan 0.5 inside, with a rebate of 0.05 m in the outer layer (plaster, from
+    // y = -0.25 to 0). The reveal bends at the middle of the wall, y = -0.4375, in the
+    // concrete; there the hole is the rough opening from 1.4 to 2.6. Towards the left face
+    // each side gives way by the depth, towards the right face by half the depth.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal {
+                exterior_angle: 45.0,
+                interior_angle: 0.5f64.atan().to_degrees(),
+                rebate_depth: 0.05,
+                ..Reveal::default()
+            },
+            ..window(0.9, 2.1)
+        }],
+        ..wall()
+    };
+
+    let cut = wall.plan_cut(0.5 + CUT_PLANE_HEIGHT);
+
+    let plaster = Some("material-plaster");
+    let concrete = Some("material-concrete");
+    assert_areas_near(
+        cut,
+        vec![
+            area(
+                &[0],
+                plaster,
+                vec![[0.0, -0.25], [1.2625, -0.25], [1.0125, 0.0], [0.0, 0.0]],
+            ),
+            area(
+                &[0],
+                plaster,
+                vec![[2.7375, -0.25], [4.0, -0.25], [4.0, 0.0], [2.9875, 0.0]],
+            ),
+            area(
+                &[1],
+                concrete,
+                vec![
+                    [0.0, -0.75],
+                    [1.24375, -0.75],
+                    [1.4, -0.4375],
+                    [1.2125, -0.25],
+                    [0.0, -0.25],
+                ],
+            ),
+            area(
+                &[1],
+                concrete,
+                vec![
+                    [2.75625, -0.75],
+                    [4.0, -0.75],
+                    [4.0, -0.25],
+                    [2.7875, -0.25],
+                    [2.6, -0.4375],
+                ],
+            ),
+            area(
+                &[2],
+                plaster,
+                vec![
+                    [0.0, -0.875],
+                    [1.18125, -0.875],
+                    [1.24375, -0.75],
+                    [0.0, -0.75],
+                ],
+            ),
+            area(
+                &[2],
+                plaster,
+                vec![
+                    [2.81875, -0.875],
+                    [4.0, -0.875],
+                    [4.0, -0.75],
+                    [2.75625, -0.75],
+                ],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_wrapped_layer_runs_round_into_the_reveal_of_the_other_layers_up_to_the_frame() {
+    // #343, #302: the window outside on the left face, its frame from y = -0.35 to -0.45 in
+    // the concrete; the outer plaster (y = 0 to -0.25) wraps round into the reveal. In its own
+    // layer it stands 0.25 m into the hole; on the reveal of the concrete it goes on as a strip
+    // 0.25 m thick from y = -0.25 to the frame at y = -0.35, on either side.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal {
+                wrap_layer: Some(0),
+                frame: Some([-0.35, -0.45]),
+                ..Reveal::default()
+            },
+            ..window(0.9, 2.1)
+        }],
+        ..wall()
+    };
+
+    let cut = wall.plan_cut(0.5 + CUT_PLANE_HEIGHT);
+
+    let plaster = Some("material-plaster");
+    let concrete = Some("material-concrete");
+    assert_areas_near(
+        cut,
+        vec![
+            area(&[0], plaster, piece(0.0, 1.65, -0.25, 0.0)),
+            area(&[0], plaster, piece(2.35, 4.0, -0.25, 0.0)),
+            area(&[1], concrete, piece(0.0, 1.4, -0.75, -0.25)),
+            area(&[1], concrete, piece(2.6, 4.0, -0.75, -0.25)),
+            area(&[2], plaster, piece(0.0, 1.4, -0.875, -0.75)),
+            area(&[2], plaster, piece(2.6, 4.0, -0.875, -0.75)),
+            area(&[0], plaster, piece(1.4, 1.65, -0.35, -0.25)),
+            area(&[0], plaster, piece(2.35, 2.6, -0.35, -0.25)),
+        ],
+    );
+}
+
+#[test]
+fn a_window_above_or_below_the_plane_leaves_the_cut_of_the_wall_as_it_is() {
+    for opening in [window(1.5, 2.5), window(0.2, 1.1)] {
+        let with_window = WallBody {
+            openings: vec![opening.clone()],
+            ..wall()
+        };
+
+        assert_eq!(
+            with_window.plan_cut(0.5 + CUT_PLANE_HEIGHT),
+            wall().plan_cut(0.5 + CUT_PLANE_HEIGHT),
+            "{opening:?}"
+        );
+    }
 }

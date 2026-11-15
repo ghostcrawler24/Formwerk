@@ -3,10 +3,10 @@
 //! interface alone depends on `geometry` and does not build OpenCascade.
 //!
 //! Per solid: check → OpenCascade shape (extrusions of faces bounded by line and true
-//! circular-arc edges, fused or cut) → triangulation → conversion into flat sequences
-//! (ADR 0006), its triangles grouped by the names of the solid's faces they lie on (ADR
-//! 0007, `names`). [`OpenCascadeEngine::tessellate_timed`] reports how long each of these
-//! steps took.
+//! circular-arc edges, fused or cut, trimmed by subtracting a box in front of a plane) →
+//! triangulation → conversion into flat sequences (ADR 0006), its triangles grouped by the
+//! names of the solid's faces they lie on (ADR 0007, `names`).
+//! [`OpenCascadeEngine::tessellate_timed`] reports how long each of these steps took.
 //!
 //! opencascade-rs does not catch OpenCascade's C++ exceptions. An exception such as
 //! `StdFail_NotDone` for an edge between two coincident profile corners passes through
@@ -15,7 +15,8 @@
 //! help. The engine therefore checks every operation of a solid before OpenCascade sees
 //! it, against [`OpenCascadeEngine::MIN_DIMENSION`] and
 //! [`OpenCascadeEngine::MAX_EXTENT`]: coordinates in range, segments long enough and arcs
-//! not flat, the profile closed and not touching itself, the vector pointing upwards.
+//! not flat, the profile closed and not touching itself, the vector pointing upwards, a
+//! trim's plane in range, with a normal, and leaving something of the solid.
 //!
 //! The Project Kernel reports an axis without length in plan, an inclined axis and a
 //! height of zero as Validation Errors; only the minimum and maximum dimensions are the
@@ -32,7 +33,7 @@ use glam::{DVec2, DVec3};
 use opencascade::mesh::{Mesh, Mesher};
 use opencascade::primitives::{Edge, Face, Shape, Wire};
 
-use geometry::{DisplayMesh, GeometryEngine, GeometryError, Profile, Segment, Solid};
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, Plane, Profile, Segment, Solid};
 
 /// [`GeometryEngine`] on OpenCascade 7.8 (opencascade-rs, feature `builtin`).
 #[derive(Debug, Clone, Copy, Default)]
@@ -152,7 +153,50 @@ fn build(solid: &Solid) -> Shape {
             .into(),
         Solid::Union(first, second) => build(first).union(&build(second)).into(),
         Solid::Difference(kept, subtracted) => build(kept).subtract(&build(subtracted)).into(),
+        Solid::Trim { solid, plane, .. } => {
+            let shape = build(solid);
+            match front(solid, plane) {
+                Some(front) => shape.subtract(&front).into(),
+                None => shape,
+            }
+        }
     }
+}
+
+/// The part of space in front of `plane` that the trimmed `solid` reaches into, as a box
+/// to subtract: one face on the plane, large enough to cover the solid, extruded along the
+/// normal beyond it. `None` if the solid reaches less than
+/// [`OpenCascadeEngine::MIN_DIMENSION`] in front of the plane: then the trim keeps all of
+/// it. Expects a solid and plane that passed [`check::check_solid`].
+fn front(solid: &Solid, plane: &Plane) -> Option<Shape> {
+    let normal = DVec3::from(plane.normal).normalize();
+    let point = DVec3::from(plane.point);
+    if check::reach(solid, normal) - point.dot(normal) < OpenCascadeEngine::MIN_DIMENSION {
+        return None;
+    }
+    // Bounding box of the solid; where the plane cuts the solid, the foot of the box's
+    // centre on the plane lies within the box, so a square of the box's diagonal plus a
+    // margin around it covers everything of the solid on the plane and in front of it.
+    let max =
+        DVec3::from_array([DVec3::X, DVec3::Y, DVec3::Z].map(|axis| check::reach(solid, axis)));
+    let min =
+        DVec3::from_array([DVec3::X, DVec3::Y, DVec3::Z].map(|axis| -check::reach(solid, -axis)));
+    let centre = (min + max) / 2.0;
+    let foot = centre - normal * (centre - point).dot(normal);
+    let size = min.distance(max) + 1.0;
+    // Counter-clockwise seen from the front, so the face's normal is the plane's and the
+    // extrusion faces outwards.
+    let u = normal.any_orthonormal_vector() * size;
+    let v = normal.cross(u);
+    let corners = [foot - u - v, foot + u - v, foot + u + v, foot - u + v];
+    let edges: Vec<Edge> = (0..4)
+        .map(|index| Edge::segment(corners[index], corners[(index + 1) % 4]))
+        .collect();
+    Some(
+        Face::from_wire(&Wire::from_edges(&edges))
+            .extrude(normal * size)
+            .into(),
+    )
 }
 
 /// The profile as a wire of line and true circular-arc edges, always counter-clockwise

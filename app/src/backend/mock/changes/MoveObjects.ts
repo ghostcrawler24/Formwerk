@@ -1,10 +1,11 @@
 import type { ProjectState } from "../../BackendClient";
 import { withoutConnections } from "../Connections";
 import { changedTo, invalid, type MockChange } from "../MockProject";
+import { transformedSlab } from "../Slabs";
 
 /**
- * „Verschieben“ of the walls `entityIds` by `offset`: their meshes and axes move along x and
- * y; z stays. A connection to a wall that stays where it is dissolves, in both walls.
+ * „Verschieben“ of the walls and slabs `entityIds` by `offset`: their meshes and axes (a slab's
+ * outline, #306) move along x and y; z stays. A connection to a wall that stays where it is dissolves, in both walls.
  */
 export function moveObjects(entityIds: string[], offset: [number, number]): MockChange {
   return (state) => {
@@ -40,6 +41,11 @@ export function moveObjects(entityIds: string[], offset: [number, number]): Mock
                 ],
               }
             : withoutConnections(wall, (partner) => isMoved(partner.wallId)),
+        ),
+        slabs: scene.slabs?.map((slab) =>
+          isMoved(slab.entityId)
+            ? transformedSlab(slab, { kind: "move", offset: [dx, dy] })
+            : slab,
         ),
         meshes: scene.meshes.map((mesh) =>
           entityIds.includes(mesh.entityId)
