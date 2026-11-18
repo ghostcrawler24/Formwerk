@@ -3,8 +3,8 @@
 
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, MultiplyOpening, NewWall,
-    NewWindow, OpeningAnchor, ParameterSetting, ParameterValue, ProjectChange, ValidationSeverity,
-    WallSide, apply_change,
+    NewWindow, OpeningAnchor, OpeningMove, ParameterSetting, ParameterValue, ProjectChange,
+    ValidationSeverity, WallSide, apply_change,
 };
 use serde_json::Value;
 
@@ -128,27 +128,41 @@ fn three_copies_get_new_ids_their_own_files_and_the_centres_at_the_spacing() {
 }
 
 #[test]
-fn a_copy_beyond_the_end_of_the_wall_is_made_with_a_warning() {
+fn a_copy_beyond_the_end_of_the_wall_blocks_the_whole_change() {
     let fixture = wall_with_a_window("layer-001");
 
-    let outcome = accept(&fixture, &multiply("window-001", 2, 2.5));
+    let outcome = apply_change(fixture.path(), &multiply("window-001", 2, 2.5)).unwrap();
 
-    assert_eq!(center(&fixture, "objects/wall-001/window-003.json"), 6.0);
-    let warnings = outcome
-        .report()
-        .diagnostics_of(ValidationSeverity::Warning)
-        .filter(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
-        .count();
-    assert_eq!(warnings, 1, "{:?}", outcome.report().diagnostics());
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert!(outcome.changed_records().is_empty());
+    assert!(
+        outcome
+            .report()
+            .diagnostics_of(ValidationSeverity::Error)
+            .any(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
+    );
+    assert!(
+        !fixture
+            .path()
+            .join("objects/wall-001/window-002.json")
+            .exists()
+    );
 }
 
 #[test]
 fn a_negative_spacing_copies_towards_the_start_of_the_wall() {
     let fixture = wall_with_a_window("layer-001");
+    accept(
+        &fixture,
+        &ProjectChange::MoveOpenings(vec![OpeningMove {
+            entity_id: "window-001".to_string(),
+            center_distance: 3.0,
+        }]),
+    );
 
     accept(&fixture, &multiply("window-001", 1, -1.0));
 
-    assert_eq!(center(&fixture, "objects/wall-001/window-002.json"), 0.0);
+    assert_eq!(center(&fixture, "objects/wall-001/window-002.json"), 2.0);
 }
 
 #[test]

@@ -976,14 +976,14 @@
               "code": "openingsOverlap"
             },
             {
-              "severity": "warning",
+              "severity": "error",
               "entityId": "window-003",
               "recordPath": "objects/wall-001/window-003.json",
               "message": "window opening window-003 extends beyond host wall length 6",
               "code": "openingDoesNotFit"
             }
           ],
-          "message": "Die Öffnung wurde nicht verschoben: window opening window-002 overlaps window opening window-001.",
+          "message": "Die Öffnung wurde nicht verschoben: window opening window-002 overlaps window opening window-001; window opening window-003 extends beyond host wall length 6.",
           "entries": [],
           "state": {
             "name": "oeffnung-verschieben-blockiert-mit-warnung",
@@ -1288,24 +1288,18 @@
       "answer": {
         "status": "ok",
         "data": {
-          "status": "accepted",
+          "status": "blocked",
           "report": [
             {
-              "severity": "warning",
+              "severity": "error",
               "entityId": "window-003",
               "recordPath": "objects/wall-001/window-003.json",
               "message": "window opening window-003 extends beyond host wall length 6",
               "code": "openingDoesNotFit"
             }
           ],
-          "message": null,
-          "entries": [
-            {
-              "entityId": "window-003",
-              "operation": "updated",
-              "recordPath": "objects/wall-001/window-003.json"
-            }
-          ],
+          "message": "Die Öffnung wurde nicht verschoben: window opening window-003 extends beyond host wall length 6.",
+          "entries": [],
           "state": {
             "name": "oeffnung-verschieben-blockiert-mit-warnung",
             "units": {
@@ -1326,19 +1320,10 @@
                 "height": 3.0
               }
             ],
-            "diagnostics": [
-              {
-                "severity": "warning",
-                "entityId": "window-003",
-                "recordPath": "objects/wall-001/window-003.json",
-                "message": "window opening window-003 extends beyond host wall length 6",
-                "code": "openingDoesNotFit"
-              }
-            ],
+            "diagnostics": [],
             "geometryHints": [],
-            "undo": "Öffnung verschieben",
+            "undo": "Fenster anlegen",
             "undoSteps": [
-              "Öffnung verschieben",
               "Fenster anlegen",
               "Fenster anlegen",
               "Fenster anlegen",
@@ -1426,15 +1411,38 @@
                         -0.12
                       ],
                       [
-                        5.3,
+                        4.5,
                         -0.12
                       ],
                       [
-                        5.3,
+                        4.5,
                         0.12
                       ],
                       [
                         3.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        5.5,
+                        -0.12
+                      ],
+                      [
+                        6.0,
+                        -0.12
+                      ],
+                      [
+                        6.0,
+                        0.12
+                      ],
+                      [
+                        5.5,
                         0.12
                       ]
                     ],
@@ -1491,19 +1499,19 @@
                     "entityId": "window-003",
                     "points": [
                       [
-                        5.3,
+                        4.5,
                         -0.12
                       ],
                       [
-                        6.3,
+                        5.5,
                         -0.12
                       ],
                       [
-                        6.3,
+                        5.5,
                         0.12
                       ],
                       [
-                        5.3,
+                        4.5,
                         0.12
                       ]
                     ],
@@ -1558,22 +1566,22 @@
                     "entityId": "window-003",
                     "hostId": "wall-001",
                     "kind": "window",
-                    "centerDistance": 5.8,
+                    "centerDistance": 5.0,
                     "width": 1.0,
                     "bottom": 0.9,
                     "top": 2.15,
                     "ends": [
                       [
-                        5.3,
+                        4.5,
                         0.0
                       ],
                       [
-                        6.3,
+                        5.5,
                         0.0
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": true
+                    "warning": false
                   }
                 ]
               }
@@ -1603,13 +1611,6 @@
               "recordPath": "objects/wall-001/window-002.json",
               "message": "window opening window-002 overlaps window opening window-001",
               "code": "openingsOverlap"
-            },
-            {
-              "severity": "warning",
-              "entityId": "window-003",
-              "recordPath": "objects/wall-001/window-003.json",
-              "message": "window opening window-003 extends beyond host wall length 6",
-              "code": "openingDoesNotFit"
             }
           ],
           "message": "Die Öffnung wurde nicht verschoben: window opening window-002 overlaps window opening window-001.",
@@ -1634,19 +1635,10 @@
                 "height": 3.0
               }
             ],
-            "diagnostics": [
-              {
-                "severity": "warning",
-                "entityId": "window-003",
-                "recordPath": "objects/wall-001/window-003.json",
-                "message": "window opening window-003 extends beyond host wall length 6",
-                "code": "openingDoesNotFit"
-              }
-            ],
+            "diagnostics": [],
             "geometryHints": [],
-            "undo": "Öffnung verschieben",
+            "undo": "Fenster anlegen",
             "undoSteps": [
-              "Öffnung verschieben",
               "Fenster anlegen",
               "Fenster anlegen",
               "Fenster anlegen",
@@ -1734,15 +1726,38 @@
                         -0.12
                       ],
                       [
-                        5.3,
+                        4.5,
                         -0.12
                       ],
                       [
-                        5.3,
+                        4.5,
                         0.12
                       ],
                       [
                         3.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        5.5,
+                        -0.12
+                      ],
+                      [
+                        6.0,
+                        -0.12
+                      ],
+                      [
+                        6.0,
+                        0.12
+                      ],
+                      [
+                        5.5,
                         0.12
                       ]
                     ],
@@ -1799,19 +1814,19 @@
                     "entityId": "window-003",
                     "points": [
                       [
-                        5.3,
+                        4.5,
                         -0.12
                       ],
                       [
-                        6.3,
+                        5.5,
                         -0.12
                       ],
                       [
-                        6.3,
+                        5.5,
                         0.12
                       ],
                       [
-                        5.3,
+                        4.5,
                         0.12
                       ]
                     ],
@@ -1866,22 +1881,22 @@
                     "entityId": "window-003",
                     "hostId": "wall-001",
                     "kind": "window",
-                    "centerDistance": 5.8,
+                    "centerDistance": 5.0,
                     "width": 1.0,
                     "bottom": 0.9,
                     "top": 2.15,
                     "ends": [
                       [
-                        5.3,
+                        4.5,
                         0.0
                       ],
                       [
-                        6.3,
+                        5.5,
                         0.0
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": true
+                    "warning": false
                   }
                 ]
               }
@@ -1906,13 +1921,7 @@
           "status": "accepted",
           "report": [],
           "message": null,
-          "entries": [
-            {
-              "entityId": "window-003",
-              "operation": "updated",
-              "recordPath": "objects/wall-001/window-003.json"
-            }
-          ],
+          "entries": [],
           "state": {
             "name": "oeffnung-verschieben-blockiert-mit-warnung",
             "units": {
@@ -1935,10 +1944,8 @@
             ],
             "diagnostics": [],
             "geometryHints": [],
-            "undo": "Öffnung verschieben",
+            "undo": "Fenster anlegen",
             "undoSteps": [
-              "Öffnung verschieben",
-              "Öffnung verschieben",
               "Fenster anlegen",
               "Fenster anlegen",
               "Fenster anlegen",

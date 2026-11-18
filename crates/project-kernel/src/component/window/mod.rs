@@ -36,7 +36,7 @@ impl ComponentModule for Window {
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
-            "Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das nur eine Warnung (Code openingDoesNotFit); die Öffnung bleibt, wie sie ist.",
+            "Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das ein Validation Error (Code openingDoesNotFit), der jede Änderung blockiert, nach der sie nicht passt.",
             "Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.",
             "Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber. Mit heightReference (wallBase, storey oder projectZero) misst der Wert stattdessen von der Wandunterkante, der Höhe (elevation) des Base Storey oder von Projektnull, und mit heightAnchor top fixiert headHeight die Oberkante; die Höhe ändern verschiebt dann die Unterkante.",
             "Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.",

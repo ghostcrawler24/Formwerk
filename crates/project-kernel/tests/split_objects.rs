@@ -467,7 +467,7 @@ fn undo_of_a_split_restores_every_file_byte_for_byte() {
 }
 
 #[test]
-fn a_window_that_no_longer_fits_into_its_part_is_valid_with_a_warning_and_stays_as_it_is() {
+fn a_window_that_no_longer_fits_into_its_part_blocks_the_split() {
     let fixture = project_with_corner();
     // A window from 1.5 to 2.5 m; the cut at x = 2 leaves it 0.5 m beyond the first part
     // and 0.5 m before the second.
@@ -480,15 +480,18 @@ fn a_window_that_no_longer_fits_into_its_part_is_valid_with_a_warning_and_stays_
     )
     .unwrap();
 
-    assert_accepted(&outcome);
-    let warnings = outcome
+    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
+    assert!(outcome.changed_records().is_empty());
+    let errors = outcome
         .report()
-        .diagnostics_of(project_kernel::ValidationSeverity::Warning)
+        .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(
-        warnings[0].starts_with("window opening window-001 extends beyond host wall length"),
-        "{warnings:?}"
+        errors
+            .iter()
+            .any(|error| error
+                .starts_with("window opening window-001 extends beyond host wall length")),
+        "{errors:?}"
     );
 }

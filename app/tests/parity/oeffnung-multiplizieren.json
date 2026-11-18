@@ -683,24 +683,18 @@
       "answer": {
         "status": "ok",
         "data": {
-          "status": "accepted",
+          "status": "blocked",
           "report": [
             {
-              "severity": "warning",
+              "severity": "error",
               "entityId": "window-004",
               "recordPath": "objects/wall-001/window-004.json",
               "message": "window opening window-004 extends beyond host wall length 6",
               "code": "openingDoesNotFit"
             }
           ],
-          "message": null,
-          "entries": [
-            {
-              "entityId": "window-004",
-              "operation": "created",
-              "recordPath": "objects/wall-001/window-004.json"
-            }
-          ],
+          "message": "Die Öffnung wurde nicht multipliziert: window opening window-004 extends beyond host wall length 6.",
+          "entries": [],
           "state": {
             "name": "oeffnung-multiplizieren",
             "units": {
@@ -721,19 +715,10 @@
                 "height": 3.0
               }
             ],
-            "diagnostics": [
-              {
-                "severity": "warning",
-                "entityId": "window-004",
-                "recordPath": "objects/wall-001/window-004.json",
-                "message": "window opening window-004 extends beyond host wall length 6",
-                "code": "openingDoesNotFit"
-              }
-            ],
+            "diagnostics": [],
             "geometryHints": [],
             "undo": "Öffnung multiplizieren",
             "undoSteps": [
-              "Öffnung multiplizieren",
               "Öffnung multiplizieren",
               "Fenster anlegen",
               "Wand anlegen"
@@ -926,29 +911,6 @@
                     ],
                     "pen": 1,
                     "kind": "cut"
-                  },
-                  {
-                    "entityId": "window-004",
-                    "points": [
-                      [
-                        6.0,
-                        -0.12
-                      ],
-                      [
-                        7.0,
-                        -0.12
-                      ],
-                      [
-                        7.0,
-                        0.12
-                      ],
-                      [
-                        6.0,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
                   }
                 ],
                 "openings": [
@@ -1014,27 +976,6 @@
                     ],
                     "exteriorSide": "left",
                     "warning": false
-                  },
-                  {
-                    "entityId": "window-004",
-                    "hostId": "wall-001",
-                    "kind": "window",
-                    "centerDistance": 6.5,
-                    "width": 1.0,
-                    "bottom": 0.9,
-                    "top": 2.15,
-                    "ends": [
-                      [
-                        6.0,
-                        0.0
-                      ],
-                      [
-                        7.0,
-                        0.0
-                      ]
-                    ],
-                    "exteriorSide": "left",
-                    "warning": true
                   }
                 ]
               }
@@ -1058,21 +999,14 @@
           "status": "blocked",
           "report": [
             {
-              "severity": "warning",
+              "severity": "error",
               "entityId": "window-004",
               "recordPath": "objects/wall-001/window-004.json",
-              "message": "window opening window-004 extends beyond host wall length 6",
-              "code": "openingDoesNotFit"
-            },
-            {
-              "severity": "error",
-              "entityId": "window-005",
-              "recordPath": "objects/wall-001/window-005.json",
-              "message": "window opening window-005 overlaps window opening window-001",
+              "message": "window opening window-004 overlaps window opening window-001",
               "code": "openingsOverlap"
             }
           ],
-          "message": "Die Öffnung wurde nicht multipliziert: window opening window-005 overlaps window opening window-001.",
+          "message": "Die Öffnung wurde nicht multipliziert: window opening window-004 overlaps window opening window-001.",
           "entries": [],
           "state": {
             "name": "oeffnung-multiplizieren",
@@ -1094,19 +1028,10 @@
                 "height": 3.0
               }
             ],
-            "diagnostics": [
-              {
-                "severity": "warning",
-                "entityId": "window-004",
-                "recordPath": "objects/wall-001/window-004.json",
-                "message": "window opening window-004 extends beyond host wall length 6",
-                "code": "openingDoesNotFit"
-              }
-            ],
+            "diagnostics": [],
             "geometryHints": [],
             "undo": "Öffnung multiplizieren",
             "undoSteps": [
-              "Öffnung multiplizieren",
               "Öffnung multiplizieren",
               "Fenster anlegen",
               "Wand anlegen"
@@ -1299,29 +1224,6 @@
                     ],
                     "pen": 1,
                     "kind": "cut"
-                  },
-                  {
-                    "entityId": "window-004",
-                    "points": [
-                      [
-                        6.0,
-                        -0.12
-                      ],
-                      [
-                        7.0,
-                        -0.12
-                      ],
-                      [
-                        7.0,
-                        0.12
-                      ],
-                      [
-                        6.0,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
                   }
                 ],
                 "openings": [
@@ -1387,27 +1289,6 @@
                     ],
                     "exteriorSide": "left",
                     "warning": false
-                  },
-                  {
-                    "entityId": "window-004",
-                    "hostId": "wall-001",
-                    "kind": "window",
-                    "centerDistance": 6.5,
-                    "width": 1.0,
-                    "bottom": 0.9,
-                    "top": 2.15,
-                    "ends": [
-                      [
-                        6.0,
-                        0.0
-                      ],
-                      [
-                        7.0,
-                        0.0
-                      ]
-                    ],
-                    "exteriorSide": "left",
-                    "warning": true
                   }
                 ]
               }
@@ -1459,9 +1340,14 @@
           "message": null,
           "entries": [
             {
-              "entityId": "window-004",
+              "entityId": "window-002",
               "operation": "deleted",
-              "recordPath": "objects/wall-001/window-004.json"
+              "recordPath": "objects/wall-001/window-002.json"
+            },
+            {
+              "entityId": "window-003",
+              "operation": "deleted",
+              "recordPath": "objects/wall-001/window-003.json"
             }
           ],
           "state": {
@@ -1486,9 +1372,8 @@
             ],
             "diagnostics": [],
             "geometryHints": [],
-            "undo": "Öffnung multiplizieren",
+            "undo": "Fenster anlegen",
             "undoSteps": [
-              "Öffnung multiplizieren",
               "Fenster anlegen",
               "Wand anlegen"
             ],
@@ -1551,61 +1436,15 @@
                         -0.12
                       ],
                       [
-                        2.0,
+                        6.0,
                         -0.12
                       ],
                       [
-                        2.0,
+                        6.0,
                         0.12
                       ],
                       [
                         1.5,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "wall-001",
-                    "points": [
-                      [
-                        3.0,
-                        -0.12
-                      ],
-                      [
-                        3.5,
-                        -0.12
-                      ],
-                      [
-                        3.5,
-                        0.12
-                      ],
-                      [
-                        3.0,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "wall-001",
-                    "points": [
-                      [
-                        4.5,
-                        -0.12
-                      ],
-                      [
-                        6.0,
-                        -0.12
-                      ],
-                      [
-                        6.0,
-                        0.12
-                      ],
-                      [
-                        4.5,
                         0.12
                       ]
                     ],
@@ -1629,52 +1468,6 @@
                       ],
                       [
                         0.5,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "window-002",
-                    "points": [
-                      [
-                        2.0,
-                        -0.12
-                      ],
-                      [
-                        3.0,
-                        -0.12
-                      ],
-                      [
-                        3.0,
-                        0.12
-                      ],
-                      [
-                        2.0,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "window-003",
-                    "points": [
-                      [
-                        3.5,
-                        -0.12
-                      ],
-                      [
-                        4.5,
-                        -0.12
-                      ],
-                      [
-                        4.5,
-                        0.12
-                      ],
-                      [
-                        3.5,
                         0.12
                       ]
                     ],
@@ -1698,48 +1491,6 @@
                       ],
                       [
                         1.5,
-                        0.0
-                      ]
-                    ],
-                    "exteriorSide": "left",
-                    "warning": false
-                  },
-                  {
-                    "entityId": "window-002",
-                    "hostId": "wall-001",
-                    "kind": "window",
-                    "centerDistance": 2.5,
-                    "width": 1.0,
-                    "bottom": 0.9,
-                    "top": 2.15,
-                    "ends": [
-                      [
-                        2.0,
-                        0.0
-                      ],
-                      [
-                        3.0,
-                        0.0
-                      ]
-                    ],
-                    "exteriorSide": "left",
-                    "warning": false
-                  },
-                  {
-                    "entityId": "window-003",
-                    "hostId": "wall-001",
-                    "kind": "window",
-                    "centerDistance": 4.0,
-                    "width": 1.0,
-                    "bottom": 0.9,
-                    "top": 2.15,
-                    "ends": [
-                      [
-                        3.5,
-                        0.0
-                      ],
-                      [
-                        4.5,
                         0.0
                       ]
                     ],

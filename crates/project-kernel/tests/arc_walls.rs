@@ -153,18 +153,13 @@ fn an_opening_fits_into_an_arc_wall_by_the_length_of_the_arc() {
     write_window(&fixture, 5.5, 1.0);
     assert_eq!(error_messages(&fixture), Vec::<String>::new());
 
-    // Beyond the end it is no error but a warning (#330).
+    // Beyond the end it is a Validation Error (#352).
     write_window(&fixture, 6.0, 1.0);
-    assert_eq!(error_messages(&fixture), Vec::<String>::new());
-    let report = validate_project_path(fixture.path()).unwrap();
-    let warnings = report
-        .diagnostics_of(ValidationSeverity::Warning)
-        .map(|diagnostic| diagnostic.message().to_string())
-        .collect::<Vec<_>>();
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    let errors = error_messages(&fixture);
+    assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(
-        warnings[0].starts_with("window opening window-001 extends beyond host wall length 6.28"),
-        "{warnings:?}"
+        errors[0].starts_with("window opening window-001 extends beyond host wall length 6.28"),
+        "{errors:?}"
     );
 }
 

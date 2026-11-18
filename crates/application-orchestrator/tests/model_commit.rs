@@ -311,8 +311,7 @@ fn the_message_of_a_project_with_validation_warnings_lists_them_after_the_users_
 }
 
 #[test]
-fn an_opening_that_does_not_fit_its_wall_is_a_warning_in_the_message_and_does_not_block_the_commit()
-{
+fn an_opening_that_does_not_fit_its_wall_is_an_error_and_blocks_the_commit() {
     let user_data = UserDataFolder::new();
     let fixture = ProjectFixture::new();
     for path in [
@@ -340,17 +339,12 @@ fn an_opening_that_does_not_fit_its_wall_is_a_warning_in_the_message_and_does_no
     orchestrator.open_project(fixture.path()).unwrap();
     set_test_author(fixture.path());
 
-    orchestrator
+    let error = orchestrator
         .model_commit("Fenster zu breit")
-        .expect("a warning does not block a Model Commit");
+        .expect_err("an opening that does not fit blocks a Model Commit (#352)");
 
-    assert_eq!(
-        history(&Repository::open(fixture.path()).unwrap()),
-        ["Fenster zu breit\n\
-          \n\
-          Warnungen:\n\
-          - window-001: window opening window-001 extends beyond host wall length 2.4\n"]
-    );
+    assert_eq!(error, OrchestratorError::CommitBlocked { error_count: 1 });
+    assert_no_commit(fixture.path());
 }
 
 #[test]

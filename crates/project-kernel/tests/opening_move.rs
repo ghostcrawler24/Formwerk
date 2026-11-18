@@ -144,18 +144,21 @@ fn several_windows_move_in_one_change_each_to_its_own_centre() {
 }
 
 #[test]
-fn a_window_that_reaches_beyond_the_wall_is_moved_with_a_warning() {
+fn a_move_beyond_the_wall_is_blocked_and_the_files_stay() {
     let fixture = wall_with_two_windows("layer-001");
+    let second = read(&fixture, WINDOW_002);
 
-    let outcome = accept(&fixture, &moves(&[("window-002", 5.8)]));
+    let outcome = apply_change(fixture.path(), &moves(&[("window-002", 5.8)])).unwrap();
 
-    assert_eq!(center(&fixture, WINDOW_002), 5.8);
-    let warnings = outcome
-        .report()
-        .diagnostics_of(ValidationSeverity::Warning)
-        .filter(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
-        .count();
-    assert_eq!(warnings, 1, "{:?}", outcome.report().diagnostics());
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert!(outcome.changed_records().is_empty());
+    assert!(
+        outcome
+            .report()
+            .diagnostics_of(ValidationSeverity::Error)
+            .any(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
+    );
+    assert_eq!(read(&fixture, WINDOW_002), second);
 }
 
 #[test]

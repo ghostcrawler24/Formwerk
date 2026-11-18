@@ -23,7 +23,7 @@ import { footprint, roundCoordinate } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
-import { openingWarnings, openingsOf, withOpenings } from "./Openings";
+import { openingMisfitErrors, openingsOf, withOpenings } from "./Openings";
 import {
   narrowDoorHints,
   openingOutline,
@@ -574,7 +574,7 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * state, so that they come back when the Layer is shown again (the hole of a window stays in
  * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
- * those of the openings that no longer fit into their walls (see `openingWarnings`, #330).
+ * those of the openings that no longer fit into their walls (see `openingMisfitErrors`, #330, #352).
  * The state names the Umbau-Filter `renovationFilter`, like the core.
  */
 export function derivedState(
@@ -621,7 +621,7 @@ export function derivedState(
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingWarnings(state), ...narrowDoorHints(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingMisfitErrors(state), ...narrowDoorHints(state)],
     scenes: shown
       .map((scene, index) =>
         withMockPlan(

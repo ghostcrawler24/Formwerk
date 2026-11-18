@@ -412,23 +412,25 @@ fn the_fields_take_the_places_of_the_mullions_in_whatever_order_the_settings_com
 fn a_ribbon_window_is_one_window_with_many_fields() {
     let fixture = project();
     // A Fensterband 4.2 m wide (frame 4.18 m) with five mullions 6 cm wide, six fields.
-    accepted(
-        &fixture,
-        window(vec![
-            number("width", 4.2),
-            switch("division", true),
-            bars(
-                "division.mullions",
-                &[
-                    [0.7, 0.06],
-                    [1.4, 0.06],
-                    [2.1, 0.06],
-                    [2.8, 0.06],
-                    [3.5, 0.06],
-                ],
-            ),
-        ]),
-    );
+    let mut ribbon = window(vec![
+        number("width", 4.2),
+        switch("division", true),
+        bars(
+            "division.mullions",
+            &[
+                [0.7, 0.06],
+                [1.4, 0.06],
+                [2.1, 0.06],
+                [2.8, 0.06],
+                [3.5, 0.06],
+            ],
+        ),
+    ]);
+    // Centred at 3.0 m, so that the ribbon lies within the wall of 6 m.
+    if let ProjectChange::CreateWindow(new_window) = &mut ribbon {
+        new_window.distance = 3.0;
+    }
+    accepted(&fixture, ribbon);
 
     let division = division(&fixture);
 

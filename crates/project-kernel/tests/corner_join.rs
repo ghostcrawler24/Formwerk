@@ -3,8 +3,8 @@
 //! that point, and connected there (Verknüpfung, see `wall_connections.rs`).
 
 use project_kernel::{
-    ChangeOutcome, ChangeStatus, NewWall, ProjectChange, ValidationSeverity, WallConnections,
-    WallEnd, WallEndRef, apply_change,
+    ChangeOutcome, ChangeStatus, NewWall, ProjectChange, WallConnections, WallEnd, WallEndRef,
+    apply_change,
 };
 use serde_json::{Value, json};
 
@@ -260,7 +260,7 @@ fn rueckgaengig_restores_both_walls_byte_for_byte() {
 }
 
 #[test]
-fn a_window_that_no_longer_fits_its_shortened_wall_is_valid_with_a_warning_and_stays_as_it_is() {
+fn a_window_that_no_longer_fits_its_shortened_wall_blocks_the_join() {
     // The window spans 1.5 to 2.5 m along wall-001, which would end at 2.2 m.
     let fixture = project_with_walls(&[([0.0, 0.0], [4.0, 0.0]), ([2.2, 3.0], [2.2, -1.0])]);
     let window = include_str!(
@@ -270,20 +270,17 @@ fn a_window_that_no_longer_fits_its_shortened_wall_is_valid_with_a_warning_and_s
 
     let outcome = apply_change(fixture.path(), &join_corners(&["wall-001", "wall-002"])).unwrap();
 
-    assert_accepted(&outcome);
-    let warnings = outcome
+    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
+    assert!(outcome.changed_records().is_empty());
+    let errors = outcome
         .report()
-        .diagnostics_of(ValidationSeverity::Warning)
-        .map(|diagnostic| diagnostic.message())
+        .diagnostics_of(project_kernel::ValidationSeverity::Error)
+        .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert_eq!(
-        warnings,
-        ["window opening window-001 extends beyond host wall length 2.2"]
-    );
-    // Formwerk moves and shrinks nothing by itself.
-    assert_eq!(
-        std::fs::read_to_string(fixture.path().join("objects/wall-001/window-001.json")).unwrap(),
-        window
+    assert!(
+        errors.iter().any(|error| error
+            .starts_with("window opening window-001 extends beyond host wall length 2.2")),
+        "{errors:?}"
     );
 }
 

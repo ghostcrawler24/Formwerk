@@ -20,6 +20,7 @@ import type {
 import { mockLockedForAi } from "../MockComponents";
 import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attributes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
+import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
 import type { MockWallParameters } from "./WallParameters";
 import { workingChanges } from "./WorkingChanges";
@@ -165,6 +166,20 @@ export function invalid(message: string): MockOutcome {
   return { status: "invalid", message };
 }
 
+/** The Undo Steps of the changes that may mend an opening that does not fit (#352). */
+const MENDING_STEPS: ReadonlySet<string> = new Set([
+  "In Wand einpassen",
+  "Öffnung verschieben",
+  "Löschen",
+  "Öffnung in andere Wand verschieben",
+]);
+
+/** What names a misfit, as the kernel compares errors of two states: opening and message. */
+function misfitKey(error: ProjectDiagnostic): string {
+  return `${error.recordPath}
+${error.message}`;
+}
+
 /** Most Undo Steps kept, as in the core; with one more, the oldest falls out. */
 const MAX_UNDO_STEPS = 100;
 
@@ -293,6 +308,15 @@ export class MockProject {
       case "unchanged":
         return accepted(this.answer(), [], outcome.notice);
       case "changed": {
+        // An opening that does not fit into its wall is a Validation Error (#352), which
+        // blocks the change like any other. The changes that mend it only refuse a new one.
+        const known = new Set(openingMisfitErrors(before).map(misfitKey));
+        const misfits = openingMisfitErrors(outcome.state).filter(
+          (error) => !MENDING_STEPS.has(stepName) || !known.has(misfitKey(error)),
+        );
+        if (misfits.length > 0) {
+          return this.apply(() => blockedBy(misfits, outcome.state), stepName, notDone);
+        }
         const { wall, slab, window, door, storey, attributes } = outcome.numbers;
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
@@ -544,7 +568,16 @@ function reportAfter(
   errors: readonly ProjectDiagnostic[],
 ): ProjectDiagnostic[] {
   const path = ({ recordPath }: ProjectDiagnostic) => recordPath ?? "";
-  return [...diagnostics, ...errors].sort((a, b) =>
+  // An error of `errors` that `diagnostics` hold already, e.g. an opening that does not fit,
+  // is one entry of the report.
+  const known = (error: ProjectDiagnostic) =>
+    diagnostics.some(
+      (diagnostic) =>
+        path(diagnostic) === path(error) &&
+        diagnostic.message === error.message &&
+        diagnostic.severity === error.severity,
+    );
+  return [...diagnostics, ...errors.filter((error) => !known(error))].sort((a, b) =>
     path(a) < path(b) ? -1 : path(a) > path(b) ? 1 : 0,
   );
 }

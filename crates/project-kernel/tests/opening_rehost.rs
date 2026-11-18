@@ -135,19 +135,19 @@ fn an_overlap_with_an_opening_of_the_new_wall_is_blocked_and_the_files_stay() {
 }
 
 #[test]
-fn a_window_reaching_beyond_the_new_wall_is_moved_with_a_warning() {
+fn a_window_reaching_beyond_the_new_wall_is_blocked_and_the_files_stay() {
     let fixture = project(([0.0, 3.0], [6.0, 3.0]));
 
-    let outcome = accept(&fixture, &rehost("window-001", "wall-002", 5.8));
+    let outcome = apply_change(fixture.path(), &rehost("window-001", "wall-002", 5.8)).unwrap();
 
-    assert!(exists(&fixture, NEW_IN_WALL_2));
-    assert_eq!(
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert!(exists(&fixture, OLD));
+    assert!(!exists(&fixture, NEW_IN_WALL_2));
+    assert!(
         outcome
             .report()
-            .diagnostics_of(ValidationSeverity::Warning)
-            .filter(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
-            .count(),
-        1
+            .diagnostics_of(ValidationSeverity::Error)
+            .any(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
     );
 }
 

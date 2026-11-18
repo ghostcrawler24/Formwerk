@@ -332,11 +332,17 @@ fn a_door_measured_from_the_wall_base_ignores_the_slab_below_it() {
 #[test]
 fn fitting_a_door_into_its_wall_writes_the_threshold_from_the_top_of_the_slab() {
     let fixture = project();
-    // Bottom at 0.1 + 0.9 = 1.0 m, top at 3.1 m: 0.3 m beyond the wall of 2.8 m.
+    // Bottom at 0.1 + 0.9 = 1.0 m, top at 3.1 m: 0.3 m beyond the wall of 2.8 m. No change
+    // makes that since #352, so the door is made to fit and then edited by hand.
     create_door(
         &fixture,
-        vec![ParameterSetting::number("thresholdHeight", 0.9)],
+        vec![ParameterSetting::number("thresholdHeight", 0.1)],
     );
+    let door_path = fixture.path().join("objects/wall-001/door-001.json");
+    let mut door: Value =
+        serde_json::from_str(&std::fs::read_to_string(&door_path).unwrap()).unwrap();
+    door["parameters"]["thresholdHeight"] = json!(0.9);
+    std::fs::write(&door_path, serde_json::to_string_pretty(&door).unwrap()).unwrap();
     assert_near(threshold(&fixture), 1.0);
 
     accepted(

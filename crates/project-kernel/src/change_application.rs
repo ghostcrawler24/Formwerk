@@ -71,7 +71,7 @@ pub enum ProjectChange {
     /// the new wall. An ID that is no wall, an arc wall (comes later), a distance not between
     /// the ends and a target on the line of the axis (no new corner) are an invalid change; a
     /// wall end to connect to that does not lie at the target is blocked. An opening that no
-    /// longer fits into its half stays and gets a Validation Warning (ADR 0014).
+    /// longer fits into its half stays and is a Validation Error that blocks it (ADR 0016).
     SplitWall(WallSplit),
     /// „Löschen“: the 3D Objects with these IDs, together with every 3D Object that sits
     /// in one of them through `references.hostRef`, at any depth.
@@ -162,7 +162,7 @@ pub enum ProjectChange {
     /// end strictly between the ends of the crossing wall is connected to it as a T, one on
     /// an end of it as a corner. An ID that is no wall, an arc wall (comes later), a point
     /// not between the ends and no crossing wall are an invalid change; a window or door in
-    /// the part cut off stays and gets a Validation Warning (ADR 0014).
+    /// the part cut off stays and is a Validation Error that blocks it (ADR 0016).
     TrimWall(WallTrim),
     /// „Teilen“: each wall of `entity_ids` (at least one) whose reference line the infinite
     /// line through the two points `line` (`[[x, y]; 2]` in metres) crosses, strictly
@@ -185,7 +185,7 @@ pub enum ProjectChange {
     /// connections at its ends stay; a T joint on its body whose end no longer lies on the
     /// reference line dissolves. An ID that is no wall, an axis of length zero and a point on
     /// the line of the axis outside its ends are an invalid change; an opening that no longer
-    /// fits stays and gets a Validation Warning (ADR 0014).
+    /// fits stays and is a Validation Error that blocks it (ADR 0016).
     CurveWall(WallCurve),
     /// „Wiederherstellen“, for Rückgängig and Wiederholen: each record gets its target text
     /// back, once every file on disk has the expected text. Every accepted change comes with

@@ -33,9 +33,9 @@ use crate::representation::{EntityKind, object_host_reference, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
 
-/// The code of the warning „Öffnung passt nicht in die Wand“ (#330): the opening reaches
-/// beyond the length or the height of its wall. Formwerk moves and shrinks nothing by
-/// itself, so the change that caused it goes through (ADR 0014).
+/// The code of the Validation Error „Öffnung passt nicht in die Wand“ (#330, an error since
+/// #352, ADR 0016): the opening reaches beyond the length or the height of its wall. Formwerk
+/// moves and shrinks nothing by itself, so the change that caused it is blocked.
 const OPENING_DOES_NOT_FIT: &str = "openingDoesNotFit";
 
 /// The code of the Validation Error „Öffnungen überschneiden sich“ (#330): two openings of
@@ -120,8 +120,8 @@ pub(super) fn validate(
     let error = |message: String| {
         ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
     };
-    let warning = |message: String| {
-        ValidationDiagnostic::warning(Some(record.relative_path().to_path_buf()), message)
+    let misfit = |message: String| {
+        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
             .with_code(OPENING_DOES_NOT_FIT)
     };
 
@@ -194,7 +194,7 @@ pub(super) fn validate(
         let left_edge = center_distance - width / 2.0;
         let right_edge = center_distance + width / 2.0;
         if left_edge < -FIT_TOLERANCE || right_edge > wall_length + FIT_TOLERANCE {
-            diagnostics.push(warning(format!(
+            diagnostics.push(misfit(format!(
                 "{object_type} opening {id} extends beyond host wall length {wall_length}"
             )));
         }
@@ -241,7 +241,7 @@ pub(super) fn validate(
     };
 
     if offset < -FIT_TOLERANCE || offset + height > wall_height + FIT_TOLERANCE {
-        diagnostics.push(warning(format!(
+        diagnostics.push(misfit(format!(
             "{object_type} opening {id} extends beyond host wall height {wall_height}"
         )));
     }

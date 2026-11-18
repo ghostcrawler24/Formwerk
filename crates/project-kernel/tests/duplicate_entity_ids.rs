@@ -475,13 +475,13 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
         diagnostic_tuples(&report),
         [
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall length 1"
             ),
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall height 1"
@@ -767,13 +767,13 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
         diagnostic_tuples(&report),
         [
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall length 1"
             ),
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall height 1"

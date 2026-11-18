@@ -187,8 +187,9 @@ pub(crate) fn opening_parameters_of(
                 .any(|diagnostic| {
                     // The hint „schmale Tür“ depends on the Project Settings, not on
                     // the opening and its wall, and is no misfit.
-                    diagnostic.severity() == ValidationSeverity::Warning
-                        && diagnostic.code() != Some("narrowDoor")
+                    (diagnostic.severity() == ValidationSeverity::Warning
+                        && diagnostic.code() != Some("narrowDoor"))
+                        || diagnostic.code() == Some("openingDoesNotFit")
                 })
         }),
         metadata: DerivedOutputMetadata::new(
@@ -387,8 +388,8 @@ impl OpeningParameters {
         self.ends
     }
 
-    /// Whether the check of the opening gives it a Validation Warning, e.g. that it reaches
-    /// beyond its wall (code `openingDoesNotFit`, ADR 0014): what the scene marks.
+    /// Whether the check of the opening gives it a Validation Warning or the error that it
+    /// reaches beyond its wall (code `openingDoesNotFit`, ADR 0016): what the scene marks.
     pub fn has_warning(&self) -> bool {
         self.has_warning
     }

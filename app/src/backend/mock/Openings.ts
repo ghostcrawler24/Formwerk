@@ -764,14 +764,15 @@ function openingsWithWalls(
 }
 
 /**
- * The kernel's warnings „Öffnung passt nicht in die Wand“ of every opening of `state`, as it
- * validates the project anew after every change.
+ * The kernel's Validation Errors „Öffnung passt nicht in die Wand“ of every opening of
+ * `state` (an error since #352, ADR 0016), as it validates the project anew after every
+ * change.
  */
-export function openingWarnings(state: MockProjectState): ProjectDiagnostic[] {
+export function openingMisfitErrors(state: MockProjectState): ProjectDiagnostic[] {
   return openingsWithWalls(state).flatMap(({ opening, wall }) =>
     fitMessages(opening, wall).map(
       (message): ProjectDiagnostic => ({
-        severity: "warning",
+        severity: "error",
         entityId: opening.entityId,
         recordPath: openingRecordPath(opening),
         message,

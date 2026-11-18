@@ -60,7 +60,7 @@ fn validate_command_reports_invalid_hosted_subblock_errors_deterministically() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "Validation failed.\nobjects/slab-001/door-slab-001.json: error: Project Entity door-slab-001: door subblock door-slab-001 requires a wall host, got slab host slab-001\nobjects/wall-001/window-missing-host.json: error: Project Entity window-missing-host: subblock window-missing-host references missing host Block wall-missing\nobjects/wall-001/window-outside-wall.json: warning: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall length 4\nobjects/wall-001/window-outside-wall.json: warning: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall height 2.8\n"
+        "Validation failed.\nobjects/slab-001/door-slab-001.json: error: Project Entity door-slab-001: door subblock door-slab-001 requires a wall host, got slab host slab-001\nobjects/wall-001/window-missing-host.json: error: Project Entity window-missing-host: subblock window-missing-host references missing host Block wall-missing\nobjects/wall-001/window-outside-wall.json: error: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall length 4\nobjects/wall-001/window-outside-wall.json: error: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall height 2.8\n"
     );
 }
 
