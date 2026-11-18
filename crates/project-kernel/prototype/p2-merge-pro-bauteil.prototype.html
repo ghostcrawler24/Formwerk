@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P2 Merge pro Bauteil</title>
+<!--
+  PROTOTYP P2 – Wegwerf-Code. Liegt nur auf dem Branch prototype/p2-merge-pro-bauteil.
+  Frage: Wie sieht Konfliktlösung pro Bauteil auf dem Textformat aus, inkl. Umnummerierung
+  von IDs und Abhängigkeitsreihenfolge (Fenster nach Wand)?
+  Modell nach Vorgabe vom 17.11.2026: Der Branch, in den gemergt wird (Ziel), ist der Grundbaustein.
+  Schritt 1: Änderungen im Ziel seit dem gemeinsamen Stand bestätigen (behalten / zurücknehmen).
+  Schritt 2: Änderungen, die hereinkommen, bearbeiten (übernehmen / nicht; bei Widerspruch wählen).
+  Das Ergebnis erscheint erst, wenn beide Schritte fertig sind.
+  Der Block mit id="merge-kernel" ist das Zustandsmodell (rein, ohne DOM).
+-->
+<style>
+  :root { --fg:#1d2329; --muted:#64707d; --line:#dde2e7; --bg:#f6f7f9; --card:#fff; --accent:#1f6feb; --ok:#1a7f37; --err:#cf222e; --warn:#9a6700; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width:1300px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:0 0 8px; }
+  h3 { font-size:13px; margin:0 0 6px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  p { margin:4px 0 8px; }
+  .muted { color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
+  .card.off { opacity:.5; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 10px; margin:2px 4px 2px 0; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.chosen { background:#eaf2ff; border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .tabs { display:flex; flex-wrap:wrap; gap:4px; margin:10px 0; }
+  .tabs button.active { background:var(--fg); color:#fff; border-color:var(--fg); }
+  .plans { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  @media (max-width:900px) { .plans { grid-template-columns:1fr; } }
+  .item { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin:6px 0; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+  .item .txt { flex:1 1 320px; }
+  .item.current { border-color:var(--accent); box-shadow:0 0 0 2px #cfe0ff; }
+  .item.locked { color:var(--muted); background:#fafafa; }
+  .item.done { border-color:#b7dfc3; }
+  .item.conflict { border-color:#f2b8b5; background:#fff7f6; }
+  .item.conflict.current { border-color:var(--err); box-shadow:0 0 0 2px #ffd7d5; }
+  .badge { font-size:11px; padding:1px 7px; border-radius:10px; font-weight:600; }
+  .b-neu { background:#dafbe1; color:#116329; } .b-ge { background:#fff3b0; color:#7a5300; } .b-del { background:#ffd7d5; color:#a40e26; }
+  .b-wid { background:var(--err); color:#fff; }
+  .msg { padding:8px 12px; border-radius:6px; margin:6px 0; }
+  .msg.warn { background:#fff8c5; color:var(--warn); } .msg.err { background:#ffebe9; color:var(--err); }
+  .msg.ok { background:#dafbe1; color:var(--ok); } .msg.info { background:#ddf4ff; color:#0a3069; }
+  .legend span { display:inline-flex; align-items:center; margin-right:14px; font-size:12px; }
+  .legend i { width:12px; height:12px; border-radius:2px; display:inline-block; margin-right:4px; }
+  pre { font:12px/1.4 ui-monospace, Consolas, monospace; background:#f3f4f6; border-radius:6px; padding:8px 10px; overflow:auto; max-height:320px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; } td, th { text-align:left; padding:3px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+</style>
+</head>
+<body>
+<main>
+  <h1>P2 – Wie soll Formwerk mergen?</h1>
+  <p class="muted">Der Branch, <b>in den</b> du mergst, ist der Grundbaustein. Erst bestätigst du seine eigenen Änderungen seit dem gemeinsamen Stand, dann bearbeitest du, was hereinkommt. Das Ergebnis siehst du, wenn beides fertig ist.</p>
+  <div class="tabs" id="tabs"></div>
+  <div id="app"></div>
+</main>
+
+<!-- ============================================================================
+     Zustandsmodell (rein, liftbar): Projekt = { records: {id: Record}, counters: {präfix: n} }
+     ============================================================================ -->
+<script id="merge-kernel">
+const MergeKernel = (() => {
+  // ---------- Grundlagen ----------
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  const canon = v => Array.isArray(v) ? v.map(canon) : isObj(v) ? Object.keys(v).sort().reduce((o, k) => (o[k] = canon(v[k]), o), {}) : v;
+  // „fehlt“ (undefined) und null sind verschieden: fehlt = Wert vom Typ, null = ausgeschaltet (ADR 0015).
+  const eq = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+  const uniq = xs => [...new Set(xs)];
+  const prefixOf = id => id.replace(/-\d+$/, '');
+  const numOf = id => { const m = id.match(/-(\d+)$/); return m ? +m[1] : 0; };
+  const makeId = (p, n) => `${p}-${String(n).padStart(3, '0')}`;
+  const hostOf = r => r && r.references ? r.references.hostRef : undefined;
+  const round = v => Math.round(v * 1000) / 1000;
+  function ancestors(id, recs) {
+    const out = []; let cur = id;
+    while (recs[cur] && hostOf(recs[cur]) && out.length < 20) { cur = hostOf(recs[cur]); out.push(cur); }
+    return out;
+  }
+  const depth = (id, recs) => ancestors(id, recs).length;
+  function descendants(id, recs) {
+    const out = []; let frontier = [id];
+    while (frontier.length) {
+      const next = [];
+      for (const [k, r] of Object.entries(recs)) if (frontier.includes(hostOf(r)) && !out.includes(k)) { out.push(k); next.push(k); }
+      frontier = next;
+    }
+    return out;
+  }
+  // Flache Ablage: jeder Subblock liegt im Ordner seines obersten Blocks.
+  function pathOf(id, recs) {
+    const anc = ancestors(id, recs), root = anc.length ? anc[anc.length - 1] : id;
+    return root === id ? `objects/${id}/object.json` : `objects/${root}/${id}.json`;
+  }
+
+  // ---------- Befehle auf einem Branch (vereinfacht) ----------
+  function allocate(p, prefix) {
+    let n = p.counters[prefix] || 0;
+    for (const id of Object.keys(p.records)) if (prefixOf(id) === prefix) n = Math.max(n, numOf(id));
+    p.counters = { ...p.counters, [prefix]: n + 1 };
+    return makeId(prefix, n + 1);
+  }
+  const wallRecord = (id, from, to) => ({ id, recordSchemaVersion: 1, type: 'wall', role: 'block', name: 'Neue Wand', layerRef: 'layer-001',
+    references: { baseStorey: 'storey-ground' }, placement: { coordinateFrame: 'project', axis: [[from[0], from[1], 0], [to[0], to[1], 0]] },
+    parameters: { height: 2.8, thickness: 0.3 } });
+  const windowRecord = (id, host, center) => ({ id, recordSchemaVersion: 1, type: 'window', role: 'subblock', name: 'Neues Fenster', layerRef: 'layer-001',
+    references: { hostRef: host, typeRef: 'window-type-001' }, placement: { coordinateFrame: 'host' },
+    parameters: { opening: { centerDistanceAlongHost: center, width: 1.0, height: 1.4 }, sillHeight: 0.9 } });
+  function connect(p, wallId, end, otherId, otherEnd) {
+    const refs = p.records[wallId].references; refs.connections = refs.connections || {};
+    (refs.connections[end] = refs.connections[end] || []).push({ wallRef: otherId, end: otherEnd });
+  }
+  function setPath(obj, path, value) {
+    let o = obj;
+    for (const k of path.slice(0, -1)) { if (!isObj(o[k])) o[k] = {}; o = o[k]; }
+    if (value === undefined) delete o[path[path.length - 1]]; else o[path[path.length - 1]] = value;
+  }
+  // Anschlüsse an Wände, die es nicht mehr gibt, fallen weg (wie beim Löschen im Kernel).
+  function pruneConnections(recs, notes) {
+    for (const r of Object.values(recs)) {
+      const c = r.references && r.references.connections; if (!c) continue;
+      for (const end of Object.keys(c)) {
+        const kept = c[end].filter(e => recs[e.wallRef]);
+        if (notes && kept.length !== c[end].length) notes.push(`Anschluss von ${r.id} an eine gelöschte Wand entfernt`);
+        if (kept.length) c[end] = kept; else delete c[end];
+      }
+      if (!Object.keys(c).length) delete r.references.connections;
+    }
+  }
+  // Anschlüsse aus dem gemeinsamen Stand zurückholen, wenn beide Wände wieder da sind.
+  function restoreConnections(base, recs, ids, notes) {
+    for (const b of Object.values(base.records)) {
+      const bc = b.references && b.references.connections; if (!bc || !recs[b.id]) continue;
+      for (const [end, list] of Object.entries(bc)) for (const e of list) {
+        if (!recs[e.wallRef] || !(ids.includes(b.id) || ids.includes(e.wallRef))) continue;
+        const c = recs[b.id].references.connections = recs[b.id].references.connections || {};
+        const cur = c[end] = c[end] || [];
+        if (!cur.some(x => x.wallRef === e.wallRef)) { cur.push(clone(e)); notes.push(`Anschluss von ${b.id} an ${e.wallRef} wiederhergestellt`); }
+      }
+    }
+  }
+  function applyOp(project, op, base) {
+    const p = clone(project), r = op.id && p.records[op.id];
+    switch (op.kind) {
+      case 'set': if (r) setPath(r, op.path, clone(op.value)); break;
+      case 'axisEnd': if (r) r.placement.axis[1] = clone(op.value); break;
+      case 'resetType': if (r) { delete r.parameters.frame; delete r.parameters.sill; } break;
+      case 'delete': if (r) { [op.id, ...descendants(op.id, p.records)].forEach(g => delete p.records[g]); pruneConnections(p.records); } break;
+      case 'addWall': {
+        const id = allocate(p, 'wall'); p.records[id] = wallRecord(id, op.from, op.to);
+        if (op.connectTo && p.records[op.connectTo]) { connect(p, id, 'start', op.connectTo, 'end'); connect(p, op.connectTo, 'end', id, 'start'); }
+        break;
+      }
+      case 'addWindow': {
+        let host = op.host;
+        if (host === '@newestWall') { const added = Object.keys(p.records).filter(id => prefixOf(id) === 'wall' && !base.records[id]).sort(); host = added.pop() || 'wall-001'; }
+        if (!p.records[host]) break;
+        const id = allocate(p, 'window'); p.records[id] = windowRecord(id, host, op.center); break;
+      }
+    }
+    return p;
+  }
+
+  // ---------- Umnummerieren: nur, was hereinkommt ----------
+  // Verweise stehen unter `references` (auch verschachtelt, z. B. connections[].wallRef)
+  // und in Feldern, die auf Ref/Refs enden.
+  function rewriteRefs(value, map, inRefs = false, key = '') {
+    if (typeof value === 'string') return (inRefs || /Refs?$/.test(key)) && map[value] ? map[value] : value;
+    if (Array.isArray(value)) return value.map(v => rewriteRefs(v, map, inRefs, key));
+    if (isObj(value)) { const o = {}; for (const [k, v] of Object.entries(value)) o[k] = k === 'id' ? v : rewriteRefs(v, map, inRefs || k === 'references', k); return o; }
+    return value;
+  }
+  function renumberIncoming(base, target, incoming, incomingName) {
+    const collided = Object.keys(incoming.records)
+      .filter(id => !base.records[id] && target.records[id] && !eq(target.records[id], incoming.records[id]))
+      .sort((a, b) => depth(a, incoming.records) - depth(b, incoming.records) || a.localeCompare(b));
+    const taken = {}, map = {};
+    for (const id of collided) {
+      const prefix = prefixOf(id); let n = taken[prefix] || 0;
+      for (const p of [target, incoming]) {
+        n = Math.max(n, p.counters[prefix] || 0);
+        for (const other of Object.keys(p.records)) if (prefixOf(other) === prefix) n = Math.max(n, numOf(other));
+      }
+      taken[prefix] = n + 1; map[id] = makeId(prefix, n + 1);
+    }
+    const out = clone(incoming);
+    if (collided.length) { out.records = {}; for (const [id, r] of Object.entries(incoming.records)) { const nr = rewriteRefs(r, map); nr.id = map[id] || id; out.records[nr.id] = nr; } }
+    const renumbered = collided.map(id => ({ from: id, to: map[id], branch: incomingName, pathBefore: pathOf(id, incoming.records), pathAfter: pathOf(map[id], out.records) }));
+    const counters = {};
+    for (const p of [base, target, incoming]) for (const [k, v] of Object.entries(p.counters)) counters[k] = Math.max(counters[k] || 0, v);
+    for (const [k, v] of Object.entries(taken)) counters[k] = Math.max(counters[k] || 0, v);
+    return { incoming: out, renumbered, counters };
+  }
+
+  // ---------- Dreiwege-Vergleich pro Parameter ----------
+  function diffLeaves(b, x, path, changes) {
+    if (eq(b, x)) return;
+    if (isObj(b) && isObj(x)) { for (const k of uniq([...Object.keys(b), ...Object.keys(x)])) diffLeaves(b[k], x[k], [...path, k], changes); return; }
+    changes.push({ key: path.join('.'), base: b, value: x });
+  }
+  /** Objekte pro Schlüssel, alles andere (Zahlen, Texte, Listen wie die Achse) als ein Wert. decide(key) → 'A' | 'B'. */
+  function merge3(b, a, t, path, conflicts, decide) {
+    if (eq(a, t) || eq(t, b)) return clone(a);
+    if (eq(a, b)) return clone(t);
+    if (isObj(a) && isObj(t) && (b === undefined || isObj(b))) {
+      const bb = b || {}, out = {};
+      for (const k of uniq([...Object.keys(a), ...Object.keys(t), ...Object.keys(bb)])) {
+        const v = merge3(bb[k], a[k], t[k], [...path, k], conflicts, decide);
+        if (v !== undefined) out[k] = v;
+      }
+      return out;
+    }
+    const key = path.join('.'), d = decide ? decide(key) : undefined;
+    conflicts.push({ key, base: b, a, t });
+    return clone(d === 'B' ? t : a);
+  }
+
+  // ---------- Änderungen eines Branch seit dem gemeinsamen Stand, pro Bauteil ----------
+  // Gelöscht wird an der obersten Stelle zusammengefasst (Wand mit ihren Fenstern). Ein Anschluss,
+  // der an der Partnerwand nur wegen des Löschens wegfiel, gehört zum Löschen (follows), nicht zur Partnerwand.
+  function sideItems(base, side) {
+    const items = [];
+    const deleted = Object.keys(base.records).filter(id => !side.records[id]);
+    const roots = deleted.filter(id => !deleted.includes(hostOf(base.records[id])));
+    const followsOf = {};
+    for (const [id, s] of Object.entries(side.records)) {
+      const b = base.records[id]; if (!b || eq(b, s) || !b.references.connections) continue;
+      const bb = clone(b), c = bb.references.connections;
+      for (const e of Object.keys(c)) { c[e] = c[e].filter(x => !deleted.includes(x.wallRef)); if (!c[e].length) delete c[e]; }
+      if (!Object.keys(c).length) delete bb.references.connections;
+      if (eq(bb, s)) followsOf[id] = roots.find(r => Object.values(b.references.connections).flat().some(x => x.wallRef === r || descendants(r, base.records).includes(x.wallRef)));
+    }
+    // Ebenso gehört ein Anschluss, der an einer bestehenden Wand nur für eine neue Wand dazukam, zur neuen Wand.
+    const fresh = Object.keys(side.records).filter(id => !base.records[id]);
+    const followsNew = {};
+    for (const [id, s] of Object.entries(side.records)) {
+      const b = base.records[id]; if (!b || eq(b, s) || followsOf[id] || !s.references.connections) continue;
+      const ss = clone(s), c = ss.references.connections, added = [];
+      for (const e of Object.keys(c)) { added.push(...c[e].filter(x => fresh.includes(x.wallRef)).map(x => x.wallRef)); c[e] = c[e].filter(x => !fresh.includes(x.wallRef)); if (!c[e].length) delete c[e]; }
+      if (!Object.keys(c).length) delete ss.references.connections;
+      if (added.length && eq(ss, b)) followsNew[id] = added[0];
+    }
+    for (const r of roots) {
+      const shown = [r, ...descendants(r, base.records).filter(d => deleted.includes(d))];
+      items.push({ key: `del:${r}`, kind: 'gelöscht', id: r, shown, members: [...shown, ...Object.keys(followsOf).filter(f => followsOf[f] === r)] });
+    }
+    for (const [id, s] of Object.entries(side.records)) {
+      const b = base.records[id];
+      if (!b) items.push({ key: `new:${id}`, kind: 'neu', id, shown: [id], members: [id, ...Object.keys(followsNew).filter(f => followsNew[f] === id)] });
+      else if (!eq(b, s) && !followsOf[id] && !followsNew[id]) { const changes = []; diffLeaves(b, s, [], changes); items.push({ key: `chg:${id}`, kind: 'geändert', id, shown: [id], members: [id], changes }); }
+    }
+    const recs = { ...base.records, ...side.records };
+    for (const it of items) { it.depth = depth(it.id, recs); it.ancestors = uniq([...ancestors(it.id, side.records), ...ancestors(it.id, base.records)]); }
+    return items.sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id));
+  }
+
+  /** Reihenfolge: Ein Bauteil kommt erst dran, wenn über seinen Host entschieden ist. Fällt der Host weg, entfällt es mit. */
+  function withStatus(items, dec, prefix, removes) {
+    const out = [];
+    for (const it of items) {
+      const anc = out.filter(o => it.ancestors.some(a => o.members.includes(a)));
+      const forcedBy = anc.find(o => o.decided && removes(o));
+      const blocker = anc.find(o => !o.decided);
+      const params = (it.conflicts || []).map(c => dec[`${prefix}${it.key}|${c.key}`]);
+      const choice = forcedBy ? 'entfällt' : dec[prefix + it.key];
+      const decided = !!forcedBy || ((it.conflicts && it.conflicts.length) ? params.every(Boolean) : !!choice);
+      out.push({ ...it, choice, decided, forcedBy: forcedBy ? forcedBy.id : null, locked: !forcedBy && !!blocker, blocker: blocker ? blocker.id : null });
+    }
+    return out;
+  }
+  const removes1 = o => (o.kind === 'neu' && o.choice === 'zurücknehmen') || o.choice === 'entfällt';
+  const removes2 = o => (o.kind === 'neu' && o.choice === 'nicht übernehmen') || (o.kind === 'gelöscht' && o.choice === 'übernehmen')
+    || (o.kind === 'wiederherstellen' && o.choice === 'gelöscht lassen') || o.choice === 'entfällt';
+
+  /** Schritt 1 angewendet: Ziel mit zurückgenommenen Änderungen. */
+  function buildTarget(base, target, st1) {
+    const recs = clone(target.records);
+    for (const it of st1) if (it.choice === 'zurücknehmen' || it.choice === 'entfällt')
+      for (const id of it.members) { if (base.records[id]) recs[id] = clone(base.records[id]); else delete recs[id]; }
+    return { records: recs, counters: target.counters };
+  }
+
+  /** Schritt 2: was hereinkommt, gemessen am Ziel nach Schritt 1. */
+  function incomingItems(base, tgt, incoming, renumbered) {
+    const out = [], groups = {}, was = Object.fromEntries(renumbered.map(r => [r.to, r.from]));
+    const lostRoot = id => { let root = id; while (hostOf(base.records[root]) && !tgt.records[hostOf(base.records[root])]) root = hostOf(base.records[root]); return root; };
+    for (const it of sideItems(base, incoming)) {
+      const lost = [...it.ancestors].reverse().find(a => base.records[a] && !tgt.records[a])
+        || (it.kind === 'geändert' && !tgt.records[it.id] ? it.id : null);
+      if (lost) {
+        // Im Ziel gelöscht, hier geändert: eine Frage für die ganze gelöschte Stelle.
+        const root = lostRoot(lost);
+        const g = groups[root] = groups[root] || { key: `grp:${root}`, kind: 'wiederherstellen', id: root, parts: [], members: [], shown: [] };
+        g.parts.push(it); g.members.push(...it.members); g.shown.push(...it.shown);
+        continue;
+      }
+      if (it.kind === 'gelöscht') {
+        if (it.shown.every(id => !tgt.records[id])) continue;              // im Ziel auch gelöscht
+        const changedHere = it.shown.filter(id => tgt.records[id] && !eq(tgt.records[id], base.records[id]));
+        const newHere = descendants(it.id, tgt.records).filter(id => !base.records[id]);
+        out.push({ ...it, against: [...changedHere, ...newHere] });          // nicht leer = Widerspruch
+      } else if (it.kind === 'geändert') {
+        const conflicts = []; merge3(base.records[it.id], tgt.records[it.id], incoming.records[it.id], [], conflicts);
+        out.push({ ...it, conflicts });
+      } else out.push({ ...it, renamedFrom: was[it.id] || null });
+    }
+    for (const g of Object.values(groups)) {
+      g.members = uniq([g.id, ...g.members]); g.shown = uniq([g.id, ...g.shown]);
+      g.depth = depth(g.id, base.records); g.ancestors = ancestors(g.id, base.records); out.push(g);
+    }
+    return out.sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id));
+  }
+
+  /** Schritt 2 angewendet: Ergebnis. */
+  function buildResult(base, tgt, incoming, st2, dec, edits) {
+    const R = clone(tgt.records), notes = [];
+    for (const it of st2) {
+      const c = it.choice;
+      if (c === 'entfällt') continue;
+      if (it.kind === 'neu' && c === 'übernehmen') {
+        R[it.id] = clone(incoming.records[it.id]);
+        for (const f of it.members.filter(m => m !== it.id && R[m])) R[f] = merge3(base.records[f], R[f], incoming.records[f], [], []);
+      }
+      else if (it.kind === 'geändert' && (it.conflicts.length || c === 'übernehmen'))
+        R[it.id] = merge3(base.records[it.id], tgt.records[it.id], incoming.records[it.id], [], [], k => ({ ziel: 'A', herein: 'B' })[dec[`i:${it.key}|${k}`]]);
+      else if (it.kind === 'gelöscht' && c === 'übernehmen') for (const id of uniq([...it.shown, ...descendants(it.id, R)])) delete R[id];
+      else if (it.kind === 'wiederherstellen' && c === 'wiederherstellen') {
+        const ids = uniq([it.id, ...descendants(it.id, base.records), ...descendants(it.id, incoming.records)]).filter(id => incoming.records[id]);
+        ids.forEach(id => { R[id] = clone(incoming.records[id]); });
+        restoreConnections(base, R, ids, notes);
+      }
+    }
+    pruneConnections(R, notes);
+    for (const id of edits.removed) if (R[id]) { [id, ...descendants(id, R)].forEach(d => delete R[d]); notes.push(`${id} im Ergebnis weggelassen`); }
+    for (const [id, delta] of Object.entries(edits.moves)) if (R[id] && delta) {
+      const o = R[id].parameters.opening; o.centerDistanceAlongHost = round(o.centerDistanceAlongHost + delta); notes.push(`${id} im Ergebnis verschoben`);
+    }
+    return { records: R, notes, ...validate(R) };
+  }
+
+  /** Nach dem Merge prüft der Kernel alles neu: Warnungen halten nicht auf, Fehler schon. */
+  function validate(recs) {
+    const warnings = [], errors = [], f = v => v.toFixed(2);
+    for (const r of Object.values(recs)) { const h = hostOf(r); if (h && !recs[h]) errors.push({ id: r.id, text: `${r.id} sitzt in ${h}, das es nicht mehr gibt` }); }
+    for (const wall of Object.values(recs).filter(r => r.type === 'wall')) {
+      const [p, q] = wall.placement.axis, L = Math.hypot(q[0] - p[0], q[1] - p[1]), H = wall.parameters.height;
+      const iv = Object.values(recs).filter(r => hostOf(r) === wall.id && r.parameters && r.parameters.opening).map(o => {
+        const op = o.parameters.opening;
+        return { id: o.id, s: op.centerDistanceAlongHost - op.width / 2, e: op.centerDistanceAlongHost + op.width / 2, top: (o.parameters.sillHeight || 0) + op.height };
+      });
+      for (const x of iv) {
+        // Vorgabe 18.11.2026: Ein Subblock, der nicht in seinen Host passt, ist ein Fehler (nicht mehr Warnung wie ADR 0014).
+        if (x.s < -1e-9 || x.e > L + 1e-9) errors.push({ id: x.id, code: 'doesNotFit', fit: { min: x.e - x.s, L }, text: `${x.id} passt nicht in ${wall.id}: reicht von ${f(x.s)} bis ${f(x.e)} m, die Wand ist ${f(L)} m lang` });
+        if (x.top > H + 1e-9) errors.push({ id: x.id, code: 'doesNotFitHeight', text: `${x.id} ragt oben aus ${wall.id}` });
+      }
+      for (let i = 0; i < iv.length; i++) for (let j = i + 1; j < iv.length; j++)
+        if (iv[i].s < iv[j].e - 1e-9 && iv[j].s < iv[i].e - 1e-9) errors.push({ id: iv[j].id, text: `${iv[i].id} und ${iv[j].id} überlappen sich in ${wall.id}` });
+    }
+    return { warnings, errors };
+  }
+
+  // ---------- Textformat und Provenance ----------
+  const toText = r => JSON.stringify(r, null, 2).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (m, inner) => `[${inner.split(/,\s*/).join(', ')}]`) + '\n';
+  function files(records, counters) {
+    const out = {};
+    for (const id of Object.keys(records).sort()) out[pathOf(id, records)] = toText(records[id]);
+    out['id-counters.json'] = toText({ recordSchemaVersion: 1, type: 'idCounters', counters: Object.keys(counters).sort().reduce((o, k) => (o[k] = counters[k], o), {}) });
+    return out;
+  }
+  const fileDiff = (before, after) => uniq([...Object.keys(before), ...Object.keys(after)]).sort()
+    .map(path => ({ path, status: !before[path] ? 'neu' : !after[path] ? 'gelöscht' : before[path] === after[path] ? 'gleich' : 'geändert', text: after[path] || before[path] }))
+    .filter(f => f.status !== 'gleich');
+  /** Ein „#wall-003“ aus einem Issue, geschrieben auf Branch `writtenOn`: welches Bauteil ist heute gemeint? */
+  function resolveOldRef(entries, id, writtenOn) {
+    for (const e of entries) { const r = e.renumbered.find(x => x.from === id && x.branch === writtenOn); if (r) return r.to; }
+    return id;
+  }
+
+  // ---------- Zustand und Reducer ----------
+  const roles = dir => dir === 'variante→main'
+    ? { target: 'main', incoming: 'variante', T: 'A', I: 'B' } : { target: 'variante', incoming: 'main', T: 'B', I: 'A' };
+  function initial(base, A, B) {
+    return { base: clone(base), A: clone(A), B: clone(B), dir: 'variante→main', dec: {}, edits: { moves: {}, removed: [] }, message: null, commit: null };
+  }
+  /** Alles, was die Ansicht braucht, aus dem Zustand abgeleitet. */
+  function derive(s) {
+    const r = roles(s.dir), target = s[r.T];
+    const { incoming, renumbered, counters } = renumberIncoming(s.base, target, s[r.I], r.incoming);
+    const st1 = withStatus(sideItems(s.base, target), s.dec, 't:', removes1);
+    const step1Done = st1.every(x => x.decided);
+    const tgt = buildTarget(s.base, target, st1);
+    const st2 = withStatus(incomingItems(s.base, tgt, incoming, renumbered), s.dec, 'i:', removes2);
+    const step2Done = step1Done && st2.every(x => x.decided);
+    const result = step2Done ? buildResult(s.base, tgt, incoming, st2, s.dec, s.edits) : null;
+    return { roles: r, target, incoming, renumbered, counters, st1, step1Done, tgt, st2, step2Done, result,
+      canCommit: !!result && !result.errors.length };
+  }
+  function reduce(s, a) {
+    s = { ...s, message: null };
+    if (s.commit && a.type !== 'setDir') return s;
+    const d = derive(s);
+    switch (a.type) {
+      case 'setDir': return { ...initial(s.base, s.A, s.B), dir: a.dir };
+      case 'decide': {
+        const step = a.key.startsWith('t:') ? d.st1 : d.st2;
+        const it = step.find(x => a.key === `${a.key[0]}:${x.key}` || a.key.startsWith(`${a.key[0]}:${x.key}|`));
+        if (!it) return s;
+        if (a.key.startsWith('i:') && !d.step1Done) return { ...s, message: { kind: 'err', text: 'Erst Schritt 1 abschließen.' } };
+        if (it.locked) return { ...s, message: { kind: 'err', text: `${it.id} kommt erst nach ${it.blocker}.` } };
+        const dec = { ...s.dec, [a.key]: a.choice };
+        // Ändert sich Schritt 1, gilt Schritt 2 neu.
+        if (a.key.startsWith('t:')) for (const k of Object.keys(dec)) if (k.startsWith('i:')) delete dec[k];
+        return { ...s, dec, edits: { moves: {}, removed: [] } };
+      }
+      case 'keepAll': {
+        const dec = { ...s.dec };
+        for (const it of d.st1) if (!it.decided) dec[`t:${it.key}`] = 'behalten';
+        return { ...s, dec };
+      }
+      case 'takeAll': {
+        if (!d.step1Done) return s;
+        const dec = { ...s.dec };
+        for (const it of d.st2) if (!it.decided && (it.kind === 'neu' || (it.kind === 'geändert' && !it.conflicts.length) || (it.kind === 'gelöscht' && !it.against.length))) dec[`i:${it.key}`] = 'übernehmen';
+        return { ...s, dec };
+      }
+      case 'move': return { ...s, edits: { ...s.edits, moves: { ...s.edits.moves, [a.id]: round((s.edits.moves[a.id] || 0) + a.delta) } } };
+      case 'remove': return { ...s, edits: { ...s.edits, removed: uniq([...s.edits.removed, a.id]) } };
+      case 'commit': {
+        if (!d.canCommit) return { ...s, message: { kind: 'err', text: 'Abschließen geht erst, wenn beide Schritte fertig sind und kein Fehler mehr da ist.' } };
+        const provenance = { time: '2026-11-17T10:00:00Z', kind: 'merge', into: d.roles.target, from: d.roles.incoming,
+          renumbered: d.renumbered.map(x => ({ from: x.from, to: x.to, branch: x.branch })),
+          decisions: Object.entries(s.dec).map(([k, v]) => ({ decision: k, choice: v })) };
+        return { ...s, commit: { provenance, path: 'provenance/merge/2026-11-17T10-00-00Z-k3f9.json' } };
+      }
+    }
+    return s;
+  }
+
+  return { initial, reduce, derive, applyOp, files, fileDiff, pathOf, resolveOldRef, eq };
+})();
+</script>
+
+<!-- ============================================================================
+     Seite (Wegwerf): Ausgangsprojekt, Fälle, Darstellung
+     ============================================================================ -->
+<script>
+const BASE = {
+  records: {
+    'wall-001': { id: 'wall-001', recordSchemaVersion: 1, type: 'wall', role: 'block', name: 'Aussenwand Süd', layerRef: 'layer-001',
+      references: { baseStorey: 'storey-ground', connections: { end: [{ wallRef: 'wall-002', end: 'start' }] } },
+      placement: { coordinateFrame: 'project', axis: [[0, 0, 0], [6, 0, 0]] }, parameters: { height: 2.8, thickness: 0.3 } },
+    'wall-002': { id: 'wall-002', recordSchemaVersion: 1, type: 'wall', role: 'block', name: 'Aussenwand Ost', layerRef: 'layer-001',
+      references: { baseStorey: 'storey-ground', connections: { start: [{ wallRef: 'wall-001', end: 'end' }] } },
+      placement: { coordinateFrame: 'project', axis: [[6, 0, 0], [6, 4, 0]] }, parameters: { height: 2.8, thickness: 0.3 } },
+    'window-001': { id: 'window-001', recordSchemaVersion: 1, type: 'window', role: 'subblock', name: 'Fenster Küche', layerRef: 'layer-001',
+      references: { hostRef: 'wall-001', typeRef: 'window-type-001' }, placement: { coordinateFrame: 'host' },
+      parameters: { opening: { centerDistanceAlongHost: 2.0, width: 1.2, height: 1.4 }, sillHeight: 0.9, frame: { width: 0.08 } } },
+    'door-001': { id: 'door-001', recordSchemaVersion: 1, type: 'door', role: 'subblock', name: 'Haustür', layerRef: 'layer-001',
+      references: { hostRef: 'wall-002' }, placement: { coordinateFrame: 'host' },
+      parameters: { opening: { centerDistanceAlongHost: 1.5, width: 0.9, height: 2.1 }, thresholdHeight: 0 } },
+  },
+  counters: { door: 1, wall: 2, window: 1 },
+};
+const OP = ['parameters', 'opening', 'centerDistanceAlongHost'];
+const OPS = {
+  h30: { kind: 'set', id: 'wall-001', path: ['parameters', 'height'], value: 3.0 },
+  h32: { kind: 'set', id: 'wall-001', path: ['parameters', 'height'], value: 3.2 },
+  d36: { kind: 'set', id: 'wall-001', path: ['parameters', 'thickness'], value: 0.36 },
+  short: { kind: 'axisEnd', id: 'wall-001', value: [5, 0, 0] },
+  m15: { kind: 'set', id: 'window-001', path: OP, value: 1.5 },
+  m30: { kind: 'set', id: 'window-001', path: OP, value: 3.0 },
+  m33: { kind: 'set', id: 'window-001', path: OP, value: 3.3 },
+  m52: { kind: 'set', id: 'window-001', path: OP, value: 5.2 },
+  w14: { kind: 'set', id: 'window-001', path: ['parameters', 'opening', 'width'], value: 1.4 },
+  f10: { kind: 'set', id: 'window-001', path: ['parameters', 'frame', 'width'], value: 0.10 },
+  reset: { kind: 'resetType', id: 'window-001' },
+  addFree: { kind: 'addWall', from: [0, 3], to: [4, 3] },
+  addEnd: { kind: 'addWall', from: [6, 4], to: [2, 4], connectTo: 'wall-002' },
+  win45: { kind: 'addWindow', host: 'wall-001', center: 4.5 },
+  win35: { kind: 'addWindow', host: 'wall-001', center: 3.5 },
+  winNew: { kind: 'addWindow', host: '@newestWall', center: 2.0 },
+  delW1: { kind: 'delete', id: 'wall-001' },
+};
+const SCENARIOS = [
+  { title: 'Verschiedenes geändert', A: ['h30', 'm15'], B: ['d36', 'w14'],
+    main: 'macht die Wand 3.00 m hoch und schiebt das Fenster nach links.', variante: 'macht dieselbe Wand dicker und das Fenster breiter.' },
+  { title: 'Gleiches geändert', A: ['h30', 'm15'], B: ['h32', 'm30'],
+    main: 'macht die Wand 3.00 m hoch und schiebt das Fenster nach links.', variante: 'macht die Wand 3.20 m hoch und schiebt das Fenster nach rechts.' },
+  { title: 'Gelöscht und geändert', A: ['delW1'], B: ['m30', 'win45'],
+    main: 'löscht die Wand unten mit ihrem Fenster.', variante: 'schiebt das Fenster in dieser Wand und setzt ein zweites dazu.' },
+  { title: 'Beide zeichnen neu', A: ['addFree', 'win45'], B: ['addEnd', 'winNew'],
+    main: 'zeichnet eine neue Wand und ein neues Fenster.', variante: 'zeichnet auch eine neue Wand mit Fenster. Beide neuen Wände heißen wall-003.' },
+  { title: 'Passt nicht mehr', A: ['m52'], B: ['short'],
+    main: 'schiebt das Fenster ans Ende der Wand.', variante: 'kürzt die Wand um 1 m.' },
+  { title: 'Fenster überlappen', A: ['win35'], B: ['m33'],
+    main: 'setzt ein neues Fenster in die Wand.', variante: 'schiebt das bestehende Fenster an dieselbe Stelle.' },
+  { title: 'Typ zurückgesetzt', A: ['f10'], B: ['reset'],
+    main: 'ändert die Rahmenbreite des Fensters.', variante: 'setzt das Fenster auf seinen Fenstertyp zurück.' },
+];
+
+// ---------- Darstellung ----------
+let state, current = 1;
+const handlers = [];
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function btn(label, fn, cls = '', disabled = false) { handlers.push(fn); return `<button class="${cls}" data-h="${handlers.length - 1}" ${disabled ? 'disabled' : ''}>${label}</button>`; }
+function dispatch(a) { state = MergeKernel.reduce(state, a); render(); }
+function load(i, dir) {
+  current = i;
+  let A = BASE, B = BASE;
+  for (const k of SCENARIOS[i].A) A = MergeKernel.applyOp(A, OPS[k], BASE);
+  for (const k of SCENARIOS[i].B) B = MergeKernel.applyOp(B, OPS[k], BASE);
+  state = MergeKernel.initial(BASE, A, B);
+  if (dir) state = MergeKernel.reduce(state, { type: 'setDir', dir });
+  render();
+}
+const TYPE = { wall: 'Wand', window: 'Fenster', door: 'Tür' };
+const len = r => Math.hypot(r.placement.axis[1][0] - r.placement.axis[0][0], r.placement.axis[1][1] - r.placement.axis[0][1]);
+function val(v, key) {
+  if (v === undefined) return /frame|sill/.test(key) ? 'wie der Typ' : '–';
+  if (v === null) return 'aus';
+  if (typeof v === 'number') return `${v.toFixed(2)} m`;
+  if (v && v.width !== undefined) return `${v.width.toFixed(2)} m`;
+  return esc(JSON.stringify(v));
+}
+const PARAM = { 'parameters.height': 'Höhe', 'parameters.thickness': 'Dicke', 'parameters.opening.centerDistanceAlongHost': 'Lage',
+  'parameters.opening.width': 'Breite', 'parameters.frame': 'Rahmenbreite', 'parameters.frame.width': 'Rahmenbreite', 'parameters.sill': 'Fensterbank', 'placement.axis': 'Länge' };
+function changeText(c) {
+  if (c.key === 'placement.axis') return `Länge ${len({ placement: { axis: c.base } }).toFixed(2)} → ${len({ placement: { axis: c.value } }).toFixed(2)} m`;
+  if (c.key.startsWith('references.connections')) return 'Anschluss';
+  if (c.key === 'references.hostRef') return `umgehängt nach ${c.value}`;
+  return `${PARAM[c.key] || c.key} ${val(c.base, c.key)} → ${val(c.value, c.key)}`;
+}
+const recIn = (d, id) => state.base.records[id] || d.target.records[id] || d.incoming.records[id];
+const nameOf = (d, id) => `${TYPE[recIn(d, id).type]} <b>${id}</b>`;
+
+// ---------- Grundriss: rot = gelöscht, gelb = geändert, grün = neu ----------
+const COL = { grey: '#59636e', new: '#2da44e', chg: '#d4a72c', del: '#cf222e', cur: '#1f6feb' };
+const S = 40, PAD = 18, MINX = -0.6, MAXX = 6.9, MINY = -0.8, MAXY = 4.7;
+const X = x => ((x - MINX) * S + PAD).toFixed(1), Y = y => ((MAXY - y) * S + PAD).toFixed(1);
+const PW = (MAXX - MINX) * S + 2 * PAD, PH = (MAXY - MINY) * S + 2 * PAD;
+function wallGeom(w) { const [p, q] = w.placement.axis, L = len(w), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L]; return { p, u, n: [-u[1], u[0]], t: w.parameters.thickness / 2, L }; }
+const pt = (g, a, c) => [g.p[0] + g.u[0] * a + g.n[0] * c, g.p[1] + g.u[1] * a + g.n[1] * c];
+const poly = pts => pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ');
+/** Vorschau eines Branch nach den Entscheidungen: Zurückgenommenes steht wieder wie im gemeinsamen Stand,
+ *  Bestätigtes wird grau. drop: Antworten, die eine Änderung verwerfen. */
+function preview(base, recs, items, drop, prefix) {
+  const out = JSON.parse(JSON.stringify(recs)), confirmed = new Set();
+  for (const it of items) {
+    if (!it.decided) continue;
+    if (drop.includes(it.choice)) { for (const id of it.members) { if (base[id]) out[id] = JSON.parse(JSON.stringify(base[id])); else delete out[id]; } continue; }
+    [...it.members, ...it.shown].forEach(id => confirmed.add(id));
+    for (const c of it.conflicts || []) if (state.dec[`${prefix}${it.key}|${c.key}`] === 'ziel' && out[it.id]) {
+      const path = c.key.split('.'); let o = out[it.id];
+      for (const k of path.slice(0, -1)) o = o[k] = o[k] && typeof o[k] === 'object' ? o[k] : {};
+      if (c.base === undefined) delete o[path[path.length - 1]]; else o[path[path.length - 1]] = JSON.parse(JSON.stringify(c.base));
+    }
+  }
+  return { records: out, confirmed };
+}
+/** recs: was steht; ref: womit verglichen wird; cur: Bauteile, die gerade dran sind; follows: Folgeänderungen, nicht färben;
+ *  confirmed: entschieden, darum grau. */
+function drawPlan(recs, ref, cur = [], follows = [], confirmed = new Set()) {
+  const ghosts = Object.fromEntries(Object.entries(ref).filter(([id]) => !recs[id]));
+  const all = { ...ghosts, ...recs };
+  const look = id => !recs[id] ? { color: confirmed.has(id) ? '#aab3bc' : COL.del, dash: true, ghost: true }
+    : confirmed.has(id) ? { color: COL.grey } : !ref[id] ? { color: COL.new } : (!MergeKernel.eq(recs[id], ref[id]) && !follows.includes(id)) ? { color: COL.chg } : { color: COL.grey };
+  let s = `<svg viewBox="0 0 ${PW} ${PH}" width="100%" style="background:#fbfcfd;border:1px solid var(--line);border-radius:6px">`;
+  for (const w of Object.values(all).filter(r => r.type === 'wall')) {
+    const g = wallGeom(w), L = look(w.id), c = [pt(g, 0, g.t), pt(g, g.L, g.t), pt(g, g.L, -g.t), pt(g, 0, -g.t)];
+    if (cur.includes(w.id)) s += `<polygon points="${poly(c)}" fill="none" stroke="${COL.cur}" stroke-width="12" stroke-opacity=".25"/>`;
+    s += `<polygon points="${poly(c)}" fill="${L.ghost ? 'none' : L.color}" fill-opacity="${L.color === COL.grey ? .3 : .55}" stroke="${L.color}" stroke-width="1.5" ${L.dash ? 'stroke-dasharray="5 4"' : ''}/>`;
+    const m = pt(g, g.L / 2, g.t + 0.3);
+    s += `<text x="${X(m[0])}" y="${Y(m[1])}" font-size="11" text-anchor="middle" fill="${L.color === COL.chg ? '#7a5300' : L.color}">${w.id}</text>`;
+  }
+  const seen = {};
+  for (const o of Object.values(all).filter(r => r.parameters && r.parameters.opening).sort((a, b) => a.parameters.opening.centerDistanceAlongHost - b.parameters.opening.centerDistanceAlongHost)) {
+    const host = all[o.references.hostRef]; if (!host) continue;
+    const row = seen[host.id] = seen[host.id] === undefined ? 0 : seen[host.id] + 1;
+    const g = wallGeom(host), L = look(o.id), op = o.parameters.opening;
+    const a = op.centerDistanceAlongHost - op.width / 2, b = op.centerDistanceAlongHost + op.width / 2;
+    const r = [pt(g, a, g.t), pt(g, b, g.t), pt(g, b, -g.t), pt(g, a, -g.t)];
+    if (cur.includes(o.id)) s += `<polygon points="${poly(r)}" fill="none" stroke="${COL.cur}" stroke-width="12" stroke-opacity=".25"/>`;
+    s += `<polygon points="${poly(r)}" fill="${L.ghost ? 'none' : L.color === COL.grey ? '#fff' : L.color}" fill-opacity="${L.color === COL.grey ? 1 : .55}" stroke="${L.color}" stroke-width="2" ${L.dash ? 'stroke-dasharray="4 3"' : ''}/>`;
+    if (o.type === 'door') { const h = pt(g, a, -g.t), e = pt(g, a, -g.t - op.width), f = pt(g, b, -g.t);
+      s += `<path d="M${X(h[0])},${Y(h[1])} L${X(e[0])},${Y(e[1])} A${op.width * S},${op.width * S} 0 0 0 ${X(f[0])},${Y(f[1])}" fill="none" stroke="${L.color}"/>`; }
+    const m = pt(g, op.centerDistanceAlongHost, -g.t - 0.32 - (row % 2) * 0.3);
+    s += `<text x="${X(m[0])}" y="${Y(m[1])}" font-size="10" text-anchor="middle" fill="${L.color === COL.chg ? '#7a5300' : L.color}">${o.id}</text>`;
+  }
+  return s + `</svg>`;
+}
+
+// ---------- Seite ----------
+const badge = kind => ({ neu: '<span class="badge b-neu">neu</span>', geändert: '<span class="badge b-ge">geändert</span>', gelöscht: '<span class="badge b-del">gelöscht</span>',
+  wiederherstellen: '<span class="badge b-wid">Widerspruch</span>' })[kind];
+function choiceButtons(key, options, chosen, disabled) {
+  return options.map(([label, choice]) => btn(label, () => dispatch({ type: 'decide', key, choice }), chosen === choice ? 'chosen' : '', disabled)).join('');
+}
+
+function step1Html(d) {
+  const T = d.roles.target, cur = d.st1.find(x => !x.decided && !x.locked);
+  let h = `<div class="card"><h2>Schritt 1 · Was hat sich in „${T}“ seit dem gemeinsamen Stand geändert?</h2>
+    <p class="muted">„${T}“ ist der Grundbaustein. Bestätige seine Änderungen oder nimm sie zurück.</p>`;
+  if (!d.st1.length) h += `<div class="msg ok">Keine Änderungen in „${T}“.</div>`;
+  for (const it of d.st1) {
+    const cls = it.locked ? 'locked' : it.decided ? 'done' : it === cur ? 'current' : '';
+    let txt = `${badge(it.kind)} ${nameOf(d, it.id)}`;
+    if (it.kind === 'geändert') txt += ': ' + it.changes.map(changeText).join(', ');
+    if (it.kind === 'gelöscht' && it.shown.length > 1) txt += ` mit ${it.shown.slice(1).join(', ')}`;
+    if (it.kind === 'neu' && recIn(d, it.id).references.hostRef) txt += ` in ${recIn(d, it.id).references.hostRef}`;
+    let right = it.forcedBy ? `<span class="muted">entfällt mit ${it.forcedBy}</span>` : it.locked ? `<span class="muted">nach ${it.blocker}</span>`
+      : choiceButtons(`t:${it.key}`, [['behalten', 'behalten'], ['zurücknehmen', 'zurücknehmen']], it.choice, !!state.commit);
+    h += `<div class="item ${cls}"><span class="txt">${txt}</span><span>${right}</span></div>`;
+  }
+  if (!d.step1Done) h += btn('Alle behalten', () => dispatch({ type: 'keepAll' }));
+  return h + `</div>`;
+}
+
+function step2Html(d) {
+  const T = d.roles.target, I = d.roles.incoming, cur = d.st2.find(x => !x.decided && !x.locked);
+  let h = `<div class="card ${d.step1Done ? '' : 'off'}"><h2>Schritt 2 · Was kommt aus „${I}“ dazu?</h2>
+    <p class="muted">${d.step1Done ? `Übernimm die Änderungen aus „${I}“ oder lass sie weg. Bei einem Widerspruch wählst du, was gilt.` : 'Erst Schritt 1 abschließen.'}</p>`;
+  if (d.step1Done && !d.st2.length) h += `<div class="msg ok">Aus „${I}“ kommt nichts Neues.</div>`;
+  const off = !d.step1Done || !!state.commit;
+  for (const it of d.st2) {
+    const conflict = (it.conflicts && it.conflicts.length) || (it.against && it.against.length) || it.kind === 'wiederherstellen';
+    const cls = [conflict ? 'conflict' : '', it.locked ? 'locked' : it.decided ? 'done' : it === cur && d.step1Done ? 'current' : ''].join(' ');
+    let txt = `${conflict ? badge('wiederherstellen') + ' ' : ''}${it.kind === 'wiederherstellen' ? '' : badge(it.kind)} ${nameOf(d, it.id)}`, right = '';
+    if (it.forcedBy) right = `<span class="muted">entfällt mit ${it.forcedBy}</span>`;
+    else if (it.locked) right = `<span class="muted">nach ${it.blocker}</span>`;
+    if (it.kind === 'wiederherstellen') {
+      txt += `: in „${T}“ gelöscht, in „${I}“ geändert (${it.parts.map(p => p.kind === 'geändert' ? `${p.id}: ${p.changes.map(changeText).join(', ')}` : `${p.id} ${p.kind}`).join('; ')})`;
+      if (!right) right = choiceButtons(`i:${it.key}`, [['gelöscht lassen', 'gelöscht lassen'], [`wiederherstellen wie „${I}“`, 'wiederherstellen']], it.choice, off);
+    } else if (it.kind === 'gelöscht') {
+      if (it.shown.length > 1) txt += ` mit ${it.shown.slice(1).join(', ')}`;
+      if (it.against.length) txt += `, aber in „${T}“ geändert: ${it.against.join(', ')}`;
+      if (!right) right = choiceButtons(`i:${it.key}`, it.against.length ? [['löschen', 'übernehmen'], ['behalten', 'nicht übernehmen']] : [['übernehmen', 'übernehmen'], ['nicht übernehmen', 'nicht übernehmen']], it.choice, off);
+    } else if (it.kind === 'neu') {
+      const host = d.incoming.records[it.id].references.hostRef;
+      if (host) txt += ` in ${host}`;
+      if (it.renamedFrom) txt += ` <span class="muted">(hieß in „${I}“ ${it.renamedFrom}; die ID gab es in „${T}“ schon)</span>`;
+      if (!right) right = choiceButtons(`i:${it.key}`, [['übernehmen', 'übernehmen'], ['nicht übernehmen', 'nicht übernehmen']], it.choice, off);
+    } else if (!it.conflicts.length) {
+      txt += ': ' + it.changes.map(changeText).join(', ');
+      if (!right) right = choiceButtons(`i:${it.key}`, [['übernehmen', 'übernehmen'], ['nicht übernehmen', 'nicht übernehmen']], it.choice, off);
+    } else {
+      const others = it.changes.filter(c => !it.conflicts.some(k => k.key === c.key));
+      if (others.length) txt += ': ' + others.map(changeText).join(', ') + ' (ohne Widerspruch)';
+      if (!right) right = it.conflicts.map(c => {
+        const key = `i:${it.key}|${c.key}`;
+        return `<div>${PARAM[c.key] || c.key}: ${choiceButtons(key, [[`wie „${T}“: ${val(c.a, c.key)}`, 'ziel'], [`wie „${I}“: ${val(c.t, c.key)}`, 'herein']], state.dec[key], off)}</div>`;
+      }).join('');
+    }
+    h += `<div class="item ${cls}"><span class="txt">${txt}</span><span>${right}</span></div>`;
+  }
+  if (d.step1Done && !d.step2Done) h += btn('Alle ohne Widerspruch übernehmen', () => dispatch({ type: 'takeAll' }));
+  return h + `</div>`;
+}
+
+function resultHtml(d) {
+  if (!d.result) return '';
+  const res = d.result, done = !!state.commit;
+  let h = `<div class="card"><h2>Ergebnis</h2><p class="muted">Gegenüber dem gemeinsamen Stand:</p>`;
+  // Was sich unterm Strich geändert hat und was gleich geblieben ist
+  const base = state.base.records, R = res.records, rows = [], same = [];
+  for (const id of [...new Set([...Object.keys(base), ...Object.keys(R)])].sort()) {
+    const b = base[id], r = R[id], name = `${TYPE[(r || b).type]} <b>${id}</b>`;
+    if (!b) rows.push(`${badge('neu')} ${name}`);
+    else if (!r) rows.push(`${badge('gelöscht')} ${name}`);
+    else if (!MergeKernel.eq(b, r)) {
+      const ch = []; (function diff(x, y, path) {
+        if (MergeKernel.eq(x, y)) return;
+        if (x && y && typeof x === 'object' && typeof y === 'object' && !Array.isArray(x) && !Array.isArray(y)) { for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) diff(x[k], y[k], [...path, k]); return; }
+        ch.push({ key: path.join('.'), base: x, value: y });
+      })(b, r, []);
+      rows.push(`${badge('geändert')} ${name}: ${ch.map(changeText).join(', ')}`);
+    } else same.push(id);
+  }
+  h += rows.length ? rows.map(x => `<div class="item"><span class="txt">${x}</span></div>`).join('') : `<div class="msg ok">Nichts geändert.</div>`;
+  if (same.length) h += `<p class="muted">Gleich geblieben: ${same.join(', ')}</p>`;
+  if (state.message) h += `<div class="msg ${state.message.kind}">${esc(state.message.text)}</div>`;
+  for (const w of res.warnings) h += `<div class="msg warn">Warnung: ${esc(w.text)}</div>`;
+  for (const e of res.errors) {
+    let fix = '';
+    if (!done && e.code === 'doesNotFit') {
+      // In Wand einpassen: so weit schieben, dass die Öffnung ganz in der Wand liegt
+      const op = res.records[e.id].parameters.opening, w = op.width, L = e.fit.L;
+      const target = Math.min(Math.max(op.centerDistanceAlongHost, w / 2), L - w / 2);
+      fix = w <= L ? btn(`${e.id} in die Wand einpassen`, () => dispatch({ type: 'move', id: e.id, delta: target - op.centerDistanceAlongHost })) : '';
+    } else if (!done && e.code !== 'doesNotFitHeight') fix = btn(`${e.id} um 1 m verschieben`, () => dispatch({ type: 'move', id: e.id, delta: 1 }));
+    if (!done) fix += btn(`${e.id} weglassen`, () => dispatch({ type: 'remove', id: e.id }));
+    h += `<div class="msg err">Fehler: ${esc(e.text)}. ${fix}</div>`;
+  }
+  if (!res.warnings.length && !res.errors.length) h += `<div class="msg ok">Keine Fehler, keine Warnungen.</div>`;
+  h += done ? `<div class="msg ok"><b>Fertig.</b> Merge-Commit in „${d.roles.target}“ gespeichert.</div>`
+    : `<p>${btn('Merge abschließen', () => dispatch({ type: 'commit' }), 'primary', !d.canCommit)} ${d.canCommit ? '' : '<span class="muted">erst den Fehler beheben</span>'}</p>`;
+  return h + `</div>`;
+}
+
+function details(d) {
+  let h = `<details class="card"><summary><b>Details für Entwickler</b> <span class="muted">(Dateien, Provenance)</span></summary>`;
+  if (d.result) {
+    const diff = MergeKernel.fileDiff(MergeKernel.files(d.target.records, d.target.counters), MergeKernel.files(d.result.records, d.counters));
+    if (d.result.notes.length) h += `<p>${d.result.notes.map(esc).join('<br>')}</p>`;
+    h += `<h3>Dateien, die der Merge-Commit in „${d.roles.target}“ ändert</h3>` + (diff.length ? diff.map(f => `<details><summary>${f.status} <code>${f.path}</code></summary><pre>${esc(f.text)}</pre></details>`).join('') : '<p class="muted">keine</p>');
+  } else h += `<p class="muted">Erscheint mit dem Ergebnis.</p>`;
+  if (state.commit) {
+    h += `<h3>Provenance: <code>${state.commit.path}</code></h3><pre>${esc(JSON.stringify(state.commit.provenance, null, 1))}</pre>`;
+    if (d.renumbered.length) h += `<h3>Alte Verweise auflösen</h3><table>${d.renumbered.flatMap(r => [d.roles.incoming, d.roles.target].map(br =>
+      `<tr><td>„#${r.from}“ aus einem Issue auf „${br}“</td><td>meint heute <code>${MergeKernel.resolveOldRef([state.commit.provenance], r.from, br)}</code></td></tr>`)).join('')}</table>`;
+  }
+  return h + `</details>`;
+}
+
+function render() {
+  handlers.length = 0;
+  const d = MergeKernel.derive(state);
+  document.getElementById('tabs').innerHTML = SCENARIOS.map((s, i) => btn(`${i + 1} · ${s.title}`, () => load(i, state.dir), current === i ? 'active' : '')).join('');
+  const sc = SCENARIOS[current], T = d.roles.target, I = d.roles.incoming;
+  const curIds = !d.step1Done ? (d.st1.find(x => !x.decided && !x.locked) || { shown: [] }).shown
+    : !d.step2Done ? (d.st2.find(x => !x.decided && !x.locked) || { shown: [] }).shown : [];
+  const followsT = d.st1.flatMap(x => x.members.filter(m => !x.shown.includes(m)));
+  const followsI = d.st2.flatMap(x => x.members.filter(m => !x.shown.includes(m)));
+  const p1 = preview(state.base.records, d.target.records, d.st1, ['zurücknehmen', 'entfällt'], 't:');
+  const p2 = preview(state.base.records, d.incoming.records, d.step1Done ? d.st2 : [], ['nicht übernehmen', 'gelöscht lassen', 'entfällt'], 'i:');
+  let h = `<div class="card"><p><b>main</b> ${sc.main}<br><b>variante</b> ${sc.variante}</p>
+    <p>Mergen: ${['variante→main', 'main→variante'].map(dir => btn(dir === 'variante→main' ? 'variante → in main' : 'main → in variante', () => load(current, dir), state.dir === dir ? 'chosen' : '')).join('')}</p>
+    <p class="legend"><span><i style="background:${COL.new}"></i>neu</span><span><i style="background:${COL.chg}"></i>geändert</span><span><i style="background:${COL.del}"></i>gelöscht (gestrichelt)</span><span><i style="background:${COL.cur};opacity:.4"></i>gerade dran</span></p>
+    <div class="plans">
+      <div><h3>1 · ${T} (Ziel)</h3>${drawPlan(p1.records, state.base.records, curIds, followsT, p1.confirmed)}<p class="muted" style="font-size:12px">verglichen mit dem gemeinsamen Stand</p></div>
+      <div><h3>2 · ${I} (kommt herein)</h3>${drawPlan(p2.records, state.base.records, d.step1Done ? curIds : [], followsI, p2.confirmed)}<p class="muted" style="font-size:12px">verglichen mit dem gemeinsamen Stand</p></div>
+      <div><h3>3 · Ergebnis</h3>${d.result ? drawPlan(d.result.records, state.base.records) + `<p class="muted" style="font-size:12px">verglichen mit dem gemeinsamen Stand</p>`
+        : `<div style="aspect-ratio:${PW}/${PH};display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:6px;text-align:center;padding:10px" class="muted">erscheint, wenn Schritt 1 und 2 fertig sind</div>`}</div>
+    </div></div>`;
+  h += step1Html(d) + step2Html(d) + resultHtml(d) + details(d);
+  document.getElementById('app').innerHTML = h;
+}
+document.addEventListener('click', e => { const b = e.target.closest('button[data-h]'); if (b && !b.disabled) handlers[+b.dataset.h](); });
+load(1);
+</script>
+</body>
+</html>
