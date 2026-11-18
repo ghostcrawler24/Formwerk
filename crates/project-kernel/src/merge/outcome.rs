@@ -181,7 +181,7 @@ pub(super) fn finish(
                 MergeItemStatus::Decided(answer) => vec![ProvenanceAnswer {
                     entity_id: item.entity_id.clone(),
                     path: None,
-                    decision: answer.provenance_word(),
+                    decision: item.provenance_word(answer),
                 }],
                 _ => Vec::new(),
             })
@@ -229,8 +229,8 @@ fn commit_message(info: &MergeInfo, state: &MergeState) -> String {
         .iter()
         .chain(&state.step2)
         .flat_map(|item| match item.status {
-            MergeItemStatus::Decided(answer) => answer
-                .listed()
+            MergeItemStatus::Decided(answer) => item
+                .listed(answer)
                 .map(|word| format!("- {}: {word}\n", item.entity_id))
                 .into_iter()
                 .chain(item.conflicts.iter().filter_map(|conflict| {

@@ -1,0 +1,22 @@
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster Bad",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 4.5,
+      "width": 1.2,
+      "height": 1.4
+    },
+    "sillHeight": 0.9
+  }
+}

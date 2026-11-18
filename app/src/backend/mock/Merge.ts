@@ -7,7 +7,8 @@
  * `WorkingChanges.ts`): a wall with its axis, height and thickness, an opening with the
  * kernel's paths as near as the scene allows; other components compare as a whole. The result
  * is a state of the mock: each component as the side its record comes from has it, a wall
- * changed by both sides with the values of both.
+ * changed by both sides with the values of both. A deletion against a change (#366) is one
+ * question at the topmost deleted component; the mock has no joins to bring back.
  */
 
 import type {
@@ -137,15 +138,15 @@ export class MockMerge {
 
   /** „Alle ohne Widerspruch übernehmen“, once step 1 is done. */
   takeAllWithoutConflict(): void {
-    const { state, against } = this.#derive();
+    const { state } = this.#derive();
     if (!state.step1Done) {
       return;
     }
-    state.step2.forEach((entry, index) => {
-      if (!decided(entry) && entry.conflicts.length === 0 && against[index].length === 0) {
+    for (const entry of state.step2) {
+      if (!decided(entry) && entry.conflicts.length === 0 && entry.against.length === 0) {
         this.#answers.set(`i:${entry.key}`, "take");
       }
-    });
+    }
   }
 
   /** The state of the mock the result makes; `null` while a step is open. */
@@ -169,11 +170,11 @@ export class MockMerge {
     }
   }
 
-  #derive(): { state: MergeState; against: string[][]; result: MockProjectState | null } {
+  #derive(): { state: MergeState; result: MockProjectState | null } {
     const { base, target, incoming } = this.#records;
     const step1 = withStatus(sideEntries(base, target), this.#answers, "t:", removesInStep1);
     const afterStep1 = targetAfterStep1(base, target, step1);
-    const { entries, against } = incomingEntries(base, afterStep1, incoming);
+    const entries = incomingEntries(base, afterStep1, incoming);
     const step2 = withStatus(entries, this.#answers, "i:", removesInStep2);
     const step1Done = step1.every(decided);
     const step2Done = step1Done && step2.every(decided);
@@ -201,7 +202,6 @@ export class MockMerge {
         step2Done,
         result: view,
       },
-      against,
       result,
     };
   }
@@ -253,6 +253,7 @@ function sideEntries(base: Records, side: Records): RawEntry[] {
     shown,
     parameters,
     conflicts: [],
+    against: [],
     status: { status: "open" },
   });
   for (const id of deleted) {
@@ -340,7 +341,7 @@ function removesInStep1(entry: MergeEntry): boolean {
 function removesInStep2(entry: MergeEntry): boolean {
   return (
     entry.status.status === "dropped" ||
-    (entry.kind === "created" && answerOf(entry) === "skip") ||
+    ((entry.kind === "created" || entry.kind === "restore") && answerOf(entry) === "skip") ||
     (entry.kind === "deleted" && answerOf(entry) === "take")
   );
 }
@@ -364,25 +365,37 @@ function targetAfterStep1(base: Records, target: Records, step1: MergeEntry[]): 
   return records;
 }
 
-/** The entries of step 2, measured against the target after step 1, with their contradictions. */
-function incomingEntries(
-  base: Records,
-  target: Records,
-  incoming: Records,
-): { entries: RawEntry[]; against: string[][] } {
+/**
+ * The entries of step 2, measured against the target after step 1, with their contradictions;
+ * what the incoming branch changed or added in a component the target deleted is one entry
+ * `restore` at the topmost deleted component (#366).
+ */
+function incomingEntries(base: Records, target: Records, incoming: Records): RawEntry[] {
   const entries: RawEntry[] = [];
-  const against: string[][] = [];
+  const restores: RawEntry[] = [];
   for (const raw of sideEntries(base, incoming)) {
     const { entityId: id, kind, shown } = raw.entry;
-    const changed: string[] = [];
+    const root = kind === "deleted" ? null : deletedInTarget(raw, base, target);
+    if (root !== null) {
+      let restore = restores.find(({ entry }) => entry.entityId === root);
+      if (restore === undefined) {
+        restore = restoreEntry(root, base, incoming);
+        restores.push(restore);
+      }
+      restore.entry = { ...restore.entry, against: [...restore.entry.against, ...shown] };
+      continue;
+    }
     if (kind === "deleted") {
       if (shown.every((other) => !target.has(other))) {
         continue;
       }
-      changed.push(
-        ...shown.filter((other) => target.has(other) && !same(target.get(other), base.get(other))),
-        ...descendants(id, target).filter((other) => !base.has(other)),
-      );
+      raw.entry = {
+        ...raw.entry,
+        against: [
+          ...shown.filter((other) => target.has(other) && !same(target.get(other), base.get(other))),
+          ...descendants(id, target).filter((other) => !base.has(other)),
+        ],
+      };
     } else if (kind === "updated") {
       const conflicts: ParameterConflict[] = [];
       merged(base.get(id), target.get(id), incoming.get(id), conflicts);
@@ -405,9 +418,48 @@ function incomingEntries(
       }
     }
     entries.push(raw);
-    against.push(changed);
   }
-  return { entries, against };
+  return [...entries, ...restores].sort(
+    (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
+  );
+}
+
+/** The topmost component of `base` the target deleted that `raw` changed or added something in. */
+function deletedInTarget(raw: RawEntry, base: Records, target: Records): string | null {
+  const deleted = (id: string) => base.has(id) && !target.has(id);
+  let root =
+    [...raw.ancestors].reverse().find(deleted) ??
+    (raw.entry.kind === "updated" && deleted(raw.entry.entityId) ? raw.entry.entityId : null);
+  if (root === null) {
+    return null;
+  }
+  for (let host = base.get(root)!.record.hostId; host !== null && deleted(host); ) {
+    root = host;
+    host = base.get(root)!.record.hostId;
+  }
+  return root;
+}
+
+/** The entry „gelöscht lassen“ or „wiederherstellen“ of `root`, with what restoring brings back. */
+function restoreEntry(root: string, base: Records, incoming: Records): RawEntry {
+  const { record } = base.get(root)!;
+  const hosts = ancestors(root, base);
+  return {
+    entry: {
+      key: `res:${root}`,
+      kind: "restore",
+      entityId: root,
+      name: record.name,
+      hostId: record.hostId,
+      shown: [root, ...descendants(root, incoming).sort(order)].filter((id) => incoming.has(id)),
+      parameters: [],
+      conflicts: [],
+      against: [],
+      status: { status: "open" },
+    },
+    ancestors: hosts,
+    depth: hosts.length,
+  };
 }
 
 /** A record merged with a value of its own, beside the side it is built on. */
@@ -463,6 +515,11 @@ function resultRecords(
         records.set(id, incoming.get(id)!);
       } else {
         records.set(id, { ...(now ?? incoming.get(id)!), merged: json, takesIncoming: takesIncoming(entry) });
+      }
+    } else if (entry.kind === "restore") {
+      // „Wiederherstellen wie hereinkommend“: everything in it as the incoming branch has it.
+      for (const restored of entry.shown) {
+        records.set(restored, incoming.get(restored)!);
       }
     } else {
       for (const gone of [...entry.shown, ...descendants(id, records)]) {

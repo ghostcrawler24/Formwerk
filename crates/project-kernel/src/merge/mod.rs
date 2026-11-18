@@ -23,9 +23,14 @@
 //! contradiction (`conflicts`), answered per parameter „wie Ziel“ or „wie hereinkommend“
 //! under the key `<key>|<path>` while the other parameters of the component come along; the
 //! entry is taken once every contradiction is answered, and until then it keeps step 2 from
-//! being done. What M8 builds later finds its place here: a deletion against a change,
-//! renumbering a new ID both branches gave out, repairs of the result, Storeys and CAD
-//! Attributes. So far only 3D Objects are merged; every other record stays as the target has
+//! being done. A deletion against a change is one question at the topmost deleted component
+//! (the wall, not every window), and the answer holds for everything in it: the target
+//! deleted it and the incoming branch changed or added something in it ([`MergeItemKind::Restore`],
+//! „gelöscht lassen“ or „wiederherstellen wie hereinkommend“), or the incoming branch deleted
+//! what the target changed or added something in ([`MergeItem::against`], „löschen“ or
+//! „behalten“). A wall kept or restored gets its joins from the common state back. What M8
+//! builds later finds its place here: renumbering a new ID both branches gave out, repairs of
+//! the result, Storeys and CAD Attributes. So far only 3D Objects are merged; every other record stays as the target has
 //! it.
 
 mod items;
@@ -134,6 +139,11 @@ pub enum MergeItemKind {
     Updated,
     /// Deleted with every subblock deleted with it.
     Deleted,
+    /// Deleted by the target, while the incoming branch changed or added something in it
+    /// (step 2 only): [`MergeAnswer::Take`] restores it with everything in it as the incoming
+    /// branch has it („wiederherstellen“), [`MergeAnswer::Skip`] leaves it deleted („gelöscht
+    /// lassen“).
+    Restore,
 }
 
 /// Where an entry of a step stands.
@@ -163,6 +173,7 @@ pub struct MergeItem {
     members: Vec<String>,
     parameter_changes: Vec<ParameterChange>,
     conflicts: Vec<ParameterConflict>,
+    against: Vec<String>,
     status: MergeItemStatus,
 }
 
@@ -191,8 +202,8 @@ impl MergeItem {
         &self.component_kind
     }
 
-    /// The components the entry shows: the component, and for a deletion every subblock
-    /// deleted with it.
+    /// The components the entry shows: the component, for a deletion every subblock deleted
+    /// with it, for a [`MergeItemKind::Restore`] everything restoring brings back.
     pub fn shown(&self) -> &[String] {
         &self.shown
     }
@@ -209,8 +220,41 @@ impl MergeItem {
         &self.conflicts
     }
 
+    /// A deletion against a change (step 2 only): the components in it the other branch
+    /// changed or added, for a deletion of the incoming branch those of the target, for a
+    /// [`MergeItemKind::Restore`] those of the incoming branch. Taking the deletion
+    /// („löschen“) or leaving it deleted drops them; the entry is never taken by „Alle ohne
+    /// Widerspruch übernehmen“.
+    pub fn against(&self) -> &[String] {
+        &self.against
+    }
+
     pub fn status(&self) -> &MergeItemStatus {
         &self.status
+    }
+
+    /// The word of `answer` to the entry in the Provenance file; a deletion against a change
+    /// has its own: `restore` or `keepDeleted`, `delete` or `keep`.
+    fn provenance_word(&self, answer: MergeAnswer) -> &'static str {
+        match (self.kind, answer, self.against.is_empty()) {
+            (MergeItemKind::Restore, MergeAnswer::Take, _) => "restore",
+            (MergeItemKind::Restore, MergeAnswer::Skip, _) => "keepDeleted",
+            (MergeItemKind::Deleted, MergeAnswer::Take, false) => "delete",
+            (MergeItemKind::Deleted, MergeAnswer::Skip, false) => "keep",
+            _ => answer.provenance_word(),
+        }
+    }
+
+    /// `answer` to the entry as the merge commit lists it; both answers to a deletion against
+    /// a change are listed, as each drops what one branch did.
+    fn listed(&self, answer: MergeAnswer) -> Option<&'static str> {
+        match (self.kind, answer, self.against.is_empty()) {
+            (MergeItemKind::Restore, MergeAnswer::Take, _) => Some("wiederhergestellt"),
+            (MergeItemKind::Restore, MergeAnswer::Skip, _) => Some("gelöscht gelassen"),
+            (MergeItemKind::Deleted, MergeAnswer::Take, false) => Some("gelöscht"),
+            (MergeItemKind::Deleted, MergeAnswer::Skip, false) => Some("behalten"),
+            _ => answer.listed(),
+        }
     }
 
     fn is_decided(&self) -> bool {
@@ -451,7 +495,7 @@ impl MergeSession {
 
     /// The entries of both steps and the result, from the three states and the answers.
     pub fn state(&self) -> MergeState {
-        self.derive().state
+        self.derive()
     }
 
     /// Answers the entry `key`: [`MergeAnswer::Keep`] or [`MergeAnswer::Revert`] in step 1,
@@ -519,14 +563,15 @@ impl MergeSession {
     }
 
     /// „Alle ohne Widerspruch übernehmen“: once step 1 is done, every entry of step 2
-    /// without an answer and without a contradiction is taken. Contradictions stay open.
+    /// without an answer and without a contradiction is taken. Contradictions and deletions
+    /// against a change stay open.
     pub fn take_all_without_conflict(&mut self) {
-        let derived = self.derive();
-        if !derived.state.step1_done() {
+        let state = self.state();
+        if !state.step1_done() {
             return;
         }
-        for (item, against) in derived.state.step2.iter().zip(&derived.step2_against) {
-            if !item.is_decided() && item.conflicts.is_empty() && against.is_empty() {
+        for item in &state.step2 {
+            if !item.is_decided() && item.conflicts.is_empty() && item.against.is_empty() {
                 self.answers
                     .insert(format!("{STEP2}{}", item.key), MergeAnswer::Take);
             }
@@ -657,17 +702,8 @@ impl Side {
     }
 }
 
-/// The state with what deriving it found on the way.
-struct Derived {
-    state: MergeState,
-    /// For each entry of step 2, what the target after step 1 changed or added in what the
-    /// incoming branch deleted: a deletion against a change, never taken by „Alle ohne
-    /// Widerspruch übernehmen“.
-    step2_against: Vec<Vec<String>>,
-}
-
 impl MergeSession {
-    fn derive(&self) -> Derived {
+    fn derive(&self) -> MergeState {
         let step1 = items::with_status(
             items::side_items(&self.base.records, &self.target.records),
             &self.answers,
@@ -675,8 +711,7 @@ impl MergeSession {
             items::removes_in_step1,
         );
         let target = items::after_step1(&self.base.records, &self.target.records, &step1);
-        let (raw2, step2_against) =
-            items::incoming_items(&self.base.records, &target, &self.incoming.records);
+        let raw2 = items::incoming_items(&self.base.records, &target, &self.incoming.records);
         let step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
         let mut state = MergeState {
             step1,
@@ -698,10 +733,7 @@ impl MergeSession {
                 &state,
             ));
         }
-        Derived {
-            state,
-            step2_against,
-        }
+        state
     }
 }
 

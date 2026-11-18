@@ -1,5 +1,6 @@
 //! The entries of both steps of a merge (prototype `sideItems`, `withStatus`, `buildTarget`,
-//! `incomingItems`, `buildResult`), on the 3D Objects of the sides by ID.
+//! `incomingItems`, `buildResult`, `restoreConnections`), on the 3D Objects of the sides by
+//! ID.
 
 use std::collections::BTreeMap;
 
@@ -124,6 +125,7 @@ fn item(
         shown,
         parameter_changes,
         conflicts: Vec::new(),
+        against: Vec::new(),
         status: MergeItemStatus::Open,
     }
 }
@@ -197,10 +199,10 @@ pub(super) fn removes_in_step1(item: &MergeItem) -> bool {
 }
 
 /// Whether a decided entry of step 2 takes its component away: a new one not taken, a
-/// deletion taken.
+/// deletion taken, one the target deleted left deleted.
 pub(super) fn removes_in_step2(item: &MergeItem) -> bool {
     matches!(item.status, MergeItemStatus::Dropped { .. })
-        || (item.kind == MergeItemKind::Created
+        || (matches!(item.kind, MergeItemKind::Created | MergeItemKind::Restore)
             && item.status == MergeItemStatus::Decided(MergeAnswer::Skip))
         || (item.kind == MergeItemKind::Deleted
             && item.status == MergeItemStatus::Decided(MergeAnswer::Take))
@@ -234,34 +236,53 @@ pub(super) fn after_step1(base: &Records, target: &Records, step1: &[MergeItem])
 
 /// The entries of step 2: the changes of `incoming` since the common state `base`, measured
 /// against the target after step 1. A changed component has its contradictions; a deleted one
-/// the target already deleted drops out. Beside each entry, what the target changed or added
-/// in what the incoming branch deleted.
-pub(super) fn incoming_items(
-    base: &Records,
-    target: &Records,
-    incoming: &Records,
-) -> (Vec<RawItem>, Vec<Vec<String>>) {
+/// the target already deleted drops out, and one the target changed or added something in
+/// has these `against` it. What the incoming branch changed or added in a component the
+/// target deleted is one [`MergeItemKind::Restore`] entry at the topmost deleted component.
+pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Records) -> Vec<RawItem> {
     let mut items = Vec::new();
-    let mut against = Vec::new();
+    let mut restores: Vec<RawItem> = Vec::new();
     for mut raw in side_items(base, incoming) {
         let id = raw.item.entity_id.clone();
-        let mut changed_in_target = Vec::new();
+        if raw.item.kind != MergeItemKind::Deleted
+            && let Some(root) = deleted_in_target(&raw, base, target)
+        {
+            let index = match restores
+                .iter()
+                .position(|restore| restore.item.entity_id == root)
+            {
+                Some(index) => index,
+                None => {
+                    restores.push(restore_item(&root, base, incoming));
+                    restores.len() - 1
+                }
+            };
+            let restore = &mut restores[index].item;
+            restore.against.extend(raw.item.shown);
+            for member in raw.item.members {
+                if !restore.members.contains(&member) {
+                    restore.members.push(member);
+                }
+            }
+            continue;
+        }
         match raw.item.kind {
             MergeItemKind::Deleted => {
                 if raw.item.shown.iter().all(|id| !target.contains_key(id)) {
                     continue;
                 }
-                changed_in_target.extend(
-                    raw.item
-                        .shown
-                        .iter()
-                        .filter(|id| match (target.get(*id), base.get(*id)) {
-                            (Some(now), Some(old)) => !same(Some(&now.json), Some(&old.json)),
-                            _ => false,
-                        })
-                        .cloned(),
-                );
-                changed_in_target.extend(
+                let changed_in_target: Vec<String> = raw
+                    .item
+                    .shown
+                    .iter()
+                    .filter(|id| match (target.get(*id), base.get(*id)) {
+                        (Some(now), Some(old)) => !same(Some(&now.json), Some(&old.json)),
+                        _ => false,
+                    })
+                    .cloned()
+                    .collect();
+                raw.item.against.extend(changed_in_target);
+                raw.item.against.extend(
                     descendants(&id, target)
                         .into_iter()
                         .filter(|descendant| !base.contains_key(descendant)),
@@ -290,11 +311,62 @@ pub(super) fn incoming_items(
                     });
                 }
             }
+            MergeItemKind::Restore => {}
         }
         items.push(raw);
-        against.push(changed_in_target);
     }
-    (items, against)
+    items.extend(restores);
+    items.sort_by(|left, right| {
+        left.depth
+            .cmp(&right.depth)
+            .then_with(|| left.item.entity_id.cmp(&right.item.entity_id))
+    });
+    items
+}
+
+/// The topmost component of the common state the target deleted that the entry `raw` of the
+/// incoming branch changed or added something in, or changed itself.
+fn deleted_in_target(raw: &RawItem, base: &Records, target: &Records) -> Option<String> {
+    let deleted = |id: &str| base.contains_key(id) && !target.contains_key(id);
+    let mut root = raw
+        .ancestors
+        .iter()
+        .rev()
+        .find(|ancestor| deleted(ancestor))
+        .or_else(|| {
+            (raw.item.kind == MergeItemKind::Updated && deleted(&raw.item.entity_id))
+                .then_some(&raw.item.entity_id)
+        })?
+        .clone();
+    while let Some(host) = base[&root].host()
+        && deleted(host)
+    {
+        root = host.to_string();
+    }
+    Some(root)
+}
+
+/// The entry „gelöscht lassen“ or „wiederherstellen“ of the component `root` the target
+/// deleted, showing everything restoring brings back: the component and what sits in it as
+/// the incoming branch has it.
+fn restore_item(root: &str, base: &Records, incoming: &Records) -> RawItem {
+    let mut shown = vec![root.to_string()];
+    shown.extend(descendants(root, incoming));
+    shown.retain(|id| incoming.contains_key(id));
+    let item = item(
+        format!("res:{root}"),
+        MergeItemKind::Restore,
+        root,
+        &base[root],
+        shown,
+        Vec::new(),
+    );
+    let ancestors = ancestors(root, base);
+    RawItem {
+        depth: ancestors.len(),
+        ancestors,
+        item,
+    }
 }
 
 /// The records of the result: the target after step 1 with every entry of step 2 taken, a
@@ -306,7 +378,12 @@ pub(super) fn result_records(
     step2: &[MergeItem],
 ) -> Records {
     let mut records = target.clone();
+    // What a deletion against a change keeps or restores, which gets its joins back.
+    let mut rejoined = Vec::new();
     for item in step2 {
+        if item.status == MergeItemStatus::Decided(MergeAnswer::Skip) && !item.against.is_empty() {
+            rejoined.extend(item.shown.iter().cloned());
+        }
         if item.status != MergeItemStatus::Decided(MergeAnswer::Take) {
             continue;
         }
@@ -340,9 +417,92 @@ pub(super) fn result_records(
                     records.remove(&id);
                 }
             }
+            // „Wiederherstellen wie hereinkommend“: everything in it as the incoming branch
+            // has it.
+            MergeItemKind::Restore => {
+                for id in &item.shown {
+                    records.insert(id.clone(), incoming[id].clone());
+                }
+                rejoined.extend(item.shown.iter().cloned());
+            }
         }
     }
+    restore_joins(base, &mut records, &rejoined);
     records
+}
+
+/// Gives the components `ids` and the walls they were joined to their joins
+/// (`references.connections`) of the common state back where both are in `records`, and
+/// drops a join of `ids` to a wall that is not. A record that comes out as in the common
+/// state is its record of the common state.
+fn restore_joins(base: &Records, records: &mut Records, ids: &[String]) {
+    let mut changed: Vec<String> = Vec::new();
+    for (id, old) in base {
+        let Some(connections) = old
+            .json
+            .pointer("/references/connections")
+            .and_then(Value::as_object)
+        else {
+            continue;
+        };
+        for (end, joins) in connections {
+            for join in joins.as_array().into_iter().flatten() {
+                let Some(wall) = join.get("wallRef").and_then(Value::as_str) else {
+                    continue;
+                };
+                let concerned = ids.iter().any(|kept| kept == id || kept == wall);
+                if !concerned || !records.contains_key(wall) {
+                    continue;
+                }
+                let now = records
+                    .get_mut(id)
+                    .and_then(|record| record.json.get_mut("references"))
+                    .and_then(Value::as_object_mut)
+                    .and_then(|references| {
+                        references
+                            .entry("connections")
+                            .or_insert_with(|| Value::Object(Default::default()))
+                            .as_object_mut()
+                    })
+                    .and_then(|connections| {
+                        connections
+                            .entry(end.clone())
+                            .or_insert_with(|| Value::Array(Vec::new()))
+                            .as_array_mut()
+                    });
+                if let Some(now) = now
+                    && !now
+                        .iter()
+                        .any(|other| other.get("wallRef").and_then(Value::as_str) == Some(wall))
+                {
+                    now.push(join.clone());
+                    changed.push(id.clone());
+                }
+            }
+        }
+    }
+    let present: Vec<String> = records.keys().cloned().collect();
+    for id in ids {
+        let Some(record) = records.get_mut(id) else {
+            continue;
+        };
+        let pruned = without_joins(&record.json, |wall| !present.iter().any(|id| id == wall));
+        if !same(Some(&pruned), Some(&record.json)) {
+            record.json = pruned;
+            changed.push(id.clone());
+        }
+    }
+    for id in changed {
+        let record = &records[&id];
+        let restored = match base.get(&id) {
+            Some(old) if same(Some(&old.json), Some(&record.json)) => old.clone(),
+            _ => Record {
+                text: None,
+                ..record.clone()
+            },
+        };
+        records.insert(id, restored);
+    }
 }
 
 /// The component `id` in `records` as the three-way merge of the three sides, a

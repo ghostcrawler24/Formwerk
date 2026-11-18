@@ -33,6 +33,7 @@ const KIND_WORDS: Record<MergeEntry["kind"], string> = {
   created: "erstellt",
   updated: "geändert",
   deleted: "gelöscht",
+  restore: "gelöscht",
 };
 
 /** The answers of a row of step 1: the change of the target stays or is taken back. */
@@ -240,19 +241,24 @@ export function MergeTab({
   );
 }
 
-/** How step 2 answers a contradiction per parameter (#365). */
+/**
+ * How step 2 answers a contradiction per parameter (#365) and a deletion against a change (#366).
+ */
 interface ConflictAnswers {
   /** The branch merged into and the branch merged, for „wie main“, „wie variante“. */
   target: string;
   source: string;
   disabled: boolean;
-  /** Answers the contradiction `<entry key>|<path>` with `target` or `incoming`. */
+  /**
+   * Answers the contradiction `<entry key>|<path>` with `target` or `incoming`, a deletion
+   * against a change `<entry key>` with `take` or `skip`.
+   */
   answer: (key: string, answer: MergeAnswer) => void;
 }
 
 /**
  * The entries of a step, each with its answer, and the parameters its branch changed; in step 2
- * each contradiction with its two choices.
+ * each contradiction and each deletion against a change with its two choices.
  */
 function MergeEntries({
   name,
@@ -277,7 +283,7 @@ function MergeEntries({
       {entries.map((entry) => (
         <li key={entry.key} className="merge-entry">
           <span className="merge-entry-title">
-            {`${entryTitle(entry)} (${statusText(entry.status)})`}
+            {`${entryTitle(entry)} (${statusText(entry)})`}
           </span>
           <Parameters entityId={entry.entityId} parameters={entry.parameters} />
           {onAnswer === undefined || (entry.status.status !== "open" && entry.status.status !== "decided") ? null : (
@@ -309,9 +315,73 @@ function MergeEntries({
               ))}
             </ul>
           )}
+          {conflicts === undefined ||
+          (entry.kind !== "restore" && entry.against.length === 0) ||
+          (entry.status.status !== "open" && entry.status.status !== "decided") ? null : (
+            <Deletion entry={entry} answers={conflicts} />
+          )}
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * A deletion against a change (#366), asked once at the topmost deleted component: what sits in
+ * it, marked where the other branch changed or added something, and „Gelöscht lassen“ or
+ * „Wiederherstellen wie <Quelle>“ if the target deleted it, „Löschen“ or „Behalten“ if the source
+ * did; the answer holds for everything in it.
+ */
+function Deletion({ entry, answers }: { entry: MergeEntry; answers: ConflictAnswers }) {
+  const restore = entry.kind === "restore";
+  const changedOn = restore ? answers.source : answers.target;
+  const inside = [...new Set([...entry.shown, ...entry.against])].filter(
+    (id) => id !== entry.entityId,
+  );
+  const choices: readonly (readonly [MergeAnswer, string])[] = restore
+    ? [
+        ["skip", "Gelöscht lassen"],
+        ["take", `Wiederherstellen wie ${answers.source}`],
+      ]
+    : [
+        ["take", "Löschen"],
+        ["skip", "Behalten"],
+      ];
+  return (
+    <>
+      <span className="merge-hint">
+        {restore
+          ? `In ${answers.target} gelöscht, in ${answers.source} darin geändert.`
+          : `In ${answers.source} gelöscht, in ${answers.target} darin geändert.`}
+      </span>
+      {inside.length === 0 ? null : (
+        <ul className="merge-parameters" aria-label={`In ${entry.entityId}`}>
+          {inside.map((id) => (
+            <li key={id}>
+              {entry.against.includes(id) ? `${id} (in ${changedOn} geändert oder neu)` : id}
+            </li>
+          ))}
+        </ul>
+      )}
+      <span
+        className="merge-choices"
+        role="group"
+        aria-label={`Gelöscht gegen geändert: ${entry.entityId}`}
+      >
+        {choices.map(([choice, label]) => (
+          <button
+            key={choice}
+            type="button"
+            className="btn"
+            disabled={answers.disabled}
+            aria-pressed={entry.status.status === "decided" && entry.status.answer === choice}
+            onClick={() => answers.answer(entry.key, choice)}
+          >
+            {label}
+          </button>
+        ))}
+      </span>
+    </>
   );
 }
 
@@ -373,12 +443,14 @@ function Parameters({
 /** E.g. „Wand wall-001 geändert“, „Fenster window-002 in wall-001 erstellt“. */
 function entryTitle(entry: MergeEntry): string {
   const host = entry.hostId === null ? "" : ` in ${entry.hostId}`;
-  const subblocks = entry.shown.filter((id) => id !== entry.entityId);
+  // What a restore brings back is listed below its row.
+  const subblocks =
+    entry.kind === "restore" ? [] : entry.shown.filter((id) => id !== entry.entityId);
   const withText = subblocks.length === 0 ? "" : ` mit ${subblocks.join(", ")}`;
   return `${entry.name} ${entry.entityId}${host}${withText} ${KIND_WORDS[entry.kind]}`;
 }
 
-function statusText(status: MergeEntryStatus): string {
+function statusText({ kind, against, status }: MergeEntry): string {
   switch (status.status) {
     case "open":
       return "offen";
@@ -387,6 +459,17 @@ function statusText(status: MergeEntryStatus): string {
     case "dropped":
       return `entfällt wegen ${status.host}`;
     case "decided":
+      // A deletion against a change has words of its own (#366).
+      if (kind === "restore" && (status.answer === "take" || status.answer === "skip")) {
+        return status.answer === "take" ? "wiederhergestellt" : "gelöscht gelassen";
+      }
+      if (
+        kind === "deleted" &&
+        against.length > 0 &&
+        (status.answer === "take" || status.answer === "skip")
+      ) {
+        return status.answer === "take" ? "gelöscht" : "behalten";
+      }
       return {
         keep: "behalten",
         revert: "zurückgenommen",

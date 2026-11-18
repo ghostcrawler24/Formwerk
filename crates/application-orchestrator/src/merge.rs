@@ -55,12 +55,17 @@ pub struct MergeEntry {
     pub name: String,
     /// ID of the host of a subblock.
     pub host_id: Option<String>,
-    /// The components the entry shows: the component, for a deletion with its subblocks.
+    /// The components the entry shows: the component, for a deletion with its subblocks, for
+    /// `restore` everything restoring brings back.
     pub shown: Vec<String>,
     /// The parameters the branch changed since the common state.
     pub parameters: Vec<ParameterChange>,
     /// The parameters both branches changed to different values (step 2).
     pub conflicts: Vec<ParameterConflict>,
+    /// A deletion against a change (step 2): the components in it the other branch changed or
+    /// added; answered `take` („löschen“, „wiederherstellen“) or `skip` („behalten“,
+    /// „gelöscht lassen“).
+    pub against: Vec<String>,
     pub status: MergeEntryStatus,
 }
 
@@ -71,6 +76,9 @@ pub enum MergeEntryKind {
     Created,
     Updated,
     Deleted,
+    /// Deleted by the target, changed or added to inside by the source: „wiederherstellen“
+    /// (`take`) or „gelöscht lassen“ (`skip`).
+    Restore,
 }
 
 /// Where a [`MergeEntry`] stands.
@@ -396,6 +404,7 @@ impl From<&MergeItem> for MergeEntry {
                 MergeItemKind::Created => MergeEntryKind::Created,
                 MergeItemKind::Updated => MergeEntryKind::Updated,
                 MergeItemKind::Deleted => MergeEntryKind::Deleted,
+                MergeItemKind::Restore => MergeEntryKind::Restore,
             },
             entity_id: item.entity_id().to_string(),
             name: item.component_kind().display_name().to_string(),
@@ -417,6 +426,7 @@ impl From<&MergeItem> for MergeEntry {
                     answer: conflict.answer().map(MergeAnswer::from),
                 })
                 .collect(),
+            against: item.against().to_vec(),
             status: match item.status() {
                 MergeItemStatus::Open => MergeEntryStatus::Open,
                 MergeItemStatus::Decided(answer) => MergeEntryStatus::Decided {

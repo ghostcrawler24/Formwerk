@@ -569,6 +569,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -598,6 +599,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -641,6 +643,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -670,6 +673,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -713,6 +717,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -743,6 +748,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -786,6 +792,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -816,6 +823,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "take"

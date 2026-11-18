@@ -561,6 +561,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -618,6 +619,7 @@
                   "answer": null
                 }
               ],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -661,6 +663,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -719,6 +722,7 @@
                   "answer": null
                 }
               ],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -762,6 +766,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -820,6 +825,7 @@
                   "answer": null
                 }
               ],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -879,6 +885,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -937,6 +944,7 @@
                   "answer": "target"
                 }
               ],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "take"
@@ -1018,6 +1026,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -1076,6 +1085,7 @@
                   "answer": "incoming"
                 }
               ],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "take"
@@ -1157,6 +1167,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "revert"
@@ -1198,6 +1209,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -1244,6 +1256,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -1302,6 +1315,7 @@
                   "answer": null
                 }
               ],
+              "against": [],
               "status": {
                 "status": "open"
               }
@@ -1348,6 +1362,7 @@
                 }
               ],
               "conflicts": [],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "keep"
@@ -1406,6 +1421,7 @@
                   "answer": "incoming"
                 }
               ],
+              "against": [],
               "status": {
                 "status": "decided",
                 "answer": "take"

@@ -3676,3 +3676,47 @@ fn merge_mit_widerspruch() {
         ],
     );
 }
+
+#[test]
+fn merge_geloescht_gegen_geaendert() {
+    check_parity(
+        "merge-geloescht-gegen-geaendert",
+        "Merge gelöscht gegen geändert (#366): eine Wand mit Fenster, Model Commit; variante \
+         schiebt das Fenster und setzt ein zweites dazu, main löscht die Wand, je committet. \
+         Nach „Alle behalten“ fragt Schritt 2 einmal an der Wand (nicht pro Fenster), \
+         „Alle ohne Widerspruch übernehmen“ lässt die Frage offen; „gelöscht lassen“ ergibt \
+         ein Ergebnis ohne Wand, „wiederherstellen“ die Wand mit beiden Fenstern wie in \
+         variante, dann der Abschluss.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Wand mit Fenster", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 3.0 }]]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.8, "center", "left")]),
+            ),
+            call(
+                "modelCommit",
+                json!(["Fenster verschoben, zweites Fenster", ""]),
+            ),
+            call("switchBranch", json!(["main"])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("modelCommit", json!(["Wand gelöscht", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeAnswer", json!(["res:wall-001", "skip"])),
+            call("mergeAnswer", json!(["res:wall-001", "take"])),
+            call("mergeFinish", json!([])),
+            call("mergeState", json!([])),
+        ],
+    );
+}

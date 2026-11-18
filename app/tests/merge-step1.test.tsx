@@ -159,6 +159,7 @@ function entry(partial: Partial<MergeEntry> & Pick<MergeEntry, "key" | "entityId
     shown: [partial.entityId],
     parameters: [],
     conflicts: [],
+    against: [],
     status: { status: "open" },
     ...partial,
   };

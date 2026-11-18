@@ -2646,7 +2646,8 @@ name: string;
  */
 hostId: string | null; 
 /**
- * The components the entry shows: the component, for a deletion with its subblocks.
+ * The components the entry shows: the component, for a deletion with its subblocks, for
+ * `restore` everything restoring brings back.
  */
 shown: string[]; 
 /**
@@ -2656,11 +2657,22 @@ parameters: ParameterChange[];
 /**
  * The parameters both branches changed to different values (step 2).
  */
-conflicts: ParameterConflict[]; status: MergeEntryStatus }
+conflicts: ParameterConflict[]; 
+/**
+ * A deletion against a change (step 2): the components in it the other branch changed or
+ * added; answered `take` („löschen“, „wiederherstellen“) or `skip` („behalten“,
+ * „gelöscht lassen“).
+ */
+against: string[]; status: MergeEntryStatus }
 /**
  * What a branch did to the component of a [`MergeEntry`].
  */
-export type MergeEntryKind = "created" | "updated" | "deleted"
+export type MergeEntryKind = "created" | "updated" | "deleted" | 
+/**
+ * Deleted by the target, changed or added to inside by the source: „wiederherstellen“
+ * (`take`) or „gelöscht lassen“ (`skip`).
+ */
+"restore"
 /**
  * Where a [`MergeEntry`] stands.
  */

@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
-    MergeAnswer, MergeEntryKind, MergeEntryStatus, MergeResultOperation, Orchestrator,
-    ParameterSetting, ParameterState,
+    MergeAnswer, MergeEntryKind, MergeEntryStatus, MergeResultOperation, NewWindow, OpeningAnchor,
+    OpeningMove, Orchestrator, ParameterSetting, ParameterState, WallSide,
 };
 use git2::{Oid, Repository};
 use project_kernel::{ProvenanceDecision, load_project};
@@ -374,6 +374,104 @@ fn a_contradiction_answered_like_the_incoming_branch_writes_the_value_of_the_oth
             .message(),
         Some("Merge variante in main\n\n- wall-001 parameters.height: wie variante\n")
     );
+}
+
+/// `main` deleted wall-001 with its window, `variante` moved the window and set a second
+/// one into the wall (#366): step 2 asks once, at the wall; „wiederherstellen“ writes the
+/// wall and both windows as `variante` has them.
+#[test]
+fn restoring_a_wall_the_target_deleted_writes_the_wall_and_its_windows_as_incoming() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [6.0, 0.0]))
+            .unwrap(),
+    );
+    add_window(&mut orchestrator, 2.0);
+    orchestrator.model_commit("Wand mit Fenster", "").unwrap();
+    orchestrator.create_branch("variante").unwrap();
+    assert_accepted(
+        &orchestrator
+            .move_openings(&[OpeningMove {
+                entity_id: "window-001".to_string(),
+                center_distance: 3.0,
+            }])
+            .unwrap(),
+    );
+    add_window(&mut orchestrator, 4.8);
+    orchestrator
+        .model_commit("Fenster verschoben, zweites Fenster", "")
+        .unwrap();
+    let wall_on_variante = wall_files(folder.path());
+    orchestrator.switch_branch("main", None).unwrap();
+    assert_accepted(
+        &orchestrator
+            .delete_objects(&["wall-001".to_string()])
+            .unwrap(),
+    );
+    orchestrator.model_commit("Wand gelöscht", "").unwrap();
+    orchestrator.merge_start("variante").unwrap();
+
+    let state = orchestrator.merge_keep_all().unwrap();
+    let entry = &state.step2[..];
+    assert_eq!(
+        entry
+            .iter()
+            .map(|entry| (
+                entry.key.as_str(),
+                entry.kind,
+                entry.shown.clone(),
+                entry.against.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            "res:wall-001",
+            MergeEntryKind::Restore,
+            vec![
+                "wall-001".to_string(),
+                "window-001".to_string(),
+                "window-002".to_string()
+            ],
+            vec!["window-001".to_string(), "window-002".to_string()]
+        )],
+        "one question at the wall, not one per window"
+    );
+
+    orchestrator
+        .merge_answer("res:wall-001", MergeAnswer::Take)
+        .unwrap();
+    let state = orchestrator.merge_finish().unwrap();
+
+    assert_eq!(wall_files(folder.path()), wall_on_variante);
+    assert_eq!(state.scenes[0].walls.len(), 1);
+    assert_eq!(
+        merge_provenance(folder.path())["answers"]["step2"],
+        serde_json::json!([{ "entityId": "wall-001", "decision": "restore" }])
+    );
+}
+
+/// „Fenster anlegen“: a window 1.0 m wide in wall-001 with its centre at `distance`.
+fn add_window(orchestrator: &mut Orchestrator, distance: f64) {
+    let window = NewWindow {
+        host_ref: "wall-001".to_string(),
+        distance,
+        anchor: OpeningAnchor::Center,
+        exterior_side: WallSide::Left,
+        parameters: vec![ParameterSetting::number("width", 1.0)],
+    };
+    assert_accepted(&orchestrator.create_window(&window).unwrap());
+}
+
+/// The files of the folder of wall-001 of the project in `folder`, with their bytes.
+fn wall_files(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    project_files(folder)
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("objects/wall-001/"))
+        .collect()
 }
 
 /// „Änderung vorschlagen“ of a wall from (0, 6) to (4, 6) on the Storey `storey`, as JSON for
