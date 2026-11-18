@@ -87,8 +87,8 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M5.1 | Fenster- und Türformen | M5 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
-| P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | offen | (Prototyp) |
-| M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | offen | |
+| P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | fertig | [#351](https://github.com/ghostcrawler24/Formwerk/issues/351) (Prototyp, [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)) |
+| M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | offen | erstes Ticket [#352](https://github.com/ghostcrawler24/Formwerk/issues/352) |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | offen | |
 | M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | fertig | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
@@ -141,8 +141,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5 done
-    class M4,M51,M6,M7,P2,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2 done
+    class M4,M51,M6,M7,M8,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -357,13 +357,16 @@ flowchart TB
 
 - **Frage:** Wie sieht Konfliktlösung pro Bauteil auf dem Textformat aus, inkl. Umnummerierung von IDs und Abhängigkeitsreihenfolge (Fenster nach Wand)?
 - **Fertig, wenn:** Zwei Branches ändern dieselbe Wand und ihr Fenster unterschiedlich, der Prototyp löst den Konflikt pro Bauteil, und das Zustandsmodell ist als ADR festgehalten.
+- **Ergebnis** (18.11.2026, [#351](https://github.com/ghostcrawler24/Formwerk/issues/351)): [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md) Merge pro Bauteil in zwei Schritten; Prototyp auf dem Branch `prototype/p2-merge-pro-bauteil`.
 - **Doku:** [Merge und Konflikte](../Documentation/git-struktur/git-struktur-README.md#merge-und-konflikte)
 
 ### M8 – Git lokal: Branch, Verlauf, Merge
 
 - **Ziel:** Model Branches anlegen, wechseln, vergleichen und mit Konfliktlösung mergen; Verlauf als Grafik im linken Panel.
 - **Kernel anpassen:** Die Change Summary vergleicht pro Bauteil und Parameter statt über den Text (heute zählt reine Formatierung als Änderung, und neue Storey-Felder bleiben unsichtbar); Typ-Präfix der ID prüfen; Umnummerieren beim Merge im Provenance Log festhalten.
-- **Fertig, wenn:** Der Fall aus P2 läuft in der App: zwei Branches, Konflikt an einer Wand, Lösung pro Bauteil, Merge-Commit im Verlaufsbaum sichtbar.
+- **Merge nach [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)** (aus P2, 18.11.2026): Der Ziel-Branch ist der Grundbaustein; Schritt 1 bestätigt seine Änderungen seit dem gemeinsamen Stand (behalten / zurücknehmen), Schritt 2 bearbeitet, was hereinkommt (übernehmen / nicht, bei Widerspruch wählen), Host vor Subblock; drei Grundrisse (Ziel, hereinkommend, Ergebnis nach beiden Schritten). Vorlage ist das Zustandsmodell im Prototyp auf `prototype/p2-merge-pro-bauteil`.
+- **Erstes Ticket:** [#352](https://github.com/ghostcrawler24/Formwerk/issues/352) Ein Subblock, der nicht in seinen Host passt, ist ein Fehler statt einer Warnung (ändert [ADR 0014](adr/0014-warnung-statt-sperre.md)).
+- **Fertig, wenn:** Der Fall aus P2 läuft in der App: zwei Branches, Widerspruch an einer Wand, Schritt 1 und 2 mit den drei Grundrissen, Merge-Commit im Verlaufsbaum sichtbar.
 - **Doku:** [Git-Struktur](../Documentation/git-struktur/git-struktur-README.md), [Linkes Panel](../Documentation/ui/ui-README.md#linkes-panel-navigator-und-git)
 
 ### M9 – GitHub: Push/Pull, Issues

@@ -57,21 +57,26 @@ Git ist im MVP **lokal und online (GitHub) verbunden**. Ein Projekt lässt sich 
 
 ## Merge und Konflikte
 
-**Stand:** Beschlossen am 12.10.2026, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026, im Prototyp P2 am 17. und 18.11.2026 neu gefasst ([ADR 0016](../../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md), [#351](https://github.com/ghostcrawler24/Formwerk/issues/351)); nicht gebaut, kommt mit M8.
 
-Formwerk mergt **nach Bedeutung, nicht nach Textzeilen** wie Git. Der Project Kernel vergleicht die beiden Stände pro Bauteil und pro Parameter.
+Formwerk mergt **nach Bedeutung, nicht nach Textzeilen** wie Git. Der Project Kernel vergleicht jede Seite pro Bauteil und pro Parameter mit dem **gemeinsamen Stand** der beiden Branches. Der Branch, **in den** gemergt wird (das Ziel, meist `main`), ist der **Grundbaustein**.
+
+1. **Schritt 1 · Ziel bestätigen:** Jede Änderung des Ziels seit dem gemeinsamen Stand wird pro Bauteil **behalten** oder **zurückgenommen**.
+2. **Schritt 2 · Hereinkommendes bearbeiten:** Jede Änderung des anderen Branch wird pro Bauteil **übernommen** oder **nicht übernommen**, gemessen am Ziel nach Schritt 1. Bei einem **Widerspruch** wählt der Nutzer, was gilt.
+3. **Ergebnis:** erscheint erst nach beiden Schritten, verglichen mit dem gemeinsamen Stand (neu, geändert, gelöscht, gleich geblieben). Der Kernel prüft es neu; ein **Fehler** muss im Ergebnis gelöst sein, bevor der Merge-Commit entsteht.
 
 | Fall | Beispiel | Verhalten |
 | --- | --- | --- |
-| **Gleiches Bauteil, verschiedene Parameter** | A ändert die Höhe der Wand, B die Dicke | Wird **automatisch zusammengeführt**, kein Konflikt |
-| **Gleiches Bauteil, gleicher Parameter** | A setzt die Höhe auf 2.80, B auf 3.00 | **Konflikt:** Der Nutzer wählt pro Parameter A oder B |
-| **Gelöscht gegen geändert** | A löscht die Wand, B verschiebt ihr Fenster | **Konflikt:** Der Nutzer wählt „löschen“ (mit allen abhängigen Elementen, siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)) oder „behalten“ (mit den Änderungen von B) |
-| **Gleiche ID neu angelegt** | Beide Computer legen `wall-005` an | **Automatisch umnummeriert:** Das hereinkommende Bauteil bekommt die nächste freie Nummer (`wall-006`), alle Verweise darauf werden mitgeändert |
-| **Einzeln passend, zusammen nicht** | A schiebt das Fenster ans Wandende, B kürzt die Wand | Nach dem Merge prüft der Kernel alles neu. Passt das Fenster nicht mehr, gibt es eine **Warnung**, wie bei [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md). Ein **Fehler** muss gelöst sein, bevor der Merge abgeschlossen werden kann (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)) |
+| **Gleiches Bauteil, verschiedene Parameter** | Ziel ändert die Höhe der Wand, der andere Branch die Dicke | **Kein Widerspruch:** Schritt 1 behält die Höhe, Schritt 2 übernimmt die Dicke |
+| **Gleiches Bauteil, gleicher Parameter** | Ziel setzt die Höhe auf 3.00, der andere Branch auf 3.20 | **Widerspruch:** pro Parameter „wie Ziel“ oder „wie hereinkommend“. Wurde die Höhe in Schritt 1 zurückgenommen, ist es nur noch „übernehmen“ |
+| **Gelöscht gegen geändert** | Ziel löscht die Wand, der andere Branch verschiebt ihr Fenster | **Widerspruch an der Wand**, nicht an jedem Fenster: „gelöscht lassen“ oder „wiederherstellen“ (mit allen Änderungen und neuen Fenstern darin, siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)) |
+| **Gleiche ID neu angelegt** | Beide Branches legen `wall-003` an | **Automatisch umnummeriert:** Das hereinkommende Bauteil bekommt die nächste freie Nummer (`wall-004`), alle Verweise und der Ordner gehen mit |
+| **Einzeln passend, zusammen nicht** | Ziel schiebt das Fenster ans Wandende, der andere Branch kürzt die Wand | **Fehler** im Ergebnis: Ein Subblock, der nicht in seinen Host passt, ist ein Fehler (ab [#352](https://github.com/ghostcrawler24/Formwerk/issues/352), vorher eine Warnung nach [Fenster und Tür](../zeichenwerkzeuge/fenster-tuer.md)). Der Merge schließt erst ab, wenn das Fenster eingepasst, verschoben oder weggelassen ist (siehe [Fehler und Warnungen](../software-architektur/software-architektur-README.md#fehler-und-warnungen)) |
 
-- **Umnummerieren** ist die einzige Ausnahme von der Regel „eine ID ändert sich nie“ (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)). Die Umbenennung wird im Provenance Log festgehalten, damit die Historie des Bauteils nachvollziehbar bleibt.
-- **`id-counters.json`** (gebaut seit M2, siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)): Legen zwei Branches Bauteile an, ändern beide die Datei. Beim Merge gilt **pro Schlüssel das Maximum**, damit keine ID wiederkommt; umgesetzt wird das mit P2 und M8.
-- **Konflikte** werden wie ein AI Change Set angezeigt: als Liste von Bauteilen, die man einzeln entscheidet. Ein Fenster kommt erst an die Reihe, wenn über seine Wand entschieden ist (Abhängigkeitsreihenfolge).
+- **Ansicht:** drei Grundrisse nebeneinander: Ziel und hereinkommend, je gegen den gemeinsamen Stand (grün neu, gelb geändert, rot gestrichelt gelöscht), und das Ergebnis. Eine Antwort zeigt sich sofort; was gerade dran ist, ist markiert.
+- **Umnummerieren** ist die einzige Ausnahme von der Regel „eine ID ändert sich nie“ (siehe [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md)). Die Umbenennung steht mit dem Branch, aus dem das Bauteil kam, in einer eigenen Datei unter `provenance/merge/`; ein alter Verweis wie „#wall-003“ wird mit dem Branch aufgelöst, auf dem er geschrieben wurde.
+- **`id-counters.json`** (gebaut seit M2, siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)): Legen zwei Branches Bauteile an, ändern beide die Datei. Beim Merge gilt **pro Schlüssel das Maximum**, danach die neuen Nummern; umgesetzt mit M8.
+- **Reihenfolge:** Ein Fenster kommt erst an die Reihe, wenn über seine Wand entschieden ist; fällt die Wand weg, entfällt das Fenster mit (Abhängigkeitsreihenfolge).
 
 **Archicad-Funktionen und Merge** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#git)):
 
