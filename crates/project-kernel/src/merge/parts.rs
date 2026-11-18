@@ -29,9 +29,10 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::items::{self, RawItem};
+use super::renumber::{next_id, rewrite};
 use super::three_way::{merge, same};
 use super::{
     MergeItemKind, MergeResultEntry, MergeResultOperation, MergeState, Record, Records, Side,
@@ -676,24 +677,15 @@ fn renumber(
         let Some((prefix, _)) = numbered_id(id).filter(|_| collides) else {
             continue;
         };
-        let highest = counters
-            .into_iter()
-            .chain([&objects.counters])
-            .filter_map(|counters| counters.get(prefix).copied())
-            .chain(
-                [base, target, &*incoming]
-                    .into_iter()
-                    .flat_map(|parts| parts.keys())
-                    .filter_map(|other| numbered_id(other))
-                    .filter(|(other, _)| *other == prefix)
-                    .map(|(_, number)| number),
-            )
-            .chain(given.get(prefix).copied())
-            .max()
-            .unwrap_or(0);
-        let number = highest.saturating_add(1);
-        given.insert(prefix.to_string(), number);
-        renamed.insert(id.clone(), format!("{prefix}-{number:03}"));
+        let new_id = next_id(
+            prefix,
+            counters.into_iter().chain([&objects.counters]),
+            [base, target, &*incoming]
+                .into_iter()
+                .flat_map(|parts| parts.keys()),
+            &mut given,
+        );
+        renamed.insert(id.clone(), new_id);
     }
     if renamed.is_empty() {
         return Vec::new();
@@ -730,36 +722,6 @@ fn renumber(
         *counter = (*counter).max(number);
     }
     renamed.into_iter().collect()
-}
-
-/// `value` with every reference to a renamed ID renamed: a string under `references`
-/// (`in_refs`) or in a field whose name `key` ends in `Ref` or `Refs`. An `id` stays.
-fn rewrite(value: &Value, renamed: &BTreeMap<String, String>, in_refs: bool, key: &str) -> Value {
-    match value {
-        Value::String(text) if in_refs || key.ends_with("Ref") || key.ends_with("Refs") => {
-            Value::from(renamed.get(text).unwrap_or(text).as_str())
-        }
-        Value::Array(values) => Value::Array(
-            values
-                .iter()
-                .map(|value| rewrite(value, renamed, in_refs, key))
-                .collect(),
-        ),
-        Value::Object(fields) => Value::Object(
-            fields
-                .iter()
-                .map(|(field, value)| {
-                    let value = if field == "id" {
-                        value.clone()
-                    } else {
-                        rewrite(value, renamed, in_refs || field == "references", field)
-                    };
-                    (field.clone(), value)
-                })
-                .collect::<Map<String, Value>>(),
-        ),
-        _ => value.clone(),
-    }
 }
 
 /// Writes `files` below the project folder `root`, each with its bytes after (`reverse`:

@@ -78,23 +78,14 @@ pub(super) fn renumber_incoming(
             .or_else(|| numbered_id(id).map(|(prefix, _)| prefix))
             .unwrap_or(id)
             .to_string();
-        let highest = [base, target, &incoming]
-            .into_iter()
-            .flat_map(|side| {
-                side.counters.get(&prefix).copied().into_iter().chain(
-                    side.records
-                        .keys()
-                        .filter_map(|other| numbered_id(other))
-                        .filter(|(other, _)| *other == prefix)
-                        .map(|(_, number)| number),
-                )
-            })
-            .chain(given.get(&prefix).copied())
-            .max()
-            .unwrap_or(0);
-        let number = highest.saturating_add(1);
-        given.insert(prefix.clone(), number);
-        renamed.insert(id.clone(), format!("{prefix}-{number:03}"));
+        let sides = [base, target, &incoming];
+        let new_id = next_id(
+            &prefix,
+            sides.map(|side| &side.counters),
+            sides.into_iter().flat_map(|side| side.records.keys()),
+            &mut given,
+        );
+        renamed.insert(id.clone(), new_id);
     }
     if renamed.is_empty() {
         return (incoming, Vec::new());
@@ -131,9 +122,41 @@ pub(super) fn renumber_incoming(
     (incoming, renumberings)
 }
 
+/// The new ID of `prefix`, `<prefix>-NNN`: one more than the highest of its counter in each
+/// of `counters`, the number of every ID of the form `<prefix>-<digits>` among `ids` and the
+/// number given out already (`given`, which keeps the new one). Like `IdAssignment::next_id`
+/// of a change, it never gives out an ID one of the states has.
+pub(super) fn next_id<'a>(
+    prefix: &str,
+    counters: impl IntoIterator<Item = &'a BTreeMap<String, u64>>,
+    ids: impl IntoIterator<Item = &'a String>,
+    given: &mut BTreeMap<String, u64>,
+) -> String {
+    let highest = counters
+        .into_iter()
+        .filter_map(|counters| counters.get(prefix).copied())
+        .chain(
+            ids.into_iter()
+                .filter_map(|id| numbered_id(id))
+                .filter(|(other, _)| *other == prefix)
+                .map(|(_, number)| number),
+        )
+        .chain(given.get(prefix).copied())
+        .max()
+        .unwrap_or(0);
+    let number = highest.saturating_add(1);
+    given.insert(prefix.to_string(), number);
+    format!("{prefix}-{number:03}")
+}
+
 /// `value` with every reference to a renamed ID renamed: a string under `references` (`in_refs`)
 /// or in a field whose name `key` ends in `Ref` or `Refs`. An `id` field stays.
-fn rewrite(value: &Value, renamed: &BTreeMap<String, String>, in_refs: bool, key: &str) -> Value {
+pub(super) fn rewrite(
+    value: &Value,
+    renamed: &BTreeMap<String, String>,
+    in_refs: bool,
+    key: &str,
+) -> Value {
     match value {
         Value::String(text) if in_refs || key.ends_with("Ref") || key.ends_with("Refs") => {
             Value::from(renamed.get(text).unwrap_or(text).as_str())

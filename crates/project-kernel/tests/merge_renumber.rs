@@ -140,6 +140,87 @@ fn the_incoming_wall_with_the_same_new_id_gets_the_next_number_with_its_window_a
 }
 
 #[test]
+fn a_renumbered_id_is_none_of_the_ids_of_the_three_states_even_with_free_ids_of_the_prefix() {
+    // IDs like generic-box-001 are valid for the prefix `generic` (#356), though the
+    // counters do not count them; both branches created another generic-box-002 and a
+    // generic-003, the target one at counter 3.
+    let box_of = |id: &str, size: f64| {
+        json!({
+            "id": id, "recordSchemaVersion": 1, "type": "genericObject", "role": "block",
+            "name": "Box", "layerRef": "layer-001",
+            "references": { "baseStorey": "storey-ground" },
+            "placement": { "coordinateFrame": "project" },
+            "parameters": { "kind": "primitive", "primitiveType": "box", "size": [size, 1.0, 1.0] }
+        })
+        .to_string()
+    };
+    let [base, target, incoming] = ["base", "target", "incoming"].map(side_copy);
+    for side in [&base, &target, &incoming] {
+        side.write(
+            "objects/generic-box-001/object.json",
+            box_of("generic-box-001", 1.0),
+        );
+    }
+    for (side, size) in [(&target, 2.0), (&incoming, 3.0)] {
+        side.write(
+            "objects/generic-box-002/object.json",
+            box_of("generic-box-002", size),
+        );
+        side.write(
+            "objects/generic-003/object.json",
+            box_of("generic-003", size),
+        );
+    }
+    target.write(
+        "id-counters.json",
+        "{\n  \"recordSchemaVersion\": 1,\n  \"type\": \"idCounters\",\n  \"counters\": { \"generic\": 3, \"wall\": 3 }\n}\n",
+    );
+    let load = |side: &ProjectFixture| load_project(side.path()).unwrap();
+    let session = MergeSession::start(
+        load(&base),
+        load(&target),
+        load(&incoming),
+        MergeInfo {
+            target: "main".to_string(),
+            source: "variante".to_string(),
+            base_commit: "b".repeat(40),
+            target_commit: "t".repeat(40),
+            source_commit: "s".repeat(40),
+        },
+    );
+
+    let renumbered: Vec<(&str, &str)> = session
+        .renumbered()
+        .iter()
+        .map(|renumbering| (renumbering.from(), renumbering.to()))
+        .collect();
+    assert_eq!(
+        renumbered,
+        [
+            ("generic-003", "generic-004"),
+            ("generic-box-002", "generic-005"),
+            ("wall-003", "wall-004"),
+        ]
+    );
+    let existing: Vec<String> = [&base, &target, &incoming]
+        .into_iter()
+        .flat_map(|side| {
+            load(side)
+                .objects()
+                .iter()
+                .map(|object| object.id().to_string())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for (_, to) in renumbered {
+        assert!(
+            !existing.iter().any(|id| id == to),
+            "{to} is an ID of a state"
+        );
+    }
+}
+
+#[test]
 fn an_old_id_with_its_branch_or_commit_maps_to_the_id_of_today() {
     let mut session = start();
     session.keep_all();
