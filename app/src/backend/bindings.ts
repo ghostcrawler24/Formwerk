@@ -393,23 +393,6 @@ async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
 }
 },
 /**
- * The Working Changes of the open project (#357): what changed in the project folder
- * since the last commit of the current branch, also by hand, as the Change Summary of the
- * Project Kernel, one entry per component (Storey, CAD Attribute …) with its changed
- * parameters before and after (a missing field is a state of its own, not `null`), its
- * host, the subblocks deleted with it and the kernel's check. Before the first commit
- * everything is created. It changes nothing. An error without an open project or if the
- * folder or the last commit could not be read.
- */
-async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("working_changes") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
  * The Model Branches of the open project (#360), sorted by name, the current one marked;
  * before the first Model Commit only `main` without a commit.
  */
