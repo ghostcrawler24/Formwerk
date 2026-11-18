@@ -421,7 +421,7 @@ fn commit_message(info: &MergeInfo, renumbered: &[Renumbering], state: &MergeSta
         .chain(&state.step2)
         .flat_map(|item| match item.status {
             MergeItemStatus::Decided(answer) => item
-                .listed(answer)
+                .commit_word(answer)
                 .map(|word| format!("- {}: {word}\n", item.entity_id))
                 .into_iter()
                 .chain(item.conflicts.iter().filter_map(|conflict| {
@@ -441,7 +441,7 @@ fn commit_message(info: &MergeInfo, renumbered: &[Renumbering], state: &MergeSta
             result
                 .fixes
                 .iter()
-                .map(|(entity_id, fix)| format!("- {entity_id}: {}\n", fix.listed()))
+                .map(|(entity_id, fix)| format!("- {entity_id}: {}\n", fix.commit_word()))
         }))
         .collect();
     for renumbering in renumbered {

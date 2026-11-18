@@ -72,7 +72,7 @@ impl WallSide {
 /// `parameters.opening` with a width and height greater than zero, and its height above the
 /// floor of the wall (`parameters.sillHeight` of a window, `parameters.thresholdHeight` of a
 /// door). Validity is not required: an opening that reaches beyond its wall keeps its
-/// parameters, with its warning (ADR 0014).
+/// parameters, with its error (ADR 0016).
 pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParameters> {
     snapshot
         .objects()

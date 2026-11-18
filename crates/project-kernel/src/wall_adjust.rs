@@ -10,7 +10,7 @@
 //! connected to, in both walls; T joints of other walls whose end no longer lies on the
 //! reference line of an adjusted wall dissolve. An end that lies on the line already keeps its
 //! connections. When the start moves, the windows and doors keep their place in plan; one in
-//! the part cut off no longer fits, which gets it a Validation Warning (ADR 0014).
+//! the part cut off no longer fits, a Validation Error that blocks the change (ADR 0016).
 //!
 //! A wall parallel to the target has no such end and stays as it is; [`parallel_to_target`]
 //! names it, so that the caller can tell.

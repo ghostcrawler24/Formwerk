@@ -1,5 +1,5 @@
 {
-  "about": "„Versetzen“ mit Fenster (#302, ADR 0014): die verknüpfte Wand wird an der Ecke kürzer, ihr Fenster behält den Abstand zum Anfang und ragt heraus; die Änderung geht mit einer Warnung durch, dann Rückgängig.",
+  "about": "„Versetzen“ mit Fenster (#302, ADR 0016): die verknüpfte Wand würde an der Ecke kürzer, ihr Fenster behielte den Abstand zum Anfang und ragte heraus; die Änderung ist blockiert (Fehler am Fenster), dann Rückgängig.",
   "folder": "versetzen-mit-fenster",
   "start": {
     "status": "ok",

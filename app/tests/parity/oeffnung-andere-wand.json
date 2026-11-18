@@ -1,5 +1,5 @@
 {
-  "about": "„In andere Wand verschieben“ (#338): ein Fenster in eine Wand gleicher Richtung, eines in eine Wand in Gegenrichtung (die Seite im Raum bleibt), eines auf ein anderes (blockiert), eines über das Wandende hinaus (Warnung), Rückgängig.",
+  "about": "„In andere Wand verschieben“ (#338): ein Fenster in eine Wand gleicher Richtung, eines in eine Wand in Gegenrichtung (die Seite im Raum bleibt), eines auf ein anderes (blockiert), eines über das Wandende hinaus (blockiert, ADR 0016), Rückgängig.",
   "folder": "oeffnung-andere-wand",
   "start": {
     "status": "ok",

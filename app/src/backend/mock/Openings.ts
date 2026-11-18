@@ -2,7 +2,7 @@
  * The windows and doors of the mock (#331): the parameter list and the presets of the window
  * as the kernel describes them, where an opening sits in its wall (`scene.openings`, the place
  * the mock keeps them), and the kernel's checks of them in its wording: the Validation
- * Warning „Öffnung passt nicht in die Wand“ (`openingDoesNotFit`, #330, ADR 0014), which every
+ * Error „Öffnung passt nicht in die Wand“ (`openingDoesNotFit`, #330, ADR 0016), which every
  * change of a wall makes anew, and the Validation Error of two openings of a wall that overlap
  * (`openingsOverlap`). The hole in the wall is the geometry's: the mock's wall keeps its mesh;
  * its plan is cut where the cut plane passes through an opening (`withMockPlan`, #332).
@@ -23,7 +23,7 @@ import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 import { MOCK_REVEAL_PARAMETERS } from "./Reveal";
 
-/** The code of the warning „Öffnung passt nicht in die Wand“, as the kernel gives it. */
+/** The code of the error „Öffnung passt nicht in die Wand“, as the kernel gives it. */
 export const OPENING_DOES_NOT_FIT = "openingDoesNotFit";
 
 /** The code of the Validation Error „Öffnungen überschneiden sich“, as the kernel gives it. */
@@ -726,7 +726,7 @@ function typeOf(opening: SceneOpening): string {
 }
 
 /**
- * The kernel's warnings „Öffnung passt nicht in die Wand“ of `opening` in `wall`, in its order:
+ * The kernel's errors „Öffnung passt nicht in die Wand“ of `opening` in `wall`, in its order:
  * beyond the length, then beyond the height.
  */
 function fitMessages(opening: SceneOpening, wall: SceneWall): string[] {
@@ -821,7 +821,7 @@ export function overlapErrors(
 /**
  * `scene` of the open project in `state` with each opening where its wall puts it now, like
  * the kernel derives it after every change: its ends from the axis of the wall, and whether it
- * carries the warning „Öffnung passt nicht in die Wand“. An opening without its wall stays as
+ * carries the error „Öffnung passt nicht in die Wand“ (`warning` marks it in the plan). An opening without its wall stays as
  * it is.
  */
 export function withOpenings(scene: StoreyScene): StoreyScene {

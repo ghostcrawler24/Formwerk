@@ -3,8 +3,8 @@
 //! of that wall (a rename in Git, the old file is gone) and its centre along the new wall is
 //! given. If the new wall runs the other way than the old one, the sides swap, so that the
 //! side in the room stays: outside stays outside, the hinge stays where it is in the room.
-//! Overlap with an opening of the new wall blocks the change, reaching beyond it only warns
-//! (ADR 0014); the validation of the project does both.
+//! Overlap with an opening of the new wall and reaching beyond it are Validation Errors that
+//! block the change (ADR 0016); the validation of the project does both.
 
 use serde_json::Value;
 

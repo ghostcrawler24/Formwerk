@@ -1,5 +1,5 @@
 {
-  "about": "„Anpassen“ mit Fenstern (#302, ADR 0014): der Anfang einer zu kurzen Wand geht bis an die Ziel-Wand, ihr Fenster bleibt an seiner Stelle; der Anfang einer zu langen Wand wird gekürzt, ihr Fenster bleibt an seiner Stelle und ragt heraus (Warnung).",
+  "about": "„Anpassen“ mit Fenstern (#302, ADR 0016): der Anfang einer zu kurzen Wand ginge bis an die Ziel-Wand, ihr Fenster bliebe an seiner Stelle; der Anfang einer zu langen Wand würde gekürzt, ihr Fenster ragte heraus: die Änderung ist blockiert (Fehler).",
   "folder": "anpassen-mit-fenster",
   "start": {
     "status": "ok",

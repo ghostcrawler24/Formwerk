@@ -137,7 +137,7 @@ impl MergeAnswer {
 
     /// The answer as the merge commit lists it, if it is one that changes what a side
     /// brought; „behalten“ and „übernehmen“ are not listed.
-    fn listed(self) -> Option<&'static str> {
+    fn commit_word(self) -> Option<&'static str> {
         match self {
             // A contradiction lists its answer per parameter with the branch.
             Self::Keep | Self::Take | Self::Target | Self::Incoming => None,
@@ -179,7 +179,7 @@ impl MergeFix {
     }
 
     /// The repair as the merge commit lists it.
-    fn listed(self) -> &'static str {
+    fn commit_word(self) -> &'static str {
         match self {
             Self::Fit => "eingepasst",
             Self::Move { .. } => "verschoben",
@@ -314,13 +314,13 @@ impl MergeItem {
 
     /// `answer` to the entry as the merge commit lists it; both answers to a deletion against
     /// a change are listed, as each drops what one branch did.
-    fn listed(&self, answer: MergeAnswer) -> Option<&'static str> {
+    fn commit_word(&self, answer: MergeAnswer) -> Option<&'static str> {
         match (self.kind, answer, self.against.is_empty()) {
             (MergeItemKind::Restore, MergeAnswer::Take, _) => Some("wiederhergestellt"),
             (MergeItemKind::Restore, MergeAnswer::Skip, _) => Some("gelöscht gelassen"),
             (MergeItemKind::Deleted, MergeAnswer::Take, false) => Some("gelöscht"),
             (MergeItemKind::Deleted, MergeAnswer::Skip, false) => Some("behalten"),
-            _ => answer.listed(),
+            _ => answer.commit_word(),
         }
     }
 

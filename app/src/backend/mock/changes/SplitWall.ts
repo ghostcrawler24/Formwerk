@@ -8,7 +8,7 @@ import { rebuiltMesh } from "../Scene";
 /**
  * Splits a wall of the scenes like the kernel, without rounding: the wall keeps its ID up to
  * the target, its windows and doors from `distance` on go into the new wall (see
- * `withOpeningsInParts`, an opening that no longer fits gets the warning), the new wall
+ * `withOpeningsInParts`, an opening that no longer fits blocks the change), the new wall
  * (the next wall ID, never given out again) runs from there to the old end with its
  * thickness and reference side, after the walls of its scene, with a mesh of the height and
  * elevation of the old one (see `mockWallMesh`). Both are connected at the target and to

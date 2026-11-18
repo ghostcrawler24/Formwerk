@@ -481,8 +481,8 @@ fn tuer_aufschlag() {
 fn ecke_verschieben_mit_fenster() {
     check_parity(
         "ecke-verschieben-mit-fenster",
-        "„Ecke verschieben“ mit Fenster (#330, ADR 0014): die Wand wird über ihre Ecke gekürzt, \
-         bis das Fenster herausragt; die Änderung geht mit einer Warnung am Fenster durch.",
+        "„Ecke verschieben“ mit Fenster (#330, ADR 0016): die Wand würde über ihre Ecke gekürzt, \
+         bis das Fenster herausragt; die Änderung ist blockiert (Fehler am Fenster).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call(
@@ -502,10 +502,10 @@ fn ecke_verschieben_mit_fenster() {
 fn stutzen_mit_fenster() {
     check_parity(
         "stutzen-mit-fenster",
-        "„Stutzen“ mit Fenstern (#302, ADR 0014): am Anfang gestutzt bleiben die Fenster an \
-         ihrer Stelle im Grundriss, eines ragt danach heraus; am Ende gestutzt ragt eines \
-         heraus; ein Mittelstück gibt die Fenster dahinter an die neue Wand, je eines ragt \
-         heraus. Die Änderungen gehen mit Warnungen durch, dann Rückgängig.",
+        "„Stutzen“ mit Fenstern (#302, ADR 0016): am Anfang gestutzt blieben die Fenster an \
+         ihrer Stelle im Grundriss, eines ragte danach heraus; am Ende gestutzt ragte eines \
+         heraus; ein Mittelstück gäbe die Fenster dahinter an die neue Wand, je eines ragte \
+         heraus. Die Änderungen sind blockiert (Fehler an den Fenstern), dann Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call("createWall", json!([wall([1.0, -1.0], [1.0, 1.0])])),
@@ -556,9 +556,9 @@ fn stutzen_mit_fenster() {
 fn teilen_mit_fenster() {
     check_parity(
         "teilen-mit-fenster",
-        "„Wand teilen“ mit Fenstern (#302, ADR 0014): das Fenster vor dem Teilungspunkt bleibt \
-         und ragt aus der kürzeren Wand heraus, das dahinter geht in die neue Wand; die \
-         Änderung geht mit einer Warnung durch, dann Rückgängig.",
+        "„Wand teilen“ mit Fenstern (#302, ADR 0016): das Fenster vor dem Teilungspunkt bliebe \
+         und ragte aus der kürzeren Wand heraus, das dahinter ginge in die neue Wand; die \
+         Änderung ist blockiert (Fehler am Fenster), dann Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call(
@@ -582,9 +582,9 @@ fn teilen_mit_fenster() {
 fn anpassen_mit_fenster() {
     check_parity(
         "anpassen-mit-fenster",
-        "„Anpassen“ mit Fenstern (#302, ADR 0014): der Anfang einer zu kurzen Wand geht bis an \
-         die Ziel-Wand, ihr Fenster bleibt an seiner Stelle; der Anfang einer zu langen Wand \
-         wird gekürzt, ihr Fenster bleibt an seiner Stelle und ragt heraus (Warnung).",
+        "„Anpassen“ mit Fenstern (#302, ADR 0016): der Anfang einer zu kurzen Wand ginge bis an \
+         die Ziel-Wand, ihr Fenster bliebe an seiner Stelle; der Anfang einer zu langen Wand \
+         würde gekürzt, ihr Fenster ragte heraus: die Änderung ist blockiert (Fehler).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [0.0, 4.0])])),
             call("createWall", json!([wall([1.0, 1.0], [4.0, 1.0])])),
@@ -610,9 +610,9 @@ fn anpassen_mit_fenster() {
 fn versetzen_mit_fenster() {
     check_parity(
         "versetzen-mit-fenster",
-        "„Versetzen“ mit Fenster (#302, ADR 0014): die verknüpfte Wand wird an der Ecke kürzer, \
-         ihr Fenster behält den Abstand zum Anfang und ragt heraus; die Änderung geht mit einer \
-         Warnung durch, dann Rückgängig.",
+        "„Versetzen“ mit Fenster (#302, ADR 0016): die verknüpfte Wand würde an der Ecke kürzer, \
+         ihr Fenster behielte den Abstand zum Anfang und ragte heraus; die Änderung ist \
+         blockiert (Fehler am Fenster), dann Rückgängig.",
         &[
             call(
                 "createWalls",
@@ -689,8 +689,8 @@ fn oeffnung_verschieben_blockiert_mit_warnung() {
     check_parity(
         "oeffnung-verschieben-blockiert-mit-warnung",
         "„Öffnung verschieben“, blockiert (#337, #302): ein Fenster über das Wandende hinaus und \
-         eines auf ein anderes; der Bericht trägt die Warnung des Zustands nach der Änderung \
-         neben dem Fehler, dann eines nur über das Wandende hinaus (Warnung) und zurück.",
+         eines auf ein anderes; der Bericht trägt beide Fehler, dann eines nur über das \
+         Wandende hinaus (blockiert, ADR 0016) und zurück.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -733,8 +733,8 @@ fn oeffnung_verschieben() {
     check_parity(
         "oeffnung-verschieben",
         "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, \
-         eines auf das andere (blockiert), eines über das Wandende hinaus (Warnung), \
-         dieselbe Mitte (kein Schritt), Rückgängig.",
+         eines auf das andere (blockiert), eines über das Wandende hinaus (blockiert, \
+         ADR 0016), dieselbe Mitte (kein Schritt), Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -816,8 +816,8 @@ fn oeffnung_multiplizieren() {
     check_parity(
         "oeffnung-multiplizieren",
         "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie \
-         über das Wandende hinaus (Warnung), eine Kopie auf das Fenster (blockiert), kein \
-         Fenster / keine Kopie (Fehler), Rückgängig.",
+         über das Wandende hinaus (blockiert, ADR 0016), eine Kopie auf das Fenster \
+         (blockiert), kein Fenster / keine Kopie (Fehler), Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -855,7 +855,7 @@ fn oeffnung_andere_wand() {
         "oeffnung-andere-wand",
         "„In andere Wand verschieben“ (#338): ein Fenster in eine Wand gleicher Richtung, eines \
          in eine Wand in Gegenrichtung (die Seite im Raum bleibt), eines auf ein anderes \
-         (blockiert), eines über das Wandende hinaus (Warnung), Rückgängig.",
+         (blockiert), eines über das Wandende hinaus (blockiert, ADR 0016), Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call("createWall", json!([wall([0.0, 3.0], [6.0, 3.0])])),
@@ -1114,8 +1114,8 @@ fn fenster_hoehe_bezug_mit_versatz() {
         "fenster-hoehe-bezug-mit-versatz",
         "Höhe des Fensters mit Bezug (#334, #302) in einer Wand mit Versatz 0,5 m: die \
          Brüstung 0,90 m ab Projektnull und ab Geschoss liegt 0,40 m über der Wandunterkante, \
-         ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragt das Fenster unten \
-         heraus (Warnung).",
+         ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragte das Fenster unten \
+         heraus (blockiert, ADR 0016).",
         &[
             call("createWall", json!([raised])),
             call(

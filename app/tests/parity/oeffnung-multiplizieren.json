@@ -1,5 +1,5 @@
 {
-  "about": "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie über das Wandende hinaus (Warnung), eine Kopie auf das Fenster (blockiert), kein Fenster / keine Kopie (Fehler), Rückgängig.",
+  "about": "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie über das Wandende hinaus (blockiert, ADR 0016), eine Kopie auf das Fenster (blockiert), kein Fenster / keine Kopie (Fehler), Rückgängig.",
   "folder": "oeffnung-multiplizieren",
   "start": {
     "status": "ok",

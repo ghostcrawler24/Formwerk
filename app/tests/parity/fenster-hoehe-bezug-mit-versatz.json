@@ -1,5 +1,5 @@
 {
-  "about": "Höhe des Fensters mit Bezug (#334, #302) in einer Wand mit Versatz 0,5 m: die Brüstung 0,90 m ab Projektnull und ab Geschoss liegt 0,40 m über der Wandunterkante, ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragt das Fenster unten heraus (Warnung).",
+  "about": "Höhe des Fensters mit Bezug (#334, #302) in einer Wand mit Versatz 0,5 m: die Brüstung 0,90 m ab Projektnull und ab Geschoss liegt 0,40 m über der Wandunterkante, ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragte das Fenster unten heraus (blockiert, ADR 0016).",
   "folder": "fenster-hoehe-bezug-mit-versatz",
   "start": {
     "status": "ok",

@@ -1,5 +1,5 @@
 {
-  "about": "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, eines auf das andere (blockiert), eines über das Wandende hinaus (Warnung), dieselbe Mitte (kein Schritt), Rückgängig.",
+  "about": "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, eines auf das andere (blockiert), eines über das Wandende hinaus (blockiert, ADR 0016), dieselbe Mitte (kein Schritt), Rückgängig.",
   "folder": "oeffnung-verschieben",
   "start": {
     "status": "ok",

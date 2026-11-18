@@ -1,5 +1,5 @@
 {
-  "about": "„Wand teilen“ mit Fenstern (#302, ADR 0014): das Fenster vor dem Teilungspunkt bleibt und ragt aus der kürzeren Wand heraus, das dahinter geht in die neue Wand; die Änderung geht mit einer Warnung durch, dann Rückgängig.",
+  "about": "„Wand teilen“ mit Fenstern (#302, ADR 0016): das Fenster vor dem Teilungspunkt bliebe und ragte aus der kürzeren Wand heraus, das dahinter ginge in die neue Wand; die Änderung ist blockiert (Fehler am Fenster), dann Rückgängig.",
   "folder": "teilen-mit-fenster",
   "start": {
     "status": "ok",

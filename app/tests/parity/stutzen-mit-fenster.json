@@ -1,5 +1,5 @@
 {
-  "about": "„Stutzen“ mit Fenstern (#302, ADR 0014): am Anfang gestutzt bleiben die Fenster an ihrer Stelle im Grundriss, eines ragt danach heraus; am Ende gestutzt ragt eines heraus; ein Mittelstück gibt die Fenster dahinter an die neue Wand, je eines ragt heraus. Die Änderungen gehen mit Warnungen durch, dann Rückgängig.",
+  "about": "„Stutzen“ mit Fenstern (#302, ADR 0016): am Anfang gestutzt blieben die Fenster an ihrer Stelle im Grundriss, eines ragte danach heraus; am Ende gestutzt ragte eines heraus; ein Mittelstück gäbe die Fenster dahinter an die neue Wand, je eines ragte heraus. Die Änderungen sind blockiert (Fehler an den Fenstern), dann Rückgängig.",
   "folder": "stutzen-mit-fenster",
   "start": {
     "status": "ok",

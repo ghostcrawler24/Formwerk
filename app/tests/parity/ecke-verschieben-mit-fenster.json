@@ -1,5 +1,5 @@
 {
-  "about": "„Ecke verschieben“ mit Fenster (#330, ADR 0014): die Wand wird über ihre Ecke gekürzt, bis das Fenster herausragt; die Änderung geht mit einer Warnung am Fenster durch.",
+  "about": "„Ecke verschieben“ mit Fenster (#330, ADR 0016): die Wand würde über ihre Ecke gekürzt, bis das Fenster herausragt; die Änderung ist blockiert (Fehler am Fenster).",
   "folder": "ecke-verschieben-mit-fenster",
   "start": {
     "status": "ok",
