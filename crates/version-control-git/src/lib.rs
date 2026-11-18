@@ -12,11 +12,11 @@ use std::path::Path;
 use git2::build::CheckoutBuilder;
 use git2::{
     Branch, BranchType, Commit, ErrorCode, IndexAddOption, ObjectType, Oid, Repository,
-    RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, StatusOptions, TreeWalkMode,
-    TreeWalkResult,
+    RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, Status, StatusOptions,
+    TreeWalkMode, TreeWalkResult,
 };
 use version_control::{
-    BranchInfo, CommitInfo, RepositorySetup, VersionControl, VersionControlError,
+    BranchInfo, ChangedFile, CommitInfo, RepositorySetup, VersionControl, VersionControlError,
     parse_commit_message,
 };
 
@@ -68,6 +68,13 @@ impl VersionControl for GitVersionControl {
     }
 
     fn has_working_changes(&self, project_folder: &Path) -> Result<bool, VersionControlError> {
+        Ok(!self.changed_files(project_folder)?.is_empty())
+    }
+
+    fn changed_files(
+        &self,
+        project_folder: &Path,
+    ) -> Result<Vec<ChangedFile>, VersionControlError> {
         let repository = open_repository(project_folder)?;
         let mut options = StatusOptions::new();
         options
@@ -81,7 +88,17 @@ impl VersionControl for GitVersionControl {
                 message: error.message().to_string(),
             }
         })?;
-        Ok(!statuses.is_empty())
+        let mut files: Vec<ChangedFile> = statuses
+            .iter()
+            .map(|entry| ChangedFile {
+                path: String::from_utf8_lossy(entry.path_bytes()).into_owned(),
+                new: entry
+                    .status()
+                    .intersects(Status::WT_NEW | Status::INDEX_NEW),
+            })
+            .collect();
+        files.sort_by(|left, right| left.path.cmp(&right.path));
+        Ok(files)
     }
 
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError> {
@@ -237,13 +254,20 @@ impl VersionControl for GitVersionControl {
         let target = branch.get().peel_to_commit().map_err(failed)?;
         let current = head_commit(&repository).map_err(failed)?;
         if current.as_ref().map(Commit::id) != Some(target.id()) {
-            if self.has_working_changes(project_folder)? {
+            // A changed or deleted file of the last commit blocks, and so does a new file
+            // the other branch has as well; other new files come along.
+            let target_tree = target.tree().map_err(failed)?;
+            if self
+                .changed_files(project_folder)?
+                .iter()
+                .any(|file| !file.new || target_tree.get_path(Path::new(&file.path)).is_ok())
+            {
                 return Err(VersionControlError::WorkingChangesBlockSwitch {
                     branch: name.to_string(),
                 });
             }
-            // Safe: without Working Changes it only replaces and removes files of the last
-            // commit; ignored files like `.cache/` stay. Without filters, every file is
+            // Safe: it only replaces and removes files of the last commit; new files and
+            // ignored files like `.cache/` stay. Without filters, every file is
             // written word for word as the commit has it (as `write_commit_to` does), also
             // where the machine's Git configuration converts line ends.
             repository

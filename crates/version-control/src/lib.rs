@@ -27,6 +27,11 @@ pub trait VersionControl {
     /// every such file is a change.
     fn has_working_changes(&self, project_folder: &Path) -> Result<bool, VersionControlError>;
 
+    /// The files of the Working Changes (see [`VersionControl::has_working_changes`]),
+    /// sorted by path; empty without Working Changes.
+    fn changed_files(&self, project_folder: &Path)
+    -> Result<Vec<ChangedFile>, VersionControlError>;
+
     /// Records everything in the project folder that `.gitignore` does not exclude, also
     /// deleted files, as a new commit after the last one of the current branch, with
     /// `message` word for word. The author comes from the configuration of version control
@@ -71,7 +76,10 @@ pub trait VersionControl {
     /// Makes `name` the current branch and writes the state of its last commit into the
     /// project folder; files that `.gitignore` excludes stay as they are. Working Changes
     /// block it, unless the branch is on the same commit as the current one: then the folder
-    /// stays as it is and the Working Changes come along (as with a new branch).
+    /// stays as it is and the Working Changes come along (as with a new branch). New files
+    /// ([`ChangedFile::new`]) do not block it: they stay in the folder and come along, as
+    /// with `git switch`, unless the other branch has a file of the same path. Whether they
+    /// may come along is for the caller to decide.
     fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError>;
 
     /// The commits of every branch, in topological order (a commit comes before its
@@ -206,6 +214,17 @@ pub struct BranchInfo {
     pub commit_id: Option<String>,
     /// Whether it is the current branch.
     pub is_current: bool,
+}
+
+/// One file in [`VersionControl::changed_files`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedFile {
+    /// Path relative to the project folder, with `/` between folders, e.g.
+    /// `provenance/ai/2026-11-18T101200Z.json`.
+    pub path: String,
+    /// Whether the last commit does not have it: added since then, not changed or deleted.
+    /// Before the first commit, every file is new.
+    pub new: bool,
 }
 
 /// What [`VersionControl::ensure_repository`] found or did.

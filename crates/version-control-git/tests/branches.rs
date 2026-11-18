@@ -1,13 +1,13 @@
 //! Model Branches (#360), with temporary repositories and real libgit2: the current branch,
 //! the list of branches, creating one with a name checked by the rules of Git, and switching,
-//! which Working Changes block.
+//! which Working Changes block; new files come along.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use git2::{ConfigLevel, Repository};
-use version_control::{BranchInfo, VersionControl, VersionControlError};
+use version_control::{BranchInfo, ChangedFile, VersionControl, VersionControlError};
 use version_control_git::GitVersionControl;
 
 #[test]
@@ -172,6 +172,94 @@ fn working_changes_block_switching_to_a_branch_on_another_commit_and_change_noth
 }
 
 #[test]
+fn the_files_of_the_working_changes_are_listed_with_whether_they_are_new() {
+    let (folder, _) = committed_repository();
+    let git = GitVersionControl;
+    fs::write(folder.path().join("notes.txt"), "alt\n").unwrap();
+    git.commit(folder.path(), "Notizen\n").unwrap();
+    fs::write(folder.path().join("project.json"), "{\"name\":\"Offen\"}\n").unwrap();
+    fs::remove_file(folder.path().join("notes.txt")).unwrap();
+    fs::create_dir_all(folder.path().join("provenance/ai")).unwrap();
+    fs::write(folder.path().join("provenance/ai/log.json"), "{}\n").unwrap();
+    fs::create_dir_all(folder.path().join(".cache")).unwrap();
+    fs::write(folder.path().join(".cache/mesh.bin"), "x").unwrap();
+
+    assert_eq!(
+        git.changed_files(folder.path()).unwrap(),
+        [
+            changed("notes.txt", false),
+            changed("project.json", false),
+            changed("provenance/ai/log.json", true),
+        ]
+    );
+}
+
+/// New files are no change of the last commit: they stay in the folder and come along, as
+/// with `git switch`. The caller decides whether they may.
+#[test]
+fn a_new_file_comes_along_into_a_branch_on_another_commit() {
+    let (folder, _) = committed_repository();
+    let git = GitVersionControl;
+    git.create_branch(folder.path(), "variante", None).unwrap();
+    fs::write(folder.path().join("project.json"), "{\"name\":\"Haus\"}\n").unwrap();
+    git.commit(folder.path(), "Zweiter Stand\n").unwrap();
+    fs::create_dir_all(folder.path().join("provenance/ai")).unwrap();
+    fs::write(
+        folder.path().join("provenance/ai/log.json"),
+        "{\"log\":1}\n",
+    )
+    .unwrap();
+
+    git.switch_branch(folder.path(), "variante").unwrap();
+
+    assert_eq!(
+        git.current_branch(folder.path()).unwrap(),
+        Some("variante".to_string())
+    );
+    assert_eq!(
+        fs::read_to_string(folder.path().join("project.json")).unwrap(),
+        "{}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.path().join("provenance/ai/log.json")).unwrap(),
+        "{\"log\":1}\n"
+    );
+    assert_eq!(
+        git.changed_files(folder.path()).unwrap(),
+        [changed("provenance/ai/log.json", true)]
+    );
+}
+
+#[test]
+fn a_new_file_the_other_branch_has_as_well_blocks_the_switch_and_changes_nothing() {
+    let (folder, _) = committed_repository();
+    let git = GitVersionControl;
+    git.create_branch(folder.path(), "variante", None).unwrap();
+    git.switch_branch(folder.path(), "variante").unwrap();
+    fs::write(folder.path().join("notes.txt"), "variante\n").unwrap();
+    git.commit(folder.path(), "Notizen\n").unwrap();
+    git.switch_branch(folder.path(), "main").unwrap();
+    fs::write(folder.path().join("notes.txt"), "main\n").unwrap();
+
+    let error = git.switch_branch(folder.path(), "variante").unwrap_err();
+
+    assert_eq!(
+        error,
+        VersionControlError::WorkingChangesBlockSwitch {
+            branch: "variante".to_string()
+        }
+    );
+    assert_eq!(
+        git.current_branch(folder.path()).unwrap(),
+        Some("main".to_string())
+    );
+    assert_eq!(
+        fs::read_to_string(folder.path().join("notes.txt")).unwrap(),
+        "main\n"
+    );
+}
+
+#[test]
 fn switching_to_an_unknown_branch_names_it() {
     let (folder, _) = committed_repository();
 
@@ -302,6 +390,13 @@ fn branch(name: &str, commit_id: &str, is_current: bool) -> BranchInfo {
 
 /// A new repository with an author and the first commit holding `project.json` with `{}`,
 /// and the ID of that commit.
+fn changed(path: &str, new: bool) -> ChangedFile {
+    ChangedFile {
+        path: path.to_string(),
+        new,
+    }
+}
+
 fn committed_repository() -> (TemporaryFolder, String) {
     let folder = TemporaryFolder::new();
     let git = GitVersionControl;

@@ -211,6 +211,69 @@ fn an_open_ai_change_set_lapses_with_branch_gewechselt_and_its_log_comes_along()
     );
 }
 
+/// Story 74: the Provenance Log a lapsed AI Change Set left is a new file under
+/// `provenance/`. Alone it blocks no further switch: it stays in the folder, comes along and
+/// goes into the next Model Commit.
+#[test]
+fn the_log_of_a_lapsed_ai_change_set_alone_blocks_no_further_switch() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    let mut orchestrator = with_an_open_ai_change_set(orchestrator);
+    orchestrator.switch_branch("main", None).unwrap();
+    let logs = provenance_files(folder.path());
+    assert_eq!(logs.len(), 1, "{logs:?}");
+
+    orchestrator.switch_branch("variante", None).unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "variante");
+    assert_eq!(provenance_files(folder.path()), logs);
+    orchestrator.model_commit("Mit Log", "").unwrap();
+    // Committed on `variante`, the log leaves with it and comes back with it.
+    orchestrator.switch_branch("main", None).unwrap();
+    assert_eq!(provenance_files(folder.path()), []);
+    orchestrator.switch_branch("variante", None).unwrap();
+    assert_eq!(provenance_files(folder.path()), logs);
+}
+
+/// Beside other Working Changes, the log of a lapsed AI Change Set is one of them: the
+/// switch stays blocked until the user chooses, and „Erst committen“ takes the log along.
+#[test]
+fn the_log_of_a_lapsed_ai_change_set_beside_other_working_changes_is_one_of_them() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    let mut orchestrator = with_an_open_ai_change_set(orchestrator);
+    orchestrator.switch_branch("main", None).unwrap();
+    let logs = provenance_files(folder.path());
+    raise_wall_to_3_m(&mut orchestrator);
+    let before = project_files(folder.path());
+
+    let error = orchestrator.switch_branch("variante", None).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "Der Branch „variante“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+    );
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert_eq!(project_files(folder.path()), before);
+
+    orchestrator
+        .switch_branch(
+            "variante",
+            Some(SwitchChoice::Commit {
+                title: "Wand höher".to_string(),
+                description: String::new(),
+            }),
+        )
+        .unwrap();
+    assert_eq!(provenance_files(folder.path()), []);
+    orchestrator.switch_branch("main", None).unwrap();
+    assert_eq!(provenance_files(folder.path()), logs);
+}
+
 /// Story 20: Working Changes block a switch without a choice („Abbrechen“ in the dialog);
 /// nothing changes, and the open AI Change Set stays open.
 #[test]
@@ -569,6 +632,14 @@ fn project_files(folder: &std::path::Path) -> Vec<(String, Vec<u8>)> {
     folder_contents(folder)
         .into_iter()
         .filter(|(path, _)| !path.starts_with(".git/") && !path.starts_with(".cache/"))
+        .collect()
+}
+
+/// The files under `provenance/` of the project in `folder`, with their bytes.
+fn provenance_files(folder: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    project_files(folder)
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("provenance/"))
         .collect()
 }
 

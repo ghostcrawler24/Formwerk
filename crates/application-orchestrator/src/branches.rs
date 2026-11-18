@@ -4,11 +4,14 @@
 //! project again (see [`Orchestrator::reload_after_checkout`]).
 
 use serde::{Deserialize, Serialize};
-use version_control::{BranchInfo, CommitInfo, VersionControlError};
+use version_control::{BranchInfo, ChangedFile, CommitInfo, VersionControlError};
 
 use crate::ai::Lapse;
 use crate::model_commit::version_control_error;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
+
+/// Folder of the Provenance Logs in the project folder.
+const PROVENANCE_FOLDER: &str = "provenance/";
 
 /// One Model Commit in the history of the open project.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -149,8 +152,10 @@ impl Orchestrator {
     /// project): a refused switch keeps it open (Story 20, „Abbrechen“), and its Provenance
     /// Log neither blocks the switch nor goes into the commit of `Commit` or away with
     /// `Discard`. Like after closing, the log stays in the project folder, a Working Change
-    /// that comes along into the other branch. Switching to the current branch changes
-    /// nothing.
+    /// that comes along into the other branch. There, as every new file under `provenance/`,
+    /// it blocks no further switch (Story 74): it comes along until a Model Commit takes it.
+    /// Beside other Working Changes it is one of them. Switching to the current branch
+    /// changes nothing.
     pub fn switch_branch(
         &mut self,
         name: &str,
@@ -171,12 +176,13 @@ impl Orchestrator {
             Some(branch) if branch.is_current => return self.project_state(),
             Some(_) => {}
         }
-        if self
+        let changed = self
             .version_control
-            .has_working_changes(&folder)
-            .map_err(version_control_error)?
-        {
+            .changed_files(&folder)
+            .map_err(version_control_error)?;
+        if !changed.is_empty() {
             match choice {
+                None if changed.iter().all(comes_along) => {}
                 None => {
                     return Err(version_control_error(
                         VersionControlError::WorkingChangesBlockSwitch {
@@ -226,6 +232,12 @@ impl Orchestrator {
             .map(|count| u32::try_from(count).unwrap_or(u32::MAX))
             .map_err(version_control_error)
     }
+}
+
+/// Whether `file` comes along on a switch without blocking it: a new Provenance Log, e.g. of
+/// an AI Change Set that lapsed on an earlier switch.
+fn comes_along(file: &ChangedFile) -> bool {
+    file.new && file.path.starts_with(PROVENANCE_FOLDER)
 }
 
 impl From<BranchInfo> for ModelBranch {
