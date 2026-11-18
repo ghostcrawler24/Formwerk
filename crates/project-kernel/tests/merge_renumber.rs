@@ -220,6 +220,33 @@ fn a_renumbered_id_is_none_of_the_ids_of_the_three_states_even_with_free_ids_of_
     }
 }
 
+/// Story 52: „Alle ohne Widerspruch übernehmen“ takes the rest at once, also a window whose new
+/// wall comes in by the same answer.
+#[test]
+fn taking_all_without_a_contradiction_takes_a_new_wall_and_its_window_at_once() {
+    let mut session = start();
+    session.keep_all();
+
+    session.take_all_without_conflict();
+
+    let state = session.state();
+    assert_eq!(
+        state
+            .step2()
+            .iter()
+            .map(|item| (item.key(), item.status().clone()))
+            .collect::<Vec<_>>(),
+        [
+            ("new:wall-004", MergeItemStatus::Decided(MergeAnswer::Take)),
+            (
+                "new:window-001",
+                MergeItemStatus::Decided(MergeAnswer::Take)
+            ),
+        ]
+    );
+    assert!(state.result().is_some());
+}
+
 #[test]
 fn an_old_id_with_its_branch_or_commit_maps_to_the_id_of_today() {
     let mut session = start();
