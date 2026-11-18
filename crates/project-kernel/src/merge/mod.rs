@@ -35,6 +35,7 @@
 
 mod items;
 mod outcome;
+mod preview;
 mod three_way;
 
 use std::collections::BTreeMap;
@@ -50,6 +51,8 @@ use crate::representation::{ProjectSnapshot, object_host_reference};
 use crate::validation::ValidationReport;
 use crate::writing::write_changed_records;
 use crate::{ChangedRecord, ProjectKernelError};
+
+pub use preview::{MergeMark, MergePreview, MergeSide};
 
 /// The branches and commits of a merge, for the Provenance file and the merge commit.
 #[derive(Debug, Clone, PartialEq, Eq)]

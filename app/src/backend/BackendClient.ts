@@ -96,6 +96,7 @@ export type {
   MergeState,
   ParameterConflict,
 } from "./bindings";
+export type { MergeMark, MergeMarkChange, MergeScene, MergeScenes } from "./bindings";
 export type {
   ChangedEntityKind,
   ChangeValidation,

@@ -413,6 +413,7 @@ function workspaceRegistrations({
                   onChanged(state);
                 }}
                 onAborted={() => setMerge(null)}
+                storeys={project.storeys}
               />
             ),
           } satisfies Registration,

@@ -3720,3 +3720,34 @@ fn merge_geloescht_gegen_geaendert() {
         ],
     );
 }
+
+#[test]
+fn merge_grundrisse() {
+    check_parity(
+        "merge-grundrisse",
+        "Grundrisse des Merge (#368): zwei Wände, Model Commit; in variante wall-002 gelöscht, in          main wall-001 3 m hoch und wall-003 neu, je committet. Die Färbung pro Bauteil gegen          den gemeinsamen Stand: vor jeder Antwort, nach „zurücknehmen“ der Höhe (wie im          gemeinsamen Stand, ohne Farbe) und „behalten“ von wall-003 (grau), nach „Alle ohne          Widerspruch übernehmen“ mit dem Ergebnis. Ein unbekannter Storey ist ein Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("modelCommit", json!(["Ohne wall-002", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Höher, wall-003", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeScene", json!(["storey-ground"])),
+            call("mergeScene", json!(["storey-x"])),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["new:wall-003", "keep"])),
+            call("mergeScene", json!(["storey-ground"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeScene", json!(["storey-ground"])),
+        ],
+    );
+}

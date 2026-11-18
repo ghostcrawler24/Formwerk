@@ -91,7 +91,7 @@ pub(super) fn result(
 /// The records that make the 3D Objects of the target those of the result: a new or changed
 /// one written, word for word as its side has it while the merge did not change it, one that
 /// is gone deleted. A record that only differs in formatting stays.
-fn object_records(
+pub(super) fn object_records(
     target_snapshot: &ProjectSnapshot,
     target: &Records,
     result: &Records,

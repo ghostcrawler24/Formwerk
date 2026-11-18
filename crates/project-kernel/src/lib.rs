@@ -132,9 +132,9 @@ pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{
-    MergeAnswer, MergeError, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergeOutcome,
-    MergeResult, MergeResultEntry, MergeResultOperation, MergeSession, MergeState,
-    ParameterConflict, revert_merge_outcome, write_merge_outcome,
+    MergeAnswer, MergeError, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergeMark,
+    MergeOutcome, MergePreview, MergeResult, MergeResultEntry, MergeResultOperation, MergeSession,
+    MergeSide, MergeState, ParameterConflict, revert_merge_outcome, write_merge_outcome,
 };
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,

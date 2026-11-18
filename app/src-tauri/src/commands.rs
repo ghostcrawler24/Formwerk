@@ -25,7 +25,9 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
-use application_orchestrator::{HistoryCommit, MergeAnswer, MergeState, ModelBranch, SwitchChoice};
+use application_orchestrator::{
+    HistoryCommit, MergeAnswer, MergeScenes, MergeState, ModelBranch, SwitchChoice,
+};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
@@ -386,6 +388,13 @@ backend_commands! {
 
     /// „Abbrechen“ (#363): forgets the merge that runs; nothing was written.
     fn merge_abort() => merge_abort();
+
+    /// The floor plans of the Storey `storey_id` in the merge that runs (#368): target and
+    /// incoming branch after the answers so far, the result once both steps are done, each
+    /// with the mark of every component against the common state. Without a merge or with an
+    /// unknown Storey an error.
+    fn merge_scene(storey_id: String) -> Result<MergeScenes, ErrorMessage>
+        => merge_scene(&storey_id);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

@@ -570,6 +570,20 @@ async mergeAbort() : Promise<void> {
     await TAURI_INVOKE("merge_abort");
 },
 /**
+ * The floor plans of the Storey `storey_id` in the merge that runs (#368): target and
+ * incoming branch after the answers so far, the result once both steps are done, each
+ * with the mark of every component against the common state. Without a merge or with an
+ * unknown Storey an error.
+ */
+async mergeScene(storeyId: string) : Promise<Result<MergeScenes, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_scene", { storeyId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
@@ -2690,6 +2704,18 @@ export type MergeEntryStatus =
  */
 { status: "dropped"; host: string }
 /**
+ * How a component of a [`MergeScene`] differs from the common state.
+ */
+export type MergeMark = { entityId: string; change: MergeMarkChange; 
+/**
+ * Whether an answer kept or took the change; never in the result.
+ */
+confirmed: boolean }
+/**
+ * What a state did to a component since the common state.
+ */
+export type MergeMarkChange = "created" | "updated" | "deleted"
+/**
  * The result of a merge against the common state, with the kernel's check.
  */
 export type MergeResult = { 
@@ -2725,6 +2751,42 @@ export type MergeResultOperation = "created" | "updated" | "deleted" |
  * Changed by a branch, but in the end as in the common state.
  */
 "unchanged"
+/**
+ * The floor plan of a Storey in one state of a merge.
+ */
+export type MergeScene = { 
+/**
+ * The Storey as the state has it, without what it deleted.
+ */
+scene: StoreyScene; 
+/**
+ * The display meshes of what the state deleted, as in the common state.
+ */
+deletedMeshes: SceneMesh[]; 
+/**
+ * The outlines in the floor plan of what the state deleted, as in the common state.
+ */
+deletedOutlines: SceneOutline[]; 
+/**
+ * Every component of the Storey that differs from the common state, by ID.
+ */
+marks: MergeMark[] }
+/**
+ * The floor plans of a Storey in the tab *Merge*.
+ */
+export type MergeScenes = { 
+/**
+ * The current branch after the answers of step 1.
+ */
+target: MergeScene; 
+/**
+ * The branch merged after the answers of step 2.
+ */
+incoming: MergeScene; 
+/**
+ * The result, once both steps are done.
+ */
+result: MergeScene | null }
 /**
  * What the tab *Merge* shows: both steps and, once they are done, the result.
  */

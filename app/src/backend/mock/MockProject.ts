@@ -13,6 +13,7 @@ import type {
   ErrorMessage,
   HistoryCommit,
   MergeAnswer,
+  MergeScenes,
   MergeState,
   ModelBranch,
   ProjectDiagnostic,
@@ -612,6 +613,11 @@ export class MockProject {
   mergeTakeAllWithoutConflict(): MergeState | string {
     this.#merge?.takeAllWithoutConflict();
     return this.#merge?.state() ?? NO_MERGE;
+  }
+
+  /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */
+  mergeScene(storeyId: string): MergeScenes | string {
+    return this.#merge?.scenes(storeyId) ?? NO_MERGE;
   }
 
   /**

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   ErrorMessage,
@@ -11,10 +11,12 @@ import type {
   ParameterConflict,
   ParameterState,
   ProjectState,
+  ProjectStorey,
   Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { stateText } from "./GitWorkingChanges";
+import { MergePlans } from "./MergePlans";
 import "./MergeTab.css";
 
 /** The id of the tab „Merge“ in the layout contract; at most one merge runs. */
@@ -61,15 +63,20 @@ const RESULT_WORDS: Record<MergeResultOperation, string> = {
  * against the common state and the core's check; „Merge abschließen“ (greyed out while it has an
  * error) writes it and hands the project state to `onFinished`. „Abbrechen“ forgets the merge
  * (`onAborted`); nothing was written. Every answer of the core goes to `onMergeChanged`; a
- * refusal stands in the tab until the next try.
+ * refusal stands in the tab until the next try. Above the steps the three floor plans of the
+ * Storeys `storeys` (#368, {@link MergePlans}); the current entry of the step shown (the one
+ * last clicked, else the first open one) is marked in its list and in the plans. A click on a
+ * row shows its components in the plans, a click on a component marks its row.
  */
 export function MergeTab({
   merge,
   onMergeChanged,
   onFinished,
   onAborted,
+  storeys,
 }: {
   merge: MergeState;
+  storeys: readonly ProjectStorey[];
   onMergeChanged: (merge: MergeState) => void;
   onFinished: (state: ProjectState) => void;
   onAborted: () => void;
@@ -78,6 +85,34 @@ export function MergeTab({
   const [shown, setShown] = useState<Step>(() => firstOpenStep(merge));
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The entry last clicked, in a row or in a plan (#368).
+  const [selected, setSelected] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ entityIds: readonly string[]; signal: number } | null>(
+    null,
+  );
+  const shownEntries = shown === "step1" ? merge.step1 : shown === "step2" ? merge.step2 : [];
+  const current =
+    shownEntries.find((entry) => entry.key === selected) ??
+    shownEntries.find((entry) => entry.status.status === "open");
+  const highlighted = useMemo(() => new Set(current?.shown ?? []), [current]);
+
+  function select(entry: MergeEntry) {
+    setSelected(entry.key);
+    setFocus((before) => ({ entityIds: entry.shown, signal: (before?.signal ?? 0) + 1 }));
+  }
+
+  function pick(entityId: string) {
+    const step: Step = shown === "step2" ? "step2" : "step1";
+    const found = (entries: readonly MergeEntry[]) =>
+      entries.find((entry) => entry.shown.includes(entityId));
+    const inShown = found(step === "step1" ? merge.step1 : merge.step2);
+    const other = step === "step1" ? "step2" : "step1";
+    const entry = inShown ?? found(other === "step1" ? merge.step1 : merge.step2);
+    if (entry !== undefined) {
+      setShown(inShown !== undefined ? step : other);
+      setSelected(entry.key);
+    }
+  }
 
   async function answer(call: () => Promise<Result<MergeState, ErrorMessage>>) {
     setBusy(true);
@@ -87,6 +122,7 @@ export function MergeTab({
       if (result.status === "ok") {
         onMergeChanged(result.data);
         setShown(firstOpenStep(result.data));
+        setSelected(null);
       } else {
         setRefusal(result.error.message);
       }
@@ -123,7 +159,10 @@ export function MergeTab({
       className="merge-step"
       aria-current={shown === id ? "step" : undefined}
       disabled={!enabled}
-      onClick={() => setShown(id)}
+      onClick={() => {
+        setShown(id);
+        setSelected(null);
+      }}
     >
       {label}
     </button>
@@ -136,6 +175,13 @@ export function MergeTab({
         {step("step2", `Schritt 2 · ${counter(merge.step2)}`, true)}
         {step("result", "Ergebnis", merge.result !== null)}
       </nav>
+      <MergePlans
+        merge={merge}
+        storeys={storeys}
+        highlighted={highlighted}
+        focus={focus}
+        onPick={pick}
+      />
       <div className="merge-body">
         {shown === "step1" ? (
           <>
@@ -149,6 +195,8 @@ export function MergeTab({
               choices={STEP1_CHOICES}
               busy={busy}
               onAnswer={(key, choice) => void answer(() => backend.mergeAnswer(key, choice))}
+              current={current?.key}
+              onSelect={select}
             />
             <div className="merge-actions">
               <button
@@ -177,6 +225,8 @@ export function MergeTab({
                 disabled: busy || !merge.step1Done,
                 answer: (key, choice) => void answer(() => backend.mergeAnswer(key, choice)),
               }}
+              current={current?.key}
+              onSelect={select}
             />
             <div className="merge-actions">
               <button
@@ -258,7 +308,8 @@ interface ConflictAnswers {
 
 /**
  * The entries of a step, each with its answer, and the parameters its branch changed; in step 2
- * each contradiction and each deletion against a change with its two choices.
+ * each contradiction and each deletion against a change with its two choices. The entry
+ * `current` is marked, a click on one goes to `onSelect` (#368).
  */
 function MergeEntries({
   name,
@@ -267,6 +318,8 @@ function MergeEntries({
   busy = false,
   onAnswer,
   conflicts,
+  current,
+  onSelect,
 }: {
   name: string;
   entries: readonly MergeEntry[];
@@ -274,6 +327,8 @@ function MergeEntries({
   busy?: boolean;
   onAnswer?: (key: string, answer: MergeAnswer) => void;
   conflicts?: ConflictAnswers;
+  current: string | undefined;
+  onSelect: (entry: MergeEntry) => void;
 }) {
   if (entries.length === 0) {
     return <p className="merge-hint">Keine Änderungen seit dem gemeinsamen Stand.</p>;
@@ -281,7 +336,12 @@ function MergeEntries({
   return (
     <ul className="merge-entries" aria-label={name}>
       {entries.map((entry) => (
-        <li key={entry.key} className="merge-entry">
+        <li
+          key={entry.key}
+          className="merge-entry"
+          aria-current={entry.key === current ? "true" : undefined}
+          onClick={() => onSelect(entry)}
+        >
           <span className="merge-entry-title">
             {`${entryTitle(entry)} (${statusText(entry)})`}
           </span>

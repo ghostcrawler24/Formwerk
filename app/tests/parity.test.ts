@@ -4,6 +4,7 @@ import type {
   ChangeResult,
   ErrorMessage,
   HistoryCommit,
+  MergeScenes,
   ModelBranch,
   ProjectState,
   Result,
@@ -74,7 +75,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // „Kopieren“ (#325) answers without a change; a Model Commit by whether it was made, as
     // its ID differs, and the Working Changes as they are (#357); the Model Branches without
     // the IDs of their commits, switching with the state of the project (#360); the merge as
-    // it is, finishing it with the state of the project (#363).
+    // it is, finishing it with the state of the project (#363), its floor plans by their marks
+    // (#368).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -84,10 +86,12 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
             ? historyView(data as HistoryCommit[])
             : call === "switchBranch" || call === "mergeFinish"
               ? stateView(data as ProjectState)
-              : call === "workingChanges" ||
-                  call === "unmergedCommits" ||
-                  call.startsWith("merge") ||
-                  data === null
+              : call === "mergeScene"
+                ? mergeScenesView(data as MergeScenes)
+                : call === "workingChanges" ||
+                    call === "unmergedCommits" ||
+                    call.startsWith("merge") ||
+                    data === null
                 ? data
                 : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
@@ -255,6 +259,11 @@ function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unkno
   return result.status === "ok"
     ? { status: "ok", data: view(result.data) }
     : { status: "error", error: { message: result.error.message } };
+}
+
+/** The floor plans of a merge (#368) as the Golden Files hold them: the marks of each state. */
+function mergeScenesView({ target, incoming, result }: MergeScenes): unknown {
+  return { target: target.marks, incoming: incoming.marks, result: result?.marks ?? null };
 }
 
 /** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */

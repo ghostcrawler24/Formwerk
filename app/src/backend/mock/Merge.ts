@@ -16,11 +16,15 @@ import type {
   MergeAnswer,
   MergeEntry,
   MergeEntryStatus,
+  MergeMark,
   MergeResultEntry,
+  MergeScene,
+  MergeScenes,
   MergeState,
   ParameterConflict,
   ParameterState,
   SceneWall,
+  StoreyScene,
 } from "../bindings";
 import type { MockProjectState } from "./MockProject";
 import { derivedState, rebuiltMesh } from "./Scene";
@@ -155,6 +159,65 @@ export class MockMerge {
     return derived.result;
   }
 
+  /**
+   * The floor plans of the Storey `storeyId` (#368), like `Orchestrator::merge_scene`: the
+   * target with every entry of step 1 taken back or dropped as in the common state again, the
+   * incoming branch likewise with the entries of step 2 not taken or dropped (once step 1 is
+   * done), the result once both steps are done; each with the marks of its components against
+   * the common state, and what it deleted drawn from the common state. The core's message for
+   * an unknown Storey.
+   */
+  scenes(storeyId: string): MergeScenes | string {
+    if (!this.#sides.base.project.storeys.some(({ id }) => id === storeyId)) {
+      return `Einen Storey „${storeyId}“ gibt es nicht.`;
+    }
+    const { base, target, incoming } = this.#records;
+    const { state, result } = this.#derive();
+    const common = sceneOf(this.#sides.base, storeyId);
+    const side = (
+      shownState: MockProjectState,
+      records: Records,
+      items: readonly MergeEntry[],
+    ): MergeScene => {
+      const confirmed = new Set(
+        items
+          .filter(({ status }) => status.status === "decided" && ["keep", "take"].includes(status.answer))
+          .flatMap((entry) => entry.shown),
+      );
+      const marks = [...new Set([...base.keys(), ...records.keys()])]
+        .sort(order)
+        .flatMap((id): MergeMark[] => {
+          const old = base.get(id);
+          const now = records.get(id);
+          const change =
+            old === undefined ? "created" : now === undefined ? "deleted" : same(old, now) ? null : "updated";
+          return change === null ? [] : [{ entityId: id, change, confirmed: confirmed.has(id) }];
+        });
+      return sideScene(sceneOf(shownState, storeyId), common, marks);
+    };
+    const afterStep1 = targetAfterStep1(base, target, state.step1);
+    const step2 = state.step1Done ? state.step2 : [];
+    const notTaken = notTakenAsIn(base, incoming, step2);
+    return {
+      target: side(resultState(this.#sides, target, afterStep1), afterStep1, state.step1),
+      incoming: side(
+        resultState({ ...this.#sides, target: this.#sides.incoming }, incoming, notTaken),
+        notTaken,
+        step2,
+      ),
+      result:
+        result === null || state.result === null
+          ? null
+          : sideScene(
+              sceneOf(result, storeyId),
+              common,
+              state.result.entries.flatMap(({ entityId, operation }): MergeMark[] =>
+                operation === "unchanged" ? [] : [{ entityId, change: operation, confirmed: false }],
+              ),
+            ),
+    };
+  }
+
   /** Drops the answers of step 2 whose entry or contradiction the changed step 1 took away. */
   #dropStaleStep2Answers(): void {
     const keys = new Set(
@@ -205,6 +268,54 @@ export class MockMerge {
       result,
     };
   }
+}
+
+/** The scene of the Storey `storeyId` in `state`, as the mock draws it. */
+function sceneOf(state: MockProjectState, storeyId: string): StoreyScene {
+  return derivedState(state, new Map(), "all", NO_HISTORY).scenes.find(
+    (scene) => scene.storeyId === storeyId,
+  )!;
+}
+
+/** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */
+function sideScene(scene: StoreyScene, common: StoreyScene, marks: MergeMark[]): MergeScene {
+  const ids = (of: StoreyScene) => [
+    ...of.meshes.map(({ entityId }) => entityId),
+    ...of.walls.map(({ entityId }) => entityId),
+  ];
+  const onStorey = new Set([...ids(scene), ...ids(common)]);
+  const shown = marks.filter(({ entityId }) => onStorey.has(entityId));
+  const deleted = new Set(
+    shown.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId),
+  );
+  return {
+    scene,
+    deletedMeshes: common.meshes.filter(({ entityId }) => deleted.has(entityId)),
+    deletedOutlines: common.outlines.filter(({ entityId }) => deleted.has(entityId)),
+    marks: shown,
+  };
+}
+
+/**
+ * `side` with every component of an entry of step 2 not taken or dropped as in the common
+ * state `base` again, or gone if it is new.
+ */
+function notTakenAsIn(base: Records, side: Records, step2: readonly MergeEntry[]): Records {
+  const records = new Map(side);
+  for (const entry of step2) {
+    if (answerOf(entry) !== "skip" && entry.status.status !== "dropped") {
+      continue;
+    }
+    for (const id of entry.shown) {
+      const old = base.get(id);
+      if (old === undefined) {
+        records.delete(id);
+      } else {
+        records.set(id, old);
+      }
+    }
+  }
+  return records;
 }
 
 /** The 3D Objects of `state`, by ID. */

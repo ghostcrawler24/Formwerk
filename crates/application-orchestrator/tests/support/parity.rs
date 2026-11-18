@@ -18,7 +18,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, HistoryCommit, MergeState, ModelBranch, Orchestrator, ProjectState,
+    ChangeResult, ErrorMessage, HistoryCommit, MergeScenes, MergeState, ModelBranch, Orchestrator,
+    ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -227,9 +228,22 @@ fn play_merge(
             orchestrator.merge_abort();
             Ok(Value::Null)
         }
+        "mergeScene" => orchestrator
+            .merge_scene(&arg::<String>(args, 0))
+            .map(|scenes| merge_scenes_view(&scenes)),
         _ => return None,
     };
     Some(answer.map_err(ErrorMessage::from))
+}
+
+/// The floor plans of a merge (#368) as the mock answers them: the marks of each state, not
+/// its meshes.
+fn merge_scenes_view(scenes: &MergeScenes) -> Value {
+    json!({
+        "target": scenes.target.marks,
+        "incoming": scenes.incoming.marks,
+        "result": scenes.result.as_ref().map(|result| &result.marks),
+    })
 }
 
 /// The Model Branches as the mock answers them: name, whether the branch has a commit (not

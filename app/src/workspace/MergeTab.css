@@ -57,6 +57,13 @@
 
 .merge-entry {
   padding: 5px 12px;
+  cursor: pointer;
+}
+
+/* The current entry (#368), also marked in the floor plans. */
+.merge-entry[aria-current="true"] {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--panel2);
 }
 
 .merge-entry + .merge-entry {

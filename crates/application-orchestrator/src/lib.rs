@@ -21,7 +21,7 @@
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
 //! `model_commit.rs` (the Model Commit), `working_changes.rs` (the Working Changes),
 //! `branches.rs` (the Model Branches: creating, switching), `merge.rs` (the merge of a Model
-//! Branch into the current one) and `criteria.rs` („nach Kriterien auswählen“,
+//! Branch into the current one; its floor plans in `merge_scene.rs`) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
@@ -62,6 +62,7 @@ mod door_creation;
 mod error;
 mod history;
 mod merge;
+mod merge_scene;
 mod model_commit;
 mod opening_fit;
 mod opening_flip;
@@ -112,6 +113,7 @@ pub use merge::{
     MergeAnswer, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeState, ParameterConflict,
 };
+pub use merge_scene::{MergeMark, MergeMarkChange, MergeScene, MergeScenes};
 pub use model_commit::ModelCommit;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
@@ -187,6 +189,8 @@ pub struct Orchestrator {
     /// The merge of a Model Branch into the current one that runs, at most one (#363,
     /// `merge.rs`); closing the project aborts it.
     merge: Option<MergeSession>,
+    /// The display meshes of the floor plans of the merge (#368, `merge_scene.rs`).
+    merge_meshes: merge_scene::MergeMeshes,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -221,6 +225,7 @@ impl Orchestrator {
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
+            merge_meshes: Default::default(),
         }
     }
 

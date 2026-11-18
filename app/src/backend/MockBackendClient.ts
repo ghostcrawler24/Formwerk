@@ -59,6 +59,7 @@ import type {
   ModelBranch,
   SwitchChoice,
   MergeAnswer,
+  MergeScenes,
   MergeState,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
@@ -863,6 +864,11 @@ export class MockBackendClient implements BackendClient {
       this.#commitCount += 1;
       return state;
     });
+  }
+
+  /** The floor plans of a Storey in the merge (#368), see {@link MockProject.mergeScene}. */
+  mergeScene(storeyId: string): Promise<Result<MergeScenes, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeScene(storeyId)));
   }
 
   /** „Abbrechen“ (#363): forgets the merge. */
