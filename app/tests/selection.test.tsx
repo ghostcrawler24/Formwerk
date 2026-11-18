@@ -265,7 +265,7 @@ test("Q switches to „Auswahl“ and W to „Wand“, but not in an input field
   const banner = screen.getByRole("banner");
   fireEvent.click(await within(banner).findByRole("button", { name: "Model Commit" }));
   const dialog = screen.getByRole("dialog", { name: "Model Commit" });
-  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Nachricht" }), { key: "w" });
+  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Titel" }), { key: "w" });
   fireEvent.keyDown(within(dialog).getByRole("button", { name: "Abbrechen" }), { key: "w" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
   await expectTool("Auswahl");
@@ -273,7 +273,7 @@ test("Q switches to „Auswahl“ and W to „Wand“, but not in an input field
   fireEvent.keyDown(document.body, { key: "w" });
   fireEvent.click(within(banner).getByRole("button", { name: "Model Commit" }));
   const again = screen.getByRole("dialog", { name: "Model Commit" });
-  fireEvent.keyDown(within(again).getByRole("textbox", { name: "Nachricht" }), { key: "q" });
+  fireEvent.keyDown(within(again).getByRole("textbox", { name: "Titel" }), { key: "q" });
   fireEvent.keyDown(within(again).getByRole("button", { name: "Abbrechen" }), { key: "q" });
   await expectTool("Wand");
 });

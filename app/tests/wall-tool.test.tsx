@@ -125,7 +125,7 @@ test("W switches the wall tool on, but not in an input field; after a wall it st
     await within(screen.getByRole("banner")).findByRole("button", { name: "Model Commit" }),
   );
   const dialog = screen.getByRole("dialog", { name: "Model Commit" });
-  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Nachricht" }), { key: "w" });
+  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Titel" }), { key: "w" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
   expect(await wallTool()).toHaveAttribute("aria-pressed", "false");
 
