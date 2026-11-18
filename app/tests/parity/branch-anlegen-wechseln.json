@@ -189,7 +189,8 @@
     {
       "call": "modelCommit",
       "args": [
-        "Erste Wand"
+        "Erste Wand",
+        ""
       ],
       "answer": {
         "status": "ok",
@@ -411,7 +412,8 @@
     {
       "call": "modelCommit",
       "args": [
-        "Zweite Wand"
+        "Zweite Wand",
+        ""
       ],
       "answer": {
         "status": "ok",
