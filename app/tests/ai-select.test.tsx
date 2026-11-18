@@ -92,7 +92,9 @@ test("an order that selects nothing leaves the selection as it is", async () => 
   ask("Wie viele Wände gibt es?");
 
   await waitFor(() =>
-    expect(screen.getByRole("list", { name: "Verlauf" })).toHaveTextContent("Es sind drei Wände."),
+    expect(
+      within(screen.getByRole("region", { name: "KI" })).getByRole("list", { name: "Verlauf" }),
+    ).toHaveTextContent("Es sind drei Wände."),
   );
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]);
 });
