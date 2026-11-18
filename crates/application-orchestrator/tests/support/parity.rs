@@ -104,7 +104,7 @@ fn play(
     // only whether it was made counts (#357).
     if method == "modelCommit" {
         return orchestrator
-            .model_commit(&arg::<String>(args, 0))
+            .model_commit(&arg::<String>(args, 0), &arg::<String>(args, 1))
             .map(|_| Value::Null)
             .map_err(ErrorMessage::from);
     }

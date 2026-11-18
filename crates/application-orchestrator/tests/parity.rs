@@ -3457,7 +3457,7 @@ fn working_changes() {
          nennen die Wand mit dem Parameter vorher und nachher, nach Rückgängig keine mehr.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
-            call("modelCommit", json!(["Erste Wand"])),
+            call("modelCommit", json!(["Erste Wand", "Vier Meter lang."])),
             call("workingChanges", json!([])),
             call(
                 "changeObjectParameters",

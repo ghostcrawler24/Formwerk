@@ -293,12 +293,21 @@ backend_commands! {
     fn join_corners(wall_ids: Vec<String>) -> Result<ChangeResult, ErrorMessage>
         => join_corners(&wall_ids);
 
-    /// Makes a Model Commit of the open project with the user's `message`: it records
-    /// everything in the project folder that `.gitignore` does not exclude, with the author
-    /// from the Git configuration. Nothing is committed if the message is empty, the project
+    /// Makes a Model Commit of the open project with the user's `title` and `description`
+    /// (may be empty): it records everything in the project folder that `.gitignore` does
+    /// not exclude, with the author from the Git configuration. Nothing is committed if the title is empty, the project
     /// has Validation Errors, nothing changed since the last Model Commit („Keine Änderungen“)
     /// or the author is missing; the message says which.
-    fn model_commit(message: String) -> Result<ModelCommit, ErrorMessage> => model_commit(&message);
+    fn model_commit(title: String, description: String) -> Result<ModelCommit, ErrorMessage> => model_commit(&title, &description);
+
+    /// The Working Changes of the open project (#357): what changed in the project folder
+    /// since the last commit of the current branch, also by hand, as the Change Summary of the
+    /// Project Kernel, one entry per component (Storey, CAD Attribute …) with its changed
+    /// parameters before and after (a missing field is a state of its own, not `null`), its
+    /// host, the subblocks deleted with it and the kernel's check. Before the first commit
+    /// everything is created. It changes nothing. An error without an open project or if the
+    /// folder or the last commit could not be read.
+    fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
 
     /// The Working Changes of the open project (#357): what changed in the project folder
     /// since the last commit of the current branch, also by hand, as the Change Summary of the

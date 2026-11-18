@@ -26,7 +26,7 @@ fn a_model_commit_of_a_new_project_is_the_first_commit_and_holds_its_records_and
     set_test_author(folder.path());
 
     let commit = orchestrator
-        .model_commit("Erster Stand")
+        .model_commit("Erster Stand", "")
         .expect("a new project should be committed");
 
     let repository = Repository::open(folder.path()).unwrap();
@@ -80,10 +80,10 @@ fn a_second_model_commit_without_changes_reports_keine_aenderungen_and_keeps_the
     let mut orchestrator = orchestrator(&user_data);
     orchestrator.create_project(folder.path()).unwrap();
     set_test_author(folder.path());
-    orchestrator.model_commit("Erster Stand").unwrap();
+    orchestrator.model_commit("Erster Stand", "").unwrap();
 
     let error = orchestrator
-        .model_commit("Zweiter Stand")
+        .model_commit("Zweiter Stand", "")
         .expect_err("nothing changed since the first commit");
 
     assert_eq!(error, OrchestratorError::NoChanges);
@@ -101,12 +101,12 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
     let mut orchestrator = orchestrator(&user_data);
     orchestrator.create_project(folder.path()).unwrap();
     set_test_author(folder.path());
-    orchestrator.model_commit("Erster Stand").unwrap();
+    orchestrator.model_commit("Erster Stand", "").unwrap();
     let repository = Repository::open(folder.path()).unwrap();
 
     folder.write("objects/wall-001/object.json", MINIMAL_WALL);
     folder.write("notizen.txt", "Fenster prüfen\n");
-    orchestrator.model_commit("Wand und Notizen").unwrap();
+    orchestrator.model_commit("Wand und Notizen", "").unwrap();
     assert_eq!(
         committed_files(&repository),
         [
@@ -142,7 +142,7 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
         "objects/wall-001/object.json",
         MINIMAL_WALL.replace(r#""height": 2.8"#, r#""height": 3.0"#),
     );
-    orchestrator.model_commit("Wand höher").unwrap();
+    orchestrator.model_commit("Wand höher", "").unwrap();
 
     assert_eq!(
         history(&repository),
@@ -192,7 +192,7 @@ fn a_model_commit_without_a_message_is_rejected_and_makes_no_commit() {
 
     for message in ["", "   ", "\n\t"] {
         let error = orchestrator
-            .model_commit(message)
+            .model_commit(message, "")
             .expect_err("a Model Commit needs a message");
 
         assert_eq!(error, OrchestratorError::EmptyCommitMessage);
@@ -214,7 +214,7 @@ fn a_project_with_a_validation_error_blocks_the_model_commit() {
     set_test_author(fixture.path());
 
     let error = orchestrator
-        .model_commit("Kaputter Stand")
+        .model_commit("Kaputter Stand", "")
         .expect_err("a project with a Validation Error cannot be committed");
 
     assert_eq!(error, OrchestratorError::CommitBlocked { error_count: 1 });
@@ -238,7 +238,7 @@ fn an_id_that_does_not_fit_its_type_blocks_the_model_commit() {
     set_test_author(fixture.path());
 
     assert_eq!(
-        orchestrator.model_commit("Falsches Präfix"),
+        orchestrator.model_commit("Falsches Präfix", ""),
         Err(OrchestratorError::CommitBlocked { error_count: 1 })
     );
     assert_no_commit(fixture.path());
@@ -260,7 +260,7 @@ fn a_validation_error_written_after_opening_still_blocks_the_model_commit() {
     );
 
     assert_eq!(
-        orchestrator.model_commit("Kaputter Stand"),
+        orchestrator.model_commit("Kaputter Stand", ""),
         Err(OrchestratorError::CommitBlocked { error_count: 2 })
     );
     assert_no_commit(fixture.path());
@@ -297,7 +297,7 @@ fn the_message_of_a_project_with_validation_warnings_lists_them_after_the_users_
     set_test_author(fixture.path());
 
     orchestrator
-        .model_commit("Stand mit Warnungen")
+        .model_commit("Stand mit Warnungen", "")
         .expect("warnings do not block a Model Commit");
 
     assert_eq!(
@@ -340,7 +340,7 @@ fn an_opening_that_does_not_fit_its_wall_is_an_error_and_blocks_the_commit() {
     set_test_author(fixture.path());
 
     let error = orchestrator
-        .model_commit("Fenster zu breit")
+        .model_commit("Fenster zu breit", "")
         .expect_err("an opening that does not fit blocks a Model Commit (#352)");
 
     assert_eq!(error, OrchestratorError::CommitBlocked { error_count: 1 });
@@ -378,7 +378,7 @@ fn without_an_author_in_the_git_configuration_the_error_names_the_missing_settin
         set_author(folder.path(), name, email);
 
         let error = orchestrator
-            .model_commit("Erster Stand")
+            .model_commit("Erster Stand", "")
             .expect_err("a Model Commit needs an author");
 
         assert_eq!(
@@ -416,7 +416,7 @@ fn a_model_commit_keeps_rueckgaengig_and_wiederholen() {
     orchestrator.create_wall(&wall(3.0)).unwrap();
     orchestrator.undo().unwrap();
 
-    orchestrator.model_commit("Eine Wand").unwrap();
+    orchestrator.model_commit("Eine Wand", "").unwrap();
 
     let state = orchestrator.project_state().unwrap();
     assert_eq!(
@@ -433,7 +433,7 @@ fn a_model_commit_needs_an_open_project() {
     let user_data = UserDataFolder::new();
 
     assert_eq!(
-        orchestrator(&user_data).model_commit("Erster Stand"),
+        orchestrator(&user_data).model_commit("Erster Stand", ""),
         Err(OrchestratorError::NoOpenProject)
     );
 }
@@ -448,7 +448,7 @@ fn an_unreadable_git_index_reports_that_the_working_changes_could_not_be_read() 
     std::fs::write(folder.path().join(".git/index"), "kein Git-Index\n").unwrap();
 
     let error = orchestrator
-        .model_commit("Erster Stand")
+        .model_commit("Erster Stand", "")
         .expect_err("without a readable index the Working Changes are unknown");
 
     let OrchestratorError::VersionControl { message } = &error else {
@@ -473,12 +473,87 @@ fn the_message_of_a_model_commit_is_trimmed() {
     orchestrator.create_project(folder.path()).unwrap();
     set_test_author(folder.path());
 
-    orchestrator.model_commit("  Erster Stand \n").unwrap();
+    orchestrator.model_commit("  Erster Stand \n", "").unwrap();
 
     assert_eq!(
         history(&Repository::open(folder.path()).unwrap()),
         ["Erster Stand\n"]
     );
+}
+
+#[test]
+fn a_description_follows_the_title_after_an_empty_line() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+
+    orchestrator
+        .model_commit(
+            " Erster Stand ",
+            "\n  Wände gezeichnet.\nNoch ohne Türen.  \n\n",
+        )
+        .unwrap();
+
+    assert_eq!(
+        history(&Repository::open(folder.path()).unwrap()),
+        ["Erster Stand\n\nWände gezeichnet.\nNoch ohne Türen.\n"]
+    );
+}
+
+#[test]
+fn a_description_comes_before_the_warnings() {
+    let user_data = UserDataFolder::new();
+    let fixture = ProjectFixture::new();
+    for (path, text) in [
+        (
+            "views/view-ground-plan/view.json",
+            include_str!(
+                "../../../fixtures/orphaned-documentation-warning/views/view-ground-plan/view.json"
+            ),
+        ),
+        (
+            "views/view-ground-plan/annotations/annotation-orphaned-door-note.json",
+            include_str!(
+                "../../../fixtures/orphaned-documentation-warning/views/view-ground-plan/annotations/annotation-orphaned-door-note.json"
+            ),
+        ),
+    ] {
+        fixture.write(path, text);
+    }
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.open_project(fixture.path()).unwrap();
+    set_test_author(fixture.path());
+
+    orchestrator
+        .model_commit("Stand mit Warnungen", "Die Notiz folgt später.")
+        .unwrap();
+
+    assert_eq!(
+        history(&Repository::open(fixture.path()).unwrap()),
+        ["Stand mit Warnungen\n\
+          \n\
+          Die Notiz folgt später.\n\
+          \n\
+          Warnungen:\n\
+          - annotation-orphaned-door-note: annotation annotation-orphaned-door-note is orphaned: related 3D Object door-missing is missing\n"]
+    );
+}
+
+#[test]
+fn a_description_without_a_title_makes_no_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+
+    assert_eq!(
+        orchestrator.model_commit("  ", "Nur eine Beschreibung"),
+        Err(OrchestratorError::EmptyCommitMessage)
+    );
+    assert_no_commit(folder.path());
 }
 
 #[test]
@@ -490,7 +565,7 @@ fn derived_outputs_in_cache_are_neither_committed_nor_changes() {
     set_test_author(folder.path());
     folder.write(".cache/derived/wall-001.json", "{}\n");
 
-    orchestrator.model_commit("Erster Stand").unwrap();
+    orchestrator.model_commit("Erster Stand", "").unwrap();
     let repository = Repository::open(folder.path()).unwrap();
     assert_eq!(
         committed_files(&repository),
@@ -523,7 +598,7 @@ fn derived_outputs_in_cache_are_neither_committed_nor_changes() {
     folder.write(".cache/derived/wall-001.json", "{ \"neu\": true }\n");
     folder.write(".cache/meshes/wall-001.json", "{}\n");
     assert_eq!(
-        orchestrator.model_commit("Nur Abgeleitetes"),
+        orchestrator.model_commit("Nur Abgeleitetes", ""),
         Err(OrchestratorError::NoChanges)
     );
     assert_eq!(history(&repository), ["Erster Stand\n"]);

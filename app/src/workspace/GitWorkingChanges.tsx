@@ -9,6 +9,8 @@ import type {
   WorkingChanges,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useLayoutContract } from "../layout/contract";
+import { MODEL_COMMIT_DIALOG, onModelCommitted } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
 /** How an entry names what happened to its component. */
@@ -51,7 +53,11 @@ export function GitWorkingChanges({
 }) {
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
+  const contract = useLayoutContract();
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  // Counts the Model Commits made, which load the list anew: a commit changes no project state.
+  const [commits, setCommits] = useState(0);
+  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
   useEffect(() => {
     // Only the answer for the newest state counts.
     let current = true;
@@ -67,49 +73,71 @@ export function GitWorkingChanges({
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend, project, commits]);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
     target?.reveal?.(entityId);
   };
 
+  const commitButton = (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => contract.openDialog(MODEL_COMMIT_DIALOG)}
+    >
+      Commit…
+    </button>
+  );
   if (loaded.kind === "loading") {
-    return null;
+    return commitButton;
   }
   if (loaded.kind === "failed") {
-    return <p className="git-message">{loaded.message}</p>;
+    return (
+      <>
+        <p className="git-message">{loaded.message}</p>
+        {commitButton}
+      </>
+    );
   }
   if (loaded.changes.entries.length === 0) {
-    return <p className="git-message">Keine Working Changes seit dem letzten Commit.</p>;
+    return (
+      <>
+        <p className="git-message">Keine Working Changes seit dem letzten Commit.</p>
+        {commitButton}
+      </>
+    );
   }
   return (
-    <ul className="git-changes" aria-label="Working Changes">
-      {loaded.changes.entries.map((entry) => (
-        <li key={entry.entityId} className={`git-change git-change-${entry.validation}`}>
-          {isSelectable(entry) ? (
-            <button
-              type="button"
-              className="git-change-title git-change-jump"
-              onClick={() => show(entry.entityId)}
-            >
-              {entryTitle(entry)}
-            </button>
-          ) : (
-            <span className="git-change-title">{entryTitle(entry)}</span>
-          )}
-          <span className="git-change-check">{VALIDATION_WORDS[entry.validation]}</span>
-          {entry.parameters.length === 0 ? null : (
-            <ul className="git-parameters" aria-label={`Parameter von ${entry.entityId}`}>
-              {entry.parameters.map((parameter) => (
-                <li key={parameter.path}>
-                  {`${parameter.path}: ${stateText(parameter.before)} → ${stateText(parameter.after)}`}
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      {commitButton}
+      <ul className="git-changes" aria-label="Working Changes">
+        {loaded.changes.entries.map((entry) => (
+          <li key={entry.entityId} className={`git-change git-change-${entry.validation}`}>
+            {isSelectable(entry) ? (
+              <button
+                type="button"
+                className="git-change-title git-change-jump"
+                onClick={() => show(entry.entityId)}
+              >
+                {entryTitle(entry)}
+              </button>
+            ) : (
+              <span className="git-change-title">{entryTitle(entry)}</span>
+            )}
+            <span className="git-change-check">{VALIDATION_WORDS[entry.validation]}</span>
+            {entry.parameters.length === 0 ? null : (
+              <ul className="git-parameters" aria-label={`Parameter von ${entry.entityId}`}>
+                {entry.parameters.map((parameter) => (
+                  <li key={parameter.path}>
+                    {`${parameter.path}: ${stateText(parameter.before)} → ${stateText(parameter.after)}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

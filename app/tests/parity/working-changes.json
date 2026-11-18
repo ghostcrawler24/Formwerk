@@ -163,7 +163,8 @@
     {
       "call": "modelCommit",
       "args": [
-        "Erste Wand"
+        "Erste Wand",
+        "Vier Meter lang."
       ],
       "answer": {
         "status": "ok",

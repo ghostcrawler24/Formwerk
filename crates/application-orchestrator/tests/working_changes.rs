@@ -156,7 +156,7 @@ fn a_model_commit_leaves_no_working_changes() {
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
     raise_wall_to_3_m(&mut orchestrator);
 
-    orchestrator.model_commit("Wand höher").unwrap();
+    orchestrator.model_commit("Wand höher", "").unwrap();
 
     assert_eq!(orchestrator.working_changes().unwrap().entries, []);
 }
@@ -175,7 +175,7 @@ fn committed_project_with_a_wall(
             .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
             .unwrap(),
     );
-    orchestrator.model_commit("Erste Wand").unwrap();
+    orchestrator.model_commit("Erste Wand", "").unwrap();
     assert_eq!(orchestrator.working_changes().unwrap().entries, []);
     orchestrator
 }

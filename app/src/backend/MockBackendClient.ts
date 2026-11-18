@@ -693,13 +693,15 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
-  modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
+  modelCommit(title: string, description: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return this.#query((project) => {
       const contents = this.#folders.get(project.folder);
       const workingChanges =
         contents !== undefined && "project" in contents && contents.workingChanges;
       const { project: state } = project.state;
-      if (message.trim() === "") {
+      // The description is the core's to keep; the mock records no message.
+      void description;
+      if (title.trim() === "") {
         return failure("Ein Model Commit braucht eine Nachricht.");
       }
       // Like the core, which checks the folder again: the diagnostics of the folder count.
