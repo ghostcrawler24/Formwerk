@@ -414,6 +414,9 @@ export class MockProject {
    * branch and the state stay. The core's message for an invalid or existing name.
    */
   createBranchAt(name: string, commitId: string): ModelBranch[] | string {
+    if (this.#merge !== null) {
+      return SWITCH_WHILE_MERGING;
+    }
     const nameError = branchNameError(name);
     if (nameError !== null) {
       return nameError;

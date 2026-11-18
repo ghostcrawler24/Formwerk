@@ -764,11 +764,26 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
-  /** „Branch hier anlegen“ (#362), see {@link MockProject.createBranchAt}. */
-  createBranchAt(name: string, commitId: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+  /**
+   * „Branch hier anlegen“ (#362), see {@link MockProject.createBranchAt}: like the core, the
+   * new branch becomes the current one as with {@link switchBranch}, with its rules for
+   * Working Changes and `choice`; it does not stay if the switch does not take place.
+   */
+  createBranchAt(
+    name: string,
+    commitId: string,
+    choice: SwitchChoice | null = null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       const branches = project.createBranchAt(name, commitId);
-      return typeof branches === "string" ? failure(branches) : branches;
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      const state = this.#switch(project, name, choice);
+      if (state instanceof Failure) {
+        project.deleteBranch(name);
+      }
+      return state;
     });
   }
 
@@ -787,28 +802,31 @@ export class MockBackendClient implements BackendClient {
     name: string,
     choice: SwitchChoice | null = null,
   ): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => {
-      const current = project.branches().find((branch) => branch.current)?.name;
-      const other = current !== name && project.branches().some((branch) => branch.name === name);
-      if (other && choice !== null && project.hasWorkingChanges()) {
-        if (choice.kind === "discard") {
-          project.discardWorkingChanges();
-        } else {
-          const made = this.#commit(project, choice.title, choice.description);
-          if (typeof made === "string") {
-            return failure(made);
-          }
+    return this.#query((project) => this.#switch(project, name, choice));
+  }
+
+  /** {@link switchBranch} in `project`. */
+  #switch(project: MockProject, name: string, choice: SwitchChoice | null): ProjectState | Failure {
+    const current = project.branches().find((branch) => branch.current)?.name;
+    const other = current !== name && project.branches().some((branch) => branch.name === name);
+    if (other && choice !== null && project.hasWorkingChanges()) {
+      if (choice.kind === "discard") {
+        project.discardWorkingChanges();
+      } else {
+        const made = this.#commit(project, choice.title, choice.description);
+        if (typeof made === "string") {
+          return failure(made);
         }
       }
-      const state = project.switchBranch(name);
-      if (typeof state === "string") {
-        return failure(state);
-      }
-      if (other) {
-        this.#ai.discardSet();
-      }
-      return state;
-    });
+    }
+    const state = project.switchBranch(name);
+    if (typeof state === "string") {
+      return failure(state);
+    }
+    if (other) {
+      this.#ai.discardSet();
+    }
+    return state;
   }
 
   /** „Löschen“ of a branch (#361), see {@link MockProject.deleteBranch}. */

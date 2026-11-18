@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { HistoryCommit, ModelBranch, ProjectState } from "../backend/BackendClient";
+import type {
+  HistoryCommit,
+  ModelBranch,
+  ProjectState,
+  SwitchChoice,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor } from "../layout/contract";
 import { ContextMenu } from "./ContextMenu";
-import { NewBranchDialog } from "./GitBranches";
+import { NewBranchDialog, SwitchChangesDialog } from "./GitBranches";
 import { historyLanes, type HistoryRow } from "./HistoryLanes";
-import { onModelCommitted } from "./ModelCommitDialog";
+import { onModelCommitted, useOpenModelCommit } from "./ModelCommitDialog";
 
 /** The id of the dialog „Branch hier anlegen“ with the layout contract. */
 export const NEW_BRANCH_AT_DIALOG = "new-branch-at";
+
+/** The id of the dialog that asks about Working Changes before „Branch hier anlegen“. */
+export const NEW_BRANCH_AT_CHANGES_DIALOG = "new-branch-at-with-changes";
 
 /** How many commits the history loads at once; more load while the list is scrolled. */
 export const HISTORY_PAGE_SIZE = 50;
@@ -43,8 +51,10 @@ type Loaded =
  * a click unfolds the description and the Validation Warnings of the commit. The names of the
  * branches stand at their commits. The Working Changes stand as a mark above the newest
  * commit of the current branch. The context menu of a commit offers „Branch hier anlegen“,
- * which opens the dialog {@link NEW_BRANCH_AT_DIALOG}; the new branch does not become the
- * current one.
+ * which opens the dialog {@link NEW_BRANCH_AT_DIALOG}; the new branch becomes the current one,
+ * like „Neuer Branch“ (#354), and the core loads the project from that commit, which
+ * `onChanged` hands to the workspace. Working Changes do not block it for good: as before
+ * „Wechseln“ (#361), the dialog {@link NEW_BRANCH_AT_CHANGES_DIALOG} asks what to do with them.
  *
  * The first {@link HISTORY_PAGE_SIZE} commits load with every new `project` (so after every
  * change, switch and new branch) and after every Model Commit; further pages load when the
@@ -118,22 +128,63 @@ export function GitHistory({
     }
   }, [backend, loaded]);
 
-  // A new branch changes no file; the state of the project anew lets everything that shows
-  // the branches load them again, and with it this history.
-  const created = () => {
-    void backend.projectState().then((result) => {
-      if (result.status === "ok") {
-        onChanged(result.data);
+  const openModelCommit = useOpenModelCommit();
+
+  /**
+   * „Branch hier anlegen“ of `name` at the commit `commitId`, with `choice` for Working
+   * Changes; `null` is the answer „nothing yet“: if Working Changes block it, the dialog asks.
+   * Returns the core's message if it did not take place for another reason, `null` otherwise.
+   */
+  async function tryCreateAt(
+    name: string,
+    commitId: string,
+    choice: SwitchChoice | null,
+  ): Promise<string | null> {
+    const result = await backend.createBranchAt(name, commitId, choice);
+    if (result.status === "ok") {
+      onChanged(result.data);
+      return null;
+    }
+    if (choice === null) {
+      // The core's message is the same for every reason; Working Changes are asked for.
+      const changes = await backend.workingChanges();
+      if (changes.status === "ok" && changes.data.entries.length > 0) {
+        askAboutChanges({ name, commitId });
+        return null;
       }
-    });
-  };
+    }
+    return result.error.message;
+  }
+
   const openBranchAt = useDialogFor<HistoryCommit>({
     id: NEW_BRANCH_AT_DIALOG,
     title: "Branch hier anlegen",
     // Before the dialog is opened for a commit, there is none yet.
     component: (commit: HistoryCommit | undefined) => (
-      <NewBranchDialog dialog={NEW_BRANCH_AT_DIALOG} commit={commit?.id} onCreated={created} />
+      <NewBranchDialog
+        dialog={NEW_BRANCH_AT_DIALOG}
+        createAt={(name) =>
+          commit === undefined ? Promise.resolve(null) : tryCreateAt(name, commit.id, null)
+        }
+      />
     ),
+  });
+  const askAboutChanges = useDialogFor<{ name: string; commitId: string } | undefined>({
+    id: NEW_BRANCH_AT_CHANGES_DIALOG,
+    title: "Du hast Änderungen, die nicht committet sind",
+    component: (target) =>
+      target === undefined ? (
+        <></>
+      ) : (
+        <SwitchChangesDialog
+          dialog={NEW_BRANCH_AT_CHANGES_DIALOG}
+          branch={target.name}
+          onCommit={() =>
+            openModelCommit(() => void tryCreateAt(target.name, target.commitId, null))
+          }
+          onDiscard={() => tryCreateAt(target.name, target.commitId, { kind: "discard" })}
+        />
+      ),
   });
 
   if (loaded.kind === "loading") {

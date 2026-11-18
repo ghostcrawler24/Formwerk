@@ -12,7 +12,8 @@ import { findToolButton } from "./shellButtons";
 // Der Verlauf (#362): der Teil „Verlauf“ im Panel Git zeigt eine Zeile je Commit mit Titel,
 // Autor und Zeit, die Namen der Branches an ihren Commits, aufgeklappt Beschreibung und
 // Warnungen; die Working Changes stehen als Markierung über dem neuesten Commit des aktuellen
-// Branch; „Branch hier anlegen“ legt einen Branch ab einem Commit an; Seiten laden nach.
+// Branch; „Branch hier anlegen“ legt einen Branch ab einem Commit an und wechselt auf ihn;
+// Seiten laden nach.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -187,7 +188,7 @@ test("a Model Commit through the dialog adds a row and removes the mark", async 
   expect(within(historyPart()).queryByText("Working Changes")).toBeNull();
 });
 
-test("„Branch hier anlegen“ creates a branch at that commit and the current branch stays", async () => {
+test("„Branch hier anlegen“ creates a branch at that commit, and it becomes the current one", async () => {
   const backend = backendWith(MERGED);
   const createAt = vi.spyOn(backend, "createBranchAt");
   await openPlan(backend);
@@ -202,7 +203,7 @@ test("„Branch hier anlegen“ creates a branch at that commit and the current 
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
 
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  expect(createAt).toHaveBeenCalledExactlyOnceWith("frueher", "b");
+  expect(createAt).toHaveBeenCalledExactlyOnceWith("frueher", "b", null);
   await waitFor(() =>
     expect(within(historyPart()).getByRole("button", { name: "Erste Wand" }).closest("li"))
       .toHaveTextContent(/frueher/),
@@ -219,7 +220,46 @@ test("„Branch hier anlegen“ creates a branch at that commit and the current 
             ? `${button.textContent} (aktuell)`
             : (button.textContent ?? ""),
         ),
-    ).toEqual(["frueher", "main (aktuell)", "variante"]),
+    ).toEqual(["frueher (aktuell)", "main", "variante"]),
+  );
+});
+
+test("Working Changes before „Branch hier anlegen“ are asked about as before „Wechseln“", async () => {
+  const backend = backendWith(MERGED);
+  const createAt = vi.spyOn(backend, "createBranchAt");
+  await openPlan(backend);
+  expect(
+    (await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }])).status,
+  ).toBe("ok");
+  const row = await within(historyPart()).findByRole("button", { name: "Erste Wand" });
+
+  fireEvent.contextMenu(row);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Branch hier anlegen" }));
+  const dialog = await screen.findByRole("dialog", { name: "Branch hier anlegen" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
+    target: { value: "frueher" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+
+  const ask = await screen.findByRole("dialog", {
+    name: "Du hast Änderungen, die nicht committet sind",
+  });
+  fireEvent.click(within(ask).getByRole("button", { name: "Verwerfen und wechseln" }));
+  fireEvent.click(within(ask).getByRole("button", { name: "Verwerfen" }));
+
+  await waitFor(() => expect(ask).not.toBeInTheDocument());
+  expect(createAt.mock.calls).toEqual([
+    ["frueher", "b", null],
+    ["frueher", "b", { kind: "discard" }],
+  ]);
+  const branches = within(screen.getByRole("region", { name: "Git" })).getByRole("list", {
+    name: "Branches",
+  });
+  await waitFor(() =>
+    expect(within(branches).getByRole("button", { name: "frueher" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    ),
   );
 });
 

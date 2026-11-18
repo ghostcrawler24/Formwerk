@@ -420,13 +420,14 @@ async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> 
 },
 /**
  * „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
- * history; the current branch and the project folder stay as they are. Answers with the
- * Model Branches after it. Nothing is created if the name breaks a rule of Git or exists
- * already (the message says which).
+ * history and makes it the current one, loading the project from that commit as
+ * `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
+ * created if the name breaks a rule of Git or exists already (the message says which), and
+ * nothing stays created if the switch does not take place.
  */
-async createBranchAt(name: string, commitId: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+async createBranchAt(name: string, commitId: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, commitId }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, commitId, choice }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };

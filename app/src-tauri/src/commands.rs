@@ -324,11 +324,12 @@ backend_commands! {
         => create_branch(&name);
 
     /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
-    /// history; the current branch and the project folder stay as they are. Answers with the
-    /// Model Branches after it. Nothing is created if the name breaks a rule of Git or exists
-    /// already (the message says which).
-    fn create_branch_at(name: String, commit_id: String) -> Result<Vec<ModelBranch>, ErrorMessage>
-        => create_branch_at(&name, &commit_id);
+    /// history and makes it the current one, loading the project from that commit as
+    /// `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
+    /// created if the name breaks a rule of Git or exists already (the message says which), and
+    /// nothing stays created if the switch does not take place.
+    fn create_branch_at(name: String, commit_id: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => create_branch_at(&name, &commit_id, choice);
 
     /// The history of the open project (#362): the Model Commits of every branch in
     /// topological order, newer ones first, with parents, title, description, Validation

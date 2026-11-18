@@ -95,19 +95,25 @@ impl Orchestrator {
     }
 
     /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commit_id` of
-    /// the history. The current branch and the project folder stay as they are; „Wechseln“
-    /// makes it the current one. Returns the Model Branches after it. Nothing is created if
-    /// the name breaks a rule of Git or exists already (the error says which).
+    /// the history and makes it the current one, like „Neuer Branch“ (#354): the project loads
+    /// from that commit as with [`Orchestrator::switch_branch`], whose rules for Working
+    /// Changes and `choice` apply (#361). Nothing is created if the name breaks a rule of Git
+    /// or exists already (the error says which), and nothing stays created if the switch does
+    /// not take place.
     pub fn create_branch_at(
         &mut self,
         name: &str,
         commit_id: &str,
-    ) -> Result<Vec<ModelBranch>, OrchestratorError> {
-        let folder = self.current_project()?.snapshot.root();
+        choice: Option<SwitchChoice>,
+    ) -> Result<ProjectState, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        self.refuse_switch_while_merging()?;
         self.version_control
-            .create_branch(folder, name, Some(commit_id))
+            .create_branch(&folder, name, Some(commit_id))
             .map_err(version_control_error)?;
-        self.branches()
+        self.switch_branch(name, choice).inspect_err(|_| {
+            let _ = self.version_control.delete_branch(&folder, name);
+        })
     }
 
     /// The history of the open project: the Model Commits of every branch in topological

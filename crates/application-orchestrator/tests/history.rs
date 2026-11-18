@@ -2,12 +2,12 @@
 //! the title, description and warnings from their messages, pages, and a branch started at an
 //! older commit. With a temporary project folder, the real Project Kernel and real libgit2.
 
-use application_orchestrator::{HistoryCommit, Orchestrator};
+use application_orchestrator::{HistoryCommit, Orchestrator, ProjectState, SwitchChoice};
 
 mod support;
 use support::{
     FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    set_test_author, wall_from,
+    set_test_author, wall_from, walls_on,
 };
 
 #[test]
@@ -122,11 +122,74 @@ fn history_comes_in_pages() {
     assert_eq!(titles(orchestrator.history(2, 2).unwrap()), ["Wand 1"]);
 }
 
+/// „Branch hier anlegen“ creates the branch at the older commit and makes it the current one,
+/// like „Neuer Branch“ (#360): the project loads from that commit.
 #[test]
-fn a_branch_at_an_older_commit_is_created_without_switching() {
+fn a_branch_at_an_older_commit_is_created_and_becomes_the_current_one() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = orchestrator(&user_data);
+    let (mut orchestrator, first) = two_commits(&user_data, &folder);
+
+    let state = orchestrator
+        .create_branch_at("frueher", &first, None)
+        .unwrap();
+
+    assert_eq!(walls(&state), ["wall-001"]);
+    assert_eq!(state.undo_steps, Vec::<String>::new());
+    let branches = orchestrator.branches().unwrap();
+    assert_eq!(
+        branches
+            .iter()
+            .map(|branch| (branch.name.as_str(), branch.current))
+            .collect::<Vec<_>>(),
+        [("frueher", true), ("main", false)]
+    );
+    assert_eq!(branches[0].commit_id.as_deref(), Some(first.as_str()));
+    assert_eq!(
+        orchestrator.history(0, 10).unwrap()[1].branches,
+        ["frueher"]
+    );
+}
+
+/// Working Changes follow the rules of „Wechseln“ (#361): without a choice nothing is
+/// created; with „Verwerfen“ the branch is created and becomes the current one.
+#[test]
+fn working_changes_block_a_branch_at_an_older_commit_until_they_are_discarded() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, first) = two_commits(&user_data, &folder);
+    draw_wall(&mut orchestrator, [0.0, 6.0], [4.0, 6.0]);
+
+    let error = orchestrator
+        .create_branch_at("frueher", &first, None)
+        .unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "Der Branch „frueher“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+    );
+    assert_eq!(
+        orchestrator
+            .branches()
+            .unwrap()
+            .iter()
+            .map(|branch| branch.name.as_str())
+            .collect::<Vec<_>>(),
+        ["main"]
+    );
+
+    let state = orchestrator
+        .create_branch_at("frueher", &first, Some(SwitchChoice::Discard))
+        .unwrap();
+
+    assert_eq!(walls(&state), ["wall-001"]);
+    assert!(orchestrator.branches().unwrap()[0].current);
+}
+
+/// A project with the walls wall-001 and wall-002, each in a Model Commit on `main`; the ID of
+/// the first commit.
+fn two_commits(user_data: &UserDataFolder, folder: &ProjectFixture) -> (Orchestrator, String) {
+    let mut orchestrator = orchestrator(user_data);
     orchestrator.create_project(folder.path()).unwrap();
     set_test_author(folder.path());
     draw_wall(&mut orchestrator, [0.0, 0.0], [4.0, 0.0]);
@@ -134,21 +197,12 @@ fn a_branch_at_an_older_commit_is_created_without_switching() {
     draw_wall(&mut orchestrator, [0.0, 3.0], [4.0, 3.0]);
     orchestrator.model_commit("Zweite Wand", "").unwrap();
     let first = orchestrator.history(0, 10).unwrap()[1].id.clone();
+    (orchestrator, first)
+}
 
-    let branches = orchestrator.create_branch_at("frueher", &first).unwrap();
-
-    assert_eq!(
-        branches
-            .iter()
-            .map(|branch| (branch.name.as_str(), branch.current))
-            .collect::<Vec<_>>(),
-        [("frueher", false), ("main", true)]
-    );
-    assert_eq!(branches[0].commit_id.as_deref(), Some(first.as_str()));
-    assert_eq!(
-        orchestrator.history(0, 10).unwrap()[1].branches,
-        ["frueher"]
-    );
+/// The IDs of the walls on the first Storey of `state`.
+fn walls(state: &ProjectState) -> Vec<String> {
+    walls_on(state, &state.storeys[0].id)
 }
 
 fn draw_wall(orchestrator: &mut Orchestrator, from: [f64; 2], to: [f64; 2]) {

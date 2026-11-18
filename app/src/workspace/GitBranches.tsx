@@ -288,16 +288,19 @@ export function GitBranches({
  * switches after the commit), „Verwerfen und wechseln“, which asks once more what is lost, and
  * „Abbrechen“. The second question has „Verwerfen“ (`onDiscard` switches and drops the
  * changes; it answers with the core's message if that did not work, which stays in the
- * dialog) and „Zurück“.
+ * dialog) and „Zurück“. Registered under another id `dialog`, it asks the same before „Branch
+ * hier anlegen“ (#354).
  */
-function SwitchChangesDialog({
+export function SwitchChangesDialog({
   branch,
   onCommit,
   onDiscard,
+  dialog = SWITCH_CHANGES_DIALOG,
 }: {
   branch: string;
   onCommit: () => void;
   onDiscard: () => Promise<string | null>;
+  dialog?: string;
 }) {
   const contract = useLayoutContract();
   const [confirming, setConfirming] = useState(false);
@@ -310,7 +313,7 @@ function SwitchChangesDialog({
     try {
       const message = await onDiscard();
       if (message === null) {
-        contract.closeDialog(SWITCH_CHANGES_DIALOG);
+        contract.closeDialog(dialog);
       } else {
         setRefusal(message);
       }
@@ -362,7 +365,7 @@ function SwitchChangesDialog({
             <button
               type="button"
               className="btn"
-              onClick={() => contract.closeDialog(SWITCH_CHANGES_DIALOG)}
+              onClick={() => contract.closeDialog(dialog)}
             >
               Abbrechen
             </button>
@@ -426,18 +429,18 @@ function DeleteBranchDialog({
  * creates none (a name against the rules of Git, one that exists, no Model Commit yet), the
  * dialog stays open and shows the core's message.
  *
- * With `commit` (the ID of a commit of the history, #362) it is the dialog „Branch hier
- * anlegen“ under the id `dialog`: the branch starts at that commit, and the current branch
- * stays the current one.
+ * With `createAt` it is the dialog „Branch hier anlegen“ (#362) under the id `dialog`:
+ * `createAt` makes the branch with the name and answers with the core's message if it did not,
+ * `null` once it is done (#354: the branch at a commit of the history becomes the current one).
  */
 export function NewBranchDialog({
   onCreated,
   dialog = NEW_BRANCH_DIALOG,
-  commit,
+  createAt,
 }: {
-  onCreated: (branches: readonly ModelBranch[]) => void;
+  onCreated?: (branches: readonly ModelBranch[]) => void;
   dialog?: string;
-  commit?: string;
+  createAt?: (name: string) => Promise<string | null>;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -456,12 +459,18 @@ export function NewBranchDialog({
     setBusy(true);
     setRefusal(null);
     try {
-      const result =
-        commit === undefined
-          ? await backend.createBranch(name)
-          : await backend.createBranchAt(name, commit);
+      if (createAt !== undefined) {
+        const message = await createAt(name);
+        if (message === null) {
+          contract.closeDialog(dialog);
+        } else {
+          setRefusal(message);
+        }
+        return;
+      }
+      const result = await backend.createBranch(name);
       if (result.status === "ok") {
-        onCreated(result.data);
+        onCreated?.(result.data);
         contract.closeDialog(dialog);
         return;
       }
