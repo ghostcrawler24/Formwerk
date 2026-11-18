@@ -3469,3 +3469,35 @@ fn working_changes() {
         ],
     );
 }
+
+#[test]
+fn branch_anlegen_wechseln() {
+    check_parity(
+        "branch-anlegen-wechseln",
+        "Model Branches (#360): vor dem ersten Commit nur main; eine Wand, Model Commit, Branch \
+         variante mit ungültigem und gültigem Namen, dort eine zweite Wand committet; eine \
+         Änderung sperrt den Wechsel, nach Rückgängig zeigt main eine Wand ohne Undo Steps, \
+         variante wieder beide.",
+        &[
+            call("branches", json!([])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand"])),
+            call("createBranch", json!(["neue variante"])),
+            call("createBranch", json!(["main"])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("switchBranch", json!(["main"])),
+            call("undo", json!([])),
+            call("switchBranch", json!(["main"])),
+            call("branches", json!([])),
+            call("workingChanges", json!([])),
+            call("switchBranch", json!(["variante"])),
+        ],
+    );
+}

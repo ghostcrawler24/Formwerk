@@ -8,11 +8,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
+use git2::build::CheckoutBuilder;
 use git2::{
-    ErrorCode, IndexAddOption, ObjectType, Oid, Repository, RepositoryInitOptions,
-    RepositoryOpenFlags, Signature, StatusOptions, TreeWalkMode, TreeWalkResult,
+    Branch, BranchType, Commit, ErrorCode, IndexAddOption, ObjectType, Oid, Repository,
+    RepositoryInitOptions, RepositoryOpenFlags, Signature, StatusOptions, TreeWalkMode,
+    TreeWalkResult,
 };
-use version_control::{RepositorySetup, VersionControl, VersionControlError};
+use version_control::{BranchInfo, RepositorySetup, VersionControl, VersionControlError};
 
 /// Default branch of a new repository, as on GitHub (M9).
 const DEFAULT_BRANCH: &str = "main";
@@ -24,6 +26,9 @@ const CACHE_PATTERN: &str = ".cache/";
 /// Settings of the Git configuration that name the author of a commit.
 const USER_NAME: &str = "user.name";
 const USER_EMAIL: &str = "user.email";
+
+/// Prefix of the reference of a local branch.
+const BRANCH_REFERENCE: &str = "refs/heads/";
 
 /// Version control of a project folder as a local Git repository.
 #[derive(Debug, Default, Clone, Copy)]
@@ -166,6 +171,229 @@ impl VersionControl for GitVersionControl {
             Ok(()) => Err(git_failed(error)),
         })?;
         written
+    }
+
+    fn current_branch(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        current_branch(&repository).map_err(branch_failed(project_folder))
+    }
+
+    fn branches(&self, project_folder: &Path) -> Result<Vec<BranchInfo>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let mut branches = Vec::new();
+        for entry in repository
+            .branches(Some(BranchType::Local))
+            .map_err(failed)?
+        {
+            let (branch, _) = entry.map_err(failed)?;
+            branches.push(BranchInfo {
+                name: branch_name(&branch).map_err(failed)?,
+                commit_id: Some(
+                    branch
+                        .get()
+                        .peel_to_commit()
+                        .map_err(failed)?
+                        .id()
+                        .to_string(),
+                ),
+                is_current: branch.is_head(),
+            });
+        }
+        // Before its first commit, the current branch has no reference yet.
+        if let Some(current) = current_branch(&repository).map_err(failed)?
+            && !branches.iter().any(|branch| branch.name == current)
+        {
+            branches.push(BranchInfo {
+                name: current,
+                commit_id: None,
+                is_current: true,
+            });
+        }
+        branches.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(branches)
+    }
+
+    fn create_branch(
+        &self,
+        project_folder: &Path,
+        name: &str,
+        start_commit: Option<&str>,
+    ) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        check_branch_name(name).map_err(|reason| VersionControlError::BranchName {
+            name: name.to_string(),
+            reason: reason.to_string(),
+        })?;
+        let repository = open_repository(project_folder)?;
+        if find_branch(&repository, name).map_err(failed)?.is_some() {
+            return Err(VersionControlError::BranchExists {
+                name: name.to_string(),
+            });
+        }
+        let start = match start_commit {
+            Some(commit_id) => repository
+                .find_commit(Oid::from_str(commit_id).map_err(failed)?)
+                .map_err(failed)?,
+            None => head_commit(&repository)
+                .map_err(failed)?
+                .ok_or(VersionControlError::NoCommitYet)?,
+        };
+        repository.branch(name, &start, false).map_err(failed)?;
+        Ok(())
+    }
+
+    fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Err(VersionControlError::BranchMissing {
+                name: name.to_string(),
+            });
+        };
+        if branch.is_head() {
+            return Ok(());
+        }
+        let target = branch.get().peel_to_commit().map_err(failed)?;
+        let current = head_commit(&repository).map_err(failed)?;
+        if current.as_ref().map(Commit::id) != Some(target.id()) {
+            if self.has_working_changes(project_folder)? {
+                return Err(VersionControlError::WorkingChangesBlockSwitch {
+                    branch: name.to_string(),
+                });
+            }
+            // Safe: without Working Changes it only replaces and removes files of the last
+            // commit; ignored files like `.cache/` stay. Without filters, every file is
+            // written word for word as the commit has it (as `write_commit_to` does), also
+            // where the machine's Git configuration converts line ends.
+            repository
+                .checkout_tree(
+                    target.as_object(),
+                    Some(CheckoutBuilder::new().safe().disable_filters(true)),
+                )
+                .map_err(failed)?;
+        }
+        repository
+            .set_head(&format!("{BRANCH_REFERENCE}{name}"))
+            .map_err(failed)
+    }
+}
+
+/// The last commit of the current branch; `None` before its first commit.
+fn head_commit(repository: &Repository) -> Result<Option<Commit<'_>>, git2::Error> {
+    match repository.head() {
+        Ok(head) => head.peel_to_commit().map(Some),
+        Err(error) if error.code() == ErrorCode::UnbornBranch => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Name of the branch `HEAD` names, also before its first commit; `None` on a detached
+/// `HEAD`.
+fn current_branch(repository: &Repository) -> Result<Option<String>, git2::Error> {
+    let head = repository.find_reference("HEAD")?;
+    Ok(head
+        .symbolic_target()
+        .and_then(|target| target.strip_prefix(BRANCH_REFERENCE))
+        .map(str::to_string))
+}
+
+/// The local branch `name`, if there is one.
+fn find_branch<'repository>(
+    repository: &'repository Repository,
+    name: &str,
+) -> Result<Option<Branch<'repository>>, git2::Error> {
+    match repository.find_branch(name, BranchType::Local) {
+        Ok(branch) => Ok(Some(branch)),
+        Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The name of a local branch as text.
+fn branch_name(branch: &Branch<'_>) -> Result<String, git2::Error> {
+    Ok(String::from_utf8_lossy(branch.name_bytes()?).into_owned())
+}
+
+/// Checks `name` by the rules of Git for the name of a branch (`git check-ref-format
+/// --branch`) and says which one it breaks, as a sentence for the UI.
+fn check_branch_name(name: &str) -> Result<(), &'static str> {
+    if name.is_empty() {
+        return Err("Der Name ist leer.");
+    }
+    if name.ends_with(char::is_whitespace) {
+        return Err("Der Name darf nicht mit einem Leerzeichen enden.");
+    }
+    if name.starts_with(char::is_whitespace) {
+        return Err("Der Name darf nicht mit einem Leerzeichen beginnen.");
+    }
+    if name.contains(char::is_whitespace) {
+        return Err("Der Name darf keine Leerzeichen enthalten.");
+    }
+    if name.contains("..") {
+        return Err("Der Name darf nicht „..“ enthalten.");
+    }
+    // The characters Git never allows in the name of a reference.
+    if let Some(character) = name
+        .chars()
+        .find(|character| "~^:?*[\\".contains(*character))
+    {
+        return Err(match character {
+            '~' => "Der Name darf das Zeichen „~“ nicht enthalten.",
+            '^' => "Der Name darf das Zeichen „^“ nicht enthalten.",
+            ':' => "Der Name darf das Zeichen „:“ nicht enthalten.",
+            '?' => "Der Name darf das Zeichen „?“ nicht enthalten.",
+            '*' => "Der Name darf das Zeichen „*“ nicht enthalten.",
+            '[' => "Der Name darf das Zeichen „[“ nicht enthalten.",
+            _ => "Der Name darf das Zeichen „\\“ nicht enthalten.",
+        });
+    }
+    if name.contains(char::is_control) {
+        return Err("Der Name darf keine Steuerzeichen enthalten.");
+    }
+    if name.starts_with('-') {
+        return Err("Der Name darf nicht mit „-“ beginnen.");
+    }
+    if name.ends_with('.') {
+        return Err("Der Name darf nicht mit „.“ enden.");
+    }
+    if name.ends_with('/') {
+        return Err("Der Name darf nicht mit „/“ enden.");
+    }
+    if name.starts_with('/') {
+        return Err("Der Name darf nicht mit „/“ beginnen.");
+    }
+    if name.contains("//") {
+        return Err("Der Name darf nicht „//“ enthalten.");
+    }
+    if name.split('/').any(|part| part.starts_with('.')) {
+        return Err("Kein Teil des Namens darf mit „.“ beginnen.");
+    }
+    if name.split('/').any(|part| part.ends_with(".lock")) {
+        return Err("Kein Teil des Namens darf mit „.lock“ enden.");
+    }
+    if name.contains("@{") {
+        return Err("Der Name darf nicht „@{“ enthalten.");
+    }
+    if name == "@" {
+        return Err("Der Name darf nicht nur „@“ sein.");
+    }
+    if name == "HEAD" {
+        return Err("„HEAD“ ist als Name eines Branch nicht erlaubt.");
+    }
+    // Every rule of libgit2 that the ones above do not name.
+    if !Branch::name_is_valid(name).unwrap_or(false) {
+        return Err("Git lässt diesen Namen nicht zu.");
+    }
+    Ok(())
+}
+
+/// Turns an error of libgit2 while reading or changing a branch in `project_folder` into its
+/// neutral form.
+fn branch_failed(project_folder: &Path) -> impl Fn(git2::Error) -> VersionControlError + Copy {
+    move |error| VersionControlError::Branch {
+        folder: project_folder.to_path_buf(),
+        message: error.message().to_string(),
     }
 }
 

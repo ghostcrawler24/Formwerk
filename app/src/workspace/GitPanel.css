@@ -99,3 +99,47 @@
   color: var(--dim);
   overflow-wrap: anywhere;
 }
+
+/* The Model Branches (#360): one row per branch, the current one in the text colour and
+   marked, the others dim; „Neuer Branch…“ below them. */
+.git-branches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.git-branch {
+  display: block;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--dim);
+  cursor: context-menu;
+}
+
+.git-branch[aria-current="true"] {
+  color: var(--text);
+}
+
+.git-branch[aria-current="true"]::after {
+  content: " ●";
+  color: var(--accent);
+}
+
+.git-branch:hover,
+.git-branch:focus-visible {
+  color: var(--accent);
+}
+
+.git-refusal {
+  color: var(--danger);
+}
+
+.git-actions {
+  padding: 6px 12px 12px;
+}

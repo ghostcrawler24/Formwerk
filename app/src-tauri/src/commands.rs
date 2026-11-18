@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use application_orchestrator::ModelBranch;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
@@ -317,6 +318,23 @@ backend_commands! {
     /// everything is created. It changes nothing. An error without an open project or if the
     /// folder or the last commit could not be read.
     fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
+
+    /// The Model Branches of the open project (#360), sorted by name, the current one marked;
+    /// before the first Model Commit only `main` without a commit.
+    fn branches() -> Result<Vec<ModelBranch>, ErrorMessage> => branches();
+
+    /// „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
+    /// branch and makes it the current one; the Working Changes and Undo Steps come along.
+    /// Answers with the Model Branches after it. Nothing is created if the name breaks a rule
+    /// of Git or exists already (the message says which), or before the first Model Commit.
+    fn create_branch(name: String) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => create_branch(&name);
+
+    /// „Wechseln“ (#360): makes `name` the current branch and loads the project again from
+    /// its last commit, as opening does: the Undo Steps are empty, an open AI Change Set
+    /// lapses with „Branch gewechselt“, the Zwischenablage stays. Working Changes block it
+    /// (the message says so); answers with the state of the project on the other branch.
+    fn switch_branch(name: String) -> Result<ProjectState, ErrorMessage> => switch_branch(&name);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

@@ -48,6 +48,42 @@ pub trait VersionControl {
         commit_id: &str,
         target_folder: &Path,
     ) -> Result<(), VersionControlError>;
+
+    /// Name of the current branch, also before its first commit; `None` if the project
+    /// folder is on no branch (for Git a detached `HEAD`, made by hand).
+    fn current_branch(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;
+
+    /// Every branch of the project folder, sorted by name. The current branch before its
+    /// first commit is listed too, without a commit.
+    fn branches(&self, project_folder: &Path) -> Result<Vec<BranchInfo>, VersionControlError>;
+
+    /// Creates the branch `name` at the commit `start_commit`, or at the last commit of the
+    /// current branch. The current branch and the project folder stay as they are. The name
+    /// is checked by the rules of version control; an invalid or existing one is an error
+    /// with a message for the UI. Before the first commit there is nothing to start from.
+    fn create_branch(
+        &self,
+        project_folder: &Path,
+        name: &str,
+        start_commit: Option<&str>,
+    ) -> Result<(), VersionControlError>;
+
+    /// Makes `name` the current branch and writes the state of its last commit into the
+    /// project folder; files that `.gitignore` excludes stay as they are. Working Changes
+    /// block it, unless the branch is on the same commit as the current one: then the folder
+    /// stays as it is and the Working Changes come along (as with a new branch).
+    fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError>;
+}
+
+/// One branch in [`VersionControl::branches`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchInfo {
+    /// Name of the branch, e.g. `main` or `variante`.
+    pub name: String,
+    /// ID of its last commit; `None` for the current branch before its first commit.
+    pub commit_id: Option<String>,
+    /// Whether it is the current branch.
+    pub is_current: bool,
 }
 
 /// What [`VersionControl::ensure_repository`] found or did.
@@ -96,6 +132,37 @@ pub enum VersionControlError {
         /// What went wrong, as the implementation reports it.
         message: String,
     },
+    /// The name is no valid name of a branch; nothing was created.
+    BranchName {
+        /// The name as given.
+        name: String,
+        /// Which rule it breaks, a sentence for the UI.
+        reason: String,
+    },
+    /// A branch of that name exists already; nothing was created.
+    BranchExists {
+        /// The name as given.
+        name: String,
+    },
+    /// No branch of that name exists.
+    BranchMissing {
+        /// The name as given.
+        name: String,
+    },
+    /// Before the first commit there is no state a new branch could start from.
+    NoCommitYet,
+    /// Working Changes block the switch to `branch`; nothing was changed.
+    WorkingChangesBlockSwitch {
+        /// The branch that was to become the current one.
+        branch: String,
+    },
+    /// A branch could not be read, created or switched to.
+    Branch {
+        /// The project folder.
+        folder: PathBuf,
+        /// What went wrong, as the implementation reports it.
+        message: String,
+    },
 }
 
 impl fmt::Display for VersionControlError {
@@ -124,6 +191,28 @@ impl fmt::Display for VersionControlError {
             Self::CommitState { commit_id, message } => write!(
                 formatter,
                 "Der Stand des Commits {commit_id} ließ sich nicht lesen: {message}"
+            ),
+            Self::BranchName { name, reason } => write!(
+                formatter,
+                "„{name}“ ist kein gültiger Name für einen Branch: {reason}"
+            ),
+            Self::BranchExists { name } => {
+                write!(formatter, "Einen Branch „{name}“ gibt es schon.")
+            }
+            Self::BranchMissing { name } => {
+                write!(formatter, "Einen Branch „{name}“ gibt es nicht.")
+            }
+            Self::NoCommitYet => {
+                formatter.write_str("Ein neuer Branch braucht einen ersten Model Commit.")
+            }
+            Self::WorkingChangesBlockSwitch { branch } => write!(
+                formatter,
+                "Der Branch „{branch}“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+            ),
+            Self::Branch { folder, message } => write!(
+                formatter,
+                "Der Branch in „{}“ ließ sich nicht lesen oder ändern: {message}",
+                folder.display()
             ),
         }
     }

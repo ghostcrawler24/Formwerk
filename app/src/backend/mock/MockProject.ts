@@ -11,6 +11,7 @@ import type {
   ChangeResult,
   ComponentEntry,
   ErrorMessage,
+  ModelBranch,
   ProjectDiagnostic,
   ProjectState,
   RenovationFilter,
@@ -19,6 +20,13 @@ import type {
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
 import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attributes";
+import {
+  NO_COMMIT_YET,
+  branchExists,
+  branchMissing,
+  branchNameError,
+  switchBlocked,
+} from "./Branches";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
@@ -180,6 +188,15 @@ function misfitKey(error: ProjectDiagnostic): string {
 ${error.message}`;
 }
 
+/** A Model Commit of the mock on a branch: its ID and the state it holds. */
+interface MockCommit {
+  readonly id: string;
+  readonly state: MockProjectState;
+}
+
+/** ID of the commit a folder opened without Working Changes stands on. */
+const OPENED_COMMIT_ID = "0".repeat(40);
+
 /** Most Undo Steps kept, as in the core; with one more, the oldest falls out. */
 const MAX_UNDO_STEPS = 100;
 
@@ -208,6 +225,12 @@ export class MockProject {
    * `null` before the first one. A folder opened without Working Changes counts as committed.
    */
   #committed: MockProjectState | null;
+  /**
+   * The Model Branches (#360) by name, each with its last Model Commit (`null` before the
+   * first one), and the name of the current one, whose commit is {@link #committed}.
+   */
+  readonly #branches = new Map<string, MockCommit | null>();
+  #currentBranch = "main";
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
@@ -239,6 +262,10 @@ export class MockProject {
       lockedForAi: mockLockedForAi(contents.components),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
+    this.#branches.set(
+      this.#currentBranch,
+      this.#committed === null ? null : { id: OPENED_COMMIT_ID, state: this.#committed },
+    );
   }
 
   /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
@@ -246,9 +273,79 @@ export class MockProject {
     return workingChanges(this.#committed, this.#state);
   }
 
-  /** A Model Commit of the state now: the Working Changes start anew from it. */
-  committed(): void {
+  /**
+   * A Model Commit `commitId` of the state now on the current branch: the Working Changes
+   * start anew from it.
+   */
+  committed(commitId: string): void {
     this.#committed = this.#state;
+    this.#branches.set(this.#currentBranch, { id: commitId, state: this.#state });
+  }
+
+  /** The Model Branches sorted by name, like the core (#360). */
+  branches(): ModelBranch[] {
+    return [...this.#branches]
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .map(([name, commit]) => ({
+        name,
+        commitId: commit?.id ?? null,
+        current: name === this.#currentBranch,
+      }));
+  }
+
+  /**
+   * „Neuer Branch“: the branch `name` at the last commit of the current one becomes the
+   * current one; the state, its Working Changes and the Undo Steps stay. The core's message
+   * for an invalid or existing name or before the first commit.
+   */
+  createBranch(name: string): ModelBranch[] | string {
+    const nameError = branchNameError(name);
+    if (nameError !== null) {
+      return nameError;
+    }
+    if (this.#branches.has(name)) {
+      return branchExists(name);
+    }
+    const commit = this.#branches.get(this.#currentBranch) ?? null;
+    if (commit === null) {
+      return NO_COMMIT_YET;
+    }
+    this.#branches.set(name, commit);
+    this.#currentBranch = name;
+    return this.branches();
+  }
+
+  /**
+   * „Wechseln“: the state of the last commit of `name` becomes the state of the project,
+   * without Undo Steps, as after opening it; the session's Pen Sets and Umbau-Filter stay.
+   * Working Changes block it; the core's message then. The current branch changes nothing.
+   */
+  switchBranch(name: string): ProjectState | string {
+    if (!this.#branches.has(name)) {
+      return branchMissing(name);
+    }
+    if (name === this.#currentBranch) {
+      return this.answer();
+    }
+    // Rückgängig back to the commit gives its state again: no Working Changes, like Git.
+    if (this.#state !== this.#committed) {
+      return switchBlocked(name);
+    }
+    const commit = this.#branches.get(name) ?? null;
+    if (commit === null) {
+      return branchMissing(name);
+    }
+    this.#currentBranch = name;
+    this.#committed = commit.state;
+    this.#undoSteps = [];
+    this.#redoSteps = [];
+    this.#state = commit.state;
+    this.#folders.set(this.folder, {
+      project: commit.state.project,
+      workingChanges: false,
+      components: this.components === undefined ? undefined : [...this.components],
+    });
+    return this.answer();
   }
 
   /** The state of the project now. */

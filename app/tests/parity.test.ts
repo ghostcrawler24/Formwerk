@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type {
   ChangeResult,
   ErrorMessage,
+  ModelBranch,
   ProjectState,
   Result,
   SceneOpening,
@@ -45,9 +46,10 @@ const GOLDEN_FILES = import.meta.glob<GoldenFile>("./parity/*.json", {
 
 /**
  * A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`,
- * `modelCommit` and `workingChanges` with their own data (#357).
+ * `modelCommit` and `workingChanges` with their own data (#357), the Model Branches with
+ * theirs and `switchBranch` with a project state (#360).
  */
-type Played = (...args: unknown[]) => Promise<Result<ChangeResult | null, ErrorMessage>>;
+type Played = (...args: unknown[]) => Promise<Result<unknown, ErrorMessage>>;
 
 /**
  * What `backend`, a mock without any project, answers to the calls of `golden` after creating
@@ -59,13 +61,18 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
   for (const { call, args } of golden.steps) {
     const method = (backend as unknown as Record<string, Played>)[call].bind(backend);
     // „Kopieren“ (#325) answers without a change; a Model Commit by whether it was made, as
-    // its ID differs, and the Working Changes as they are (#357).
-    const view = (data: ChangeResult | null) =>
+    // its ID differs, and the Working Changes as they are (#357); the Model Branches without
+    // the IDs of their commits, switching with the state of the project (#360).
+    const view = (data: unknown) =>
       call === "modelCommit"
         ? null
-        : call === "workingChanges" || data === null
-          ? data
-          : changeView(data);
+        : call === "branches" || call === "createBranch"
+          ? branchesView(data as ModelBranch[])
+          : call === "switchBranch"
+            ? stateView(data as ProjectState)
+            : call === "workingChanges" || data === null
+              ? data
+              : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
@@ -231,6 +238,15 @@ function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unkno
   return result.status === "ok"
     ? { status: "ok", data: view(result.data) }
     : { status: "error", error: { message: result.error.message } };
+}
+
+/** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */
+function branchesView(branches: ModelBranch[]): unknown {
+  return branches.map(({ name, commitId, current }) => ({
+    name,
+    hasCommit: commitId !== null,
+    current,
+  }));
 }
 
 /** What the mock must answer of a change like the core. */

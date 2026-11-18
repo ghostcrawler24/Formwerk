@@ -1,0 +1,349 @@
+//! Model Branches of the open project (#360), at Seam B (ADR 0001): creating a branch and
+//! switching to another one, with a temporary project folder, the real Project Kernel and
+//! real libgit2. Switching loads the project again as opening it does: the Undo Steps are
+//! empty, an open AI Change Set lapses with „Branch gewechselt“, and the Zwischenablage
+//! stays. Like `model_commit.rs`, this test program hides the machine's Git configuration
+//! and sets the author in each repository.
+
+use std::sync::{Arc, Mutex};
+
+use ai_provider::ScriptedProvider;
+use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
+use application_orchestrator::{ModelBranch, Orchestrator, OrchestratorError, ParameterSetting};
+use project_kernel::{ProvenanceDecision, load_project};
+
+mod support;
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, folder_contents,
+    hide_machine_git_configuration, set_test_author, wall_from, walls_on,
+};
+
+#[test]
+fn a_new_project_is_on_main_without_a_commit_and_a_branch_needs_a_first_model_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    assert_eq!(
+        orchestrator.branches().unwrap(),
+        [ModelBranch {
+            name: "main".to_string(),
+            commit_id: None,
+            current: true,
+        }]
+    );
+    let error = orchestrator.create_branch("variante").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Ein neuer Branch braucht einen ersten Model Commit."
+    );
+}
+
+#[test]
+fn a_new_branch_becomes_the_current_one_and_the_working_changes_and_undo_steps_come_along() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let commit = head(&orchestrator);
+    raise_wall_to_3_m(&mut orchestrator);
+
+    let branches = orchestrator.create_branch("variante").unwrap();
+
+    assert_eq!(
+        branches,
+        [
+            branch("main", &commit, false),
+            branch("variante", &commit, true)
+        ]
+    );
+    assert_eq!(orchestrator.branches().unwrap(), branches);
+    assert_eq!(changed_entities(&orchestrator), ["wall-001"]);
+    assert_eq!(
+        orchestrator.project_state().unwrap().undo.as_deref(),
+        Some("Einstellungen ändern")
+    );
+}
+
+#[test]
+fn an_invalid_or_existing_name_creates_no_branch_and_says_why() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+
+    let invalid = orchestrator.create_branch("neue variante").unwrap_err();
+    let existing = orchestrator.create_branch("main").unwrap_err();
+
+    assert_eq!(
+        invalid.to_string(),
+        "„neue variante“ ist kein gültiger Name für einen Branch: Der Name darf keine Leerzeichen enthalten."
+    );
+    assert_eq!(existing.to_string(), "Einen Branch „main“ gibt es schon.");
+    assert_eq!(
+        orchestrator
+            .branches()
+            .unwrap()
+            .iter()
+            .map(|branch| branch.name.as_str())
+            .collect::<Vec<_>>(),
+        ["main"]
+    );
+}
+
+#[test]
+fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischenablage() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let on_main = project_files(folder.path());
+    orchestrator.create_branch("variante").unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 3.0], [4.0, 3.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Zweite Wand").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    orchestrator.model_commit("Wand höher").unwrap();
+    let on_variante = project_files(folder.path());
+    orchestrator
+        .copy_to_clipboard(&["wall-002".to_string()])
+        .unwrap();
+    let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
+
+    let state = orchestrator.switch_branch("main").unwrap();
+
+    assert_eq!(walls_on(&state, &storey), ["wall-001"]);
+    assert_eq!(state.undo, None);
+    assert_eq!(state.undo_steps, Vec::<String>::new());
+    assert_eq!(
+        orchestrator.undo().unwrap_err(),
+        OrchestratorError::NothingToUndo
+    );
+    assert_eq!(project_files(folder.path()), on_main);
+    assert_eq!(changed_entities(&orchestrator), Vec::<String>::new());
+    assert_eq!(
+        orchestrator
+            .branches()
+            .unwrap()
+            .iter()
+            .map(|branch| (branch.name.as_str(), branch.current))
+            .collect::<Vec<_>>(),
+        [("main", true), ("variante", false)]
+    );
+    // The Zwischenablage belongs to the session: wall-002 of `variante` goes into `main`.
+    assert_accepted(&orchestrator.paste_from_clipboard(&storey).unwrap());
+    assert_eq!(
+        walls_on(&orchestrator.project_state().unwrap(), &storey).len(),
+        2
+    );
+
+    orchestrator.model_commit("Eingefügt").unwrap();
+    let state = orchestrator.switch_branch("variante").unwrap();
+
+    assert_eq!(walls_on(&state, &storey), ["wall-001", "wall-002"]);
+    assert_eq!(project_files(folder.path()), on_variante);
+}
+
+#[test]
+fn working_changes_block_the_switch_and_nothing_changes() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    let before = project_files(folder.path());
+
+    let error = orchestrator.switch_branch("main").unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "Der Branch „main“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+    );
+    assert_eq!(project_files(folder.path()), before);
+    assert_eq!(current_branch(&orchestrator), "variante");
+    assert_eq!(
+        orchestrator.project_state().unwrap().undo.as_deref(),
+        Some("Einstellungen ändern")
+    );
+}
+
+#[test]
+fn switching_to_an_unknown_branch_names_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+
+    let error = orchestrator.switch_branch("gibtsnicht").unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "Einen Branch „gibtsnicht“ gibt es nicht."
+    );
+}
+
+/// The open AI Change Set lapses first, so its Provenance Log stays on the branch it was
+/// made on: the file is a Working Change of that branch, which blocks the switch until it
+/// is committed (#361 adds committing or discarding it in the dialog).
+#[test]
+fn an_open_ai_change_set_lapses_with_branch_gewechselt_into_the_branch_it_was_made_on() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
+    orchestrator.add_ai_provider(
+        "fake",
+        "Fake",
+        Arc::new(
+            ScriptedProvider::from_json(&format!(
+                r#"[ {{ "toolCalls": [{}] }}, {{ "text": "Fertig." }} ]"#,
+                propose_wall_on(&storey)
+            ))
+            .unwrap(),
+        ),
+    );
+    let orchestrator = Mutex::new(orchestrator);
+    let end = run_ai_order(
+        &orchestrator,
+        &AiOrder {
+            text: "Lege eine Wand an".to_string(),
+            mode: AiMode::Approval,
+            provider: None,
+            model: Some("modell-x".to_string()),
+        },
+        &AiCancel::new(),
+    );
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let mut orchestrator = orchestrator.into_inner().unwrap();
+    assert!(orchestrator.ai_open_set().is_some());
+
+    let error = orchestrator.switch_branch("main").unwrap_err();
+
+    assert!(orchestrator.ai_open_set().is_none());
+    let logs = load_project(folder.path()).unwrap();
+    let [log] = logs.provenance_logs() else {
+        panic!("one Provenance Log: {:?}", logs.provenance_logs());
+    };
+    let entry = &log.entries()[0].result.entries[0];
+    assert_eq!(entry.decision, ProvenanceDecision::Rejected);
+    assert_eq!(
+        entry.message.as_deref(),
+        Some("verfallen: Branch gewechselt")
+    );
+    assert_eq!(
+        error.to_string(),
+        "Der Branch „main“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+    );
+    assert_eq!(current_branch(&orchestrator), "variante");
+
+    orchestrator.model_commit("KI-Auftrag verfallen").unwrap();
+    orchestrator.switch_branch("main").unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert!(
+        load_project(folder.path())
+            .unwrap()
+            .provenance_logs()
+            .is_empty()
+    );
+}
+
+/// „Änderung vorschlagen“ of a wall from (0, 6) to (4, 6) on the Storey `storey`, as JSON for
+/// the script.
+fn propose_wall_on(storey: &str) -> String {
+    format!(
+        r#"{{ "name": "propose_change", "arguments": {{ "change": {{
+            "type": "createWall", "baseStorey": "{storey}",
+            "start": [0, 6], "end": [4, 6],
+            "parameters": [
+                {{ "key": "height", "value": 2.8 }},
+                {{ "key": "thickness", "value": 0.24 }}
+            ]
+        }} }} }}"#
+    )
+}
+
+/// A new project in `folder` with the wall wall-001 from (0, 0) to (4, 0), 2.8 m high, in its
+/// first Model Commit on `main`.
+fn committed_project_with_a_wall(
+    user_data: &UserDataFolder,
+    folder: &ProjectFixture,
+) -> Orchestrator {
+    let mut orchestrator = orchestrator(user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Erste Wand").unwrap();
+    orchestrator
+}
+
+/// „Einstellungen ändern“: wall-001 gets the height 3 m.
+fn raise_wall_to_3_m(orchestrator: &mut Orchestrator) {
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &["wall-001".to_string()],
+                &[ParameterSetting::number("height", 3.0)],
+            )
+            .unwrap(),
+    );
+}
+
+fn branch(name: &str, commit_id: &str, current: bool) -> ModelBranch {
+    ModelBranch {
+        name: name.to_string(),
+        commit_id: Some(commit_id.to_string()),
+        current,
+    }
+}
+
+/// ID of the last commit of the current branch.
+fn head(orchestrator: &Orchestrator) -> String {
+    orchestrator
+        .branches()
+        .unwrap()
+        .into_iter()
+        .find(|branch| branch.current)
+        .and_then(|branch| branch.commit_id)
+        .expect("a current branch with a commit")
+}
+
+fn current_branch(orchestrator: &Orchestrator) -> String {
+    orchestrator
+        .branches()
+        .unwrap()
+        .into_iter()
+        .find(|branch| branch.current)
+        .expect("a current branch")
+        .name
+}
+
+/// Every file of the project in `folder` with its bytes, without the repository and
+/// `.cache/`.
+fn project_files(folder: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    folder_contents(folder)
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".git/") && !path.starts_with(".cache/"))
+        .collect()
+}
+
+/// IDs of the entities in the Working Changes.
+fn changed_entities(orchestrator: &Orchestrator) -> Vec<String> {
+    orchestrator
+        .working_changes()
+        .unwrap()
+        .entries
+        .into_iter()
+        .map(|entry| entry.entity_id)
+        .collect()
+}
+
+fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
+    hide_machine_git_configuration();
+    support::orchestrator_with(FakeEngine::new(), user_data)
+}

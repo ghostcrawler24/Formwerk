@@ -55,6 +55,7 @@ import type {
   WallSplit,
   WallTrim,
   WorkingChanges,
+  ModelBranch,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { mockComponentList } from "./MockComponents";
@@ -726,15 +727,44 @@ export class MockBackendClient implements BackendClient {
         workingChanges: false,
         components: project.components === undefined ? undefined : [...project.components],
       });
-      project.committed();
       this.#commitCount += 1;
-      return { commitId: this.#commitCount.toString(16).padStart(40, "0") };
+      const commitId = this.#commitCount.toString(16).padStart(40, "0");
+      project.committed(commitId);
+      return { commitId };
     });
   }
 
   /** The Working Changes since the last Model Commit (#357), see `mock/WorkingChanges.ts`. */
   workingChanges(): Promise<Result<WorkingChanges, ErrorMessage>> {
     return this.#query((project) => project.workingChanges());
+  }
+
+  /** The Model Branches of the open project (#360), see {@link MockProject.branches}. */
+  branches(): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => project.branches());
+  }
+
+  /** „Neuer Branch“ (#360), see {@link MockProject.createBranch}. */
+  createBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.createBranch(name);
+      return typeof branches === "string" ? failure(branches) : branches;
+    });
+  }
+
+  /**
+   * „Wechseln“ (#360), see {@link MockProject.switchBranch}: like the core, an open AI Change
+   * Set lapses and the Zwischenablage stays.
+   */
+  switchBranch(name: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const current = project.branches().find((branch) => branch.current)?.name;
+      if (current !== name && project.branches().some((branch) => branch.name === name)) {
+        this.#ai.discardSet();
+      }
+      const state = project.switchBranch(name);
+      return typeof state === "string" ? failure(state) : state;
+    });
   }
 
   /** „Geschosse ändern“, see {@link changeStoreys}. */

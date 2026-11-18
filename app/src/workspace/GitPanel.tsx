@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import type { ProjectState } from "../backend/BackendClient";
+import { GitBranches } from "./GitBranches";
 import { GitWorkingChanges } from "./GitWorkingChanges";
 import type { SelectionTargets } from "./SelectionTarget";
 import "./GitPanel.css";
@@ -20,23 +21,29 @@ export const GIT_TAB = "Git";
 /**
  * The panel „Git“ (#357) at the left, in its own tab: the parts of the project's version
  * control one below the other, each folding in and out ({@link GitPart}). First the Working
- * Changes ({@link GitWorkingChanges}); the branches and the history follow as parts of their
- * own.
+ * Changes ({@link GitWorkingChanges}), then the Model Branches ({@link GitBranches}, #360);
+ * the history follows as a part of its own.
  *
  * `project` is the state of the open project; a new one after every change, Rückgängig and
- * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it.
+ * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
+ * `onChanged` takes the state of the project after a switch of branch.
  */
 export function GitPanel({
   project,
   targets,
+  onChanged,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
+  onChanged: (state: ProjectState) => void;
 }) {
   return (
     <div className="git-panel">
       <GitPart title="Working Changes">
         <GitWorkingChanges project={project} targets={targets} />
+      </GitPart>
+      <GitPart title="Branches">
+        <GitBranches project={project} onChanged={onChanged} />
       </GitPart>
     </div>
   );

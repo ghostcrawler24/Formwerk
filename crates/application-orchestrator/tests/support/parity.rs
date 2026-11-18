@@ -17,7 +17,9 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use application_orchestrator::{ChangeResult, ErrorMessage, Orchestrator, ProjectState};
+use application_orchestrator::{
+    ChangeResult, ErrorMessage, ModelBranch, Orchestrator, ProjectState,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
@@ -115,6 +117,24 @@ fn play(
             .map(|changes| serde_json::to_value(changes).expect("Working Changes are JSON"))
             .map_err(ErrorMessage::from);
     }
+    // The Model Branches (#360) answer without the IDs of their commits, which differ from
+    // run to run; switching answers with the state of the project on the other branch.
+    if method == "branches" || method == "createBranch" {
+        let branches = if method == "branches" {
+            orchestrator.branches()
+        } else {
+            orchestrator.create_branch(&arg::<String>(args, 0))
+        };
+        return branches
+            .map(|branches| branches_view(&branches))
+            .map_err(ErrorMessage::from);
+    }
+    if method == "switchBranch" {
+        return orchestrator
+            .switch_branch(&arg::<String>(args, 0))
+            .map(|state| state_view(&state))
+            .map_err(ErrorMessage::from);
+    }
     let result = match method {
         "createWall" => orchestrator.create_wall(&arg(args, 0)),
         "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
@@ -159,6 +179,21 @@ fn play(
     result
         .map(|result| change_view(&result))
         .map_err(ErrorMessage::from)
+}
+
+/// The Model Branches as the mock answers them: name, whether the branch has a commit (not
+/// its ID) and whether it is the current one.
+fn branches_view(branches: &[ModelBranch]) -> Value {
+    branches
+        .iter()
+        .map(|branch| {
+            json!({
+                "name": branch.name,
+                "hasCommit": branch.commit_id.is_some(),
+                "current": branch.current,
+            })
+        })
+        .collect()
 }
 
 /// The argument `index` of a call; a missing one is `null`, e.g. an optional step name.

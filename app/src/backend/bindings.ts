@@ -410,6 +410,46 @@ async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
 }
 },
 /**
+ * The Model Branches of the open project (#360), sorted by name, the current one marked;
+ * before the first Model Commit only `main` without a commit.
+ */
+async branches() : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branches") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
+ * branch and makes it the current one; the Working Changes and Undo Steps come along.
+ * Answers with the Model Branches after it. Nothing is created if the name breaks a rule
+ * of Git or exists already (the message says which), or before the first Model Commit.
+ */
+async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_branch", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Wechseln“ (#360): makes `name` the current branch and loads the project again from
+ * its last commit, as opening does: the Undo Steps are empty, an open AI Change Set
+ * lapses with „Branch gewechselt“, the Zwischenablage stays. Working Changes block it
+ * (the message says so); answers with the state of the project on the other branch.
+ */
+async switchBranch(name: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("switch_branch", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
@@ -2423,6 +2463,22 @@ export type LineTypeScale =
  * Metres in the model: the dashes have their true length.
  */
 "model"
+/**
+ * One Model Branch of the open project.
+ */
+export type ModelBranch = { 
+/**
+ * Name of the branch, e.g. `main` or `variante`.
+ */
+name: string; 
+/**
+ * ID of its last commit; `None` for `main` before the first Model Commit.
+ */
+commitId: string | null; 
+/**
+ * Whether it is the current branch, the one the project folder shows.
+ */
+current: boolean }
 /**
  * A Model Commit that was made.
  */

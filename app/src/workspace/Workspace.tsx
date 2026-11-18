@@ -23,6 +23,7 @@ import {
 } from "./ComponentListPanel";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
+import { CurrentBranchButton } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
@@ -418,6 +419,7 @@ function workspaceRegistrations({
           counters={countersText(
             shownDiagnostics(project.diagnostics, inputAids.environment.hints),
           )}
+          branch={<CurrentBranchButton project={project} panel={GIT_PANEL} />}
         />
       ),
     },
@@ -441,7 +443,9 @@ function workspaceRegistrations({
       icon: "git",
       // The tab „Git“ (#357); the Ebenen stand under „Panels“.
       tab: GIT_TAB,
-      component: <GitPanel project={project} targets={selectionTargets} />,
+      component: (
+        <GitPanel project={project} targets={selectionTargets} onChanged={onChanged} />
+      ),
     },
     {
       id: LAYERS_PANEL,

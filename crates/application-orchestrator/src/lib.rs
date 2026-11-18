@@ -19,7 +19,8 @@
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
 //! `cad_attributes.rs` (the CAD Attributes and „Attribute ändern“, on the same path),
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
-//! `model_commit.rs` (the Model Commit) and `criteria.rs` („nach Kriterien auswählen“,
+//! `model_commit.rs` (the Model Commit), `working_changes.rs` (the Working Changes),
+//! `branches.rs` (the Model Branches: creating, switching) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
@@ -47,6 +48,7 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod branches;
 mod cad_attributes;
 mod calendar;
 mod changes;
@@ -90,6 +92,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
+pub use branches::ModelBranch;
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
 };
