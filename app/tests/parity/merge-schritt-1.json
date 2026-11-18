@@ -163,7 +163,8 @@
     {
       "call": "modelCommit",
       "args": [
-        "Erste Wand"
+        "Erste Wand",
+        ""
       ],
       "answer": {
         "status": "ok",
@@ -305,7 +306,8 @@
     {
       "call": "modelCommit",
       "args": [
-        "Dicker"
+        "Dicker",
+        ""
       ],
       "answer": {
         "status": "ok",
@@ -513,7 +515,8 @@
     {
       "call": "modelCommit",
       "args": [
-        "Höher"
+        "Höher",
+        ""
       ],
       "answer": {
         "status": "ok",

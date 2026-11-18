@@ -3603,19 +3603,19 @@ fn merge_schritt_1() {
         "Merge Schritt 1 (#364): wie bei „Merge ohne Widerspruch“, aber die Höhe von main wird in Schritt 1 zurückgenommen (der Eintrag ist danach entschieden, die Wand steht im Ergebnis wie im gemeinsamen Stand, nur mit der Dicke von variante), dann wieder behalten (die Antwort ist änderbar), schließlich zurückgenommen und abgeschlossen. Eine Antwort auf einen Eintrag, den es nicht gibt, wird abgewiesen.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
-            call("modelCommit", json!(["Erste Wand"])),
+            call("modelCommit", json!(["Erste Wand", ""])),
             call("createBranch", json!(["variante"])),
             call(
                 "changeObjectParameters",
                 json!([["wall-001"], [{ "key": "thickness", "value": 0.3 }]]),
             ),
-            call("modelCommit", json!(["Dicker"])),
+            call("modelCommit", json!(["Dicker", ""])),
             call("switchBranch", json!(["main"])),
             call(
                 "changeObjectParameters",
                 json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
             ),
-            call("modelCommit", json!(["Höher"])),
+            call("modelCommit", json!(["Höher", ""])),
             call("mergeStart", json!(["variante"])),
             call("mergeAnswer", json!(["chg:wall-001", "revert"])),
             call("mergeAnswer", json!(["chg:wall-001", "keep"])),
