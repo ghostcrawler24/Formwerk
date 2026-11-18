@@ -9,6 +9,7 @@ use super::{
     kind_of,
 };
 use crate::record_diff::{ParameterState, parameter_changes};
+use serde_json::Value;
 
 /// An entry of a step before its status.
 pub(super) struct RawItem {
@@ -67,6 +68,18 @@ pub(super) fn side_items(base: &Records, side: &Records) -> Vec<RawItem> {
             Some(_) => {}
         }
     }
+    let follows = followers(base, side, &items);
+    items.retain(|item| {
+        item.kind != MergeItemKind::Updated || !follows.contains_key(&item.entity_id)
+    });
+    for item in &mut items {
+        item.members.extend(
+            follows
+                .iter()
+                .filter(|(_, row)| **row == item.entity_id)
+                .map(|(id, _)| id.clone()),
+        );
+    }
     let mut both = base.clone();
     both.extend(side.iter().map(|(id, record)| (id.clone(), record.clone())));
     let mut items: Vec<RawItem> = items
@@ -107,6 +120,7 @@ fn item(
         entity_id: id.to_string(),
         host_id: record.host().map(str::to_string),
         component_kind: kind_of(record),
+        members: shown.clone(),
         shown,
         parameter_changes,
         conflicts: Vec::new(),
@@ -133,7 +147,7 @@ pub(super) fn with_status(
         let mut hosts = out.iter().filter(|other| {
             ancestors
                 .iter()
-                .any(|ancestor| other.shown.contains(ancestor))
+                .any(|ancestor| other.members.contains(ancestor))
         });
         let forced_by = hosts
             .clone()
@@ -188,7 +202,7 @@ pub(super) fn after_step1(base: &Records, target: &Records, step1: &[MergeItem])
         if !taken_back {
             continue;
         }
-        for id in &item.shown {
+        for id in &item.members {
             match base.get(id) {
                 Some(record) => {
                     records.insert(id.clone(), record.clone());
@@ -279,36 +293,15 @@ pub(super) fn result_records(
             continue;
         }
         let id = &item.entity_id;
+        // The components that changed only because of this entry come along.
+        for follower in item.members.iter().filter(|id| !item.shown.contains(id)) {
+            merge_record(follower, base, target, incoming, &mut records);
+        }
         match item.kind {
             MergeItemKind::Created => {
                 records.insert(id.clone(), incoming[id].clone());
             }
-            MergeItemKind::Updated => {
-                let merged = merge(
-                    base.get(id).map(|record| &record.json),
-                    target.get(id).map(|record| &record.json),
-                    incoming.get(id).map(|record| &record.json),
-                    &mut Vec::new(),
-                );
-                let record = match (merged, target.get(id)) {
-                    (None, _) => None,
-                    (Some(json), Some(now)) if same(Some(&json), Some(&now.json)) => {
-                        Some(now.clone())
-                    }
-                    (Some(json), _) if same(Some(&json), Some(&incoming[id].json)) => {
-                        Some(incoming[id].clone())
-                    }
-                    (Some(json), now) => Some(Record {
-                        path: now.unwrap_or(&incoming[id]).path.clone(),
-                        json,
-                        text: None,
-                    }),
-                };
-                match record {
-                    Some(record) => records.insert(id.clone(), record),
-                    None => records.remove(id),
-                };
-            }
+            MergeItemKind::Updated => merge_record(id, base, target, incoming, &mut records),
             MergeItemKind::Deleted => {
                 let mut gone = item.shown.clone();
                 gone.extend(descendants(id, &records));
@@ -319,6 +312,127 @@ pub(super) fn result_records(
         }
     }
     records
+}
+
+/// The component `id` in `records` as the three-way merge of the three sides.
+fn merge_record(
+    id: &str,
+    base: &Records,
+    target: &Records,
+    incoming: &Records,
+    records: &mut Records,
+) {
+    let merged = merge(
+        base.get(id).map(|record| &record.json),
+        target.get(id).map(|record| &record.json),
+        incoming.get(id).map(|record| &record.json),
+        &mut Vec::new(),
+    );
+    let record = match (merged, target.get(id), incoming.get(id)) {
+        (None, _, _) => None,
+        (Some(json), Some(now), _) if same(Some(&json), Some(&now.json)) => Some(now.clone()),
+        (Some(json), _, Some(other)) if same(Some(&json), Some(&other.json)) => Some(other.clone()),
+        (Some(json), now, other) => Some(Record {
+            path: now
+                .or(other)
+                .map(|record| record.path.clone())
+                .unwrap_or_default(),
+            json,
+            text: None,
+        }),
+    };
+    match record {
+        Some(record) => records.insert(id.to_string(), record),
+        None => records.remove(id),
+    };
+}
+
+/// The components that changed only because of another entry, by the ID of that entry's
+/// component: a join of a partner wall that is gone only because the wall was deleted, or
+/// there only because a new wall came. They belong to the row of that wall, not to a row of
+/// their own.
+fn followers(base: &Records, side: &Records, items: &[MergeItem]) -> BTreeMap<String, String> {
+    let mut follows = BTreeMap::new();
+    for (id, now) in side {
+        let Some(old) = base.get(id) else { continue };
+        if same(Some(&old.json), Some(&now.json)) {
+            continue;
+        }
+        let joined = joined_walls(&old.json);
+        let row = items
+            .iter()
+            .filter(|item| item.kind == MergeItemKind::Deleted)
+            .find(|item| {
+                let gone = |wall: &str| item.shown.iter().any(|shown| shown == wall);
+                joined.iter().any(|wall| gone(wall))
+                    && same(Some(&without_joins(&old.json, gone)), Some(&now.json))
+            });
+        if let Some(row) = row {
+            follows.insert(id.clone(), row.entity_id.clone());
+        }
+    }
+    for (id, now) in side {
+        let Some(old) = base.get(id) else { continue };
+        if follows.contains_key(id) || same(Some(&old.json), Some(&now.json)) {
+            continue;
+        }
+        let fresh = |wall: &str| !base.contains_key(wall) && side.contains_key(wall);
+        let added = joined_walls(&now.json).into_iter().find(|wall| fresh(wall));
+        if let Some(added) = added
+            && same(Some(&without_joins(&now.json, fresh)), Some(&old.json))
+            && items
+                .iter()
+                .any(|item| item.kind == MergeItemKind::Created && item.entity_id == added)
+        {
+            follows.insert(id.clone(), added);
+        }
+    }
+    follows
+}
+
+/// The walls `json` is joined to (`references.connections`).
+fn joined_walls(json: &Value) -> Vec<String> {
+    let mut walls = Vec::new();
+    if let Some(connections) = json
+        .pointer("/references/connections")
+        .and_then(Value::as_object)
+    {
+        for joins in connections.values().filter_map(Value::as_array) {
+            for join in joins {
+                if let Some(wall) = join.get("wallRef").and_then(Value::as_str) {
+                    walls.push(wall.to_string());
+                }
+            }
+        }
+    }
+    walls
+}
+
+/// `json` without the joins to the walls `drop` is true for, and without `connections` if
+/// none is left.
+fn without_joins(json: &Value, drop: impl Fn(&str) -> bool) -> Value {
+    let mut json = json.clone();
+    if let Some(references) = json.get_mut("references").and_then(Value::as_object_mut)
+        && let Some(connections) = references
+            .get_mut("connections")
+            .and_then(Value::as_object_mut)
+    {
+        for joins in connections.values_mut() {
+            if let Some(joins) = joins.as_array_mut() {
+                joins.retain(|join| {
+                    !join
+                        .get("wallRef")
+                        .and_then(Value::as_str)
+                        .is_some_and(&drop)
+                });
+            }
+        }
+        connections.retain(|_, joins| joins.as_array().is_none_or(|joins| !joins.is_empty()));
+        if connections.is_empty() {
+            references.remove("connections");
+        }
+    }
+    json
 }
 
 /// The hosts of the component `id` in `records`, from its own up to the topmost.

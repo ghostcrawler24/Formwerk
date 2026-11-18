@@ -3,6 +3,7 @@ import { useState } from "react";
 import type {
   ErrorMessage,
   MergeEntry,
+  MergeAnswer,
   MergeEntryStatus,
   MergeResultOperation,
   MergeState,
@@ -31,6 +32,12 @@ const KIND_WORDS: Record<MergeEntry["kind"], string> = {
   updated: "geändert",
   deleted: "gelöscht",
 };
+
+/** The answers of a row of step 1: the change of the target stays or is taken back. */
+const STEP1_CHOICES: readonly (readonly [MergeAnswer, string])[] = [
+  ["keep", "Behalten"],
+  ["revert", "Zurücknehmen"],
+];
 
 /** How the result names what it makes of a component against the common state. */
 const RESULT_WORDS: Record<MergeResultOperation, string> = {
@@ -131,7 +138,13 @@ export function MergeTab({
               Die Änderungen von {merge.target} seit dem gemeinsamen Stand: behalten oder
               zurücknehmen.
             </p>
-            <MergeEntries name="Schritt 1" entries={merge.step1} />
+            <MergeEntries
+              name="Schritt 1"
+              entries={merge.step1}
+              choices={STEP1_CHOICES}
+              busy={busy}
+              onAnswer={(key, choice) => void answer(() => backend.mergeAnswer(key, choice))}
+            />
             <div className="merge-actions">
               <button
                 type="button"
@@ -215,7 +228,19 @@ export function MergeTab({
 }
 
 /** The entries of a step, each with its answer, and the parameters its branch changed. */
-function MergeEntries({ name, entries }: { name: string; entries: readonly MergeEntry[] }) {
+function MergeEntries({
+  name,
+  entries,
+  choices = [],
+  busy = false,
+  onAnswer,
+}: {
+  name: string;
+  entries: readonly MergeEntry[];
+  choices?: readonly (readonly [MergeAnswer, string])[];
+  busy?: boolean;
+  onAnswer?: (key: string, answer: MergeAnswer) => void;
+}) {
   if (entries.length === 0) {
     return <p className="merge-hint">Keine Änderungen seit dem gemeinsamen Stand.</p>;
   }
@@ -227,6 +252,22 @@ function MergeEntries({ name, entries }: { name: string; entries: readonly Merge
             {`${entryTitle(entry)} (${statusText(entry.status)})`}
           </span>
           <Parameters entityId={entry.entityId} parameters={entry.parameters} />
+          {onAnswer === undefined || (entry.status.status !== "open" && entry.status.status !== "decided") ? null : (
+            <span className="merge-choices">
+              {choices.map(([choice, label]) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  aria-pressed={entry.status.status === "decided" && entry.status.answer === choice}
+                  onClick={() => onAnswer(entry.key, choice)}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+          )}
           {entry.conflicts.length === 0 ? null : (
             <ul className="merge-parameters" aria-label={`Widersprüche von ${entry.entityId}`}>
               {entry.conflicts.map((conflict) => (
@@ -278,7 +319,7 @@ function statusText(status: MergeEntryStatus): string {
     case "locked":
       return `kommt nach ${status.blocker}`;
     case "dropped":
-      return `entfällt mit ${status.host}`;
+      return `entfällt wegen ${status.host}`;
     case "decided":
       return {
         keep: "behalten",

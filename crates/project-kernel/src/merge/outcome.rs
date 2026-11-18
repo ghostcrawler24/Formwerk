@@ -36,7 +36,7 @@ pub(super) fn result(
         .step1
         .iter()
         .chain(&state.step2)
-        .flat_map(|item| &item.shown)
+        .flat_map(|item| &item.members)
         .collect();
     let entries = changed
         .into_iter()

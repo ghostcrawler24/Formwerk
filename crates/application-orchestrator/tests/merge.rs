@@ -123,6 +123,37 @@ fn a_merge_without_a_contradiction_ends_in_a_merge_commit_with_both_branches_as_
 }
 
 #[test]
+fn a_change_taken_back_in_step_one_leaves_the_common_state_of_that_wall_in_the_project() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    orchestrator.merge_start("variante").unwrap();
+
+    // The height of main is taken back; the thickness of variante is taken.
+    let state = orchestrator
+        .merge_answer("chg:wall-001", MergeAnswer::Revert)
+        .unwrap();
+    assert_eq!(
+        state.step1[0].status,
+        MergeEntryStatus::Decided {
+            answer: MergeAnswer::Revert
+        }
+    );
+    orchestrator
+        .merge_answer("chg:wall-001", MergeAnswer::Take)
+        .unwrap();
+    let state = orchestrator.merge_finish().unwrap();
+
+    let wall = &state.scenes[0].walls[0];
+    assert_eq!((wall.height, wall.thickness), (2.8, 0.3));
+    let provenance = merge_provenance(folder.path());
+    assert_eq!(
+        provenance["answers"]["step1"][0]["decision"],
+        Value::from("revert")
+    );
+}
+
+#[test]
 fn working_changes_block_the_start_of_a_merge() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");

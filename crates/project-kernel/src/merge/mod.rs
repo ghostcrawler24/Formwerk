@@ -144,6 +144,9 @@ pub struct MergeItem {
     host_id: Option<String>,
     component_kind: ComponentKind,
     shown: Vec<String>,
+    /// `shown` and the components that changed only because of this entry (a join of a
+    /// partner wall), which belong to its row.
+    members: Vec<String>,
     parameter_changes: Vec<ParameterChange>,
     conflicts: Vec<ParameterConflict>,
     status: MergeItemStatus,

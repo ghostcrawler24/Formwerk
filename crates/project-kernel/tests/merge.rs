@@ -237,6 +237,130 @@ fn a_change_taken_back_in_step_one_and_one_not_taken_in_step_two_stay_out_of_the
     );
 }
 
+#[test]
+fn a_height_taken_back_stands_as_in_the_common_state_and_step_two_is_counted_again() {
+    let mut session = start("hoehe-auf-beiden-seiten");
+
+    // Both sides changed the height: a contradiction in step 2.
+    let state = session.state();
+    assert_eq!(state.step2()[0].conflicts().len(), 1);
+
+    session.answer("chg:wall-001", MergeAnswer::Revert).unwrap();
+    let state = session.state();
+    assert_eq!(
+        state.step1()[0].status(),
+        &MergeItemStatus::Decided(MergeAnswer::Revert)
+    );
+    // The target stands as in the common state, so only the incoming change is left.
+    assert!(state.step2()[0].conflicts().is_empty());
+    assert_eq!(
+        parameters(state.step2()[0].parameter_changes()),
+        [("parameters.height".to_string(), set(2.8), set(3.2))]
+    );
+
+    // An answer is changeable until the finish; the contradiction is back.
+    session.answer("chg:wall-001", MergeAnswer::Keep).unwrap();
+    assert_eq!(session.state().step2()[0].conflicts().len(), 1);
+}
+
+#[test]
+fn a_new_wall_taken_back_takes_its_new_window_with_it() {
+    let mut session = start("neue-wand-mit-fenster");
+
+    let state = session.state();
+    let keys: Vec<(&str, &MergeItemStatus)> = state
+        .step1()
+        .iter()
+        .map(|item| (item.key(), item.status()))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("new:wall-002", &MergeItemStatus::Open),
+            (
+                "new:window-001",
+                &MergeItemStatus::Locked {
+                    blocker: "wall-002".to_string()
+                }
+            ),
+        ],
+        "the join of wall-001 to the new wall is no row of its own"
+    );
+
+    session.answer("new:wall-002", MergeAnswer::Revert).unwrap();
+    let state = session.state();
+    assert_eq!(
+        state.step1()[1].status(),
+        &MergeItemStatus::Dropped {
+            host: "wall-002".to_string()
+        }
+    );
+    assert!(state.step1_done());
+
+    session.take_all_without_conflict();
+    let outcome = session.finish("2026-11-19T10:12:00Z", "k3f9").unwrap();
+    let written = written(&outcome);
+    let paths: Vec<(&str, bool)> = written
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.is_some()))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("objects/wall-001/object.json", true),
+            ("objects/wall-002/object.json", false),
+            ("objects/wall-002/window-001.json", false),
+            ("provenance/merge/2026-11-19T10-12-00Z-k3f9.json", true),
+        ],
+        "new wall and new window of the target are removed again"
+    );
+    // The wall-001 has the join of the target no more: the common state plus the incoming change.
+    assert!(
+        !written[0].1.as_ref().unwrap().contains("connections"),
+        "{:?}",
+        written[0]
+    );
+    assert!(written[0].1.as_ref().unwrap().contains("0.36"));
+}
+
+#[test]
+fn a_deleted_wall_with_its_join_to_a_partner_wall_is_one_row() {
+    let mut session = start("wand-loeschen-mit-anschluss");
+
+    let state = session.state();
+    assert_eq!(
+        state
+            .step1()
+            .iter()
+            .map(|item| (item.key(), item.kind()))
+            .collect::<Vec<_>>(),
+        [("del:wall-002", MergeItemKind::Deleted)],
+        "the join lost on wall-001 belongs to the row of wall-002"
+    );
+
+    session.answer("del:wall-002", MergeAnswer::Revert).unwrap();
+    session.take_all_without_conflict();
+    let state = session.state();
+    let result = state.result().expect("both steps are done");
+    assert_eq!(
+        result
+            .entries()
+            .iter()
+            .map(|entry| (entry.entity_id().to_string(), entry.operation()))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-001".to_string(), MergeResultOperation::Updated),
+            ("wall-002".to_string(), MergeResultOperation::Unchanged),
+        ]
+    );
+    let result_wall = &result.entries()[0];
+    assert_eq!(
+        parameters(result_wall.parameter_changes()),
+        [("parameters.thickness".to_string(), set(0.3), set(0.36))],
+        "the join stands as in the common state again"
+    );
+}
+
 /// A merge of `variante` into `main` of the case `name`.
 fn start(name: &str) -> MergeSession {
     let folder = case(name);

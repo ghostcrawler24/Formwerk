@@ -98,3 +98,14 @@
   padding: 8px 12px;
   border-top: 1px solid var(--line);
 }
+
+.merge-choices {
+  display: flex;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.merge-choices .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}

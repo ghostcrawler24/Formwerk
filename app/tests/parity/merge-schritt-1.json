@@ -1,0 +1,1033 @@
+{
+  "about": "Merge Schritt 1 (#364): wie bei „Merge ohne Widerspruch“, aber die Höhe von main wird in Schritt 1 zurückgenommen (der Eintrag ist danach entschieden, die Wand steht im Ergebnis wie im gemeinsamen Stand, nur mit der Dicke von variante), dann wieder behalten (die Antwort ist änderbar), schließlich zurückgenommen und abgeschlossen. Eine Antwort auf einen Eintrag, den es nicht gibt, wird abgewiesen.",
+  "folder": "merge-schritt-1",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "merge-schritt-1",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "merge-schritt-1",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Erste Wand"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          },
+          {
+            "name": "variante",
+            "hasCommit": true,
+            "current": true
+          }
+        ]
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "wall-001"
+        ],
+        [
+          {
+            "key": "thickness",
+            "value": 0.3
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "merge-schritt-1",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.3,
+                    "height": 2.8,
+                    "referenceOffset": 0.15,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.15
+                      ],
+                      [
+                        4.0,
+                        -0.15
+                      ],
+                      [
+                        4.0,
+                        0.15
+                      ],
+                      [
+                        0.0,
+                        0.15
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Dicker"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "switchBranch",
+      "args": [
+        "main"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "merge-schritt-1",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "wall-001"
+        ],
+        [
+          {
+            "key": "height",
+            "value": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "merge-schritt-1",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Höher"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "mergeStart",
+      "args": [
+        "variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": false,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001",
+        "revert"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "revert"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001",
+        "keep"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-999",
+        "revert"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Einen Eintrag „chg:wall-999“ gibt es in diesem Merge nicht."
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001",
+        "revert"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "revert"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001",
+        "take"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "revert"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": true,
+          "result": {
+            "entries": [
+              {
+                "entityId": "wall-001",
+                "name": "Wand",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "parameters.thickness",
+                    "before": {
+                      "state": "set",
+                      "value": 0.24
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": 0.3
+                    }
+                  }
+                ]
+              }
+            ],
+            "report": [],
+            "canFinish": true
+          }
+        }
+      }
+    },
+    {
+      "call": "mergeFinish",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "merge-schritt-1",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.3,
+                  "height": 2.8,
+                  "referenceOffset": 0.15,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.15
+                    ],
+                    [
+                      4.0,
+                      -0.15
+                    ],
+                    [
+                      4.0,
+                      0.15
+                    ],
+                    [
+                      0.0,
+                      0.15
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "mergeState",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    }
+  ]
+}
