@@ -3627,3 +3627,52 @@ fn merge_schritt_1() {
         ],
     );
 }
+
+#[test]
+fn merge_mit_widerspruch() {
+    check_parity(
+        "merge-mit-widerspruch",
+        "Merge mit Widerspruch (#365): eine Wand, Model Commit; in variante 3.2 m hoch und \
+         0.3 m dick, in main 3 m hoch, je committet. Nach „Alle behalten“ zeigt Schritt 2 die \
+         Höhe als Widerspruch; „Alle ohne Widerspruch übernehmen“ lässt ihn offen, die Wand als \
+         Ganzes übernehmen geht nicht, und es gibt noch kein Ergebnis. „Wie Ziel“, dann „wie \
+         hereinkommend“ an der Höhe ergibt die Wand mit Höhe und Dicke aus variante; „zurücknehmen“ \
+         in Schritt 1 lässt den Widerspruch verschwinden, nur noch „übernehmen“; wieder \
+         „behalten“ und „wie hereinkommend“, dann der Abschluss.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.2 }, { "key": "thickness", "value": 0.3 }]]),
+            ),
+            call("modelCommit", json!(["Höher und dicker", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("modelCommit", json!(["Höher", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeAnswer", json!(["chg:wall-001", "take"])),
+            call(
+                "mergeAnswer",
+                json!(["chg:wall-001|parameters.height", "target"]),
+            ),
+            call(
+                "mergeAnswer",
+                json!(["chg:wall-001|parameters.height", "incoming"]),
+            ),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["chg:wall-001", "keep"])),
+            call(
+                "mergeAnswer",
+                json!(["chg:wall-001|parameters.height", "incoming"]),
+            ),
+            call("mergeFinish", json!([])),
+        ],
+    );
+}

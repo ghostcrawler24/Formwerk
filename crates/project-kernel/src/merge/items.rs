@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use super::three_way::{merge, same};
+use super::three_way::{merge, merge_decided, same};
 use super::{
-    MergeAnswer, MergeItem, MergeItemKind, MergeItemStatus, ParameterConflict, Record, Records,
-    kind_of,
+    MergeAnswer, MergeItem, MergeItemKind, MergeItemStatus, PARAMETER, ParameterConflict, Record,
+    Records, kind_of,
 };
 use crate::record_diff::{ParameterState, parameter_changes};
 use serde_json::Value;
@@ -130,7 +130,8 @@ fn item(
 
 /// The entries `items` with their status from the `answers` under `prefix`: an entry comes up
 /// only once the entries of its hosts are decided, and drops out if one of them `removes`
-/// its host.
+/// its host. An entry with contradictions has the answers per parameter (`<key>|<path>`) and
+/// is taken once every contradiction is answered.
 pub(super) fn with_status(
     items: Vec<RawItem>,
     answers: &BTreeMap<String, MergeAnswer>,
@@ -144,6 +145,11 @@ pub(super) fn with_status(
         ..
     } in items
     {
+        for conflict in &mut item.conflicts {
+            conflict.answer = answers
+                .get(&format!("{prefix}{}{PARAMETER}{}", item.key, conflict.path))
+                .copied();
+        }
         let mut hosts = out.iter().filter(|other| {
             ancestors
                 .iter()
@@ -161,7 +167,17 @@ pub(super) fn with_status(
                 blocker: blocker.entity_id.clone(),
             },
             // A contradiction waits for an answer per parameter.
-            (None, None) if !item.conflicts.is_empty() => MergeItemStatus::Open,
+            (None, None) if !item.conflicts.is_empty() => {
+                if item
+                    .conflicts
+                    .iter()
+                    .all(|conflict| conflict.answer.is_some())
+                {
+                    MergeItemStatus::Decided(MergeAnswer::Take)
+                } else {
+                    MergeItemStatus::Open
+                }
+            }
             (None, None) => answers
                 .get(&format!("{prefix}{}", item.key))
                 .map_or(MergeItemStatus::Open, |answer| {
@@ -270,6 +286,7 @@ pub(super) fn incoming_items(
                         base: ParameterState::Missing,
                         target: ParameterState::Set(other.json.clone()),
                         incoming: ParameterState::Set(incoming[&id].json.clone()),
+                        answer: None,
                     });
                 }
             }
@@ -280,7 +297,8 @@ pub(super) fn incoming_items(
     (items, against)
 }
 
-/// The records of the result: the target after step 1 with every entry of step 2 taken.
+/// The records of the result: the target after step 1 with every entry of step 2 taken, a
+/// contradicting parameter as answered.
 pub(super) fn result_records(
     base: &Records,
     target: &Records,
@@ -295,13 +313,26 @@ pub(super) fn result_records(
         let id = &item.entity_id;
         // The components that changed only because of this entry come along.
         for follower in item.members.iter().filter(|id| !item.shown.contains(id)) {
-            merge_record(follower, base, target, incoming, &mut records);
+            merge_record(follower, base, target, incoming, &mut records, &|_| false);
         }
         match item.kind {
             MergeItemKind::Created => {
-                records.insert(id.clone(), incoming[id].clone());
+                // The same new ID with a different record „wie Ziel“ keeps the target's.
+                if item
+                    .conflicts
+                    .iter()
+                    .all(|conflict| conflict.takes_incoming())
+                {
+                    records.insert(id.clone(), incoming[id].clone());
+                }
             }
-            MergeItemKind::Updated => merge_record(id, base, target, incoming, &mut records),
+            MergeItemKind::Updated => {
+                merge_record(id, base, target, incoming, &mut records, &|path| {
+                    item.conflicts
+                        .iter()
+                        .any(|conflict| conflict.path == path && conflict.takes_incoming())
+                })
+            }
             MergeItemKind::Deleted => {
                 let mut gone = item.shown.clone();
                 gone.extend(descendants(id, &records));
@@ -314,19 +345,22 @@ pub(super) fn result_records(
     records
 }
 
-/// The component `id` in `records` as the three-way merge of the three sides.
+/// The component `id` in `records` as the three-way merge of the three sides, a
+/// contradiction whose path `takes_incoming` with the incoming value.
 fn merge_record(
     id: &str,
     base: &Records,
     target: &Records,
     incoming: &Records,
     records: &mut Records,
+    takes_incoming: &dyn Fn(&str) -> bool,
 ) {
-    let merged = merge(
+    let merged = merge_decided(
         base.get(id).map(|record| &record.json),
         target.get(id).map(|record| &record.json),
         incoming.get(id).map(|record| &record.json),
         &mut Vec::new(),
+        takes_incoming,
     );
     let record = match (merged, target.get(id), incoming.get(id)) {
         (None, _, _) => None,

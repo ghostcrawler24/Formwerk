@@ -92,7 +92,9 @@ pub enum MergeEntryStatus {
     },
 }
 
-/// An answer to an entry: keep or revert in step 1, take or skip in step 2.
+/// An answer to an entry: keep or revert in step 1, take or skip in step 2; to a
+/// contradiction of step 2 per parameter „wie Ziel“ (`target`) or „wie hereinkommend“
+/// (`incoming`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum MergeAnswer {
@@ -100,9 +102,12 @@ pub enum MergeAnswer {
     Revert,
     Take,
     Skip,
+    Target,
+    Incoming,
 }
 
-/// A parameter both branches changed to different values: a contradiction.
+/// A parameter both branches changed to different values: a contradiction, answered under
+/// the key `<entry key>|<path>`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ParameterConflict {
@@ -111,6 +116,8 @@ pub struct ParameterConflict {
     pub base: ParameterState,
     pub target: ParameterState,
     pub incoming: ParameterState,
+    /// `target` or `incoming`, once answered.
+    pub answer: Option<MergeAnswer>,
 }
 
 /// The result of a merge against the common state, with the kernel's check.
@@ -227,7 +234,8 @@ impl Orchestrator {
         Ok(self.merge.as_ref().map(merge_state))
     }
 
-    /// Answers the entry `key` of the merge; see [`MergeSession::answer`].
+    /// Answers the entry `key` of the merge, a contradiction per parameter under
+    /// `<key>|<path>`; see [`MergeSession::answer`].
     pub fn merge_answer(
         &mut self,
         key: &str,
@@ -406,6 +414,7 @@ impl From<&MergeItem> for MergeEntry {
                     base: conflict.base().into(),
                     target: conflict.target().into(),
                     incoming: conflict.incoming().into(),
+                    answer: conflict.answer().map(MergeAnswer::from),
                 })
                 .collect(),
             status: match item.status() {
@@ -431,6 +440,8 @@ impl From<MergeAnswer> for project_kernel::MergeAnswer {
             MergeAnswer::Revert => Self::Revert,
             MergeAnswer::Take => Self::Take,
             MergeAnswer::Skip => Self::Skip,
+            MergeAnswer::Target => Self::Target,
+            MergeAnswer::Incoming => Self::Incoming,
         }
     }
 }
@@ -442,6 +453,8 @@ impl From<project_kernel::MergeAnswer> for MergeAnswer {
             project_kernel::MergeAnswer::Revert => Self::Revert,
             project_kernel::MergeAnswer::Take => Self::Take,
             project_kernel::MergeAnswer::Skip => Self::Skip,
+            project_kernel::MergeAnswer::Target => Self::Target,
+            project_kernel::MergeAnswer::Incoming => Self::Incoming,
         }
     }
 }

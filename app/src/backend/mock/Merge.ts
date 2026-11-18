@@ -55,6 +55,9 @@ const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
 /** The core's message for an answer of step 2 before step 1 is done. */
 export const STEP_ONE_FIRST = "Erst Schritt 1 abschließen.";
 
+/** Between the key of an entry and the path of a contradiction in the key of an answer (#365). */
+const PARAMETER = "|";
+
 /** A merge of the incoming branch `source` into the current branch `target`. */
 export class MockMerge {
   readonly #sides: MockMergeSides;
@@ -83,20 +86,37 @@ export class MockMerge {
     return state;
   }
 
-  /** Answers the entry `key`; the core's message if it refuses, `null` otherwise. */
+  /**
+   * Answers the entry `key`, a contradiction per parameter under `<key>|<path>` with `target` or
+   * `incoming` (#365); the core's message if it refuses, `null` otherwise.
+   */
   answer(key: string, answer: MergeAnswer): string | null {
     const state = this.state();
     const stepOne = answer === "keep" || answer === "revert";
     if (!stepOne && !state.step1Done) {
       return STEP_ONE_FIRST;
     }
-    const entry = (stepOne ? state.step1 : state.step2).find((candidate) => candidate.key === key);
+    const split = key.indexOf(PARAMETER);
+    const entryKey = split < 0 ? key : key.slice(0, split);
+    const path = split < 0 ? null : key.slice(split + 1);
+    const unknown = `Einen Eintrag „${key}“ gibt es in diesem Merge nicht.`;
+    const entry = (stepOne ? state.step1 : state.step2).find((candidate) => candidate.key === entryKey);
     if (entry === undefined) {
-      return `Einen Eintrag „${key}“ gibt es in diesem Merge nicht.`;
+      return unknown;
     }
     if (entry.status.status === "locked" || entry.status.status === "dropped") {
       const blocker = entry.status.status === "locked" ? entry.status.blocker : entry.status.host;
       return `${entry.entityId} kommt erst nach ${blocker}.`;
+    }
+    const perParameter = answer === "target" || answer === "incoming";
+    if (path === null && !perParameter && entry.conflicts.length > 0) {
+      return `${entry.entityId} hat einen Widerspruch: pro Parameter „wie Ziel“ oder „wie hereinkommend“ wählen.`;
+    }
+    if (
+      (path === null) === perParameter ||
+      (path !== null && !entry.conflicts.some((conflict) => conflict.path === path))
+    ) {
+      return unknown;
     }
     this.#answers.set(`${stepOne ? "t:" : "i:"}${key}`, answer);
     if (stepOne) {
@@ -134,8 +154,14 @@ export class MockMerge {
     return derived.result;
   }
 
+  /** Drops the answers of step 2 whose entry or contradiction the changed step 1 took away. */
   #dropStaleStep2Answers(): void {
-    const keys = new Set(this.state().step2.map((entry) => `i:${entry.key}`));
+    const keys = new Set(
+      this.state().step2.flatMap((entry) => [
+        `i:${entry.key}`,
+        ...entry.conflicts.map((conflict) => `i:${entry.key}${PARAMETER}${conflict.path}`),
+      ]),
+    );
     for (const key of [...this.#answers.keys()]) {
       if (key.startsWith("i:") && !keys.has(key)) {
         this.#answers.delete(key);
@@ -263,7 +289,10 @@ function sideEntries(base: Records, side: Records): RawEntry[] {
     );
 }
 
-/** The entries with their status: hosts decide first, a removed host takes its subblocks. */
+/**
+ * The entries with their status: hosts decide first, a removed host takes its subblocks. An
+ * entry with contradictions has the answers per parameter and is taken once all are answered.
+ */
 function withStatus(
   entries: RawEntry[],
   answers: ReadonlyMap<string, MergeAnswer>,
@@ -275,16 +304,25 @@ function withStatus(
     const above = out.filter((other) => hosts.some((host) => other.shown.includes(host)));
     const forcedBy = above.find((other) => decided(other) && removes(other));
     const blocker = above.find((other) => !decided(other));
-    const answer = answers.get(`${prefix}${entry.key}`);
+    const conflicts = entry.conflicts.map((conflict) => ({
+      ...conflict,
+      answer: answers.get(`${prefix}${entry.key}${PARAMETER}${conflict.path}`) ?? null,
+    }));
+    const answer =
+      conflicts.length === 0
+        ? answers.get(`${prefix}${entry.key}`)
+        : conflicts.every((conflict) => conflict.answer !== null)
+          ? "take"
+          : undefined;
     const status: MergeEntryStatus =
       forcedBy !== undefined
         ? { status: "dropped", host: forcedBy.entityId }
         : blocker !== undefined
           ? { status: "locked", blocker: blocker.entityId }
-          : entry.conflicts.length > 0 || answer === undefined
+          : answer === undefined
             ? { status: "open" }
             : { status: "decided", answer };
-    out.push({ ...entry, status });
+    out.push({ ...entry, conflicts, status });
   }
   return out;
 }
@@ -360,6 +398,7 @@ function incomingEntries(
               base: { state: "missing" },
               target: stateOf(other.record.record ?? other.record.text),
               incoming: stateOf(incoming.get(id)!.record.record ?? incoming.get(id)!.record.text),
+              answer: null,
             },
           ],
         };
@@ -375,9 +414,27 @@ function incomingEntries(
 interface ResultRecord extends SideRecord {
   /** The record-like value of a wall both sides changed; left out, as `origin` has it. */
   readonly merged?: JsonValue;
+  /** Whether a contradiction at a path of the record was answered „wie hereinkommend“. */
+  readonly takesIncoming?: (path: string) => boolean;
 }
 
-/** The records of the result: the target after step 1 with every entry of step 2 taken. */
+/** Whether the contradiction of `entry` at `path` was answered „wie hereinkommend“. */
+function takesIncoming(entry: MergeEntry): (path: string) => boolean {
+  return (path) =>
+    entry.conflicts.some((conflict) => conflict.path === path && conflict.answer === "incoming");
+}
+
+/** The paths of the record-like value of a wall by the field of its scene data (#365). */
+const WALL_RECORD_PATHS: Readonly<Record<string, string>> = {
+  axis: "placement.axis",
+  height: "parameters.height",
+  thickness: "parameters.thickness",
+};
+
+/**
+ * The records of the result: the target after step 1 with every entry of step 2 taken, a
+ * contradicting parameter as answered.
+ */
 function resultRecords(
   base: Records,
   target: Records,
@@ -391,10 +448,13 @@ function resultRecords(
     }
     const id = entry.entityId;
     if (entry.kind === "created") {
-      records.set(id, incoming.get(id)!);
+      // The same new ID with a different record „wie Ziel“ keeps the target's.
+      if (entry.conflicts.every((conflict) => conflict.answer === "incoming")) {
+        records.set(id, incoming.get(id)!);
+      }
     } else if (entry.kind === "updated") {
       const now = target.get(id);
-      const json = merged(base.get(id), now, incoming.get(id), []);
+      const json = merged(base.get(id), now, incoming.get(id), [], takesIncoming(entry));
       if (json === undefined) {
         records.delete(id);
       } else if (now !== undefined && now.record.record !== null && sameJson(json, now.record.record)) {
@@ -402,7 +462,7 @@ function resultRecords(
       } else if (incoming.get(id)!.record.record === null || sameJson(json, incoming.get(id)!.record.record!)) {
         records.set(id, incoming.get(id)!);
       } else {
-        records.set(id, { ...(now ?? incoming.get(id)!), merged: json });
+        records.set(id, { ...(now ?? incoming.get(id)!), merged: json, takesIncoming: takesIncoming(entry) });
       }
     } else {
       for (const gone of [...entry.shown, ...descendants(id, records)]) {
@@ -496,7 +556,12 @@ function resultState(
           side.project.scenes
             .flatMap((candidate) => candidate.walls)
             .find((wall) => wall.entityId === id);
-        const wall = mergedWall(wallOf(sides.base), wallOf(sides.target), wallOf(sides.incoming));
+        const wall = mergedWall(
+          wallOf(sides.base),
+          wallOf(sides.target),
+          wallOf(sides.incoming),
+          (field) => now.takesIncoming?.(WALL_RECORD_PATHS[field] ?? field) ?? false,
+        );
         if (wall !== undefined) {
           scene.walls.push(wall);
           scene.meshes.push(...meshes.map((mesh) => rebuiltMesh(mesh, wall, wall.height)));
@@ -527,6 +592,7 @@ function mergedWall(
   base: SceneWall | undefined,
   target: SceneWall | undefined,
   incoming: SceneWall | undefined,
+  takesIncoming: (path: string) => boolean,
 ): SceneWall | undefined {
   const wall = merged3(
     base as unknown as JsonValue,
@@ -534,6 +600,7 @@ function mergedWall(
     incoming as unknown as JsonValue,
     [],
     [],
+    takesIncoming,
   );
   return wall as unknown as SceneWall | undefined;
 }
@@ -544,16 +611,18 @@ function merged(
   target: SideRecord | undefined,
   incoming: SideRecord | undefined,
   conflicts: ParameterConflict[],
+  takesIncoming: (path: string) => boolean = () => false,
 ): JsonValue | undefined {
   const value = (record: SideRecord | undefined) =>
     record === undefined ? undefined : (record.record.record ?? record.record.text);
-  return merged3(value(base), value(target), value(incoming), [], conflicts);
+  return merged3(value(base), value(target), value(incoming), [], conflicts, takesIncoming);
 }
 
 /**
  * The three-way merge of the kernel (`three_way.rs`): where only one side changed a value, its
- * value; objects key by key; where both changed it differently, the target's value and a
- * contradiction. A missing value is not `null`.
+ * value; objects key by key; where both changed it differently, a contradiction and the
+ * target's value, or the incoming one where `takesIncoming` its path. A missing value is not
+ * `null`.
  */
 function merged3(
   base: JsonValue | undefined,
@@ -561,6 +630,7 @@ function merged3(
   incoming: JsonValue | undefined,
   path: string[],
   conflicts: ParameterConflict[],
+  takesIncoming: (path: string) => boolean,
 ): JsonValue | undefined {
   const equal = (left: JsonValue | undefined, right: JsonValue | undefined) =>
     left === undefined || right === undefined ? left === right : sameJson(left, right);
@@ -579,20 +649,22 @@ function merged3(
     ];
     const out: { [key: string]: JsonValue } = {};
     for (const key of keys) {
-      const value = merged3(old[key], target[key], incoming[key], [...path, key], conflicts);
+      const value = merged3(old[key], target[key], incoming[key], [...path, key], conflicts, takesIncoming);
       if (value !== undefined) {
         out[key] = value;
       }
     }
     return out;
   }
+  const key = path.join(".");
   conflicts.push({
-    path: path.join("."),
+    path: key,
     base: stateOf(base),
     target: stateOf(target),
     incoming: stateOf(incoming),
+    answer: null,
   });
-  return target;
+  return takesIncoming(key) ? incoming : target;
 }
 
 function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {

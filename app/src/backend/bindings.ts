@@ -2620,9 +2620,11 @@ export type LineTypeScale =
  */
 "model"
 /**
- * An answer to an entry: keep or revert in step 1, take or skip in step 2.
+ * An answer to an entry: keep or revert in step 1, take or skip in step 2; to a
+ * contradiction of step 2 per parameter „wie Ziel“ (`target`) or „wie hereinkommend“
+ * (`incoming`).
  */
-export type MergeAnswer = "keep" | "revert" | "take" | "skip"
+export type MergeAnswer = "keep" | "revert" | "take" | "skip" | "target" | "incoming"
 /**
  * An entry of step 1 or step 2: one component a branch created, changed or deleted.
  */
@@ -3138,13 +3140,18 @@ export type ParameterChange = { path: string; before: ParameterState; after: Par
  */
 export type ParameterCondition = { key: string; values: (ParameterValue | null)[]; negated: boolean }
 /**
- * A parameter both branches changed to different values: a contradiction.
+ * A parameter both branches changed to different values: a contradiction, answered under
+ * the key `<entry key>|<path>`.
  */
 export type ParameterConflict = { 
 /**
  * Path of the parameter, empty for the whole record.
  */
-path: string; base: ParameterState; target: ParameterState; incoming: ParameterState }
+path: string; base: ParameterState; target: ParameterState; incoming: ParameterState; 
+/**
+ * `target` or `incoming`, once answered.
+ */
+answer: MergeAnswer | null }
 /**
  * One parameter of a Main Node, from which the UI builds its field.
  */

@@ -11,7 +11,7 @@ use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
     MergeAnswer, MergeEntryKind, MergeEntryStatus, MergeResultOperation, Orchestrator,
-    ParameterSetting,
+    ParameterSetting, ParameterState,
 };
 use git2::{Oid, Repository};
 use project_kernel::{ProvenanceDecision, load_project};
@@ -296,6 +296,84 @@ fn finishing_a_merge_lets_an_open_ai_change_set_lapse_with_merge_abgeschlossen()
         Some("verfallen: Merge abgeschlossen")
     );
     assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+}
+
+/// Both branches changed the height of wall-001 (#365): the contradiction waits for an
+/// answer per parameter; „wie hereinkommend“ writes the height of `variante`, the thickness
+/// only `variante` changed comes along.
+#[test]
+fn a_contradiction_answered_like_the_incoming_branch_writes_the_value_of_the_other_branch() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    set_wall_parameter(&mut orchestrator, "height", 3.2);
+    set_wall_parameter(&mut orchestrator, "thickness", 0.3);
+    orchestrator.model_commit("Höher und dicker", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    set_wall_parameter(&mut orchestrator, "height", 3.0);
+    orchestrator.model_commit("Höher", "").unwrap();
+    orchestrator.merge_start("variante").unwrap();
+    orchestrator.merge_keep_all().unwrap();
+
+    let state = orchestrator.merge_take_all_without_conflict().unwrap();
+
+    let entry = &state.step2[0];
+    assert_eq!(
+        entry
+            .conflicts
+            .iter()
+            .map(|conflict| (
+                conflict.path.as_str(),
+                conflict.target.clone(),
+                conflict.incoming.clone(),
+                conflict.answer
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            "parameters.height",
+            ParameterState::Set {
+                value: Value::from(3.0)
+            },
+            ParameterState::Set {
+                value: Value::from(3.2)
+            },
+            None
+        )]
+    );
+    assert_eq!(entry.status, MergeEntryStatus::Open);
+    assert!(state.result.is_none(), "the result waits for the answer");
+
+    let state = orchestrator
+        .merge_answer("chg:wall-001|parameters.height", MergeAnswer::Incoming)
+        .unwrap();
+    assert_eq!(
+        state.step2[0].conflicts[0].answer,
+        Some(MergeAnswer::Incoming)
+    );
+    assert!(state.result.is_some());
+    let state = orchestrator.merge_finish().unwrap();
+
+    let wall = &state.scenes[0].walls[0];
+    assert_eq!((wall.height, wall.thickness), (3.2, 0.3));
+    assert_eq!(
+        merge_provenance(folder.path())["answers"]["step2"],
+        serde_json::json!([{
+            "entityId": "wall-001",
+            "path": "parameters.height",
+            "decision": "incoming"
+        }])
+    );
+    let repository = Repository::open(folder.path()).unwrap();
+    assert_eq!(
+        repository
+            .head()
+            .unwrap()
+            .peel_to_commit()
+            .unwrap()
+            .message(),
+        Some("Merge variante in main\n\n- wall-001 parameters.height: wie variante\n")
+    );
 }
 
 /// „Änderung vorschlagen“ of a wall from (0, 6) to (4, 6) on the Storey `storey`, as JSON for

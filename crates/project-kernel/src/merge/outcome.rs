@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 
 use super::three_way::same;
 use super::{
-    MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry, MergeResultOperation,
-    MergeState, Records, Side, kind_of,
+    MergeAnswer, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
+    MergeResultOperation, MergeState, Records, Side, kind_of,
 };
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::record_diff::parameter_changes;
@@ -162,15 +162,28 @@ pub(super) fn finish(
     let result = state
         .result()
         .expect("the caller checked that the merge is done");
+    // A contradiction gives one answer per parameter, with its path.
     let answers = |items: &[super::MergeItem]| -> Vec<ProvenanceAnswer> {
         items
             .iter()
-            .filter_map(|item| match item.status {
-                MergeItemStatus::Decided(answer) => Some(ProvenanceAnswer {
+            .flat_map(|item| match item.status {
+                MergeItemStatus::Decided(_) if !item.conflicts.is_empty() => item
+                    .conflicts
+                    .iter()
+                    .filter_map(|conflict| {
+                        Some(ProvenanceAnswer {
+                            entity_id: item.entity_id.clone(),
+                            path: Some(conflict.path.clone()),
+                            decision: conflict.answer?.provenance_word(),
+                        })
+                    })
+                    .collect(),
+                MergeItemStatus::Decided(answer) => vec![ProvenanceAnswer {
                     entity_id: item.entity_id.clone(),
+                    path: None,
                     decision: answer.provenance_word(),
-                }),
-                _ => None,
+                }],
+                _ => Vec::new(),
             })
             .collect()
     };
@@ -206,19 +219,32 @@ pub(super) fn finish(
 }
 
 /// „Merge <source> in <target>“; after an empty line one line per answer that was not
-/// „behalten“ or „übernehmen“; after another the Validation Warnings of the result under
-/// `Warnungen:`, as the Model Commit lists them.
+/// „behalten“ or „übernehmen“ and one per contradiction („- wall-001 parameters.height: wie
+/// variante“); after another the Validation Warnings of the result under `Warnungen:`, as
+/// the Model Commit lists them.
 fn commit_message(info: &MergeInfo, state: &MergeState) -> String {
     let mut message = format!("Merge {} in {}\n", info.source, info.target);
     let listed: String = state
         .step1
         .iter()
         .chain(&state.step2)
-        .filter_map(|item| match item.status {
+        .flat_map(|item| match item.status {
             MergeItemStatus::Decided(answer) => answer
                 .listed()
-                .map(|word| format!("- {}: {word}\n", item.entity_id)),
-            _ => None,
+                .map(|word| format!("- {}: {word}\n", item.entity_id))
+                .into_iter()
+                .chain(item.conflicts.iter().filter_map(|conflict| {
+                    let branch = match conflict.answer? {
+                        MergeAnswer::Incoming => &info.source,
+                        _ => &info.target,
+                    };
+                    Some(match conflict.path.as_str() {
+                        "" => format!("- {}: wie {branch}\n", item.entity_id),
+                        path => format!("- {} {path}: wie {branch}\n", item.entity_id),
+                    })
+                }))
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
         })
         .collect();
     if !listed.is_empty() {
@@ -272,5 +298,8 @@ struct ProvenanceAnswers {
 #[serde(rename_all = "camelCase")]
 struct ProvenanceAnswer {
     entity_id: String,
+    /// The path of the parameter of an answer to a contradiction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
     decision: &'static str,
 }

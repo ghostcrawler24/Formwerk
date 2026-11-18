@@ -19,12 +19,14 @@
 //! orchestrator writes them with [`write_merge_outcome`].
 //!
 //! A component comes up only once its host is decided and drops out with its host (host
-//! before subblock). What M8 builds later finds its place here: answers per parameter for
-//! a contradiction (`conflicts`), a deletion against a change, renumbering a new ID both
-//! branches gave out, repairs of the result, Storeys and CAD Attributes. Until then a
-//! contradiction stays open and keeps step 2 from being done, so nothing is merged that the
-//! user did not decide. So far only 3D Objects are merged; every other record stays as the
-//! target has it.
+//! before subblock). A parameter both branches changed to different values is a
+//! contradiction (`conflicts`), answered per parameter „wie Ziel“ or „wie hereinkommend“
+//! under the key `<key>|<path>` while the other parameters of the component come along; the
+//! entry is taken once every contradiction is answered, and until then it keeps step 2 from
+//! being done. What M8 builds later finds its place here: a deletion against a change,
+//! renumbering a new ID both branches gave out, repairs of the result, Storeys and CAD
+//! Attributes. So far only 3D Objects are merged; every other record stays as the target has
+//! it.
 
 mod items;
 mod outcome;
@@ -73,8 +75,9 @@ pub struct MergeSession {
     answers: BTreeMap<String, MergeAnswer>,
 }
 
-/// An answer to an entry of step 1 (keep, revert) or step 2 (take, skip); the words of the
-/// Provenance file are `keep`, `revert`, `take` and `skip`.
+/// An answer to an entry of step 1 (keep, revert) or step 2 (take, skip), or to a
+/// contradiction of step 2 (target, incoming); the words of the Provenance file are `keep`,
+/// `revert`, `take`, `skip`, `target` and `incoming`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MergeAnswer {
     /// „Behalten“: the change of the target stays.
@@ -85,6 +88,10 @@ pub enum MergeAnswer {
     Take,
     /// „Nicht übernehmen“: the result stays as the target after step 1 has it.
     Skip,
+    /// „Wie Ziel“: a contradicting parameter keeps the value of the target.
+    Target,
+    /// „Wie hereinkommend“: a contradicting parameter takes the value of the incoming branch.
+    Incoming,
 }
 
 impl MergeAnswer {
@@ -95,6 +102,8 @@ impl MergeAnswer {
             Self::Revert => "revert",
             Self::Take => "take",
             Self::Skip => "skip",
+            Self::Target => "target",
+            Self::Incoming => "incoming",
         }
     }
 
@@ -102,7 +111,8 @@ impl MergeAnswer {
     /// brought; „behalten“ and „übernehmen“ are not listed.
     fn listed(self) -> Option<&'static str> {
         match self {
-            Self::Keep | Self::Take => None,
+            // A contradiction lists its answer per parameter with the branch.
+            Self::Keep | Self::Take | Self::Target | Self::Incoming => None,
             Self::Revert => Some("zurückgenommen"),
             Self::Skip => Some("nicht übernommen"),
         }
@@ -110,6 +120,10 @@ impl MergeAnswer {
 
     fn is_step1(self) -> bool {
         matches!(self, Self::Keep | Self::Revert)
+    }
+
+    fn is_per_parameter(self) -> bool {
+        matches!(self, Self::Target | Self::Incoming)
     }
 }
 
@@ -189,7 +203,8 @@ impl MergeItem {
         &self.parameter_changes
     }
 
-    /// The parameters both sides changed to different values (step 2 only).
+    /// The parameters both sides changed to different values (step 2 only), each with its
+    /// answer. The entry is decided, as taken, once every one is answered.
     pub fn conflicts(&self) -> &[ParameterConflict] {
         &self.conflicts
     }
@@ -207,14 +222,17 @@ impl MergeItem {
 }
 
 /// A parameter both branches changed since the common state, to different values: a
-/// contradiction, „wie Ziel“ or „wie hereinkommend“. Its path is empty if the whole record
-/// contradicts, e.g. the same new ID with different records.
+/// contradiction, „wie Ziel“ or „wie hereinkommend“. Missing (the value of the type) is a
+/// value of its own (ADR 0015). Its path is empty if the whole record contradicts, e.g. the
+/// same new ID with different records.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParameterConflict {
     path: String,
     base: ParameterState,
     target: ParameterState,
     incoming: ParameterState,
+    /// [`MergeAnswer::Target`] or [`MergeAnswer::Incoming`], once answered.
+    answer: Option<MergeAnswer>,
 }
 
 impl ParameterConflict {
@@ -232,6 +250,16 @@ impl ParameterConflict {
 
     pub fn incoming(&self) -> &ParameterState {
         &self.incoming
+    }
+
+    /// „Wie Ziel“ ([`MergeAnswer::Target`]) or „wie hereinkommend“
+    /// ([`MergeAnswer::Incoming`]), `None` while open.
+    pub fn answer(&self) -> Option<MergeAnswer> {
+        self.answer
+    }
+
+    fn takes_incoming(&self) -> bool {
+        self.answer == Some(MergeAnswer::Incoming)
     }
 }
 
@@ -362,6 +390,8 @@ pub enum MergeError {
     NotDone,
     /// The result has Validation Errors.
     ResultHasErrors { error_count: usize },
+    /// The entry has a contradiction, answered per parameter under `<key>|<path>`.
+    AnswerPerParameter { entity_id: String },
 }
 
 impl fmt::Display for MergeError {
@@ -384,6 +414,11 @@ impl fmt::Display for MergeError {
                 formatter,
                 "Das Ergebnis hat {error_count} Fehler; der Merge lässt sich erst abschließen, \
                  wenn sie behoben sind."
+            ),
+            Self::AnswerPerParameter { entity_id } => write!(
+                formatter,
+                "{entity_id} hat einen Widerspruch: pro Parameter „wie Ziel“ oder „wie \
+                 hereinkommend“ wählen."
             ),
         }
     }
@@ -420,9 +455,11 @@ impl MergeSession {
     }
 
     /// Answers the entry `key`: [`MergeAnswer::Keep`] or [`MergeAnswer::Revert`] in step 1,
-    /// [`MergeAnswer::Take`] or [`MergeAnswer::Skip`] in step 2, which waits for step 1. An
-    /// answer can change until the finish. A changed step 1 measures step 2 anew; answers of
-    /// step 2 whose entry is gone then drop.
+    /// [`MergeAnswer::Take`] or [`MergeAnswer::Skip`] in step 2, which waits for step 1. A
+    /// contradiction of step 2 is answered per parameter instead, under `<key>|<path>` (e.g.
+    /// `chg:wall-001|parameters.height`) with [`MergeAnswer::Target`] or
+    /// [`MergeAnswer::Incoming`]. An answer can change until the finish. A changed step 1
+    /// measures step 2 anew; answers of step 2 whose entry or contradiction is gone then drop.
     pub fn answer(&mut self, key: &str, answer: MergeAnswer) -> Result<(), MergeError> {
         let state = self.state();
         let (items, prefix) = if answer.is_step1() {
@@ -433,13 +470,17 @@ impl MergeSession {
             }
             (state.step2(), STEP2)
         };
-        let item =
-            items
-                .iter()
-                .find(|item| item.key == key)
-                .ok_or_else(|| MergeError::UnknownEntry {
-                    key: key.to_string(),
-                })?;
+        let (entry, path) = match key.split_once(PARAMETER) {
+            Some((entry, path)) => (entry, Some(path)),
+            None => (key, None),
+        };
+        let unknown = || MergeError::UnknownEntry {
+            key: key.to_string(),
+        };
+        let item = items
+            .iter()
+            .find(|item| item.key == entry)
+            .ok_or_else(unknown)?;
         match &item.status {
             MergeItemStatus::Locked { blocker } | MergeItemStatus::Dropped { host: blocker } => {
                 return Err(MergeError::Locked {
@@ -448,6 +489,16 @@ impl MergeSession {
                 });
             }
             MergeItemStatus::Open | MergeItemStatus::Decided(_) => {}
+        }
+        match (path, answer.is_per_parameter()) {
+            (None, false) if !item.conflicts.is_empty() => {
+                return Err(MergeError::AnswerPerParameter {
+                    entity_id: item.entity_id.clone(),
+                });
+            }
+            (None, false) => {}
+            (Some(path), true) if item.conflicts.iter().any(|c| c.path == path) => {}
+            _ => return Err(unknown()),
         }
         self.answers.insert(format!("{prefix}{key}"), answer);
         if answer.is_step1() {
@@ -505,11 +556,16 @@ impl MergeSession {
         ))
     }
 
-    /// Drops the answers of step 2 whose entry the changed step 1 took away.
+    /// Drops the answers of step 2 whose entry or contradiction the changed step 1 took away.
     fn drop_stale_step2_answers(&mut self) {
         let step2 = self.state().step2;
         self.answers.retain(|key, _| match key.strip_prefix(STEP2) {
-            Some(key) => step2.iter().any(|item| item.key == key),
+            Some(key) => match key.split_once(PARAMETER) {
+                Some((key, path)) => step2.iter().any(|item| {
+                    item.key == key && item.conflicts.iter().any(|conflict| conflict.path == path)
+                }),
+                None => step2.iter().any(|item| item.key == key),
+            },
             None => true,
         });
     }
@@ -518,6 +574,9 @@ impl MergeSession {
 /// Prefix of the answers of step 1 and step 2 in [`MergeSession::answers`].
 const STEP1: &str = "t:";
 const STEP2: &str = "i:";
+/// Between the key of an entry and the path of a contradicting parameter in the key of an
+/// answer per parameter, e.g. `chg:wall-001|parameters.height`.
+const PARAMETER: char = '|';
 
 /// Writes the records of `outcome` below the project folder `root`, all or none.
 pub fn write_merge_outcome(root: &Path, outcome: &MergeOutcome) -> Result<(), ProjectKernelError> {

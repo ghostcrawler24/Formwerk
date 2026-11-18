@@ -16,7 +16,26 @@ pub(super) fn merge(
     incoming: Option<&Value>,
     conflicts: &mut Vec<ParameterConflict>,
 ) -> Option<Value> {
-    merge_at(&mut Vec::new(), base, target, incoming, conflicts)
+    merge_decided(base, target, incoming, conflicts, &|_| false)
+}
+
+/// Like [`merge`], but a contradiction whose path `takes_incoming` gets the incoming value
+/// („wie hereinkommend“) instead of the target's.
+pub(super) fn merge_decided(
+    base: Option<&Value>,
+    target: Option<&Value>,
+    incoming: Option<&Value>,
+    conflicts: &mut Vec<ParameterConflict>,
+    takes_incoming: &dyn Fn(&str) -> bool,
+) -> Option<Value> {
+    merge_at(
+        &mut Vec::new(),
+        base,
+        target,
+        incoming,
+        conflicts,
+        takes_incoming,
+    )
 }
 
 fn merge_at(
@@ -25,6 +44,7 @@ fn merge_at(
     target: Option<&Value>,
     incoming: Option<&Value>,
     conflicts: &mut Vec<ParameterConflict>,
+    takes_incoming: &dyn Fn(&str) -> bool,
 ) -> Option<Value> {
     if same(target, incoming) || same(incoming, base) {
         return target.cloned();
@@ -59,6 +79,7 @@ fn merge_at(
                 target.get(key),
                 incoming.get(key),
                 conflicts,
+                takes_incoming,
             ) {
                 merged.insert(key.clone(), value);
             }
@@ -66,13 +87,20 @@ fn merge_at(
         }
         return Some(Value::Object(merged));
     }
+    let path = path.join(".");
+    let value = if takes_incoming(&path) {
+        incoming.cloned()
+    } else {
+        target.cloned()
+    };
     conflicts.push(ParameterConflict {
-        path: path.join("."),
+        path,
         base: ParameterState::of(base),
         target: ParameterState::of(target),
         incoming: ParameterState::of(incoming),
+        answer: None,
     });
-    target.cloned()
+    value
 }
 
 /// Whether two sides have the same value: both missing, or both set to values that mean the

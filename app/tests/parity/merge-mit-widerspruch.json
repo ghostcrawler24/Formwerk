@@ -1,0 +1,1542 @@
+{
+  "about": "Merge mit Widerspruch (#365): eine Wand, Model Commit; in variante 3.2 m hoch und 0.3 m dick, in main 3 m hoch, je committet. Nach „Alle behalten“ zeigt Schritt 2 die Höhe als Widerspruch; „Alle ohne Widerspruch übernehmen“ lässt ihn offen, die Wand als Ganzes übernehmen geht nicht, und es gibt noch kein Ergebnis. „Wie Ziel“, dann „wie hereinkommend“ an der Höhe ergibt die Wand mit Höhe und Dicke aus variante; „zurücknehmen“ in Schritt 1 lässt den Widerspruch verschwinden, nur noch „übernehmen“; wieder „behalten“ und „wie hereinkommend“, dann der Abschluss.",
+  "folder": "merge-mit-widerspruch",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "merge-mit-widerspruch",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "merge-mit-widerspruch",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Erste Wand",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          },
+          {
+            "name": "variante",
+            "hasCommit": true,
+            "current": true
+          }
+        ]
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "wall-001"
+        ],
+        [
+          {
+            "key": "height",
+            "value": 3.2
+          },
+          {
+            "key": "thickness",
+            "value": 0.3
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "merge-mit-widerspruch",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.3,
+                    "height": 3.2,
+                    "referenceOffset": 0.15,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.15
+                      ],
+                      [
+                        4.0,
+                        -0.15
+                      ],
+                      [
+                        4.0,
+                        0.15
+                      ],
+                      [
+                        0.0,
+                        0.15
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Höher und dicker",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "switchBranch",
+      "args": [
+        "main"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "merge-mit-widerspruch",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "wall-001"
+        ],
+        [
+          {
+            "key": "height",
+            "value": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "merge-mit-widerspruch",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Höher",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "mergeStart",
+      "args": [
+        "variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.height",
+                  "base": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 3.2
+                  },
+                  "answer": null
+                }
+              ],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": false,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeKeepAll",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.height",
+                  "base": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 3.2
+                  },
+                  "answer": null
+                }
+              ],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeTakeAllWithoutConflict",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.height",
+                  "base": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 3.2
+                  },
+                  "answer": null
+                }
+              ],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001",
+        "take"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "wall-001 hat einen Widerspruch: pro Parameter „wie Ziel“ oder „wie hereinkommend“ wählen."
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001|parameters.height",
+        "target"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.height",
+                  "base": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 3.2
+                  },
+                  "answer": "target"
+                }
+              ],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": true,
+          "result": {
+            "entries": [
+              {
+                "entityId": "wall-001",
+                "name": "Wand",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "parameters.height",
+                    "before": {
+                      "state": "set",
+                      "value": 2.8
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": 3.0
+                    }
+                  },
+                  {
+                    "path": "parameters.thickness",
+                    "before": {
+                      "state": "set",
+                      "value": 0.24
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": 0.3
+                    }
+                  }
+                ]
+              }
+            ],
+            "report": [],
+            "canFinish": true
+          }
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001|parameters.height",
+        "incoming"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.height",
+                  "base": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 3.2
+                  },
+                  "answer": "incoming"
+                }
+              ],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": true,
+          "result": {
+            "entries": [
+              {
+                "entityId": "wall-001",
+                "name": "Wand",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "parameters.height",
+                    "before": {
+                      "state": "set",
+                      "value": 2.8
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": 3.2
+                    }
+                  },
+                  {
+                    "path": "parameters.thickness",
+                    "before": {
+                      "state": "set",
+                      "value": 0.24
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": 0.3
+                    }
+                  }
+                ]
+              }
+            ],
+            "report": [],
+            "canFinish": true
+          }
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001",
+        "revert"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "revert"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001",
+        "keep"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.height",
+                  "base": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 3.2
+                  },
+                  "answer": null
+                }
+              ],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "chg:wall-001|parameters.height",
+        "incoming"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  }
+                }
+              ],
+              "conflicts": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:wall-001",
+              "kind": "updated",
+              "entityId": "wall-001",
+              "name": "Wand",
+              "hostId": null,
+              "shown": [
+                "wall-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.2
+                  }
+                },
+                {
+                  "path": "parameters.thickness",
+                  "before": {
+                    "state": "set",
+                    "value": 0.24
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.3
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.height",
+                  "base": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 3.2
+                  },
+                  "answer": "incoming"
+                }
+              ],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": true,
+          "result": {
+            "entries": [
+              {
+                "entityId": "wall-001",
+                "name": "Wand",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "parameters.height",
+                    "before": {
+                      "state": "set",
+                      "value": 2.8
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": 3.2
+                    }
+                  },
+                  {
+                    "path": "parameters.thickness",
+                    "before": {
+                      "state": "set",
+                      "value": 0.24
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": 0.3
+                    }
+                  }
+                ]
+              }
+            ],
+            "report": [],
+            "canFinish": true
+          }
+        }
+      }
+    },
+    {
+      "call": "mergeFinish",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "merge-mit-widerspruch",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.3,
+                  "height": 3.2,
+                  "referenceOffset": 0.15,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.15
+                    ],
+                    [
+                      4.0,
+                      -0.15
+                    ],
+                    [
+                      4.0,
+                      0.15
+                    ],
+                    [
+                      0.0,
+                      0.15
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

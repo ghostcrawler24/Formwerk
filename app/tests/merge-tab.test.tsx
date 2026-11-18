@@ -212,3 +212,80 @@ test("a merge the core refuses shows its message in the part Branches and opens 
   );
   expect(screen.queryByRole("tab", { name: TAB })).toBeNull();
 });
+
+/**
+ * Musterhaus opened, with wall-001 3.2 m high on the branch `variante` and 3 m high on `main`,
+ * each committed; `main` is current (#365).
+ */
+async function twoHeights(backend: MockBackendClient): Promise<void> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await findPlan();
+  await findToolButton("Wand");
+  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
+    target: { value: "variante" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  const height = async (value: number) =>
+    expect(
+      (await backend.changeObjectParameters(["wall-001"], [{ key: "height", value }])).status,
+    ).toBe("ok");
+  await height(3.2);
+  expect((await backend.modelCommit("Höher", "")).status).toBe("ok");
+  await branchMenu("main", "Wechseln");
+  await waitFor(() =>
+    expect(within(branchesPart()).getByRole("button", { name: "main" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    ),
+  );
+  await height(3.0);
+  expect((await backend.modelCommit("Weniger hoch", "")).status).toBe("ok");
+}
+
+test("a contradiction shows both values per parameter with two choices, and the result stays greyed out until it is answered", async () => {
+  const backend = musterhausBackend();
+  const answer = vi.spyOn(backend, "mergeAnswer");
+  await twoHeights(backend);
+  await branchMenu("variante", "In main mergen");
+  const tab = await findMergeTab();
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
+  await waitFor(() =>
+    expect(steps(tab)).toEqual(["Schritt 1 · 1/1", "Schritt 2 · 0/1 (gezeigt)", "Ergebnis"]),
+  );
+
+  const conflict = within(
+    within(tab).getByRole("list", { name: "Widersprüche von wall-001" }),
+  ).getByRole("group", { name: "parameters.height" });
+  const asTarget = within(conflict).getByRole("button", { name: "wie main: 3" });
+  const asIncoming = within(conflict).getByRole("button", { name: "wie variante: 3.2" });
+  expect(asTarget).toHaveAttribute("aria-pressed", "false");
+  expect(asIncoming).toHaveAttribute("aria-pressed", "false");
+  expect(within(tab).getByRole("button", { name: "Ergebnis" })).toBeDisabled();
+
+  // „Alle ohne Widerspruch übernehmen“ leaves the contradiction open.
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle ohne Widerspruch übernehmen" }));
+  await waitFor(() => expect(within(tab).queryByRole("alert")).toBeNull());
+  expect(steps(tab)).toEqual(["Schritt 1 · 1/1", "Schritt 2 · 0/1 (gezeigt)", "Ergebnis"]);
+  expect(within(tab).getByRole("button", { name: "Ergebnis" })).toBeDisabled();
+
+  fireEvent.click(asIncoming);
+
+  await waitFor(() =>
+    expect(steps(tab)).toEqual(["Schritt 1 · 1/1", "Schritt 2 · 1/1", "Ergebnis (gezeigt)"]),
+  );
+  expect(answer).toHaveBeenCalledExactlyOnceWith("chg:wall-001|parameters.height", "incoming");
+  expect(
+    within(within(tab).getByRole("list", { name: "Parameter von wall-001" })).getByText(
+      /^parameters\.height: .* → 3\.2$/,
+    ),
+  ).toBeInTheDocument();
+  fireEvent.click(within(tab).getByRole("button", { name: "Schritt 2 · 1/1" }));
+  expect(within(tab).getByRole("button", { name: "wie variante: 3.2" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

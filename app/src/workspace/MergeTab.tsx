@@ -2,12 +2,14 @@ import { useState } from "react";
 
 import type {
   ErrorMessage,
-  MergeEntry,
   MergeAnswer,
+  MergeEntry,
   MergeEntryStatus,
   MergeResultOperation,
   MergeState,
   ParameterChange,
+  ParameterConflict,
+  ParameterState,
   ProjectState,
   Result,
 } from "../backend/BackendClient";
@@ -52,7 +54,9 @@ const RESULT_WORDS: Record<MergeResultOperation, string> = {
  * current one that runs in the core. The step bar shows step 1 (the changes of the target,
  * „Alle behalten“), step 2 (the changes of the source, „Alle ohne Widerspruch übernehmen“, once
  * step 1 is done) and the result (once both are), each step with how many of its entries are
- * decided; after an answer the first step still open is shown. The result lists the components
+ * decided; after an answer the first step still open is shown. A contradiction in step 2 shows
+ * both values per parameter with „wie <Ziel>“ and „wie <Quelle>“ (#365); until each is answered
+ * the result stays greyed out. The result lists the components
  * against the common state and the core's check; „Merge abschließen“ (greyed out while it has an
  * error) writes it and hands the project state to `onFinished`. „Abbrechen“ forgets the merge
  * (`onAborted`); nothing was written. Every answer of the core goes to `onMergeChanged`; a
@@ -163,7 +167,16 @@ export function MergeTab({
               Was aus {merge.source} hereinkommt, gemessen an {merge.target} nach Schritt 1:
               übernehmen oder nicht übernehmen.
             </p>
-            <MergeEntries name="Schritt 2" entries={merge.step2} />
+            <MergeEntries
+              name="Schritt 2"
+              entries={merge.step2}
+              conflicts={{
+                target: merge.target,
+                source: merge.source,
+                disabled: busy || !merge.step1Done,
+                answer: (key, choice) => void answer(() => backend.mergeAnswer(key, choice)),
+              }}
+            />
             <div className="merge-actions">
               <button
                 type="button"
@@ -227,19 +240,34 @@ export function MergeTab({
   );
 }
 
-/** The entries of a step, each with its answer, and the parameters its branch changed. */
+/** How step 2 answers a contradiction per parameter (#365). */
+interface ConflictAnswers {
+  /** The branch merged into and the branch merged, for „wie main“, „wie variante“. */
+  target: string;
+  source: string;
+  disabled: boolean;
+  /** Answers the contradiction `<entry key>|<path>` with `target` or `incoming`. */
+  answer: (key: string, answer: MergeAnswer) => void;
+}
+
+/**
+ * The entries of a step, each with its answer, and the parameters its branch changed; in step 2
+ * each contradiction with its two choices.
+ */
 function MergeEntries({
   name,
   entries,
   choices = [],
   busy = false,
   onAnswer,
+  conflicts,
 }: {
   name: string;
   entries: readonly MergeEntry[];
   choices?: readonly (readonly [MergeAnswer, string])[];
   busy?: boolean;
   onAnswer?: (key: string, answer: MergeAnswer) => void;
+  conflicts?: ConflictAnswers;
 }) {
   if (entries.length === 0) {
     return <p className="merge-hint">Keine Änderungen seit dem gemeinsamen Stand.</p>;
@@ -272,7 +300,11 @@ function MergeEntries({
             <ul className="merge-parameters" aria-label={`Widersprüche von ${entry.entityId}`}>
               {entry.conflicts.map((conflict) => (
                 <li key={conflict.path}>
-                  {`${conflict.path || "ganzes Bauteil"}: Ziel ${stateText(conflict.target)}, hereinkommend ${stateText(conflict.incoming)}`}
+                  {conflicts === undefined ? (
+                    `${conflict.path || "ganzes Bauteil"}: Ziel ${stateText(conflict.target)}, hereinkommend ${stateText(conflict.incoming)}`
+                  ) : (
+                    <Conflict entry={entry} conflict={conflict} answers={conflicts} />
+                  )}
                 </li>
               ))}
             </ul>
@@ -280,6 +312,40 @@ function MergeEntries({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * A contradiction (#365): both branches changed the parameter differently, „wie <Ziel>: <Wert>“
+ * or „wie <Quelle>: <Wert>“; the answer given is pressed.
+ */
+function Conflict({
+  entry,
+  conflict,
+  answers,
+}: {
+  entry: MergeEntry;
+  conflict: ParameterConflict;
+  answers: ConflictAnswers;
+}) {
+  const label = conflict.path || "ganzes Bauteil";
+  const choice = (answer: "target" | "incoming", branch: string, state: ParameterState) => (
+    <button
+      type="button"
+      className="merge-choice"
+      aria-pressed={conflict.answer === answer}
+      disabled={answers.disabled}
+      onClick={() => answers.answer(`${entry.key}|${conflict.path}`, answer)}
+    >
+      {`wie ${branch}: ${stateText(state)}`}
+    </button>
+  );
+  return (
+    <div className="merge-conflict" role="group" aria-label={label}>
+      <span>{`${label}:`}</span>
+      {choice("target", answers.target, conflict.target)}
+      {choice("incoming", answers.source, conflict.incoming)}
+    </div>
   );
 }
 
@@ -326,6 +392,8 @@ function statusText(status: MergeEntryStatus): string {
         revert: "zurückgenommen",
         take: "übernommen",
         skip: "nicht übernommen",
+        target: "wie Ziel",
+        incoming: "wie hereinkommend",
       }[status.answer];
   }
 }
