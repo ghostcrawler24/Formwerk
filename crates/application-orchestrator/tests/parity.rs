@@ -3686,7 +3686,8 @@ fn merge_geloescht_gegen_geaendert() {
          Nach „Alle behalten“ fragt Schritt 2 einmal an der Wand (nicht pro Fenster), \
          „Alle ohne Widerspruch übernehmen“ lässt die Frage offen; „gelöscht lassen“ ergibt \
          ein Ergebnis ohne Wand, „wiederherstellen“ die Wand mit beiden Fenstern wie in \
-         variante, dann der Abschluss.",
+         variante, dann der Abschluss. Die Grundrisse zeigen die Frage offen, nach „gelöscht \
+         lassen“ und nach „wiederherstellen“ (#354).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -3713,8 +3714,11 @@ fn merge_geloescht_gegen_geaendert() {
             call("mergeStart", json!(["variante"])),
             call("mergeKeepAll", json!([])),
             call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeScene", json!(["storey-ground"])),
             call("mergeAnswer", json!(["res:wall-001", "skip"])),
+            call("mergeScene", json!(["storey-ground"])),
             call("mergeAnswer", json!(["res:wall-001", "take"])),
+            call("mergeScene", json!(["storey-ground"])),
             call("mergeFinish", json!([])),
             call("mergeState", json!([])),
         ],

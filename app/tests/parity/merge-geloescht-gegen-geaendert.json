@@ -1,5 +1,5 @@
 {
-  "about": "Merge gelöscht gegen geändert (#366): eine Wand mit Fenster, Model Commit; variante schiebt das Fenster und setzt ein zweites dazu, main löscht die Wand, je committet. Nach „Alle behalten“ fragt Schritt 2 einmal an der Wand (nicht pro Fenster), „Alle ohne Widerspruch übernehmen“ lässt die Frage offen; „gelöscht lassen“ ergibt ein Ergebnis ohne Wand, „wiederherstellen“ die Wand mit beiden Fenstern wie in variante, dann der Abschluss.",
+  "about": "Merge gelöscht gegen geändert (#366): eine Wand mit Fenster, Model Commit; variante schiebt das Fenster und setzt ein zweites dazu, main löscht die Wand, je committet. Nach „Alle behalten“ fragt Schritt 2 einmal an der Wand (nicht pro Fenster), „Alle ohne Widerspruch übernehmen“ lässt die Frage offen; „gelöscht lassen“ ergibt ein Ergebnis ohne Wand, „wiederherstellen“ die Wand mit beiden Fenstern wie in variante, dann der Abschluss. Die Grundrisse zeigen die Frage offen, nach „gelöscht lassen“ und nach „wiederherstellen“ (#354).",
   "folder": "merge-geloescht-gegen-geaendert",
   "start": {
     "status": "ok",
@@ -1247,6 +1247,60 @@
       }
     },
     {
+      "call": "mergeScene",
+      "args": [
+        "storey-ground"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "target": {
+            "marks": [
+              {
+                "entityId": "wall-001",
+                "change": "deleted",
+                "confirmed": true
+              },
+              {
+                "entityId": "window-001",
+                "change": "deleted",
+                "confirmed": true
+              }
+            ],
+            "walls": [],
+            "openings": [],
+            "deleted": [
+              "wall-001",
+              "window-001"
+            ]
+          },
+          "incoming": {
+            "marks": [
+              {
+                "entityId": "window-001",
+                "change": "updated",
+                "confirmed": false
+              },
+              {
+                "entityId": "window-002",
+                "change": "created",
+                "confirmed": false
+              }
+            ],
+            "walls": [
+              "wall-001"
+            ],
+            "openings": [
+              "window-001",
+              "window-002"
+            ],
+            "deleted": []
+          },
+          "result": null
+        }
+      }
+    },
+    {
       "call": "mergeAnswer",
       "args": [
         "res:wall-001",
@@ -1324,6 +1378,67 @@
             "fixable": []
           },
           "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeScene",
+      "args": [
+        "storey-ground"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "target": {
+            "marks": [
+              {
+                "entityId": "wall-001",
+                "change": "deleted",
+                "confirmed": true
+              },
+              {
+                "entityId": "window-001",
+                "change": "deleted",
+                "confirmed": true
+              }
+            ],
+            "walls": [],
+            "openings": [],
+            "deleted": [
+              "wall-001",
+              "window-001"
+            ]
+          },
+          "incoming": {
+            "marks": [],
+            "walls": [
+              "wall-001"
+            ],
+            "openings": [
+              "window-001"
+            ],
+            "deleted": []
+          },
+          "result": {
+            "marks": [
+              {
+                "entityId": "wall-001",
+                "change": "deleted",
+                "confirmed": false
+              },
+              {
+                "entityId": "window-001",
+                "change": "deleted",
+                "confirmed": false
+              }
+            ],
+            "walls": [],
+            "openings": [],
+            "deleted": [
+              "wall-001",
+              "window-001"
+            ]
+          }
         }
       }
     },
@@ -1423,6 +1538,81 @@
             "fixable": []
           },
           "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeScene",
+      "args": [
+        "storey-ground"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "target": {
+            "marks": [
+              {
+                "entityId": "wall-001",
+                "change": "deleted",
+                "confirmed": true
+              },
+              {
+                "entityId": "window-001",
+                "change": "deleted",
+                "confirmed": true
+              }
+            ],
+            "walls": [],
+            "openings": [],
+            "deleted": [
+              "wall-001",
+              "window-001"
+            ]
+          },
+          "incoming": {
+            "marks": [
+              {
+                "entityId": "window-001",
+                "change": "updated",
+                "confirmed": true
+              },
+              {
+                "entityId": "window-002",
+                "change": "created",
+                "confirmed": true
+              }
+            ],
+            "walls": [
+              "wall-001"
+            ],
+            "openings": [
+              "window-001",
+              "window-002"
+            ],
+            "deleted": []
+          },
+          "result": {
+            "marks": [
+              {
+                "entityId": "window-001",
+                "change": "updated",
+                "confirmed": false
+              },
+              {
+                "entityId": "window-002",
+                "change": "created",
+                "confirmed": false
+              }
+            ],
+            "walls": [
+              "wall-001"
+            ],
+            "openings": [
+              "window-001",
+              "window-002"
+            ],
+            "deleted": []
+          }
         }
       }
     },

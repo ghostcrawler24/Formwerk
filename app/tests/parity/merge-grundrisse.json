@@ -1075,25 +1075,43 @@
       "answer": {
         "status": "ok",
         "data": {
-          "target": [
-            {
-              "entityId": "wall-001",
-              "change": "updated",
-              "confirmed": false
-            },
-            {
-              "entityId": "wall-003",
-              "change": "created",
-              "confirmed": false
-            }
-          ],
-          "incoming": [
-            {
-              "entityId": "wall-002",
-              "change": "deleted",
-              "confirmed": false
-            }
-          ],
+          "target": {
+            "marks": [
+              {
+                "entityId": "wall-001",
+                "change": "updated",
+                "confirmed": false
+              },
+              {
+                "entityId": "wall-003",
+                "change": "created",
+                "confirmed": false
+              }
+            ],
+            "walls": [
+              "wall-001",
+              "wall-002",
+              "wall-003"
+            ],
+            "openings": [],
+            "deleted": []
+          },
+          "incoming": {
+            "marks": [
+              {
+                "entityId": "wall-002",
+                "change": "deleted",
+                "confirmed": false
+              }
+            ],
+            "walls": [
+              "wall-001"
+            ],
+            "openings": [],
+            "deleted": [
+              "wall-002"
+            ]
+          },
           "result": null
         }
       }
@@ -1289,20 +1307,38 @@
       "answer": {
         "status": "ok",
         "data": {
-          "target": [
-            {
-              "entityId": "wall-003",
-              "change": "created",
-              "confirmed": true
-            }
-          ],
-          "incoming": [
-            {
-              "entityId": "wall-002",
-              "change": "deleted",
-              "confirmed": false
-            }
-          ],
+          "target": {
+            "marks": [
+              {
+                "entityId": "wall-003",
+                "change": "created",
+                "confirmed": true
+              }
+            ],
+            "walls": [
+              "wall-001",
+              "wall-002",
+              "wall-003"
+            ],
+            "openings": [],
+            "deleted": []
+          },
+          "incoming": {
+            "marks": [
+              {
+                "entityId": "wall-002",
+                "change": "deleted",
+                "confirmed": false
+              }
+            ],
+            "walls": [
+              "wall-001"
+            ],
+            "openings": [],
+            "deleted": [
+              "wall-002"
+            ]
+          },
           "result": null
         }
       }
@@ -1424,32 +1460,60 @@
       "answer": {
         "status": "ok",
         "data": {
-          "target": [
-            {
-              "entityId": "wall-003",
-              "change": "created",
-              "confirmed": true
-            }
-          ],
-          "incoming": [
-            {
-              "entityId": "wall-002",
-              "change": "deleted",
-              "confirmed": true
-            }
-          ],
-          "result": [
-            {
-              "entityId": "wall-002",
-              "change": "deleted",
-              "confirmed": false
-            },
-            {
-              "entityId": "wall-003",
-              "change": "created",
-              "confirmed": false
-            }
-          ]
+          "target": {
+            "marks": [
+              {
+                "entityId": "wall-003",
+                "change": "created",
+                "confirmed": true
+              }
+            ],
+            "walls": [
+              "wall-001",
+              "wall-002",
+              "wall-003"
+            ],
+            "openings": [],
+            "deleted": []
+          },
+          "incoming": {
+            "marks": [
+              {
+                "entityId": "wall-002",
+                "change": "deleted",
+                "confirmed": true
+              }
+            ],
+            "walls": [
+              "wall-001"
+            ],
+            "openings": [],
+            "deleted": [
+              "wall-002"
+            ]
+          },
+          "result": {
+            "marks": [
+              {
+                "entityId": "wall-002",
+                "change": "deleted",
+                "confirmed": false
+              },
+              {
+                "entityId": "wall-003",
+                "change": "created",
+                "confirmed": false
+              }
+            ],
+            "walls": [
+              "wall-001",
+              "wall-003"
+            ],
+            "openings": [],
+            "deleted": [
+              "wall-002"
+            ]
+          }
         }
       }
     }

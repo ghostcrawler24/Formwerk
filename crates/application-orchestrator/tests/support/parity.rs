@@ -18,8 +18,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, HistoryCommit, MergeScenes, MergeState, ModelBranch, Orchestrator,
-    ProjectState,
+    ChangeResult, ErrorMessage, HistoryCommit, MergeScene, MergeScenes, MergeState, ModelBranch,
+    Orchestrator, ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -239,13 +239,36 @@ fn play_merge(
     Some(answer.map_err(ErrorMessage::from))
 }
 
-/// The floor plans of a merge (#368) as the mock answers them: the marks of each state, not
-/// its meshes.
+/// The floor plans of a merge (#368) as the mock answers them: the marks of each state and
+/// which components it draws (walls and openings by ID, what it deleted from the common state
+/// by ID, #354), not their meshes.
 fn merge_scenes_view(scenes: &MergeScenes) -> Value {
     json!({
-        "target": scenes.target.marks,
-        "incoming": scenes.incoming.marks,
-        "result": scenes.result.as_ref().map(|result| &result.marks),
+        "target": merge_scene_view(&scenes.target),
+        "incoming": merge_scene_view(&scenes.incoming),
+        "result": scenes.result.as_ref().map(merge_scene_view),
+    })
+}
+
+fn merge_scene_view(scene: &MergeScene) -> Value {
+    let mut deleted: Vec<&str> = scene
+        .deleted_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    deleted.sort_unstable();
+    deleted.dedup();
+    json!({
+        "marks": scene.marks,
+        "walls": scene.scene.walls.iter().map(|wall| &wall.entity_id).collect::<Vec<_>>(),
+        "openings": scene
+            .scene
+            .openings
+            .iter()
+            .flatten()
+            .map(|opening| &opening.entity_id)
+            .collect::<Vec<_>>(),
+        "deleted": deleted,
     })
 }
 

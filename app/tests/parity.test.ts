@@ -4,6 +4,7 @@ import type {
   ChangeResult,
   ErrorMessage,
   HistoryCommit,
+  MergeScene,
   MergeScenes,
   ModelBranch,
   ProjectState,
@@ -263,7 +264,24 @@ function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unkno
 
 /** The floor plans of a merge (#368) as the Golden Files hold them: the marks of each state. */
 function mergeScenesView({ target, incoming, result }: MergeScenes): unknown {
-  return { target: target.marks, incoming: incoming.marks, result: result?.marks ?? null };
+  return {
+    target: mergeSceneView(target),
+    incoming: mergeSceneView(incoming),
+    result: result === null ? null : mergeSceneView(result),
+  };
+}
+
+/**
+ * A floor plan of a merge: its marks and which components it draws (walls and openings by ID,
+ * what it deleted from the common state by ID, #354), not their meshes.
+ */
+function mergeSceneView({ scene, deletedMeshes, marks }: MergeScene): unknown {
+  return {
+    marks,
+    walls: scene.walls.map(({ entityId }) => entityId),
+    openings: (scene.openings ?? []).map(({ entityId }) => entityId),
+    deleted: [...new Set(deletedMeshes.map(({ entityId }) => entityId))].sort(),
+  };
 }
 
 /** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */
