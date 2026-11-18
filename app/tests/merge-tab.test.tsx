@@ -279,9 +279,9 @@ test("a contradiction shows both values per parameter with two choices, and the 
 
   const conflict = within(
     within(tab).getByRole("list", { name: "Widersprüche von wall-001" }),
-  ).getByRole("group", { name: "parameters.height" });
-  const asTarget = within(conflict).getByRole("button", { name: "wie main: 3" });
-  const asIncoming = within(conflict).getByRole("button", { name: "wie variante: 3.2" });
+  ).getByRole("group", { name: "Höhe" });
+  const asTarget = within(conflict).getByRole("button", { name: "wie main: 3.00" });
+  const asIncoming = within(conflict).getByRole("button", { name: "wie variante: 3.20" });
   expect(asTarget).toHaveAttribute("aria-pressed", "false");
   expect(asIncoming).toHaveAttribute("aria-pressed", "false");
   expect(within(tab).getByRole("button", { name: "Ergebnis" })).toBeDisabled();
@@ -300,11 +300,11 @@ test("a contradiction shows both values per parameter with two choices, and the 
   expect(answer).toHaveBeenCalledExactlyOnceWith("chg:wall-001|parameters.height", "incoming");
   expect(
     within(within(tab).getByRole("list", { name: "Parameter von wall-001" })).getByText(
-      /^parameters\.height: .* → 3\.2$/,
+      /^Höhe: 2\.80 → 3\.20$/,
     ),
   ).toBeInTheDocument();
   fireEvent.click(within(tab).getByRole("button", { name: "Schritt 2 · 1/1" }));
-  expect(within(tab).getByRole("button", { name: "wie variante: 3.2" })).toHaveAttribute(
+  expect(within(tab).getByRole("button", { name: "wie variante: 3.20" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

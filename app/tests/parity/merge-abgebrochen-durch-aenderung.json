@@ -546,6 +546,8 @@
               "parameters": [
                 {
                   "path": "parameters.height",
+                  "label": "Höhe",
+                  "kind": "length",
                   "before": {
                     "state": "set",
                     "value": 2.8
@@ -576,6 +578,8 @@
               "parameters": [
                 {
                   "path": "parameters.thickness",
+                  "label": "Dicke",
+                  "kind": "length",
                   "before": {
                     "state": "set",
                     "value": 0.24
@@ -621,6 +625,8 @@
               "parameters": [
                 {
                   "path": "parameters.height",
+                  "label": "Höhe",
+                  "kind": "length",
                   "before": {
                     "state": "set",
                     "value": 2.8
@@ -652,6 +658,8 @@
               "parameters": [
                 {
                   "path": "parameters.thickness",
+                  "label": "Dicke",
+                  "kind": "length",
                   "before": {
                     "state": "set",
                     "value": 0.24
@@ -808,6 +816,8 @@
               "parameters": [
                 {
                   "path": "parameters.height",
+                  "label": "Höhe",
+                  "kind": "length",
                   "before": {
                     "state": "set",
                     "value": 2.8
@@ -839,6 +849,8 @@
               "parameters": [
                 {
                   "path": "parameters.thickness",
+                  "label": "Dicke",
+                  "kind": "length",
                   "before": {
                     "state": "set",
                     "value": 0.24

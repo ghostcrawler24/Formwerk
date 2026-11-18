@@ -9,7 +9,7 @@
 use std::time::SystemTime;
 
 use project_kernel::{
-    MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart, MergeSession,
+    ComponentKind, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart, MergeSession,
     load_other_files, revert_merge_outcome, write_merge_outcome,
 };
 use serde::{Deserialize, Serialize};
@@ -17,11 +17,12 @@ use serde::{Deserialize, Serialize};
 use crate::ai::Lapse;
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
+use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
 use crate::working_changes::cad_attribute_label;
 use crate::{
-    Orchestrator, OrchestratorError, ParameterChange, ParameterState, ProjectDiagnostic,
-    ProjectState,
+    Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
+    ProjectDiagnostic, ProjectState,
 };
 
 /// What the tab *Merge* shows: both steps and, once they are done, the result.
@@ -129,6 +130,15 @@ pub enum MergeAnswer {
 pub struct ParameterConflict {
     /// Path of the parameter, empty for the whole record.
     pub path: String,
+    /// The label of its field in the kernel's parameter list, e.g. „Höhe“ (#354); left out for
+    /// a path that is no field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub label: Option<String>,
+    /// The kind of that field, e.g. `length`; left out with the label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub kind: Option<ParameterKind>,
     pub base: ParameterState,
     pub target: ParameterState,
     pub incoming: ParameterState,
@@ -422,10 +432,13 @@ impl Orchestrator {
 fn merge_state(session: &MergeSession) -> MergeState {
     let state = session.state();
     let info = session.info();
-    // An entry that is no 3D Object is named after what it is (#370).
+    // An entry that is no 3D Object is named after what it is (#370), its parameters after
+    // the fields of its list (#354).
+    let part_of = |entity_id: &str| session.part(entity_id);
     let entry = |item: &MergeItem| {
-        let mut entry = MergeEntry::from(item);
-        if let Some(part) = session.part(item.entity_id()) {
+        let part = part_of(item.entity_id());
+        let mut entry = MergeEntry::of(item, owner(item.component_kind(), part.as_ref()));
+        if let Some(part) = part {
             entry.name = part_name(&part);
         }
         entry
@@ -464,7 +477,13 @@ fn merge_state(session: &MergeSession) -> MergeState {
                     parameters: entry
                         .parameter_changes()
                         .iter()
-                        .map(ParameterChange::from)
+                        .map(|change| {
+                            let part = part_of(entry.entity_id());
+                            ParameterChange::named(
+                                change,
+                                owner(entry.component_kind(), part.as_ref()),
+                            )
+                        })
                         .collect(),
                 })
                 .collect(),
@@ -489,8 +508,22 @@ fn merge_state(session: &MergeSession) -> MergeState {
     }
 }
 
-impl From<&MergeItem> for MergeEntry {
-    fn from(item: &MergeItem) -> Self {
+/// Whose parameters an entry of a merge changes: a part's (#370) or a component's.
+fn owner<'a>(kind: &'a ComponentKind, part: Option<&MergePart>) -> ParameterOwner<'a> {
+    match part {
+        None => ParameterOwner::Component(kind),
+        Some(MergePart::CadAttribute { kind, pen, .. }) => ParameterOwner::CadAttribute {
+            kind: *kind,
+            pen: pen.is_some(),
+        },
+        Some(MergePart::ProjectSettings) => ParameterOwner::ProjectSettings,
+        Some(MergePart::Storey | MergePart::File) => ParameterOwner::None,
+    }
+}
+
+impl MergeEntry {
+    /// The entry of `item`, its parameters named like the fields of `owner`.
+    fn of(item: &MergeItem, owner: ParameterOwner<'_>) -> Self {
         Self {
             key: item.key().to_string(),
             kind: match item.kind() {
@@ -506,17 +539,22 @@ impl From<&MergeItem> for MergeEntry {
             parameters: item
                 .parameter_changes()
                 .iter()
-                .map(ParameterChange::from)
+                .map(|change| ParameterChange::named(change, owner))
                 .collect(),
             conflicts: item
                 .conflicts()
                 .iter()
-                .map(|conflict| ParameterConflict {
-                    path: conflict.path().to_string(),
-                    base: conflict.base().into(),
-                    target: conflict.target().into(),
-                    incoming: conflict.incoming().into(),
-                    answer: conflict.answer().map(MergeAnswer::from),
+                .map(|conflict| {
+                    let (label, kind) = parameter_name(owner, conflict.path()).unzip();
+                    ParameterConflict {
+                        path: conflict.path().to_string(),
+                        label,
+                        kind,
+                        base: conflict.base().into(),
+                        target: conflict.target().into(),
+                        incoming: conflict.incoming().into(),
+                        answer: conflict.answer().map(MergeAnswer::from),
+                    }
                 })
                 .collect(),
             against: item.against().to_vec(),

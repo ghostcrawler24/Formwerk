@@ -18,7 +18,8 @@ import type {
   Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { stateText } from "./GitWorkingChanges";
+import { parameterName, parameterText, stateText } from "./GitWorkingChanges";
+import { useUnits } from "./Units";
 import { MergePlans } from "./MergePlans";
 import "./MergeTab.css";
 
@@ -503,7 +504,7 @@ function MergeEntries({
               {entry.conflicts.map((conflict) => (
                 <li key={conflict.path}>
                   {conflicts === undefined ? (
-                    `${conflict.path || wholeLabel(entry)}: Ziel ${stateText(conflict.target)}, hereinkommend ${stateText(conflict.incoming)}`
+                    <ConflictValues entry={entry} conflict={conflict} />
                   ) : (
                     <Conflict entry={entry} conflict={conflict} answers={conflicts} />
                   )}
@@ -594,7 +595,8 @@ function Conflict({
   conflict: ParameterConflict;
   answers: ConflictAnswers;
 }) {
-  const label = conflict.path || wholeLabel(entry);
+  const units = useUnits();
+  const label = conflictLabel(entry, conflict);
   const choice = (answer: "target" | "incoming", branch: string, state: ParameterState) => (
     <button
       type="button"
@@ -603,7 +605,7 @@ function Conflict({
       disabled={answers.disabled}
       onClick={() => answers.answer(`${entry.key}|${conflict.path}`, answer)}
     >
-      {`wie ${branch}: ${stateText(state)}`}
+      {`wie ${branch}: ${stateText(state, conflict.kind, units)}`}
     </button>
   );
   return (
@@ -622,18 +624,30 @@ function Parameters({
   entityId: string;
   parameters: readonly ParameterChange[];
 }) {
+  const units = useUnits();
   if (parameters.length === 0) {
     return null;
   }
   return (
     <ul className="merge-parameters" aria-label={`Parameter von ${entityId}`}>
       {parameters.map((parameter) => (
-        <li key={parameter.path}>
-          {`${parameter.path}: ${stateText(parameter.before)} → ${stateText(parameter.after)}`}
-        </li>
+        <li key={parameter.path}>{parameterText(parameter, units)}</li>
       ))}
     </ul>
   );
+}
+
+/** A contradiction without choices: both values, e.g. „Höhe: Ziel 3.00, hereinkommend 3.20“. */
+function ConflictValues({ entry, conflict }: { entry: MergeEntry; conflict: ParameterConflict }) {
+  const units = useUnits();
+  return (
+    <>{`${conflictLabel(entry, conflict)}: Ziel ${stateText(conflict.target, conflict.kind, units)}, hereinkommend ${stateText(conflict.incoming, conflict.kind, units)}`}</>
+  );
+}
+
+/** What a contradiction is about: its parameter like {@link parameterName}, else the whole entry. */
+function conflictLabel(entry: MergeEntry, conflict: ParameterConflict): string {
+  return conflict.path === "" ? wholeLabel(entry) : parameterName(conflict);
 }
 
 /**

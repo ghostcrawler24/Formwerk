@@ -3,14 +3,18 @@ import { useEffect, useState } from "react";
 import type {
   ChangeOperation,
   ChangeValidation,
+  ParameterChange,
+  ParameterKind,
   ParameterState,
   ProjectState,
+  ProjectUnits,
   WorkingChange,
   WorkingChanges,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { onModelCommitted, useOpenModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { angleText, lengthText, useUnits } from "./Units";
 
 /** How an entry names what happened to its component. */
 const OPERATION_WORDS: Record<ChangeOperation, string> = {
@@ -51,6 +55,7 @@ export function GitWorkingChanges({
   targets: SelectionTargets;
 }) {
   const backend = useBackend();
+  const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
   const openModelCommit = useOpenModelCommit();
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
@@ -127,9 +132,7 @@ export function GitWorkingChanges({
             {entry.parameters.length === 0 ? null : (
               <ul className="git-parameters" aria-label={`Parameter von ${entry.entityId}`}>
                 {entry.parameters.map((parameter) => (
-                  <li key={parameter.path}>
-                    {`${parameter.path}: ${stateText(parameter.before)} → ${stateText(parameter.after)}`}
-                  </li>
+                  <li key={parameter.path}>{parameterText(parameter, units)}</li>
                 ))}
               </ul>
             )}
@@ -160,12 +163,41 @@ function isSelectable(entry: WorkingChange): boolean {
 }
 
 /**
- * A parameter's value as the entry shows it: „fehlt“ for a missing field, else its JSON; the
- * tab Merge (#363) shows them alike.
+ * A changed parameter as the Working Changes and the tab Merge (#363) show it (#354): the label
+ * of its field, else its path, with its value before and after, e.g. „Höhe: 2.80 → 3.00“,
+ * „Gesperrt: aus → an“.
  */
-export function stateText(state: ParameterState): string {
+export function parameterText(parameter: ParameterChange, units: ProjectUnits): string {
+  const { before, after, kind } = parameter;
+  return `${parameterName(parameter)}: ${stateText(before, kind, units)} → ${stateText(after, kind, units)}`;
+}
+
+/** What a changed parameter is called: the label of its field, else its path. */
+export function parameterName(parameter: {
+  readonly path: string;
+  readonly label?: string | null;
+}): string {
+  return parameter.label ?? parameter.path;
+}
+
+/**
+ * A parameter's value as the entry shows it, like its field (#354): a length or an angle in the
+ * unit of `units` with its decimals, a switch „an“ or „aus“ (also missing, its standard), else
+ * „fehlt“ for a missing field and its JSON.
+ */
+export function stateText(
+  state: ParameterState,
+  kind: ParameterKind | null | undefined,
+  units: ProjectUnits,
+): string {
+  if (kind === "switch" && (state.state === "missing" || typeof state.value === "boolean")) {
+    return state.state === "set" && state.value === true ? "an" : "aus";
+  }
   if (state.state === "missing") {
     return "fehlt";
+  }
+  if (typeof state.value === "number" && (kind === "length" || kind === "angle")) {
+    return kind === "length" ? lengthText(state.value, units) : angleText(state.value, units);
   }
   return typeof state.value === "string" ? state.value : JSON.stringify(state.value);
 }

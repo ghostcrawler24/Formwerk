@@ -20,8 +20,9 @@ import type {
   WorkingChanges,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
-import { mockRecordPath } from "./Attributes";
+import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { mockEntities, type MockProjectState } from "./MockProject";
+import { MOCK_WALL_PARAMETERS } from "./WallParameters";
 
 /** A Project Entity of the mock as the kernel would compare it. */
 export interface MockRecord {
@@ -32,6 +33,24 @@ export interface MockRecord {
   /** The record-like value; `null` for an entity that compares as a whole, by `text`. */
   readonly record: JsonValue | null;
   readonly text: string;
+  /** The kind of a CAD Attribute entry, for the names of its fields. */
+  readonly attributeKind?: CadAttributeKind;
+}
+
+/**
+ * `item`, a changed parameter or a contradiction at its path in `record`, with the label and
+ * kind of its field, like the orchestrator names it after the kernel's parameter lists (#354):
+ * for the paths the mock's records have, a wall's parameters under `parameters` and a CAD
+ * Attribute entry's fields. A path that is no field (the axis) stays as it is.
+ */
+export function namedParameter<T extends { readonly path: string }>(record: MockRecord, item: T): T {
+  const field =
+    record.entityKind === "object3d" && record.name === "Wand"
+      ? MOCK_WALL_PARAMETERS.find(({ key }) => `parameters.${key}` === item.path)
+      : record.attributeKind === undefined
+        ? undefined
+        : mockAttributeParameters(record.attributeKind).find(({ key }) => key === item.path);
+  return field === undefined ? item : { ...item, label: field.label, kind: field.kind };
 }
 
 /**
@@ -60,7 +79,7 @@ export function workingChanges(
     operation,
     hostId: record.hostId,
     deletedSubblocks: [],
-    parameters,
+    parameters: parameters.map((parameter) => namedParameter(record, parameter)),
     validation: validationOf(project, record.recordPath),
     recordPath: record.recordPath,
   });
@@ -163,6 +182,7 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
         recordPath: mockRecordPath(kind),
         record: { id, ...values } as JsonValue,
         text: "",
+        attributeKind: kind,
       });
     }
   }

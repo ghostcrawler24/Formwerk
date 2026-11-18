@@ -1,0 +1,75 @@
+//! What the UI calls a changed parameter of the Working Changes and the merge (#354, user
+//! stories 2 and 8: „Höhe 2.80 → 3.00“, „Layer Wand: gesperrt aus → an“): the label and kind
+//! of its field in the kernel's parameter list (ADR 0011), as the Einstellungen show it. A
+//! path that is no field of a list, e.g. the axis of a wall, has none and is shown by its path.
+
+use project_kernel::{
+    CadAttributeKind, ComponentKind, ParameterDefinition, cad_attribute_parameter_list,
+    parameter_list, parameter_record_path, project_settings_parameter_list,
+};
+
+use crate::ParameterKind;
+
+/// Whose parameter a path is, for the list it is looked up in.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ParameterOwner<'a> {
+    /// A 3D Object of this kind: the list of its Main Node, by the path of each field.
+    Component(&'a ComponentKind),
+    /// An entry of a CAD Attribute file by its fields; with `pen` a pen of a Pen Set, by the
+    /// columns of its pens.
+    CadAttribute { kind: CadAttributeKind, pen: bool },
+    /// The Project Settings in `project.json`.
+    ProjectSettings,
+    /// Anything without a parameter list, e.g. a Storey or a file.
+    None,
+}
+
+/// The label and kind of the field at `path` of `owner`; `None` for a path that is no field.
+pub(crate) fn parameter_name(
+    owner: ParameterOwner<'_>,
+    path: &str,
+) -> Option<(String, ParameterKind)> {
+    let definition = match owner {
+        ParameterOwner::Component(kind) => {
+            let tool = kind.record_text();
+            parameter_list(tool)?.into_iter().find(|definition| {
+                parameter_record_path(tool, &definition.key).as_deref() == Some(path)
+            })?
+        }
+        ParameterOwner::CadAttribute { kind, pen: false } => {
+            by_key(cad_attribute_parameter_list(kind), path)?
+        }
+        ParameterOwner::CadAttribute { kind, pen: true } => cad_attribute_parameter_list(kind)
+            .into_iter()
+            .find_map(|definition| match definition.kind {
+                project_kernel::ParameterKind::Table(columns) => by_key(columns, path),
+                _ => None,
+            })?,
+        ParameterOwner::ProjectSettings => by_key(project_settings_parameter_list(), path)?,
+        ParameterOwner::None => return None,
+    };
+    Some((definition.label, kind_of(&definition.kind)))
+}
+
+fn by_key(list: Vec<ParameterDefinition>, key: &str) -> Option<ParameterDefinition> {
+    list.into_iter().find(|definition| definition.key == key)
+}
+
+/// The kind of a field as the bindings name it.
+pub(crate) fn kind_of(kind: &project_kernel::ParameterKind) -> ParameterKind {
+    match kind {
+        project_kernel::ParameterKind::Length => ParameterKind::Length,
+        project_kernel::ParameterKind::Angle => ParameterKind::Angle,
+        project_kernel::ParameterKind::Number => ParameterKind::Number,
+        project_kernel::ParameterKind::Integer => ParameterKind::Integer,
+        project_kernel::ParameterKind::Choice(_) => ParameterKind::Choice,
+        project_kernel::ParameterKind::CadAttribute(_) => ParameterKind::CadAttribute,
+        project_kernel::ParameterKind::Storey => ParameterKind::Storey,
+        project_kernel::ParameterKind::Switch => ParameterKind::Switch,
+        project_kernel::ParameterKind::Text => ParameterKind::Text,
+        project_kernel::ParameterKind::Color => ParameterKind::Color,
+        project_kernel::ParameterKind::Table(_) => ParameterKind::Table,
+        project_kernel::ParameterKind::CriterionValue => ParameterKind::CriterionValue,
+        project_kernel::ParameterKind::Pen => ParameterKind::Pen,
+    }
+}

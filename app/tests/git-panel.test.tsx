@@ -84,11 +84,15 @@ const WORKING_CHANGES: WorkingChanges = {
       parameters: [
         {
           path: "parameters.height",
+          label: "Höhe",
+          kind: "length",
           before: { state: "set", value: 2.8 },
           after: { state: "set", value: 3 },
         },
         {
           path: "parameters.assemblyRef",
+          label: "Aufbau",
+          kind: "cadAttribute",
           before: { state: "missing" },
           after: { state: "set", value: null },
         },
@@ -156,7 +160,7 @@ test("the Working Changes list each component with its parameters before → aft
     within(within(wall).getByRole("list", { name: "Parameter von wall-001" }))
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["parameters.height: 2.8 → 3", "parameters.assemblyRef: fehlt → null"]);
+  ).toEqual(["Höhe: 2.80 → 3.00", "Aufbau: fehlt → null"]);
   expect(within(wall).getByText("Warnung")).toBeInTheDocument();
   expect(within(window).getByText("Fehler")).toBeInTheDocument();
   expect(within(deleted).getByText("Gültig")).toBeInTheDocument();
@@ -202,6 +206,8 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
           parameters: [
             {
               path: "locked",
+              label: "Gesperrt",
+              kind: "switch",
               before: { state: "set", value: false },
               after: { state: "set", value: true },
             },
@@ -240,7 +246,7 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
     within(within(list).getByRole("list", { name: "Parameter von layer-001" }))
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["locked: false → true"]);
+  ).toEqual(["Gesperrt: aus → an"]);
 
   // Nothing to click, and nothing selected in the view.
   expect(within(list).queryByRole("button")).toBeNull();

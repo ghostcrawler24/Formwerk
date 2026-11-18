@@ -14,8 +14,9 @@ use project_kernel::{
 use serde::Serialize;
 
 use crate::model_commit::version_control_error;
+use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
-use crate::{ChangeOperation, Orchestrator, OrchestratorError};
+use crate::{ChangeOperation, Orchestrator, OrchestratorError, ParameterKind};
 
 /// Folder below the project folder with the state of each commit read so far, one folder
 /// per commit ID; `.cache/` is never committed.
@@ -74,6 +75,15 @@ pub enum ChangedEntityKind {
 #[serde(rename_all = "camelCase")]
 pub struct ParameterChange {
     pub path: String,
+    /// The label of its field in the kernel's parameter list, e.g. „Höhe“ (#354); left out for
+    /// a path that is no field, e.g. the axis of a wall.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub label: Option<String>,
+    /// The kind of that field, e.g. `length`, for showing its values; left out with the label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub kind: Option<ParameterKind>,
     pub before: ParameterState,
     pub after: ParameterState,
 }
@@ -157,6 +167,15 @@ impl Orchestrator {
 
 impl From<&project_kernel::ChangeEntry> for WorkingChange {
     fn from(entry: &project_kernel::ChangeEntry) -> Self {
+        let owner = match (entry.entity_kind(), entry.component_kind()) {
+            (EntityKind::Object3d, Some(kind)) => ParameterOwner::Component(kind),
+            (EntityKind::CadAttribute(kind), _) => ParameterOwner::CadAttribute {
+                kind,
+                pen: entry.pen().is_some(),
+            },
+            (EntityKind::Project, _) => ParameterOwner::ProjectSettings,
+            _ => ParameterOwner::None,
+        };
         let (entity_kind, name) = match entry.entity_kind() {
             EntityKind::Object3d => (
                 ChangedEntityKind::Object3d,
@@ -202,7 +221,7 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
             parameters: entry
                 .parameter_changes()
                 .iter()
-                .map(ParameterChange::from)
+                .map(|change| ParameterChange::named(change, owner))
                 .collect(),
             validation,
         }
@@ -242,10 +261,17 @@ pub(crate) fn cad_attribute_label(kind: CadAttributeKind) -> &'static str {
     }
 }
 
-impl From<&project_kernel::ParameterChange> for ParameterChange {
-    fn from(change: &project_kernel::ParameterChange) -> Self {
+impl ParameterChange {
+    /// `change` named like its field of `owner` (see [`parameter_name`]).
+    pub(crate) fn named(
+        change: &project_kernel::ParameterChange,
+        owner: ParameterOwner<'_>,
+    ) -> Self {
+        let (label, kind) = parameter_name(owner, change.path()).unzip();
         Self {
             path: change.path().to_string(),
+            label,
+            kind,
             before: change.before().into(),
             after: change.after().into(),
         }

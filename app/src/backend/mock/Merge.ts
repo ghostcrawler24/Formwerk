@@ -40,7 +40,13 @@ import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
 import { derivedState, rebuiltMesh } from "./Scene";
-import { mockRecords, parameterChanges, sameJson, type MockRecord } from "./WorkingChanges";
+import {
+  mockRecords,
+  namedParameter,
+  parameterChanges,
+  sameJson,
+  type MockRecord,
+} from "./WorkingChanges";
 
 /** The three states of a merge: the common one, the target (current branch), the incoming. */
 export interface MockMergeSides {
@@ -561,7 +567,7 @@ function sideEntries(base: Records, side: Records): RawEntry[] {
     name: record.name,
     hostId: record.hostId,
     shown,
-    parameters,
+    parameters: parameters.map((parameter) => namedParameter(record, parameter)),
     conflicts: [],
     against: [],
     status: { status: "open" },
@@ -709,7 +715,11 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
     } else if (kind === "updated") {
       const conflicts: ParameterConflict[] = [];
       merged(base.get(id), target.get(id), incoming.get(id), conflicts);
-      raw.entry = { ...raw.entry, conflicts };
+      const record = (incoming.get(id) ?? target.get(id))!.record;
+      raw.entry = {
+        ...raw.entry,
+        conflicts: conflicts.map((conflict) => namedParameter(record, conflict)),
+      };
     }
     // The same new ID on both sides with different records was renumbered at the start.
     entries.push(raw);
@@ -854,7 +864,9 @@ function resultEntry(
       },
     ];
   }
-  const parameters = parameterChanges(old.record.record, after);
+  const parameters = parameterChanges(old.record.record, after).map((parameter) =>
+    namedParameter(now.record, parameter),
+  );
   return [
     { entityId: id, name, operation: parameters.length === 0 ? "unchanged" : "updated", parameters },
   ];

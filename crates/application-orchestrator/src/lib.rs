@@ -70,6 +70,7 @@ mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
 mod opening_type_values;
+mod parameter_names;
 mod parameters;
 mod plan_pen_sets;
 mod project_settings;

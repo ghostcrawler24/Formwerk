@@ -4,8 +4,8 @@
 //! Git configuration and sets the author in each repository.
 
 use application_orchestrator::{
-    CadAttributeEdit, ChangeOperation, ChangeValidation, Orchestrator, ParameterSetting,
-    ParameterState, ParameterValue, WorkingChange,
+    CadAttributeEdit, ChangeOperation, ChangeValidation, Orchestrator, ParameterKind,
+    ParameterSetting, ParameterState, ParameterValue, WorkingChange,
 };
 use serde_json::json;
 
@@ -145,6 +145,71 @@ fn after_changing_a_layer_the_working_changes_name_the_layer_with_the_field() {
             "locked",
             ParameterState::Missing,
             ParameterState::Set { value: json!(true) }
+        )]
+    );
+}
+
+/// User stories 2 and 8: „Höhe 2.80 → 3.00“, „Layer Wand: gesperrt aus → an“. A parameter is
+/// named like its field in the kernel's parameter list, with its kind; one that is no field
+/// (the axis) keeps only its path.
+#[test]
+fn each_changed_parameter_has_the_label_and_kind_of_its_field() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    raise_wall_to_3_m(&mut orchestrator);
+    assert_accepted(
+        &orchestrator
+            .move_objects(&["wall-001".to_string()], [0.0, 1.0])
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .change_cad_attributes_named(
+                &[CadAttributeEdit::Change {
+                    id: "layer-001".to_string(),
+                    settings: vec![ParameterSetting {
+                        key: "locked".to_string(),
+                        value: Some(ParameterValue::Switch(true)),
+                    }],
+                }],
+                "Layer ändern",
+            )
+            .unwrap(),
+    );
+
+    let changes = orchestrator.working_changes().unwrap();
+
+    let named = |entity_id: &str| {
+        entry(&changes.entries, entity_id)
+            .parameters
+            .iter()
+            .map(|parameter| {
+                (
+                    parameter.path.clone(),
+                    parameter.label.clone(),
+                    parameter.kind,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        named("wall-001"),
+        [
+            ("placement.axis".to_string(), None, None),
+            (
+                "parameters.height".to_string(),
+                Some("Höhe".to_string()),
+                Some(ParameterKind::Length)
+            ),
+        ]
+    );
+    assert_eq!(
+        named("layer-001"),
+        [(
+            "locked".to_string(),
+            Some("Gesperrt".to_string()),
+            Some(ParameterKind::Switch)
         )]
     );
 }
