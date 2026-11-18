@@ -158,7 +158,7 @@ function mockRecords(state: MockProjectState): Map<string, MockRecord> {
     for (const { id, values } of attributes[kind]) {
       records.set(id, {
         entityKind: "cadAttribute",
-        name: CAD_ATTRIBUTE_LABELS[kind],
+        name: `${CAD_ATTRIBUTE_LABELS[kind]} ${typeof values.name === "string" && values.name !== "" ? values.name : id}`,
         hostId: null,
         recordPath: mockRecordPath(kind),
         record: { id, ...values } as JsonValue,
@@ -169,19 +169,19 @@ function mockRecords(state: MockProjectState): Map<string, MockRecord> {
   return records;
 }
 
-/** What the kernel calls the entries of each kind of CAD Attribute (`CadAttributeKind::label`). */
+/** What the UI calls the entries of each kind of CAD Attribute, as the orchestrator does. */
 const CAD_ATTRIBUTE_LABELS: Record<CadAttributeKind, string> = {
   layer: "Layer",
-  penSet: "Pen Set",
-  hatchPattern: "Hatch Pattern",
-  surface: "Surface",
-  buildingMaterial: "Building Material",
-  assembly: "Assembly",
-  lineType: "Line Type",
+  penSet: "Stiftset",
+  hatchPattern: "Schraffur",
+  surface: "Oberfläche",
+  buildingMaterial: "Baustoff",
+  assembly: "Aufbau",
+  lineType: "Linientyp",
   criteriaSet: "Criteria Set",
-  layerCombination: "Layer Combination",
-  windowType: "Window Type",
-  doorType: "Door Type",
+  layerCombination: "Layer-Kombination",
+  windowType: "Fenstertyp",
+  doorType: "Türtyp",
 };
 
 /** The check of the entity in the record `recordPath` of `project`, like the kernel's. */

@@ -229,6 +229,12 @@ impl ProjectSnapshot {
     }
 
     /// Resolves the first matching 3D Object projection, preserving collection order.
+    pub(crate) fn cad_attribute(&self, id: &str) -> Option<&CadAttribute> {
+        self.cad_attributes
+            .iter()
+            .find(|attribute| attribute.id() == id)
+    }
+
     pub(crate) fn first_object(&self, id: &str) -> Option<&Object3d> {
         self.objects.iter().find(|object| object.id == id)
     }

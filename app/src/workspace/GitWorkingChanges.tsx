@@ -113,8 +113,14 @@ export function GitWorkingChanges({
   );
 }
 
-/** E.g. „Fenster window-001 in wall-001 erstellt“, „Wand wall-003 mit window-004 gelöscht“. */
+/**
+ * E.g. „Fenster window-001 in wall-001 erstellt“, „Wand wall-003 mit window-004 gelöscht“; a
+ * CAD Attribute by its own name, which the core gives with its kind: „Layer Wand geändert“.
+ */
 function entryTitle(entry: WorkingChange): string {
+  if (entry.entityKind === "cadAttribute") {
+    return `${entry.name} ${OPERATION_WORDS[entry.operation]}`;
+  }
   const host = entry.hostId === null ? "" : ` in ${entry.hostId}`;
   const deleted =
     entry.deletedSubblocks.length === 0 ? "" : ` mit ${entry.deletedSubblocks.join(", ")}`;

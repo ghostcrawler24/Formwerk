@@ -8,7 +8,8 @@ use std::fs;
 use std::path::Path;
 
 use project_kernel::{
-    EntityKind, ProjectSnapshot, ValidationStatus, load_project, summarize_project_change,
+    CadAttributeKind, EntityKind, ProjectSnapshot, ValidationStatus, load_project,
+    summarize_project_change,
 };
 use serde::Serialize;
 
@@ -151,15 +152,24 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 ChangedEntityKind::Object3d,
                 entry
                     .component_kind()
-                    .map_or("Bauteil", |kind| kind.display_name()),
+                    .map_or("Bauteil", |kind| kind.display_name())
+                    .to_string(),
             ),
-            EntityKind::Storey => (ChangedEntityKind::Storey, "Geschoss"),
-            EntityKind::Asset => (ChangedEntityKind::Asset, "Asset"),
-            EntityKind::View => (ChangedEntityKind::View, "View"),
-            EntityKind::AnnotationObject => (ChangedEntityKind::AnnotationObject, "Beschriftung"),
-            EntityKind::ViewOverride => (ChangedEntityKind::ViewOverride, "View Override"),
-            EntityKind::CadAttribute(kind) => (ChangedEntityKind::CadAttribute, kind.label()),
-            EntityKind::Project => (ChangedEntityKind::Project, "Projekt"),
+            EntityKind::Storey => (ChangedEntityKind::Storey, "Geschoss".to_string()),
+            EntityKind::Asset => (ChangedEntityKind::Asset, "Asset".to_string()),
+            EntityKind::View => (ChangedEntityKind::View, "View".to_string()),
+            EntityKind::AnnotationObject => (
+                ChangedEntityKind::AnnotationObject,
+                "Beschriftung".to_string(),
+            ),
+            EntityKind::ViewOverride => {
+                (ChangedEntityKind::ViewOverride, "View Override".to_string())
+            }
+            EntityKind::CadAttribute(kind) => (
+                ChangedEntityKind::CadAttribute,
+                cad_attribute_name(kind, entry),
+            ),
+            EntityKind::Project => (ChangedEntityKind::Project, "Projekt".to_string()),
         };
         let validation = match entry.validation_status() {
             ValidationStatus::Invalid => ChangeValidation::Error,
@@ -171,7 +181,7 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
         Self {
             entity_id: entry.entity_id().to_string(),
             entity_kind,
-            name: name.to_string(),
+            name,
             operation: match entry.operation() {
                 project_kernel::ChangeOperation::Created => ChangeOperation::Created,
                 project_kernel::ChangeOperation::Updated => ChangeOperation::Updated,
@@ -190,6 +200,34 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 .collect(),
             validation,
         }
+    }
+}
+
+/// What the UI calls an entry of a CAD Attribute: after the entry („Layer Wand“, „Stiftset
+/// Standard“), a pen of a Pen Set after its number and its set („Stift 3 von Stiftset
+/// Standard“); an entry without a name by its ID.
+fn cad_attribute_name(kind: CadAttributeKind, entry: &project_kernel::ChangeEntry) -> String {
+    let label = match kind {
+        CadAttributeKind::Layer => "Layer",
+        CadAttributeKind::PenSet => "Stiftset",
+        CadAttributeKind::HatchPattern => "Schraffur",
+        CadAttributeKind::Surface => "Oberfläche",
+        CadAttributeKind::BuildingMaterial => "Baustoff",
+        CadAttributeKind::Assembly => "Aufbau",
+        CadAttributeKind::LineType => "Linientyp",
+        CadAttributeKind::CriteriaSet => "Criteria Set",
+        CadAttributeKind::LayerCombination => "Layer-Kombination",
+        CadAttributeKind::WindowType => "Fenstertyp",
+        CadAttributeKind::DoorType => "Türtyp",
+    };
+    let id = entry.entity_id().split('/').next().unwrap_or_default();
+    let name = entry
+        .attribute_name()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(id);
+    match entry.pen() {
+        Some(pen) => format!("Stift {pen} von {label} {name}"),
+        None => format!("{label} {name}"),
     }
 }
 

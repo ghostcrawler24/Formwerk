@@ -8,6 +8,9 @@
 //!   file) parameter by parameter, as [`crate::record_diff`] compares them, so formatting
 //!   alone is no change. A record that is no JSON compares by its text;
 //! - an updated entry lists its [`ParameterChange`]s; created and deleted entries list none;
+//! - a CAD Attribute is named by its entry ([`ChangeEntry::attribute_name`]); of a Pen Set
+//!   every changed, new or deleted pen is an entry of its own, `<Pen Set id>/pen-<number>`,
+//!   not the Pen Set with its 255 pens as one parameter;
 //! - a deleted subblock whose host is deleted too stands in the entry of its topmost deleted
 //!   host, but only in [`summarize_project_change`];
 //! - index lookup winner rules are inherited unchanged from representation, including duplicate
@@ -22,6 +25,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
 use crate::record_diff::{ParameterChange, parameter_changes};
 use crate::representation::{
@@ -107,6 +111,63 @@ pub(crate) fn change_summary(
         .filter(|_| entry.kind() == EntityKind::Object3d)
         .map(|object| object.kind().clone());
 
+        let attribute = match operation {
+            ChangeOperation::Deleted => before.cad_attribute(&entity_id),
+            _ => after.cad_attribute(&entity_id),
+        };
+        let attribute_name = attribute.map(|attribute| attribute.name().to_string());
+        let mut pen_entries = Vec::new();
+        let mut parameter_changes = parameter_changes;
+        if operation == ChangeOperation::Updated
+            && entry.kind() == EntityKind::CadAttribute(CadAttributeKind::PenSet)
+        {
+            fn pens<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> BTreeMap<u32, &'s Value> {
+                snapshot
+                    .cad_attribute(id)
+                    .map(|attribute| pens_by_number(attribute.json()))
+                    .unwrap_or_default()
+            }
+            pen_entries = pen_changes(&pens(before, &entity_id), &pens(after, &entity_id));
+            parameter_changes.retain(|change| change.path() != "pens");
+        }
+        let moved_or_changed = operation != ChangeOperation::Updated
+            || !parameter_changes.is_empty()
+            || pen_entries.is_empty()
+            || before_entry.map(ProjectIndexEntry::record_path)
+                != after_entry.map(ProjectIndexEntry::record_path);
+        let set_id = entity_id.clone();
+        let pen_validation = (
+            validation_status_for_diagnostics(&diagnostics),
+            warning_references_for_diagnostics(&diagnostics),
+        );
+        let record_paths = ChangeRecordPaths {
+            before: before_entry.map(|entry| entry.record_path().to_path_buf()),
+            after: after_entry.map(|entry| entry.record_path().to_path_buf()),
+        };
+        for (number, pen_operation, changes) in pen_entries {
+            entries.push(ChangeEntry {
+                entity_id: format!("{set_id}/pen-{number}"),
+                entity_kind: entry.kind(),
+                component_kind: None,
+                host_id: None,
+                operation: pen_operation,
+                summary: format!(
+                    "{} Pen {number} of Pen Set {set_id}",
+                    pen_operation.past_tense_label()
+                ),
+                validation_status: pen_validation.0,
+                warning_references: pen_validation.1.clone(),
+                parameter_changes: changes,
+                deleted_subblocks: Vec::new(),
+                attribute_name: attribute_name.clone(),
+                pen: Some(number),
+                record_paths: record_paths.clone(),
+            });
+        }
+        if !moved_or_changed {
+            continue;
+        }
+
         entries.push(ChangeEntry {
             entity_id,
             entity_kind: entry.kind(),
@@ -118,10 +179,9 @@ pub(crate) fn change_summary(
             warning_references: warning_references_for_diagnostics(&diagnostics),
             parameter_changes,
             deleted_subblocks: Vec::new(),
-            record_paths: ChangeRecordPaths {
-                before: before_entry.map(|entry| entry.record_path().to_path_buf()),
-                after: after_entry.map(|entry| entry.record_path().to_path_buf()),
-            },
+            attribute_name,
+            pen: None,
+            record_paths,
         });
     }
 
@@ -166,6 +226,8 @@ pub struct ChangeEntry {
     warning_references: Vec<WarningReference>,
     parameter_changes: Vec<ParameterChange>,
     deleted_subblocks: Vec<String>,
+    attribute_name: Option<String>,
+    pen: Option<u32>,
     record_paths: ChangeRecordPaths,
 }
 
@@ -215,6 +277,18 @@ impl ChangeEntry {
     /// order of their records; only in a [`summarize_project_change`].
     pub fn deleted_subblocks(&self) -> &[String] {
         &self.deleted_subblocks
+    }
+
+    /// `name` of the entry of a CAD Attribute, e.g. `Wand` for a Layer; `None` for other
+    /// entities, empty if the entry has no name.
+    pub fn attribute_name(&self) -> Option<&str> {
+        self.attribute_name.as_deref()
+    }
+
+    /// The number of the pen, if this entry is one pen of a Pen Set (its name is that of
+    /// the Pen Set, [`Self::attribute_name`]).
+    pub fn pen(&self) -> Option<u32> {
+        self.pen
     }
 
     pub fn record_paths(&self) -> &ChangeRecordPaths {
@@ -344,6 +418,41 @@ fn entity_json<'s>(snapshot: &'s ProjectSnapshot, entry: &ProjectIndexEntry) -> 
             .map(CadAttribute::json),
         _ => snapshot.record(entry.record_path())?.json(),
     }
+}
+
+/// The pens of a Pen Set entry by number.
+fn pens_by_number(entry: &Value) -> BTreeMap<u32, &Value> {
+    entry
+        .get("pens")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|pen| {
+            let number = pen.get("number")?.as_u64()?;
+            Some((u32::try_from(number).ok()?, pen))
+        })
+        .collect()
+}
+
+/// The pens that differ between two Pen Sets as (number, operation, changed fields), by
+/// number; a field of a pen is a parameter below it, e.g. `color`.
+fn pen_changes(
+    before: &BTreeMap<u32, &Value>,
+    after: &BTreeMap<u32, &Value>,
+) -> Vec<(u32, ChangeOperation, Vec<ParameterChange>)> {
+    let numbers = before.keys().chain(after.keys()).collect::<BTreeSet<_>>();
+    numbers
+        .into_iter()
+        .filter_map(|number| match (before.get(number), after.get(number)) {
+            (None, Some(_)) => Some((*number, ChangeOperation::Created, Vec::new())),
+            (Some(_), None) => Some((*number, ChangeOperation::Deleted, Vec::new())),
+            (Some(old), Some(new)) => {
+                let changes = parameter_changes(old, new);
+                (!changes.is_empty()).then_some((*number, ChangeOperation::Updated, changes))
+            }
+            (None, None) => None,
+        })
+        .collect()
 }
 
 fn diagnostics_for_entry<'report>(

@@ -185,3 +185,65 @@ test("the Working Changes load anew after a change, Rückgängig and Wiederholen
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true, shiftKey: true });
   await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002 gelöscht"]));
 });
+
+test("a CAD Attribute stands in the Working Changes by its name with its field, and a click selects nothing", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "workingChanges").mockResolvedValue({
+    status: "ok",
+    data: {
+      entries: [
+        {
+          entityId: "layer-001",
+          entityKind: "cadAttribute",
+          name: "Layer Wand",
+          operation: "updated",
+          hostId: null,
+          deletedSubblocks: [],
+          parameters: [
+            {
+              path: "locked",
+              before: { state: "set", value: false },
+              after: { state: "set", value: true },
+            },
+          ],
+          validation: "valid",
+        },
+        {
+          entityId: "pen-set-001/pen-3",
+          entityKind: "cadAttribute",
+          name: "Stift 3 von Stiftset Standard",
+          operation: "updated",
+          hostId: null,
+          deletedSubblocks: [],
+          parameters: [
+            {
+              path: "color",
+              before: { state: "set", value: "#222222" },
+              after: { state: "set", value: "#ff0000" },
+            },
+          ],
+          validation: "valid",
+        },
+      ],
+    },
+  });
+  const plan = await openPlan(backend);
+
+  await waitFor(async () =>
+    expect(await entryTitles()).toEqual([
+      "Layer Wand geändert",
+      "Stift 3 von Stiftset Standard geändert",
+    ]),
+  );
+  const list = await workingChangesList();
+  expect(
+    within(within(list).getByRole("list", { name: "Parameter von layer-001" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["locked: false → true"]);
+
+  // Nothing to click, and nothing selected in the view.
+  expect(within(list).queryByRole("button")).toBeNull();
+  fireEvent.click(within(list).getByText("Layer Wand geändert"));
+  expect(viewportContent(plan)?.highlightedIds ?? []).toEqual([]);
+});

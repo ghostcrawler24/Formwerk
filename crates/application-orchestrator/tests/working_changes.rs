@@ -4,8 +4,8 @@
 //! Git configuration and sets the author in each repository.
 
 use application_orchestrator::{
-    ChangeOperation, ChangeValidation, Orchestrator, ParameterSetting, ParameterState,
-    WorkingChange,
+    CadAttributeEdit, ChangeOperation, ChangeValidation, Orchestrator, ParameterSetting,
+    ParameterState, ParameterValue, WorkingChange,
 };
 use serde_json::json;
 
@@ -101,6 +101,51 @@ fn undoing_the_only_change_since_the_commit_leaves_no_working_changes() {
             .map(|entry| entry.entity_id.as_str())
             .collect::<Vec<_>>(),
         ["wall-001"]
+    );
+}
+
+#[test]
+fn after_changing_a_layer_the_working_changes_name_the_layer_with_the_field() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+
+    assert_accepted(
+        &orchestrator
+            .change_cad_attributes_named(
+                &[CadAttributeEdit::Change {
+                    id: "layer-001".to_string(),
+                    settings: vec![ParameterSetting {
+                        key: "locked".to_string(),
+                        value: Some(ParameterValue::Switch(true)),
+                    }],
+                }],
+                "Layer ändern",
+            )
+            .unwrap(),
+    );
+    let changes = orchestrator.working_changes().unwrap();
+
+    assert_eq!(changes.entries.len(), 1, "{changes:?}");
+    let layer = &changes.entries[0];
+    assert_eq!(layer.entity_id, "layer-001");
+    assert_eq!(layer.name, "Layer Wand");
+    assert_eq!(layer.operation, ChangeOperation::Updated);
+    assert_eq!(
+        layer
+            .parameters
+            .iter()
+            .map(|parameter| (
+                parameter.path.as_str(),
+                parameter.before.clone(),
+                parameter.after.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            "locked",
+            ParameterState::Missing,
+            ParameterState::Set { value: json!(true) }
+        )]
     );
 }
 
