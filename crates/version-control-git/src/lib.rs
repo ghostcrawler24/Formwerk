@@ -85,31 +85,7 @@ impl VersionControl for GitVersionControl {
     }
 
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError> {
-        let failed = commit_failed(project_folder);
-        let repository = open_repository(project_folder)?;
-        // The author first: without one, even the index stays as it is.
-        let author = author(&repository, project_folder)?;
-        let mut index = repository.index().map_err(failed)?;
-        // No pathspec: every path. Like `git add --all`, this also drops deleted files and
-        // skips what `.gitignore` excludes.
-        index
-            .add_all(std::iter::empty::<&str>(), IndexAddOption::DEFAULT, None)
-            .map_err(failed)?;
-        index.write().map_err(failed)?;
-        let tree = repository
-            .find_tree(index.write_tree().map_err(failed)?)
-            .map_err(failed)?;
-        let parent = match repository.head() {
-            Ok(head) => Some(head.peel_to_commit().map_err(failed)?),
-            // The first commit: HEAD names a branch without commits.
-            Err(error) if error.code() == ErrorCode::UnbornBranch => None,
-            Err(error) => return Err(failed(error)),
-        };
-        let parents = parent.iter().collect::<Vec<_>>();
-        let id = repository
-            .commit(Some("HEAD"), &author, &author, message, &tree, &parents)
-            .map_err(failed)?;
-        Ok(id.to_string())
+        commit_folder(project_folder, message, None)
     }
 
     fn head_commit(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
@@ -396,6 +372,74 @@ impl VersionControl for GitVersionControl {
         }
         Ok(walk.count())
     }
+
+    fn merge_base(
+        &self,
+        project_folder: &Path,
+        left: &str,
+        right: &str,
+    ) -> Result<Option<String>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let left = Oid::from_str(left).map_err(failed)?;
+        let right = Oid::from_str(right).map_err(failed)?;
+        match repository.merge_base(left, right) {
+            Ok(base) => Ok(Some(base.to_string())),
+            Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+            Err(error) => Err(failed(error)),
+        }
+    }
+
+    fn merge_commit(
+        &self,
+        project_folder: &Path,
+        message: &str,
+        other_parent: &str,
+    ) -> Result<String, VersionControlError> {
+        commit_folder(project_folder, message, Some(other_parent))
+    }
+}
+
+/// Records everything in the project folder that `.gitignore` does not exclude as a new
+/// commit after the last one of the current branch, with `other_parent` as its second
+/// parent for a merge commit.
+fn commit_folder(
+    project_folder: &Path,
+    message: &str,
+    other_parent: Option<&str>,
+) -> Result<String, VersionControlError> {
+    let failed = commit_failed(project_folder);
+    let repository = open_repository(project_folder)?;
+    // The author first: without one, even the index stays as it is.
+    let author = author(&repository, project_folder)?;
+    let other_parent = other_parent
+        .map(|id| {
+            Oid::from_str(id)
+                .and_then(|id| repository.find_commit(id))
+                .map_err(failed)
+        })
+        .transpose()?;
+    let mut index = repository.index().map_err(failed)?;
+    // No pathspec: every path. Like `git add --all`, this also drops deleted files and
+    // skips what `.gitignore` excludes.
+    index
+        .add_all(std::iter::empty::<&str>(), IndexAddOption::DEFAULT, None)
+        .map_err(failed)?;
+    index.write().map_err(failed)?;
+    let tree = repository
+        .find_tree(index.write_tree().map_err(failed)?)
+        .map_err(failed)?;
+    let parent = match repository.head() {
+        Ok(head) => Some(head.peel_to_commit().map_err(failed)?),
+        // The first commit: HEAD names a branch without commits.
+        Err(error) if error.code() == ErrorCode::UnbornBranch => None,
+        Err(error) => return Err(failed(error)),
+    };
+    let parents = parent.iter().chain(&other_parent).collect::<Vec<_>>();
+    let id = repository
+        .commit(Some("HEAD"), &author, &author, message, &tree, &parents)
+        .map_err(failed)?;
+    Ok(id.to_string())
 }
 
 /// The last commit of the current branch; `None` before its first commit.

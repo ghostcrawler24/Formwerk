@@ -20,7 +20,8 @@
 //! `cad_attributes.rs` (the CAD Attributes and „Attribute ändern“, on the same path),
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
 //! `model_commit.rs` (the Model Commit), `working_changes.rs` (the Working Changes),
-//! `branches.rs` (the Model Branches: creating, switching) and `criteria.rs` („nach Kriterien auswählen“,
+//! `branches.rs` (the Model Branches: creating, switching), `merge.rs` (the merge of a Model
+//! Branch into the current one) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
@@ -38,7 +39,9 @@
 use std::path::PathBuf;
 
 use geometry::GeometryEngine;
-use project_kernel::{Clipboard, ProjectSnapshot, ValidationReport, validate_project};
+use project_kernel::{
+    Clipboard, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
+};
 use version_control::VersionControl;
 
 use crate::history::History;
@@ -58,6 +61,7 @@ mod criteria;
 mod door_creation;
 mod error;
 mod history;
+mod merge;
 mod model_commit;
 mod opening_fit;
 mod opening_flip;
@@ -104,6 +108,10 @@ pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
+pub use merge::{
+    MergeAnswer, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeResult, MergeResultEntry,
+    MergeResultOperation, MergeState, ParameterConflict,
+};
 pub use model_commit::ModelCommit;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
@@ -176,6 +184,9 @@ pub struct Orchestrator {
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
     /// reason as the Undo Steps.
     clipboard: Option<Clipboard>,
+    /// The merge of a Model Branch into the current one that runs, at most one (#363,
+    /// `merge.rs`); closing the project aborts it.
+    merge: Option<MergeSession>,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -209,6 +220,7 @@ impl Orchestrator {
             renovation_filter: RenovationFilter::default(),
             ai: ai::AiState::default(),
             clipboard: None,
+            merge: None,
         }
     }
 

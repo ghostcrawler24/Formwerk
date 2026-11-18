@@ -24,7 +24,7 @@ import { mockRecordPath } from "./Attributes";
 import { mockEntities, type MockProjectState } from "./MockProject";
 
 /** A Project Entity of the mock as the kernel would compare it. */
-interface MockRecord {
+export interface MockRecord {
   readonly entityKind: ChangedEntityKind;
   readonly name: string;
   readonly hostId: string | null;
@@ -102,8 +102,8 @@ export function workingChanges(
   };
 }
 
-/** The Project Entities of `state` as {@link MockRecord}s, by ID. */
-function mockRecords(state: MockProjectState): Map<string, MockRecord> {
+/** The Project Entities of `state` as {@link MockRecord}s, by ID; the merge (#363) uses them too. */
+export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
   const { project, attributes } = state;
   const records = new Map<string, MockRecord>();
   const entities = mockEntities(state);
@@ -199,7 +199,7 @@ function validationOf(project: ProjectState, recordPath: string): ChangeValidati
  * The parameters that differ between `before` and `after`, like `record_diff` in the kernel:
  * objects key by key, anything else as one value; a missing key is not `null`.
  */
-function parameterChanges(before: JsonValue, after: JsonValue): ParameterChange[] {
+export function parameterChanges(before: JsonValue, after: JsonValue): ParameterChange[] {
   const changes: ParameterChange[] = [];
   const compare = (path: string[], old: JsonValue | undefined, now: JsonValue | undefined) => {
     if (isObject(old) && isObject(now)) {
@@ -207,7 +207,7 @@ function parameterChanges(before: JsonValue, after: JsonValue): ParameterChange[
       for (const key of keys) {
         compare([...path, key], old[key], now[key]);
       }
-    } else if (!(old === undefined ? now === undefined : now !== undefined && same(old, now))) {
+    } else if (!(old === undefined ? now === undefined : now !== undefined && sameJson(old, now))) {
       changes.push({ path: path.join("."), before: stateOf(old), after: stateOf(now) });
     }
   };
@@ -219,15 +219,16 @@ function isObject(value: JsonValue | undefined): value is { [key: string]: JsonV
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function same(left: JsonValue, right: JsonValue): boolean {
+/** Whether two record-like values mean the same, like `same_value` in the kernel. */
+export function sameJson(left: JsonValue, right: JsonValue): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((value, index) => same(value, right[index]));
+    return left.length === right.length && left.every((value, index) => sameJson(value, right[index]));
   }
   if (isObject(left) && isObject(right)) {
     const keys = Object.keys(left);
     return (
       keys.length === Object.keys(right).length &&
-      keys.every((key) => key in right && same(left[key]!, right[key]!))
+      keys.every((key) => key in right && sameJson(left[key]!, right[key]!))
     );
   }
   return left === right;

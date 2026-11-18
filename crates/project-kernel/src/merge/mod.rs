@@ -1,0 +1,649 @@
+//! The merge of two Model Branches per component and parameter, in two steps (ADR 0016,
+//! M8): the state model of the prototype P2 (`merge-kernel`).
+//!
+//! The module is pure: it gets three loaded project states, the common state of both
+//! branches (the merge base), the target (the current branch, the Grundbaustein) and the
+//! incoming branch, and the names of the branches. It knows neither Git nor the file system.
+//! A [`MergeSession`] keeps the user's answers; everything else follows anew from the three
+//! states and the answers whenever [`MergeSession::state`] is asked ([`MergeState`]):
+//!
+//! 1. **Step 1** lists the changes of the target since the common state per component (new,
+//!    changed with its parameters, deleted); each is kept or taken back.
+//! 2. **Step 2** lists the changes of the incoming branch since the common state, measured
+//!    against the target after step 1; each is taken or not.
+//! 3. The **result** exists once both steps are done: the records against the common state
+//!    (new, changed, deleted, unchanged) and the kernel's [`ValidationReport`] of them.
+//!
+//! [`MergeSession::finish`] gives the records to write and delete, `id-counters.json` and the
+//! file `provenance/merge/<time>-<short id>.json`, with the text of the merge commit; the
+//! orchestrator writes them with [`write_merge_outcome`].
+//!
+//! A component comes up only once its host is decided and drops out with its host (host
+//! before subblock). What M8 builds later finds its place here: answers per parameter for
+//! a contradiction (`conflicts`), a deletion against a change, renumbering a new ID both
+//! branches gave out, repairs of the result, Storeys and CAD Attributes. Until then a
+//! contradiction stays open and keeps step 2 from being done, so nothing is merged that the
+//! user did not decide. So far only 3D Objects are merged; every other record stays as the
+//! target has it.
+
+mod items;
+mod outcome;
+mod three_way;
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::component_kind::ComponentKind;
+use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::record_diff::{ParameterChange, ParameterState};
+use crate::representation::{ProjectSnapshot, object_host_reference};
+use crate::validation::ValidationReport;
+use crate::writing::write_changed_records;
+use crate::{ChangedRecord, ProjectKernelError};
+
+/// The branches and commits of a merge, for the Provenance file and the merge commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeInfo {
+    /// The branch merged into, the current one, e.g. `main`.
+    pub target: String,
+    /// The branch merged, e.g. `variante`.
+    pub source: String,
+    /// ID of the common state of both branches.
+    pub base_commit: String,
+    /// ID of the last commit of the target when the merge started.
+    pub target_commit: String,
+    /// ID of the last commit of the source.
+    pub source_commit: String,
+}
+
+/// A merge of the incoming branch into the target with the user's answers so far.
+#[derive(Debug, Clone)]
+pub struct MergeSession {
+    base: Side,
+    target: Side,
+    incoming: Side,
+    /// The target as loaded: the records not merged stay as it has them, and the records to
+    /// write are changes against it.
+    target_snapshot: ProjectSnapshot,
+    info: MergeInfo,
+    /// The answers by the key of their entry, `t:<key>` for step 1 and `i:<key>` for step 2.
+    answers: BTreeMap<String, MergeAnswer>,
+}
+
+/// An answer to an entry of step 1 (keep, revert) or step 2 (take, skip); the words of the
+/// Provenance file are `keep`, `revert`, `take` and `skip`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeAnswer {
+    /// „Behalten“: the change of the target stays.
+    Keep,
+    /// „Zurücknehmen“: the component stands as in the common state again; a new one goes.
+    Revert,
+    /// „Übernehmen“: the change of the incoming branch comes into the result.
+    Take,
+    /// „Nicht übernehmen“: the result stays as the target after step 1 has it.
+    Skip,
+}
+
+impl MergeAnswer {
+    /// The word of the answer in the Provenance file.
+    pub fn provenance_word(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::Revert => "revert",
+            Self::Take => "take",
+            Self::Skip => "skip",
+        }
+    }
+
+    /// The answer as the merge commit lists it, if it is one that changes what a side
+    /// brought; „behalten“ and „übernehmen“ are not listed.
+    fn listed(self) -> Option<&'static str> {
+        match self {
+            Self::Keep | Self::Take => None,
+            Self::Revert => Some("zurückgenommen"),
+            Self::Skip => Some("nicht übernommen"),
+        }
+    }
+
+    fn is_step1(self) -> bool {
+        matches!(self, Self::Keep | Self::Revert)
+    }
+}
+
+/// What a side did to a component since the common state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeItemKind {
+    Created,
+    Updated,
+    /// Deleted with every subblock deleted with it.
+    Deleted,
+}
+
+/// Where an entry of a step stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MergeItemStatus {
+    /// Waiting for an answer.
+    Open,
+    /// Answered.
+    Decided(MergeAnswer),
+    /// Comes up only after the entry of its host `blocker` is decided.
+    Locked { blocker: String },
+    /// Drops out because the entry of its host `host` takes the host away.
+    Dropped { host: String },
+}
+
+/// An entry of step 1 or step 2: one component a side created, changed or deleted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MergeItem {
+    key: String,
+    kind: MergeItemKind,
+    entity_id: String,
+    host_id: Option<String>,
+    component_kind: ComponentKind,
+    shown: Vec<String>,
+    parameter_changes: Vec<ParameterChange>,
+    conflicts: Vec<ParameterConflict>,
+    status: MergeItemStatus,
+}
+
+impl MergeItem {
+    /// Key of the entry for [`MergeSession::answer`], e.g. `chg:wall-001`, `new:wall-003`,
+    /// `del:wall-002`.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub fn kind(&self) -> MergeItemKind {
+        self.kind
+    }
+
+    /// ID of the component, for a deletion the topmost one deleted.
+    pub fn entity_id(&self) -> &str {
+        &self.entity_id
+    }
+
+    /// ID of the host of a subblock.
+    pub fn host_id(&self) -> Option<&str> {
+        self.host_id.as_deref()
+    }
+
+    pub fn component_kind(&self) -> &ComponentKind {
+        &self.component_kind
+    }
+
+    /// The components the entry shows: the component, and for a deletion every subblock
+    /// deleted with it.
+    pub fn shown(&self) -> &[String] {
+        &self.shown
+    }
+
+    /// The parameters the side changed since the common state; empty for a new or deleted
+    /// component.
+    pub fn parameter_changes(&self) -> &[ParameterChange] {
+        &self.parameter_changes
+    }
+
+    /// The parameters both sides changed to different values (step 2 only).
+    pub fn conflicts(&self) -> &[ParameterConflict] {
+        &self.conflicts
+    }
+
+    pub fn status(&self) -> &MergeItemStatus {
+        &self.status
+    }
+
+    fn is_decided(&self) -> bool {
+        matches!(
+            self.status,
+            MergeItemStatus::Decided(_) | MergeItemStatus::Dropped { .. }
+        )
+    }
+}
+
+/// A parameter both branches changed since the common state, to different values: a
+/// contradiction, „wie Ziel“ or „wie hereinkommend“. Its path is empty if the whole record
+/// contradicts, e.g. the same new ID with different records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParameterConflict {
+    path: String,
+    base: ParameterState,
+    target: ParameterState,
+    incoming: ParameterState,
+}
+
+impl ParameterConflict {
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    pub fn base(&self) -> &ParameterState {
+        &self.base
+    }
+
+    pub fn target(&self) -> &ParameterState {
+        &self.target
+    }
+
+    pub fn incoming(&self) -> &ParameterState {
+        &self.incoming
+    }
+}
+
+/// Everything the merge shows, from the three states and the answers.
+#[derive(Debug, Clone)]
+pub struct MergeState {
+    step1: Vec<MergeItem>,
+    step2: Vec<MergeItem>,
+    result: Option<MergeResult>,
+}
+
+impl MergeState {
+    /// The entries of step 1, hosts before their subblocks, then by ID.
+    pub fn step1(&self) -> &[MergeItem] {
+        &self.step1
+    }
+
+    /// The entries of step 2, measured against the target after step 1.
+    pub fn step2(&self) -> &[MergeItem] {
+        &self.step2
+    }
+
+    pub fn step1_done(&self) -> bool {
+        self.step1.iter().all(MergeItem::is_decided)
+    }
+
+    pub fn step2_done(&self) -> bool {
+        self.step1_done() && self.step2.iter().all(MergeItem::is_decided)
+    }
+
+    /// The result, once both steps are done.
+    pub fn result(&self) -> Option<&MergeResult> {
+        self.result.as_ref()
+    }
+}
+
+/// The result of a merge against the common state, with the kernel's check of it.
+#[derive(Debug, Clone)]
+pub struct MergeResult {
+    entries: Vec<MergeResultEntry>,
+    report: ValidationReport,
+    /// The records to write against the target, by path.
+    records: Vec<ChangedRecord>,
+}
+
+impl MergeResult {
+    /// Every component a side changed, by ID, as the result has it against the common
+    /// state.
+    pub fn entries(&self) -> &[MergeResultEntry] {
+        &self.entries
+    }
+
+    /// The kernel's check of the result; an error blocks the finish.
+    pub fn report(&self) -> &ValidationReport {
+        &self.report
+    }
+}
+
+/// A component in the result against the common state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MergeResultEntry {
+    entity_id: String,
+    component_kind: ComponentKind,
+    operation: MergeResultOperation,
+    parameter_changes: Vec<ParameterChange>,
+}
+
+impl MergeResultEntry {
+    pub fn entity_id(&self) -> &str {
+        &self.entity_id
+    }
+
+    pub fn component_kind(&self) -> &ComponentKind {
+        &self.component_kind
+    }
+
+    pub fn operation(&self) -> MergeResultOperation {
+        self.operation
+    }
+
+    /// The parameters of an updated component against the common state.
+    pub fn parameter_changes(&self) -> &[ParameterChange] {
+        &self.parameter_changes
+    }
+}
+
+/// What the result makes of a component against the common state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeResultOperation {
+    Created,
+    Updated,
+    Deleted,
+    /// Changed by a side, but in the end as in the common state.
+    Unchanged,
+}
+
+/// What finishing a merge writes, and the text of its merge commit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MergeOutcome {
+    records: Vec<ChangedRecord>,
+    commit_message: String,
+}
+
+impl MergeOutcome {
+    /// The records to write and to delete, by path: the merged components,
+    /// `id-counters.json` and the Provenance file of the merge.
+    pub fn records(&self) -> &[ChangedRecord] {
+        &self.records
+    }
+
+    /// „Merge <source> in <target>“, the answers that were not „behalten“ or „übernehmen“,
+    /// and the Validation Warnings of the result under `Warnungen:`.
+    pub fn commit_message(&self) -> &str {
+        &self.commit_message
+    }
+}
+
+/// Why an answer or the finish of a merge was refused; nothing changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MergeError {
+    /// The merge has no entry with this key.
+    UnknownEntry { key: String },
+    /// An answer of step 2 before step 1 is done.
+    StepOneFirst,
+    /// The entry waits for the entry of its host, or dropped out with it.
+    Locked { entity_id: String, blocker: String },
+    /// Step 1 or step 2 is not done yet.
+    NotDone,
+    /// The result has Validation Errors.
+    ResultHasErrors { error_count: usize },
+}
+
+impl fmt::Display for MergeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownEntry { key } => {
+                write!(
+                    formatter,
+                    "Einen Eintrag „{key}“ gibt es in diesem Merge nicht."
+                )
+            }
+            Self::StepOneFirst => formatter.write_str("Erst Schritt 1 abschließen."),
+            Self::Locked { entity_id, blocker } => {
+                write!(formatter, "{entity_id} kommt erst nach {blocker}.")
+            }
+            Self::NotDone => formatter.write_str(
+                "Der Merge lässt sich erst abschließen, wenn Schritt 1 und Schritt 2 fertig sind.",
+            ),
+            Self::ResultHasErrors { error_count } => write!(
+                formatter,
+                "Das Ergebnis hat {error_count} Fehler; der Merge lässt sich erst abschließen, \
+                 wenn sie behoben sind."
+            ),
+        }
+    }
+}
+
+impl std::error::Error for MergeError {}
+
+impl MergeSession {
+    /// Starts the merge of `incoming` into `target`, both against their common state `base`,
+    /// without answers.
+    pub fn start(
+        base: ProjectSnapshot,
+        target: ProjectSnapshot,
+        incoming: ProjectSnapshot,
+        info: MergeInfo,
+    ) -> Self {
+        Self {
+            base: Side::of(&base),
+            target: Side::of(&target),
+            incoming: Side::of(&incoming),
+            target_snapshot: target,
+            info,
+            answers: BTreeMap::new(),
+        }
+    }
+
+    pub fn info(&self) -> &MergeInfo {
+        &self.info
+    }
+
+    /// The entries of both steps and the result, from the three states and the answers.
+    pub fn state(&self) -> MergeState {
+        self.derive().state
+    }
+
+    /// Answers the entry `key`: [`MergeAnswer::Keep`] or [`MergeAnswer::Revert`] in step 1,
+    /// [`MergeAnswer::Take`] or [`MergeAnswer::Skip`] in step 2, which waits for step 1. An
+    /// answer can change until the finish. A changed step 1 measures step 2 anew; answers of
+    /// step 2 whose entry is gone then drop.
+    pub fn answer(&mut self, key: &str, answer: MergeAnswer) -> Result<(), MergeError> {
+        let state = self.state();
+        let (items, prefix) = if answer.is_step1() {
+            (state.step1(), STEP1)
+        } else {
+            if !state.step1_done() {
+                return Err(MergeError::StepOneFirst);
+            }
+            (state.step2(), STEP2)
+        };
+        let item =
+            items
+                .iter()
+                .find(|item| item.key == key)
+                .ok_or_else(|| MergeError::UnknownEntry {
+                    key: key.to_string(),
+                })?;
+        match &item.status {
+            MergeItemStatus::Locked { blocker } | MergeItemStatus::Dropped { host: blocker } => {
+                return Err(MergeError::Locked {
+                    entity_id: item.entity_id.clone(),
+                    blocker: blocker.clone(),
+                });
+            }
+            MergeItemStatus::Open | MergeItemStatus::Decided(_) => {}
+        }
+        self.answers.insert(format!("{prefix}{key}"), answer);
+        if answer.is_step1() {
+            self.drop_stale_step2_answers();
+        }
+        Ok(())
+    }
+
+    /// „Alle behalten“: every entry of step 1 without an answer is kept.
+    pub fn keep_all(&mut self) {
+        for item in self.state().step1 {
+            if !item.is_decided() {
+                self.answers
+                    .insert(format!("{STEP1}{}", item.key), MergeAnswer::Keep);
+            }
+        }
+        self.drop_stale_step2_answers();
+    }
+
+    /// „Alle ohne Widerspruch übernehmen“: once step 1 is done, every entry of step 2
+    /// without an answer and without a contradiction is taken. Contradictions stay open.
+    pub fn take_all_without_conflict(&mut self) {
+        let derived = self.derive();
+        if !derived.state.step1_done() {
+            return;
+        }
+        for (item, against) in derived.state.step2.iter().zip(&derived.step2_against) {
+            if !item.is_decided() && item.conflicts.is_empty() && against.is_empty() {
+                self.answers
+                    .insert(format!("{STEP2}{}", item.key), MergeAnswer::Take);
+            }
+        }
+    }
+
+    /// Finishes the merge at `time` (RFC 3339, e.g. `2026-11-19T10:12:00Z`) with `short_id`,
+    /// which makes the name of its Provenance file unique: the records to write and delete
+    /// and the text of the merge commit. Refused while a step is open or the result has a
+    /// Validation Error.
+    pub fn finish(&self, time: &str, short_id: &str) -> Result<MergeOutcome, MergeError> {
+        let state = self.state();
+        let result = state.result().ok_or(MergeError::NotDone)?;
+        let error_count = result
+            .report
+            .diagnostics_of(crate::ValidationSeverity::Error)
+            .count();
+        if error_count > 0 {
+            return Err(MergeError::ResultHasErrors { error_count });
+        }
+        Ok(outcome::finish(
+            &self.target_snapshot,
+            &self.info,
+            &state,
+            time,
+            short_id,
+        ))
+    }
+
+    /// Drops the answers of step 2 whose entry the changed step 1 took away.
+    fn drop_stale_step2_answers(&mut self) {
+        let step2 = self.state().step2;
+        self.answers.retain(|key, _| match key.strip_prefix(STEP2) {
+            Some(key) => step2.iter().any(|item| item.key == key),
+            None => true,
+        });
+    }
+}
+
+/// Prefix of the answers of step 1 and step 2 in [`MergeSession::answers`].
+const STEP1: &str = "t:";
+const STEP2: &str = "i:";
+
+/// Writes the records of `outcome` below the project folder `root`, all or none.
+pub fn write_merge_outcome(root: &Path, outcome: &MergeOutcome) -> Result<(), ProjectKernelError> {
+    write_changed_records(root, &outcome.records)
+}
+
+/// Gives the records [`write_merge_outcome`] wrote their text from before back, e.g. when the
+/// merge commit failed after writing.
+pub fn revert_merge_outcome(root: &Path, outcome: &MergeOutcome) -> Result<(), ProjectKernelError> {
+    let reverted: Vec<ChangedRecord> = outcome
+        .records
+        .iter()
+        .map(ChangedRecord::reversed)
+        .collect();
+    write_changed_records(root, &reverted)
+}
+
+/// The 3D Objects of one project state by ID, with the counters of its `id-counters.json`.
+#[derive(Debug, Clone, Default)]
+struct Side {
+    records: Records,
+    counters: BTreeMap<String, u64>,
+}
+
+type Records = BTreeMap<String, Record>;
+
+/// A 3D Object of a side.
+#[derive(Debug, Clone)]
+struct Record {
+    path: PathBuf,
+    json: Value,
+    /// The text of the record as its side has it, while the merge does not change it, so it
+    /// is written word for word.
+    text: Option<String>,
+}
+
+impl Record {
+    fn host(&self) -> Option<&str> {
+        object_host_reference(&self.json)
+    }
+}
+
+impl Side {
+    fn of(snapshot: &ProjectSnapshot) -> Self {
+        let mut records = Records::new();
+        for object in snapshot.objects() {
+            if records.contains_key(object.id()) {
+                continue;
+            }
+            let Some(record) = snapshot.record(object.record_path()) else {
+                continue;
+            };
+            let Some(json) = record.json() else {
+                continue;
+            };
+            records.insert(
+                object.id().to_string(),
+                Record {
+                    path: record.relative_path().to_path_buf(),
+                    json: json.clone(),
+                    text: Some(record.text().to_string()),
+                },
+            );
+        }
+        let counters = snapshot
+            .record(ID_COUNTERS_RECORD)
+            .and_then(|record| record.json())
+            .and_then(|json| json.get("counters"))
+            .and_then(Value::as_object)
+            .map(|counters| {
+                counters
+                    .iter()
+                    .filter_map(|(prefix, counter)| Some((prefix.clone(), counter.as_u64()?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Self { records, counters }
+    }
+}
+
+/// The state with what deriving it found on the way.
+struct Derived {
+    state: MergeState,
+    /// For each entry of step 2, what the target after step 1 changed or added in what the
+    /// incoming branch deleted: a deletion against a change, never taken by „Alle ohne
+    /// Widerspruch übernehmen“.
+    step2_against: Vec<Vec<String>>,
+}
+
+impl MergeSession {
+    fn derive(&self) -> Derived {
+        let step1 = items::with_status(
+            items::side_items(&self.base.records, &self.target.records),
+            &self.answers,
+            STEP1,
+            items::removes_in_step1,
+        );
+        let target = items::after_step1(&self.base.records, &self.target.records, &step1);
+        let (raw2, step2_against) =
+            items::incoming_items(&self.base.records, &target, &self.incoming.records);
+        let step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
+        let mut state = MergeState {
+            step1,
+            step2,
+            result: None,
+        };
+        if state.step2_done() {
+            let records = items::result_records(
+                &self.base.records,
+                &target,
+                &self.incoming.records,
+                &state.step2,
+            );
+            state.result = Some(outcome::result(
+                &self.target_snapshot,
+                [&self.base, &self.target, &self.incoming],
+                &self.base.records,
+                &records,
+                &state,
+            ));
+        }
+        Derived {
+            state,
+            step2_against,
+        }
+    }
+}
+
+/// The component kind of a record, `GenericObject`-like for an unknown type.
+fn kind_of(record: &Record) -> ComponentKind {
+    ComponentKind::of_record(&record.json)
+}

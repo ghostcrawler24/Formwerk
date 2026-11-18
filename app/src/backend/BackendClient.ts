@@ -86,6 +86,17 @@ export type { AiAccess, ComponentEntry } from "./bindings";
 export type { RenovationFilter } from "./bindings";
 export type { HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type {
+  MergeAnswer,
+  MergeEntry,
+  MergeEntryKind,
+  MergeEntryStatus,
+  MergeResult,
+  MergeResultEntry,
+  MergeResultOperation,
+  MergeState,
+  ParameterConflict,
+} from "./bindings";
+export type {
   ChangedEntityKind,
   ChangeValidation,
   ParameterChange,

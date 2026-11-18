@@ -58,6 +58,8 @@ import type {
   HistoryCommit,
   ModelBranch,
   SwitchChoice,
+  MergeAnswer,
+  MergeState,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { mockComponentList } from "./MockComponents";
@@ -818,6 +820,57 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
+  /** „In <aktuell> mergen“ (#363), see {@link MockProject.mergeStart}. */
+  mergeStart(source: string): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeStart(source)));
+  }
+
+  /** The merge that runs (#363), see {@link MockProject.mergeState}. */
+  mergeState(): Promise<Result<MergeState | null, ErrorMessage>> {
+    return this.#query((project) => project.mergeState());
+  }
+
+  /** Answers an entry of the merge (#363), see {@link MockProject.mergeAnswer}. */
+  mergeAnswer(key: string, answer: MergeAnswer): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeAnswer(key, answer)));
+  }
+
+  /** „Alle behalten“ (#363). */
+  mergeKeepAll(): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeKeepAll()));
+  }
+
+  /** „Alle ohne Widerspruch übernehmen“ (#363). */
+  mergeTakeAllWithoutConflict(): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeTakeAllWithoutConflict()));
+  }
+
+  /**
+   * „Merge abschließen“ (#363), see {@link MockProject.mergeFinish}: like the core, an open AI
+   * Change Set lapses.
+   */
+  mergeFinish(): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const merge = project.mergeState();
+      if (merge?.result?.canFinish === true) {
+        this.#ai.discardSet();
+      }
+      const commitId = (this.#commitCount + 1).toString(16).padStart(40, "0");
+      const state = project.mergeFinish(commitId);
+      if (typeof state === "string") {
+        return failure(state);
+      }
+      this.#commitCount += 1;
+      return state;
+    });
+  }
+
+  /** „Abbrechen“ (#363): forgets the merge. */
+  mergeAbort(): Promise<void> {
+    this.#project?.mergeAbort();
+    return Promise.resolve();
+  }
+
   /** „Geschosse ändern“, see {@link changeStoreys}. */
   changeStoreys(storeys: StoreyEntry[]): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
@@ -1437,6 +1490,11 @@ export class MockBackendClient implements BackendClient {
 /** The core's error `message`, as a query of {@link MockBackendClient} answers it. */
 class Failure {
   constructor(readonly message: string) {}
+}
+
+/** `answer`, or a failure with the core's message `answer`. */
+function orFailure<T>(answer: T | string): T | Failure {
+  return typeof answer === "string" ? failure(answer) : answer;
 }
 
 function failure(message: string): Failure {

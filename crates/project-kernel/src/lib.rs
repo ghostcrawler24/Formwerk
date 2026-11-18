@@ -31,6 +31,7 @@ mod id_counters;
 mod intersection_group;
 mod layer_lock;
 mod line_types;
+mod merge;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
@@ -130,6 +131,11 @@ pub use derived_outputs::{
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
+pub use merge::{
+    MergeAnswer, MergeError, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergeOutcome,
+    MergeResult, MergeResultEntry, MergeResultOperation, MergeSession, MergeState,
+    ParameterConflict, revert_merge_outcome, write_merge_outcome,
+};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,

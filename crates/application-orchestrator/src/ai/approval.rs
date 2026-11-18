@@ -141,6 +141,8 @@ pub(crate) enum Lapse {
     ProjectClosed,
     /// The user switched to another Model Branch (#360).
     BranchSwitched,
+    /// The user finished a merge into the current Model Branch (#363).
+    MergeFinished,
 }
 
 impl Lapse {
@@ -150,6 +152,7 @@ impl Lapse {
             Self::NewOrder => "neuer Auftrag",
             Self::ProjectClosed => "Projekt geschlossen",
             Self::BranchSwitched => "Branch gewechselt",
+            Self::MergeFinished => "Merge abgeschlossen",
         }
     }
 }

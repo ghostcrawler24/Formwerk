@@ -84,6 +84,7 @@ impl Orchestrator {
     /// error says which), or before the first Model Commit.
     pub fn create_branch(&mut self, name: &str) -> Result<Vec<ModelBranch>, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root();
+        self.refuse_switch_while_merging()?;
         self.version_control
             .create_branch(folder, name, None)
             .map_err(version_control_error)?;
@@ -149,6 +150,7 @@ impl Orchestrator {
         choice: Option<SwitchChoice>,
     ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
+        self.refuse_switch_while_merging()?;
         let branches = self
             .version_control
             .branches(&folder)

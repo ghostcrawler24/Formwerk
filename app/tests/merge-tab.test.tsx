@@ -1,0 +1,214 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
+import { clientPoint, type Metres } from "./planSupport";
+import { findToolButton } from "./shellButtons";
+
+// Merge ohne Widerspruch (#363): das Kontextmenü „In main mergen“ im Teil „Branches“ öffnet
+// den Tab „Merge variante → main“ mit der Schrittleiste (Schritt 1, Schritt 2, Ergebnis) und
+// ihren Zählern, den Listen der Schritte und den Knöpfen „Alle behalten“ und „Alle ohne
+// Widerspruch übernehmen“; „Merge abschließen“ lädt den Arbeitsbereich neu, „Abbrechen“ ändert
+// nichts.
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+const TAB = "Merge variante → main";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * The project Musterhaus with the walls wall-001 on y = 0 and wall-002 on y = 3, each 4 m
+ * along x, as last committed on `main`.
+ */
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  ];
+  return project;
+}
+
+/** On the body of wall-001 and of wall-002, beside their axes, in {@link musterhaus}. */
+const ON_WALL_001: Metres = { x: 2, y: 0.04 };
+const ON_WALL_002: Metres = { x: 2, y: 2.96 };
+
+/** The middle of the view in {@link musterhaus}. */
+const CENTRE: Metres = { x: 2, y: 1.5 };
+
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+}
+
+/** The floor plan of the Erdgeschoss, once it is shown. */
+function findPlan(): Promise<HTMLElement> {
+  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+}
+
+/** The part „Branches“ of the panel Git. */
+function branchesPart(): HTMLElement {
+  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
+    name: "Branches",
+  });
+}
+
+/** The entry `name` of the context menu of the branch `branch`. */
+async function branchMenu(branch: string, name: string): Promise<void> {
+  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
+  fireEvent.contextMenu(await within(list).findByRole("button", { name: branch }));
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
+/** Deletes the wall at `at` in `plan` and waits until only `left` remain. */
+async function deleteWall(plan: HTMLElement, at: Metres, left: string[]): Promise<void> {
+  fireEvent.click(plan, clientPoint(plan, at, CENTRE));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(left));
+}
+
+/**
+ * Musterhaus opened, with the branch `variante` without wall-002 and `main` without
+ * wall-001, each committed; `main` is current.
+ */
+async function twoBranches(backend: MockBackendClient): Promise<void> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  let plan = await findPlan();
+  await findToolButton("Wand");
+  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
+    target: { value: "variante" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  await deleteWall(plan, ON_WALL_002, ["wall-001"]);
+  expect((await backend.modelCommit("Ohne wall-002", "")).status).toBe("ok");
+  await branchMenu("main", "Wechseln");
+  plan = await findPlan();
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
+  await deleteWall(plan, ON_WALL_001, ["wall-002"]);
+  expect((await backend.modelCommit("Ohne wall-001", "")).status).toBe("ok");
+}
+
+/** The tab Merge, once it is shown. */
+async function findMergeTab(): Promise<HTMLElement> {
+  await waitFor(() =>
+    expect(screen.getByRole("tab", { name: TAB })).toHaveAttribute("aria-selected", "true"),
+  );
+  return screen.getByRole("region", { name: TAB });
+}
+
+/** The steps of the step bar with their counters, the one shown with „ (gezeigt)“. */
+function steps(tab: HTMLElement): string[] {
+  return within(within(tab).getByRole("navigation", { name: "Schritte" }))
+    .getAllByRole("button")
+    .map((button) =>
+      button.getAttribute("aria-current") === "step"
+        ? `${button.textContent} (gezeigt)`
+        : (button.textContent ?? ""),
+    );
+}
+
+/** The entries of the list `name` in the tab, each as its text without its parameters. */
+function entries(tab: HTMLElement, name: string): string[] {
+  return [...within(tab).getByRole("list", { name }).children].map(
+    (item) => item.firstElementChild?.textContent ?? "",
+  );
+}
+
+test("„In main mergen“ opens the tab Merge with step 1, and the answers lead through both steps to the result", async () => {
+  const backend = musterhausBackend();
+  const start = vi.spyOn(backend, "mergeStart");
+  await twoBranches(backend);
+
+  await branchMenu("variante", "In main mergen");
+
+  const tab = await findMergeTab();
+  expect(start).toHaveBeenCalledExactlyOnceWith("variante");
+  expect(steps(tab)).toEqual(["Schritt 1 · 0/1 (gezeigt)", "Schritt 2 · 0/1", "Ergebnis"]);
+  expect(within(tab).getByRole("button", { name: "Ergebnis" })).toBeDisabled();
+  expect(entries(tab, "Schritt 1")).toEqual(["Wand wall-001 gelöscht (offen)"]);
+
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
+
+  await waitFor(() =>
+    expect(steps(tab)).toEqual(["Schritt 1 · 1/1", "Schritt 2 · 0/1 (gezeigt)", "Ergebnis"]),
+  );
+  expect(entries(tab, "Schritt 2")).toEqual(["Wand wall-002 gelöscht (offen)"]);
+
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle ohne Widerspruch übernehmen" }));
+
+  await waitFor(() =>
+    expect(steps(tab)).toEqual(["Schritt 1 · 1/1", "Schritt 2 · 1/1", "Ergebnis (gezeigt)"]),
+  );
+  expect(entries(tab, "Ergebnis")).toEqual(["Wand wall-001 gelöscht", "Wand wall-002 gelöscht"]);
+  expect(within(tab).getByRole("button", { name: "Merge abschließen" })).toBeEnabled();
+
+  // The steps stay open to look back.
+  fireEvent.click(within(tab).getByRole("button", { name: "Schritt 1 · 1/1" }));
+  expect(entries(tab, "Schritt 1")).toEqual(["Wand wall-001 gelöscht (behalten)"]);
+});
+
+test("„Merge abschließen“ closes the tab and loads the workspace with the merged state", async () => {
+  const backend = musterhausBackend();
+  const finish = vi.spyOn(backend, "mergeFinish");
+  await twoBranches(backend);
+  await branchMenu("variante", "In main mergen");
+  const tab = await findMergeTab();
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
+  const takeAll = await within(tab).findByRole("button", {
+    name: "Alle ohne Widerspruch übernehmen",
+  });
+  fireEvent.click(takeAll);
+  const button = await within(tab).findByRole("button", { name: "Merge abschließen" });
+
+  fireEvent.click(button);
+
+  await waitFor(() => expect(screen.queryByRole("tab", { name: TAB })).toBeNull());
+  expect(finish).toHaveBeenCalledOnce();
+  const plan = await findPlan();
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
+  expect(within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" })).toBeDisabled();
+});
+
+test("„Abbrechen“ closes the tab and changes nothing", async () => {
+  const backend = musterhausBackend();
+  const abort = vi.spyOn(backend, "mergeAbort");
+  await twoBranches(backend);
+  await branchMenu("variante", "In main mergen");
+  const tab = await findMergeTab();
+
+  fireEvent.click(within(tab).getByRole("button", { name: "Abbrechen" }));
+
+  await waitFor(() => expect(screen.queryByRole("tab", { name: TAB })).toBeNull());
+  expect(abort).toHaveBeenCalledOnce();
+  const plan = await findPlan();
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-002"]);
+  expect(await backend.mergeState()).toEqual({ status: "ok", data: null });
+});
+
+test("a merge the core refuses shows its message in the part Branches and opens no tab", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  // A Working Change: wall-002 deleted on main too.
+  await deleteWall(await findPlan(), ON_WALL_002, []);
+
+  await branchMenu("variante", "In main mergen");
+
+  expect(await within(branchesPart()).findByRole("alert")).toHaveTextContent(
+    "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.",
+  );
+  expect(screen.queryByRole("tab", { name: TAB })).toBeNull();
+});

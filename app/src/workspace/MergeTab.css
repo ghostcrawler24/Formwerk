@@ -1,0 +1,100 @@
+/* Tab „Merge“ (#363): the step bar at the top (Schritt 1, Schritt 2, Ergebnis; the step shown
+   in the accent colour, a step not reached yet greyed out), below it the list of the step shown
+   like the rows of the panel Git, and „Abbrechen“ at the bottom. */
+.merge-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 12px;
+}
+
+.merge-steps {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.merge-step {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.merge-step[aria-current="step"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.merge-step:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.merge-body {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 0;
+}
+
+.merge-hint {
+  padding: 0 12px 6px;
+  color: var(--dim);
+}
+
+.merge-entries,
+.merge-report {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.merge-entry {
+  padding: 5px 12px;
+}
+
+.merge-entry + .merge-entry {
+  border-top: 1px solid var(--line-faint);
+}
+
+.merge-entry-title {
+  overflow-wrap: anywhere;
+}
+
+.merge-parameters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.merge-report {
+  padding: 6px 12px;
+}
+
+.merge-report-error,
+.merge-refusal {
+  color: var(--danger);
+}
+
+.merge-refusal {
+  padding: 6px 12px;
+}
+
+.merge-actions {
+  padding: 6px 12px;
+}
+
+.merge-footer {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}

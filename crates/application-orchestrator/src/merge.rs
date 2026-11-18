@@ -1,0 +1,453 @@
+//! The merge of a Model Branch into the current one (#363, ADR 0016): version control gives
+//! the common state of both branches and writes the state of each commit to
+//! `.cache/commits/<id>/`; the merge model of the Project Kernel ([`MergeSession`]) lists the
+//! entries of both steps, keeps the answers and builds the result. The merge lives in memory
+//! while the project is open, at most one at a time; closing the project aborts it. Finishing
+//! it writes the result through the kernel, makes the merge commit with both branches as
+//! parents and loads the project again (see [`Orchestrator::reload_after_checkout`]).
+
+use std::time::SystemTime;
+
+use project_kernel::{
+    MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergeSession, revert_merge_outcome,
+    write_merge_outcome,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::ai::Lapse;
+use crate::calendar::rfc3339_utc;
+use crate::model_commit::version_control_error;
+use crate::projects::kernel_error;
+use crate::{
+    Orchestrator, OrchestratorError, ParameterChange, ParameterState, ProjectDiagnostic,
+    ProjectState,
+};
+
+/// What the tab *Merge* shows: both steps and, once they are done, the result.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeState {
+    /// The branch merged, e.g. `variante`.
+    pub source: String,
+    /// The branch merged into, the current one, e.g. `main`.
+    pub target: String,
+    /// Step 1: the changes of the target since the common state, hosts before subblocks.
+    pub step1: Vec<MergeEntry>,
+    /// Step 2: the changes of the source since the common state, measured against the target
+    /// after step 1.
+    pub step2: Vec<MergeEntry>,
+    pub step1_done: bool,
+    pub step2_done: bool,
+    /// The result, once both steps are done.
+    pub result: Option<MergeResult>,
+}
+
+/// An entry of step 1 or step 2: one component a branch created, changed or deleted.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeEntry {
+    /// Key of the entry for `mergeAnswer`, e.g. `chg:wall-001`.
+    pub key: String,
+    pub kind: MergeEntryKind,
+    /// ID of the component, for a deletion the topmost one deleted.
+    pub entity_id: String,
+    /// What the UI calls it, e.g. „Wand“, „Fenster“.
+    pub name: String,
+    /// ID of the host of a subblock.
+    pub host_id: Option<String>,
+    /// The components the entry shows: the component, for a deletion with its subblocks.
+    pub shown: Vec<String>,
+    /// The parameters the branch changed since the common state.
+    pub parameters: Vec<ParameterChange>,
+    /// The parameters both branches changed to different values (step 2).
+    pub conflicts: Vec<ParameterConflict>,
+    pub status: MergeEntryStatus,
+}
+
+/// What a branch did to the component of a [`MergeEntry`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeEntryKind {
+    Created,
+    Updated,
+    Deleted,
+}
+
+/// Where a [`MergeEntry`] stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum MergeEntryStatus {
+    /// Waiting for an answer.
+    Open,
+    Decided {
+        answer: MergeAnswer,
+    },
+    /// Comes up only after the entry of its host `blocker` is decided.
+    Locked {
+        blocker: String,
+    },
+    /// Drops out with its host `host`.
+    Dropped {
+        host: String,
+    },
+}
+
+/// An answer to an entry: keep or revert in step 1, take or skip in step 2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeAnswer {
+    Keep,
+    Revert,
+    Take,
+    Skip,
+}
+
+/// A parameter both branches changed to different values: a contradiction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterConflict {
+    /// Path of the parameter, empty for the whole record.
+    pub path: String,
+    pub base: ParameterState,
+    pub target: ParameterState,
+    pub incoming: ParameterState,
+}
+
+/// The result of a merge against the common state, with the kernel's check.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeResult {
+    /// Every component a branch changed, by ID.
+    pub entries: Vec<MergeResultEntry>,
+    /// The Validation Errors and Warnings of the result.
+    pub report: Vec<ProjectDiagnostic>,
+    /// Whether „Merge abschließen“ may run: the result has no Validation Error.
+    pub can_finish: bool,
+}
+
+/// A component in the result of a merge against the common state.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeResultEntry {
+    pub entity_id: String,
+    /// What the UI calls it, e.g. „Wand“.
+    pub name: String,
+    pub operation: MergeResultOperation,
+    /// The parameters of an updated component against the common state.
+    pub parameters: Vec<ParameterChange>,
+}
+
+/// What the result makes of a component against the common state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeResultOperation {
+    Created,
+    Updated,
+    Deleted,
+    /// Changed by a branch, but in the end as in the common state.
+    Unchanged,
+}
+
+impl Orchestrator {
+    /// „In <aktuell> mergen“: starts the merge of the branch `source` into the current one.
+    /// Refused with Working Changes, while another merge runs, if `source` has no commit
+    /// the current branch lacks („nichts zu mergen“) or the two have no common state.
+    pub fn merge_start(&mut self, source: &str) -> Result<MergeState, OrchestratorError> {
+        if self.merge.is_some() {
+            return Err(merge_error("Es läuft schon ein Merge."));
+        }
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        let vc = &self.version_control;
+        let target = vc
+            .current_branch(&folder)
+            .map_err(version_control_error)?
+            .ok_or_else(|| merge_error("Ein Merge braucht einen aktuellen Branch."))?;
+        if vc
+            .has_working_changes(&folder)
+            .map_err(version_control_error)?
+        {
+            return Err(merge_error(
+                "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.",
+            ));
+        }
+        let branches = vc.branches(&folder).map_err(version_control_error)?;
+        let commit_of = |name: &str| {
+            branches
+                .iter()
+                .find(|branch| branch.name == name)
+                .map(|branch| branch.commit_id.clone())
+        };
+        let source_commit = commit_of(source).ok_or_else(|| {
+            version_control_error(version_control::VersionControlError::BranchMissing {
+                name: source.to_string(),
+            })
+        })?;
+        let nothing_to_merge = || {
+            merge_error(&format!(
+                "Es gibt nichts zu mergen: „{source}“ hat keinen Commit, der nicht schon in „{target}“ ist."
+            ))
+        };
+        let (Some(source_commit), Some(Some(target_commit))) = (source_commit, commit_of(&target))
+        else {
+            return Err(nothing_to_merge());
+        };
+        let base_commit = vc
+            .merge_base(&folder, &target_commit, &source_commit)
+            .map_err(version_control_error)?
+            .ok_or_else(|| {
+                merge_error(&format!(
+                    "„{source}“ und „{target}“ haben keinen gemeinsamen Stand."
+                ))
+            })?;
+        if base_commit == source_commit {
+            return Err(nothing_to_merge());
+        }
+        let base = self.commit_state(&folder, &base_commit)?;
+        let incoming = self.commit_state(&folder, &source_commit)?;
+        let target_state =
+            project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
+        self.merge = Some(MergeSession::start(
+            base,
+            target_state,
+            incoming,
+            MergeInfo {
+                target,
+                source: source.to_string(),
+                base_commit,
+                target_commit,
+                source_commit,
+            },
+        ));
+        self.merge_view()
+    }
+
+    /// The merge that runs, `None` without one.
+    pub fn merge_state(&self) -> Result<Option<MergeState>, OrchestratorError> {
+        self.current_project()?;
+        Ok(self.merge.as_ref().map(merge_state))
+    }
+
+    /// Answers the entry `key` of the merge; see [`MergeSession::answer`].
+    pub fn merge_answer(
+        &mut self,
+        key: &str,
+        answer: MergeAnswer,
+    ) -> Result<MergeState, OrchestratorError> {
+        self.running_merge()?
+            .answer(key, answer.into())
+            .map_err(|error| merge_error(&error.to_string()))?;
+        self.merge_view()
+    }
+
+    /// „Alle behalten“: every open entry of step 1 is kept.
+    pub fn merge_keep_all(&mut self) -> Result<MergeState, OrchestratorError> {
+        self.running_merge()?.keep_all();
+        self.merge_view()
+    }
+
+    /// „Alle ohne Widerspruch übernehmen“: every open entry of step 2 without a
+    /// contradiction is taken, once step 1 is done.
+    pub fn merge_take_all_without_conflict(&mut self) -> Result<MergeState, OrchestratorError> {
+        self.running_merge()?.take_all_without_conflict();
+        self.merge_view()
+    }
+
+    /// „Merge abschließen“: writes the result into the project folder, makes the merge commit
+    /// „Merge <Quelle> in <Ziel>“ with both branches as parents and loads the project again:
+    /// the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“ (its
+    /// Provenance Log comes into the merge commit). Nothing is written while a step is open,
+    /// the result has a Validation Error, the project folder has Working Changes or the
+    /// current branch moved since the start.
+    pub fn merge_finish(&mut self) -> Result<ProjectState, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        let session = self
+            .merge
+            .as_ref()
+            .ok_or_else(|| merge_error("Es läuft kein Merge."))?;
+        let info = session.info().clone();
+        let outcome = session
+            .finish(
+                &rfc3339_utc(SystemTime::now()),
+                &info.source_commit[..info.source_commit.len().min(7)],
+            )
+            .map_err(|error| merge_error(&error.to_string()))?;
+        let vc = &self.version_control;
+        if vc
+            .has_working_changes(&folder)
+            .map_err(version_control_error)?
+        {
+            return Err(merge_error(
+                "Der Merge wurde nicht abgeschlossen: Es gibt Working Changes, die nicht committet sind.",
+            ));
+        }
+        if vc.head_commit(&folder).map_err(version_control_error)?
+            != Some(info.target_commit.clone())
+        {
+            return Err(merge_error(&format!(
+                "Der Merge wurde nicht abgeschlossen: „{}“ steht nicht mehr auf dem Commit vom Start.",
+                info.target
+            )));
+        }
+        self.leave_ai_state(Lapse::MergeFinished);
+        write_merge_outcome(&folder, &outcome).map_err(|error| kernel_error(&folder, error))?;
+        if let Err(error) = self.version_control.merge_commit(
+            &folder,
+            outcome.commit_message(),
+            &info.source_commit,
+        ) {
+            let _ = revert_merge_outcome(&folder, &outcome);
+            return Err(version_control_error(error));
+        }
+        self.merge = None;
+        self.reload_after_checkout()
+    }
+
+    /// „Abbrechen“: forgets the merge; nothing was written.
+    pub fn merge_abort(&mut self) {
+        self.merge = None;
+    }
+
+    fn running_merge(&mut self) -> Result<&mut MergeSession, OrchestratorError> {
+        self.merge
+            .as_mut()
+            .ok_or_else(|| merge_error("Es läuft kein Merge."))
+    }
+
+    fn merge_view(&self) -> Result<MergeState, OrchestratorError> {
+        self.merge
+            .as_ref()
+            .map(merge_state)
+            .ok_or_else(|| merge_error("Es läuft kein Merge."))
+    }
+
+    /// Refuses switching the branch while a merge runs.
+    pub(crate) fn refuse_switch_while_merging(&self) -> Result<(), OrchestratorError> {
+        match self.merge {
+            Some(_) => Err(merge_error(
+                "Während eines Merge lässt sich der Branch nicht wechseln.",
+            )),
+            None => Ok(()),
+        }
+    }
+}
+
+fn merge_state(session: &MergeSession) -> MergeState {
+    let state = session.state();
+    let info = session.info();
+    MergeState {
+        source: info.source.clone(),
+        target: info.target.clone(),
+        step1: state.step1().iter().map(MergeEntry::from).collect(),
+        step2: state.step2().iter().map(MergeEntry::from).collect(),
+        step1_done: state.step1_done(),
+        step2_done: state.step2_done(),
+        result: state.result().map(|result| MergeResult {
+            entries: result
+                .entries()
+                .iter()
+                .map(|entry| MergeResultEntry {
+                    entity_id: entry.entity_id().to_string(),
+                    name: entry.component_kind().display_name().to_string(),
+                    operation: match entry.operation() {
+                        project_kernel::MergeResultOperation::Created => {
+                            MergeResultOperation::Created
+                        }
+                        project_kernel::MergeResultOperation::Updated => {
+                            MergeResultOperation::Updated
+                        }
+                        project_kernel::MergeResultOperation::Deleted => {
+                            MergeResultOperation::Deleted
+                        }
+                        project_kernel::MergeResultOperation::Unchanged => {
+                            MergeResultOperation::Unchanged
+                        }
+                    },
+                    parameters: entry
+                        .parameter_changes()
+                        .iter()
+                        .map(ParameterChange::from)
+                        .collect(),
+                })
+                .collect(),
+            report: result
+                .report()
+                .diagnostics()
+                .iter()
+                .map(ProjectDiagnostic::from)
+                .collect(),
+            can_finish: result.report().is_success(),
+        }),
+    }
+}
+
+impl From<&MergeItem> for MergeEntry {
+    fn from(item: &MergeItem) -> Self {
+        Self {
+            key: item.key().to_string(),
+            kind: match item.kind() {
+                MergeItemKind::Created => MergeEntryKind::Created,
+                MergeItemKind::Updated => MergeEntryKind::Updated,
+                MergeItemKind::Deleted => MergeEntryKind::Deleted,
+            },
+            entity_id: item.entity_id().to_string(),
+            name: item.component_kind().display_name().to_string(),
+            host_id: item.host_id().map(str::to_string),
+            shown: item.shown().to_vec(),
+            parameters: item
+                .parameter_changes()
+                .iter()
+                .map(ParameterChange::from)
+                .collect(),
+            conflicts: item
+                .conflicts()
+                .iter()
+                .map(|conflict| ParameterConflict {
+                    path: conflict.path().to_string(),
+                    base: conflict.base().into(),
+                    target: conflict.target().into(),
+                    incoming: conflict.incoming().into(),
+                })
+                .collect(),
+            status: match item.status() {
+                MergeItemStatus::Open => MergeEntryStatus::Open,
+                MergeItemStatus::Decided(answer) => MergeEntryStatus::Decided {
+                    answer: (*answer).into(),
+                },
+                MergeItemStatus::Locked { blocker } => MergeEntryStatus::Locked {
+                    blocker: blocker.clone(),
+                },
+                MergeItemStatus::Dropped { host } => {
+                    MergeEntryStatus::Dropped { host: host.clone() }
+                }
+            },
+        }
+    }
+}
+
+impl From<MergeAnswer> for project_kernel::MergeAnswer {
+    fn from(answer: MergeAnswer) -> Self {
+        match answer {
+            MergeAnswer::Keep => Self::Keep,
+            MergeAnswer::Revert => Self::Revert,
+            MergeAnswer::Take => Self::Take,
+            MergeAnswer::Skip => Self::Skip,
+        }
+    }
+}
+
+impl From<project_kernel::MergeAnswer> for MergeAnswer {
+    fn from(answer: project_kernel::MergeAnswer) -> Self {
+        match answer {
+            project_kernel::MergeAnswer::Keep => Self::Keep,
+            project_kernel::MergeAnswer::Revert => Self::Revert,
+            project_kernel::MergeAnswer::Take => Self::Take,
+            project_kernel::MergeAnswer::Skip => Self::Skip,
+        }
+    }
+}
+
+fn merge_error(message: &str) -> OrchestratorError {
+    OrchestratorError::Merge {
+        message: message.to_string(),
+    }
+}

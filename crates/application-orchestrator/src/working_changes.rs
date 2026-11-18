@@ -115,15 +115,25 @@ impl Orchestrator {
     /// The project state of the last commit of the current branch, written once to
     /// [`COMMITS_FOLDER`]; an empty project before the first commit.
     fn last_commit_state(&self, folder: &Path) -> Result<ProjectSnapshot, OrchestratorError> {
-        let Some(commit_id) = self
+        match self
             .version_control
             .head_commit(folder)
             .map_err(version_control_error)?
-        else {
-            return Ok(ProjectSnapshot::empty(folder));
-        };
+        {
+            Some(commit_id) => self.commit_state(folder, &commit_id),
+            None => Ok(ProjectSnapshot::empty(folder)),
+        }
+    }
+
+    /// The project state of the commit `commit_id`, written once to [`COMMITS_FOLDER`] and
+    /// loaded from there, e.g. the common state of a merge (#363).
+    pub(crate) fn commit_state(
+        &self,
+        folder: &Path,
+        commit_id: &str,
+    ) -> Result<ProjectSnapshot, OrchestratorError> {
         let commits = folder.join(COMMITS_FOLDER);
-        let state = commits.join(&commit_id);
+        let state = commits.join(commit_id);
         if !state.is_dir() {
             // Written beside it first, so that a folder of a commit is always complete.
             let partial = commits.join(format!("{commit_id}.partial"));
@@ -137,7 +147,7 @@ impl Orchestrator {
                 fs::remove_dir_all(&partial).map_err(io_error)?;
             }
             self.version_control
-                .write_commit_to(folder, &commit_id, &partial)
+                .write_commit_to(folder, commit_id, &partial)
                 .map_err(version_control_error)?;
             fs::rename(&partial, &state).map_err(io_error)?;
         }
@@ -192,11 +202,7 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
             parameters: entry
                 .parameter_changes()
                 .iter()
-                .map(|change| ParameterChange {
-                    path: change.path().to_string(),
-                    before: change.before().into(),
-                    after: change.after().into(),
-                })
+                .map(ParameterChange::from)
                 .collect(),
             validation,
         }
@@ -228,6 +234,16 @@ fn cad_attribute_name(kind: CadAttributeKind, entry: &project_kernel::ChangeEntr
     match entry.pen() {
         Some(pen) => format!("Stift {pen} von {label} {name}"),
         None => format!("{label} {name}"),
+    }
+}
+
+impl From<&project_kernel::ParameterChange> for ParameterChange {
+    fn from(change: &project_kernel::ParameterChange) -> Self {
+        Self {
+            path: change.path().to_string(),
+            before: change.before().into(),
+            after: change.after().into(),
+        }
     }
 }
 

@@ -489,6 +489,87 @@ async unmergedCommits(name: string) : Promise<Result<number, ErrorMessage>> {
 }
 },
 /**
+ * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
+ * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
+ * already, a branch without a commit the current one lacks („nichts zu mergen“) and two
+ * branches without a common state refuse it; nothing is written until the finish.
+ */
+async mergeStart(source: string) : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_start", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The merge that runs (#363), `null` without one.
+ */
+async mergeState() : Promise<Result<MergeState | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_state") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Answers the entry `key` of the merge (#363): `keep` or `revert` in step 1, `take` or
+ * `skip` in step 2, which waits for step 1. A changed step 1 measures step 2 anew.
+ */
+async mergeAnswer(key: string, answer: MergeAnswer) : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_answer", { key, answer }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Alle behalten“ (#363): every open entry of step 1 is kept.
+ */
+async mergeKeepAll() : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_keep_all") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Alle ohne Widerspruch übernehmen“ (#363): every open entry of step 2 without a
+ * contradiction is taken, once step 1 is done.
+ */
+async mergeTakeAllWithoutConflict() : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_take_all_without_conflict") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Merge abschließen“ (#363): writes the result, makes the merge commit „Merge <Quelle>
+ * in <Ziel>“ with both branches as parents and loads the project again, as switching does
+ * (the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“).
+ * Refused while a step is open, the result has a Validation Error, the folder has Working
+ * Changes or the current branch moved; nothing is written then.
+ */
+async mergeFinish() : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_finish") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Abbrechen“ (#363): forgets the merge that runs; nothing was written.
+ */
+async mergeAbort() : Promise<void> {
+    await TAURI_INVOKE("merge_abort");
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
@@ -2539,6 +2620,123 @@ export type LineTypeScale =
  */
 "model"
 /**
+ * An answer to an entry: keep or revert in step 1, take or skip in step 2.
+ */
+export type MergeAnswer = "keep" | "revert" | "take" | "skip"
+/**
+ * An entry of step 1 or step 2: one component a branch created, changed or deleted.
+ */
+export type MergeEntry = { 
+/**
+ * Key of the entry for `mergeAnswer`, e.g. `chg:wall-001`.
+ */
+key: string; kind: MergeEntryKind; 
+/**
+ * ID of the component, for a deletion the topmost one deleted.
+ */
+entityId: string; 
+/**
+ * What the UI calls it, e.g. „Wand“, „Fenster“.
+ */
+name: string; 
+/**
+ * ID of the host of a subblock.
+ */
+hostId: string | null; 
+/**
+ * The components the entry shows: the component, for a deletion with its subblocks.
+ */
+shown: string[]; 
+/**
+ * The parameters the branch changed since the common state.
+ */
+parameters: ParameterChange[]; 
+/**
+ * The parameters both branches changed to different values (step 2).
+ */
+conflicts: ParameterConflict[]; status: MergeEntryStatus }
+/**
+ * What a branch did to the component of a [`MergeEntry`].
+ */
+export type MergeEntryKind = "created" | "updated" | "deleted"
+/**
+ * Where a [`MergeEntry`] stands.
+ */
+export type MergeEntryStatus = 
+/**
+ * Waiting for an answer.
+ */
+{ status: "open" } | { status: "decided"; answer: MergeAnswer } | 
+/**
+ * Comes up only after the entry of its host `blocker` is decided.
+ */
+{ status: "locked"; blocker: string } | 
+/**
+ * Drops out with its host `host`.
+ */
+{ status: "dropped"; host: string }
+/**
+ * The result of a merge against the common state, with the kernel's check.
+ */
+export type MergeResult = { 
+/**
+ * Every component a branch changed, by ID.
+ */
+entries: MergeResultEntry[]; 
+/**
+ * The Validation Errors and Warnings of the result.
+ */
+report: ProjectDiagnostic[]; 
+/**
+ * Whether „Merge abschließen“ may run: the result has no Validation Error.
+ */
+canFinish: boolean }
+/**
+ * A component in the result of a merge against the common state.
+ */
+export type MergeResultEntry = { entityId: string; 
+/**
+ * What the UI calls it, e.g. „Wand“.
+ */
+name: string; operation: MergeResultOperation; 
+/**
+ * The parameters of an updated component against the common state.
+ */
+parameters: ParameterChange[] }
+/**
+ * What the result makes of a component against the common state.
+ */
+export type MergeResultOperation = "created" | "updated" | "deleted" | 
+/**
+ * Changed by a branch, but in the end as in the common state.
+ */
+"unchanged"
+/**
+ * What the tab *Merge* shows: both steps and, once they are done, the result.
+ */
+export type MergeState = { 
+/**
+ * The branch merged, e.g. `variante`.
+ */
+source: string; 
+/**
+ * The branch merged into, the current one, e.g. `main`.
+ */
+target: string; 
+/**
+ * Step 1: the changes of the target since the common state, hosts before subblocks.
+ */
+step1: MergeEntry[]; 
+/**
+ * Step 2: the changes of the source since the common state, measured against the target
+ * after step 1.
+ */
+step2: MergeEntry[]; step1Done: boolean; step2Done: boolean; 
+/**
+ * The result, once both steps are done.
+ */
+result: MergeResult | null }
+/**
  * One Model Branch of the open project.
  */
 export type ModelBranch = { 
@@ -2939,6 +3137,14 @@ export type ParameterChange = { path: string; before: ParameterState; after: Par
  * or with `negated` while it has none of them.
  */
 export type ParameterCondition = { key: string; values: (ParameterValue | null)[]; negated: boolean }
+/**
+ * A parameter both branches changed to different values: a contradiction.
+ */
+export type ParameterConflict = { 
+/**
+ * Path of the parameter, empty for the whole record.
+ */
+path: string; base: ParameterState; target: ParameterState; incoming: ParameterState }
 /**
  * One parameter of a Main Node, from which the UI builds its field.
  */

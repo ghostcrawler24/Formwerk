@@ -3563,3 +3563,35 @@ fn branch_loeschen_und_wechseln_mit_working_changes() {
         ],
     );
 }
+
+#[test]
+fn merge_ohne_widerspruch() {
+    check_parity(
+        "merge-ohne-widerspruch",
+        "Merge ohne Widerspruch (#363): eine Wand, Model Commit; in variante 0.3 m dick, in main          3 m hoch, je committet. main in main mergen gibt es nicht; der Merge von variante zeigt          die Höhe in Schritt 1 und die Dicke in Schritt 2, „Alle ohne Widerspruch übernehmen“          wartet auf Schritt 1, nach „Alle behalten“ ergibt es die Wand mit beiden; der Abschluss          lädt sie ohne Undo Steps, danach läuft kein Merge und es gibt keine Working Changes.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "thickness", "value": 0.3 }]]),
+            ),
+            call("modelCommit", json!(["Dicker", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("modelCommit", json!(["Höher", ""])),
+            call("mergeStart", json!(["main"])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("mergeState", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}

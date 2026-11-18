@@ -49,7 +49,8 @@ const GOLDEN_FILES = import.meta.glob<GoldenFile>("./parity/*.json", {
  * A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`,
  * `modelCommit` and `workingChanges` with their own data (#357), the Model Branches with
  * theirs and `switchBranch` with a project state (#360); `deleteBranch` answers with the Model
- * Branches, `unmergedCommits` with a number (#361).
+ * Branches, `unmergedCommits` with a number (#361), the merge with its state, finishing it with
+ * a project state (#363).
  */
 type Played = (...args: unknown[]) => Promise<Result<unknown, ErrorMessage>>;
 
@@ -61,10 +62,19 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
   const start = answerView(await backend.createProject(`/parity/${golden.folder}`), stateView);
   const steps: GoldenStep[] = [];
   for (const { call, args } of golden.steps) {
-    const method = (backend as unknown as Record<string, Played>)[call].bind(backend);
+    const called = (backend as unknown as Record<string, Played>)[call].bind(backend);
+    // Aborting a merge (#363) answers nothing, the core's command `null`.
+    const method: Played =
+      call === "mergeAbort"
+        ? async (...args) => {
+            await called(...args);
+            return { status: "ok", data: null };
+          }
+        : called;
     // „Kopieren“ (#325) answers without a change; a Model Commit by whether it was made, as
     // its ID differs, and the Working Changes as they are (#357); the Model Branches without
-    // the IDs of their commits, switching with the state of the project (#360).
+    // the IDs of their commits, switching with the state of the project (#360); the merge as
+    // it is, finishing it with the state of the project (#363).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -72,9 +82,12 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
           ? branchesView(data as ModelBranch[])
           : call === "history"
             ? historyView(data as HistoryCommit[])
-            : call === "switchBranch"
+            : call === "switchBranch" || call === "mergeFinish"
               ? stateView(data as ProjectState)
-              : call === "workingChanges" || call === "unmergedCommits" || data === null
+              : call === "workingChanges" ||
+                  call === "unmergedCommits" ||
+                  call.startsWith("merge") ||
+                  data === null
                 ? data
                 : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });

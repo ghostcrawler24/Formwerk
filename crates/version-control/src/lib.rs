@@ -104,6 +104,27 @@ pub trait VersionControl {
         project_folder: &Path,
         name: &str,
     ) -> Result<usize, VersionControlError>;
+
+    /// The common state of the commits `left` and `right` (for Git the merge base): the
+    /// newest commit both come from, a commit itself if the other one comes from it; `None`
+    /// if their histories have no commit in common.
+    fn merge_base(
+        &self,
+        project_folder: &Path,
+        left: &str,
+        right: &str,
+    ) -> Result<Option<String>, VersionControlError>;
+
+    /// Records the project folder as [`VersionControl::commit`] does, but as a merge commit
+    /// with two parents: the last commit of the current branch and `other_parent`, the last
+    /// commit of the branch merged into it, which stays as it is. Returns the ID of the new
+    /// commit.
+    fn merge_commit(
+        &self,
+        project_folder: &Path,
+        message: &str,
+        other_parent: &str,
+    ) -> Result<String, VersionControlError>;
 }
 
 /// One commit in [`VersionControl::history`].

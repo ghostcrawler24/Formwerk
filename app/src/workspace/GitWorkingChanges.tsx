@@ -159,8 +159,11 @@ function isSelectable(entry: WorkingChange): boolean {
   return entry.entityKind === "object3d" && entry.operation !== "deleted";
 }
 
-/** A parameter's value as the entry shows it: „fehlt“ for a missing field, else its JSON. */
-function stateText(state: ParameterState): string {
+/**
+ * A parameter's value as the entry shows it: „fehlt“ for a missing field, else its JSON; the
+ * tab Merge (#363) shows them alike.
+ */
+export function stateText(state: ParameterState): string {
   if (state.state === "missing") {
     return "fehlt";
   }

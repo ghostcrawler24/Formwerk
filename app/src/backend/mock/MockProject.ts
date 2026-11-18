@@ -12,6 +12,8 @@ import type {
   ComponentEntry,
   ErrorMessage,
   HistoryCommit,
+  MergeAnswer,
+  MergeState,
   ModelBranch,
   ProjectDiagnostic,
   ProjectState,
@@ -30,6 +32,7 @@ import {
   branchNotDeletable,
   switchBlocked,
 } from "./Branches";
+import { MockMerge } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
@@ -197,22 +200,26 @@ function misfitKey(error: ProjectDiagnostic): string {
 ${error.message}`;
 }
 
-/**
- * A Model Commit of the mock on a branch: its ID, the state it holds and the commit before it
- * (`null` for the first), which tells the commits a branch holds alone (#361).
- */
-interface MockCommit {
-  readonly id: string;
-  readonly state: MockProjectState;
-  readonly parent: MockCommit | null;
-}
-
 /** The author the mock gives every Model Commit, as the tests of the core do. */
 const MOCK_AUTHOR = "Erika Mustermann";
 
 /** The time of the commit a folder opens with, in seconds, and the time between two commits. */
 const MOCK_START_TIME = 1_700_000_000;
 const MOCK_COMMIT_INTERVAL = 60;
+
+/** A Model Commit of the mock on a branch: its ID, the state it holds and its parents. */
+interface MockCommit {
+  readonly id: string;
+  readonly state: MockProjectState;
+  /** The IDs of the commits before it, two for a merge commit (#363). */
+  readonly parents: readonly string[];
+}
+
+/** The core's message while a merge runs, for switching or creating a branch (#363). */
+export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch nicht wechseln.";
+
+/** The core's message without a running merge (#363). */
+export const NO_MERGE = "Es läuft kein Merge.";
 
 /** ID of the commit a folder opened without Working Changes stands on. */
 const OPENED_COMMIT_ID = "0".repeat(40);
@@ -252,9 +259,11 @@ export class MockProject {
   readonly #branches = new Map<string, MockCommit | null>();
   #currentBranch = "main";
   /** The commits of the history (#362), the newest first, without the names of branches. */
-  #commits: HistoryCommit[] = [];
-  /** The state each commit of {@link #commits} holds; a seeded history holds the opened one. */
-  readonly #commitStates = new Map<string, MockProjectState>();
+  #history: HistoryCommit[] = [];
+  /** Every Model Commit by ID, for the common state of two branches (#363). */
+  readonly #commits = new Map<string, MockCommit>();
+  /** The merge that runs (#363), at most one; it lives while the project is open. */
+  #merge: MockMerge | null = null;
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
@@ -287,27 +296,32 @@ export class MockProject {
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
     if (contents.history !== undefined) {
-      this.#commits = contents.history.map((commit) => ({ ...commit, branches: [] }));
+      this.#history = contents.history.map((commit) => ({ ...commit, branches: [] }));
+      for (const commit of contents.history) {
+        this.#commits.set(commit.id, {
+          id: commit.id,
+          state: this.#state,
+          parents: [...commit.parents],
+        });
+      }
       for (const commit of contents.history) {
         for (const name of commit.branches) {
-          this.#branches.set(name, { id: commit.id, state: this.#state, parent: null });
+          this.#branches.set(name, this.#commits.get(commit.id) ?? null);
         }
       }
       if (!this.#branches.has(this.#currentBranch)) {
-        this.#branches.set(this.#currentBranch, { id: contents.history[0].id, state: this.#state, parent: null });
-      }
-      for (const commit of contents.history) {
-        this.#commitStates.set(commit.id, this.#state);
+        this.#branches.set(this.#currentBranch, this.#commits.get(contents.history[0].id) ?? null);
       }
       this.#committed = this.#state;
     } else {
-      this.#branches.set(
-        this.#currentBranch,
-        this.#committed === null ? null : { id: OPENED_COMMIT_ID, state: this.#committed, parent: null },
-      );
-      if (this.#committed !== null) {
-        this.#commitStates.set(OPENED_COMMIT_ID, this.#committed);
-        this.#commits = [
+      const opened =
+        this.#committed === null
+          ? null
+          : { id: OPENED_COMMIT_ID, state: this.#committed, parents: [] };
+      this.#branches.set(this.#currentBranch, opened);
+      if (opened !== null) {
+        this.#commits.set(opened.id, opened);
+        this.#history = [
           {
             id: OPENED_COMMIT_ID,
             parents: [],
@@ -333,22 +347,30 @@ export class MockProject {
    * start anew from it.
    */
   committed(commitId: string, title: string, description: string): void {
-    const parent = this.#branches.get(this.#currentBranch)?.id;
-    this.#committed = this.#state;
-    this.#branches.set(this.#currentBranch, {
-      id: commitId,
-      state: this.#state,
-      parent: this.#branches.get(this.#currentBranch) ?? null,
-    });
-    this.#commitStates.set(commitId, this.#state);
-    this.#commits.unshift({
-      id: commitId,
-      parents: parent === undefined ? [] : [parent],
+    const parent = this.#branches.get(this.#currentBranch) ?? null;
+    this.#record(
+      { id: commitId, state: this.#state, parents: parent === null ? [] : [parent.id] },
+      title,
+      description,
+    );
+  }
+
+  /**
+   * `commit` becomes the last one of the current branch and its state the committed one; it
+   * is the newest entry of the history (#362).
+   */
+  #record(commit: MockCommit, title: string, description: string): void {
+    this.#committed = commit.state;
+    this.#commits.set(commit.id, commit);
+    this.#branches.set(this.#currentBranch, commit);
+    this.#history.unshift({
+      id: commit.id,
+      parents: [...commit.parents],
       title: title.trim(),
       description: description.trim(),
       warnings: [],
       author: MOCK_AUTHOR,
-      time: MOCK_START_TIME + MOCK_COMMIT_INTERVAL * this.#commits.length,
+      time: MOCK_START_TIME + MOCK_COMMIT_INTERVAL * this.#history.length,
       branches: [],
     });
   }
@@ -359,24 +381,12 @@ export class MockProject {
    * core's order is topological.
    */
   history(offset: number, limit: number): HistoryCommit[] {
-    return this.#commits.slice(offset, offset + limit).map((commit) => ({
+    return this.#history.slice(offset, offset + limit).map((commit) => ({
       ...commit,
       branches: this.branches()
         .filter((branch) => branch.commitId === commit.id)
         .map((branch) => branch.name),
     }));
-  }
-
-  /** The commit `id` as a node of a branch: found in the commits the branches hold, else alone. */
-  #commitNode(id: string): MockCommit {
-    for (const tip of this.#branches.values()) {
-      for (let walk = tip; walk !== null; walk = walk.parent) {
-        if (walk.id === id) {
-          return walk;
-        }
-      }
-    }
-    return { id, state: this.#commitStates.get(id) ?? this.#state, parent: null };
   }
 
   /**
@@ -391,11 +401,11 @@ export class MockProject {
     if (this.#branches.has(name)) {
       return branchExists(name);
     }
-    const commit = this.#commits.find((candidate) => candidate.id === commitId);
+    const commit = this.#commits.get(commitId);
     if (commit === undefined) {
       return `Der Commit ${commitId} ließ sich nicht lesen.`;
     }
-    this.#branches.set(name, this.#commitNode(commit.id));
+    this.#branches.set(name, commit);
     return this.branches();
   }
 
@@ -434,6 +444,20 @@ export class MockProject {
     return this.branches();
   }
 
+  /** The IDs of the commit `id` and of all that it comes from. */
+  #ancestors(id: string): Set<string> {
+    const found = new Set<string>();
+    const queue = [id];
+    while (queue.length > 0) {
+      const next = queue.pop()!;
+      if (!found.has(next)) {
+        found.add(next);
+        queue.push(...(this.#commits.get(next)?.parents ?? []));
+      }
+    }
+    return found;
+  }
+
   /**
    * How many commits of the branch `name` stand in no other branch (#361): the ones its
    * last commit reaches that no other branch reaches; `null` if there is no such branch.
@@ -445,15 +469,11 @@ export class MockProject {
     }
     const reached = new Set<string>();
     for (const [other, commit] of this.#branches) {
-      for (let walk = other === name ? null : commit; walk !== null; walk = walk.parent) {
-        reached.add(walk.id);
+      if (other !== name && commit !== null) {
+        this.#ancestors(commit.id).forEach((id) => reached.add(id));
       }
     }
-    let count = 0;
-    for (let walk = tip; walk !== null; walk = walk.parent) {
-      count += reached.has(walk.id) ? 0 : 1;
-    }
-    return count;
+    return tip === null ? 0 : [...this.#ancestors(tip.id)].filter((id) => !reached.has(id)).length;
   }
 
   /** Whether the state of the project is not that of the last Model Commit (#361). */
@@ -478,6 +498,9 @@ export class MockProject {
    * for an invalid or existing name or before the first commit.
    */
   createBranch(name: string): ModelBranch[] | string {
+    if (this.#merge !== null) {
+      return SWITCH_WHILE_MERGING;
+    }
     const nameError = branchNameError(name);
     if (nameError !== null) {
       return nameError;
@@ -500,6 +523,9 @@ export class MockProject {
    * Working Changes block it; the core's message then. The current branch changes nothing.
    */
   switchBranch(name: string): ProjectState | string {
+    if (this.#merge !== null) {
+      return SWITCH_WHILE_MERGING;
+    }
     if (!this.#branches.has(name)) {
       return branchMissing(name);
     }
@@ -525,6 +551,130 @@ export class MockProject {
       components: this.components === undefined ? undefined : [...this.components],
     });
     return this.answer();
+  }
+
+  /**
+   * „In <aktuell> mergen“ (#363), like `Orchestrator::merge_start`: the merge of `source` into
+   * the current branch, against their common state. The core's message if it is refused.
+   */
+  mergeStart(source: string): MergeState | string {
+    if (this.#merge !== null) {
+      return "Es läuft schon ein Merge.";
+    }
+    const target = this.#currentBranch;
+    if (this.#state !== this.#committed) {
+      return "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
+    }
+    if (!this.#branches.has(source)) {
+      return branchMissing(source);
+    }
+    const nothingToMerge = `Es gibt nichts zu mergen: „${source}“ hat keinen Commit, der nicht schon in „${target}“ ist.`;
+    const incoming = this.#branches.get(source) ?? null;
+    const current = this.#branches.get(target) ?? null;
+    if (incoming === null || current === null) {
+      return nothingToMerge;
+    }
+    const base = this.#mergeBase(current.id, incoming.id);
+    if (base === null) {
+      return `„${source}“ und „${target}“ haben keinen gemeinsamen Stand.`;
+    }
+    if (base.id === incoming.id) {
+      return nothingToMerge;
+    }
+    this.#merge = new MockMerge(source, target, incoming.id, current.id, {
+      base: base.state,
+      target: this.#state,
+      incoming: incoming.state,
+    });
+    return this.#merge.state();
+  }
+
+  /** The merge that runs (#363), `null` without one. */
+  mergeState(): MergeState | null {
+    return this.#merge?.state() ?? null;
+  }
+
+  /** Answers the entry `key` of the merge (#363); the core's message if it is refused. */
+  mergeAnswer(key: string, answer: MergeAnswer): MergeState | string {
+    if (this.#merge === null) {
+      return NO_MERGE;
+    }
+    return this.#merge.answer(key, answer) ?? this.#merge.state();
+  }
+
+  /** „Alle behalten“ (#363). */
+  mergeKeepAll(): MergeState | string {
+    this.#merge?.keepAll();
+    return this.#merge?.state() ?? NO_MERGE;
+  }
+
+  /** „Alle ohne Widerspruch übernehmen“ (#363). */
+  mergeTakeAllWithoutConflict(): MergeState | string {
+    this.#merge?.takeAllWithoutConflict();
+    return this.#merge?.state() ?? NO_MERGE;
+  }
+
+  /**
+   * „Merge abschließen“ (#363), like `Orchestrator::merge_finish`: the result becomes the state
+   * of the project in the merge commit `commitId` with both branches as parents, without Undo
+   * Steps, as after switching. The core's message if it is refused; nothing changes then.
+   */
+  mergeFinish(commitId: string): ProjectState | string {
+    const merge = this.#merge;
+    if (merge === null) {
+      return NO_MERGE;
+    }
+    const state = merge.state();
+    if (state.result === null) {
+      return "Der Merge lässt sich erst abschließen, wenn Schritt 1 und Schritt 2 fertig sind.";
+    }
+    const errors = state.result.report.filter(({ severity }) => severity === "error").length;
+    if (errors > 0) {
+      return `Das Ergebnis hat ${errors} Fehler; der Merge lässt sich erst abschließen, wenn sie behoben sind.`;
+    }
+    if (this.#state !== this.#committed) {
+      return "Der Merge wurde nicht abgeschlossen: Es gibt Working Changes, die nicht committet sind.";
+    }
+    const result = merge.result()!;
+    this.#merge = null;
+    this.#record(
+      { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },
+      `Merge ${merge.source} in ${merge.target}`,
+      "",
+    );
+    this.#undoSteps = [];
+    this.#redoSteps = [];
+    this.#state = result;
+    this.#folders.set(this.folder, {
+      project: result.project,
+      workingChanges: false,
+      components: this.components === undefined ? undefined : [...this.components],
+    });
+    return this.answer();
+  }
+
+  /** „Abbrechen“ (#363): forgets the merge; nothing was written. */
+  mergeAbort(): void {
+    this.#merge = null;
+  }
+
+  /** The newest commit both `left` and `right` come from; `null` without one. */
+  #mergeBase(left: string, right: string): MockCommit | null {
+    const ancestors = (id: string) => {
+      const found: string[] = [];
+      const queue = [id];
+      while (queue.length > 0) {
+        const next = queue.shift()!;
+        if (!found.includes(next)) {
+          found.push(next);
+          queue.push(...(this.#commits.get(next)?.parents ?? []));
+        }
+      }
+      return found;
+    };
+    const ofRight = new Set(ancestors(right));
+    const common = ancestors(left).find((id) => ofRight.has(id));
+    return common === undefined ? null : (this.#commits.get(common) ?? null);
   }
 
   /** The state of the project now. */

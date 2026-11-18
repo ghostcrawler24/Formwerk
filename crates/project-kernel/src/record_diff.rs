@@ -44,7 +44,7 @@ pub enum ParameterState {
 }
 
 impl ParameterState {
-    fn of(value: Option<&Value>) -> Self {
+    pub(crate) fn of(value: Option<&Value>) -> Self {
         value.map_or(Self::Missing, |value| Self::Set(value.clone()))
     }
 }
@@ -88,7 +88,7 @@ fn compare_parameters<'v>(
 
 /// Whether two JSON values mean the same: numbers by their value (`3` is `3.0`), objects
 /// regardless of the order of their keys.
-fn same_value(left: &Value, right: &Value) -> bool {
+pub(crate) fn same_value(left: &Value, right: &Value) -> bool {
     match (left, right) {
         (Value::Number(left), Value::Number(right)) => left.as_f64() == right.as_f64(),
         (Value::Array(left), Value::Array(right)) => {

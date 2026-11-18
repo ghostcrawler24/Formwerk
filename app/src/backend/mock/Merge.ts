@@ -1,0 +1,632 @@
+/*
+ * The merge of the mock (#363), like the merge model of the kernel (`project-kernel`,
+ * `merge/`, after the prototype `merge-kernel`, ADR 0016): the entries of step 1 (the changes
+ * of the target since the common state) and of step 2 (the changes of the incoming branch,
+ * measured against the target after step 1), the answers and the result. The mock has no
+ * Project Records, so it compares the record-like values of its states (see `mockRecords` in
+ * `WorkingChanges.ts`): a wall with its axis, height and thickness, an opening with the
+ * kernel's paths as near as the scene allows; other components compare as a whole. The result
+ * is a state of the mock: each component as the side its record comes from has it, a wall
+ * changed by both sides with the values of both.
+ */
+
+import type {
+  JsonValue,
+  MergeAnswer,
+  MergeEntry,
+  MergeEntryStatus,
+  MergeResultEntry,
+  MergeState,
+  ParameterConflict,
+  ParameterState,
+  SceneWall,
+} from "../bindings";
+import type { MockProjectState } from "./MockProject";
+import { derivedState, rebuiltMesh } from "./Scene";
+import { mockRecords, parameterChanges, sameJson, type MockRecord } from "./WorkingChanges";
+
+/** The three states of a merge: the common one, the target (current branch), the incoming. */
+export interface MockMergeSides {
+  readonly base: MockProjectState;
+  readonly target: MockProjectState;
+  readonly incoming: MockProjectState;
+}
+
+type Origin = keyof MockMergeSides;
+
+/** A 3D Object of a side, with the side whose state has it. */
+interface SideRecord {
+  readonly record: MockRecord;
+  readonly origin: Origin;
+}
+
+type Records = Map<string, SideRecord>;
+
+/** An entry before its status, with the hosts of its component. */
+interface RawEntry {
+  entry: MergeEntry;
+  ancestors: string[];
+  depth: number;
+}
+
+/** No Undo Steps, for a state that only gives its diagnostics. */
+const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
+
+/** The core's message for an answer of step 2 before step 1 is done. */
+export const STEP_ONE_FIRST = "Erst Schritt 1 abschließen.";
+
+/** A merge of the incoming branch `source` into the current branch `target`. */
+export class MockMerge {
+  readonly #sides: MockMergeSides;
+  readonly #records: Record<Origin, Records>;
+  /** The answers, `t:<key>` for step 1, `i:<key>` for step 2. */
+  readonly #answers = new Map<string, MergeAnswer>();
+
+  constructor(
+    readonly source: string,
+    readonly target: string,
+    readonly sourceCommit: string,
+    readonly targetCommit: string,
+    sides: MockMergeSides,
+  ) {
+    this.#sides = sides;
+    this.#records = {
+      base: objects(sides.base, "base"),
+      target: objects(sides.target, "target"),
+      incoming: objects(sides.incoming, "incoming"),
+    };
+  }
+
+  /** Both steps and, once they are done, the result, like `MergeSession::state`. */
+  state(): MergeState {
+    const { state } = this.#derive();
+    return state;
+  }
+
+  /** Answers the entry `key`; the core's message if it refuses, `null` otherwise. */
+  answer(key: string, answer: MergeAnswer): string | null {
+    const state = this.state();
+    const stepOne = answer === "keep" || answer === "revert";
+    if (!stepOne && !state.step1Done) {
+      return STEP_ONE_FIRST;
+    }
+    const entry = (stepOne ? state.step1 : state.step2).find((candidate) => candidate.key === key);
+    if (entry === undefined) {
+      return `Einen Eintrag „${key}“ gibt es in diesem Merge nicht.`;
+    }
+    if (entry.status.status === "locked" || entry.status.status === "dropped") {
+      const blocker = entry.status.status === "locked" ? entry.status.blocker : entry.status.host;
+      return `${entry.entityId} kommt erst nach ${blocker}.`;
+    }
+    this.#answers.set(`${stepOne ? "t:" : "i:"}${key}`, answer);
+    if (stepOne) {
+      this.#dropStaleStep2Answers();
+    }
+    return null;
+  }
+
+  /** „Alle behalten“: every open entry of step 1 is kept. */
+  keepAll(): void {
+    for (const entry of this.state().step1) {
+      if (!decided(entry)) {
+        this.#answers.set(`t:${entry.key}`, "keep");
+      }
+    }
+    this.#dropStaleStep2Answers();
+  }
+
+  /** „Alle ohne Widerspruch übernehmen“, once step 1 is done. */
+  takeAllWithoutConflict(): void {
+    const { state, against } = this.#derive();
+    if (!state.step1Done) {
+      return;
+    }
+    state.step2.forEach((entry, index) => {
+      if (!decided(entry) && entry.conflicts.length === 0 && against[index].length === 0) {
+        this.#answers.set(`i:${entry.key}`, "take");
+      }
+    });
+  }
+
+  /** The state of the mock the result makes; `null` while a step is open. */
+  result(): MockProjectState | null {
+    const derived = this.#derive();
+    return derived.result;
+  }
+
+  #dropStaleStep2Answers(): void {
+    const keys = new Set(this.state().step2.map((entry) => `i:${entry.key}`));
+    for (const key of [...this.#answers.keys()]) {
+      if (key.startsWith("i:") && !keys.has(key)) {
+        this.#answers.delete(key);
+      }
+    }
+  }
+
+  #derive(): { state: MergeState; against: string[][]; result: MockProjectState | null } {
+    const { base, target, incoming } = this.#records;
+    const step1 = withStatus(sideEntries(base, target), this.#answers, "t:", removesInStep1);
+    const afterStep1 = targetAfterStep1(base, target, step1);
+    const { entries, against } = incomingEntries(base, afterStep1, incoming);
+    const step2 = withStatus(entries, this.#answers, "i:", removesInStep2);
+    const step1Done = step1.every(decided);
+    const step2Done = step1Done && step2.every(decided);
+    let result: MockProjectState | null = null;
+    let view: MergeState["result"] = null;
+    if (step2Done) {
+      const records = resultRecords(base, afterStep1, incoming, step2);
+      result = resultState(this.#sides, target, records);
+      const shown = new Set([...step1, ...step2].flatMap((entry) => entry.shown));
+      // Checked like the kernel checks the project after a change.
+      const report = derivedState(result, new Map(), "all", NO_HISTORY).diagnostics;
+      view = {
+        entries: [...shown].sort(order).flatMap((id) => resultEntry(id, base, records)),
+        report,
+        canFinish: !report.some(({ severity }) => severity === "error"),
+      };
+    }
+    return {
+      state: {
+        source: this.source,
+        target: this.target,
+        step1,
+        step2,
+        step1Done,
+        step2Done,
+        result: view,
+      },
+      against,
+      result,
+    };
+  }
+}
+
+/** The 3D Objects of `state`, by ID. */
+function objects(state: MockProjectState, origin: Origin): Records {
+  const records: Records = new Map();
+  for (const [id, record] of mockRecords(state)) {
+    if (record.entityKind === "object3d") {
+      records.set(id, { record, origin });
+    }
+  }
+  return records;
+}
+
+function same(left: SideRecord | undefined, right: SideRecord | undefined): boolean {
+  if (left === undefined || right === undefined) {
+    return left === right;
+  }
+  return left.record.record !== null && right.record.record !== null
+    ? sameJson(left.record.record, right.record.record)
+    : left.record.text === right.record.text;
+}
+
+const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
+function decided(entry: MergeEntry): boolean {
+  return entry.status.status === "decided" || entry.status.status === "dropped";
+}
+
+/** The changes of `side` since `base`, one entry per component, hosts first, then by ID. */
+function sideEntries(base: Records, side: Records): RawEntry[] {
+  const deleted = [...base.keys()].filter((id) => !side.has(id));
+  const entries: MergeEntry[] = [];
+  const entry = (
+    key: string,
+    kind: MergeEntry["kind"],
+    id: string,
+    { record }: SideRecord,
+    shown: string[],
+    parameters: MergeEntry["parameters"],
+  ): MergeEntry => ({
+    key,
+    kind,
+    entityId: id,
+    name: record.name,
+    hostId: record.hostId,
+    shown,
+    parameters,
+    conflicts: [],
+    status: { status: "open" },
+  });
+  for (const id of deleted) {
+    const record = base.get(id)!;
+    if (record.record.hostId !== null && deleted.includes(record.record.hostId)) {
+      continue;
+    }
+    const shown = [id, ...descendants(id, base).filter((other) => deleted.includes(other))];
+    entries.push(entry(`del:${id}`, "deleted", id, record, shown, []));
+  }
+  for (const [id, record] of [...side].sort(([left], [right]) => order(left, right))) {
+    const old = base.get(id);
+    if (old === undefined) {
+      entries.push(entry(`new:${id}`, "created", id, record, [id], []));
+    } else if (!same(old, record)) {
+      const parameters =
+        old.record.record !== null && record.record.record !== null
+          ? parameterChanges(old.record.record, record.record.record)
+          : [];
+      entries.push(entry(`chg:${id}`, "updated", id, record, [id], parameters));
+    }
+  }
+  const both: Records = new Map([...base, ...side]);
+  return entries
+    .map((entry) => ({
+      entry,
+      ancestors: [
+        ...new Set([...ancestors(entry.entityId, side), ...ancestors(entry.entityId, base)]),
+      ],
+      depth: ancestors(entry.entityId, both).length,
+    }))
+    .sort(
+      (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
+    );
+}
+
+/** The entries with their status: hosts decide first, a removed host takes its subblocks. */
+function withStatus(
+  entries: RawEntry[],
+  answers: ReadonlyMap<string, MergeAnswer>,
+  prefix: string,
+  removes: (entry: MergeEntry) => boolean,
+): MergeEntry[] {
+  const out: MergeEntry[] = [];
+  for (const { entry, ancestors: hosts } of entries) {
+    const above = out.filter((other) => hosts.some((host) => other.shown.includes(host)));
+    const forcedBy = above.find((other) => decided(other) && removes(other));
+    const blocker = above.find((other) => !decided(other));
+    const answer = answers.get(`${prefix}${entry.key}`);
+    const status: MergeEntryStatus =
+      forcedBy !== undefined
+        ? { status: "dropped", host: forcedBy.entityId }
+        : blocker !== undefined
+          ? { status: "locked", blocker: blocker.entityId }
+          : entry.conflicts.length > 0 || answer === undefined
+            ? { status: "open" }
+            : { status: "decided", answer };
+    out.push({ ...entry, status });
+  }
+  return out;
+}
+
+function answerOf(entry: MergeEntry): MergeAnswer | null {
+  return entry.status.status === "decided" ? entry.status.answer : null;
+}
+
+function removesInStep1(entry: MergeEntry): boolean {
+  return (
+    entry.status.status === "dropped" || (entry.kind === "created" && answerOf(entry) === "revert")
+  );
+}
+
+function removesInStep2(entry: MergeEntry): boolean {
+  return (
+    entry.status.status === "dropped" ||
+    (entry.kind === "created" && answerOf(entry) === "skip") ||
+    (entry.kind === "deleted" && answerOf(entry) === "take")
+  );
+}
+
+/** The target after step 1: what was taken back stands as in the common state again. */
+function targetAfterStep1(base: Records, target: Records, step1: MergeEntry[]): Records {
+  const records = new Map(target);
+  for (const entry of step1) {
+    if (answerOf(entry) !== "revert" && entry.status.status !== "dropped") {
+      continue;
+    }
+    for (const id of entry.shown) {
+      const old = base.get(id);
+      if (old === undefined) {
+        records.delete(id);
+      } else {
+        records.set(id, old);
+      }
+    }
+  }
+  return records;
+}
+
+/** The entries of step 2, measured against the target after step 1, with their contradictions. */
+function incomingEntries(
+  base: Records,
+  target: Records,
+  incoming: Records,
+): { entries: RawEntry[]; against: string[][] } {
+  const entries: RawEntry[] = [];
+  const against: string[][] = [];
+  for (const raw of sideEntries(base, incoming)) {
+    const { entityId: id, kind, shown } = raw.entry;
+    const changed: string[] = [];
+    if (kind === "deleted") {
+      if (shown.every((other) => !target.has(other))) {
+        continue;
+      }
+      changed.push(
+        ...shown.filter((other) => target.has(other) && !same(target.get(other), base.get(other))),
+        ...descendants(id, target).filter((other) => !base.has(other)),
+      );
+    } else if (kind === "updated") {
+      const conflicts: ParameterConflict[] = [];
+      merged(base.get(id), target.get(id), incoming.get(id), conflicts);
+      raw.entry = { ...raw.entry, conflicts };
+    } else {
+      const other = target.get(id);
+      if (other !== undefined && !same(other, incoming.get(id))) {
+        raw.entry = {
+          ...raw.entry,
+          conflicts: [
+            {
+              path: "",
+              base: { state: "missing" },
+              target: stateOf(other.record.record ?? other.record.text),
+              incoming: stateOf(incoming.get(id)!.record.record ?? incoming.get(id)!.record.text),
+            },
+          ],
+        };
+      }
+    }
+    entries.push(raw);
+    against.push(changed);
+  }
+  return { entries, against };
+}
+
+/** A record merged with a value of its own, beside the side it is built on. */
+interface ResultRecord extends SideRecord {
+  /** The record-like value of a wall both sides changed; left out, as `origin` has it. */
+  readonly merged?: JsonValue;
+}
+
+/** The records of the result: the target after step 1 with every entry of step 2 taken. */
+function resultRecords(
+  base: Records,
+  target: Records,
+  incoming: Records,
+  step2: MergeEntry[],
+): Map<string, ResultRecord> {
+  const records = new Map<string, ResultRecord>(target);
+  for (const entry of step2) {
+    if (answerOf(entry) !== "take") {
+      continue;
+    }
+    const id = entry.entityId;
+    if (entry.kind === "created") {
+      records.set(id, incoming.get(id)!);
+    } else if (entry.kind === "updated") {
+      const now = target.get(id);
+      const json = merged(base.get(id), now, incoming.get(id), []);
+      if (json === undefined) {
+        records.delete(id);
+      } else if (now !== undefined && now.record.record !== null && sameJson(json, now.record.record)) {
+        records.set(id, now);
+      } else if (incoming.get(id)!.record.record === null || sameJson(json, incoming.get(id)!.record.record!)) {
+        records.set(id, incoming.get(id)!);
+      } else {
+        records.set(id, { ...(now ?? incoming.get(id)!), merged: json });
+      }
+    } else {
+      for (const gone of [...entry.shown, ...descendants(id, records)]) {
+        records.delete(gone);
+      }
+    }
+  }
+  return records;
+}
+
+/** The entry of the component `id` in the result against the common state. */
+function resultEntry(
+  id: string,
+  base: Records,
+  records: Map<string, ResultRecord>,
+): MergeResultEntry[] {
+  const old = base.get(id);
+  const now = records.get(id);
+  if (old === undefined && now === undefined) {
+    return [];
+  }
+  const name = (now ?? old)!.record.name;
+  if (old === undefined) {
+    return [{ entityId: id, name, operation: "created", parameters: [] }];
+  }
+  if (now === undefined) {
+    return [{ entityId: id, name, operation: "deleted", parameters: [] }];
+  }
+  const after = now.merged ?? now.record.record;
+  if (old.record.record === null || after === null) {
+    return [
+      {
+        entityId: id,
+        name,
+        operation: old.record.text === now.record.text ? "unchanged" : "updated",
+        parameters: [],
+      },
+    ];
+  }
+  const parameters = parameterChanges(old.record.record, after);
+  return [
+    { entityId: id, name, operation: parameters.length === 0 ? "unchanged" : "updated", parameters },
+  ];
+}
+
+/**
+ * The state of the mock with the 3D Objects of `records`: the target's state, each component
+ * that differs from the target taken from the state of its side, a wall both sides changed
+ * with the values of both (its scene data merged, its mesh rebuilt).
+ */
+function resultState(
+  sides: MockMergeSides,
+  target: Records,
+  records: Map<string, ResultRecord>,
+): MockProjectState {
+  const project = structuredClone(sides.target.project);
+  const parameters = new Map(sides.target.parameters);
+  const ids = [...new Set([...target.keys(), ...records.keys()])];
+  for (const id of ids) {
+    const now = records.get(id);
+    if (now !== undefined && now === target.get(id)) {
+      continue;
+    }
+    for (const scene of project.scenes) {
+      scene.walls = scene.walls.filter((wall) => wall.entityId !== id);
+      scene.meshes = scene.meshes.filter((mesh) => mesh.entityId !== id);
+      scene.slabs = scene.slabs?.filter((slab) => slab.entityId !== id);
+      scene.openings = scene.openings?.filter((opening) => opening.entityId !== id);
+    }
+    project.geometryHints = project.geometryHints.filter((hint) => hint.entityId !== id);
+    parameters.delete(id);
+    if (now === undefined) {
+      continue;
+    }
+    const from = sides[now.origin];
+    const values = from.parameters.get(id);
+    if (values !== undefined) {
+      parameters.set(id, values);
+    }
+    project.geometryHints.push(...from.project.geometryHints.filter((hint) => hint.entityId === id));
+    for (const source of from.project.scenes) {
+      const scene = project.scenes.find(({ storeyId }) => storeyId === source.storeyId);
+      if (scene === undefined) {
+        continue;
+      }
+      const walls = source.walls.filter((wall) => wall.entityId === id);
+      const meshes = source.meshes.filter((mesh) => mesh.entityId === id);
+      if (now.merged !== undefined) {
+        // Both sides changed the wall: its scene data merged like its record.
+        const wallOf = (side: MockProjectState) =>
+          side.project.scenes
+            .flatMap((candidate) => candidate.walls)
+            .find((wall) => wall.entityId === id);
+        const wall = mergedWall(wallOf(sides.base), wallOf(sides.target), wallOf(sides.incoming));
+        if (wall !== undefined) {
+          scene.walls.push(wall);
+          scene.meshes.push(...meshes.map((mesh) => rebuiltMesh(mesh, wall, wall.height)));
+        }
+      } else {
+        scene.walls.push(...structuredClone(walls));
+        scene.meshes.push(...structuredClone(meshes));
+      }
+      scene.slabs?.push(...structuredClone((source.slabs ?? []).filter((slab) => slab.entityId === id)));
+      if ((source.openings ?? []).some((opening) => opening.entityId === id)) {
+        scene.openings = [
+          ...(scene.openings ?? []),
+          ...structuredClone((source.openings ?? []).filter((opening) => opening.entityId === id)),
+        ];
+      }
+    }
+  }
+  // In the order of their IDs, like the kernel's 3D Objects by record path.
+  for (const scene of project.scenes) {
+    scene.walls.sort((left, right) => order(left.entityId, right.entityId));
+    scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
+  }
+  return { ...sides.target, project, parameters };
+}
+
+/** The scene data of a wall both sides changed, field by field like its record. */
+function mergedWall(
+  base: SceneWall | undefined,
+  target: SceneWall | undefined,
+  incoming: SceneWall | undefined,
+): SceneWall | undefined {
+  const wall = merged3(
+    base as unknown as JsonValue,
+    target as unknown as JsonValue,
+    incoming as unknown as JsonValue,
+    [],
+    [],
+  );
+  return wall as unknown as SceneWall | undefined;
+}
+
+/** The record-like values of three sides merged, see {@link merged3}. */
+function merged(
+  base: SideRecord | undefined,
+  target: SideRecord | undefined,
+  incoming: SideRecord | undefined,
+  conflicts: ParameterConflict[],
+): JsonValue | undefined {
+  const value = (record: SideRecord | undefined) =>
+    record === undefined ? undefined : (record.record.record ?? record.record.text);
+  return merged3(value(base), value(target), value(incoming), [], conflicts);
+}
+
+/**
+ * The three-way merge of the kernel (`three_way.rs`): where only one side changed a value, its
+ * value; objects key by key; where both changed it differently, the target's value and a
+ * contradiction. A missing value is not `null`.
+ */
+function merged3(
+  base: JsonValue | undefined,
+  target: JsonValue | undefined,
+  incoming: JsonValue | undefined,
+  path: string[],
+  conflicts: ParameterConflict[],
+): JsonValue | undefined {
+  const equal = (left: JsonValue | undefined, right: JsonValue | undefined) =>
+    left === undefined || right === undefined ? left === right : sameJson(left, right);
+  if (equal(target, incoming) || equal(incoming, base)) {
+    return target;
+  }
+  if (equal(target, base)) {
+    return incoming;
+  }
+  if (isObject(target) && isObject(incoming) && (base === undefined || isObject(base))) {
+    const old = (base ?? {}) as { [key: string]: JsonValue };
+    const keys = [
+      ...Object.keys(target),
+      ...Object.keys(incoming).filter((key) => !(key in target)),
+      ...Object.keys(old).filter((key) => !(key in target) && !(key in incoming)),
+    ];
+    const out: { [key: string]: JsonValue } = {};
+    for (const key of keys) {
+      const value = merged3(old[key], target[key], incoming[key], [...path, key], conflicts);
+      if (value !== undefined) {
+        out[key] = value;
+      }
+    }
+    return out;
+  }
+  conflicts.push({
+    path: path.join("."),
+    base: stateOf(base),
+    target: stateOf(target),
+    incoming: stateOf(incoming),
+  });
+  return target;
+}
+
+function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stateOf(value: JsonValue | undefined): ParameterState {
+  return value === undefined ? { state: "missing" } : { state: "set", value };
+}
+
+/** The hosts of `id` in `records`, from its own up to the topmost. */
+function ancestors(id: string, records: Records): string[] {
+  const out: string[] = [];
+  let current = records.get(id)?.record.hostId ?? null;
+  while (current !== null && current !== id && !out.includes(current)) {
+    out.push(current);
+    current = records.get(current)?.record.hostId ?? null;
+  }
+  return out;
+}
+
+/** Every component in `records` whose host is `id` or one of these, at any depth. */
+function descendants(id: string, records: ReadonlyMap<string, SideRecord>): string[] {
+  const found: string[] = [];
+  let frontier = [id];
+  while (frontier.length > 0) {
+    const next: string[] = [];
+    for (const [other, { record }] of records) {
+      if (record.hostId !== null && frontier.includes(record.hostId) && other !== id && !found.includes(other)) {
+        found.push(other);
+        next.push(other);
+      }
+    }
+    frontier = next;
+  }
+  return found;
+}

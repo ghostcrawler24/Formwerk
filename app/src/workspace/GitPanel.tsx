@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
+import type { MergeState, ProjectState } from "../backend/BackendClient";
 import { GitBranches } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
 import { GitWorkingChanges } from "./GitWorkingChanges";
@@ -27,16 +27,19 @@ export const GIT_TAB = "Git";
  *
  * `project` is the state of the open project; a new one after every change, Rückgängig and
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
- * `onChanged` takes the state of the project after a switch of branch.
+ * `onChanged` takes the state of the project after a switch of branch, `onMergeStarted` the
+ * state of a merge started from the branches (#363).
  */
 export function GitPanel({
   project,
   targets,
   onChanged,
+  onMergeStarted,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
   onChanged: (state: ProjectState) => void;
+  onMergeStarted: (merge: MergeState) => void;
 }) {
   return (
     <div className="git-panel">
@@ -44,7 +47,7 @@ export function GitPanel({
         <GitWorkingChanges project={project} targets={targets} />
       </GitPart>
       <GitPart title="Branches">
-        <GitBranches project={project} onChanged={onChanged} />
+        <GitBranches project={project} onChanged={onChanged} onMergeStarted={onMergeStarted} />
       </GitPart>
       <GitPart title="Verlauf">
         <GitHistory project={project} onChanged={onChanged} />

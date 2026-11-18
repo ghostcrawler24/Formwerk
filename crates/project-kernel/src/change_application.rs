@@ -416,6 +416,15 @@ impl ChangedRecord {
         }
     }
 
+    /// The change that gives the record its text from before back.
+    pub(crate) fn reversed(&self) -> Self {
+        Self {
+            path: self.path.clone(),
+            before: self.after.clone(),
+            after: self.before.clone(),
+        }
+    }
+
     /// Path relative to the project folder, joined with `/`.
     pub fn path(&self) -> &Path {
         &self.path

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import type {
+  MergeState,
   ProjectDiagnostic,
   ProjectState,
   RenovationFilter,
@@ -25,6 +26,7 @@ import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSel
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { CurrentBranchButton } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
+import { MERGE_TAB, MergeTab, mergeTabTitle } from "./MergeTab";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
 import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
@@ -116,6 +118,12 @@ export function Workspace({
     }),
     [componentsBelowChat],
   );
+  // The merge of a Model Branch that runs (#363), shown in its tab while it runs.
+  const [merge, setMerge] = useState<MergeState | null>(null);
+  const abortMerge = useCallback(() => {
+    void backend.mergeAbort();
+    setMerge(null);
+  }, [backend]);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
@@ -201,6 +209,9 @@ export function Workspace({
         paperScales,
         setPaperScale,
         componentListPlacement,
+        merge,
+        setMerge,
+        abortMerge,
       }),
     [
       project,
@@ -225,6 +236,8 @@ export function Workspace({
       paperScales,
       setPaperScale,
       componentListPlacement,
+      merge,
+      abortMerge,
     ],
   );
   // The Bauteil-Liste above or below the KI-Chat, as the session has it.
@@ -263,7 +276,9 @@ export function Workspace({
  * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
  * it is drawn with through `choosePenSet` (#185). `paperScales` is the paper scale of each
  * floor plan by Storey ID, which it changes with `setPaperScale` and which closing its tab
- * drops (`null`, #193).
+ * drops (`null`, #193). `merge` is the merge that runs (#363), with its tab while it runs;
+ * `setMerge` takes its state after every answer, `null` once it is finished or aborted;
+ * `abortMerge` aborts it in the core too.
  */
 function workspaceRegistrations({
   project,
@@ -290,6 +305,9 @@ function workspaceRegistrations({
   paperScales,
   setPaperScale,
   componentListPlacement,
+  merge,
+  setMerge,
+  abortMerge,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -316,6 +334,9 @@ function workspaceRegistrations({
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (storeyId: string, paperScale: number | null) => void;
   componentListPlacement: ComponentListPlacement;
+  merge: MergeState | null;
+  setMerge: (merge: MergeState | null) => void;
+  abortMerge: () => void;
 }): Registration[] {
   return [
     {
@@ -374,6 +395,28 @@ function workspaceRegistrations({
         ),
       }),
     ),
+    // The tab „Merge“ while a merge runs (#363); closing it with its × aborts the merge.
+    ...(merge === null
+      ? []
+      : [
+          {
+            id: MERGE_TAB,
+            title: mergeTabTitle(merge),
+            place: "center",
+            onClose: abortMerge,
+            component: (
+              <MergeTab
+                merge={merge}
+                onMergeChanged={setMerge}
+                onFinished={(state) => {
+                  setMerge(null);
+                  onChanged(state);
+                }}
+                onAborted={() => setMerge(null)}
+              />
+            ),
+          } satisfies Registration,
+        ]),
     {
       id: THREE_D_VIEW,
       title: THREE_D_TITLE,
@@ -444,7 +487,12 @@ function workspaceRegistrations({
       // The tab „Git“ (#357); the Ebenen stand under „Panels“.
       tab: GIT_TAB,
       component: (
-        <GitPanel project={project} targets={selectionTargets} onChanged={onChanged} />
+        <GitPanel
+          project={project}
+          targets={selectionTargets}
+          onChanged={onChanged}
+          onMergeStarted={setMerge}
+        />
       ),
     },
     {

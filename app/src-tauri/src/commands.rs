@@ -25,7 +25,7 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
-use application_orchestrator::{HistoryCommit, ModelBranch, SwitchChoice};
+use application_orchestrator::{HistoryCommit, MergeAnswer, MergeState, ModelBranch, SwitchChoice};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
@@ -354,6 +354,38 @@ backend_commands! {
     /// How many commits of the branch `name` stand in no other branch (#361): the ones that
     /// are lost if it is deleted, for the question before.
     fn unmerged_commits(name: String) -> Result<u32, ErrorMessage> => unmerged_commits(&name);
+
+    /// „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
+    /// one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
+    /// already, a branch without a commit the current one lacks („nichts zu mergen“) and two
+    /// branches without a common state refuse it; nothing is written until the finish.
+    fn merge_start(source: String) -> Result<MergeState, ErrorMessage> => merge_start(&source);
+
+    /// The merge that runs (#363), `null` without one.
+    fn merge_state() -> Result<Option<MergeState>, ErrorMessage> => merge_state();
+
+    /// Answers the entry `key` of the merge (#363): `keep` or `revert` in step 1, `take` or
+    /// `skip` in step 2, which waits for step 1. A changed step 1 measures step 2 anew.
+    fn merge_answer(key: String, answer: MergeAnswer) -> Result<MergeState, ErrorMessage>
+        => merge_answer(&key, answer);
+
+    /// „Alle behalten“ (#363): every open entry of step 1 is kept.
+    fn merge_keep_all() -> Result<MergeState, ErrorMessage> => merge_keep_all();
+
+    /// „Alle ohne Widerspruch übernehmen“ (#363): every open entry of step 2 without a
+    /// contradiction is taken, once step 1 is done.
+    fn merge_take_all_without_conflict() -> Result<MergeState, ErrorMessage>
+        => merge_take_all_without_conflict();
+
+    /// „Merge abschließen“ (#363): writes the result, makes the merge commit „Merge <Quelle>
+    /// in <Ziel>“ with both branches as parents and loads the project again, as switching does
+    /// (the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“).
+    /// Refused while a step is open, the result has a Validation Error, the folder has Working
+    /// Changes or the current branch moved; nothing is written then.
+    fn merge_finish() -> Result<ProjectState, ErrorMessage> => merge_finish();
+
+    /// „Abbrechen“ (#363): forgets the merge that runs; nothing was written.
+    fn merge_abort() => merge_abort();
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

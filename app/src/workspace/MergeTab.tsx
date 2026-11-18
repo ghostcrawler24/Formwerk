@@ -1,0 +1,302 @@
+import { useState } from "react";
+
+import type {
+  ErrorMessage,
+  MergeEntry,
+  MergeEntryStatus,
+  MergeResultOperation,
+  MergeState,
+  ParameterChange,
+  ProjectState,
+  Result,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { stateText } from "./GitWorkingChanges";
+import "./MergeTab.css";
+
+/** The id of the tab „Merge“ in the layout contract; at most one merge runs. */
+export const MERGE_TAB = "merge";
+
+/** The title of the tab of `merge`, e.g. „Merge variante → main“. */
+export function mergeTabTitle(merge: MergeState): string {
+  return `Merge ${merge.source} → ${merge.target}`;
+}
+
+/** The parts of the step bar. */
+type Step = "step1" | "step2" | "result";
+
+/** How an entry names what its branch did to the component. */
+const KIND_WORDS: Record<MergeEntry["kind"], string> = {
+  created: "erstellt",
+  updated: "geändert",
+  deleted: "gelöscht",
+};
+
+/** How the result names what it makes of a component against the common state. */
+const RESULT_WORDS: Record<MergeResultOperation, string> = {
+  created: "erstellt",
+  updated: "geändert",
+  deleted: "gelöscht",
+  unchanged: "gleich geblieben",
+};
+
+/**
+ * The tab „Merge <Quelle> → <Ziel>“ (#363, ADR 0016): the merge of a Model Branch into the
+ * current one that runs in the core. The step bar shows step 1 (the changes of the target,
+ * „Alle behalten“), step 2 (the changes of the source, „Alle ohne Widerspruch übernehmen“, once
+ * step 1 is done) and the result (once both are), each step with how many of its entries are
+ * decided; after an answer the first step still open is shown. The result lists the components
+ * against the common state and the core's check; „Merge abschließen“ (greyed out while it has an
+ * error) writes it and hands the project state to `onFinished`. „Abbrechen“ forgets the merge
+ * (`onAborted`); nothing was written. Every answer of the core goes to `onMergeChanged`; a
+ * refusal stands in the tab until the next try.
+ */
+export function MergeTab({
+  merge,
+  onMergeChanged,
+  onFinished,
+  onAborted,
+}: {
+  merge: MergeState;
+  onMergeChanged: (merge: MergeState) => void;
+  onFinished: (state: ProjectState) => void;
+  onAborted: () => void;
+}) {
+  const backend = useBackend();
+  const [shown, setShown] = useState<Step>(() => firstOpenStep(merge));
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function answer(call: () => Promise<Result<MergeState, ErrorMessage>>) {
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const result = await call();
+      if (result.status === "ok") {
+        onMergeChanged(result.data);
+        setShown(firstOpenStep(result.data));
+      } else {
+        setRefusal(result.error.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finish() {
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const result = await backend.mergeFinish();
+      if (result.status === "ok") {
+        onFinished(result.data);
+      } else {
+        setRefusal(result.error.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function abort() {
+    await backend.mergeAbort();
+    onAborted();
+  }
+
+  const counter = (entries: readonly MergeEntry[]) =>
+    `${entries.filter((entry) => isDecided(entry.status)).length}/${entries.length}`;
+  const step = (id: Step, label: string, enabled: boolean) => (
+    <button
+      type="button"
+      className="merge-step"
+      aria-current={shown === id ? "step" : undefined}
+      disabled={!enabled}
+      onClick={() => setShown(id)}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <section className="merge-tab" aria-label={mergeTabTitle(merge)}>
+      <nav className="merge-steps" aria-label="Schritte">
+        {step("step1", `Schritt 1 · ${counter(merge.step1)}`, true)}
+        {step("step2", `Schritt 2 · ${counter(merge.step2)}`, true)}
+        {step("result", "Ergebnis", merge.result !== null)}
+      </nav>
+      <div className="merge-body">
+        {shown === "step1" ? (
+          <>
+            <p className="merge-hint">
+              Die Änderungen von {merge.target} seit dem gemeinsamen Stand: behalten oder
+              zurücknehmen.
+            </p>
+            <MergeEntries name="Schritt 1" entries={merge.step1} />
+            <div className="merge-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || merge.step1Done}
+                onClick={() => void answer(() => backend.mergeKeepAll())}
+              >
+                Alle behalten
+              </button>
+            </div>
+          </>
+        ) : null}
+        {shown === "step2" ? (
+          <>
+            <p className="merge-hint">
+              Was aus {merge.source} hereinkommt, gemessen an {merge.target} nach Schritt 1:
+              übernehmen oder nicht übernehmen.
+            </p>
+            <MergeEntries name="Schritt 2" entries={merge.step2} />
+            <div className="merge-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || !merge.step1Done || merge.step2Done}
+                onClick={() => void answer(() => backend.mergeTakeAllWithoutConflict())}
+              >
+                Alle ohne Widerspruch übernehmen
+              </button>
+            </div>
+          </>
+        ) : null}
+        {shown === "result" && merge.result !== null ? (
+          <>
+            <p className="merge-hint">Das Ergebnis, verglichen mit dem gemeinsamen Stand.</p>
+            <ul className="merge-entries" aria-label="Ergebnis">
+              {merge.result.entries.map((entry) => (
+                <li key={entry.entityId} className="merge-entry">
+                  <span className="merge-entry-title">
+                    {`${entry.name} ${entry.entityId} ${RESULT_WORDS[entry.operation]}`}
+                  </span>
+                  <Parameters entityId={entry.entityId} parameters={entry.parameters} />
+                </li>
+              ))}
+            </ul>
+            {merge.result.report.length === 0 ? null : (
+              <ul className="merge-report" aria-label="Prüfung des Ergebnisses">
+                {merge.result.report.map((diagnostic, index) => (
+                  <li key={index} className={`merge-report-${diagnostic.severity}`}>
+                    {diagnostic.entityId === null
+                      ? diagnostic.message
+                      : `${diagnostic.entityId}: ${diagnostic.message}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="merge-actions">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy || !merge.result.canFinish}
+                onClick={() => void finish()}
+              >
+                Merge abschließen
+              </button>
+            </div>
+          </>
+        ) : null}
+        {refusal === null ? null : (
+          <p className="merge-refusal" role="alert">
+            {refusal}
+          </p>
+        )}
+      </div>
+      <div className="merge-footer">
+        <button type="button" className="btn" disabled={busy} onClick={() => void abort()}>
+          Abbrechen
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** The entries of a step, each with its answer, and the parameters its branch changed. */
+function MergeEntries({ name, entries }: { name: string; entries: readonly MergeEntry[] }) {
+  if (entries.length === 0) {
+    return <p className="merge-hint">Keine Änderungen seit dem gemeinsamen Stand.</p>;
+  }
+  return (
+    <ul className="merge-entries" aria-label={name}>
+      {entries.map((entry) => (
+        <li key={entry.key} className="merge-entry">
+          <span className="merge-entry-title">
+            {`${entryTitle(entry)} (${statusText(entry.status)})`}
+          </span>
+          <Parameters entityId={entry.entityId} parameters={entry.parameters} />
+          {entry.conflicts.length === 0 ? null : (
+            <ul className="merge-parameters" aria-label={`Widersprüche von ${entry.entityId}`}>
+              {entry.conflicts.map((conflict) => (
+                <li key={conflict.path}>
+                  {`${conflict.path || "ganzes Bauteil"}: Ziel ${stateText(conflict.target)}, hereinkommend ${stateText(conflict.incoming)}`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Parameters({
+  entityId,
+  parameters,
+}: {
+  entityId: string;
+  parameters: readonly ParameterChange[];
+}) {
+  if (parameters.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="merge-parameters" aria-label={`Parameter von ${entityId}`}>
+      {parameters.map((parameter) => (
+        <li key={parameter.path}>
+          {`${parameter.path}: ${stateText(parameter.before)} → ${stateText(parameter.after)}`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** E.g. „Wand wall-001 geändert“, „Fenster window-002 in wall-001 erstellt“. */
+function entryTitle(entry: MergeEntry): string {
+  const host = entry.hostId === null ? "" : ` in ${entry.hostId}`;
+  const subblocks = entry.shown.filter((id) => id !== entry.entityId);
+  const withText = subblocks.length === 0 ? "" : ` mit ${subblocks.join(", ")}`;
+  return `${entry.name} ${entry.entityId}${host}${withText} ${KIND_WORDS[entry.kind]}`;
+}
+
+function statusText(status: MergeEntryStatus): string {
+  switch (status.status) {
+    case "open":
+      return "offen";
+    case "locked":
+      return `kommt nach ${status.blocker}`;
+    case "dropped":
+      return `entfällt mit ${status.host}`;
+    case "decided":
+      return {
+        keep: "behalten",
+        revert: "zurückgenommen",
+        take: "übernommen",
+        skip: "nicht übernommen",
+      }[status.answer];
+  }
+}
+
+function isDecided(status: MergeEntryStatus): boolean {
+  return status.status === "decided" || status.status === "dropped";
+}
+
+/** The first step with an open entry, else the result. */
+function firstOpenStep(merge: MergeState): Step {
+  if (!merge.step1Done) {
+    return "step1";
+  }
+  return merge.step2Done ? "result" : "step2";
+}

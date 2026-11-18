@@ -18,7 +18,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, HistoryCommit, ModelBranch, Orchestrator, ProjectState,
+    ChangeResult, ErrorMessage, HistoryCommit, MergeState, ModelBranch, Orchestrator, ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -150,6 +150,11 @@ fn play(
             .map(Value::from)
             .map_err(ErrorMessage::from);
     }
+    // The merge (#363) answers with its state as it is (it holds no ID of a commit),
+    // finishing it with the state of the project, aborting it with nothing.
+    if let Some(merge) = play_merge(orchestrator, method, args) {
+        return merge;
+    }
     let result = match method {
         "createWall" => orchestrator.create_wall(&arg(args, 0)),
         "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
@@ -194,6 +199,37 @@ fn play(
     result
         .map(|result| change_view(&result))
         .map_err(ErrorMessage::from)
+}
+
+/// Plays a call of the merge (#363); `None` for another method.
+fn play_merge(
+    orchestrator: &mut Orchestrator,
+    method: &str,
+    args: &[Value],
+) -> Option<Result<Value, ErrorMessage>> {
+    let merge_view = |state: MergeState| serde_json::to_value(state).expect("a merge is JSON");
+    let answer = match method {
+        "mergeStart" => orchestrator
+            .merge_start(&arg::<String>(args, 0))
+            .map(merge_view),
+        "mergeState" => orchestrator
+            .merge_state()
+            .map(|state| state.map_or(Value::Null, merge_view)),
+        "mergeAnswer" => orchestrator
+            .merge_answer(&arg::<String>(args, 0), arg(args, 1))
+            .map(merge_view),
+        "mergeKeepAll" => orchestrator.merge_keep_all().map(merge_view),
+        "mergeTakeAllWithoutConflict" => orchestrator
+            .merge_take_all_without_conflict()
+            .map(merge_view),
+        "mergeFinish" => orchestrator.merge_finish().map(|state| state_view(&state)),
+        "mergeAbort" => {
+            orchestrator.merge_abort();
+            Ok(Value::Null)
+        }
+        _ => return None,
+    };
+    Some(answer.map_err(ErrorMessage::from))
 }
 
 /// The Model Branches as the mock answers them: name, whether the branch has a commit (not
