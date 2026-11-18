@@ -80,7 +80,7 @@ fn a_row_of_copies_is_one_undo_step_and_undo_takes_it_back() {
 }
 
 #[test]
-fn an_overlap_is_blocked_with_the_kernels_text_and_a_copy_beyond_the_wall_only_warns() {
+fn an_overlap_and_a_copy_beyond_the_wall_are_blocked_with_the_kernels_text() {
     let user_data = UserDataFolder::new();
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let _folder = project(&mut orchestrator);
@@ -100,17 +100,17 @@ fn an_overlap_is_blocked_with_the_kernels_text_and_a_copy_beyond_the_wall_only_w
     );
     assert_eq!(centres(&blocked.state).len(), 1);
 
-    let warned = orchestrator
+    // A copy that reaches beyond the wall is no warning since #352 but an error.
+    let beyond = orchestrator
         .multiply_opening(&multiply("window-001", 1, 5.0))
         .unwrap();
 
-    assert_accepted(&warned);
-    let copy = warned
-        .state
-        .scenes
-        .iter()
-        .flat_map(|scene| scene.openings.iter().flatten())
-        .find(|opening| opening.entity_id == "window-002")
-        .unwrap();
-    assert!(copy.warning);
+    assert_eq!(beyond.status, ChangeStatus::Blocked);
+    assert_eq!(
+        beyond.message.as_deref(),
+        Some(
+            "Die Öffnung wurde nicht multipliziert: window opening window-002 extends beyond host wall length 6."
+        )
+    );
+    assert_eq!(centres(&beyond.state).len(), 1);
 }

@@ -84,7 +84,7 @@ fn openings_move_together_as_one_undo_step_and_undo_puts_them_back() {
 }
 
 #[test]
-fn an_overlap_is_blocked_with_the_kernels_text_and_a_window_beyond_the_wall_only_warns() {
+fn an_overlap_and_a_window_beyond_the_wall_are_blocked_with_the_kernels_text() {
     let user_data = UserDataFolder::new();
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let _folder = project(&mut orchestrator);
@@ -104,17 +104,17 @@ fn an_overlap_is_blocked_with_the_kernels_text_and_a_window_beyond_the_wall_only
     );
     assert_eq!(centres(&blocked.state)[0].1, 1.5);
 
-    let warned = orchestrator
+    // A window that reaches beyond the wall is no warning since #352 but an error.
+    let beyond = orchestrator
         .move_openings(&[opening_move("window-002", 5.8)])
         .unwrap();
 
-    assert_accepted(&warned);
-    let window = warned
-        .state
-        .scenes
-        .iter()
-        .flat_map(|scene| scene.openings.iter().flatten())
-        .find(|opening| opening.entity_id == "window-002")
-        .unwrap();
-    assert!(window.warning);
+    assert_eq!(beyond.status, ChangeStatus::Blocked);
+    assert_eq!(
+        beyond.message.as_deref(),
+        Some(
+            "Die Öffnung wurde nicht verschoben: window opening window-002 extends beyond host wall length 6."
+        )
+    );
+    assert_eq!(centres(&beyond.state)[1].1, 4.5);
 }
