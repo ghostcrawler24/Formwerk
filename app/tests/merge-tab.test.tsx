@@ -199,6 +199,26 @@ test("„Abbrechen“ closes the tab and changes nothing", async () => {
   expect(await backend.mergeState()).toEqual({ status: "ok", data: null });
 });
 
+test("a change in the current branch aborts the merge: the tab closes with the core's notice", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  await branchMenu("variante", "In main mergen");
+  const tab = await findMergeTab();
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
+  await waitFor(() =>
+    expect(steps(tab)).toEqual(["Schritt 1 · 1/1", "Schritt 2 · 0/1 (gezeigt)", "Ergebnis"]),
+  );
+
+  // Rückgängig brings back wall-001, which main deleted before its commit.
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Der Merge von „variante“ wurde abgebrochen, weil sich „main“ geändert hat.",
+  );
+  await waitFor(() => expect(screen.queryByRole("tab", { name: TAB })).toBeNull());
+  expect(await backend.mergeState()).toEqual({ status: "ok", data: null });
+});
+
 test("a merge the core refuses shows its message in the part Branches and opens no tab", async () => {
   const backend = musterhausBackend();
   await twoBranches(backend);

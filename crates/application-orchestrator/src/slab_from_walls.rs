@@ -76,7 +76,7 @@ impl Orchestrator {
             parameters: parameters.into_iter().map(Into::into).collect(),
         });
         let mut result = self.apply(&change)?;
-        result.notice = notice;
+        result.add_notice(notice);
         Ok(result)
     }
 }

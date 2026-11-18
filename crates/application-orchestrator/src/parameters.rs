@@ -432,7 +432,7 @@ impl Orchestrator {
             "Spritze",
             "Die Voreinstellung wurde nicht übertragen",
         )?;
-        result.notice = notice;
+        result.add_notice(notice);
         Ok(result)
     }
 }

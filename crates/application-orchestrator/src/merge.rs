@@ -384,6 +384,17 @@ impl Orchestrator {
         self.merge = None;
     }
 
+    /// Aborts the merge that runs after a change of the current branch (spec: „Ändert der
+    /// Nutzer trotzdem etwas im aktuellen Branch, bricht das den Merge ab, mit Hinweis“) and
+    /// gives that notice; `None` without a merge.
+    pub(crate) fn abort_merge_after_change(&mut self) -> Option<String> {
+        let info = self.merge.take()?.info().clone();
+        Some(format!(
+            "Der Merge von „{}“ wurde abgebrochen, weil sich „{}“ geändert hat.",
+            info.source, info.target
+        ))
+    }
+
     fn running_merge(&mut self) -> Result<&mut MergeSession, OrchestratorError> {
         self.merge
             .as_mut()

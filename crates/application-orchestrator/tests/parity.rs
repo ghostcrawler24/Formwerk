@@ -3722,6 +3722,45 @@ fn merge_geloescht_gegen_geaendert() {
 }
 
 #[test]
+fn merge_abgebrochen_durch_aenderung() {
+    check_parity(
+        "merge-abgebrochen-durch-aenderung",
+        "Eine Änderung im aktuellen Branch bricht den Merge ab, mit Hinweis (#354): eine Wand, \
+         Model Commit; variante 0.3 m dick, main 3 m hoch, je committet. Während des Merge ist \
+         eine Höhe 0 blockiert und der Merge läuft weiter; 3.2 m geht durch, der Hinweis nennt \
+         den Abbruch, und es läuft kein Merge mehr.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "thickness", "value": 0.3 }]]),
+            ),
+            call("modelCommit", json!(["Dicker", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("modelCommit", json!(["Höher", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 0.0 }]]),
+            ),
+            call("mergeState", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.2 }]]),
+            ),
+            call("mergeState", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn merge_grundrisse() {
     check_parity(
         "merge-grundrisse",

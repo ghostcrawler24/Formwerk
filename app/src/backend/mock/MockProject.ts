@@ -829,8 +829,13 @@ export class MockProject {
           this.#undoSteps.shift();
         }
         this.#redoSteps = [];
-        this.#write(outcome.state);
-        return accepted(this.answer(), changeEntries(before, outcome.state), outcome.notice);
+        const aborted = this.#write(outcome.state);
+        const notices = [outcome.notice, aborted].filter((notice) => notice !== null);
+        return accepted(
+          this.answer(),
+          changeEntries(before, outcome.state),
+          notices.length === 0 ? null : notices.join(" "),
+        );
       }
     }
   }
@@ -903,18 +908,27 @@ export class MockProject {
     to.push(step);
     const [start, end] =
       direction === "undo" ? [step.after, step.before] : [step.before, step.after];
-    this.#write(end);
-    return accepted(this.answer(), changeEntries(start, end));
+    const aborted = this.#write(end);
+    return accepted(this.answer(), changeEntries(start, end), aborted);
   }
 
-  /** `state` becomes the state of the project, written to its folder as Working Changes. */
-  #write(state: MockProjectState): void {
+  /**
+   * `state` becomes the state of the project, written to its folder as Working Changes. Like
+   * the orchestrator, that aborts a merge that runs; the notice that says so, `null` without
+   * a merge.
+   */
+  #write(state: MockProjectState): string | null {
+    const merge = this.#merge;
+    this.#merge = null;
     this.#state = state;
     this.#folders.set(this.folder, {
       project: state.project,
       workingChanges: true,
       components: this.components === undefined ? undefined : [...this.components],
     });
+    return merge === null
+      ? null
+      : `Der Merge von „${merge.source}“ wurde abgebrochen, weil sich „${merge.target}“ geändert hat.`;
   }
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   MergeState,
@@ -124,6 +124,27 @@ export function Workspace({
     void backend.mergeAbort();
     setMerge(null);
   }, [backend]);
+  // A change of the current branch aborts the merge in the core (#354), which says so in the
+  // notice of the change; its tab closes then. The state of the project when the merge
+  // started changed nothing.
+  const merging = merge !== null;
+  const projectWhileMerging = useRef(project);
+  useEffect(() => {
+    const changed = projectWhileMerging.current !== project;
+    projectWhileMerging.current = project;
+    if (!merging || !changed) {
+      return;
+    }
+    let current = true;
+    void backend.mergeState().then((result) => {
+      if (current && result.status === "ok" && result.data === null) {
+        setMerge(null);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project, merging]);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(

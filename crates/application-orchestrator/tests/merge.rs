@@ -245,6 +245,48 @@ fn while_a_merge_runs_switching_and_a_second_merge_are_blocked_and_closing_abort
     assert_eq!(orchestrator.merge_state().unwrap(), None);
 }
 
+/// Spec: „Ändert der Nutzer trotzdem etwas im aktuellen Branch, bricht das den Merge ab, mit
+/// Hinweis.“ A blocked change changes nothing and leaves the merge running.
+#[test]
+fn a_change_in_the_current_branch_aborts_the_merge_with_a_notice() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    orchestrator.merge_start("variante").unwrap();
+    orchestrator.merge_keep_all().unwrap();
+
+    let blocked = orchestrator
+        .change_object_parameters(
+            &["wall-001".to_string()],
+            &[ParameterSetting::number("height", 0.0)],
+        )
+        .unwrap();
+    assert_eq!(
+        blocked.status,
+        application_orchestrator::ChangeStatus::Blocked
+    );
+    assert_eq!(blocked.notice, None);
+    assert!(orchestrator.merge_state().unwrap().is_some());
+
+    let changed = orchestrator
+        .change_object_parameters(
+            &["wall-001".to_string()],
+            &[ParameterSetting::number("height", 3.2)],
+        )
+        .unwrap();
+
+    assert_accepted(&changed);
+    assert_eq!(
+        changed.notice.as_deref(),
+        Some("Der Merge von „variante“ wurde abgebrochen, weil sich „main“ geändert hat.")
+    );
+    assert_eq!(orchestrator.merge_state().unwrap(), None);
+    assert_eq!(
+        orchestrator.merge_finish().unwrap_err().to_string(),
+        "Es läuft kein Merge."
+    );
+}
+
 /// The open AI Change Set lapses before the merged state is written; its Provenance Log comes
 /// into the merge commit.
 #[test]
