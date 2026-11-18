@@ -310,15 +310,6 @@ backend_commands! {
     /// folder or the last commit could not be read.
     fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
 
-    /// The Working Changes of the open project (#357): what changed in the project folder
-    /// since the last commit of the current branch, also by hand, as the Change Summary of the
-    /// Project Kernel, one entry per component (Storey, CAD Attribute …) with its changed
-    /// parameters before and after (a missing field is a state of its own, not `null`), its
-    /// host, the subblocks deleted with it and the kernel's check. Before the first commit
-    /// everything is created. It changes nothing. An error without an open project or if the
-    /// folder or the last commit could not be read.
-    fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
-
     /// The Model Branches of the open project (#360), sorted by name, the current one marked;
     /// before the first Model Commit only `main` without a commit.
     fn branches() -> Result<Vec<ModelBranch>, ErrorMessage> => branches();

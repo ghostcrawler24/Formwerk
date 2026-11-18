@@ -102,9 +102,9 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
             .create_wall(&wall_from([0.0, 3.0], [4.0, 3.0]))
             .unwrap(),
     );
-    orchestrator.model_commit("Zweite Wand").unwrap();
+    orchestrator.model_commit("Zweite Wand", "").unwrap();
     raise_wall_to_3_m(&mut orchestrator);
-    orchestrator.model_commit("Wand höher").unwrap();
+    orchestrator.model_commit("Wand höher", "").unwrap();
     let on_variante = project_files(folder.path());
     orchestrator
         .copy_to_clipboard(&["wall-002".to_string()])
@@ -138,7 +138,7 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
         2
     );
 
-    orchestrator.model_commit("Eingefügt").unwrap();
+    orchestrator.model_commit("Eingefügt", "").unwrap();
     let state = orchestrator.switch_branch("variante").unwrap();
 
     assert_eq!(walls_on(&state, &storey), ["wall-001", "wall-002"]);
@@ -237,7 +237,9 @@ fn an_open_ai_change_set_lapses_with_branch_gewechselt_into_the_branch_it_was_ma
     );
     assert_eq!(current_branch(&orchestrator), "variante");
 
-    orchestrator.model_commit("KI-Auftrag verfallen").unwrap();
+    orchestrator
+        .model_commit("KI-Auftrag verfallen", "")
+        .unwrap();
     orchestrator.switch_branch("main").unwrap();
 
     assert_eq!(current_branch(&orchestrator), "main");
@@ -278,7 +280,7 @@ fn committed_project_with_a_wall(
             .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
             .unwrap(),
     );
-    orchestrator.model_commit("Erste Wand").unwrap();
+    orchestrator.model_commit("Erste Wand", "").unwrap();
     orchestrator
 }
 
