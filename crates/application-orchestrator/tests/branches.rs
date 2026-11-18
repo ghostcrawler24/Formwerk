@@ -184,19 +184,20 @@ fn switching_to_an_unknown_branch_names_it() {
     );
 }
 
-/// The open AI Change Set lapses first, so its Provenance Log stays on the branch it was
-/// made on: the file is a Working Change of that branch, which blocks the switch until it
-/// is committed or discarded (#361: `SwitchChoice`).
+/// Story 23: the open AI Change Set lapses on switching as on closing the project, with
+/// „Branch gewechselt“; its Provenance Log stays in the project folder, a Working Change that
+/// comes along into the other branch. It does not block the switch.
 #[test]
-fn an_open_ai_change_set_lapses_with_branch_gewechselt_into_the_branch_it_was_made_on() {
+fn an_open_ai_change_set_lapses_with_branch_gewechselt_and_its_log_comes_along() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
     orchestrator.create_branch("variante").unwrap();
     let mut orchestrator = with_an_open_ai_change_set(orchestrator);
 
-    let error = orchestrator.switch_branch("main", None).unwrap_err();
+    orchestrator.switch_branch("main", None).unwrap();
 
+    assert_eq!(current_branch(&orchestrator), "main");
     assert!(orchestrator.ai_open_set().is_none());
     let logs = load_project(folder.path()).unwrap();
     let [log] = logs.provenance_logs() else {
@@ -208,18 +209,27 @@ fn an_open_ai_change_set_lapses_with_branch_gewechselt_into_the_branch_it_was_ma
         entry.message.as_deref(),
         Some("verfallen: Branch gewechselt")
     );
+}
+
+/// Story 20: Working Changes block a switch without a choice („Abbrechen“ in the dialog);
+/// nothing changes, and the open AI Change Set stays open.
+#[test]
+fn a_switch_refused_for_working_changes_keeps_the_open_ai_change_set() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    let mut orchestrator = with_an_open_ai_change_set(orchestrator);
+
+    let error = orchestrator.switch_branch("main", None).unwrap_err();
+
     assert_eq!(
         error.to_string(),
         "Der Branch „main“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
     );
     assert_eq!(current_branch(&orchestrator), "variante");
-
-    orchestrator
-        .model_commit("KI-Auftrag verfallen", "")
-        .unwrap();
-    orchestrator.switch_branch("main", None).unwrap();
-
-    assert_eq!(current_branch(&orchestrator), "main");
+    assert!(orchestrator.ai_open_set().is_some());
     assert!(
         load_project(folder.path())
             .unwrap()
@@ -294,8 +304,8 @@ fn a_commit_that_fails_cancels_the_switch_and_keeps_the_working_changes() {
 }
 
 /// „Verwerfen und wechseln“: the folder goes back to the last commit of the old branch, also
-/// the new files, then the project loads the other branch. The Provenance Log of an AI Change
-/// Set that lapsed on the way is one of those new files and goes with them; `.cache/` stays.
+/// the new files, then the project loads the other branch; `.cache/` stays. An open AI Change
+/// Set lapses only then, as on closing: its Provenance Log stays.
 #[test]
 fn switching_with_discard_drops_the_working_changes_including_new_files() {
     let user_data = UserDataFolder::new();
@@ -314,19 +324,26 @@ fn switching_with_discard_drops_the_working_changes_including_new_files() {
 
     assert_eq!(state.undo_steps, Vec::<String>::new());
     assert_eq!(current_branch(&orchestrator), "main");
-    assert_eq!(project_files(folder.path()), on_main);
-    assert!(
-        load_project(folder.path())
-            .unwrap()
-            .provenance_logs()
-            .is_empty()
+    assert_eq!(
+        load_project(folder.path()).unwrap().provenance_logs().len(),
+        1,
+        "the log of the lapsed AI Change Set stays"
+    );
+    assert_eq!(
+        project_files(folder.path())
+            .into_iter()
+            .filter(|(path, _)| !path.starts_with("provenance/"))
+            .collect::<Vec<_>>(),
+        on_main
     );
     assert_eq!(
         std::fs::read_to_string(folder.path().join(".cache/kept.txt")).unwrap(),
         "bleibt"
     );
     // `variante` itself did not change: back there the wall has the height of its commit.
-    orchestrator.switch_branch("variante", None).unwrap();
+    orchestrator
+        .switch_branch("variante", Some(SwitchChoice::Discard))
+        .unwrap();
     assert_eq!(project_files(folder.path()), on_main);
     assert_eq!(changed_entities(&orchestrator), Vec::<String>::new());
 }

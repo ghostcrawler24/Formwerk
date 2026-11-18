@@ -779,8 +779,9 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * „Wechseln“ (#360), see {@link MockProject.switchBranch}: like the core, an open AI Change
-   * Set lapses and the Zwischenablage stays. With Working Changes, `choice` (#361) commits
-   * them first (a failing commit cancels the switch) or discards them.
+   * Set lapses once the switch is made (a refused one keeps it) and the Zwischenablage stays.
+   * With Working Changes, `choice` (#361) commits them first (a failing commit cancels the
+   * switch) or discards them.
    */
   switchBranch(
     name: string,
@@ -788,21 +789,25 @@ export class MockBackendClient implements BackendClient {
   ): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       const current = project.branches().find((branch) => branch.current)?.name;
-      if (current !== name && project.branches().some((branch) => branch.name === name)) {
-        this.#ai.discardSet();
-        if (choice !== null && project.hasWorkingChanges()) {
-          if (choice.kind === "discard") {
-            project.discardWorkingChanges();
-          } else {
-            const made = this.#commit(project, choice.title, choice.description);
-            if (typeof made === "string") {
-              return failure(made);
-            }
+      const other = current !== name && project.branches().some((branch) => branch.name === name);
+      if (other && choice !== null && project.hasWorkingChanges()) {
+        if (choice.kind === "discard") {
+          project.discardWorkingChanges();
+        } else {
+          const made = this.#commit(project, choice.title, choice.description);
+          if (typeof made === "string") {
+            return failure(made);
           }
         }
       }
       const state = project.switchBranch(name);
-      return typeof state === "string" ? failure(state) : state;
+      if (typeof state === "string") {
+        return failure(state);
+      }
+      if (other) {
+        this.#ai.discardSet();
+      }
+      return state;
     });
   }
 

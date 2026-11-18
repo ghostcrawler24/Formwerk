@@ -139,11 +139,12 @@ impl Orchestrator {
     /// error is the answer and nothing is switched. `Discard` puts the folder back to the
     /// last commit first. Without Working Changes, `choice` does nothing.
     ///
-    /// The AI Change Set lapses first, so its Provenance Log is written on the branch it was
-    /// made on: that file is a Working Change like any other. It blocks the switch, goes into
-    /// the commit of `Commit`, and is one of the new files `Discard` removes: a proposal that
-    /// lapsed with the branch it was made on leaves no trace once the user threw that
-    /// branch's changes away. Switching to the current branch changes nothing.
+    /// The AI Change Set lapses only once the switch is made (Story 23: as on closing the
+    /// project): a refused switch keeps it open (Story 20, „Abbrechen“), and its Provenance
+    /// Log neither blocks the switch nor goes into the commit of `Commit` or away with
+    /// `Discard`. Like after closing, the log stays in the project folder, a Working Change
+    /// that comes along into the other branch. Switching to the current branch changes
+    /// nothing.
     pub fn switch_branch(
         &mut self,
         name: &str,
@@ -164,7 +165,6 @@ impl Orchestrator {
             Some(branch) if branch.is_current => return self.project_state(),
             Some(_) => {}
         }
-        self.leave_ai_state(Lapse::BranchSwitched);
         if self
             .version_control
             .has_working_changes(&folder)
@@ -190,6 +190,7 @@ impl Orchestrator {
         self.version_control
             .switch_branch(&folder, name)
             .map_err(version_control_error)?;
+        self.leave_ai_state(Lapse::BranchSwitched);
         self.reload_after_checkout()
     }
 

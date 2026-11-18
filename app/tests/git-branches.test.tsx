@@ -369,3 +369,42 @@ test("the branch in the status bar shows the panel Git", async () => {
 
   expect(screen.getByRole("region", { name: "Git" })).toBeVisible();
 });
+
+test("the mock lets an open AI Change Set lapse only once the switch is made, as the core does", async () => {
+  const scene = mockStoreyScene("storey-ground", []);
+  const backend = new MockBackendClient({
+    folders: { [FOLDER]: { project: musterhaus() } },
+    ai: {
+      replies: [
+        {
+          lines: [{ kind: "ai", text: "Vorschlag fertig." }],
+          openSet: {
+            order: "Lege eine Wand an",
+            entries: [],
+            preview: { scenes: [scene], allStoreysScene: { meshes: [], surfaces: [] } },
+          },
+        },
+      ],
+    },
+  });
+  expect(await backend.openProject(FOLDER)).toMatchObject({ status: "ok" });
+  expect(await backend.createBranch("variante")).toMatchObject({ status: "ok" });
+  expect(
+    await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }]),
+  ).toMatchObject({ status: "ok" });
+  await backend.sendAiOrder({
+    text: "Lege eine Wand an",
+    mode: "approval",
+    provider: null,
+    model: null,
+  });
+  await waitFor(async () => expect(await backend.aiOpenSet()).not.toBeNull());
+
+  // Story 20: refused for the Working Changes („Abbrechen“), the set stays open.
+  expect((await backend.switchBranch("main")).status).toBe("error");
+  expect(await backend.aiOpenSet()).not.toBeNull();
+
+  // Story 23: switched, it lapses.
+  expect((await backend.switchBranch("main", { kind: "discard" })).status).toBe("ok");
+  expect(await backend.aiOpenSet()).toBeNull();
+});
