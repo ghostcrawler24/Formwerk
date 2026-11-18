@@ -75,6 +75,12 @@
   overflow-wrap: anywhere;
 }
 
+/* „hieß in variante wall-003“ beside a renumbered component (#367). */
+.merge-entry-renamed {
+  margin-left: 6px;
+  color: var(--dim);
+}
+
 .merge-parameters {
   margin: 0;
   padding: 0;

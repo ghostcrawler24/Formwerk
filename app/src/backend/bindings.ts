@@ -2693,7 +2693,12 @@ conflicts: ParameterConflict[];
  * added; answered `take` („löschen“, „wiederherstellen“) or `skip` („behalten“,
  * „gelöscht lassen“).
  */
-against: string[]; status: MergeEntryStatus }
+against: string[]; 
+/**
+ * The ID the component had on the incoming branch if the merge renumbered it, for
+ * „hieß in variante wall-003“ (step 2); left out for most.
+ */
+renamedFrom?: string | null; status: MergeEntryStatus }
 /**
  * What a branch did to the component of a [`MergeEntry`].
  */

@@ -68,6 +68,11 @@ pub struct MergeEntry {
     /// added; answered `take` („löschen“, „wiederherstellen“) or `skip` („behalten“,
     /// „gelöscht lassen“).
     pub against: Vec<String>,
+    /// The ID the component had on the incoming branch if the merge renumbered it, for
+    /// „hieß in variante wall-003“ (step 2); left out for most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub renamed_from: Option<String>,
     pub status: MergeEntryStatus,
 }
 
@@ -480,6 +485,7 @@ impl From<&MergeItem> for MergeEntry {
                 })
                 .collect(),
             against: item.against().to_vec(),
+            renamed_from: item.renamed_from().map(str::to_string),
             status: match item.status() {
                 MergeItemStatus::Open => MergeEntryStatus::Open,
                 MergeItemStatus::Decided(answer) => MergeEntryStatus::Decided {

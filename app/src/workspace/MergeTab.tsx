@@ -240,6 +240,7 @@ export function MergeTab({
               }}
               current={current?.key}
               onSelect={select}
+              source={merge.source}
             />
             <div className="merge-actions">
               <button
@@ -439,6 +440,7 @@ interface ConflictAnswers {
  * The entries of a step, each with its answer, and the parameters its branch changed; in step 2
  * each contradiction and each deletion against a change with its two choices. The entry
  * `current` is marked, a click on one goes to `onSelect` (#368).
+ * A component the merge renumbered names its ID in the incoming branch `source` (#367).
  */
 function MergeEntries({
   name,
@@ -449,6 +451,7 @@ function MergeEntries({
   conflicts,
   current,
   onSelect,
+  source,
 }: {
   name: string;
   entries: readonly MergeEntry[];
@@ -458,6 +461,7 @@ function MergeEntries({
   conflicts?: ConflictAnswers;
   current: string | undefined;
   onSelect: (entry: MergeEntry) => void;
+  source?: string;
 }) {
   if (entries.length === 0) {
     return <p className="merge-hint">Keine Änderungen seit dem gemeinsamen Stand.</p>;
@@ -474,6 +478,9 @@ function MergeEntries({
           <span className="merge-entry-title">
             {`${entryTitle(entry)} (${statusText(entry)})`}
           </span>
+          {entry.renamedFrom === undefined || source === undefined ? null : (
+            <span className="merge-entry-renamed">{`hieß in ${source} ${entry.renamedFrom}`}</span>
+          )}
           <Parameters entityId={entry.entityId} parameters={entry.parameters} />
           {onAnswer === undefined || (entry.status.status !== "open" && entry.status.status !== "decided") ? null : (
             <span className="merge-choices">

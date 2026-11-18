@@ -13,6 +13,7 @@ use crate::cad_validation::{validate_cad_records, validate_object_cad_references
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::merge::{is_merge_log_path, merge_log_warnings};
 use crate::numerical_interpretation::round_coordinate;
 use crate::project_settings::validate_project_settings;
 use crate::provenance::provenance_warnings;
@@ -51,6 +52,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_documentation_warnings(snapshot, &mut diagnostics);
     validate_duplicate_entity_ids(snapshot, &mut diagnostics);
     provenance_warnings(snapshot, &mut diagnostics);
+    merge_log_warnings(snapshot, &mut diagnostics);
 
     let diagnostics = diagnostics
         .into_iter()
@@ -261,7 +263,11 @@ fn require_record(
 }
 
 fn validate_json_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<ValidationDiagnostic>) {
-    for record in snapshot.json_records() {
+    // A Provenance file of a merge that is no valid JSON is a warning at the log.
+    for record in snapshot
+        .json_records()
+        .filter(|record| !is_merge_log_path(record.relative_path()))
+    {
         if record.json().is_none() {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),

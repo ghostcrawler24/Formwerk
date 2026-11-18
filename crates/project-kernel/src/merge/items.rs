@@ -126,6 +126,7 @@ fn item(
         parameter_changes,
         conflicts: Vec::new(),
         against: Vec::new(),
+        renamed_from: None,
         status: MergeItemStatus::Open,
     }
 }
@@ -296,21 +297,9 @@ pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Record
                     &mut raw.item.conflicts,
                 );
             }
-            MergeItemKind::Created => {
-                // The same new ID on both sides with different records: renumbering it comes
-                // later in M8 (#367); until then a contradiction of the whole record.
-                if let Some(other) = target.get(&id)
-                    && !same(Some(&other.json), Some(&incoming[&id].json))
-                {
-                    raw.item.conflicts.push(ParameterConflict {
-                        path: String::new(),
-                        base: ParameterState::Missing,
-                        target: ParameterState::Set(other.json.clone()),
-                        incoming: ParameterState::Set(incoming[&id].json.clone()),
-                        answer: None,
-                    });
-                }
-            }
+            // The same new ID on both sides with different records was renumbered at the
+            // start.
+            MergeItemKind::Created => {}
             MergeItemKind::Restore => {}
         }
         items.push(raw);

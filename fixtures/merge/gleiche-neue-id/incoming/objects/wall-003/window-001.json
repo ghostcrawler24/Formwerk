@@ -1,0 +1,22 @@
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster Nord",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-003"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9
+  }
+}

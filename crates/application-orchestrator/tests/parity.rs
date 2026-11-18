@@ -3787,3 +3787,32 @@ fn merge_ergebnis_nachbessern() {
         ],
     );
 }
+
+#[test]
+fn merge_umnummerieren() {
+    check_parity(
+        "merge-umnummerieren",
+        "Merge mit gleicher neuer ID (#367): eine Wand, Model Commit; in variante eine zweite Wand mit Fenster, in main eine andere zweite Wand, je committet, beide heißen wall-002. Der Merge von variante nummeriert die hereinkommende Wand ohne Frage auf wall-003 um (Schritt 2 nennt den alten Namen), ihr Fenster kommt nach ihr; nach dem Abschluss stehen beide Wände im Projekt, und eine neue Wand zählt danach weiter (wall-004).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Nordwand mit Fenster", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Gartenwand", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("workingChanges", json!([])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+        ],
+    );
+}

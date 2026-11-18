@@ -23,20 +23,28 @@
 //! contradiction (`conflicts`), answered per parameter „wie Ziel“ or „wie hereinkommend“
 //! under the key `<key>|<path>` while the other parameters of the component come along; the
 //! entry is taken once every contradiction is answered, and until then it keeps step 2 from
-//! being done. A deletion against a change is one question at the topmost deleted component
+//! being done. When both branches created a component with the same ID and different
+//! records, the incoming one is renumbered at the start ([`Renumbering`]); the kernel reads
+//! the renumberings back from the Provenance files ([`read_merge_logs`], [`resolve_old_id`]).
+//! A deletion against a change is one question at the topmost deleted component
 //! (the wall, not every window), and the answer holds for everything in it: the target
 //! deleted it and the incoming branch changed or added something in it ([`MergeItemKind::Restore`],
 //! „gelöscht lassen“ or „wiederherstellen wie hereinkommend“), or the incoming branch deleted
 //! what the target changed or added something in ([`MergeItem::against`], „löschen“ or
 //! „behalten“). A wall kept or restored gets its joins from the common state back. What M8
-//! builds later finds its place here: renumbering a new ID both branches gave out, repairs of
-//! the result, Storeys and CAD Attributes. So far only 3D Objects are merged; every other record stays as the target has
-//! it.
+//! builds later finds its place here: Storeys and CAD Attributes. So far only 3D Objects are
+//! merged; every other record stays as the target has it.
 
 mod items;
 mod outcome;
 mod preview;
+mod provenance;
+mod renumber;
 mod three_way;
+
+pub use provenance::{MergeLog, read_merge_logs, resolve_old_id};
+pub(crate) use provenance::{is_merge_log_path, merge_log_warnings};
+pub use renumber::Renumbering;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -79,6 +87,8 @@ pub struct MergeSession {
     /// write are changes against it.
     target_snapshot: ProjectSnapshot,
     info: MergeInfo,
+    /// The new components of the incoming branch renumbered at the start.
+    renumbered: Vec<Renumbering>,
     /// The answers by the key of their entry, `t:<key>` for step 1 and `i:<key>` for step 2.
     answers: BTreeMap<String, MergeAnswer>,
     /// The repairs of the result by component, in the order given; at most one per component.
@@ -223,6 +233,8 @@ pub struct MergeItem {
     parameter_changes: Vec<ParameterChange>,
     conflicts: Vec<ParameterConflict>,
     against: Vec<String>,
+    /// The ID a renumbered component had on the incoming branch.
+    renamed_from: Option<String>,
     status: MergeItemStatus,
 }
 
@@ -306,6 +318,12 @@ impl MergeItem {
         }
     }
 
+    /// The ID the component had on the incoming branch if the merge renumbered it, for
+    /// „hieß in variante wall-003“ (step 2 only).
+    pub fn renamed_from(&self) -> Option<&str> {
+        self.renamed_from.as_deref()
+    }
+
     fn is_decided(&self) -> bool {
         matches!(
             self.status,
@@ -316,8 +334,7 @@ impl MergeItem {
 
 /// A parameter both branches changed since the common state, to different values: a
 /// contradiction, „wie Ziel“ or „wie hereinkommend“. Missing (the value of the type) is a
-/// value of its own (ADR 0015). Its path is empty if the whole record contradicts, e.g. the
-/// same new ID with different records.
+/// value of its own (ADR 0015).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParameterConflict {
     path: String,
@@ -554,19 +571,25 @@ impl std::error::Error for MergeError {}
 
 impl MergeSession {
     /// Starts the merge of `incoming` into `target`, both against their common state `base`,
-    /// without answers.
+    /// without answers. A new component of `incoming` whose ID the target created with
+    /// another record is renumbered.
     pub fn start(
         base: ProjectSnapshot,
         target: ProjectSnapshot,
         incoming: ProjectSnapshot,
         info: MergeInfo,
     ) -> Self {
+        let base = Side::of(&base);
+        let target_side = Side::of(&target);
+        let (incoming, renumbered) =
+            renumber::renumber_incoming(&base, &target_side, Side::of(&incoming), &info.source);
         Self {
-            base: Side::of(&base),
-            target: Side::of(&target),
-            incoming: Side::of(&incoming),
+            base,
+            target: target_side,
+            incoming,
             target_snapshot: target,
             info,
+            renumbered,
             answers: BTreeMap::new(),
             fixes: Vec::new(),
             notes: Vec::new(),
@@ -575,6 +598,12 @@ impl MergeSession {
 
     pub fn info(&self) -> &MergeInfo {
         &self.info
+    }
+
+    /// The new components of the incoming branch renumbered because the target created
+    /// another one with the same ID, by their old ID.
+    pub fn renumbered(&self) -> &[Renumbering] {
+        &self.renumbered
     }
 
     /// The entries of both steps and the result, from the three states and the answers.
@@ -711,6 +740,7 @@ impl MergeSession {
         Ok(outcome::finish(
             &self.target_snapshot,
             &self.info,
+            &self.renumbered,
             &state,
             time,
             short_id,
@@ -857,7 +887,14 @@ impl MergeSession {
         );
         let target = items::after_step1(&self.base.records, &self.target.records, &step1);
         let raw2 = items::incoming_items(&self.base.records, &target, &self.incoming.records);
-        let step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
+        let mut step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
+        for item in &mut step2 {
+            item.renamed_from = self
+                .renumbered
+                .iter()
+                .find(|renumbering| renumbering.to() == item.entity_id)
+                .map(|renumbering| renumbering.from().to_string());
+        }
         let mut state = MergeState {
             step1,
             step2,

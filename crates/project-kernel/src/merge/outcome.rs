@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::items::descendants;
+use super::renumber::Renumbering;
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
@@ -23,7 +24,7 @@ use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, ValidationSeverity};
 
 /// Folder of the Provenance files of the merges, one file per merge.
-const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
+pub(super) const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
 
 /// The result before its repairs: its 3D Objects and the components with a Validation Error
 /// in it, against which a repair is given and kept.
@@ -307,6 +308,7 @@ fn counters_text(target_snapshot: &ProjectSnapshot, counters: &BTreeMap<String, 
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
+    renumbered: &[Renumbering],
     state: &MergeState,
     time: &str,
     short_id: &str,
@@ -346,7 +348,7 @@ pub(super) fn finish(
         base_commit: &info.base_commit,
         target_commit: &info.target_commit,
         source_commit: &info.source_commit,
-        renumbered: Vec::new(),
+        renumbered,
         answers: ProvenanceAnswers {
             step1: answers(&state.step1),
             step2: answers(&state.step2),
@@ -376,17 +378,17 @@ pub(super) fn finish(
     records.sort_by(|left, right| left.path().cmp(right.path()));
     MergeOutcome {
         records,
-        commit_message: commit_message(info, state),
+        commit_message: commit_message(info, renumbered, state),
     }
 }
 
 /// „Merge <source> in <target>“; after an empty line one line per answer that was not
-/// „behalten“ or „übernehmen“ and one per contradiction („- wall-001 parameters.height: wie
-/// variante“) and per repair of the result; after another the Validation Warnings of the result
-/// under `Warnungen:`, as the Model Commit lists them.
-fn commit_message(info: &MergeInfo, state: &MergeState) -> String {
+/// „behalten“ or „übernehmen“, one per contradiction („- wall-001 parameters.height: wie
+/// variante“), per repair of the result and per renumbering; after another the Validation
+/// Warnings of the result under `Warnungen:`, as the Model Commit lists them.
+fn commit_message(info: &MergeInfo, renumbered: &[Renumbering], state: &MergeState) -> String {
     let mut message = format!("Merge {} in {}\n", info.source, info.target);
-    let listed: String = state
+    let mut listed: String = state
         .step1
         .iter()
         .chain(&state.step2)
@@ -415,6 +417,14 @@ fn commit_message(info: &MergeInfo, state: &MergeState) -> String {
                 .map(|(entity_id, fix)| format!("- {entity_id}: {}\n", fix.listed()))
         }))
         .collect();
+    for renumbering in renumbered {
+        listed.push_str(&format!(
+            "- {} aus {} heißt jetzt {}\n",
+            renumbering.from(),
+            renumbering.branch(),
+            renumbering.to()
+        ));
+    }
     if !listed.is_empty() {
         message.push('\n');
         message.push_str(&listed);
@@ -449,8 +459,8 @@ struct MergeProvenance<'a> {
     base_commit: &'a str,
     target_commit: &'a str,
     source_commit: &'a str,
-    /// The new IDs of the incoming branch renumbered with their branch (#367).
-    renumbered: Vec<Value>,
+    /// The new IDs of the incoming branch renumbered, with their branch.
+    renumbered: &'a [Renumbering],
     answers: ProvenanceAnswers,
 }
 

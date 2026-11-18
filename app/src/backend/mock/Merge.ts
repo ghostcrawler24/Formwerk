@@ -11,6 +11,10 @@
  * question at the topmost deleted component; the mock has no joins to bring back.
  * The repairs of the result (#369: fit, move, omit) apply to that state after each new
  * derivation, like `outcome.rs`.
+ *
+ * A new component of the incoming branch whose ID the target created with another record gets
+ * the next number of its prefix at the start (#367), with its references and its folder: the
+ * mock renames it in the state of the incoming branch.
  */
 
 import type {
@@ -82,6 +86,16 @@ interface Unfixed {
   readonly errors: ReadonlySet<string>;
 }
 
+/** A component of the incoming branch the merge gave a new ID, like `Renumbering` (#367). */
+export interface MockRenumbering {
+  readonly from: string;
+  readonly to: string;
+  readonly branch: string;
+}
+
+/** The fields of the scene data of the mock that name a 3D Object. */
+const REFERENCE_KEYS: ReadonlySet<string> = new Set(["entityId", "entityIds", "hostId", "wallId"]);
+
 /** A merge of the incoming branch `source` into the current branch `target`. */
 export class MockMerge {
   readonly #sides: MockMergeSides;
@@ -92,20 +106,30 @@ export class MockMerge {
   #fixes: MergeAppliedFix[] = [];
   /** What the last answer or repair dropped. */
   #notes: string[] = [];
+  /** The new components of the incoming branch renumbered at the start (#367). */
+  readonly renumbered: readonly MockRenumbering[];
 
+  /**
+   * The merge of `sides`; `counters` are the highest numbers both branches gave out, by ID
+   * prefix, like their `id-counters.json`.
+   */
   constructor(
     readonly source: string,
     readonly target: string,
     readonly sourceCommit: string,
     readonly targetCommit: string,
     sides: MockMergeSides,
+    counters: ReadonlyMap<string, number> = new Map(),
   ) {
-    this.#sides = sides;
-    this.#records = {
+    const records = {
       base: objects(sides.base, "base"),
       target: objects(sides.target, "target"),
       incoming: objects(sides.incoming, "incoming"),
     };
+    const renamed = renumbering(records.base, records.target, records.incoming, counters);
+    this.renumbered = [...renamed].map(([from, to]) => ({ from, to, branch: source }));
+    this.#sides = { ...sides, incoming: renamedState(sides.incoming, renamed) };
+    this.#records = { ...records, incoming: objects(this.#sides.incoming, "incoming") };
   }
 
   /** Both steps and, once they are done, the result, like `MergeSession::state`. */
@@ -312,7 +336,10 @@ export class MockMerge {
     const step1 = withStatus(sideEntries(base, target), this.#answers, "t:", removesInStep1);
     const afterStep1 = targetAfterStep1(base, target, step1);
     const entries = incomingEntries(base, afterStep1, incoming);
-    const step2 = withStatus(entries, this.#answers, "i:", removesInStep2);
+    const step2 = withStatus(entries, this.#answers, "i:", removesInStep2).map((entry) => {
+      const renumbering = this.renumbered.find(({ to }) => to === entry.entityId);
+      return renumbering === undefined ? entry : { ...entry, renamedFrom: renumbering.from };
+    });
     const step1Done = step1.every(decided);
     const step2Done = step1Done && step2.every(decided);
     let result: MockProjectState | null = null;
@@ -683,23 +710,8 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
       const conflicts: ParameterConflict[] = [];
       merged(base.get(id), target.get(id), incoming.get(id), conflicts);
       raw.entry = { ...raw.entry, conflicts };
-    } else {
-      const other = target.get(id);
-      if (other !== undefined && !same(other, incoming.get(id))) {
-        raw.entry = {
-          ...raw.entry,
-          conflicts: [
-            {
-              path: "",
-              base: { state: "missing" },
-              target: stateOf(other.record.record ?? other.record.text),
-              incoming: stateOf(incoming.get(id)!.record.record ?? incoming.get(id)!.record.text),
-              answer: null,
-            },
-          ],
-        };
-      }
     }
+    // The same new ID on both sides with different records was renumbered at the start.
     entries.push(raw);
   }
   return [...entries, ...restores].sort(
@@ -1013,6 +1025,80 @@ function isObject(value: JsonValue | undefined): value is { [key: string]: JsonV
 
 function stateOf(value: JsonValue | undefined): ParameterState {
   return value === undefined ? { state: "missing" } : { state: "set", value };
+}
+
+/**
+ * The new IDs of the incoming branch for its new components whose ID the target created with
+ * another record, by their old ID, like `renumber_incoming` of the kernel: hosts first, each the
+ * highest number of its prefix in `counters` and the IDs of the three states, or given out
+ * already, plus 1.
+ */
+function renumbering(
+  base: Records,
+  target: Records,
+  incoming: Records,
+  counters: ReadonlyMap<string, number>,
+): Map<string, string> {
+  const renamed = new Map<string, string>();
+  const given = new Map<string, number>();
+  const candidates = [...incoming.keys()]
+    .filter((id) => !base.has(id) && target.has(id))
+    .sort(
+      (left, right) =>
+        ancestors(left, incoming).length - ancestors(right, incoming).length || order(left, right),
+    );
+  for (const id of candidates) {
+    const mine = incoming.get(id)!;
+    const other = target.get(id)!;
+    const host = mine.record.hostId === null ? null : (renamed.get(mine.record.hostId) ?? mine.record.hostId);
+    if (same(other, mine) && other.record.hostId === host) {
+      continue;
+    }
+    const prefix = id.replace(/-\d+$/, "");
+    let highest = Math.max(counters.get(prefix) ?? 0, given.get(prefix) ?? 0);
+    for (const records of [base, target, incoming]) {
+      for (const other of records.keys()) {
+        const number = numberOf(other, prefix);
+        if (number !== null) {
+          highest = Math.max(highest, number);
+        }
+      }
+    }
+    given.set(prefix, highest + 1);
+    renamed.set(id, `${prefix}-${String(highest + 1).padStart(3, "0")}`);
+  }
+  return renamed;
+}
+
+/** The number of `id` if it is `<prefix>-<digits>`, `null` otherwise. */
+export function numberOf(id: string, prefix: string): number | null {
+  const digits = id.startsWith(`${prefix}-`) ? id.slice(prefix.length + 1) : "";
+  return /^\d+$/.test(digits) ? Number(digits) : null;
+}
+
+/** `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object. */
+function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
+  if (renamed.size === 0) {
+    return state;
+  }
+  const rename = (value: unknown, key: string): unknown => {
+    if (typeof value === "string") {
+      return REFERENCE_KEYS.has(key) ? (renamed.get(value) ?? value) : value;
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => rename(item, key));
+    }
+    if (typeof value === "object" && value !== null) {
+      return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, rename(item, field)]));
+    }
+    return value;
+  };
+  return {
+    ...state,
+    project: rename(state.project, "") as MockProjectState["project"],
+    parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
+    lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
+  };
 }
 
 /** The hosts of `id` in `records`, from its own up to the topmost. */

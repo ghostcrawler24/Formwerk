@@ -34,7 +34,7 @@ import {
   branchNotDeletable,
   switchBlocked,
 } from "./Branches";
-import { MockMerge, NOT_DONE } from "./Merge";
+import { MockMerge, NOT_DONE, numberOf } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
@@ -215,7 +215,15 @@ interface MockCommit {
   readonly state: MockProjectState;
   /** The IDs of the commits before it, two for a merge commit (#363). */
   readonly parents: readonly string[];
+  /**
+   * The highest numbers of the IDs given out up to it, like the `id-counters.json` it holds
+   * (#367): a branch counts on from its own commit.
+   */
+  readonly numbers?: MockIdNumbers;
 }
+
+/** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
+const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey"] as const;
 
 /** The core's message while a merge runs, for switching or creating a branch (#363). */
 export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch nicht wechseln.";
@@ -319,7 +327,7 @@ export class MockProject {
       const opened =
         this.#committed === null
           ? null
-          : { id: OPENED_COMMIT_ID, state: this.#committed, parents: [] };
+          : { id: OPENED_COMMIT_ID, state: this.#committed, parents: [], numbers: this.numbers };
       this.#branches.set(this.#currentBranch, opened);
       if (opened !== null) {
         this.#commits.set(opened.id, opened);
@@ -362,12 +370,13 @@ export class MockProject {
    * is the newest entry of the history (#362).
    */
   #record(commit: MockCommit, title: string, description: string): void {
-    this.#committed = commit.state;
-    this.#commits.set(commit.id, commit);
-    this.#branches.set(this.#currentBranch, commit);
+    const recorded = { ...commit, numbers: commit.numbers ?? this.numbers };
+    this.#committed = recorded.state;
+    this.#commits.set(recorded.id, recorded);
+    this.#branches.set(this.#currentBranch, recorded);
     this.#history.unshift({
-      id: commit.id,
-      parents: [...commit.parents],
+      id: recorded.id,
+      parents: [...recorded.parents],
       title: title.trim(),
       description: description.trim(),
       warnings: [],
@@ -375,6 +384,15 @@ export class MockProject {
       time: MOCK_START_TIME + MOCK_COMMIT_INTERVAL * this.#history.length,
       branches: [],
     });
+  }
+
+  /** The numbers counted per folder become those of `numbers`, as a checkout writes them. */
+  #restoreNumbers(numbers: MockIdNumbers): void {
+    this.#counters.walls.set(this.folder, numbers.wall);
+    this.#counters.slabs?.set(this.folder, numbers.slab);
+    this.#counters.windows?.set(this.folder, numbers.window ?? 0);
+    this.#counters.doors?.set(this.folder, numbers.door ?? 0);
+    this.#counters.storeys.set(this.folder, numbers.storey);
   }
 
   /**
@@ -544,6 +562,9 @@ export class MockProject {
     }
     this.#currentBranch = name;
     this.#committed = commit.state;
+    if (commit.numbers !== undefined) {
+      this.#restoreNumbers(commit.numbers);
+    }
     this.#undoSteps = [];
     this.#redoSteps = [];
     this.#state = commit.state;
@@ -583,11 +604,20 @@ export class MockProject {
     if (base.id === incoming.id) {
       return nothingToMerge;
     }
-    this.#merge = new MockMerge(source, target, incoming.id, current.id, {
-      base: base.state,
-      target: this.#state,
-      incoming: incoming.state,
-    });
+    const counters = new Map<string, number>();
+    for (const numbers of [this.numbers, incoming.numbers]) {
+      for (const prefix of FOLDER_NUMBERS) {
+        counters.set(prefix, Math.max(counters.get(prefix) ?? 0, numbers?.[prefix] ?? 0));
+      }
+    }
+    this.#merge = new MockMerge(
+      source,
+      target,
+      incoming.id,
+      current.id,
+      { base: base.state, target: this.#state, incoming: incoming.state },
+      counters,
+    );
     return this.#merge.state();
   }
 
@@ -652,6 +682,22 @@ export class MockProject {
     }
     const result = merge.result()!;
     this.#merge = null;
+    // `id-counters.json` takes the highest number of both branches, then the renumbered IDs.
+    const incoming = this.#commits.get(merge.sourceCommit)?.numbers;
+    const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) =>
+      Math.max(
+        this.numbers[prefix] ?? 0,
+        incoming?.[prefix] ?? 0,
+        ...merge.renumbered.map(({ to }) => numberOf(to, prefix) ?? 0),
+      );
+    this.#restoreNumbers({
+      ...this.numbers,
+      wall: highest("wall"),
+      slab: highest("slab"),
+      window: highest("window"),
+      door: highest("door"),
+      storey: highest("storey"),
+    });
     this.#record(
       { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },
       `Merge ${merge.source} in ${merge.target}`,
