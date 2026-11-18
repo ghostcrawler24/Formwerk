@@ -85,8 +85,12 @@ const DRAWN_HEIGHT = 2.8;
 const VARIANT_HEIGHT = "3.20";
 const MAIN_HEIGHT = "3.00";
 
-/** The path of the contradiction at the height of the wall, as step 2 names it. */
+/** The path of the height of the wall in its record, as the Provenance file of the merge names it. */
 const HEIGHT_PATH = "parameters.height";
+/** The height of the wall as the app names it: the contradiction of step 2, the parameter lists. */
+const HEIGHT_LABEL = "Höhe";
+/** The height as it is drawn and as `variante` sets it, in the units of the project. */
+const HEIGHT_CHANGE = `${HEIGHT_LABEL}: 2.80 → ${VARIANT_HEIGHT}`;
 
 /** The middle of the row of a commit in the history graph, where its lines to its parents start. */
 const ROW_MIDDLE = "15";
@@ -187,6 +191,12 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
     expectNear(variantCentre, MOVED_CENTRE);
 
     await setWallHeight(VARIANT_HEIGHT);
+    // The Working Changes name the parameter as its field and show the values in the units of the project.
+    await expect
+      .poll(() => gitPart("Working Changes").$(`ul[aria-label="Parameter von ${WALL_ID}"]`).getText(), {
+        timeout: WAIT_TIMEOUT_MS,
+      })
+      .toContain(HEIGHT_CHANGE);
 
     await modelCommit(VARIANT_COMMIT);
     expect(git("log", "-1", "--format=%s", VARIANT).trim()).toBe(VARIANT_COMMIT);
@@ -226,17 +236,17 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
       `Wand ${WALL_ID} geändert (offen)`,
       `Fenster ${WINDOW_ID} in ${WALL_ID} geändert (kommt nach ${WALL_ID})`,
     ]);
-    const contradiction = mergeTab().$(`[role="group"][aria-label="${HEIGHT_PATH}"]`);
+    const contradiction = mergeTab().$(`[role="group"][aria-label="${HEIGHT_LABEL}"]`);
     expect(await contradiction.$$("button").map((button) => button.getText())).toEqual([
-      `wie ${MAIN}: 3`,
-      `wie ${VARIANT}: 3.2`,
+      `wie ${MAIN}: ${MAIN_HEIGHT}`,
+      `wie ${VARIANT}: ${VARIANT_HEIGHT}`,
     ]);
     // The result waits until every contradiction is answered.
     expect(await mergeTab().$("button=Ergebnis").isEnabled()).toBe(false);
 
-    await contradiction.$(`button=wie ${VARIANT}: 3.2`).click();
+    await contradiction.$(`button=wie ${VARIANT}: ${VARIANT_HEIGHT}`).click();
     await expect
-      .poll(() => contradiction.$(`button=wie ${VARIANT}: 3.2`).getAttribute("aria-pressed"), {
+      .poll(() => contradiction.$(`button=wie ${VARIANT}: ${VARIANT_HEIGHT}`).getAttribute("aria-pressed"), {
         timeout: WAIT_TIMEOUT_MS,
       })
       .toBe("true");
@@ -264,7 +274,7 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
     expect(titles).toContain(`Wand ${WALL_ID} geändert`);
     expect(titles).toContain(`Fenster ${WINDOW_ID} geändert`);
     expect(await result.$(`ul[aria-label="Parameter von ${WALL_ID}"]`).getText()).toContain(
-      `${HEIGHT_PATH}: 2.8 → 3.2`,
+      HEIGHT_CHANGE,
     );
     // No error in the check of the result: „Merge abschließen“ is not greyed out.
     expect(await mergeTab().$$(".merge-report-error").length).toBe(0);
