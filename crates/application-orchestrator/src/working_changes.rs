@@ -213,7 +213,21 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
 /// Standard“), a pen of a Pen Set after its number and its set („Stift 3 von Stiftset
 /// Standard“); an entry without a name by its ID.
 fn cad_attribute_name(kind: CadAttributeKind, entry: &project_kernel::ChangeEntry) -> String {
-    let label = match kind {
+    let label = cad_attribute_label(kind);
+    let id = entry.entity_id().split('/').next().unwrap_or_default();
+    let name = entry
+        .attribute_name()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(id);
+    match entry.pen() {
+        Some(pen) => format!("Stift {pen} von {label} {name}"),
+        None => format!("{label} {name}"),
+    }
+}
+
+/// What the UI calls a CAD Attribute of `kind`, e.g. „Layer“, „Stiftset“.
+pub(crate) fn cad_attribute_label(kind: CadAttributeKind) -> &'static str {
+    match kind {
         CadAttributeKind::Layer => "Layer",
         CadAttributeKind::PenSet => "Stiftset",
         CadAttributeKind::HatchPattern => "Schraffur",
@@ -225,15 +239,6 @@ fn cad_attribute_name(kind: CadAttributeKind, entry: &project_kernel::ChangeEntr
         CadAttributeKind::LayerCombination => "Layer-Kombination",
         CadAttributeKind::WindowType => "Fenstertyp",
         CadAttributeKind::DoorType => "Türtyp",
-    };
-    let id = entry.entity_id().split('/').next().unwrap_or_default();
-    let name = entry
-        .attribute_name()
-        .filter(|name| !name.is_empty())
-        .unwrap_or(id);
-    match entry.pen() {
-        Some(pen) => format!("Stift {pen} von {label} {name}"),
-        None => format!("{label} {name}"),
     }
 }
 

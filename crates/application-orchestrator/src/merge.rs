@@ -9,8 +9,8 @@
 use std::time::SystemTime;
 
 use project_kernel::{
-    MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergeSession, revert_merge_outcome,
-    write_merge_outcome,
+    MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart, MergeSession,
+    load_other_files, revert_merge_outcome, write_merge_outcome,
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,7 @@ use crate::ai::Lapse;
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::projects::kernel_error;
+use crate::working_changes::cad_attribute_label;
 use crate::{
     Orchestrator, OrchestratorError, ParameterChange, ParameterState, ProjectDiagnostic,
     ProjectState,
@@ -256,18 +257,30 @@ impl Orchestrator {
         let incoming = self.commit_state(&folder, &source_commit)?;
         let target_state =
             project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
-        self.merge = Some(MergeSession::start(
-            base,
-            target_state,
-            incoming,
-            MergeInfo {
-                target,
-                source: source.to_string(),
-                base_commit,
-                target_commit,
-                source_commit,
-            },
-        ));
+        // The files that are no Project Records go per file (#370).
+        let other_files = |root: &std::path::Path| {
+            load_other_files(root).map_err(|error| kernel_error(root, error))
+        };
+        let files = [
+            other_files(base.root())?,
+            other_files(&folder)?,
+            other_files(incoming.root())?,
+        ];
+        self.merge = Some(
+            MergeSession::start(
+                base,
+                target_state,
+                incoming,
+                MergeInfo {
+                    target,
+                    source: source.to_string(),
+                    base_commit,
+                    target_commit,
+                    source_commit,
+                },
+            )
+            .with_other_files(files),
+        );
         self.merge_view()
     }
 
@@ -398,11 +411,19 @@ impl Orchestrator {
 fn merge_state(session: &MergeSession) -> MergeState {
     let state = session.state();
     let info = session.info();
+    // An entry that is no 3D Object is named after what it is (#370).
+    let entry = |item: &MergeItem| {
+        let mut entry = MergeEntry::from(item);
+        if let Some(part) = session.part(item.entity_id()) {
+            entry.name = part_name(&part);
+        }
+        entry
+    };
     MergeState {
         source: info.source.clone(),
         target: info.target.clone(),
-        step1: state.step1().iter().map(MergeEntry::from).collect(),
-        step2: state.step2().iter().map(MergeEntry::from).collect(),
+        step1: state.step1().iter().map(entry).collect(),
+        step2: state.step2().iter().map(entry).collect(),
         step1_done: state.step1_done(),
         step2_done: state.step2_done(),
         result: state.result().map(|result| MergeResult {
@@ -411,7 +432,10 @@ fn merge_state(session: &MergeSession) -> MergeState {
                 .iter()
                 .map(|entry| MergeResultEntry {
                     entity_id: entry.entity_id().to_string(),
-                    name: entry.component_kind().display_name().to_string(),
+                    name: session.part(entry.entity_id()).map_or_else(
+                        || entry.component_kind().display_name().to_string(),
+                        |part| part_name(&part),
+                    ),
                     operation: match entry.operation() {
                         project_kernel::MergeResultOperation::Created => {
                             MergeResultOperation::Created
@@ -545,6 +569,24 @@ impl From<project_kernel::MergeFix> for MergeFix {
             project_kernel::MergeFix::Move { center_distance } => Self::Move { center_distance },
             project_kernel::MergeFix::Omit => Self::Omit,
         }
+    }
+}
+
+/// What the UI calls an entry of a merge that is no 3D Object: „Geschoss“, a CAD Attribute
+/// like the Working Changes („Layer Wand“, „Stift 3 von Stiftset Standard“),
+/// „Projekteinstellungen“, „Datei“.
+fn part_name(part: &MergePart) -> String {
+    match part {
+        MergePart::Storey => "Geschoss".to_string(),
+        MergePart::CadAttribute { kind, name, pen } => {
+            let label = cad_attribute_label(*kind);
+            match pen {
+                Some(pen) => format!("Stift {pen} von {label} {name}"),
+                None => format!("{label} {name}"),
+            }
+        }
+        MergePart::ProjectSettings => "Projekteinstellungen".to_string(),
+        MergePart::File => "Datei".to_string(),
     }
 }
 

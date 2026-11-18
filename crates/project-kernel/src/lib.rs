@@ -137,6 +137,7 @@ pub use merge::{
     MergeResultOperation, MergeSession, MergeSide, MergeState, ParameterConflict, Renumbering,
     read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
 };
+pub use merge::{MergePart, OtherFiles};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
@@ -165,6 +166,7 @@ pub use provenance::{
 };
 pub use record_diff::{ParameterChange, ParameterState};
 pub use record_replacement::RecordReplacement;
+pub use representation::load_other_files;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,
     ProjectIndexEntry, ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot,

@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::items::descendants;
+use super::parts::PartsResult;
 use super::renumber::Renumbering;
 use super::three_way::same;
 use super::{
@@ -31,6 +32,8 @@ pub(super) const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
 pub(super) struct Unfixed {
     records: Records,
     errors: BTreeSet<String>,
+    /// The records of the parts beside the 3D Objects (#370), which the check includes.
+    parts: Vec<ChangedRecord>,
 }
 
 impl Unfixed {
@@ -39,18 +42,24 @@ impl Unfixed {
         target_snapshot: &ProjectSnapshot,
         sides: [&Side; 3],
         records: Records,
+        parts: Vec<ChangedRecord>,
     ) -> Self {
         let report = validate_project(&target_snapshot.with_changes(&changed_records(
             target_snapshot,
             sides,
             &records,
+            &parts,
         )));
         let errors = report
             .diagnostics_of(ValidationSeverity::Error)
             .filter_map(|error| error.project_entity_id())
             .map(str::to_string)
             .collect();
-        Self { records, errors }
+        Self {
+            records,
+            errors,
+            parts,
+        }
     }
 
     pub(super) fn contains(&self, entity_id: &str) -> bool {
@@ -73,6 +82,7 @@ impl Unfixed {
             target_snapshot,
             sides,
             &mut self.records.clone(),
+            &self.parts,
             entity_id,
             fix,
         )
@@ -90,7 +100,15 @@ impl Unfixed {
         let mut applied = Vec::new();
         for (entity_id, fix) in fixes {
             if self.has_error(entity_id)
-                && apply_fix(target_snapshot, sides, &mut records, entity_id, *fix).is_ok()
+                && apply_fix(
+                    target_snapshot,
+                    sides,
+                    &mut records,
+                    &self.parts,
+                    entity_id,
+                    *fix,
+                )
+                .is_ok()
             {
                 applied.push((entity_id.clone(), *fix));
             }
@@ -106,11 +124,12 @@ fn apply_fix(
     target_snapshot: &ProjectSnapshot,
     sides: [&Side; 3],
     records: &mut Records,
+    parts: &[ChangedRecord],
     entity_id: &str,
     fix: MergeFix,
 ) -> Result<(), ProjectKernelError> {
     let snapshot =
-        || target_snapshot.with_changes(&changed_records(target_snapshot, sides, records));
+        || target_snapshot.with_changes(&changed_records(target_snapshot, sides, records, parts));
     let changes = match fix {
         MergeFix::Fit => fit_openings(&snapshot(), &[entity_id.to_string()])?,
         MergeFix::Move { center_distance } => move_openings(
@@ -148,14 +167,17 @@ fn apply_fix(
     Ok(())
 }
 
-/// The records to write against the target for the result `records`: its 3D Objects and
-/// `id-counters.json` with the highest counter of each prefix of the three states.
+/// The records to write against the target for the result `records`: its 3D Objects, the
+/// records of the `parts` beside them (#370) and `id-counters.json` with the highest counter
+/// of each prefix of the three states.
 fn changed_records(
     target_snapshot: &ProjectSnapshot,
     [base, target, incoming]: [&Side; 3],
     records: &Records,
+    parts: &[ChangedRecord],
 ) -> Vec<ChangedRecord> {
     let mut changed_records = object_records(target_snapshot, &target.records, records);
+    changed_records.extend(parts.iter().cloned());
     let mut counters = BTreeMap::new();
     for side in [base, target, incoming] {
         for (prefix, counter) in &side.counters {
@@ -185,6 +207,7 @@ pub(super) fn result(
     records: &Records,
     state: &MergeState,
     fixes: Vec<(String, MergeFix)>,
+    parts: PartsResult,
 ) -> MergeResult {
     let changed: BTreeSet<&String> = state
         .step1
@@ -192,7 +215,7 @@ pub(super) fn result(
         .chain(&state.step2)
         .flat_map(|item| &item.members)
         .collect();
-    let entries = changed
+    let mut entries: Vec<MergeResultEntry> = changed
         .into_iter()
         .filter_map(|id| {
             let (operation, parameter_changes, record) =
@@ -218,7 +241,8 @@ pub(super) fn result(
         })
         .collect();
 
-    let changed_records = changed_records(target_snapshot, sides, records);
+    entries.extend(parts.entries);
+    let changed_records = changed_records(target_snapshot, sides, records, &parts.records);
     let report = validate_project(&target_snapshot.with_changes(&changed_records));
     let mut fixable: Vec<String> = report
         .diagnostics_of(ValidationSeverity::Error)
@@ -238,6 +262,7 @@ pub(super) fn result(
         records: changed_records,
         fixes,
         fixable,
+        files: parts.files,
     }
 }
 
@@ -304,7 +329,8 @@ fn counters_text(target_snapshot: &ProjectSnapshot, counters: &BTreeMap<String, 
 }
 
 /// The finish of a merge whose result has no error: its records, the Provenance file and
-/// the text of the merge commit.
+/// the text of the merge commit. `renumbered` are the parts of the incoming branch that got
+/// a new ID (#370), old and new.
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
@@ -379,6 +405,7 @@ pub(super) fn finish(
     MergeOutcome {
         records,
         commit_message: commit_message(info, renumbered, state),
+        files: result.files.clone(),
     }
 }
 

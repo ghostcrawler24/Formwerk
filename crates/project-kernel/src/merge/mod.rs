@@ -31,12 +31,14 @@
 //! deleted it and the incoming branch changed or added something in it ([`MergeItemKind::Restore`],
 //! „gelöscht lassen“ or „wiederherstellen wie hereinkommend“), or the incoming branch deleted
 //! what the target changed or added something in ([`MergeItem::against`], „löschen“ or
-//! „behalten“). A wall kept or restored gets its joins from the common state back. What M8
-//! builds later finds its place here: Storeys and CAD Attributes. So far only 3D Objects are
-//! merged; every other record stays as the target has it.
+//! „behalten“). A wall kept or restored gets its joins from the common state back. Beside the
+//! 3D Objects the merge takes in everything else in the project (`parts.rs`, #370): CAD
+//! Attributes and Storeys per entry and field, the Project Settings per field, the Provenance
+//! files united, every other file as a whole.
 
 mod items;
 mod outcome;
+mod parts;
 mod preview;
 mod provenance;
 mod renumber;
@@ -60,6 +62,7 @@ use crate::validation::ValidationReport;
 use crate::writing::write_changed_records;
 use crate::{ChangedRecord, ProjectKernelError};
 
+pub use parts::{MergePart, OtherFiles};
 pub use preview::{MergeMark, MergePreview, MergeSide};
 
 /// The branches and commits of a merge, for the Provenance file and the merge commit.
@@ -95,6 +98,9 @@ pub struct MergeSession {
     fixes: Vec<(String, MergeFix)>,
     /// What the last answer or repair dropped, e.g. a repair whose error is gone.
     notes: Vec<String>,
+    /// Everything beside the 3D Objects: CAD Attributes, Storeys, the Project Settings and
+    /// the other files (#370).
+    parts: parts::Parts,
 }
 
 /// An answer to an entry of step 1 (keep, revert) or step 2 (take, skip), or to a
@@ -422,6 +428,8 @@ pub struct MergeResult {
     records: Vec<ChangedRecord>,
     fixes: Vec<(String, MergeFix)>,
     fixable: Vec<String>,
+    /// The files that are no Project Records to write against the target.
+    files: Vec<parts::ChangedFile>,
 }
 
 impl MergeResult {
@@ -490,6 +498,8 @@ pub enum MergeResultOperation {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeOutcome {
     records: Vec<ChangedRecord>,
+    /// The files that are no Project Records to write and to delete.
+    files: Vec<parts::ChangedFile>,
     commit_message: String,
 }
 
@@ -579,21 +589,45 @@ impl MergeSession {
         incoming: ProjectSnapshot,
         info: MergeInfo,
     ) -> Self {
-        let base = Side::of(&base);
+        let base_side = Side::of(&base);
         let target_side = Side::of(&target);
-        let (incoming, renumbered) =
-            renumber::renumber_incoming(&base, &target_side, Side::of(&incoming), &info.source);
+        let (mut incoming_side, renumbered) = renumber::renumber_incoming(
+            &base_side,
+            &target_side,
+            Side::of(&incoming),
+            &info.source,
+        );
+        let parts = parts::Parts::of(
+            [&base, &target, &incoming],
+            [&base_side, &target_side],
+            &mut incoming_side,
+        );
         Self {
-            base,
+            base: base_side,
             target: target_side,
-            incoming,
+            incoming: incoming_side,
             target_snapshot: target,
             info,
             renumbered,
             answers: BTreeMap::new(),
             fixes: Vec::new(),
             notes: Vec::new(),
+            parts,
         }
+    }
+
+    /// The merge with the files of the three states that are no Project Records (e.g. a
+    /// `notizen.txt`, see [`crate::load_other_files`]), in the order common state, target,
+    /// incoming branch: each is merged as a whole by its path.
+    pub fn with_other_files(mut self, files: [OtherFiles; 3]) -> Self {
+        self.parts.add_files(files);
+        self
+    }
+
+    /// What the entry `entity_id` is when it is no 3D Object: a CAD Attribute, a Storey, the
+    /// Project Settings or a file; `None` for a 3D Object.
+    pub fn part(&self, entity_id: &str) -> Option<MergePart> {
+        self.parts.part(entity_id)
     }
 
     pub fn info(&self) -> &MergeInfo {
@@ -737,10 +771,14 @@ impl MergeSession {
         if error_count > 0 {
             return Err(MergeError::ResultHasErrors { error_count });
         }
+        let mut renumbered = self.renumbered.clone();
+        renumbered.extend(self.parts.renumbered().iter().map(|(from, to)| {
+            Renumbering::new(from.clone(), to.clone(), self.info.source.clone())
+        }));
         Ok(outcome::finish(
             &self.target_snapshot,
             &self.info,
-            &self.renumbered,
+            &renumbered,
             &state,
             time,
             short_id,
@@ -793,7 +831,17 @@ const PARAMETER: char = '|';
 
 /// Writes the records of `outcome` below the project folder `root`, all or none.
 pub fn write_merge_outcome(root: &Path, outcome: &MergeOutcome) -> Result<(), ProjectKernelError> {
-    write_changed_records(root, &outcome.records)
+    write_changed_records(root, &outcome.records)?;
+    if let Err(error) = parts::write_files(root, &outcome.files, false) {
+        let reverted: Vec<ChangedRecord> = outcome
+            .records
+            .iter()
+            .map(ChangedRecord::reversed)
+            .collect();
+        let _ = write_changed_records(root, &reverted);
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Gives the records [`write_merge_outcome`] wrote their text from before back, e.g. when the
@@ -804,6 +852,7 @@ pub fn revert_merge_outcome(root: &Path, outcome: &MergeOutcome) -> Result<(), P
         .iter()
         .map(ChangedRecord::reversed)
         .collect();
+    parts::write_files(root, &outcome.files, true)?;
     write_changed_records(root, &reverted)
 }
 
@@ -879,14 +928,13 @@ struct Derived {
 
 impl MergeSession {
     fn derive(&self) -> Derived {
-        let step1 = items::with_status(
-            items::side_items(&self.base.records, &self.target.records),
-            &self.answers,
-            STEP1,
-            items::removes_in_step1,
-        );
+        let mut raw1 = items::side_items(&self.base.records, &self.target.records);
+        raw1.extend(parts::side_items(&self.parts.base, &self.parts.target));
+        let step1 = items::with_status(raw1, &self.answers, STEP1, items::removes_in_step1);
         let target = items::after_step1(&self.base.records, &self.target.records, &step1);
-        let raw2 = items::incoming_items(&self.base.records, &target, &self.incoming.records);
+        let parts_target = items::after_step1(&self.parts.base, &self.parts.target, &step1);
+        let mut raw2 = items::incoming_items(&self.base.records, &target, &self.incoming.records);
+        raw2.extend(self.parts.incoming_items(&parts_target));
         let mut step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
         for item in &mut step2 {
             item.renamed_from = self
@@ -904,13 +952,28 @@ impl MergeSession {
         let mut unfixed = None;
         if state.step2_done() {
             let sides = [&self.base, &self.target, &self.incoming];
+            let (part_items, object_items): (Vec<MergeItem>, Vec<MergeItem>) = state
+                .step2
+                .iter()
+                .cloned()
+                .partition(|item| self.parts.has(&item.entity_id));
             let records = items::result_records(
                 &self.base.records,
                 &target,
                 &self.incoming.records,
-                &state.step2,
+                &object_items,
             );
-            let check = outcome::Unfixed::of(&self.target_snapshot, sides, records);
+            let part_records = items::result_records(
+                &self.parts.base,
+                &parts_target,
+                &self.parts.incoming,
+                &part_items,
+            );
+            let parts = self
+                .parts
+                .result(&self.target_snapshot, &part_records, &state);
+            let check =
+                outcome::Unfixed::of(&self.target_snapshot, sides, records, parts.records.clone());
             let (records, fixes) = check.fixed(&self.target_snapshot, sides, &self.fixes);
             state.result = Some(outcome::result(
                 &self.target_snapshot,
@@ -919,6 +982,7 @@ impl MergeSession {
                 &records,
                 &state,
                 fixes,
+                parts,
             ));
             unfixed = Some(check);
         }

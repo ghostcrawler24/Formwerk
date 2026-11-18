@@ -503,7 +503,7 @@ function MergeEntries({
               {entry.conflicts.map((conflict) => (
                 <li key={conflict.path}>
                   {conflicts === undefined ? (
-                    `${conflict.path || "ganzes Bauteil"}: Ziel ${stateText(conflict.target)}, hereinkommend ${stateText(conflict.incoming)}`
+                    `${conflict.path || wholeLabel(entry)}: Ziel ${stateText(conflict.target)}, hereinkommend ${stateText(conflict.incoming)}`
                   ) : (
                     <Conflict entry={entry} conflict={conflict} answers={conflicts} />
                   )}
@@ -594,7 +594,7 @@ function Conflict({
   conflict: ParameterConflict;
   answers: ConflictAnswers;
 }) {
-  const label = conflict.path || "ganzes Bauteil";
+  const label = conflict.path || wholeLabel(entry);
   const choice = (answer: "target" | "incoming", branch: string, state: ParameterState) => (
     <button
       type="button"
@@ -635,6 +635,17 @@ function Parameters({
     </ul>
   );
 }
+
+/**
+ * What a contradiction with the empty path is about: a file both branches changed (#370), else
+ * the whole record of a component.
+ */
+function wholeLabel(entry: MergeEntry): string {
+  return entry.name === FILE_NAME ? "ganze Datei" : "ganzes Bauteil";
+}
+
+/** What the backend calls an entry of a file that is no component (#370). */
+const FILE_NAME = "Datei";
 
 /** E.g. „Wand wall-001 geändert“, „Fenster window-002 in wall-001 erstellt“. */
 function entryTitle(entry: MergeEntry): string {

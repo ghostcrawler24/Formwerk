@@ -1043,6 +1043,50 @@ fn collect_project_records(
     Ok(())
 }
 
+/// The Agent-Doku in the project folder (#288), no Project Record and not merged: it stays
+/// as the target of a merge has it.
+const AGENT_GUIDE_FILE: &str = "AGENTS.md";
+
+/// The files of the project folder `source` that are no Project Records, by their path
+/// relative to it (joined with `/`), with their bytes, e.g. a `notizen.txt` for the merge
+/// (#370): every file [`load_project`] does not read, without `.cache/`, `.git/`, the JSON
+/// Schemas and the Agent-Doku `AGENTS.md`.
+pub fn load_other_files(
+    source: impl AsRef<Path>,
+) -> Result<BTreeMap<PathBuf, Vec<u8>>, ProjectKernelError> {
+    let root = source.as_ref().to_path_buf();
+    require_directory(&root)?;
+    let mut files = BTreeMap::new();
+    collect_other_files(&root, &root, &mut files)?;
+    Ok(files)
+}
+
+fn collect_other_files(
+    root: &Path,
+    current: &Path,
+    files: &mut BTreeMap<PathBuf, Vec<u8>>,
+) -> Result<(), ProjectKernelError> {
+    for entry in fs::read_dir(current).map_err(read_path_error(root, current))? {
+        let entry = entry.map_err(read_path_error(root, current))?;
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
+        let file_name = entry.file_name();
+        if file_type.is_dir() {
+            let schemas = current == root && file_name == AGENT_SCHEMA_FOLDER;
+            if !schemas && !SKIPPED_DIRECTORIES.iter().any(|name| file_name == *name) {
+                collect_other_files(root, &path, files)?;
+            }
+            continue;
+        }
+        let guide = current == root && file_name == AGENT_GUIDE_FILE;
+        if !guide && !is_project_record_path(&path) {
+            let bytes = fs::read(&path).map_err(read_path_error(root, &path))?;
+            files.insert(project_relative_path(root, &path), bytes);
+        }
+    }
+    Ok(())
+}
+
 /// Path of a file or folder relative to the project folder, joined with `/` on
 /// every operating system, so record paths in projections, the Project Index,
 /// diagnostics and Change Entries are identical on Windows and Linux.

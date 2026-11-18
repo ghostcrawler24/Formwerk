@@ -6,10 +6,9 @@ use std::collections::BTreeMap;
 
 use super::three_way::{merge, merge_decided, same};
 use super::{
-    MergeAnswer, MergeItem, MergeItemKind, MergeItemStatus, PARAMETER, ParameterConflict, Record,
-    Records, kind_of,
+    MergeAnswer, MergeItem, MergeItemKind, MergeItemStatus, PARAMETER, Record, Records, kind_of,
 };
-use crate::record_diff::{ParameterState, parameter_changes};
+use crate::record_diff::parameter_changes;
 use serde_json::Value;
 
 /// An entry of a step before its status.
@@ -19,6 +18,20 @@ pub(super) struct RawItem {
     ancestors: Vec<String>,
     /// How many hosts the component has.
     depth: usize,
+}
+
+impl RawItem {
+    pub(super) fn item(&self) -> &MergeItem {
+        &self.item
+    }
+
+    pub(super) fn item_mut(&mut self) -> &mut MergeItem {
+        &mut self.item
+    }
+
+    pub(super) fn depth(&self) -> usize {
+        self.depth
+    }
 }
 
 /// The changes of `side` since the common state `base`, one entry per component: a deleted

@@ -1,0 +1,15 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "layer-001",
+      "name": "Wand",
+      "visible": true
+    },
+    {
+      "id": "layer-002",
+      "name": "Innenwand",
+      "visible": true
+    }
+  ]
+}

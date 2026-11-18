@@ -23,6 +23,10 @@ pub struct Renumbering {
 }
 
 impl Renumbering {
+    pub(super) fn new(from: String, to: String, branch: String) -> Self {
+        Self { from, to, branch }
+    }
+
     /// The ID the component had on its branch, e.g. `wall-003`.
     pub fn from(&self) -> &str {
         &self.from
