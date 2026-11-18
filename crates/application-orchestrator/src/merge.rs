@@ -40,6 +40,8 @@ pub struct MergeState {
     pub step2_done: bool,
     /// The result, once both steps are done.
     pub result: Option<MergeResult>,
+    /// What the last answer or repair dropped, e.g. a repair whose error is gone (#369).
+    pub notes: Vec<String>,
 }
 
 /// An entry of step 1 or step 2: one component a branch created, changed or deleted.
@@ -138,6 +140,34 @@ pub struct MergeResult {
     pub report: Vec<ProjectDiagnostic>,
     /// Whether „Merge abschließen“ may run: the result has no Validation Error.
     pub can_finish: bool,
+    /// The repairs applied to the result, in the order given (#369).
+    pub fixes: Vec<MergeAppliedFix>,
+    /// The subblocks with a Validation Error in the result, which `mergeFix` repairs.
+    pub fixable: Vec<String>,
+}
+
+/// A repair of a component with a Validation Error in the result of a merge (#369).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum MergeFix {
+    /// „Einpassen“: the window or door is fitted into its wall.
+    Fit,
+    /// „Verschieben…“: the centre of the window or door moves to `centerDistance` along its
+    /// wall („Abstand entlang der Wand“, in metres).
+    Move {
+        #[serde(rename = "centerDistance")]
+        center_distance: f64,
+    },
+    /// „Weglassen“: the component drops out of the result with its subblocks.
+    Omit,
+}
+
+/// A repair the result of a merge applies.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeAppliedFix {
+    pub entity_id: String,
+    pub fix: MergeFix,
 }
 
 /// A component in the result of a merge against the common state.
@@ -268,6 +298,19 @@ impl Orchestrator {
         self.merge_view()
     }
 
+    /// „Einpassen“, „Verschieben…“ or „Weglassen“ in the result: repairs the component
+    /// `entity_id` with its Validation Error; see [`MergeSession::fix`].
+    pub fn merge_fix(
+        &mut self,
+        entity_id: &str,
+        fix: MergeFix,
+    ) -> Result<MergeState, OrchestratorError> {
+        self.running_merge()?
+            .fix(entity_id, fix.into())
+            .map_err(|error| merge_error(&error.to_string()))?;
+        self.merge_view()
+    }
+
     /// „Merge abschließen“: writes the result into the project folder, makes the merge commit
     /// „Merge <Quelle> in <Ziel>“ with both branches as parents and loads the project again:
     /// the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“ (its
@@ -392,7 +435,17 @@ fn merge_state(session: &MergeSession) -> MergeState {
                 .map(ProjectDiagnostic::from)
                 .collect(),
             can_finish: result.report().is_success(),
+            fixes: result
+                .fixes()
+                .iter()
+                .map(|(entity_id, fix)| MergeAppliedFix {
+                    entity_id: entity_id.clone(),
+                    fix: (*fix).into(),
+                })
+                .collect(),
+            fixable: result.fixable().to_vec(),
         }),
+        notes: state.notes().to_vec(),
     }
 }
 
@@ -465,6 +518,26 @@ impl From<project_kernel::MergeAnswer> for MergeAnswer {
             project_kernel::MergeAnswer::Skip => Self::Skip,
             project_kernel::MergeAnswer::Target => Self::Target,
             project_kernel::MergeAnswer::Incoming => Self::Incoming,
+        }
+    }
+}
+
+impl From<MergeFix> for project_kernel::MergeFix {
+    fn from(fix: MergeFix) -> Self {
+        match fix {
+            MergeFix::Fit => Self::Fit,
+            MergeFix::Move { center_distance } => Self::Move { center_distance },
+            MergeFix::Omit => Self::Omit,
+        }
+    }
+}
+
+impl From<project_kernel::MergeFix> for MergeFix {
+    fn from(fix: project_kernel::MergeFix) -> Self {
+        match fix {
+            project_kernel::MergeFix::Fit => Self::Fit,
+            project_kernel::MergeFix::Move { center_distance } => Self::Move { center_distance },
+            project_kernel::MergeFix::Omit => Self::Omit,
         }
     }
 }

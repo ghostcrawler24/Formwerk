@@ -87,9 +87,11 @@ export type { RenovationFilter } from "./bindings";
 export type { HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type {
   MergeAnswer,
+  MergeAppliedFix,
   MergeEntry,
   MergeEntryKind,
   MergeEntryStatus,
+  MergeFix,
   MergeResult,
   MergeResultEntry,
   MergeResultOperation,

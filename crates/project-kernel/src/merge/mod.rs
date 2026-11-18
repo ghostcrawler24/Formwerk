@@ -81,6 +81,10 @@ pub struct MergeSession {
     info: MergeInfo,
     /// The answers by the key of their entry, `t:<key>` for step 1 and `i:<key>` for step 2.
     answers: BTreeMap<String, MergeAnswer>,
+    /// The repairs of the result by component, in the order given; at most one per component.
+    fixes: Vec<(String, MergeFix)>,
+    /// What the last answer or repair dropped, e.g. a repair whose error is gone.
+    notes: Vec<String>,
 }
 
 /// An answer to an entry of step 1 (keep, revert) or step 2 (take, skip), or to a
@@ -132,6 +136,48 @@ impl MergeAnswer {
 
     fn is_per_parameter(self) -> bool {
         matches!(self, Self::Target | Self::Incoming)
+    }
+}
+
+/// A repair of a component with a Validation Error in the result (#369); the words of the
+/// Provenance file are `fit`, `move` and `omit`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MergeFix {
+    /// „Einpassen“: the window or door is fitted into its wall („In Wand einpassen“).
+    Fit,
+    /// „Verschieben…“: the centre of the window or door moves to `center_distance` along its
+    /// wall („Abstand entlang der Wand“, in metres).
+    Move { center_distance: f64 },
+    /// „Weglassen“: the component drops out of the result with its subblocks.
+    Omit,
+}
+
+impl MergeFix {
+    /// The word of the repair in the Provenance file.
+    pub fn provenance_word(self) -> &'static str {
+        match self {
+            Self::Fit => "fit",
+            Self::Move { .. } => "move",
+            Self::Omit => "omit",
+        }
+    }
+
+    /// The repair as the merge commit lists it.
+    fn listed(self) -> &'static str {
+        match self {
+            Self::Fit => "eingepasst",
+            Self::Move { .. } => "verschoben",
+            Self::Omit => "weggelassen",
+        }
+    }
+
+    /// The name of the repair in the UI.
+    fn label(self) -> &'static str {
+        match self {
+            Self::Fit => "Einpassen",
+            Self::Move { .. } => "Verschieben",
+            Self::Omit => "Weglassen",
+        }
     }
 }
 
@@ -316,6 +362,7 @@ pub struct MergeState {
     step1: Vec<MergeItem>,
     step2: Vec<MergeItem>,
     result: Option<MergeResult>,
+    notes: Vec<String>,
 }
 
 impl MergeState {
@@ -341,6 +388,12 @@ impl MergeState {
     pub fn result(&self) -> Option<&MergeResult> {
         self.result.as_ref()
     }
+
+    /// What the last answer or repair dropped, e.g. „„Einpassen“ an window-001 entfällt:
+    /// window-001 hat im Ergebnis keinen Fehler mehr.“
+    pub fn notes(&self) -> &[String] {
+        &self.notes
+    }
 }
 
 /// The result of a merge against the common state, with the kernel's check of it.
@@ -350,6 +403,8 @@ pub struct MergeResult {
     report: ValidationReport,
     /// The records to write against the target, by path.
     records: Vec<ChangedRecord>,
+    fixes: Vec<(String, MergeFix)>,
+    fixable: Vec<String>,
 }
 
 impl MergeResult {
@@ -359,9 +414,20 @@ impl MergeResult {
         &self.entries
     }
 
-    /// The kernel's check of the result; an error blocks the finish.
+    /// The kernel's check of the result with its repairs; an error blocks the finish.
     pub fn report(&self) -> &ValidationReport {
         &self.report
+    }
+
+    /// The repairs applied to the result, by component in the order given.
+    pub fn fixes(&self) -> &[(String, MergeFix)] {
+        &self.fixes
+    }
+
+    /// The subblocks with a Validation Error in the result, by ID: each can be fitted, moved
+    /// or omitted ([`MergeSession::fix`]).
+    pub fn fixable(&self) -> &[String] {
+        &self.fixable
     }
 }
 
@@ -439,6 +505,10 @@ pub enum MergeError {
     ResultHasErrors { error_count: usize },
     /// The entry has a contradiction, answered per parameter under `<key>|<path>`.
     AnswerPerParameter { entity_id: String },
+    /// A repair of a component without a Validation Error in the result.
+    NoErrorToFix { entity_id: String },
+    /// The repair does not apply to the component, e.g. fitting what is no window or door.
+    Fix { entity_id: String, message: String },
 }
 
 impl fmt::Display for MergeError {
@@ -467,6 +537,15 @@ impl fmt::Display for MergeError {
                 "{entity_id} hat einen Widerspruch: pro Parameter „wie Ziel“ oder „wie \
                  hereinkommend“ wählen."
             ),
+            Self::NoErrorToFix { entity_id } => {
+                write!(formatter, "{entity_id} hat im Ergebnis keinen Fehler.")
+            }
+            Self::Fix { entity_id, message } => {
+                write!(
+                    formatter,
+                    "{entity_id} lässt sich so nicht nachbessern: {message}"
+                )
+            }
         }
     }
 }
@@ -489,6 +568,8 @@ impl MergeSession {
             target_snapshot: target,
             info,
             answers: BTreeMap::new(),
+            fixes: Vec::new(),
+            notes: Vec::new(),
         }
     }
 
@@ -498,7 +579,7 @@ impl MergeSession {
 
     /// The entries of both steps and the result, from the three states and the answers.
     pub fn state(&self) -> MergeState {
-        self.derive()
+        self.derive().state
     }
 
     /// Answers the entry `key`: [`MergeAnswer::Keep`] or [`MergeAnswer::Revert`] in step 1,
@@ -551,6 +632,7 @@ impl MergeSession {
         if answer.is_step1() {
             self.drop_stale_step2_answers();
         }
+        self.drop_stale_fixes();
         Ok(())
     }
 
@@ -563,6 +645,7 @@ impl MergeSession {
             }
         }
         self.drop_stale_step2_answers();
+        self.drop_stale_fixes();
     }
 
     /// „Alle ohne Widerspruch übernehmen“: once step 1 is done, every entry of step 2
@@ -579,6 +662,36 @@ impl MergeSession {
                     .insert(format!("{STEP2}{}", item.key), MergeAnswer::Take);
             }
         }
+        self.drop_stale_fixes();
+    }
+
+    /// Repairs the component `entity_id`, which has a Validation Error in the result, with
+    /// `fix`, in place of an earlier repair of it. The repairs apply again whenever the result
+    /// is built anew; once the component has no error there or is gone, a repair drops with a
+    /// note ([`MergeState::notes`]). Refused before the result and for a component without an
+    /// error.
+    pub fn fix(&mut self, entity_id: &str, fix: MergeFix) -> Result<(), MergeError> {
+        let unfixed = self.derive().unfixed.ok_or(MergeError::NotDone)?;
+        if !unfixed.has_error(entity_id) {
+            return Err(MergeError::NoErrorToFix {
+                entity_id: entity_id.to_string(),
+            });
+        }
+        unfixed
+            .check_fix(
+                &self.target_snapshot,
+                [&self.base, &self.target, &self.incoming],
+                entity_id,
+                fix,
+            )
+            .map_err(|error| MergeError::Fix {
+                entity_id: entity_id.to_string(),
+                message: error.to_string(),
+            })?;
+        self.fixes.retain(|(id, _)| id != entity_id);
+        self.fixes.push((entity_id.to_string(), fix));
+        self.notes.clear();
+        Ok(())
     }
 
     /// Finishes the merge at `time` (RFC 3339, e.g. `2026-11-19T10:12:00Z`) with `short_id`,
@@ -602,6 +715,28 @@ impl MergeSession {
             time,
             short_id,
         ))
+    }
+
+    /// Drops, with a note, the repairs of components that have no error in the result built
+    /// anew or are gone from it; without a result they wait.
+    fn drop_stale_fixes(&mut self) {
+        self.notes.clear();
+        let Some(unfixed) = self.derive().unfixed else {
+            return;
+        };
+        let mut notes = Vec::new();
+        self.fixes.retain(|(id, fix)| {
+            let why = if !unfixed.contains(id) {
+                "fehlt im Ergebnis"
+            } else if !unfixed.has_error(id) {
+                "hat im Ergebnis keinen Fehler mehr"
+            } else {
+                return true;
+            };
+            notes.push(format!("„{}“ an {id} entfällt: {id} {why}.", fix.label()));
+            false
+        });
+        self.notes = notes;
     }
 
     /// Drops the answers of step 2 whose entry or contradiction the changed step 1 took away.
@@ -705,8 +840,15 @@ impl Side {
     }
 }
 
+/// The state with what deriving it found on the way.
+struct Derived {
+    state: MergeState,
+    /// The result before its repairs, once both steps are done.
+    unfixed: Option<outcome::Unfixed>,
+}
+
 impl MergeSession {
-    fn derive(&self) -> MergeState {
+    fn derive(&self) -> Derived {
         let step1 = items::with_status(
             items::side_items(&self.base.records, &self.target.records),
             &self.answers,
@@ -720,23 +862,30 @@ impl MergeSession {
             step1,
             step2,
             result: None,
+            notes: self.notes.clone(),
         };
+        let mut unfixed = None;
         if state.step2_done() {
+            let sides = [&self.base, &self.target, &self.incoming];
             let records = items::result_records(
                 &self.base.records,
                 &target,
                 &self.incoming.records,
                 &state.step2,
             );
+            let check = outcome::Unfixed::of(&self.target_snapshot, sides, records);
+            let (records, fixes) = check.fixed(&self.target_snapshot, sides, &self.fixes);
             state.result = Some(outcome::result(
                 &self.target_snapshot,
-                [&self.base, &self.target, &self.incoming],
+                sides,
                 &self.base.records,
                 &records,
                 &state,
+                fixes,
             ));
+            unfixed = Some(check);
         }
-        state
+        Derived { state, unfixed }
     }
 }
 

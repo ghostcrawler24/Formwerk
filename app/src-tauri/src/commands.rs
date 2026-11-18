@@ -26,7 +26,7 @@ use application_orchestrator::{
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use application_orchestrator::{
-    HistoryCommit, MergeAnswer, MergeScenes, MergeState, ModelBranch, SwitchChoice,
+    HistoryCommit, MergeAnswer, MergeFix, MergeScenes, MergeState, ModelBranch, SwitchChoice,
 };
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
@@ -378,6 +378,11 @@ backend_commands! {
     /// contradiction is taken, once step 1 is done.
     fn merge_take_all_without_conflict() -> Result<MergeState, ErrorMessage>
         => merge_take_all_without_conflict();
+
+    /// „Einpassen“, „Verschieben…“ or „Weglassen“ in the result of the merge (#369): repairs
+    /// the component `entity_id` with its Validation Error and answers with the merge.
+    fn merge_fix(entity_id: String, fix: MergeFix) -> Result<MergeState, ErrorMessage>
+        => merge_fix(&entity_id, fix);
 
     /// „Merge abschließen“ (#363): writes the result, makes the merge commit „Merge <Quelle>
     /// in <Ziel>“ with both branches as parents and loads the project again, as switching does

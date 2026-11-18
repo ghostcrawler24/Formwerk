@@ -1,5 +1,6 @@
 //! The result of a merge as records to write against the target, its check by the kernel,
-//! and the finish with the Provenance file and the text of the merge commit.
+//! its repairs (fit, move, omit; #369), and the finish with the Provenance file and the text
+//! of the merge commit.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -7,30 +8,182 @@ use std::path::PathBuf;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::items::descendants;
 use super::three_way::same;
 use super::{
-    MergeAnswer, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
+    MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeState, Records, Side, kind_of,
 };
 use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::opening_fit::fit_openings;
+use crate::opening_move::{OpeningMove, move_openings};
 use crate::record_diff::parameter_changes;
 use crate::validation::{RECORD_SCHEMA_VERSION, validate_project};
 use crate::writing::format_project_record;
-use crate::{ChangedRecord, ProjectSnapshot, ValidationSeverity};
+use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, ValidationSeverity};
 
 /// Folder of the Provenance files of the merges, one file per merge.
 const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
 
-/// The result with the `records` of the merged 3D Objects: every component a side changed
-/// against the common state, the records to write against the target, `id-counters.json`
-/// with the highest counter of each prefix of the three states, and the kernel's check of
-/// the target with these records.
-pub(super) fn result(
+/// The result before its repairs: its 3D Objects and the components with a Validation Error
+/// in it, against which a repair is given and kept.
+pub(super) struct Unfixed {
+    records: Records,
+    errors: BTreeSet<String>,
+}
+
+impl Unfixed {
+    /// The check of the result `records` by the kernel.
+    pub(super) fn of(
+        target_snapshot: &ProjectSnapshot,
+        sides: [&Side; 3],
+        records: Records,
+    ) -> Self {
+        let report = validate_project(&target_snapshot.with_changes(&changed_records(
+            target_snapshot,
+            sides,
+            &records,
+        )));
+        let errors = report
+            .diagnostics_of(ValidationSeverity::Error)
+            .filter_map(|error| error.project_entity_id())
+            .map(str::to_string)
+            .collect();
+        Self { records, errors }
+    }
+
+    pub(super) fn contains(&self, entity_id: &str) -> bool {
+        self.records.contains_key(entity_id)
+    }
+
+    pub(super) fn has_error(&self, entity_id: &str) -> bool {
+        self.contains(entity_id) && self.errors.contains(entity_id)
+    }
+
+    /// Whether `fix` applies to the component `entity_id` of the result.
+    pub(super) fn check_fix(
+        &self,
+        target_snapshot: &ProjectSnapshot,
+        sides: [&Side; 3],
+        entity_id: &str,
+        fix: MergeFix,
+    ) -> Result<(), ProjectKernelError> {
+        apply_fix(
+            target_snapshot,
+            sides,
+            &mut self.records.clone(),
+            entity_id,
+            fix,
+        )
+    }
+
+    /// The records of the result with the `fixes` of components that still have an error
+    /// applied one after the other, and the fixes applied.
+    pub(super) fn fixed(
+        &self,
+        target_snapshot: &ProjectSnapshot,
+        sides: [&Side; 3],
+        fixes: &[(String, MergeFix)],
+    ) -> (Records, Vec<(String, MergeFix)>) {
+        let mut records = self.records.clone();
+        let mut applied = Vec::new();
+        for (entity_id, fix) in fixes {
+            if self.has_error(entity_id)
+                && apply_fix(target_snapshot, sides, &mut records, entity_id, *fix).is_ok()
+            {
+                applied.push((entity_id.clone(), *fix));
+            }
+        }
+        (records, applied)
+    }
+}
+
+/// Applies `fix` to the component `entity_id` of `records`: „Einpassen“ and „Verschieben…“
+/// through the commands of the openings on the result as a project, „Weglassen“ takes the
+/// component and its subblocks away.
+fn apply_fix(
+    target_snapshot: &ProjectSnapshot,
+    sides: [&Side; 3],
+    records: &mut Records,
+    entity_id: &str,
+    fix: MergeFix,
+) -> Result<(), ProjectKernelError> {
+    let snapshot =
+        || target_snapshot.with_changes(&changed_records(target_snapshot, sides, records));
+    let changes = match fix {
+        MergeFix::Fit => fit_openings(&snapshot(), &[entity_id.to_string()])?,
+        MergeFix::Move { center_distance } => move_openings(
+            &snapshot(),
+            &[OpeningMove {
+                entity_id: entity_id.to_string(),
+                center_distance,
+            }],
+        )?,
+        MergeFix::Omit => {
+            for id in descendants(entity_id, records) {
+                records.remove(&id);
+            }
+            records.remove(entity_id);
+            return Ok(());
+        }
+    };
+    for change in changes {
+        let Some(text) = change.after() else {
+            continue;
+        };
+        let Some(record) = records
+            .values_mut()
+            .find(|record| record.path == change.path())
+        else {
+            continue;
+        };
+        record.json = serde_json::from_str(text).map_err(|error| {
+            ProjectKernelError::invalid_change(format!(
+                "the repaired record of {entity_id} is no JSON: {error}"
+            ))
+        })?;
+        record.text = Some(text.to_string());
+    }
+    Ok(())
+}
+
+/// The records to write against the target for the result `records`: its 3D Objects and
+/// `id-counters.json` with the highest counter of each prefix of the three states.
+fn changed_records(
     target_snapshot: &ProjectSnapshot,
     [base, target, incoming]: [&Side; 3],
+    records: &Records,
+) -> Vec<ChangedRecord> {
+    let mut changed_records = object_records(target_snapshot, &target.records, records);
+    let mut counters = BTreeMap::new();
+    for side in [base, target, incoming] {
+        for (prefix, counter) in &side.counters {
+            let highest = counters.entry(prefix.clone()).or_insert(0);
+            *highest = (*highest).max(*counter);
+        }
+    }
+    if counters != target.counters {
+        changed_records.push(ChangedRecord::new(
+            target_snapshot,
+            ID_COUNTERS_RECORD,
+            Some(counters_text(target_snapshot, &counters)),
+        ));
+    }
+    changed_records.sort_by(|left, right| left.path().cmp(right.path()));
+    changed_records
+}
+
+/// The result with the `records` of the merged 3D Objects and their `fixes`: every component
+/// a side changed against the common state, the records to write against the target,
+/// `id-counters.json` with the highest counter of each prefix of the three states, and the
+/// kernel's check of the target with these records.
+pub(super) fn result(
+    target_snapshot: &ProjectSnapshot,
+    sides: [&Side; 3],
     base_records: &Records,
     records: &Records,
     state: &MergeState,
+    fixes: Vec<(String, MergeFix)>,
 ) -> MergeResult {
     let changed: BTreeSet<&String> = state
         .step1
@@ -64,27 +217,26 @@ pub(super) fn result(
         })
         .collect();
 
-    let mut changed_records = object_records(target_snapshot, &target.records, records);
-    let mut counters = BTreeMap::new();
-    for side in [base, target, incoming] {
-        for (prefix, counter) in &side.counters {
-            let highest = counters.entry(prefix.clone()).or_insert(0);
-            *highest = (*highest).max(*counter);
-        }
-    }
-    if counters != target.counters {
-        changed_records.push(ChangedRecord::new(
-            target_snapshot,
-            ID_COUNTERS_RECORD,
-            Some(counters_text(target_snapshot, &counters)),
-        ));
-    }
-    changed_records.sort_by(|left, right| left.path().cmp(right.path()));
+    let changed_records = changed_records(target_snapshot, sides, records);
     let report = validate_project(&target_snapshot.with_changes(&changed_records));
+    let mut fixable: Vec<String> = report
+        .diagnostics_of(ValidationSeverity::Error)
+        .filter_map(|error| error.project_entity_id())
+        .filter(|id| {
+            records
+                .get(*id)
+                .is_some_and(|record| record.host().is_some())
+        })
+        .map(str::to_string)
+        .collect();
+    fixable.sort();
+    fixable.dedup();
     MergeResult {
         entries,
         report,
         records: changed_records,
+        fixes,
+        fixable,
     }
 }
 
@@ -198,7 +350,17 @@ pub(super) fn finish(
         answers: ProvenanceAnswers {
             step1: answers(&state.step1),
             step2: answers(&state.step2),
-            fixes: Vec::new(),
+            fixes: result
+                .fixes
+                .iter()
+                .map(|(entity_id, fix)| {
+                    let mut json = json!({ "entityId": entity_id, "fix": fix.provenance_word() });
+                    if let MergeFix::Move { center_distance } = fix {
+                        json["centerDistanceAlongHost"] = json!(center_distance);
+                    }
+                    json
+                })
+                .collect(),
         },
     };
     let path = PathBuf::from(format!(
@@ -220,8 +382,8 @@ pub(super) fn finish(
 
 /// „Merge <source> in <target>“; after an empty line one line per answer that was not
 /// „behalten“ or „übernehmen“ and one per contradiction („- wall-001 parameters.height: wie
-/// variante“); after another the Validation Warnings of the result under `Warnungen:`, as
-/// the Model Commit lists them.
+/// variante“) and per repair of the result; after another the Validation Warnings of the result
+/// under `Warnungen:`, as the Model Commit lists them.
 fn commit_message(info: &MergeInfo, state: &MergeState) -> String {
     let mut message = format!("Merge {} in {}\n", info.source, info.target);
     let listed: String = state
@@ -246,6 +408,12 @@ fn commit_message(info: &MergeInfo, state: &MergeState) -> String {
                 .collect::<Vec<_>>(),
             _ => Vec::new(),
         })
+        .chain(state.result().into_iter().flat_map(|result| {
+            result
+                .fixes
+                .iter()
+                .map(|(entity_id, fix)| format!("- {entity_id}: {}\n", fix.listed()))
+        }))
         .collect();
     if !listed.is_empty() {
         message.push('\n');
@@ -290,7 +458,8 @@ struct MergeProvenance<'a> {
 struct ProvenanceAnswers {
     step1: Vec<ProvenanceAnswer>,
     step2: Vec<ProvenanceAnswer>,
-    /// The repairs of the result (#369).
+    /// The repairs of the result: `entityId` and `fix` (`fit`, `move`, `omit`), for `move`
+    /// with `centerDistanceAlongHost`.
     fixes: Vec<Value>,
 }
 

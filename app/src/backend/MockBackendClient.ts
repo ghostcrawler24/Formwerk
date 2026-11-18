@@ -59,6 +59,7 @@ import type {
   ModelBranch,
   SwitchChoice,
   MergeAnswer,
+  MergeFix,
   MergeScenes,
   MergeState,
 } from "./BackendClient";
@@ -844,6 +845,11 @@ export class MockBackendClient implements BackendClient {
   /** „Alle ohne Widerspruch übernehmen“ (#363). */
   mergeTakeAllWithoutConflict(): Promise<Result<MergeState, ErrorMessage>> {
     return this.#query((project) => orFailure(project.mergeTakeAllWithoutConflict()));
+  }
+
+  /** Repairs a component in the result of the merge (#369), see {@link MockProject.mergeFix}. */
+  mergeFix(entityId: string, fix: MergeFix): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeFix(entityId, fix)));
   }
 
   /**

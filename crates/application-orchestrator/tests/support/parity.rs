@@ -223,6 +223,9 @@ fn play_merge(
         "mergeTakeAllWithoutConflict" => orchestrator
             .merge_take_all_without_conflict()
             .map(merge_view),
+        "mergeFix" => orchestrator
+            .merge_fix(&arg::<String>(args, 0), arg(args, 1))
+            .map(merge_view),
         "mergeFinish" => orchestrator.merge_finish().map(|state| state_view(&state)),
         "mergeAbort" => {
             orchestrator.merge_abort();

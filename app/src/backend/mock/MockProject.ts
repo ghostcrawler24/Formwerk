@@ -13,6 +13,7 @@ import type {
   ErrorMessage,
   HistoryCommit,
   MergeAnswer,
+  MergeFix,
   MergeScenes,
   MergeState,
   ModelBranch,
@@ -33,7 +34,7 @@ import {
   branchNotDeletable,
   switchBlocked,
 } from "./Branches";
-import { MockMerge } from "./Merge";
+import { MockMerge, NOT_DONE } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
@@ -620,6 +621,14 @@ export class MockProject {
     return this.#merge?.scenes(storeyId) ?? NO_MERGE;
   }
 
+  /** Repairs a component with an error in the result of the merge (#369), see `MockMerge.fix`. */
+  mergeFix(entityId: string, fix: MergeFix): MergeState | string {
+    if (this.#merge === null) {
+      return NO_MERGE;
+    }
+    return this.#merge.fix(entityId, fix) ?? this.#merge.state();
+  }
+
   /**
    * „Merge abschließen“ (#363), like `Orchestrator::merge_finish`: the result becomes the state
    * of the project in the merge commit `commitId` with both branches as parents, without Undo
@@ -632,7 +641,7 @@ export class MockProject {
     }
     const state = merge.state();
     if (state.result === null) {
-      return "Der Merge lässt sich erst abschließen, wenn Schritt 1 und Schritt 2 fertig sind.";
+      return NOT_DONE;
     }
     const errors = state.result.report.filter(({ severity }) => severity === "error").length;
     if (errors > 0) {

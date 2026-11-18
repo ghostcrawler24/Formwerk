@@ -1,15 +1,18 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 
 import type {
   ErrorMessage,
   MergeAnswer,
   MergeEntry,
   MergeEntryStatus,
+  MergeFix,
+  MergeResult,
   MergeResultOperation,
   MergeState,
   ParameterChange,
   ParameterConflict,
   ParameterState,
+  ProjectDiagnostic,
   ProjectState,
   ProjectStorey,
   Result,
@@ -52,6 +55,13 @@ const RESULT_WORDS: Record<MergeResultOperation, string> = {
   unchanged: "gleich geblieben",
 };
 
+/** How the result names a repair (#369). */
+const FIX_WORDS: Record<MergeFix["kind"], string> = {
+  fit: "eingepasst",
+  move: "verschoben",
+  omit: "weggelassen",
+};
+
 /**
  * The tab „Merge <Quelle> → <Ziel>“ (#363, ADR 0016): the merge of a Model Branch into the
  * current one that runs in the core. The step bar shows step 1 (the changes of the target,
@@ -60,8 +70,11 @@ const RESULT_WORDS: Record<MergeResultOperation, string> = {
  * decided; after an answer the first step still open is shown. A contradiction in step 2 shows
  * both values per parameter with „wie <Ziel>“ and „wie <Quelle>“ (#365); until each is answered
  * the result stays greyed out. The result lists the components
- * against the common state and the core's check; „Merge abschließen“ (greyed out while it has an
- * error) writes it and hands the project state to `onFinished`. „Abbrechen“ forgets the merge
+ * against the common state and the core's check, each error at a subblock with its repairs
+ * „Einpassen“, „Verschieben…“ (asks for the distance along the wall) and „Weglassen“ (#369), the
+ * repairs applied and the notes of the core (a repair dropped after an answer); „Merge
+ * abschließen“ (greyed out while it has an error) writes it and hands the project state to
+ * `onFinished`. „Abbrechen“ forgets the merge
  * (`onAborted`); nothing was written. Every answer of the core goes to `onMergeChanged`; a
  * refusal stands in the tab until the next try. Above the steps the three floor plans of the
  * Storeys `storeys` (#368, {@link MergePlans}); the current entry of the step shown (the one
@@ -240,6 +253,13 @@ export function MergeTab({
             </div>
           </>
         ) : null}
+        {merge.notes.length === 0 ? null : (
+          <ul className="merge-notes" aria-label="Hinweise">
+            {merge.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        )}
         {shown === "result" && merge.result !== null ? (
           <>
             <p className="merge-hint">Das Ergebnis, verglichen mit dem gemeinsamen Stand.</p>
@@ -260,7 +280,23 @@ export function MergeTab({
                     {diagnostic.entityId === null
                       ? diagnostic.message
                       : `${diagnostic.entityId}: ${diagnostic.message}`}
+                    {repairsAt(merge.result!, index) ? (
+                      <MergeRepairs
+                        entityId={diagnostic.entityId!}
+                        busy={busy}
+                        onFix={(fix) =>
+                          void answer(() => backend.mergeFix(diagnostic.entityId!, fix))
+                        }
+                      />
+                    ) : null}
                   </li>
+                ))}
+              </ul>
+            )}
+            {merge.result.fixes.length === 0 ? null : (
+              <ul className="merge-fixes" aria-label="Nachbesserungen">
+                {merge.result.fixes.map(({ entityId, fix }) => (
+                  <li key={entityId}>{`${entityId} ${FIX_WORDS[fix.kind]}`}</li>
                 ))}
               </ul>
             )}
@@ -288,6 +324,99 @@ export function MergeTab({
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * Whether the diagnostic `index` of the check of `result` carries the repairs: the first error
+ * of a subblock the core can repair.
+ */
+function repairsAt(result: MergeResult, index: number): boolean {
+  const isFixable = (diagnostic: ProjectDiagnostic) =>
+    diagnostic.severity === "error" &&
+    diagnostic.entityId !== null &&
+    result.fixable.includes(diagnostic.entityId);
+  const diagnostic = result.report[index];
+  return (
+    isFixable(diagnostic) &&
+    result.report.findIndex(
+      (other) => isFixable(other) && other.entityId === diagnostic.entityId,
+    ) === index
+  );
+}
+
+/**
+ * The repairs of the subblock `entityId` in the result: „Einpassen“, „Verschieben…“ (opens the
+ * field „Abstand entlang der Wand“, in metres, a comma allowed) and „Weglassen“.
+ */
+function MergeRepairs({
+  entityId,
+  busy,
+  onFix,
+}: {
+  entityId: string;
+  busy: boolean;
+  onFix: (fix: MergeFix) => void;
+}) {
+  const [distance, setDistance] = useState<string | null>(null);
+  const centre = distance === null ? NaN : Number(distance.trim().replace(",", "."));
+  const move = (event: FormEvent) => {
+    event.preventDefault();
+    if (distance !== null && distance.trim() !== "" && Number.isFinite(centre)) {
+      onFix({ kind: "move", centerDistance: centre });
+    }
+  };
+  return (
+    <>
+      <div className="merge-repairs" role="group" aria-label={`Nachbessern von ${entityId}`}>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => onFix({ kind: "fit" })}
+        >
+          Einpassen
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => setDistance((open) => (open === null ? "" : null))}
+        >
+          Verschieben…
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => onFix({ kind: "omit" })}
+        >
+          Weglassen
+        </button>
+      </div>
+      {distance === null ? null : (
+        <form className="merge-move" aria-label={`${entityId} verschieben`} onSubmit={move}>
+          <label>
+            Abstand entlang der Wand
+            <input
+              className="field-input"
+              type="text"
+              inputMode="decimal"
+              value={distance}
+              onChange={(event) => setDistance(event.target.value)}
+            />
+          </label>
+          <span className="merge-unit">m</span>
+          <button
+            type="submit"
+            className="btn"
+            disabled={busy || distance.trim() === "" || !Number.isFinite(centre)}
+          >
+            Verschieben
+          </button>
+        </form>
+      )}
+    </>
   );
 }
 

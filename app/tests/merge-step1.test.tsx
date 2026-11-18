@@ -174,6 +174,7 @@ function merge(step1: MergeEntry[]): MergeState {
     step1Done: step1.every(({ status }) => status.status === "decided" || status.status === "dropped"),
     step2Done: false,
     result: null,
+    notes: [],
   };
 }
 

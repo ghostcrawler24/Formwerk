@@ -549,6 +549,18 @@ async mergeTakeAllWithoutConflict() : Promise<Result<MergeState, ErrorMessage>> 
 }
 },
 /**
+ * „Einpassen“, „Verschieben…“ or „Weglassen“ in the result of the merge (#369): repairs
+ * the component `entity_id` with its Validation Error and answers with the merge.
+ */
+async mergeFix(entityId: string, fix: MergeFix) : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_fix", { entityId, fix }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Merge abschließen“ (#363): writes the result, makes the merge commit „Merge <Quelle>
  * in <Ziel>“ with both branches as parents and loads the project again, as switching does
  * (the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“).
@@ -2640,6 +2652,10 @@ export type LineTypeScale =
  */
 export type MergeAnswer = "keep" | "revert" | "take" | "skip" | "target" | "incoming"
 /**
+ * A repair the result of a merge applies.
+ */
+export type MergeAppliedFix = { entityId: string; fix: MergeFix }
+/**
  * An entry of step 1 or step 2: one component a branch created, changed or deleted.
  */
 export type MergeEntry = { 
@@ -2704,6 +2720,23 @@ export type MergeEntryStatus =
  */
 { status: "dropped"; host: string }
 /**
+ * A repair of a component with a Validation Error in the result of a merge (#369).
+ */
+export type MergeFix = 
+/**
+ * „Einpassen“: the window or door is fitted into its wall.
+ */
+{ kind: "fit" } | 
+/**
+ * „Verschieben…“: the centre of the window or door moves to `centerDistance` along its
+ * wall („Abstand entlang der Wand“, in metres).
+ */
+{ kind: "move"; centerDistance: number } | 
+/**
+ * „Weglassen“: the component drops out of the result with its subblocks.
+ */
+{ kind: "omit" }
+/**
  * How a component of a [`MergeScene`] differs from the common state.
  */
 export type MergeMark = { entityId: string; change: MergeMarkChange; 
@@ -2730,7 +2763,15 @@ report: ProjectDiagnostic[];
 /**
  * Whether „Merge abschließen“ may run: the result has no Validation Error.
  */
-canFinish: boolean }
+canFinish: boolean; 
+/**
+ * The repairs applied to the result, in the order given (#369).
+ */
+fixes: MergeAppliedFix[]; 
+/**
+ * The subblocks with a Validation Error in the result, which `mergeFix` repairs.
+ */
+fixable: string[] }
 /**
  * A component in the result of a merge against the common state.
  */
@@ -2811,7 +2852,11 @@ step2: MergeEntry[]; step1Done: boolean; step2Done: boolean;
 /**
  * The result, once both steps are done.
  */
-result: MergeResult | null }
+result: MergeResult | null; 
+/**
+ * What the last answer or repair dropped, e.g. a repair whose error is gone (#369).
+ */
+notes: string[] }
 /**
  * One Model Branch of the open project.
  */

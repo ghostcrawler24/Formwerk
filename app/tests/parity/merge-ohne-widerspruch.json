@@ -607,7 +607,8 @@
           ],
           "step1Done": false,
           "step2Done": false,
-          "result": null
+          "result": null,
+          "notes": []
         }
       }
     },
@@ -681,7 +682,8 @@
           ],
           "step1Done": false,
           "step2Done": false,
-          "result": null
+          "result": null,
+          "notes": []
         }
       }
     },
@@ -756,7 +758,8 @@
           ],
           "step1Done": true,
           "step2Done": false,
-          "result": null
+          "result": null,
+          "notes": []
         }
       }
     },
@@ -865,8 +868,11 @@
               }
             ],
             "report": [],
-            "canFinish": true
-          }
+            "canFinish": true,
+            "fixes": [],
+            "fixable": []
+          },
+          "notes": []
         }
       }
     },

@@ -9,13 +9,17 @@
  * is a state of the mock: each component as the side its record comes from has it, a wall
  * changed by both sides with the values of both. A deletion against a change (#366) is one
  * question at the topmost deleted component; the mock has no joins to bring back.
+ * The repairs of the result (#369: fit, move, omit) apply to that state after each new
+ * derivation, like `outcome.rs`.
  */
 
 import type {
   JsonValue,
   MergeAnswer,
+  MergeAppliedFix,
   MergeEntry,
   MergeEntryStatus,
+  MergeFix,
   MergeMark,
   MergeResultEntry,
   MergeScene,
@@ -26,7 +30,11 @@ import type {
   SceneWall,
   StoreyScene,
 } from "../bindings";
+import { roundCoordinate } from "../../plan/WallPlan";
+import { fittedOpening } from "./changes/FitOpenings";
 import type { MockProjectState } from "./MockProject";
+import { findOpening } from "./OpeningSettings";
+import { openingEnds } from "./Openings";
 import { derivedState, rebuiltMesh } from "./Scene";
 import { mockRecords, parameterChanges, sameJson, type MockRecord } from "./WorkingChanges";
 
@@ -63,12 +71,27 @@ export const STEP_ONE_FIRST = "Erst Schritt 1 abschließen.";
 /** Between the key of an entry and the path of a contradiction in the key of an answer (#365). */
 const PARAMETER = "|";
 
+/** The core's message while a step is open, for the finish and for a repair. */
+export const NOT_DONE =
+  "Der Merge lässt sich erst abschließen, wenn Schritt 1 und Schritt 2 fertig sind.";
+
+/** The result before its repairs: its state and the components with an error in it. */
+interface Unfixed {
+  readonly state: MockProjectState;
+  readonly ids: ReadonlySet<string>;
+  readonly errors: ReadonlySet<string>;
+}
+
 /** A merge of the incoming branch `source` into the current branch `target`. */
 export class MockMerge {
   readonly #sides: MockMergeSides;
   readonly #records: Record<Origin, Records>;
   /** The answers, `t:<key>` for step 1, `i:<key>` for step 2. */
   readonly #answers = new Map<string, MergeAnswer>();
+  /** The repairs of the result by component, in the order given (#369). */
+  #fixes: MergeAppliedFix[] = [];
+  /** What the last answer or repair dropped. */
+  #notes: string[] = [];
 
   constructor(
     readonly source: string,
@@ -127,6 +150,7 @@ export class MockMerge {
     if (stepOne) {
       this.#dropStaleStep2Answers();
     }
+    this.#dropStaleFixes();
     return null;
   }
 
@@ -138,6 +162,7 @@ export class MockMerge {
       }
     }
     this.#dropStaleStep2Answers();
+    this.#dropStaleFixes();
   }
 
   /** „Alle ohne Widerspruch übernehmen“, once step 1 is done. */
@@ -151,6 +176,29 @@ export class MockMerge {
         this.#answers.set(`i:${entry.key}`, "take");
       }
     }
+    this.#dropStaleFixes();
+  }
+
+  /**
+   * „Einpassen“, „Verschieben…“ or „Weglassen“ of the component `entityId` with an error in
+   * the result, in place of an earlier repair of it, like `MergeSession::fix`; the core's
+   * message if it is refused, `null` otherwise.
+   */
+  fix(entityId: string, fix: MergeFix): string | null {
+    const { unfixed } = this.#derive();
+    if (unfixed === null) {
+      return NOT_DONE;
+    }
+    if (!unfixed.ids.has(entityId) || !unfixed.errors.has(entityId)) {
+      return `${entityId} hat im Ergebnis keinen Fehler.`;
+    }
+    const fixed = withFix(unfixed.state, entityId, fix);
+    if (typeof fixed === "string") {
+      return `${entityId} lässt sich so nicht nachbessern: ${fixed}`;
+    }
+    this.#fixes = [...this.#fixes.filter((other) => other.entityId !== entityId), { entityId, fix }];
+    this.#notes = [];
+    return null;
   }
 
   /** The state of the mock the result makes; `null` while a step is open. */
@@ -218,6 +266,28 @@ export class MockMerge {
     };
   }
 
+  /** Drops, with a note, the repairs whose component has no error or is gone; see `fix`. */
+  #dropStaleFixes(): void {
+    this.#notes = [];
+    const { unfixed } = this.#derive();
+    if (unfixed === null) {
+      return;
+    }
+    const notes: string[] = [];
+    this.#fixes = this.#fixes.filter(({ entityId: id, fix }) => {
+      const why = !unfixed.ids.has(id)
+        ? "fehlt im Ergebnis"
+        : !unfixed.errors.has(id)
+          ? "hat im Ergebnis keinen Fehler mehr"
+          : null;
+      if (why !== null) {
+        notes.push(`„${FIX_LABELS[fix.kind]}“ an ${id} entfällt: ${id} ${why}.`);
+      }
+      return why === null;
+    });
+    this.#notes = notes;
+  }
+
   /** Drops the answers of step 2 whose entry or contradiction the changed step 1 took away. */
   #dropStaleStep2Answers(): void {
     const keys = new Set(
@@ -233,7 +303,11 @@ export class MockMerge {
     }
   }
 
-  #derive(): { state: MergeState; result: MockProjectState | null } {
+  #derive(): {
+    state: MergeState;
+    result: MockProjectState | null;
+    unfixed: Unfixed | null;
+  } {
     const { base, target, incoming } = this.#records;
     const step1 = withStatus(sideEntries(base, target), this.#answers, "t:", removesInStep1);
     const afterStep1 = targetAfterStep1(base, target, step1);
@@ -243,16 +317,42 @@ export class MockMerge {
     const step2Done = step1Done && step2.every(decided);
     let result: MockProjectState | null = null;
     let view: MergeState["result"] = null;
+    let unfixed: Unfixed | null = null;
     if (step2Done) {
       const records = resultRecords(base, afterStep1, incoming, step2);
-      result = resultState(this.#sides, target, records);
+      const unfixedState = resultState(this.#sides, target, records);
+      unfixed = {
+        state: unfixedState,
+        ids: new Set(mockRecords(unfixedState).keys()),
+        errors: errorsOf(unfixedState),
+      };
+      let fixedState: MockProjectState = unfixedState;
+      const fixes: MergeAppliedFix[] = [];
+      for (const applied of this.#fixes) {
+        const fixed: MockProjectState | string = unfixed.errors.has(applied.entityId)
+          ? withFix(fixedState, applied.entityId, applied.fix)
+          : "no error";
+        if (typeof fixed !== "string") {
+          fixedState = fixed;
+          fixes.push(applied);
+        }
+      }
+      result = fixedState;
+      // A repaired result compares by its own records, like the kernel's records of it.
+      const resultRecordsOf: Map<string, ResultRecord> =
+        fixes.length === 0 ? records : objects(fixedState, "target");
       const shown = new Set([...step1, ...step2].flatMap((entry) => entry.shown));
       // Checked like the kernel checks the project after a change.
-      const report = derivedState(result, new Map(), "all", NO_HISTORY).diagnostics;
+      const report = derivedState(fixedState, new Map(), "all", NO_HISTORY).diagnostics;
+      const errors = errorsOf(fixedState);
       view = {
-        entries: [...shown].sort(order).flatMap((id) => resultEntry(id, base, records)),
+        entries: [...shown].sort(order).flatMap((id) => resultEntry(id, base, resultRecordsOf)),
         report,
         canFinish: !report.some(({ severity }) => severity === "error"),
+        fixes,
+        fixable: [...errors]
+          .filter((id) => mockRecords(fixedState).get(id)?.hostId != null)
+          .sort(order),
       };
     }
     return {
@@ -264,8 +364,10 @@ export class MockMerge {
         step1Done,
         step2Done,
         result: view,
+        notes: [...this.#notes],
       },
       result,
+      unfixed,
     };
   }
 }
@@ -316,6 +418,76 @@ function notTakenAsIn(base: Records, side: Records, step2: readonly MergeEntry[]
     }
   }
   return records;
+}
+
+/** The names of the repairs in the core's notes. */
+const FIX_LABELS: Record<MergeFix["kind"], string> = {
+  fit: "Einpassen",
+  move: "Verschieben",
+  omit: "Weglassen",
+};
+
+/** The components with a Validation Error in `state`, as the kernel checks it. */
+function errorsOf(state: MockProjectState): Set<string> {
+  return new Set(
+    derivedState(state, new Map(), "all", NO_HISTORY)
+      .diagnostics.filter(({ severity }) => severity === "error")
+      .flatMap(({ entityId }) => (entityId === null ? [] : [entityId])),
+  );
+}
+
+/**
+ * `state` with `fix` of the component `entityId`, like `outcome.rs`: an opening fitted into
+ * its wall or moved along it without checking the change, or the component dropped with its
+ * subblocks. The kernel's message for a repair that does not apply.
+ */
+function withFix(state: MockProjectState, entityId: string, fix: MergeFix): MockProjectState | string {
+  if (fix.kind === "omit") {
+    const records = new Map(
+      [...mockRecords(state)].map(([id, record]) => [id, { record, origin: "target" as const }]),
+    );
+    const gone = new Set([entityId, ...descendants(entityId, records)]);
+    const parameters = new Map(state.parameters);
+    for (const id of gone) {
+      parameters.delete(id);
+    }
+    const scenes = state.project.scenes.map((scene) => ({
+      ...scene,
+      walls: scene.walls.filter((wall) => !gone.has(wall.entityId)),
+      meshes: scene.meshes.filter((mesh) => !gone.has(mesh.entityId)),
+      slabs: scene.slabs?.filter((slab) => !gone.has(slab.entityId)),
+      openings: scene.openings?.filter((opening) => !gone.has(opening.entityId)),
+    }));
+    const geometryHints = state.project.geometryHints.filter((hint) => !gone.has(hint.entityId));
+    return { ...state, project: { ...state.project, scenes, geometryHints }, parameters };
+  }
+  const found = findOpening(state, entityId);
+  if (found === null) {
+    return `invalid change: ${entityId} is no window or door of the project`;
+  }
+  const wall = found.scene.walls.find((candidate) => candidate.entityId === found.opening.hostId);
+  if (wall === undefined) {
+    return `invalid change: ${entityId} and its wall cannot be read to fit it into the wall`;
+  }
+  let opening = found.opening;
+  if (fix.kind === "fit") {
+    opening = fittedOpening(opening, wall);
+  } else {
+    if (!Number.isFinite(fix.centerDistance)) {
+      return `invalid change: the centre of ${entityId} must be finite, not ${fix.centerDistance}`;
+    }
+    const centre = roundCoordinate(fix.centerDistance);
+    opening = { ...opening, centerDistance: centre, ends: openingEnds(wall, centre, opening.width) };
+  }
+  const scenes = state.project.scenes.map((scene) =>
+    scene.openings === undefined || scene.openings === null
+      ? scene
+      : {
+          ...scene,
+          openings: scene.openings.map((other) => (other.entityId === entityId ? opening : other)),
+        },
+  );
+  return { ...state, project: { ...state.project, scenes } };
 }
 
 /** The 3D Objects of `state`, by ID. */

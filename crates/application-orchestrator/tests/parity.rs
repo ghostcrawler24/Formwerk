@@ -3751,3 +3751,39 @@ fn merge_grundrisse() {
         ],
     );
 }
+
+#[test]
+fn merge_ergebnis_nachbessern() {
+    check_parity(
+        "merge-ergebnis-nachbessern",
+        "Ergebnis prüfen und nachbessern (#369): eine 4 m lange Wand mit einem Fenster bei 2 m,          Model Commit; in variante endet die Wand bei 3 m, in main sitzt das Fenster bei 3.2 m,          je committet. Im Ergebnis des Merge ragt das Fenster heraus: ein Fehler, der den          Abschluss sperrt; die Wand hat keinen Fehler zum Nachbessern. „Einpassen“ behebt ihn,          dann geht der Abschluss.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Wand mit Fenster", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "moveCorner",
+                json!([{ "corner": { "wallId": "wall-001", "end": "end" }, "target": [3.0, 0.0] }]),
+            ),
+            call("modelCommit", json!(["Kürzer", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 3.2 }]]),
+            ),
+            call("modelCommit", json!(["Fenster ans Ende", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("mergeFix", json!(["wall-001", { "kind": "omit" }])),
+            call("mergeFix", json!(["window-001", { "kind": "fit" }])),
+            call("mergeFinish", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}

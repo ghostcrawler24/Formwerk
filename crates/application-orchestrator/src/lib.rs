@@ -110,8 +110,8 @@ pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use merge::{
-    MergeAnswer, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeResult, MergeResultEntry,
-    MergeResultOperation, MergeState, ParameterConflict,
+    MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
+    MergeResult, MergeResultEntry, MergeResultOperation, MergeState, ParameterConflict,
 };
 pub use merge_scene::{MergeMark, MergeMarkChange, MergeScene, MergeScenes};
 pub use model_commit::ModelCommit;
