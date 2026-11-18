@@ -73,7 +73,7 @@ fn summarizes_asset_reference_changes_as_entities_not_raw_diffs() {
 
     let summary = summarize_project_change(&before, &after);
     let asset = entry(&summary, "asset-chair-001");
-    let chair = entry(&summary, "chair-instance-001");
+    let chair = entry(&summary, "generic-chair-001");
 
     assert_eq!(asset.entity_kind(), EntityKind::Asset);
     assert_eq!(asset.operation(), ChangeOperation::Created);
@@ -87,7 +87,7 @@ fn summarizes_asset_reference_changes_as_entities_not_raw_diffs() {
     assert_eq!(chair.operation(), ChangeOperation::Created);
     assert_eq!(
         chair.summary(),
-        "Created 3D Object chair-instance-001 referencing Asset asset-chair-001"
+        "Created 3D Object generic-chair-001 referencing Asset asset-chair-001"
     );
 }
 

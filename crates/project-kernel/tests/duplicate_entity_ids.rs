@@ -301,6 +301,13 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
     assert_eq!(
         diagnostic_tuples(&report),
         [
+            // The column is named `shared` on purpose, which is no `column-` ID (#356).
+            (
+                Error,
+                Some(Path::new("objects/shared/object.json")),
+                Some("shared"),
+                "3D Object id shared must begin with column- like every column"
+            ),
             (
                 Error,
                 Some(Path::new("storeys.json")),

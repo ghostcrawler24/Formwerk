@@ -41,6 +41,11 @@ pub trait ComponentModule: Sync {
     /// The kind whose 3D Objects the module describes.
     fn kind(&self) -> ComponentKind;
 
+    /// The prefix the ID of every 3D Object of the kind begins with, before the hyphen, e.g.
+    /// `wall` for `wall-007`; the key of its counter in `id-counters.json`. An ID that does
+    /// not begin with it is the Validation Error `idPrefixMismatch`.
+    fn id_prefix(&self) -> &'static str;
+
     /// Its checks across records as short German sentences for the AI and other agents, e.g.
     /// „Die Öffnung muss ganz in ihrer Wand liegen.“ (#286): what blocks a change of one of
     /// its components besides its own fields. Every kind names at least one.

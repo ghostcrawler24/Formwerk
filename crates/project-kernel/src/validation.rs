@@ -493,6 +493,7 @@ fn validate_object_records(
         validate_object_id(record, json, diagnostics);
         validate_object_cad_references(record, json, snapshot, diagnostics);
         validate_object_type(record, json, diagnostics);
+        validate_id_prefix(record, json, diagnostics);
         validate_object_role(record, json, diagnostics);
         validate_role_compatibility(record, json, diagnostics);
         validate_storey_references(record, json, &storey_ids, diagnostics);
@@ -538,6 +539,34 @@ fn validate_object_id(
                 format!("3D Object id {id} must match its stable object record filename"),
             ));
         }
+    }
+}
+
+/// The ID of an object begins with the prefix of its kind and a hyphen (#356); a kind
+/// without a module is reported by [`validate_object_type`] already.
+fn validate_id_prefix(
+    record: &ProjectRecord,
+    json: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let (Some(id), Some(module)) = (
+        string_field(json, "id"),
+        component_module(&ComponentKind::of_record(json)),
+    ) else {
+        return;
+    };
+    let prefix = module.id_prefix();
+    if !id.starts_with(&format!("{prefix}-")) {
+        diagnostics.push(
+            ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!(
+                    "3D Object id {id} must begin with {prefix}- like every {}",
+                    ComponentKind::of_record(json).record_text()
+                ),
+            )
+            .with_code("idPrefixMismatch"),
+        );
     }
 }
 

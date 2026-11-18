@@ -81,7 +81,7 @@ fn validate_command_reports_missing_asset_references_deterministically() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "Validation failed.\nobjects/chair-instance-001/object.json: error: Project Entity chair-instance-001: genericObject chair-instance-001 references missing Asset asset-missing\n"
+        "Validation failed.\nobjects/generic-chair-001/object.json: error: Project Entity generic-chair-001: genericObject generic-chair-001 references missing Asset asset-missing\n"
     );
 }
 

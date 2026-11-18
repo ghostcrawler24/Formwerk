@@ -29,6 +29,10 @@ impl ComponentModule for Window {
         ComponentKind::Window
     }
 
+    fn id_prefix(&self) -> &'static str {
+        "window"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",

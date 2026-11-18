@@ -1,9 +1,9 @@
 {
-  "id": "chair-instance-001",
+  "id": "generic-box-001",
   "recordSchemaVersion": 1,
   "type": "genericObject",
   "role": "block",
-  "name": "Chair Instance With Missing Asset",
+  "name": "Primitive Box",
   "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
@@ -12,9 +12,8 @@
     "coordinateFrame": "project"
   },
   "parameters": {
-    "kind": "assetReference",
-    "assetRef": "asset-missing",
-    "scale": [1.0, 1.0, 1.0],
-    "rotation": [0.0, 0.0, 0.0, 1.0]
+    "kind": "primitive",
+    "primitiveType": "box",
+    "size": [1.0, 1.0, 1.0]
   }
 }

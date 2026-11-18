@@ -19,6 +19,10 @@ impl ComponentModule for Column {
         ComponentKind::Column
     }
 
+    fn id_prefix(&self) -> &'static str {
+        "column"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Stütze steht auf einem Base Storey des Projekts (references.baseStorey).",

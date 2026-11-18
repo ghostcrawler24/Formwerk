@@ -279,12 +279,12 @@ fn what_sits_in_a_window_that_goes_into_the_new_wall_goes_into_its_folder_as_wel
         )
     };
     fixture.write(
-        "objects/wall-001/sash-001.json",
-        subblock("sash-001", "window-001"),
+        "objects/wall-001/window-sash-001.json",
+        subblock("window-sash-001", "window-001"),
     );
     fixture.write(
-        "objects/wall-001/handle-001.json",
-        subblock("handle-001", "sash-001"),
+        "objects/wall-001/window-handle-001.json",
+        subblock("window-handle-001", "window-sash-001"),
     );
 
     let outcome = apply_change(fixture.path(), &split_wall("wall-001", 1.2, [1.2, 1.0])).unwrap();
@@ -303,8 +303,14 @@ fn what_sits_in_a_window_that_goes_into_the_new_wall_goes_into_its_folder_as_wel
             .map(|path| path.to_string_lossy().replace('\\', "/"))
             .collect::<Vec<_>>()
     };
-    assert_eq!(paths_of("sash-001"), ["objects/wall-002/sash-001.json"]);
-    assert_eq!(paths_of("handle-001"), ["objects/wall-002/handle-001.json"]);
+    assert_eq!(
+        paths_of("window-sash-001"),
+        ["objects/wall-002/window-sash-001.json"]
+    );
+    assert_eq!(
+        paths_of("window-handle-001"),
+        ["objects/wall-002/window-handle-001.json"]
+    );
 }
 
 /// Error messages of the report of `outcome`.

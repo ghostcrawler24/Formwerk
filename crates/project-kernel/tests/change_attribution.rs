@@ -543,8 +543,8 @@ fn mixed_changes_order_by_operation_then_record_path_then_entity_id() {
         r#"{"id":"z-asset","recordSchemaVersion":1,"type":"importedAsset","name":"Before"}"#,
     );
     fixture.write(
-        "objects/a-deleted/object.json",
-        WALL.replace("wall-001", "a-deleted"),
+        "objects/wall-a-deleted/object.json",
+        WALL.replace("wall-001", "wall-a-deleted"),
     );
     // Reverse input order of the deleted and created Storeys deliberately: ties are
     // ordered by identity, not by position within the shared Project Record.
@@ -572,7 +572,7 @@ fn mixed_changes_order_by_operation_then_record_path_then_entity_id() {
         "assets/a-created/asset.json",
         r#"{"id":"a-created","recordSchemaVersion":1,"type":"importedAsset"}"#,
     );
-    fs::remove_file(fixture.path().join("objects/a-deleted/object.json")).unwrap();
+    fs::remove_file(fixture.path().join("objects/wall-a-deleted/object.json")).unwrap();
     fixture.write(
         "storeys.json",
         json!({
@@ -606,7 +606,7 @@ fn mixed_changes_order_by_operation_then_record_path_then_entity_id() {
             (Created, "Created Asset a-created"),
             (Created, "Created Storey storey-a-created"),
             (Created, "Created Storey storey-z-created"),
-            (Deleted, "Deleted 3D Object a-deleted"),
+            (Deleted, "Deleted 3D Object wall-a-deleted"),
             (Deleted, "Deleted Storey storey-a-deleted"),
             (Deleted, "Deleted Storey storey-z-deleted"),
         ]
@@ -625,7 +625,7 @@ fn mixed_changes_order_by_operation_then_record_path_then_entity_id() {
             (None, Some(Path::new("assets/a-created/asset.json"))),
             (None, storeys),
             (None, storeys),
-            (Some(Path::new("objects/a-deleted/object.json")), None),
+            (Some(Path::new("objects/wall-a-deleted/object.json")), None),
             (storeys, None),
             (storeys, None),
         ]

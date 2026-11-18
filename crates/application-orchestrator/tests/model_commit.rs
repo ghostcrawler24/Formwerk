@@ -226,6 +226,25 @@ fn a_project_with_a_validation_error_blocks_the_model_commit() {
 }
 
 #[test]
+fn an_id_that_does_not_fit_its_type_blocks_the_model_commit() {
+    let user_data = UserDataFolder::new();
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/window-001/object.json",
+        MINIMAL_WALL.replace("wall-001", "window-001"),
+    );
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.open_project(fixture.path()).unwrap();
+    set_test_author(fixture.path());
+
+    assert_eq!(
+        orchestrator.model_commit("Falsches Präfix"),
+        Err(OrchestratorError::CommitBlocked { error_count: 1 })
+    );
+    assert_no_commit(fixture.path());
+}
+
+#[test]
 fn a_validation_error_written_after_opening_still_blocks_the_model_commit() {
     // The commit records the folder as it is, so the kernel checks the folder, not the
     // state from opening.

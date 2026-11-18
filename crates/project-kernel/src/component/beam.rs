@@ -19,6 +19,10 @@ impl ComponentModule for Beam {
         ComponentKind::Beam
     }
 
+    fn id_prefix(&self) -> &'static str {
+        "beam"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Der Unterzug steht auf einem Base Storey des Projekts (references.baseStorey).",

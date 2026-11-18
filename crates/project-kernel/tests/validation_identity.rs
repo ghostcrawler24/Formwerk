@@ -14,11 +14,11 @@ fn identity_mismatch_fixture() -> ProjectFixture {
     );
     fixture.write(
         "objects/stable-block-folder/object.json",
-        r#"{"id":"block-record-id","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[0,1,0],[4,1,0]]},"parameters":{"height":2.8,"thickness":0.24}}"#,
+        r#"{"id":"wall-record-id","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[0,1,0],[4,1,0]]},"parameters":{"height":2.8,"thickness":0.24}}"#,
     );
     fixture.write(
         "objects/wall-001/stable-subblock-filename.json",
-        r#"{"id":"subblock-record-id","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":1}}"#,
+        r#"{"id":"window-record-id","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":1}}"#,
     );
     fixture.write(
         "views/stable-view-folder/view.json",
@@ -63,14 +63,14 @@ fn validation_preserves_project_record_identity_diagnostics() {
             (
                 Error,
                 Some(Path::new("objects/stable-block-folder/object.json")),
-                Some("block-record-id"),
-                "3D Object id block-record-id must match its stable object folder",
+                Some("wall-record-id"),
+                "3D Object id wall-record-id must match its stable object folder",
             ),
             (
                 Error,
                 Some(Path::new("objects/wall-001/stable-subblock-filename.json")),
-                Some("subblock-record-id"),
-                "3D Object id subblock-record-id must match its stable object record filename",
+                Some("window-record-id"),
+                "3D Object id window-record-id must match its stable object record filename",
             ),
             (
                 Error,

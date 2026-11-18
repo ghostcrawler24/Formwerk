@@ -1,9 +1,9 @@
 {
-  "id": "primitive-box-001",
+  "id": "generic-chair-001",
   "recordSchemaVersion": 1,
   "type": "genericObject",
   "role": "block",
-  "name": "Primitive Box",
+  "name": "Chair Instance",
   "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
@@ -12,8 +12,9 @@
     "coordinateFrame": "project"
   },
   "parameters": {
-    "kind": "primitive",
-    "primitiveType": "box",
-    "size": [1.0, 1.0, 1.0]
+    "kind": "assetReference",
+    "assetRef": "asset-chair-001",
+    "scale": [1.0, 1.0, 1.0],
+    "rotation": [0.0, 0.0, 0.0, 1.0]
   }
 }

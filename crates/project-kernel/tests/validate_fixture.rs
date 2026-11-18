@@ -209,7 +209,7 @@ fn project_kernel_interface_loads_assets_and_generic_object_asset_references() {
 
     let chair_entry = snapshot
         .index()
-        .entity("chair-instance-001")
+        .entity("generic-chair-001")
         .expect("genericObject should be indexed by Project Entity ID");
     assert_eq!(
         chair_entry.asset_references(),
@@ -228,7 +228,7 @@ fn project_kernel_interface_loads_assets_and_generic_object_asset_references() {
 fn validation_reports_missing_generic_object_asset_references() {
     assert_invalid_fixture_reports(
         "invalid-missing-asset-reference",
-        "genericObject chair-instance-001 references missing Asset asset-missing",
+        "genericObject generic-chair-001 references missing Asset asset-missing",
     );
 }
 

@@ -47,6 +47,10 @@ impl ComponentModule for Slab {
         ComponentKind::Slab
     }
 
+    fn id_prefix(&self) -> &'static str {
+        "slab"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.",

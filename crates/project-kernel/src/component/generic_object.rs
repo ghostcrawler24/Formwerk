@@ -20,6 +20,10 @@ impl ComponentModule for GenericObject {
         ComponentKind::GenericObject
     }
 
+    fn id_prefix(&self) -> &'static str {
+        "generic"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Freeform steht auf einem Base Storey des Projekts (references.baseStorey).",
