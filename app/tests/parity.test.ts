@@ -48,7 +48,8 @@ const GOLDEN_FILES = import.meta.glob<GoldenFile>("./parity/*.json", {
 /**
  * A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`,
  * `modelCommit` and `workingChanges` with their own data (#357), the Model Branches with
- * theirs and `switchBranch` with a project state (#360).
+ * theirs and `switchBranch` with a project state (#360); `deleteBranch` answers with the Model
+ * Branches, `unmergedCommits` with a number (#361).
  */
 type Played = (...args: unknown[]) => Promise<Result<unknown, ErrorMessage>>;
 
@@ -67,13 +68,13 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
-        : call === "branches" || call === "createBranch"
+        : call === "branches" || call === "createBranch" || call === "deleteBranch"
           ? branchesView(data as ModelBranch[])
           : call === "history"
             ? historyView(data as HistoryCommit[])
             : call === "switchBranch"
               ? stateView(data as ProjectState)
-              : call === "workingChanges" || data === null
+              : call === "workingChanges" || call === "unmergedCommits" || data === null
                 ? data
                 : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });

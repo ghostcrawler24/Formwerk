@@ -9,8 +9,7 @@ import type {
   WorkingChanges,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useLayoutContract } from "../layout/contract";
-import { MODEL_COMMIT_DIALOG, onModelCommitted } from "./ModelCommitDialog";
+import { onModelCommitted, useOpenModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
 /** How an entry names what happened to its component. */
@@ -53,7 +52,7 @@ export function GitWorkingChanges({
 }) {
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
-  const contract = useLayoutContract();
+  const openModelCommit = useOpenModelCommit();
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   // Counts the Model Commits made, which load the list anew: a commit changes no project state.
   const [commits, setCommits] = useState(0);
@@ -83,7 +82,7 @@ export function GitWorkingChanges({
     <button
       type="button"
       className="btn"
-      onClick={() => contract.openDialog(MODEL_COMMIT_DIALOG)}
+      onClick={() => openModelCommit()}
     >
       Commit…
     </button>

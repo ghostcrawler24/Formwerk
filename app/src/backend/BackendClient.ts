@@ -84,7 +84,7 @@ export type {
 
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { RenovationFilter } from "./bindings";
-export type { HistoryCommit, ModelBranch } from "./bindings";
+export type { HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type {
   ChangedEntityKind,
   ChangeValidation,

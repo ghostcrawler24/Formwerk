@@ -451,11 +451,38 @@ async history(offset: number, limit: number) : Promise<Result<HistoryCommit[], E
  * „Wechseln“ (#360): makes `name` the current branch and loads the project again from
  * its last commit, as opening does: the Undo Steps are empty, an open AI Change Set
  * lapses with „Branch gewechselt“, the Zwischenablage stays. Working Changes block it
- * (the message says so); answers with the state of the project on the other branch.
+ * (the message says so) unless `choice` says what to do with them (#361): `commit` makes
+ * a Model Commit first (a failing one cancels the switch), `discard` puts the folder back
+ * to the last commit, new files included, but not `.cache/`. Answers with the state of
+ * the project on the other branch.
  */
-async switchBranch(name: string) : Promise<Result<ProjectState, ErrorMessage>> {
+async switchBranch(name: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("switch_branch", { name }) };
+    return { status: "ok", data: await TAURI_INVOKE("switch_branch", { name, choice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Löschen“ (#361): deletes the branch `name`, never the current one or `main` (the
+ * message says so). Answers with the Model Branches after it.
+ */
+async deleteBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_branch", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * How many commits of the branch `name` stand in no other branch (#361): the ones that
+ * are lost if it is deleted, for the question before.
+ */
+async unmergedCommits(name: string) : Promise<Result<number, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unmerged_commits", { name }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3982,6 +4009,21 @@ export type SuppliedCadAttribute = { name: string;
  * The values a new entry from it starts with, its name among them.
  */
 values: ObjectParameter[] }
+/**
+ * What „Wechseln“ does with Working Changes (#361), chosen in the dialog „Du hast Änderungen,
+ * die nicht committet sind“ (the third way, „Abbrechen“, is no call).
+ */
+export type SwitchChoice = 
+/**
+ * „Erst committen“: makes a Model Commit with this title and description on the branch
+ * the changes were made on, then switches.
+ */
+{ kind: "commit"; title: string; description: string } | 
+/**
+ * „Verwerfen und wechseln“: puts the project folder back to the last commit, new files
+ * included, then switches.
+ */
+{ kind: "discard" }
 /**
  * A table with fixed rows, shown as a grid of fields, one per row: no row is added,
  * removed or moved. Each field shows the value of its row's column `label`, which does not

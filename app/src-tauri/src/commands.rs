@@ -25,7 +25,7 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
-use application_orchestrator::{HistoryCommit, ModelBranch};
+use application_orchestrator::{HistoryCommit, ModelBranch, SwitchChoice};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
@@ -339,8 +339,21 @@ backend_commands! {
     /// „Wechseln“ (#360): makes `name` the current branch and loads the project again from
     /// its last commit, as opening does: the Undo Steps are empty, an open AI Change Set
     /// lapses with „Branch gewechselt“, the Zwischenablage stays. Working Changes block it
-    /// (the message says so); answers with the state of the project on the other branch.
-    fn switch_branch(name: String) -> Result<ProjectState, ErrorMessage> => switch_branch(&name);
+    /// (the message says so) unless `choice` says what to do with them (#361): `commit` makes
+    /// a Model Commit first (a failing one cancels the switch), `discard` puts the folder back
+    /// to the last commit, new files included, but not `.cache/`. Answers with the state of
+    /// the project on the other branch.
+    fn switch_branch(name: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => switch_branch(&name, choice);
+
+    /// „Löschen“ (#361): deletes the branch `name`, never the current one or `main` (the
+    /// message says so). Answers with the Model Branches after it.
+    fn delete_branch(name: String) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => delete_branch(&name);
+
+    /// How many commits of the branch `name` stand in no other branch (#361): the ones that
+    /// are lost if it is deleted, for the question before.
+    fn unmerged_commits(name: String) -> Result<u32, ErrorMessage> => unmerged_commits(&name);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

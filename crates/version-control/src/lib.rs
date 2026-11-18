@@ -84,6 +84,26 @@ pub trait VersionControl {
         offset: usize,
         limit: usize,
     ) -> Result<Vec<CommitInfo>, VersionControlError>;
+
+    /// Puts the project folder back to the last commit of the current branch: changed and
+    /// deleted files are written as the commit has them, files that are new since then are
+    /// removed. Files that `.gitignore` excludes, like `.cache/`, are never touched. The
+    /// branch and its commits stay as they are. Before the first commit there is nothing to
+    /// go back to, so the folder stays as it is.
+    fn discard_working_changes(&self, project_folder: &Path) -> Result<(), VersionControlError>;
+
+    /// Deletes the branch `name`; its commits stay in the repository, but no branch holds
+    /// them any more unless another one does. The current branch is not deleted
+    /// ([`VersionControlError::BranchIsCurrent`]).
+    fn delete_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError>;
+
+    /// How many commits of the branch `name` stand in no other branch: the ones that are lost
+    /// with it if it is deleted.
+    fn unmerged_commits(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<usize, VersionControlError>;
 }
 
 /// One commit in [`VersionControl::history`].
@@ -237,6 +257,11 @@ pub enum VersionControlError {
         /// The branch that was to become the current one.
         branch: String,
     },
+    /// The current branch is not deleted; nothing was changed.
+    BranchIsCurrent {
+        /// The name as given.
+        name: String,
+    },
     /// A branch could not be read, created or switched to.
     Branch {
         /// The project folder.
@@ -289,6 +314,10 @@ impl fmt::Display for VersionControlError {
             Self::WorkingChangesBlockSwitch { branch } => write!(
                 formatter,
                 "Der Branch „{branch}“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+            ),
+            Self::BranchIsCurrent { name } => write!(
+                formatter,
+                "Der Branch „{name}“ ist der aktuelle und lässt sich nicht löschen."
             ),
             Self::Branch { folder, message } => write!(
                 formatter,

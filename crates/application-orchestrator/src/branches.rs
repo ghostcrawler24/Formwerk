@@ -3,7 +3,7 @@
 //! the state of the other branch into the project folder; the orchestrator then loads the
 //! project again (see [`Orchestrator::reload_after_checkout`]).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use version_control::{BranchInfo, CommitInfo, VersionControlError};
 
 use crate::ai::Lapse;
@@ -31,6 +31,8 @@ pub struct HistoryCommit {
     /// Names of the branches that point at this commit, sorted.
     pub branches: Vec<String>,
 }
+/// The branch of a new project, which is never deleted.
+const DEFAULT_BRANCH: &str = "main";
 
 /// One Model Branch of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -42,6 +44,24 @@ pub struct ModelBranch {
     pub commit_id: Option<String>,
     /// Whether it is the current branch, the one the project folder shows.
     pub current: bool,
+}
+
+/// What „Wechseln“ does with Working Changes (#361), chosen in the dialog „Du hast Änderungen,
+/// die nicht committet sind“ (the third way, „Abbrechen“, is no call).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SwitchChoice {
+    /// „Erst committen“: makes a Model Commit with this title and description on the branch
+    /// the changes were made on, then switches.
+    Commit {
+        /// Title of the Model Commit.
+        title: String,
+        /// Description of the Model Commit; may be empty.
+        description: String,
+    },
+    /// „Verwerfen und wechseln“: puts the project folder back to the last commit, new files
+    /// included, then switches.
+    Discard,
 }
 
 impl Orchestrator {
@@ -111,12 +131,23 @@ impl Orchestrator {
     /// „Wechseln“: makes `name` the current branch and loads the project again from the
     /// state of its last commit, as opening it does: the Undo Steps are empty, an open AI
     /// Change Set lapses with „Branch gewechselt“, and the Zwischenablage and the choices of
-    /// the session stay. Working Changes block it; nothing else changes then.
+    /// the session stay.
+    ///
+    /// Working Changes block it, unless `choice` says what to do with them (#361): `Commit`
+    /// makes a Model Commit first, with the checks of every Model Commit; if it fails, its
+    /// error is the answer and nothing is switched. `Discard` puts the folder back to the
+    /// last commit first. Without Working Changes, `choice` does nothing.
     ///
     /// The AI Change Set lapses first, so its Provenance Log is written on the branch it was
-    /// made on: that file is a Working Change and blocks the switch like any other.
-    /// Switching to the current branch changes nothing.
-    pub fn switch_branch(&mut self, name: &str) -> Result<ProjectState, OrchestratorError> {
+    /// made on: that file is a Working Change like any other. It blocks the switch, goes into
+    /// the commit of `Commit`, and is one of the new files `Discard` removes: a proposal that
+    /// lapsed with the branch it was made on leaves no trace once the user threw that
+    /// branch's changes away. Switching to the current branch changes nothing.
+    pub fn switch_branch(
+        &mut self,
+        name: &str,
+        choice: Option<SwitchChoice>,
+    ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         let branches = self
             .version_control
@@ -137,16 +168,54 @@ impl Orchestrator {
             .has_working_changes(&folder)
             .map_err(version_control_error)?
         {
-            return Err(version_control_error(
-                VersionControlError::WorkingChangesBlockSwitch {
-                    branch: name.to_string(),
-                },
-            ));
+            match choice {
+                None => {
+                    return Err(version_control_error(
+                        VersionControlError::WorkingChangesBlockSwitch {
+                            branch: name.to_string(),
+                        },
+                    ));
+                }
+                Some(SwitchChoice::Commit { title, description }) => {
+                    self.model_commit(&title, &description)?;
+                }
+                Some(SwitchChoice::Discard) => self
+                    .version_control
+                    .discard_working_changes(&folder)
+                    .map_err(version_control_error)?,
+            }
         }
         self.version_control
             .switch_branch(&folder, name)
             .map_err(version_control_error)?;
         self.reload_after_checkout()
+    }
+
+    /// „Löschen“ of a branch (#361): deletes the branch `name`, which is neither the current
+    /// one nor `main`. Its commits are lost unless another branch holds them
+    /// ([`Orchestrator::unmerged_commits`] counts them, for the question before). Returns the
+    /// Model Branches after it.
+    pub fn delete_branch(&mut self, name: &str) -> Result<Vec<ModelBranch>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        if name == DEFAULT_BRANCH {
+            return Err(OrchestratorError::VersionControl {
+                message: format!("Der Branch „{name}“ lässt sich nicht löschen."),
+            });
+        }
+        self.version_control
+            .delete_branch(folder, name)
+            .map_err(version_control_error)?;
+        self.branches()
+    }
+
+    /// How many commits of the branch `name` stand in no other branch: the ones that are
+    /// lost with it if it is deleted (#361). `0` for a branch merged elsewhere.
+    pub fn unmerged_commits(&self, name: &str) -> Result<u32, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        self.version_control
+            .unmerged_commits(folder, name)
+            .map(|count| u32::try_from(count).unwrap_or(u32::MAX))
+            .map_err(version_control_error)
     }
 }
 

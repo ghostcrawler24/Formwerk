@@ -329,6 +329,73 @@ impl VersionControl for GitVersionControl {
         }
         Ok(commits)
     }
+
+    fn discard_working_changes(&self, project_folder: &Path) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(head) = head_commit(&repository).map_err(failed)? else {
+            return Ok(());
+        };
+        // Like `git reset --hard` plus `git clean -d`: tracked files are written as the commit
+        // has them (without filters, as a switch does), untracked ones are removed. Ignored
+        // files, `.cache/` among them, are neither: `remove_ignored` stays off.
+        repository
+            .checkout_tree(
+                head.as_object(),
+                Some(
+                    CheckoutBuilder::new()
+                        .force()
+                        .remove_untracked(true)
+                        .disable_filters(true),
+                ),
+            )
+            .map_err(failed)
+    }
+
+    fn delete_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(mut branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Err(VersionControlError::BranchMissing {
+                name: name.to_string(),
+            });
+        };
+        if branch.is_head() {
+            return Err(VersionControlError::BranchIsCurrent {
+                name: name.to_string(),
+            });
+        }
+        branch.delete().map_err(failed)
+    }
+
+    fn unmerged_commits(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<usize, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Err(VersionControlError::BranchMissing {
+                name: name.to_string(),
+            });
+        };
+        let mut walk = repository.revwalk().map_err(failed)?;
+        walk.push(branch.get().peel_to_commit().map_err(failed)?.id())
+            .map_err(failed)?;
+        // What the other branches reach does not count; `hide` takes their ancestors out too.
+        for entry in repository
+            .branches(Some(BranchType::Local))
+            .map_err(failed)?
+        {
+            let (other, _) = entry.map_err(failed)?;
+            if branch_name(&other).map_err(failed)? != name {
+                walk.hide(other.get().peel_to_commit().map_err(failed)?.id())
+                    .map_err(failed)?;
+            }
+        }
+        Ok(walk.count())
+    }
 }
 
 /// The last commit of the current branch; `None` before its first commit.

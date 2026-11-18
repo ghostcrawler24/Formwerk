@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
-use application_orchestrator::{ModelBranch, Orchestrator, OrchestratorError, ParameterSetting};
+use application_orchestrator::{
+    ModelBranch, Orchestrator, OrchestratorError, ParameterSetting, SwitchChoice,
+};
 use project_kernel::{ProvenanceDecision, load_project};
 
 mod support;
@@ -111,7 +113,7 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
         .unwrap();
     let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
 
-    let state = orchestrator.switch_branch("main").unwrap();
+    let state = orchestrator.switch_branch("main", None).unwrap();
 
     assert_eq!(walls_on(&state, &storey), ["wall-001"]);
     assert_eq!(state.undo, None);
@@ -139,7 +141,7 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
     );
 
     orchestrator.model_commit("Eingefügt", "").unwrap();
-    let state = orchestrator.switch_branch("variante").unwrap();
+    let state = orchestrator.switch_branch("variante", None).unwrap();
 
     assert_eq!(walls_on(&state, &storey), ["wall-001", "wall-002"]);
     assert_eq!(project_files(folder.path()), on_variante);
@@ -154,7 +156,7 @@ fn working_changes_block_the_switch_and_nothing_changes() {
     raise_wall_to_3_m(&mut orchestrator);
     let before = project_files(folder.path());
 
-    let error = orchestrator.switch_branch("main").unwrap_err();
+    let error = orchestrator.switch_branch("main", None).unwrap_err();
 
     assert_eq!(
         error.to_string(),
@@ -174,7 +176,7 @@ fn switching_to_an_unknown_branch_names_it() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
 
-    let error = orchestrator.switch_branch("gibtsnicht").unwrap_err();
+    let error = orchestrator.switch_branch("gibtsnicht", None).unwrap_err();
 
     assert_eq!(
         error.to_string(),
@@ -184,13 +186,263 @@ fn switching_to_an_unknown_branch_names_it() {
 
 /// The open AI Change Set lapses first, so its Provenance Log stays on the branch it was
 /// made on: the file is a Working Change of that branch, which blocks the switch until it
-/// is committed (#361 adds committing or discarding it in the dialog).
+/// is committed or discarded (#361: `SwitchChoice`).
 #[test]
 fn an_open_ai_change_set_lapses_with_branch_gewechselt_into_the_branch_it_was_made_on() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
     orchestrator.create_branch("variante").unwrap();
+    let mut orchestrator = with_an_open_ai_change_set(orchestrator);
+
+    let error = orchestrator.switch_branch("main", None).unwrap_err();
+
+    assert!(orchestrator.ai_open_set().is_none());
+    let logs = load_project(folder.path()).unwrap();
+    let [log] = logs.provenance_logs() else {
+        panic!("one Provenance Log: {:?}", logs.provenance_logs());
+    };
+    let entry = &log.entries()[0].result.entries[0];
+    assert_eq!(entry.decision, ProvenanceDecision::Rejected);
+    assert_eq!(
+        entry.message.as_deref(),
+        Some("verfallen: Branch gewechselt")
+    );
+    assert_eq!(
+        error.to_string(),
+        "Der Branch „main“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+    );
+    assert_eq!(current_branch(&orchestrator), "variante");
+
+    orchestrator
+        .model_commit("KI-Auftrag verfallen", "")
+        .unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert!(
+        load_project(folder.path())
+            .unwrap()
+            .provenance_logs()
+            .is_empty()
+    );
+}
+
+/// „Erst committen“: the Working Changes become a Model Commit on the branch they were made
+/// on, then the project loads the other one. Switching back finds them there.
+#[test]
+fn switching_with_commit_commits_the_working_changes_on_the_old_branch_first() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let on_main = project_files(folder.path());
+    orchestrator.create_branch("variante").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    let on_variante = project_files(folder.path());
+    let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
+
+    let state = orchestrator
+        .switch_branch(
+            "main",
+            Some(SwitchChoice::Commit {
+                title: "Wand höher".to_string(),
+                description: "Auf 3 m.".to_string(),
+            }),
+        )
+        .unwrap();
+
+    assert_eq!(walls_on(&state, &storey), ["wall-001"]);
+    assert_eq!(state.undo_steps, Vec::<String>::new());
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert_eq!(project_files(folder.path()), on_main);
+    assert_eq!(changed_entities(&orchestrator), Vec::<String>::new());
+
+    orchestrator.switch_branch("variante", None).unwrap();
+
+    assert_eq!(project_files(folder.path()), on_variante);
+    assert_ne!(on_variante, on_main);
+    assert_eq!(changed_entities(&orchestrator), Vec::<String>::new());
+}
+
+#[test]
+fn a_commit_that_fails_cancels_the_switch_and_keeps_the_working_changes() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    let before = project_files(folder.path());
+
+    let error = orchestrator
+        .switch_branch(
+            "main",
+            Some(SwitchChoice::Commit {
+                title: "  ".to_string(),
+                description: String::new(),
+            }),
+        )
+        .unwrap_err();
+
+    assert_eq!(error, OrchestratorError::EmptyCommitMessage);
+    assert_eq!(current_branch(&orchestrator), "variante");
+    assert_eq!(project_files(folder.path()), before);
+    assert_eq!(changed_entities(&orchestrator), ["wall-001"]);
+    assert_eq!(
+        orchestrator.project_state().unwrap().undo.as_deref(),
+        Some("Einstellungen ändern")
+    );
+}
+
+/// „Verwerfen und wechseln“: the folder goes back to the last commit of the old branch, also
+/// the new files, then the project loads the other branch. The Provenance Log of an AI Change
+/// Set that lapsed on the way is one of those new files and goes with them; `.cache/` stays.
+#[test]
+fn switching_with_discard_drops_the_working_changes_including_new_files() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let on_main = project_files(folder.path());
+    orchestrator.create_branch("variante").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    let mut orchestrator = with_an_open_ai_change_set(orchestrator);
+    std::fs::create_dir_all(folder.path().join(".cache")).unwrap();
+    std::fs::write(folder.path().join(".cache/kept.txt"), "bleibt").unwrap();
+
+    let state = orchestrator
+        .switch_branch("main", Some(SwitchChoice::Discard))
+        .unwrap();
+
+    assert_eq!(state.undo_steps, Vec::<String>::new());
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert_eq!(project_files(folder.path()), on_main);
+    assert!(
+        load_project(folder.path())
+            .unwrap()
+            .provenance_logs()
+            .is_empty()
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.path().join(".cache/kept.txt")).unwrap(),
+        "bleibt"
+    );
+    // `variante` itself did not change: back there the wall has the height of its commit.
+    orchestrator.switch_branch("variante", None).unwrap();
+    assert_eq!(project_files(folder.path()), on_main);
+    assert_eq!(changed_entities(&orchestrator), Vec::<String>::new());
+}
+
+#[test]
+fn a_choice_on_the_current_branch_changes_nothing() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    raise_wall_to_3_m(&mut orchestrator);
+    let before = project_files(folder.path());
+
+    orchestrator
+        .switch_branch("main", Some(SwitchChoice::Discard))
+        .unwrap();
+
+    assert_eq!(project_files(folder.path()), before);
+}
+
+#[test]
+fn a_choice_without_working_changes_commits_and_discards_nothing() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    let commit = head(&orchestrator);
+
+    orchestrator
+        .switch_branch(
+            "main",
+            Some(SwitchChoice::Commit {
+                title: "Nichts".to_string(),
+                description: String::new(),
+            }),
+        )
+        .unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert_eq!(head(&orchestrator), commit);
+}
+
+#[test]
+fn a_branch_is_deleted_and_the_list_shows_the_others() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let commit = head(&orchestrator);
+    orchestrator.create_branch("variante").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+
+    let branches = orchestrator.delete_branch("variante").unwrap();
+
+    assert_eq!(branches, [branch("main", &commit, true)]);
+    assert_eq!(orchestrator.branches().unwrap(), branches);
+}
+
+#[test]
+fn the_current_branch_and_main_are_not_deleted() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+
+    let current = orchestrator.delete_branch("variante").unwrap_err();
+    assert_eq!(
+        current.to_string(),
+        "Der Branch „variante“ ist der aktuelle und lässt sich nicht löschen."
+    );
+    let main = orchestrator.delete_branch("main").unwrap_err();
+    assert_eq!(
+        main.to_string(),
+        "Der Branch „main“ lässt sich nicht löschen."
+    );
+    orchestrator.switch_branch("main", None).unwrap();
+    let main = orchestrator.delete_branch("main").unwrap_err();
+    assert_eq!(
+        main.to_string(),
+        "Der Branch „main“ lässt sich nicht löschen."
+    );
+    let missing = orchestrator.delete_branch("gibtsnicht").unwrap_err();
+    assert_eq!(
+        missing.to_string(),
+        "Einen Branch „gibtsnicht“ gibt es nicht."
+    );
+
+    assert_eq!(orchestrator.branches().unwrap().len(), 2);
+}
+
+#[test]
+fn the_commits_that_stand_in_no_other_branch_are_counted_before_deleting() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    assert_eq!(orchestrator.unmerged_commits("variante").unwrap(), 0);
+    raise_wall_to_3_m(&mut orchestrator);
+    orchestrator.model_commit("Höher", "").unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 3.0], [4.0, 3.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Zweite Wand", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+
+    assert_eq!(orchestrator.unmerged_commits("variante").unwrap(), 2);
+    assert_eq!(orchestrator.unmerged_commits("main").unwrap(), 0);
+
+    orchestrator.delete_branch("variante").unwrap();
+
+    assert_eq!(orchestrator.branches().unwrap().len(), 1);
+}
+
+/// Runs a scripted AI order in Approval mode on `orchestrator`, which proposes a wall and
+/// leaves the AI Change Set open.
+fn with_an_open_ai_change_set(mut orchestrator: Orchestrator) -> Orchestrator {
     let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
     orchestrator.add_ai_provider(
         "fake",
@@ -215,40 +467,9 @@ fn an_open_ai_change_set_lapses_with_branch_gewechselt_into_the_branch_it_was_ma
         &AiCancel::new(),
     );
     assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
-    let mut orchestrator = orchestrator.into_inner().unwrap();
+    let orchestrator = orchestrator.into_inner().unwrap();
     assert!(orchestrator.ai_open_set().is_some());
-
-    let error = orchestrator.switch_branch("main").unwrap_err();
-
-    assert!(orchestrator.ai_open_set().is_none());
-    let logs = load_project(folder.path()).unwrap();
-    let [log] = logs.provenance_logs() else {
-        panic!("one Provenance Log: {:?}", logs.provenance_logs());
-    };
-    let entry = &log.entries()[0].result.entries[0];
-    assert_eq!(entry.decision, ProvenanceDecision::Rejected);
-    assert_eq!(
-        entry.message.as_deref(),
-        Some("verfallen: Branch gewechselt")
-    );
-    assert_eq!(
-        error.to_string(),
-        "Der Branch „main“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
-    );
-    assert_eq!(current_branch(&orchestrator), "variante");
-
     orchestrator
-        .model_commit("KI-Auftrag verfallen", "")
-        .unwrap();
-    orchestrator.switch_branch("main").unwrap();
-
-    assert_eq!(current_branch(&orchestrator), "main");
-    assert!(
-        load_project(folder.path())
-            .unwrap()
-            .provenance_logs()
-            .is_empty()
-    );
 }
 
 /// „Änderung vorschlagen“ of a wall from (0, 6) to (4, 6) on the Storey `storey`, as JSON for

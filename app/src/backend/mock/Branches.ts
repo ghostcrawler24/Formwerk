@@ -21,6 +21,16 @@ export function branchMissing(name: string): string {
   return `Einen Branch „${name}“ gibt es nicht.`;
 }
 
+/** The core's message for the branch `name` that is never deleted (`main`). */
+export function branchNotDeletable(name: string): string {
+  return `Der Branch „${name}“ lässt sich nicht löschen.`;
+}
+
+/** The core's message for the current branch `name`, which is not deleted. */
+export function branchIsCurrent(name: string): string {
+  return `Der Branch „${name}“ ist der aktuelle und lässt sich nicht löschen.`;
+}
+
 /** The core's message for a new branch before the first Model Commit. */
 export const NO_COMMIT_YET = "Ein neuer Branch braucht einen ersten Model Commit.";
 

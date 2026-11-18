@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useDialog, useLayoutContract } from "../layout/contract";
+import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
 
 /** The id of the dialog „Model Commit“ with the layout contract, and of its action. */
 export const MODEL_COMMIT_DIALOG = "model-commit";
@@ -22,24 +22,42 @@ function announceModelCommit(): void {
   commitListeners.forEach((listener) => listener());
 }
 
+/** What the dialog „Model Commit“ is opened for. */
+export interface ModelCommitTarget {
+  /**
+   * Called once the Model Commit is made, e.g. to switch the branch after „Erst committen…“
+   * (#361). Only this opening counts: the dialog opened again does not call it.
+   */
+  readonly afterCommit?: () => void;
+}
+
+/**
+ * Opens the dialog „Model Commit“, which {@link useModelCommitAction} registers, for the
+ * calling component. `afterCommit` is called once the commit is made; without it, nothing
+ * follows the commit.
+ */
+export function useOpenModelCommit(): (afterCommit?: () => void) => void {
+  const open = useOpenDialog<ModelCommitTarget>(MODEL_COMMIT_DIALOG);
+  return useCallback((afterCommit) => open({ afterCommit }), [open]);
+}
+
 /**
  * Offers „Model Commit“ as an action while the calling component is mounted, and registers
  * its dialog as {@link MODEL_COMMIT_DIALOG}, which hands its confirmation to `notify`: the
  * action opens it.
  */
 export function useModelCommitAction(notify: (message: string) => void): void {
-  const contract = useLayoutContract();
-  useDialog({
+  const open = useDialogFor<ModelCommitTarget>({
     id: MODEL_COMMIT_DIALOG,
     title: "Model Commit",
-    component: <ModelCommitDialog notify={notify} />,
+    component: (target) => <ModelCommitDialog notify={notify} target={target} />,
   });
   useAction({
     id: MODEL_COMMIT_DIALOG,
     icon: "commit",
     label: "Model Commit",
     title: "Den Stand des Projekts mit einer Nachricht festhalten",
-    run: () => contract.openDialog(MODEL_COMMIT_DIALOG),
+    run: () => open({}),
   });
 }
 
@@ -50,9 +68,16 @@ export function useModelCommitAction(notify: (message: string) => void): void {
  * the Model Commit through the backend; once it is made, the dialog closes and hands its
  * confirmation to `notify`, which shows it after the dialog is gone. When the core makes
  * none („Keine Änderungen“, Validation Errors, no author in the Git configuration), the
- * dialog stays open and shows the core's message. „Abbrechen“ closes it without a commit.
+ * dialog stays open and shows the core's message. „Abbrechen“ closes it without a commit. After
+ * a commit, `target.afterCommit` is called (#361).
  */
-export function ModelCommitDialog({ notify }: { notify: (message: string) => void }) {
+export function ModelCommitDialog({
+  notify,
+  target,
+}: {
+  notify: (message: string) => void;
+  target?: ModelCommitTarget;
+}) {
   const backend = useBackend();
   const contract = useLayoutContract();
   const [title, setTitle] = useState("");
@@ -76,6 +101,7 @@ export function ModelCommitDialog({ notify }: { notify: (message: string) => voi
         notify(`Model Commit „${title.trim()}“ erstellt.`);
         announceModelCommit();
         contract.closeDialog(MODEL_COMMIT_DIALOG);
+        target?.afterCommit?.();
         return;
       }
       setRefusal(result.error.message);

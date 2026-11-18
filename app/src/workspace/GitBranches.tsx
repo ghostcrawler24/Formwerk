@@ -1,12 +1,22 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import type { ModelBranch, ProjectState } from "../backend/BackendClient";
+import type { ModelBranch, ProjectState, SwitchChoice } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useDialog, useLayoutContract } from "../layout/contract";
+import { useDialog, useDialogFor, useLayoutContract } from "../layout/contract";
 import { ContextMenu } from "./ContextMenu";
+import { useOpenModelCommit } from "./ModelCommitDialog";
 
 /** The id of the dialog „Neuer Branch“ with the layout contract. */
 export const NEW_BRANCH_DIALOG = "new-branch";
+
+/** The id of the dialog „Du hast Änderungen, die nicht committet sind“ (#361). */
+export const SWITCH_CHANGES_DIALOG = "switch-with-changes";
+
+/** The id of the dialog „Branch löschen“ (#361). */
+export const DELETE_BRANCH_DIALOG = "delete-branch";
+
+/** The branch that is never deleted, as in the core. */
+const MAIN_BRANCH = "main";
 
 /** What a list of branches shows: nothing yet, the core's message, or the branches. */
 type Loaded =
@@ -48,8 +58,13 @@ function useBranches(project: ProjectState) {
  * {@link NEW_BRANCH_DIALOG}, which creates one from the current state; it becomes the current
  * one. The context menu of a branch offers „Wechseln“ (greyed out for the current one): the
  * core loads the project from the other branch, which `onChanged` hands to the workspace, so
- * the plans, 3D and every panel show it. When the core does not switch (Working Changes, …),
- * its message stands in the part until the next try.
+ * the plans, 3D and every panel show it. Working Changes do not block it for good (#361): the
+ * dialog {@link SWITCH_CHANGES_DIALOG} asks what to do with them, „Erst committen…“ (the dialog
+ * „Model Commit“, then the switch), „Verwerfen und wechseln“ (after one more question) or
+ * „Abbrechen“. When the core does not switch for another reason, its message stands in the
+ * part until the next try. „Löschen“ (greyed out for the current branch and for `main`) deletes
+ * a branch; if it has commits that stand in no other branch, the dialog
+ * {@link DELETE_BRANCH_DIALOG} asks first.
  */
 export function GitBranches({
   project,
@@ -80,13 +95,86 @@ export function GitBranches({
     component: <NewBranchDialog onCreated={created} />,
   });
 
-  async function switchTo(name: string) {
-    setRefusal(null);
-    const result = await backend.switchBranch(name);
+  const openModelCommit = useOpenModelCommit();
+
+  /**
+   * Switches to `name`, with `choice` for Working Changes; `null` is the answer „nothing
+   * yet“: if Working Changes block it, the dialog asks. Returns the core's message if the
+   * switch did not take place for another reason, and `null` otherwise.
+   */
+  async function trySwitch(name: string, choice: SwitchChoice | null): Promise<string | null> {
+    const result = await backend.switchBranch(name, choice);
     if (result.status === "ok") {
       onChanged(result.data);
+      return null;
+    }
+    if (choice === null) {
+      // The core's message is the same for every reason; Working Changes are asked for.
+      const changes = await backend.workingChanges();
+      if (changes.status === "ok" && changes.data.entries.length > 0) {
+        askAboutChanges(name);
+        return null;
+      }
+    }
+    return result.error.message;
+  }
+
+  async function switchTo(name: string) {
+    setRefusal(null);
+    setRefusal(await trySwitch(name, null));
+  }
+
+  // Before the first opening there is no branch to ask about; the dialog is not shown then.
+  const askAboutChanges = useDialogFor<string | undefined>({
+    id: SWITCH_CHANGES_DIALOG,
+    title: "Du hast Änderungen, die nicht committet sind",
+    component: (name) =>
+      name === undefined ? (
+        <></>
+      ) : (
+        <SwitchChangesDialog
+          branch={name}
+          onCommit={() => openModelCommit(() => void switchTo(name))}
+          onDiscard={() => trySwitch(name, { kind: "discard" })}
+        />
+      ),
+  });
+
+  async function deleteBranch(name: string) {
+    setRefusal(null);
+    const result = await backend.deleteBranch(name);
+    if (result.status === "ok") {
+      set(result.data);
     } else {
       setRefusal(result.error.message);
+    }
+  }
+
+  const askAboutDeleting = useDialogFor<{ name: string; commits: number } | undefined>({
+    id: DELETE_BRANCH_DIALOG,
+    title: "Branch löschen",
+    component: (target) =>
+      target === undefined ? (
+        <></>
+      ) : (
+        <DeleteBranchDialog
+          name={target.name}
+          commits={target.commits}
+          onDelete={() => deleteBranch(target.name)}
+        />
+      ),
+  });
+
+  /** „Löschen“: at once, or after the question if commits would be lost. */
+  async function tryDelete(name: string) {
+    setRefusal(null);
+    const unmerged = await backend.unmergedCommits(name);
+    if (unmerged.status !== "ok") {
+      setRefusal(unmerged.error.message);
+    } else if (unmerged.data > 0) {
+      askAboutDeleting({ name, commits: unmerged.data });
+    } else {
+      await deleteBranch(name);
     }
   }
 
@@ -138,11 +226,153 @@ export function GitBranches({
               disabled: menu.branch.current,
               run: () => void switchTo(menu.branch.name),
             },
+            {
+              id: "delete",
+              label: "Löschen",
+              disabled: menu.branch.current || menu.branch.name === MAIN_BRANCH,
+              run: () => void tryDelete(menu.branch.name),
+            },
           ]}
           onClose={() => setMenu(null)}
         />
       )}
     </>
+  );
+}
+
+/**
+ * The dialog {@link SWITCH_CHANGES_DIALOG} before a switch to `branch` that Working Changes
+ * block (#361): „Erst committen…“ (`onCommit`: the dialog gives way to „Model Commit“, which
+ * switches after the commit), „Verwerfen und wechseln“, which asks once more what is lost, and
+ * „Abbrechen“. The second question has „Verwerfen“ (`onDiscard` switches and drops the
+ * changes; it answers with the core's message if that did not work, which stays in the
+ * dialog) and „Zurück“.
+ */
+function SwitchChangesDialog({
+  branch,
+  onCommit,
+  onDiscard,
+}: {
+  branch: string;
+  onCommit: () => void;
+  onDiscard: () => Promise<string | null>;
+}) {
+  const contract = useLayoutContract();
+  const [confirming, setConfirming] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function discard() {
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const message = await onDiscard();
+      if (message === null) {
+        contract.closeDialog(SWITCH_CHANGES_DIALOG);
+      } else {
+        setRefusal(message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="dialog-ask">
+      {confirming ? (
+        <p>
+          Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich
+          verwerfen und zu „{branch}“ wechseln?
+        </p>
+      ) : (
+        <p>
+          Zu „{branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.
+        </p>
+      )}
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+      <div className="dialog-buttons">
+        {confirming ? (
+          <>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => void discard()}
+            >
+              Verwerfen
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirming(false)}>
+              Zurück
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn primary" onClick={onCommit}>
+              Erst committen…
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirming(true)}>
+              Verwerfen und wechseln
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => contract.closeDialog(SWITCH_CHANGES_DIALOG)}
+            >
+              Abbrechen
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The dialog {@link DELETE_BRANCH_DIALOG} before the branch `name` is deleted although
+ * `commits` of its commits stand in no other branch (#361): the question with „Löschen“
+ * (`onDelete`) and „Abbrechen“.
+ */
+function DeleteBranchDialog({
+  name,
+  commits,
+  onDelete,
+}: {
+  name: string;
+  commits: number;
+  onDelete: () => Promise<void>;
+}) {
+  const contract = useLayoutContract();
+  return (
+    <div className="dialog-ask">
+      <p>
+        {commits === 1
+          ? `${name} hat 1 Commit, der sonst nirgends steht. Trotzdem löschen?`
+          : `${name} hat ${commits} Commits, die sonst nirgends stehen. Trotzdem löschen?`}
+      </p>
+      <div className="dialog-buttons">
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            contract.closeDialog(DELETE_BRANCH_DIALOG);
+            void onDelete();
+          }}
+        >
+          Löschen
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => contract.closeDialog(DELETE_BRANCH_DIALOG)}
+        >
+          Abbrechen
+        </button>
+      </div>
+    </div>
   );
 }
 

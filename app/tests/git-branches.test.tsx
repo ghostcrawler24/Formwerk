@@ -12,6 +12,8 @@ import { findToolButton, showLeftPanels } from "./shellButtons";
 // markiert; „Neuer Branch…“ legt einen ab dem aktuellen Stand an (mit der Meldung des Kerns bei
 // einem ungültigen Namen), das Kontextmenü „Wechseln“ wechselt und lädt den Arbeitsbereich neu.
 // Der aktuelle Branch steht in der Statusleiste als Knopf, der das Panel Git zeigt.
+// Mit Working Changes fragt „Wechseln“ (#361): erst committen, verwerfen (mit Nachfrage) oder
+// abbrechen; „Löschen“ im Kontextmenü fragt nur bei Commits, die sonst nirgends stehen.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -171,7 +173,13 @@ test("„Wechseln“ loads the workspace with the state of the other branch, wit
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });
 
-test("Working Changes block „Wechseln“ with the core's message and nothing changes", async () => {
+const CHANGES_DIALOG = "Du hast Änderungen, die nicht committet sind";
+
+/**
+ * Musterhaus on the branch `variante`, with wall-002 deleted and not committed: Working
+ * Changes. Returns the backend and the plan.
+ */
+async function variantWithWorkingChanges() {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   await createBranch("variante");
@@ -181,14 +189,174 @@ test("Working Changes block „Wechseln“ with the core's message and nothing c
   fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
   fireEvent.keyDown(document.body, { key: "Delete" });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  return { backend, plan };
+}
+
+test("Working Changes make „Wechseln“ ask what to do, and „Abbrechen“ changes nothing", async () => {
+  const { backend, plan } = await variantWithWorkingChanges();
+  const switchBranch = vi.spyOn(backend, "switchBranch");
 
   await switchTo("main");
 
-  expect(await within(branchesPart()).findByRole("alert")).toHaveTextContent(
-    "Der Branch „main“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind.",
-  );
+  const dialog = await screen.findByRole("dialog", { name: CHANGES_DIALOG });
+  for (const name of ["Erst committen…", "Verwerfen und wechseln", "Abbrechen"]) {
+    expect(within(dialog).getByRole("button", { name })).toBeEnabled();
+  }
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(switchBranch).toHaveBeenCalledExactlyOnceWith("main", null);
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]);
   expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]);
+});
+
+test("„Erst committen…“ opens the Model Commit dialog and switches once the commit is made", async () => {
+  const { backend, plan } = await variantWithWorkingChanges();
+  const modelCommit = vi.spyOn(backend, "modelCommit");
+  await switchTo("main");
+  const question = await screen.findByRole("dialog", { name: CHANGES_DIALOG });
+
+  fireEvent.click(within(question).getByRole("button", { name: "Erst committen…" }));
+
+  const commit = await screen.findByRole("dialog", { name: "Model Commit" });
+  expect(modelCommit).not.toHaveBeenCalled();
+  fireEvent.change(within(commit).getByRole("textbox", { name: "Titel" }), {
+    target: { value: "Ohne Wand" },
+  });
+  fireEvent.click(within(commit).getByRole("button", { name: "Commit" }));
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Ohne Wand", "");
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]));
+  // The commit stays on variante.
+  await switchTo("variante");
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+});
+
+test("cancelling the Model Commit dialog does not switch, and a later commit does not either", async () => {
+  const { plan } = await variantWithWorkingChanges();
+  await switchTo("main");
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: CHANGES_DIALOG })).getByRole("button", {
+      name: "Erst committen…",
+    }),
+  );
+  const commit = await screen.findByRole("dialog", { name: "Model Commit" });
+  fireEvent.click(within(commit).getByRole("button", { name: "Abbrechen" }));
+  await waitFor(() => expect(commit).not.toBeInTheDocument());
+
+  // A commit from the topbar later on is just a commit.
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Model Commit" }));
+  const topbarCommit = await screen.findByRole("dialog", { name: "Model Commit" });
+  fireEvent.change(within(topbarCommit).getByRole("textbox", { name: "Titel" }), {
+    target: { value: "Später" },
+  });
+  fireEvent.click(within(topbarCommit).getByRole("button", { name: "Commit" }));
+
+  await waitFor(() => expect(topbarCommit).not.toBeInTheDocument());
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]);
+  expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]);
+});
+
+test("„Verwerfen und wechseln“ asks once more, then drops the changes and switches", async () => {
+  const { backend, plan } = await variantWithWorkingChanges();
+  const switchBranch = vi.spyOn(backend, "switchBranch");
+  await switchTo("main");
+  const question = await screen.findByRole("dialog", { name: CHANGES_DIALOG });
+
+  fireEvent.click(within(question).getByRole("button", { name: "Verwerfen und wechseln" }));
+
+  // Not yet: the second question names what is lost.
+  expect(await screen.findByText(/gehen verloren/)).toBeInTheDocument();
+  expect(switchBranch).toHaveBeenCalledExactlyOnceWith("main", null);
+  fireEvent.click(screen.getByRole("button", { name: "Zurück" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Verwerfen und wechseln" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Verwerfen" }));
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+  expect(switchBranch).toHaveBeenLastCalledWith("main", { kind: "discard" });
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]));
+  // variante itself is as it was committed: it has both walls.
+  await switchTo("variante");
+  await waitFor(async () =>
+    expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]),
+  );
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
+});
+
+/** Opens the context menu of the branch `name`; returns its item „Löschen“. */
+async function openDeleteItem(name: string): Promise<HTMLElement> {
+  const list = within(branchesPart()).getByRole("list", { name: "Branches" });
+  fireEvent.contextMenu(within(list).getByRole("button", { name }));
+  return await screen.findByRole("menuitem", { name: "Löschen" });
+}
+
+test("„Löschen“ is grey for the current branch and for main", async () => {
+  await openPlan(musterhausBackend());
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)"]));
+  await createBranch("variante");
+  await waitFor(async () =>
+    expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]),
+  );
+
+  expect(await openDeleteItem("variante")).toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  expect(await openDeleteItem("main")).toHaveAttribute("aria-disabled", "true");
+});
+
+test("a branch without commits of its own is deleted at once", async () => {
+  const backend = musterhausBackend();
+  const deleteBranch = vi.spyOn(backend, "deleteBranch");
+  await openPlan(backend);
+  await createBranch("variante");
+  await waitFor(async () =>
+    expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]),
+  );
+  await switchTo("main");
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]));
+
+  fireEvent.click(await openDeleteItem("variante"));
+
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)"]));
+  expect(deleteBranch).toHaveBeenCalledExactlyOnceWith("variante");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("a branch with commits that stand nowhere else is deleted only after the question", async () => {
+  const { backend, plan } = await variantWithWorkingChanges();
+  expect((await backend.modelCommit("Ohne Wand", "")).status).toBe("ok");
+  await switchTo("main");
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]));
+  const deleteBranch = vi.spyOn(backend, "deleteBranch");
+
+  fireEvent.click(await openDeleteItem("variante"));
+
+  const dialog = await screen.findByRole("dialog", { name: "Branch löschen" });
+  expect(dialog).toHaveTextContent(
+    "variante hat 1 Commit, der sonst nirgends steht. Trotzdem löschen?",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(deleteBranch).not.toHaveBeenCalled();
+  expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]);
+
+  fireEvent.click(await openDeleteItem("variante"));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Branch löschen" })).getByRole("button", {
+      name: "Löschen",
+    }),
+  );
+
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)"]));
+  expect(deleteBranch).toHaveBeenCalledExactlyOnceWith("variante");
 });
 
 test("the branch in the status bar shows the panel Git", async () => {

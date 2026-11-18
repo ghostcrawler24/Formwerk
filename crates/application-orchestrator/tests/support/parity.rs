@@ -119,11 +119,11 @@ fn play(
     }
     // The Model Branches (#360) answer without the IDs of their commits, which differ from
     // run to run; switching answers with the state of the project on the other branch.
-    if method == "branches" || method == "createBranch" {
-        let branches = if method == "branches" {
-            orchestrator.branches()
-        } else {
-            orchestrator.create_branch(&arg::<String>(args, 0))
+    if method == "branches" || method == "createBranch" || method == "deleteBranch" {
+        let branches = match method {
+            "branches" => orchestrator.branches(),
+            "createBranch" => orchestrator.create_branch(&arg::<String>(args, 0)),
+            _ => orchestrator.delete_branch(&arg::<String>(args, 0)),
         };
         return branches
             .map(|branches| branches_view(&branches))
@@ -139,8 +139,15 @@ fn play(
     }
     if method == "switchBranch" {
         return orchestrator
-            .switch_branch(&arg::<String>(args, 0))
+            .switch_branch(&arg::<String>(args, 0), arg(args, 1))
             .map(|state| state_view(&state))
+            .map_err(ErrorMessage::from);
+    }
+    // The commits of a branch that stand in no other one (#361) answer as a number.
+    if method == "unmergedCommits" {
+        return orchestrator
+            .unmerged_commits(&arg::<String>(args, 0))
+            .map(Value::from)
             .map_err(ErrorMessage::from);
     }
     let result = match method {

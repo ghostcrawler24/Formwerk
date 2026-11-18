@@ -3522,3 +3522,44 @@ fn verlauf() {
         ],
     );
 }
+
+#[test]
+fn branch_loeschen_und_wechseln_mit_working_changes() {
+    check_parity(
+        "branch-loeschen-wechseln-mit-changes",
+        "Wechseln mit Working Changes und Branch löschen (#361): Wand, Commit, Branch variante          mit zweiter Wand im Commit; zurück auf main mit einer Höhenänderung, die den Wechsel          sperrt; verwerfen wechselt und lässt main unverändert; ein Wechsel mit Commit hält die          Änderung auf variante fest; main und der aktuelle Branch lassen sich nicht löschen,          variante hat einen Commit, der sonst nirgends steht, und wird gelöscht.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("switchBranch", json!(["variante"])),
+            call("switchBranch", json!(["variante", { "kind": "discard" }])),
+            call("workingChanges", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call(
+                "switchBranch",
+                json!(["main", { "kind": "commit", "title": "Höher", "description": "" }]),
+            ),
+            call("workingChanges", json!([])),
+            call("switchBranch", json!(["main", { "kind": "discard" }])),
+            call("deleteBranch", json!(["main"])),
+            call("unmergedCommits", json!(["variante"])),
+            call("unmergedCommits", json!(["main"])),
+            call("switchBranch", json!(["variante"])),
+            call("deleteBranch", json!(["variante"])),
+            call("switchBranch", json!(["main"])),
+            call("deleteBranch", json!(["variante"])),
+            call("branches", json!([])),
+        ],
+    );
+}

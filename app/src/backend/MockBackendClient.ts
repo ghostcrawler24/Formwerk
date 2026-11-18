@@ -57,6 +57,7 @@ import type {
   WorkingChanges,
   HistoryCommit,
   ModelBranch,
+  SwitchChoice,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { mockComponentList } from "./MockComponents";
@@ -87,6 +88,7 @@ import {
   type MockIdCounters,
   type MockProjectState,
 } from "./mock/MockProject";
+import { branchMissing } from "./mock/Branches";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -697,40 +699,47 @@ export class MockBackendClient implements BackendClient {
 
   modelCommit(title: string, description: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return this.#query((project) => {
-      const contents = this.#folders.get(project.folder);
-      const workingChanges =
-        contents !== undefined && "project" in contents && contents.workingChanges;
-      const { project: state } = project.state;
-      if (title.trim() === "") {
-        return failure("Ein Model Commit braucht eine Nachricht.");
-      }
-      // Like the core, which checks the folder again: the diagnostics of the folder count.
-      const errorCount = state.diagnostics.filter(
-        (diagnostic) => diagnostic.severity === "error",
-      ).length;
-      if (errorCount > 0) {
-        return failure(`Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.`);
-      }
-      if (workingChanges !== true) {
-        return failure("Keine Änderungen");
-      }
-      const missing = this.#missingAuthorSettings;
-      if (missing.length > 0) {
-        const verb = missing.length === 1 ? "fehlt" : "fehlen";
-        return failure(
-          `Für den Autor des Model Commits ${verb} in der Git-Konfiguration ${missing.join(" und ")}.`,
-        );
-      }
-      this.#folders.set(project.folder, {
-        project: state,
-        workingChanges: false,
-        components: project.components === undefined ? undefined : [...project.components],
-      });
-      this.#commitCount += 1;
-      const commitId = this.#commitCount.toString(16).padStart(40, "0");
-      project.committed(commitId, title, description);
-      return { commitId };
+      const made = this.#commit(project, title, description);
+      return typeof made === "string" ? failure(made) : made;
     });
+  }
+
+  /**
+   * A Model Commit of the state of `project` with the checks of the core: the commit, or the
+   * core's message for why there is none.
+   */
+  #commit(project: MockProject, title: string, description: string): ModelCommit | string {
+    const contents = this.#folders.get(project.folder);
+    const workingChanges =
+      contents !== undefined && "project" in contents && contents.workingChanges;
+    const { project: state } = project.state;
+    if (title.trim() === "") {
+      return "Ein Model Commit braucht eine Nachricht.";
+    }
+    // Like the core, which checks the folder again: the diagnostics of the folder count.
+    const errorCount = state.diagnostics.filter(
+      (diagnostic) => diagnostic.severity === "error",
+    ).length;
+    if (errorCount > 0) {
+      return `Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.`;
+    }
+    if (workingChanges !== true) {
+      return "Keine Änderungen";
+    }
+    const missing = this.#missingAuthorSettings;
+    if (missing.length > 0) {
+      const verb = missing.length === 1 ? "fehlt" : "fehlen";
+      return `Für den Autor des Model Commits ${verb} in der Git-Konfiguration ${missing.join(" und ")}.`;
+    }
+    this.#folders.set(project.folder, {
+      project: state,
+      workingChanges: false,
+      components: project.components === undefined ? undefined : [...project.components],
+    });
+    this.#commitCount += 1;
+    const commitId = this.#commitCount.toString(16).padStart(40, "0");
+    project.committed(commitId, title, description);
+    return { commitId };
   }
 
   /** The Working Changes since the last Model Commit (#357), see `mock/WorkingChanges.ts`. */
@@ -766,16 +775,46 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * „Wechseln“ (#360), see {@link MockProject.switchBranch}: like the core, an open AI Change
-   * Set lapses and the Zwischenablage stays.
+   * Set lapses and the Zwischenablage stays. With Working Changes, `choice` (#361) commits
+   * them first (a failing commit cancels the switch) or discards them.
    */
-  switchBranch(name: string): Promise<Result<ProjectState, ErrorMessage>> {
+  switchBranch(
+    name: string,
+    choice: SwitchChoice | null = null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       const current = project.branches().find((branch) => branch.current)?.name;
       if (current !== name && project.branches().some((branch) => branch.name === name)) {
         this.#ai.discardSet();
+        if (choice !== null && project.hasWorkingChanges()) {
+          if (choice.kind === "discard") {
+            project.discardWorkingChanges();
+          } else {
+            const made = this.#commit(project, choice.title, choice.description);
+            if (typeof made === "string") {
+              return failure(made);
+            }
+          }
+        }
       }
       const state = project.switchBranch(name);
       return typeof state === "string" ? failure(state) : state;
+    });
+  }
+
+  /** „Löschen“ of a branch (#361), see {@link MockProject.deleteBranch}. */
+  deleteBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.deleteBranch(name);
+      return typeof branches === "string" ? failure(branches) : branches;
+    });
+  }
+
+  /** How many commits of a branch stand in no other one (#361), see {@link MockProject.unmergedCommits}. */
+  unmergedCommits(name: string): Promise<Result<number, ErrorMessage>> {
+    return this.#query((project) => {
+      const count = project.unmergedCommits(name);
+      return count === null ? failure(branchMissing(name)) : count;
     });
   }
 

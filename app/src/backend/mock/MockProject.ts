@@ -24,8 +24,10 @@ import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attribut
 import {
   NO_COMMIT_YET,
   branchExists,
+  branchIsCurrent,
   branchMissing,
   branchNameError,
+  branchNotDeletable,
   switchBlocked,
 } from "./Branches";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
@@ -195,10 +197,14 @@ function misfitKey(error: ProjectDiagnostic): string {
 ${error.message}`;
 }
 
-/** A Model Commit of the mock on a branch: its ID and the state it holds. */
+/**
+ * A Model Commit of the mock on a branch: its ID, the state it holds and the commit before it
+ * (`null` for the first), which tells the commits a branch holds alone (#361).
+ */
 interface MockCommit {
   readonly id: string;
   readonly state: MockProjectState;
+  readonly parent: MockCommit | null;
 }
 
 /** The author the mock gives every Model Commit, as the tests of the core do. */
@@ -284,11 +290,11 @@ export class MockProject {
       this.#commits = contents.history.map((commit) => ({ ...commit, branches: [] }));
       for (const commit of contents.history) {
         for (const name of commit.branches) {
-          this.#branches.set(name, { id: commit.id, state: this.#state });
+          this.#branches.set(name, { id: commit.id, state: this.#state, parent: null });
         }
       }
       if (!this.#branches.has(this.#currentBranch)) {
-        this.#branches.set(this.#currentBranch, { id: contents.history[0].id, state: this.#state });
+        this.#branches.set(this.#currentBranch, { id: contents.history[0].id, state: this.#state, parent: null });
       }
       for (const commit of contents.history) {
         this.#commitStates.set(commit.id, this.#state);
@@ -297,7 +303,7 @@ export class MockProject {
     } else {
       this.#branches.set(
         this.#currentBranch,
-        this.#committed === null ? null : { id: OPENED_COMMIT_ID, state: this.#committed },
+        this.#committed === null ? null : { id: OPENED_COMMIT_ID, state: this.#committed, parent: null },
       );
       if (this.#committed !== null) {
         this.#commitStates.set(OPENED_COMMIT_ID, this.#committed);
@@ -329,7 +335,11 @@ export class MockProject {
   committed(commitId: string, title: string, description: string): void {
     const parent = this.#branches.get(this.#currentBranch)?.id;
     this.#committed = this.#state;
-    this.#branches.set(this.#currentBranch, { id: commitId, state: this.#state });
+    this.#branches.set(this.#currentBranch, {
+      id: commitId,
+      state: this.#state,
+      parent: this.#branches.get(this.#currentBranch) ?? null,
+    });
     this.#commitStates.set(commitId, this.#state);
     this.#commits.unshift({
       id: commitId,
@@ -357,6 +367,18 @@ export class MockProject {
     }));
   }
 
+  /** The commit `id` as a node of a branch: found in the commits the branches hold, else alone. */
+  #commitNode(id: string): MockCommit {
+    for (const tip of this.#branches.values()) {
+      for (let walk = tip; walk !== null; walk = walk.parent) {
+        if (walk.id === id) {
+          return walk;
+        }
+      }
+    }
+    return { id, state: this.#commitStates.get(id) ?? this.#state, parent: null };
+  }
+
   /**
    * „Branch hier anlegen“ (#362): the branch `name` at the commit `commitId`; the current
    * branch and the state stay. The core's message for an invalid or existing name.
@@ -373,8 +395,70 @@ export class MockProject {
     if (commit === undefined) {
       return `Der Commit ${commitId} ließ sich nicht lesen.`;
     }
-    this.#branches.set(name, { id: commit.id, state: this.#state });
+    this.#branches.set(name, this.#commitNode(commit.id));
     return this.branches();
+  }
+
+  /**
+   * „Verwerfen“ (#361): the state of the last Model Commit of the current branch is the
+   * state of the project again, as Rückgängig back to it would give; without a commit
+   * nothing changes, as in the core.
+   */
+  discardWorkingChanges(): void {
+    if (this.#committed === null) {
+      return;
+    }
+    this.#state = this.#committed;
+    this.#folders.set(this.folder, {
+      project: this.#committed.project,
+      workingChanges: false,
+      components: this.components === undefined ? undefined : [...this.components],
+    });
+  }
+
+  /**
+   * „Löschen“ of the branch `name` (#361), with the core's message for `main`, the current
+   * branch and one that does not exist; the Model Branches after it.
+   */
+  deleteBranch(name: string): ModelBranch[] | string {
+    if (name === "main") {
+      return branchNotDeletable(name);
+    }
+    if (!this.#branches.has(name)) {
+      return branchMissing(name);
+    }
+    if (name === this.#currentBranch) {
+      return branchIsCurrent(name);
+    }
+    this.#branches.delete(name);
+    return this.branches();
+  }
+
+  /**
+   * How many commits of the branch `name` stand in no other branch (#361): the ones its
+   * last commit reaches that no other branch reaches; `null` if there is no such branch.
+   */
+  unmergedCommits(name: string): number | null {
+    const tip = this.#branches.get(name);
+    if (tip === undefined) {
+      return null;
+    }
+    const reached = new Set<string>();
+    for (const [other, commit] of this.#branches) {
+      for (let walk = other === name ? null : commit; walk !== null; walk = walk.parent) {
+        reached.add(walk.id);
+      }
+    }
+    let count = 0;
+    for (let walk = tip; walk !== null; walk = walk.parent) {
+      count += reached.has(walk.id) ? 0 : 1;
+    }
+    return count;
+  }
+
+  /** Whether the state of the project is not that of the last Model Commit (#361). */
+  hasWorkingChanges(): boolean {
+    return this.#state !== this.#committed;
   }
 
   /** The Model Branches sorted by name, like the core (#360). */
