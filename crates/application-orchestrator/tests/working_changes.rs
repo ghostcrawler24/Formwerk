@@ -1,0 +1,160 @@
+//! Working Changes of the open project, at Seam B (ADR 0001): the Change Summary since the
+//! last commit of the current branch, with a temporary project folder, the real Project
+//! Kernel and real libgit2. Like `model_commit.rs`, this test program hides the machine's
+//! Git configuration and sets the author in each repository.
+
+use application_orchestrator::{
+    ChangeOperation, ChangeValidation, Orchestrator, ParameterSetting, ParameterState,
+    WorkingChange,
+};
+use serde_json::json;
+
+mod support;
+use support::{
+    ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
+    set_test_author, wall_from,
+};
+
+#[test]
+fn before_the_first_commit_the_working_changes_hold_the_whole_project_as_created() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+            .unwrap(),
+    );
+
+    let changes = orchestrator.working_changes().unwrap();
+
+    assert!(
+        changes
+            .entries
+            .iter()
+            .all(|entry| entry.operation == ChangeOperation::Created),
+        "{changes:?}"
+    );
+    let wall = entry(&changes.entries, "wall-001");
+    assert_eq!(wall.name, "Wand");
+    assert_eq!(wall.validation, ChangeValidation::Valid);
+    assert!(wall.parameters.is_empty());
+    assert_eq!(entry(&changes.entries, "storey-ground").name, "Geschoss");
+}
+
+#[test]
+fn after_a_change_the_working_changes_name_the_component_with_its_changed_parameters() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+
+    raise_wall_to_3_m(&mut orchestrator);
+    let changes = orchestrator.working_changes().unwrap();
+
+    assert_eq!(changes.entries.len(), 1, "{changes:?}");
+    let wall = &changes.entries[0];
+    assert_eq!(
+        (
+            wall.entity_id.as_str(),
+            wall.operation,
+            wall.name.as_str(),
+            wall.host_id.as_deref()
+        ),
+        ("wall-001", ChangeOperation::Updated, "Wand", None)
+    );
+    assert_eq!(wall.validation, ChangeValidation::Valid);
+    assert_eq!(
+        wall.parameters
+            .iter()
+            .map(|parameter| (
+                parameter.path.as_str(),
+                parameter.before.clone(),
+                parameter.after.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            "parameters.height",
+            ParameterState::Set { value: json!(2.8) },
+            ParameterState::Set { value: json!(3.0) }
+        )]
+    );
+}
+
+#[test]
+fn undoing_the_only_change_since_the_commit_leaves_no_working_changes() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    raise_wall_to_3_m(&mut orchestrator);
+
+    assert_accepted(&orchestrator.undo().unwrap());
+
+    assert_eq!(orchestrator.working_changes().unwrap().entries, []);
+    assert_accepted(&orchestrator.redo().unwrap());
+    assert_eq!(
+        orchestrator
+            .working_changes()
+            .unwrap()
+            .entries
+            .iter()
+            .map(|entry| entry.entity_id.as_str())
+            .collect::<Vec<_>>(),
+        ["wall-001"]
+    );
+}
+
+#[test]
+fn a_model_commit_leaves_no_working_changes() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    raise_wall_to_3_m(&mut orchestrator);
+
+    orchestrator.model_commit("Wand höher").unwrap();
+
+    assert_eq!(orchestrator.working_changes().unwrap().entries, []);
+}
+
+/// A new project in `folder` with the wall wall-001 from (0, 0) to (4, 0), 2.8 m high, in its
+/// first Model Commit.
+fn committed_project_with_a_wall(
+    user_data: &UserDataFolder,
+    folder: &ProjectFixture,
+) -> Orchestrator {
+    let mut orchestrator = orchestrator(user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Erste Wand").unwrap();
+    assert_eq!(orchestrator.working_changes().unwrap().entries, []);
+    orchestrator
+}
+
+/// „Einstellungen ändern“: wall-001 gets the height 3 m.
+fn raise_wall_to_3_m(orchestrator: &mut Orchestrator) {
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &["wall-001".to_string()],
+                &[ParameterSetting::number("height", 3.0)],
+            )
+            .unwrap(),
+    );
+}
+
+fn entry<'a>(entries: &'a [WorkingChange], entity_id: &str) -> &'a WorkingChange {
+    entries
+        .iter()
+        .find(|entry| entry.entity_id == entity_id)
+        .unwrap_or_else(|| panic!("expected a Working Change of {entity_id}, got {entries:?}"))
+}
+
+fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
+    hide_machine_git_configuration();
+    support::orchestrator(user_data)
+}

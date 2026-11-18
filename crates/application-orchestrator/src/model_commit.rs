@@ -73,7 +73,7 @@ fn commit_message(message: &str, report: &ValidationReport) -> String {
     }
 }
 
-fn version_control_error(error: VersionControlError) -> OrchestratorError {
+pub(crate) fn version_control_error(error: VersionControlError) -> OrchestratorError {
     match error {
         VersionControlError::AuthorMissing { missing_settings } => {
             OrchestratorError::CommitAuthorMissing { missing_settings }

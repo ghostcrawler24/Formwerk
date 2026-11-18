@@ -376,6 +376,23 @@ async modelCommit(message: string) : Promise<Result<ModelCommit, ErrorMessage>> 
 }
 },
 /**
+ * The Working Changes of the open project (#357): what changed in the project folder
+ * since the last commit of the current branch, also by hand, as the Change Summary of the
+ * Project Kernel, one entry per component (Storey, CAD Attribute …) with its changed
+ * parameters before and after (a missing field is a state of its own, not `null`), its
+ * host, the subblocks deleted with it and the kernel's check. Before the first commit
+ * everything is created. It changes nothing. An error without an open project or if the
+ * folder or the last commit could not be read.
+ */
+async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("working_changes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
@@ -2177,6 +2194,15 @@ export type ChangeStatus =
  */
 "blocked"
 /**
+ * The kernel's check of a [`WorkingChange`]: valid, valid with a Validation Warning, or
+ * with a Validation Error.
+ */
+export type ChangeValidation = "valid" | "warning" | "error"
+/**
+ * The kind of Project Entity of a [`WorkingChange`].
+ */
+export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "view" | "annotationObject" | "viewOverride" | "cadAttribute"
+/**
  * One component in the list of „Bauteile“.
  */
 export type ComponentEntry = { 
@@ -2756,6 +2782,11 @@ export type ParameterBound = { value: number;
  */
 inclusive: boolean }
 /**
+ * One changed parameter: its path below the record, joined with `.` (e.g.
+ * `parameters.height`), with its value before and after.
+ */
+export type ParameterChange = { path: string; before: ParameterState; after: ParameterState }
+/**
  * When a field applies: while the parameter `key` has one of `values` (`null` for none),
  * or with `negated` while it has none of them.
  */
@@ -2859,6 +2890,11 @@ export type ParameterOption = { value: string; label: string }
  * A parameter to set, with its new value; `null` for none, e.g. no Building Material.
  */
 export type ParameterSetting = { key: string; value: ParameterValue | null }
+/**
+ * A parameter on one side of a change: missing from the record (the value of the type,
+ * ADR 0015) is a state of its own, not the same as `null`.
+ */
+export type ParameterState = { state: "missing" } | { state: "set"; value: JsonValue }
 /**
  * The value of a parameter: a number (lengths in metres, angles in degrees), a text
  * (choices, IDs and colours), a switch, or the rows of a table, each with a setting per
@@ -4021,6 +4057,45 @@ wallId: string;
  * The point clicked on the wall, `[x, y]` in plan: the part around it is cut off.
  */
 point: [number, number] }
+/**
+ * One Change Entry of the Working Changes: a component (or Storey, CAD Attribute …) that
+ * was created, updated or deleted since the last commit.
+ */
+export type WorkingChange = { 
+/**
+ * ID of the Project Entity, e.g. `wall-001`.
+ */
+entityId: string; 
+/**
+ * What kind of Project Entity it is; only a 3D Object can be selected in a View.
+ */
+entityKind: ChangedEntityKind; 
+/**
+ * What the UI calls it, e.g. „Wand“, „Fenster“, „Geschoss“.
+ */
+name: string; operation: ChangeOperation; 
+/**
+ * ID of the host of a subblock, e.g. `wall-001` for a window in it.
+ */
+hostId: string | null; 
+/**
+ * IDs of the subblocks deleted with a deleted host („Wand wall-003 mit window-004
+ * gelöscht“).
+ */
+deletedSubblocks: string[]; 
+/**
+ * The changed parameters of an updated entity; empty for a created or deleted one.
+ */
+parameters: ParameterChange[]; 
+/**
+ * The kernel's check of the entity after the change, of a deleted one before it.
+ */
+validation: ChangeValidation }
+/**
+ * The Working Changes of the open project, in the kernel's order (updated, then created,
+ * then deleted, each by record path).
+ */
+export type WorkingChanges = { entries: WorkingChange[] }
 
 /** tauri-specta globals **/
 

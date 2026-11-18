@@ -9,8 +9,8 @@ use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
 use git2::{
-    ErrorCode, IndexAddOption, Repository, RepositoryInitOptions, RepositoryOpenFlags, Signature,
-    StatusOptions,
+    ErrorCode, IndexAddOption, ObjectType, Oid, Repository, RepositoryInitOptions,
+    RepositoryOpenFlags, Signature, StatusOptions, TreeWalkMode, TreeWalkResult,
 };
 use version_control::{RepositorySetup, VersionControl, VersionControlError};
 
@@ -101,6 +101,71 @@ impl VersionControl for GitVersionControl {
             .commit(Some("HEAD"), &author, &author, message, &tree, &parents)
             .map_err(failed)?;
         Ok(id.to_string())
+    }
+
+    fn head_commit(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        let error = |error: git2::Error| VersionControlError::Repository {
+            folder: project_folder.to_path_buf(),
+            message: error.message().to_string(),
+        };
+        match repository.head() {
+            Ok(head) => Ok(Some(head.peel_to_commit().map_err(error)?.id().to_string())),
+            // Before the first commit, HEAD names a branch without commits.
+            Err(head_error) if head_error.code() == ErrorCode::UnbornBranch => Ok(None),
+            Err(head_error) => Err(error(head_error)),
+        }
+    }
+
+    fn write_commit_to(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        target_folder: &Path,
+    ) -> Result<(), VersionControlError> {
+        let failed = |message: String| VersionControlError::CommitState {
+            commit_id: commit_id.to_string(),
+            message,
+        };
+        let git_failed = |error: git2::Error| failed(error.message().to_string());
+        let repository = open_repository(project_folder)?;
+        let tree = repository
+            .find_commit(Oid::from_str(commit_id).map_err(git_failed)?)
+            .and_then(|commit| commit.tree())
+            .map_err(git_failed)?;
+        fs::create_dir_all(target_folder).map_err(|error| failed(error.to_string()))?;
+        // Every blob of the tree, below the folders it lies in; the walk gives each entry with
+        // the path of its parent folder, joined with `/` and ending in one.
+        let mut written = Ok(());
+        tree.walk(TreeWalkMode::PreOrder, |parent, entry| {
+            if entry.kind() != Some(ObjectType::Blob) {
+                return TreeWalkResult::Ok;
+            }
+            let path = target_folder
+                .join(parent)
+                .join(String::from_utf8_lossy(entry.name_bytes()).as_ref());
+            written = entry
+                .to_object(&repository)
+                .and_then(|object| object.peel_to_blob())
+                .map_err(git_failed)
+                .and_then(|blob| {
+                    path.parent()
+                        .map_or(Ok(()), fs::create_dir_all)
+                        .and_then(|()| fs::write(&path, blob.content()))
+                        .map_err(|error| failed(error.to_string()))
+                });
+            if written.is_ok() {
+                TreeWalkResult::Ok
+            } else {
+                TreeWalkResult::Abort
+            }
+        })
+        .or_else(|error| match &written {
+            // The walk stopped at a file that could not be written; that error says why.
+            Err(_) => Ok(()),
+            Ok(()) => Err(git_failed(error)),
+        })?;
+        written
     }
 }
 

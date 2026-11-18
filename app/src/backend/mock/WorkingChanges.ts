@@ -1,0 +1,287 @@
+/*
+ * The Working Changes of the mock (#357), like `Orchestrator::working_changes`: the Change
+ * Summary of the kernel from the state of the last Model Commit to the state now. The mock has
+ * no Project Records, so it compares record-like values it derives from its states (see
+ * {@link mockRecords}): a wall with `placement.axis` and `parameters.height`/`thickness` as the
+ * kernel writes them, an opening with the kernel's paths as near as the scene allows, a Storey
+ * with `id`, `name` and `elevation`, a CAD Attribute entry with its values. Other components
+ * (slabs) compare as a whole, like a record that is no JSON: updated without parameters.
+ */
+
+import type {
+  CadAttributeKind,
+  ChangedEntityKind,
+  ChangeOperation,
+  ChangeValidation,
+  ParameterChange,
+  ParameterState,
+  ProjectState,
+  WorkingChange,
+  WorkingChanges,
+} from "../BackendClient";
+import type { JsonValue } from "../bindings";
+import { mockRecordPath } from "./Attributes";
+import { mockEntities, type MockProjectState } from "./MockProject";
+
+/** A Project Entity of the mock as the kernel would compare it. */
+interface MockRecord {
+  readonly entityKind: ChangedEntityKind;
+  readonly name: string;
+  readonly hostId: string | null;
+  readonly recordPath: string;
+  /** The record-like value; `null` for an entity that compares as a whole, by `text`. */
+  readonly record: JsonValue | null;
+  readonly text: string;
+}
+
+/**
+ * The Working Changes from `committed`, the state of the last Model Commit (`null` before the
+ * first one: an empty project), to `current`, in the kernel's order: updated, then created,
+ * then deleted, each by record path and ID. A deleted subblock whose host is deleted too stands
+ * in the entry of its topmost deleted host.
+ */
+export function workingChanges(
+  committed: MockProjectState | null,
+  current: MockProjectState,
+): WorkingChanges {
+  const before = committed === null ? new Map<string, MockRecord>() : mockRecords(committed);
+  const after = mockRecords(current);
+  const entries: (WorkingChange & { recordPath: string })[] = [];
+  const entry = (
+    record: MockRecord,
+    entityId: string,
+    operation: ChangeOperation,
+    parameters: ParameterChange[],
+    project: ProjectState,
+  ) => ({
+    entityId,
+    entityKind: record.entityKind,
+    name: record.name,
+    operation,
+    hostId: record.hostId,
+    deletedSubblocks: [],
+    parameters,
+    validation: validationOf(project, record.recordPath),
+    recordPath: record.recordPath,
+  });
+  for (const [entityId, record] of after) {
+    const old = before.get(entityId);
+    if (old === undefined) {
+      entries.push(entry(record, entityId, "created", [], current.project));
+      continue;
+    }
+    const moved = old.recordPath !== record.recordPath || old.entityKind !== record.entityKind;
+    const parameters =
+      old.record !== null && record.record !== null
+        ? parameterChanges(old.record, record.record)
+        : [];
+    const changed =
+      old.record !== null && record.record !== null
+        ? parameters.length > 0
+        : old.text !== record.text;
+    if (moved || changed) {
+      entries.push(entry(record, entityId, "updated", parameters, current.project));
+    }
+  }
+  for (const [entityId, record] of before) {
+    if (!after.has(entityId)) {
+      // Like the kernel, a deleted entity by the check of the state before.
+      entries.push(entry(record, entityId, "deleted", [], committed!.project));
+    }
+  }
+  const rank = { updated: 0, created: 1, deleted: 2 } as const;
+  const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+  entries.sort(
+    (left, right) =>
+      rank[left.operation] - rank[right.operation] ||
+      order(left.recordPath, right.recordPath) ||
+      order(left.entityId, right.entityId),
+  );
+  return {
+    entries: foldDeletedSubblocks(entries).map(({ recordPath: _recordPath, ...change }) => change),
+  };
+}
+
+/** The Project Entities of `state` as {@link MockRecord}s, by ID. */
+function mockRecords(state: MockProjectState): Map<string, MockRecord> {
+  const { project, attributes } = state;
+  const records = new Map<string, MockRecord>();
+  const entities = mockEntities(state);
+  const walls = project.scenes.flatMap((scene) => scene.walls);
+  const openings = project.scenes.flatMap((scene) => scene.openings ?? []);
+  for (const [entityId, entity] of entities) {
+    const wall = walls.find((candidate) => candidate.entityId === entityId);
+    const opening = openings.find((candidate) => candidate.entityId === entityId);
+    const slab = project.scenes.some((scene) =>
+      (scene.slabs ?? []).some((candidate) => candidate.entityId === entityId),
+    );
+    const object = (name: string, hostId: string | null, record: JsonValue | null) =>
+      records.set(entityId, {
+        entityKind: "object3d",
+        name,
+        hostId,
+        recordPath: entity.recordPath,
+        record,
+        text: entity.contents,
+      });
+    if (wall !== undefined) {
+      object("Wand", null, {
+        placement: { axis: wall.axis.map(([x, y]) => [x, y, 0]) },
+        parameters: { height: wall.height, thickness: wall.thickness },
+      });
+    } else if (opening !== undefined) {
+      object(opening.kind === "door" ? "Tür" : "Fenster", opening.hostId, {
+        parameters: {
+          opening: {
+            centerDistanceAlongHost: opening.centerDistance,
+            width: opening.width,
+            height: opening.top - opening.bottom,
+          },
+          sillHeight: opening.bottom,
+        },
+      });
+    } else {
+      object(slab ? "Decke" : "Bauteil", null, null);
+    }
+  }
+  for (const storey of project.storeys) {
+    records.set(storey.id, {
+      entityKind: "storey",
+      name: "Geschoss",
+      hostId: null,
+      recordPath: "storeys.json",
+      record: { id: storey.id, name: storey.name, elevation: storey.elevation },
+      text: "",
+    });
+  }
+  for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
+    for (const { id, values } of attributes[kind]) {
+      records.set(id, {
+        entityKind: "cadAttribute",
+        name: CAD_ATTRIBUTE_LABELS[kind],
+        hostId: null,
+        recordPath: mockRecordPath(kind),
+        record: { id, ...values } as JsonValue,
+        text: "",
+      });
+    }
+  }
+  return records;
+}
+
+/** What the kernel calls the entries of each kind of CAD Attribute (`CadAttributeKind::label`). */
+const CAD_ATTRIBUTE_LABELS: Record<CadAttributeKind, string> = {
+  layer: "Layer",
+  penSet: "Pen Set",
+  hatchPattern: "Hatch Pattern",
+  surface: "Surface",
+  buildingMaterial: "Building Material",
+  assembly: "Assembly",
+  lineType: "Line Type",
+  criteriaSet: "Criteria Set",
+  layerCombination: "Layer Combination",
+  windowType: "Window Type",
+  doorType: "Door Type",
+};
+
+/** The check of the entity in the record `recordPath` of `project`, like the kernel's. */
+function validationOf(project: ProjectState, recordPath: string): ChangeValidation {
+  const diagnostics = project.diagnostics.filter(
+    (diagnostic) => diagnostic.recordPath === recordPath,
+  );
+  if (diagnostics.some(({ severity }) => severity === "error")) {
+    return "error";
+  }
+  return diagnostics.some(({ severity }) => severity === "warning") ? "warning" : "valid";
+}
+
+/**
+ * The parameters that differ between `before` and `after`, like `record_diff` in the kernel:
+ * objects key by key, anything else as one value; a missing key is not `null`.
+ */
+function parameterChanges(before: JsonValue, after: JsonValue): ParameterChange[] {
+  const changes: ParameterChange[] = [];
+  const compare = (path: string[], old: JsonValue | undefined, now: JsonValue | undefined) => {
+    if (isObject(old) && isObject(now)) {
+      const keys = [...Object.keys(old), ...Object.keys(now).filter((key) => !(key in old))];
+      for (const key of keys) {
+        compare([...path, key], old[key], now[key]);
+      }
+    } else if (!(old === undefined ? now === undefined : now !== undefined && same(old, now))) {
+      changes.push({ path: path.join("."), before: stateOf(old), after: stateOf(now) });
+    }
+  };
+  compare([], before, after);
+  return changes;
+}
+
+function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function same(left: JsonValue, right: JsonValue): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((value, index) => same(value, right[index]));
+  }
+  if (isObject(left) && isObject(right)) {
+    const keys = Object.keys(left);
+    return (
+      keys.length === Object.keys(right).length &&
+      keys.every((key) => key in right && same(left[key]!, right[key]!))
+    );
+  }
+  return left === right;
+}
+
+function stateOf(value: JsonValue | undefined): ParameterState {
+  return value === undefined ? { state: "missing" } : { state: "set", value };
+}
+
+/**
+ * `entries` with each deleted one whose host is deleted too moved into the entry of its
+ * topmost deleted host, which takes over its check.
+ */
+function foldDeletedSubblocks<T extends WorkingChange>(entries: T[]): T[] {
+  const deletedHosts = new Map(
+    entries
+      .filter(({ operation }) => operation === "deleted")
+      .map(({ entityId, hostId }) => [entityId, hostId] as const),
+  );
+  const topmostDeletedHost = (entityId: string): string | null => {
+    const visited = new Set([entityId]);
+    let topmost: string | null = null;
+    let host = deletedHosts.get(entityId);
+    while (host !== undefined && host !== null && deletedHosts.has(host)) {
+      if (visited.has(host)) {
+        return null;
+      }
+      visited.add(host);
+      topmost = host;
+      host = deletedHosts.get(host);
+    }
+    return topmost;
+  };
+  const kept: T[] = [];
+  const folded: [string, T][] = [];
+  for (const entry of entries) {
+    const host = entry.operation === "deleted" ? topmostDeletedHost(entry.entityId) : null;
+    if (host === null) {
+      kept.push({ ...entry, deletedSubblocks: [] });
+    } else {
+      folded.push([host, entry]);
+    }
+  }
+  const severity = { valid: 0, warning: 1, error: 2 } as const;
+  for (const [hostId, subblock] of folded) {
+    const host = kept.find(
+      (entry) => entry.operation === "deleted" && entry.entityId === hostId,
+    );
+    if (host !== undefined) {
+      host.deletedSubblocks.push(subblock.entityId);
+      if (severity[subblock.validation] > severity[host.validation]) {
+        host.validation = subblock.validation;
+      }
+    }
+  }
+  return kept;
+}

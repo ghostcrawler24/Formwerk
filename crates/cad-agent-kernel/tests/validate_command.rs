@@ -123,7 +123,7 @@ fn summarize_command_reports_deterministic_entity_changes() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "Change Summary\n- Updated 3D Object wall-001\n  status: valid\n  records: objects/wall-001/object.json -> objects/wall-001/object.json\n- Created 3D Object door-001 hosted by wall-001\n  status: valid\n  warning: objects/wall-001/door-001.json: door door-001 has a clear width of 0.78 m, below the minimum of 0.8 m\n  records: <none> -> objects/wall-001/door-001.json\n- Created 3D Object window-001 hosted by wall-001\n  status: valid\n  records: <none> -> objects/wall-001/window-001.json\n"
+        "Change Summary\n- Updated 3D Object wall-001\n  status: valid\n  parameter: name: \"Reference Wall\" -> \"Wall With Hosted Openings\"\n  records: objects/wall-001/object.json -> objects/wall-001/object.json\n- Created 3D Object door-001 hosted by wall-001\n  status: valid\n  warning: objects/wall-001/door-001.json: door door-001 has a clear width of 0.78 m, below the minimum of 0.8 m\n  records: <none> -> objects/wall-001/door-001.json\n- Created 3D Object window-001 hosted by wall-001\n  status: valid\n  records: <none> -> objects/wall-001/window-001.json\n"
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }

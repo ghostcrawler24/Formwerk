@@ -33,6 +33,21 @@ pub trait VersionControl {
     /// (for Git `user.name` and `user.email`); if it is missing, nothing is recorded and the
     /// error names the missing settings. Returns the ID of the new commit.
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError>;
+
+    /// ID of the last commit of the current branch, as [`VersionControl::commit`] returns
+    /// it; `None` before the first commit.
+    fn head_commit(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;
+
+    /// Writes every file of the commit `commit_id` into `target_folder`, created if it is
+    /// missing, without a checkout: the project folder, its index and the current branch stay
+    /// as they are. A commit never changes, so callers write it once, e.g. to
+    /// `.cache/commits/<id>/`, and load it from there with the Project Kernel.
+    fn write_commit_to(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        target_folder: &Path,
+    ) -> Result<(), VersionControlError>;
 }
 
 /// What [`VersionControl::ensure_repository`] found or did.
@@ -74,6 +89,13 @@ pub enum VersionControlError {
         /// What went wrong, as the implementation reports it.
         message: String,
     },
+    /// The state of a commit could not be read or written to a folder.
+    CommitState {
+        /// ID of the commit.
+        commit_id: String,
+        /// What went wrong, as the implementation reports it.
+        message: String,
+    },
 }
 
 impl fmt::Display for VersionControlError {
@@ -98,6 +120,10 @@ impl fmt::Display for VersionControlError {
                 formatter,
                 "Der Commit in „{}“ ist fehlgeschlagen: {message}",
                 folder.display()
+            ),
+            Self::CommitState { commit_id, message } => write!(
+                formatter,
+                "Der Stand des Commits {commit_id} ließ sich nicht lesen: {message}"
             ),
         }
     }

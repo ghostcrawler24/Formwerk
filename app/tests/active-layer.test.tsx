@@ -9,7 +9,7 @@ import {
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
 import { clientPoint } from "./planSupport";
-import { chooseMethod, findToolButton } from "./shellButtons";
+import { chooseMethod, findToolButton, showLeftPanels } from "./shellButtons";
 
 /*
  * Aktive Ebene (#177) at Seam C: the switch „Neue Bauteile auf die aktive Ebene“ in the group
@@ -49,6 +49,8 @@ function musterhausBackend(toolPresets?: MockBackendState["toolPresets"]): MockB
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  // The Ebenen stand in the tab „Panels“ of the left side, behind „Git“ (#357).
+  await showLeftPanels();
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
   await within(layerTree()).findByRole("treeitem", { name: "Wand" });

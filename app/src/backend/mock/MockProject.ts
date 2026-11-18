@@ -15,12 +15,14 @@ import type {
   ProjectState,
   RenovationFilter,
   Result,
+  WorkingChanges,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
 import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attributes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { derivedState } from "./Scene";
 import type { MockWallParameters } from "./WallParameters";
+import { workingChanges } from "./WorkingChanges";
 
 /**
  * A folder on disk: a Formwerk project with the state the core would load from it, or a
@@ -186,6 +188,11 @@ export class MockProject {
   readonly #folders: Map<string, MockFolder>;
   readonly #counters: MockIdCounters;
   #state: MockProjectState;
+  /**
+   * The state of the last Model Commit, against which the Working Changes compare (#357);
+   * `null` before the first one. A folder opened without Working Changes counts as committed.
+   */
+  #committed: MockProjectState | null;
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
@@ -216,6 +223,17 @@ export class MockProject {
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
     };
+    this.#committed = contents.workingChanges === true ? null : this.#state;
+  }
+
+  /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
+  workingChanges(): WorkingChanges {
+    return workingChanges(this.#committed, this.#state);
+  }
+
+  /** A Model Commit of the state now: the Working Changes start anew from it. */
+  committed(): void {
+    this.#committed = this.#state;
   }
 
   /** The state of the project now. */
@@ -429,13 +447,13 @@ export function entityIdsOf(project: ProjectState): string[] {
 }
 
 /** The Project Entities of a project state in the mock, by ID: their record and contents. */
-type MockEntities = Map<string, { recordPath: string; contents: string }>;
+export type MockEntities = Map<string, { recordPath: string; contents: string }>;
 
 /**
  * The Project Entities of `state`, as the kernel indexes them: each 3D Object by its scene
  * data, meshes, Geometry Hints and parameters, each Storey and each CAD Attribute entry.
  */
-function mockEntities({ project, parameters, attributes }: MockProjectState): MockEntities {
+export function mockEntities({ project, parameters, attributes }: MockProjectState): MockEntities {
   const entities: MockEntities = new Map();
   // A window or door lies in the folder of its wall (#331).
   const hosts = new Map(

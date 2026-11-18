@@ -83,6 +83,7 @@ test("the switches of the panels stand in the title bar, not among the commands 
   );
   expect(switches).toEqual([
     "Linkes Panel",
+    "Git",
     "Ebenen",
     "Prüfung",
     "Suchen & Auswählen",

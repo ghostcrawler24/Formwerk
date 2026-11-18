@@ -48,6 +48,7 @@ pub mod plane;
 pub mod polygon;
 mod project_settings;
 mod provenance;
+mod record_diff;
 mod record_replacement;
 mod reference_side_switch;
 mod representation;
@@ -155,6 +156,7 @@ pub use provenance::{
     InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
     ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
+pub use record_diff::{ParameterChange, ParameterState};
 pub use record_replacement::RecordReplacement;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,

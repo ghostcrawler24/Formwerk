@@ -1,0 +1,101 @@
+/* Panel „Git“ (#357): its parts one below the other, each under a head that folds it like
+   the heads of the side panels (mono type, dim, upper case). An entry of the Working Changes
+   is a row like the rows of the panel „Prüfung“: the title in the text colour, the check at
+   the right (errors in --danger, warnings in the text colour, valid dim), the parameters
+   below it in mono type. */
+.git-part + .git-part {
+  border-top: 1px solid var(--line);
+}
+
+.git-part-head {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.git-part-head::before {
+  content: "▾ ";
+}
+
+.git-part-head[aria-expanded="false"]::before {
+  content: "▸ ";
+}
+
+.git-message {
+  padding: 6px 12px 12px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.git-changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.git-change {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 5px 12px;
+}
+
+.git-change + .git-change {
+  border-top: 1px solid var(--line-faint);
+}
+
+.git-change-title {
+  overflow-wrap: anywhere;
+}
+
+/* A component that is still there: a click selects it. */
+.git-change-jump {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.git-change-jump:hover,
+.git-change-jump:focus-visible {
+  color: var(--accent);
+}
+
+.git-change-check {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.git-change-warning .git-change-check {
+  color: var(--text);
+}
+
+.git-change-error .git-change-check {
+  color: var(--danger);
+}
+
+.git-parameters {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}

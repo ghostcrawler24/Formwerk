@@ -43,7 +43,10 @@ const GOLDEN_FILES = import.meta.glob<GoldenFile>("./parity/*.json", {
   import: "default",
 });
 
-/** A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`. */
+/**
+ * A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`,
+ * `modelCommit` and `workingChanges` with their own data (#357).
+ */
 type Played = (...args: unknown[]) => Promise<Result<ChangeResult | null, ErrorMessage>>;
 
 /**
@@ -55,8 +58,14 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
   const steps: GoldenStep[] = [];
   for (const { call, args } of golden.steps) {
     const method = (backend as unknown as Record<string, Played>)[call].bind(backend);
-    // „Kopieren“ (#325) answers without a change.
-    const view = (data: ChangeResult | null) => (data === null ? null : changeView(data));
+    // „Kopieren“ (#325) answers without a change; a Model Commit by whether it was made, as
+    // its ID differs, and the Working Changes as they are (#357).
+    const view = (data: ChangeResult | null) =>
+      call === "modelCommit"
+        ? null
+        : call === "workingChanges" || data === null
+          ? data
+          : changeView(data);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };

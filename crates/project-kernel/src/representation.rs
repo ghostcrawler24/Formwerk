@@ -54,6 +54,12 @@ pub struct ProjectSnapshot {
 }
 
 impl ProjectSnapshot {
+    /// A project without any Project Record in the folder `root`, e.g. the state before the
+    /// first commit, against which the Working Changes compare.
+    pub fn empty(root: impl Into<PathBuf>) -> Self {
+        Self::from_records(root.into(), Vec::new())
+    }
+
     /// Builds projections and Project Index from `records`, in any order.
     fn from_records(root: PathBuf, mut records: Vec<ProjectRecord>) -> Self {
         records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));

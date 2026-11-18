@@ -86,6 +86,7 @@ mod wall_curve;
 mod wall_offset;
 mod window_creation;
 mod wire;
+mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
@@ -141,6 +142,10 @@ pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
 pub use window_creation::{NewWindow, OpeningAnchor, WallSide};
+pub use working_changes::{
+    ChangeValidation, ChangedEntityKind, ParameterChange, ParameterState, WorkingChange,
+    WorkingChanges,
+};
 
 /// The Application Orchestrator with at most one open project.
 ///

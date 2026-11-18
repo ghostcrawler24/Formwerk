@@ -296,6 +296,7 @@ export type ActionIcon =
   | "history"
   | "panel"
   | "layers"
+  | "git"
   | "validation"
   | "surface-catalog"
   | "straight"

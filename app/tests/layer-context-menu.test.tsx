@@ -11,7 +11,7 @@ import {
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showLeftPanels } from "./shellButtons";
 
 /*
  * Layer-Einträge im Rechtsklick-Menü (#175) at Seam C: the context menu of a wall ends with
@@ -73,6 +73,8 @@ function at(plan: HTMLElement, point: Metres) {
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  // The Ebenen stand in the tab „Panels“ of the left side, behind „Git“ (#357).
+  await showLeftPanels();
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
   return plan;

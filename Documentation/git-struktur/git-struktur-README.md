@@ -120,19 +120,25 @@ Warnungen:
 - annotation-orphaned-door-note: annotation annotation-orphaned-door-note is orphaned: related 3D Object door-missing is missing
 ```
 
-Eine Ansicht der Working Changes gibt es noch nicht (M8). Gebaut ist außerdem der Baustein für die spätere Working-Changes-Ansicht: `cad-agent-kernel summarize` vergleicht zwei Projektordner und listet die Änderungen pro Bauteil auf (siehe [Project Kernel](../software-architektur/project-kernel.md)). Der folgende Ausgabetext ist in einem Test festgehalten:
+**Working Changes (M8, [#357](https://github.com/ghostcrawler24/Formwerk/issues/357)):** Das Panel **Git** links (eigener Tab „Git“, siehe [Linkes Panel](../ui/ui-README.md#linkes-panel-navigator-und-git)) zeigt im Teil *Working Changes* die Change Entries seit dem letzten Commit des aktuellen Branch, vor dem ersten Commit gegen ein leeres Projekt. Der Application Orchestrator (`working_changes`, Operation `workingChanges` am `BackendClient`) liest dazu den Stand des letzten Commits über `VersionControl` (`head_commit`, `write_commit_to`) einmal pro Commit ohne Checkout nach `.cache/commits/<id>/` und lässt den Project Kernel ihn mit dem Projektordner vergleichen. Die **Change Summary** vergleicht seit M8 **nach Bedeutung, nicht nach Text** (`record_diff.rs`): Ein Parameter ist ein Pfad unter dem Record (`parameters.height`); Objekte werden pro Schlüssel verglichen, Zahlen, Texte und Listen (z. B. die Achse) als ein Wert; ein **fehlendes Feld ist ein eigener Zustand**, nicht dasselbe wie `null` ([ADR 0015](../../docs/adr/0015-typen-mit-ueberschreibung.md)). Reine Formatierung (Einrückung, Reihenfolge der Schlüssel, `3` statt `3.0`) ergibt keinen Entry, und Storeys werden mit allen Feldern verglichen. Ein geänderter Entry trägt seine Parameteränderungen (Pfad, vorher, nachher), ein Entry eines Subblock nennt seinen Host, und ein gelöschter Host steht mit seinen gelöschten Subblöcken in **einem** Entry („Wand wall-003 mit window-004 gelöscht“). Die Change Entries einer einzelnen Änderung (`ChangeResult.entries`) bleiben einer pro Project Entity.
+
+`cad-agent-kernel summarize` vergleicht zwei Projektordner auf dieselbe Weise und listet die Änderungen pro Bauteil mit ihren Parametern auf (siehe [Project Kernel](../software-architektur/project-kernel.md)); fehlt ein Feld auf einer Seite, steht dort `<missing>`. Der folgende Ausgabetext ist in einem Test festgehalten:
 
 ```text
 Change Summary
 - Updated 3D Object wall-001
   status: valid
+  parameter: name: "Reference Wall" -> "Wall With Hosted Openings"
   records: objects/wall-001/object.json -> objects/wall-001/object.json
 - Created 3D Object door-001 hosted by wall-001
   status: valid
+  warning: objects/wall-001/door-001.json: door door-001 has a clear width of 0.78 m, below the minimum of 0.8 m
   records: <none> -> objects/wall-001/door-001.json
 - Created 3D Object window-001 hosted by wall-001
   status: valid
   records: <none> -> objects/wall-001/window-001.json
 ```
+
+Ein gelöschter Host mit Subblöcken heißt dort z. B. `Deleted 3D Object wall-003 with window-004`.
 
 Quellen: ADR [0001](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0001-model-branches-map-to-git-branches.md)–[0003](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0003-change-proposals-enforce-host-dependency-order.md), [0013](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0013-ai-commands-record-provenance.md)–[0018](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0018-ask-mode-is-not-written-to-project-provenance.md), [0028](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0028-chat-history-is-user-local-by-default.md), [0030](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0030-mvp-is-local-first-without-remote-collaboration.md), [0031](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0031-mvp-compares-local-branches-without-full-merge-resolution.md), [0115](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0115-related-view-documentation-is-marked-stale-not-auto-deleted.md)–[0118](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0118-validation-warning-summaries-live-only-in-model-commit-metadata.md) · Code: [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) · Leere Stubs: [`dokumentation/cadagent/git/git.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/git.md), [`löschverhalten.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/l%C3%B6schverhalten.md)

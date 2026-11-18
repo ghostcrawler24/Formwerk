@@ -3448,3 +3448,24 @@ fn als_typ_speichern() {
         ],
     );
 }
+
+#[test]
+fn working_changes() {
+    check_parity(
+        "working-changes",
+        "Working Changes (#357): eine Wand, Model Commit, die Höhe auf 3 m; die Working Changes \
+         nennen die Wand mit dem Parameter vorher und nachher, nach Rückgängig keine mehr.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand"])),
+            call("workingChanges", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}

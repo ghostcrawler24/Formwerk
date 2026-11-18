@@ -3,8 +3,13 @@
 //! Compatibility invariants:
 //! - only indexed Project Entities are summarized; Project metadata and records without a
 //!   Project Entity projection remain excluded;
-//! - Storeys compare their first projected value, while other entities compare their indexed
-//!   Project Record's exact text, preserving the established formatting-only behavior;
+//! - entities compare by meaning, not by text (M8): the JSON of the entity (its Project
+//!   Record, its entry in `storeys.json` with all its fields, its entry of a CAD Attribute
+//!   file) parameter by parameter, as [`crate::record_diff`] compares them, so formatting
+//!   alone is no change. A record that is no JSON compares by its text;
+//! - an updated entry lists its [`ParameterChange`]s; created and deleted entries list none;
+//! - a deleted subblock whose host is deleted too stands in the entry of its topmost deleted
+//!   host, but only in [`summarize_project_change`];
 //! - index lookup winner rules are inherited unchanged from representation, including duplicate
 //!   IDs, record moves, and kind changes;
 //! - created and updated entries use after-snapshot diagnostics, while deleted entries use
@@ -12,19 +17,34 @@
 //! - wording and ordering are compatibility policies because callers render them directly.
 
 use std::cell::OnceCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::representation::{EntityKind, ProjectIndexEntry, ProjectRecord, ProjectSnapshot};
+use serde_json::Value;
+
+use crate::component_kind::ComponentKind;
+use crate::record_diff::{ParameterChange, parameter_changes};
+use crate::representation::{
+    CadAttribute, EntityKind, ProjectIndexEntry, ProjectRecord, ProjectSnapshot, STOREYS_RECORD,
+    string_field,
+};
 use crate::validation::{
     ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
 };
 
+/// The Change Summary from `before` to `after`, e.g. the Working Changes since the last
+/// commit. Unlike the Change Entries of one change ([`crate::ChangeOutcome::entries`]), which
+/// keep one entry per Project Entity for the locks, a deleted subblock whose host is deleted
+/// too stands in the entry of its topmost deleted host („Deleted 3D Object wall-003 with
+/// window-004“).
 pub fn summarize_project_change(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
 ) -> ChangeSummary {
-    change_summary(before, after, &validate_project(after))
+    let entries = change_summary(before, after, &validate_project(after)).into_entries();
+    ChangeSummary {
+        entries: fold_deleted_subblocks(entries),
+    }
 }
 
 /// [`summarize_project_change`] with the validation `after_report` of `after` already at
@@ -56,8 +76,16 @@ pub(crate) fn change_summary(
     for entity_id in entity_ids {
         let before_entry = before.index().entity(&entity_id);
         let after_entry = after.index().entity(&entity_id);
-        let Some(operation) = change_operation(before, after, before_entry, after_entry) else {
-            continue;
+        let (operation, parameter_changes) = match (before_entry, after_entry) {
+            (None, Some(_)) => (ChangeOperation::Created, Vec::new()),
+            (Some(_), None) => (ChangeOperation::Deleted, Vec::new()),
+            (Some(before_entry), Some(after_entry)) => {
+                match entity_update(before, after, before_entry, after_entry) {
+                    Some(parameter_changes) => (ChangeOperation::Updated, parameter_changes),
+                    None => continue,
+                }
+            }
+            (None, None) => continue,
         };
         let entry = after_entry
             .or(before_entry)
@@ -72,13 +100,24 @@ pub(crate) fn change_summary(
             ),
         };
 
+        let component_kind = match operation {
+            ChangeOperation::Deleted => before.first_object(&entity_id),
+            _ => after.first_object(&entity_id),
+        }
+        .filter(|_| entry.kind() == EntityKind::Object3d)
+        .map(|object| object.kind().clone());
+
         entries.push(ChangeEntry {
             entity_id,
             entity_kind: entry.kind(),
+            component_kind,
+            host_id: entry.host_reference().map(str::to_string),
             operation,
             summary: change_entry_summary(operation, entry),
             validation_status: validation_status_for_diagnostics(&diagnostics),
             warning_references: warning_references_for_diagnostics(&diagnostics),
+            parameter_changes,
+            deleted_subblocks: Vec::new(),
             record_paths: ChangeRecordPaths {
                 before: before_entry.map(|entry| entry.record_path().to_path_buf()),
                 after: after_entry.map(|entry| entry.record_path().to_path_buf()),
@@ -119,10 +158,14 @@ impl ChangeSummary {
 pub struct ChangeEntry {
     entity_id: String,
     entity_kind: EntityKind,
+    component_kind: Option<ComponentKind>,
+    host_id: Option<String>,
     operation: ChangeOperation,
     summary: String,
     validation_status: ValidationStatus,
     warning_references: Vec<WarningReference>,
+    parameter_changes: Vec<ParameterChange>,
+    deleted_subblocks: Vec<String>,
     record_paths: ChangeRecordPaths,
 }
 
@@ -133,6 +176,16 @@ impl ChangeEntry {
 
     pub fn entity_kind(&self) -> EntityKind {
         self.entity_kind
+    }
+
+    /// The Component Kind of a 3D Object, e.g. a wall; `None` for other entities.
+    pub fn component_kind(&self) -> Option<&ComponentKind> {
+        self.component_kind.as_ref()
+    }
+
+    /// ID of the host of a subblock, e.g. `wall-001` for a window in it.
+    pub fn host_id(&self) -> Option<&str> {
+        self.host_id.as_deref()
     }
 
     pub fn operation(&self) -> ChangeOperation {
@@ -149,6 +202,19 @@ impl ChangeEntry {
 
     pub fn warning_references(&self) -> &[WarningReference] {
         &self.warning_references
+    }
+
+    /// What changed in an updated entity, parameter by parameter, in the order of its
+    /// fields before the change, then the new ones; empty for a created or deleted entity
+    /// and for one that only moved to another record.
+    pub fn parameter_changes(&self) -> &[ParameterChange] {
+        &self.parameter_changes
+    }
+
+    /// IDs of the subblocks deleted with this deleted host, below it at any depth, in the
+    /// order of their records; only in a [`summarize_project_change`].
+    pub fn deleted_subblocks(&self) -> &[String] {
+        &self.deleted_subblocks
     }
 
     pub fn record_paths(&self) -> &ChangeRecordPaths {
@@ -228,62 +294,55 @@ fn is_reported_change_entity(entry: &ProjectIndexEntry) -> bool {
     entry.kind() != EntityKind::Project
 }
 
-fn change_operation(
-    before: &ProjectSnapshot,
-    after: &ProjectSnapshot,
-    before_entry: Option<&ProjectIndexEntry>,
-    after_entry: Option<&ProjectIndexEntry>,
-) -> Option<ChangeOperation> {
-    match (before_entry, after_entry) {
-        (None, Some(_)) => Some(ChangeOperation::Created),
-        (Some(_), None) => Some(ChangeOperation::Deleted),
-        (Some(before_entry), Some(after_entry)) => {
-            if project_entity_changed(before, after, before_entry, after_entry) {
-                Some(ChangeOperation::Updated)
-            } else {
-                None
-            }
-        }
-        (None, None) => None,
-    }
-}
-
-fn project_entity_changed(
+/// The parameter changes of an entity that is in both snapshots, or `None` if it did not
+/// change. A change of kind or record is an update even without parameter changes.
+fn entity_update(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
     before_entry: &ProjectIndexEntry,
     after_entry: &ProjectIndexEntry,
-) -> bool {
-    if before_entry.kind() != after_entry.kind()
-        || before_entry.record_path() != after_entry.record_path()
-    {
-        return true;
+) -> Option<Vec<ParameterChange>> {
+    let moved = before_entry.kind() != after_entry.kind()
+        || before_entry.record_path() != after_entry.record_path();
+    match (
+        entity_json(before, before_entry),
+        entity_json(after, after_entry),
+    ) {
+        (Some(old), Some(new)) => {
+            let changes = parameter_changes(old, new);
+            (moved || !changes.is_empty()).then_some(changes)
+        }
+        // A record that is no JSON compares by its text.
+        _ => {
+            let text = |snapshot: &ProjectSnapshot, entry: &ProjectIndexEntry| {
+                snapshot
+                    .record(entry.record_path())
+                    .map(ProjectRecord::text)
+                    .map(str::to_string)
+            };
+            (moved || text(before, before_entry) != text(after, after_entry)).then(Vec::new)
+        }
     }
-
-    let before_text = project_entity_fingerprint(before, before_entry);
-    let after_text = project_entity_fingerprint(after, after_entry);
-
-    before_text != after_text
 }
 
-fn project_entity_fingerprint(
-    snapshot: &ProjectSnapshot,
-    entry: &ProjectIndexEntry,
-) -> Option<String> {
+/// The JSON of the entity `entry` in `snapshot`: its entry in `storeys.json` for a Storey,
+/// its entry of the CAD Attribute file for a CAD Attribute (a file holds many entries; only
+/// the entry itself counts), its Project Record for the others.
+fn entity_json<'s>(snapshot: &'s ProjectSnapshot, entry: &ProjectIndexEntry) -> Option<&'s Value> {
     match entry.kind() {
         EntityKind::Storey => snapshot
-            .first_storey(entry.id())
-            .map(|storey| format!("{storey:?}")),
-        // A CAD Attribute file holds many entries; only the entry itself counts.
+            .record(STOREYS_RECORD)?
+            .json()?
+            .get("storeys")?
+            .as_array()?
+            .iter()
+            .find(|storey| string_field(storey, "id") == Some(entry.id())),
         EntityKind::CadAttribute(_) => snapshot
             .cad_attributes()
             .iter()
             .find(|attribute| attribute.id() == entry.id())
-            .map(|attribute| attribute.json().to_string()),
-        _ => snapshot
-            .record(entry.record_path())
-            .map(ProjectRecord::text)
-            .map(str::to_string),
+            .map(CadAttribute::json),
+        _ => snapshot.record(entry.record_path())?.json(),
     }
 }
 
@@ -346,6 +405,65 @@ fn change_entry_summary(operation: ChangeOperation, entry: &ProjectIndexEntry) -
     }
 
     summary
+}
+
+/// Moves every deleted entry whose host is deleted too into the entry of its topmost
+/// deleted host, which takes over its errors and warnings and names it in its summary.
+fn fold_deleted_subblocks(entries: Vec<ChangeEntry>) -> Vec<ChangeEntry> {
+    let deleted_hosts = entries
+        .iter()
+        .filter(|entry| entry.operation == ChangeOperation::Deleted)
+        .map(|entry| (entry.entity_id.clone(), entry.host_id.clone()))
+        .collect::<BTreeMap<_, _>>();
+    // The topmost deleted host above the deleted entity `id`; none if its host stays or the
+    // hosts run in a circle.
+    let topmost_deleted_host = |id: &str| {
+        let mut visited = BTreeSet::from([id]);
+        let mut topmost = None;
+        let mut current = id;
+        while let Some(Some(host)) = deleted_hosts.get(current) {
+            if !deleted_hosts.contains_key(host) {
+                break;
+            }
+            if !visited.insert(host) {
+                return None;
+            }
+            topmost = Some(host.clone());
+            current = host;
+        }
+        topmost
+    };
+
+    let mut kept = Vec::new();
+    let mut folded = Vec::new();
+    for entry in entries {
+        match topmost_deleted_host(&entry.entity_id)
+            .filter(|_| entry.operation == ChangeOperation::Deleted)
+        {
+            Some(host) => folded.push((host, entry)),
+            None => kept.push(entry),
+        }
+    }
+    for (host, subblock) in folded {
+        let Some(host) = kept
+            .iter_mut()
+            .find(|entry| entry.operation == ChangeOperation::Deleted && entry.entity_id == host)
+        else {
+            continue;
+        };
+        if subblock.validation_status == ValidationStatus::Invalid {
+            host.validation_status = ValidationStatus::Invalid;
+        }
+        host.warning_references.extend(subblock.warning_references);
+        host.deleted_subblocks.push(subblock.entity_id);
+    }
+    for entry in &mut kept {
+        if !entry.deleted_subblocks.is_empty() {
+            entry.summary.push_str(" with ");
+            entry.summary.push_str(&entry.deleted_subblocks.join(", "));
+        }
+    }
+    kept
 }
 
 fn change_operation_rank(operation: ChangeOperation) -> u8 {

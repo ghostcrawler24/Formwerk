@@ -21,7 +21,7 @@ use application_orchestrator::{ChangeResult, ErrorMessage, Orchestrator, Project
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use super::{ProjectFixture, UserDataFolder, orchestrator};
+use super::{ProjectFixture, UserDataFolder, orchestrator, set_test_author};
 
 /// The environment variable that writes the Golden Files anew instead of checking them.
 pub const UPDATE_PARITY: &str = "FORMWERK_UPDATE_PARITY";
@@ -45,6 +45,11 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
             .map(|state| state_view(&state))
             .map_err(ErrorMessage::from),
     );
+    // For a file with a Model Commit (#357): the author in the project's own configuration,
+    // which comes before that of the machine.
+    if start["status"] == "ok" {
+        set_test_author(project.path());
+    }
     let steps: Vec<Value> = calls
         .iter()
         .map(|(method, args)| {
@@ -93,6 +98,21 @@ fn play(
         return orchestrator
             .copy_to_clipboard(&arg::<Vec<String>>(args, 0))
             .map(|()| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
+    // A Model Commit answers with the ID of the commit, which differs from run to run, so
+    // only whether it was made counts (#357).
+    if method == "modelCommit" {
+        return orchestrator
+            .model_commit(&arg::<String>(args, 0))
+            .map(|_| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
+    // The Working Changes (#357) answer as they are.
+    if method == "workingChanges" {
+        return orchestrator
+            .working_changes()
+            .map(|changes| serde_json::to_value(changes).expect("Working Changes are JSON"))
             .map_err(ErrorMessage::from);
     }
     let result = match method {

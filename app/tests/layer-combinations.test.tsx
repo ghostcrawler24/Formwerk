@@ -9,6 +9,7 @@ import {
   mockStoreyScene,
   type MockAttributeEntry,
 } from "../src/backend/MockBackendClient";
+import { showLeftPanels } from "./shellButtons";
 
 /**
  * Layer-Kombinationen (#176) at Seam C: below the tree of the panel „Ebenen“ the Layer
@@ -89,6 +90,8 @@ function musterhausBackend(combinations: MockAttributeEntry[] = COMBINATIONS): M
 async function openCombinations(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  // The Ebenen stand in the tab „Panels“ of the left side, behind „Git“ (#357).
+  await showLeftPanels();
   const left = await screen.findByRole("complementary", { name: "Linkes Panel" });
   const part = await within(left).findByRole("region", { name: "Layer-Kombinationen" });
   await within(part).findByRole("option", { name: "Baueingabe" });
@@ -180,6 +183,8 @@ test("„Als Kombination speichern…“ asks for the name and saves the state o
   const change = vi.spyOn(backend, "changeCadAttributes");
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  // The Ebenen stand in the tab „Panels“ of the left side, behind „Git“ (#357).
+  await showLeftPanels();
   const left = await screen.findByRole("complementary", { name: "Linkes Panel" });
   const part = await within(left).findByRole("region", { name: "Layer-Kombinationen" });
   await within(tree()).findByRole("treeitem", { name: "Wand" });

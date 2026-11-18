@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
     AiProviderInfo, AiUsage,
@@ -298,6 +299,15 @@ backend_commands! {
     /// has Validation Errors, nothing changed since the last Model Commit („Keine Änderungen“)
     /// or the author is missing; the message says which.
     fn model_commit(message: String) -> Result<ModelCommit, ErrorMessage> => model_commit(&message);
+
+    /// The Working Changes of the open project (#357): what changed in the project folder
+    /// since the last commit of the current branch, also by hand, as the Change Summary of the
+    /// Project Kernel, one entry per component (Storey, CAD Attribute …) with its changed
+    /// parameters before and after (a missing field is a state of its own, not `null`), its
+    /// host, the subblocks deleted with it and the kernel's check. Before the first commit
+    /// everything is created. It changes nothing. An error without an open project or if the
+    /// folder or the last commit could not be read.
+    fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

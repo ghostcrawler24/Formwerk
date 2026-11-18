@@ -32,7 +32,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { commandButton, toolButton } from "./shellButtons";
+import { chooseLeftTab, commandButton, toolButton } from "./shellButtons";
 import { step } from "./step";
 import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, git, movePointer, projectState, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
 
@@ -126,6 +126,8 @@ test("the demo of M3.4: a Layer locked in the panel „Ebenen“ keeps its wall 
     git("config", "user.name", AUTHOR.name);
     git("config", "user.email", AUTHOR.email);
     await floorPlan().waitForDisplayed();
+    // Since #357 the Ebenen stand in the tab „Panels“, behind the tab „Git“.
+    await chooseLeftTab(browser(), "Panels");
     await layersPanel().waitForDisplayed();
     await expect.poll(panelLayerNames, { timeout: WAIT_TIMEOUT_MS }).toEqual([WALL_LAYER]);
     await expectHistory({ undo: null, redo: null });

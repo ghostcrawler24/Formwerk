@@ -54,6 +54,7 @@ import type {
   WallCurve,
   WallSplit,
   WallTrim,
+  WorkingChanges,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { mockComponentList } from "./MockComponents";
@@ -723,9 +724,15 @@ export class MockBackendClient implements BackendClient {
         workingChanges: false,
         components: project.components === undefined ? undefined : [...project.components],
       });
+      project.committed();
       this.#commitCount += 1;
       return { commitId: this.#commitCount.toString(16).padStart(40, "0") };
     });
+  }
+
+  /** The Working Changes since the last Model Commit (#357), see `mock/WorkingChanges.ts`. */
+  workingChanges(): Promise<Result<WorkingChanges, ErrorMessage>> {
+    return this.#query((project) => project.workingChanges());
   }
 
   /** „Geschosse ändern“, see {@link changeStoreys}. */
