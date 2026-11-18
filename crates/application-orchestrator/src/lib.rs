@@ -92,7 +92,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
-pub use branches::ModelBranch;
+pub use branches::{HistoryCommit, ModelBranch};
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
 };

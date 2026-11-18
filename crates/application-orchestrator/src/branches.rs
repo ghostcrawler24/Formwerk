@@ -4,11 +4,33 @@
 //! project again (see [`Orchestrator::reload_after_checkout`]).
 
 use serde::Serialize;
-use version_control::{BranchInfo, VersionControlError};
+use version_control::{BranchInfo, CommitInfo, VersionControlError};
 
 use crate::ai::Lapse;
 use crate::model_commit::version_control_error;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
+
+/// One Model Commit in the history of the open project.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryCommit {
+    /// ID of the commit, as [`Orchestrator::model_commit`] returns it.
+    pub id: String,
+    /// IDs of its parents: none for the first commit, two for a merge commit.
+    pub parents: Vec<String>,
+    /// Title of the Model Commit.
+    pub title: String,
+    /// Its description; empty if it has none.
+    pub description: String,
+    /// The Validation Warnings the commit was made with, one entry each.
+    pub warnings: Vec<String>,
+    /// Name of the author.
+    pub author: String,
+    /// When it was made, in seconds since 1 January 1970 (UTC).
+    pub time: f64,
+    /// Names of the branches that point at this commit, sorted.
+    pub branches: Vec<String>,
+}
 
 /// One Model Branch of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -49,6 +71,41 @@ impl Orchestrator {
             .switch_branch(folder, name)
             .map_err(version_control_error)?;
         self.branches()
+    }
+
+    /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commit_id` of
+    /// the history. The current branch and the project folder stay as they are; „Wechseln“
+    /// makes it the current one. Returns the Model Branches after it. Nothing is created if
+    /// the name breaks a rule of Git or exists already (the error says which).
+    pub fn create_branch_at(
+        &mut self,
+        name: &str,
+        commit_id: &str,
+    ) -> Result<Vec<ModelBranch>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        self.version_control
+            .create_branch(folder, name, Some(commit_id))
+            .map_err(version_control_error)?;
+        self.branches()
+    }
+
+    /// The history of the open project: the Model Commits of every branch in topological
+    /// order (a commit before its parents, newer ones first), `limit` of them after the first
+    /// `offset`. Empty before the first Model Commit and after the last page. It changes
+    /// nothing.
+    pub fn history(
+        &self,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<HistoryCommit>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        Ok(self
+            .version_control
+            .history(folder, offset as usize, limit as usize)
+            .map_err(version_control_error)?
+            .into_iter()
+            .map(HistoryCommit::from)
+            .collect())
     }
 
     /// „Wechseln“: makes `name` the current branch and loads the project again from the
@@ -99,6 +156,21 @@ impl From<BranchInfo> for ModelBranch {
             name: branch.name,
             commit_id: branch.commit_id,
             current: branch.is_current,
+        }
+    }
+}
+
+impl From<CommitInfo> for HistoryCommit {
+    fn from(commit: CommitInfo) -> Self {
+        Self {
+            id: commit.id,
+            parents: commit.parents,
+            title: commit.title,
+            description: commit.description,
+            warnings: commit.warnings,
+            author: commit.author,
+            time: commit.time as f64,
+            branches: commit.branches,
         }
     }
 }

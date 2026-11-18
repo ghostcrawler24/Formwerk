@@ -153,8 +153,20 @@ export function GitBranches({
  * Once it is created, the dialog closes and hands the branches to `onCreated`. When the core
  * creates none (a name against the rules of Git, one that exists, no Model Commit yet), the
  * dialog stays open and shows the core's message.
+ *
+ * With `commit` (the ID of a commit of the history, #362) it is the dialog „Branch hier
+ * anlegen“ under the id `dialog`: the branch starts at that commit, and the current branch
+ * stays the current one.
  */
-function NewBranchDialog({ onCreated }: { onCreated: (branches: readonly ModelBranch[]) => void }) {
+export function NewBranchDialog({
+  onCreated,
+  dialog = NEW_BRANCH_DIALOG,
+  commit,
+}: {
+  onCreated: (branches: readonly ModelBranch[]) => void;
+  dialog?: string;
+  commit?: string;
+}) {
   const backend = useBackend();
   const contract = useLayoutContract();
   const [name, setName] = useState("");
@@ -172,10 +184,13 @@ function NewBranchDialog({ onCreated }: { onCreated: (branches: readonly ModelBr
     setBusy(true);
     setRefusal(null);
     try {
-      const result = await backend.createBranch(name);
+      const result =
+        commit === undefined
+          ? await backend.createBranch(name)
+          : await backend.createBranchAt(name, commit);
       if (result.status === "ok") {
         onCreated(result.data);
-        contract.closeDialog(NEW_BRANCH_DIALOG);
+        contract.closeDialog(dialog);
         return;
       }
       setRefusal(result.error.message);
@@ -208,7 +223,7 @@ function NewBranchDialog({ onCreated }: { onCreated: (branches: readonly ModelBr
         <button
           type="button"
           className="btn"
-          onClick={() => contract.closeDialog(NEW_BRANCH_DIALOG)}
+          onClick={() => contract.closeDialog(dialog)}
         >
           Abbrechen
         </button>

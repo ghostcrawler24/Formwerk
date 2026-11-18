@@ -73,6 +73,87 @@ pub trait VersionControl {
     /// block it, unless the branch is on the same commit as the current one: then the folder
     /// stays as it is and the Working Changes come along (as with a new branch).
     fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError>;
+
+    /// The commits of every branch, in topological order (a commit comes before its
+    /// parents, newer ones first), one page: `limit` commits after the first `offset` ones.
+    /// Empty before the first commit and after the last page. Title, description and
+    /// warnings come from the message (see [`parse_commit_message`]).
+    fn history(
+        &self,
+        project_folder: &Path,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<CommitInfo>, VersionControlError>;
+}
+
+/// One commit in [`VersionControl::history`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitInfo {
+    /// ID of the commit, as [`VersionControl::commit`] returns it.
+    pub id: String,
+    /// IDs of its parents: none for the first commit, two for a merge commit.
+    pub parents: Vec<String>,
+    /// First line of the message.
+    pub title: String,
+    /// The text between the title and the section `Warnungen:`, without the empty lines
+    /// around it; empty if there is none.
+    pub description: String,
+    /// One entry per line of the section `Warnungen:`, without its leading `- `.
+    pub warnings: Vec<String>,
+    /// Name of the author.
+    pub author: String,
+    /// When the commit was made, in seconds since 1 January 1970 (UTC).
+    pub time: i64,
+    /// Names of the branches that point at this commit, sorted.
+    pub branches: Vec<String>,
+}
+
+/// The parts of a commit message in the form of a Model Commit: the title, an empty line, the
+/// description (if there is one), an empty line, `Warnungen:` and one line `- <warning>` per
+/// warning (if there are any).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitMessage {
+    /// First line.
+    pub title: String,
+    /// Between the title and `Warnungen:`, trimmed; empty if there is none.
+    pub description: String,
+    /// The lines after `Warnungen:`, each without its leading `- `.
+    pub warnings: Vec<String>,
+}
+
+/// Reads the parts of a commit message, also of one that Git wrote without this form: it then
+/// has a title, and everything after it is the description.
+pub fn parse_commit_message(message: &str) -> CommitMessage {
+    let lines = message.lines().collect::<Vec<_>>();
+    let title = lines.first().map_or("", |line| line.trim()).to_string();
+    // The section starts at a line `Warnungen:` after an empty line.
+    let warnings_at =
+        (2..lines.len()).find(|&at| lines[at] == "Warnungen:" && lines[at - 1].is_empty());
+    let description_end = warnings_at.unwrap_or(lines.len());
+    let description = lines
+        .get(1..description_end)
+        .unwrap_or_default()
+        .join(
+            "
+",
+        )
+        .trim()
+        .to_string();
+    let warnings = warnings_at
+        .map(|at| {
+            lines[at + 1..]
+                .iter()
+                .map(|line| line.trim())
+                .filter(|line| !line.is_empty())
+                .map(|line| line.strip_prefix("- ").unwrap_or(line).to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    CommitMessage {
+        title,
+        description,
+        warnings,
+    }
 }
 
 /// One branch in [`VersionControl::branches`].

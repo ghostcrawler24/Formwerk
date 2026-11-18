@@ -419,6 +419,35 @@ async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> 
 }
 },
 /**
+ * „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
+ * history; the current branch and the project folder stay as they are. Answers with the
+ * Model Branches after it. Nothing is created if the name breaks a rule of Git or exists
+ * already (the message says which).
+ */
+async createBranchAt(name: string, commitId: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, commitId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The history of the open project (#362): the Model Commits of every branch in
+ * topological order, newer ones first, with parents, title, description, Validation
+ * Warnings, author, time (seconds since 1970) and the names of the branches at them.
+ * `limit` commits after the first `offset` ones; empty after the last page. It changes
+ * nothing.
+ */
+async history(offset: number, limit: number) : Promise<Result<HistoryCommit[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("history", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Wechseln“ (#360): makes `name` the current branch and loads the project again from
  * its last commit, as opening does: the Undo Steps are empty, an open AI Change Set
  * lapses with „Branch gewechselt“, the Zwischenablage stays. Working Changes block it
@@ -2390,6 +2419,42 @@ export type HatchScale =
  * Metres in the model: the pattern has its true size.
  */
 "model"
+/**
+ * One Model Commit in the history of the open project.
+ */
+export type HistoryCommit = { 
+/**
+ * ID of the commit, as [`Orchestrator::model_commit`] returns it.
+ */
+id: string; 
+/**
+ * IDs of its parents: none for the first commit, two for a merge commit.
+ */
+parents: string[]; 
+/**
+ * Title of the Model Commit.
+ */
+title: string; 
+/**
+ * Its description; empty if it has none.
+ */
+description: string; 
+/**
+ * The Validation Warnings the commit was made with, one entry each.
+ */
+warnings: string[]; 
+/**
+ * Name of the author.
+ */
+author: string; 
+/**
+ * When it was made, in seconds since 1 January 1970 (UTC).
+ */
+time: number; 
+/**
+ * Names of the branches that point at this commit, sorted.
+ */
+branches: string[] }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 /**
  * The unit of lengths: metres, centimetres or millimetres.

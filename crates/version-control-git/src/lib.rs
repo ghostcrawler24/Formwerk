@@ -3,6 +3,7 @@
 //! user's machine needs no Git installation (ADR 0003). No type of `git2` leaves this
 //! crate; errors pass on as text in [`VersionControlError`].
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -11,10 +12,13 @@ use std::path::Path;
 use git2::build::CheckoutBuilder;
 use git2::{
     Branch, BranchType, Commit, ErrorCode, IndexAddOption, ObjectType, Oid, Repository,
-    RepositoryInitOptions, RepositoryOpenFlags, Signature, StatusOptions, TreeWalkMode,
+    RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, StatusOptions, TreeWalkMode,
     TreeWalkResult,
 };
-use version_control::{BranchInfo, RepositorySetup, VersionControl, VersionControlError};
+use version_control::{
+    BranchInfo, CommitInfo, RepositorySetup, VersionControl, VersionControlError,
+    parse_commit_message,
+};
 
 /// Default branch of a new repository, as on GitHub (M9).
 const DEFAULT_BRANCH: &str = "main";
@@ -276,6 +280,54 @@ impl VersionControl for GitVersionControl {
         repository
             .set_head(&format!("{BRANCH_REFERENCE}{name}"))
             .map_err(failed)
+    }
+
+    fn history(
+        &self,
+        project_folder: &Path,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<CommitInfo>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        // The names of the branches at their commits.
+        let mut branch_names: HashMap<Oid, Vec<String>> = HashMap::new();
+        for entry in repository
+            .branches(Some(BranchType::Local))
+            .map_err(failed)?
+        {
+            let (branch, _) = entry.map_err(failed)?;
+            branch_names
+                .entry(branch.get().peel_to_commit().map_err(failed)?.id())
+                .or_default()
+                .push(branch_name(&branch).map_err(failed)?);
+        }
+        let mut walk = repository.revwalk().map_err(failed)?;
+        walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)
+            .map_err(failed)?;
+        for oid in branch_names.keys() {
+            walk.push(*oid).map_err(failed)?;
+        }
+        let mut commits = Vec::new();
+        for oid in walk.skip(offset).take(limit) {
+            let commit = repository
+                .find_commit(oid.map_err(failed)?)
+                .map_err(failed)?;
+            let message = parse_commit_message(&String::from_utf8_lossy(commit.message_bytes()));
+            let mut branches = branch_names.remove(&commit.id()).unwrap_or_default();
+            branches.sort();
+            commits.push(CommitInfo {
+                id: commit.id().to_string(),
+                parents: commit.parent_ids().map(|id| id.to_string()).collect(),
+                title: message.title,
+                description: message.description,
+                warnings: message.warnings,
+                author: String::from_utf8_lossy(commit.author().name_bytes()).into_owned(),
+                time: commit.time().seconds(),
+                branches,
+            });
+        }
+        Ok(commits)
     }
 }
 

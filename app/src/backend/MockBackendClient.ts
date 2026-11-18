@@ -55,6 +55,7 @@ import type {
   WallSplit,
   WallTrim,
   WorkingChanges,
+  HistoryCommit,
   ModelBranch,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
@@ -700,8 +701,6 @@ export class MockBackendClient implements BackendClient {
       const workingChanges =
         contents !== undefined && "project" in contents && contents.workingChanges;
       const { project: state } = project.state;
-      // The description is the core's to keep; the mock records no message.
-      void description;
       if (title.trim() === "") {
         return failure("Ein Model Commit braucht eine Nachricht.");
       }
@@ -729,7 +728,7 @@ export class MockBackendClient implements BackendClient {
       });
       this.#commitCount += 1;
       const commitId = this.#commitCount.toString(16).padStart(40, "0");
-      project.committed(commitId);
+      project.committed(commitId, title, description);
       return { commitId };
     });
   }
@@ -750,6 +749,19 @@ export class MockBackendClient implements BackendClient {
       const branches = project.createBranch(name);
       return typeof branches === "string" ? failure(branches) : branches;
     });
+  }
+
+  /** „Branch hier anlegen“ (#362), see {@link MockProject.createBranchAt}. */
+  createBranchAt(name: string, commitId: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.createBranchAt(name, commitId);
+      return typeof branches === "string" ? failure(branches) : branches;
+    });
+  }
+
+  /** The history of the open project (#362), see {@link MockProject.history}. */
+  history(offset: number, limit: number): Promise<Result<HistoryCommit[], ErrorMessage>> {
+    return this.#query((project) => project.history(offset, limit));
   }
 
   /**

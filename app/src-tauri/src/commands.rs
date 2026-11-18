@@ -12,7 +12,6 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use application_orchestrator::ModelBranch;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
@@ -26,6 +25,7 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
+use application_orchestrator::{HistoryCommit, ModelBranch};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
@@ -320,6 +320,21 @@ backend_commands! {
     /// of Git or exists already (the message says which), or before the first Model Commit.
     fn create_branch(name: String) -> Result<Vec<ModelBranch>, ErrorMessage>
         => create_branch(&name);
+
+    /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
+    /// history; the current branch and the project folder stay as they are. Answers with the
+    /// Model Branches after it. Nothing is created if the name breaks a rule of Git or exists
+    /// already (the message says which).
+    fn create_branch_at(name: String, commit_id: String) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => create_branch_at(&name, &commit_id);
+
+    /// The history of the open project (#362): the Model Commits of every branch in
+    /// topological order, newer ones first, with parents, title, description, Validation
+    /// Warnings, author, time (seconds since 1970) and the names of the branches at them.
+    /// `limit` commits after the first `offset` ones; empty after the last page. It changes
+    /// nothing.
+    fn history(offset: u32, limit: u32) -> Result<Vec<HistoryCommit>, ErrorMessage>
+        => history(offset, limit);
 
     /// „Wechseln“ (#360): makes `name` the current branch and loads the project again from
     /// its last commit, as opening does: the Undo Steps are empty, an open AI Change Set

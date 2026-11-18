@@ -11,6 +11,7 @@ import type {
   ChangeResult,
   ComponentEntry,
   ErrorMessage,
+  HistoryCommit,
   ModelBranch,
   ProjectDiagnostic,
   ProjectState,
@@ -48,6 +49,12 @@ export type MockFolder =
        * doors and names; left out, the walls of its scenes.
        */
       components?: ComponentEntry[];
+      /**
+       * The history of the project (#362), the newest commit first, each with the names of the
+       * branches at it (`main` at the head if none names it); left out, a project without
+       * Working Changes has one commit, from its opening. Every branch holds the opened state.
+       */
+      history?: HistoryCommit[];
     }
   | { files: string[] };
 
@@ -194,6 +201,13 @@ interface MockCommit {
   readonly state: MockProjectState;
 }
 
+/** The author the mock gives every Model Commit, as the tests of the core do. */
+const MOCK_AUTHOR = "Erika Mustermann";
+
+/** The time of the commit a folder opens with, in seconds, and the time between two commits. */
+const MOCK_START_TIME = 1_700_000_000;
+const MOCK_COMMIT_INTERVAL = 60;
+
 /** ID of the commit a folder opened without Working Changes stands on. */
 const OPENED_COMMIT_ID = "0".repeat(40);
 
@@ -231,6 +245,10 @@ export class MockProject {
    */
   readonly #branches = new Map<string, MockCommit | null>();
   #currentBranch = "main";
+  /** The commits of the history (#362), the newest first, without the names of branches. */
+  #commits: HistoryCommit[] = [];
+  /** The state each commit of {@link #commits} holds; a seeded history holds the opened one. */
+  readonly #commitStates = new Map<string, MockProjectState>();
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
@@ -262,10 +280,41 @@ export class MockProject {
       lockedForAi: mockLockedForAi(contents.components),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
-    this.#branches.set(
-      this.#currentBranch,
-      this.#committed === null ? null : { id: OPENED_COMMIT_ID, state: this.#committed },
-    );
+    if (contents.history !== undefined) {
+      this.#commits = contents.history.map((commit) => ({ ...commit, branches: [] }));
+      for (const commit of contents.history) {
+        for (const name of commit.branches) {
+          this.#branches.set(name, { id: commit.id, state: this.#state });
+        }
+      }
+      if (!this.#branches.has(this.#currentBranch)) {
+        this.#branches.set(this.#currentBranch, { id: contents.history[0].id, state: this.#state });
+      }
+      for (const commit of contents.history) {
+        this.#commitStates.set(commit.id, this.#state);
+      }
+      this.#committed = this.#state;
+    } else {
+      this.#branches.set(
+        this.#currentBranch,
+        this.#committed === null ? null : { id: OPENED_COMMIT_ID, state: this.#committed },
+      );
+      if (this.#committed !== null) {
+        this.#commitStates.set(OPENED_COMMIT_ID, this.#committed);
+        this.#commits = [
+          {
+            id: OPENED_COMMIT_ID,
+            parents: [],
+            title: "Stand beim Öffnen",
+            description: "",
+            warnings: [],
+            author: MOCK_AUTHOR,
+            time: MOCK_START_TIME,
+            branches: [],
+          },
+        ];
+      }
+    }
   }
 
   /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
@@ -277,9 +326,55 @@ export class MockProject {
    * A Model Commit `commitId` of the state now on the current branch: the Working Changes
    * start anew from it.
    */
-  committed(commitId: string): void {
+  committed(commitId: string, title: string, description: string): void {
+    const parent = this.#branches.get(this.#currentBranch)?.id;
     this.#committed = this.#state;
     this.#branches.set(this.#currentBranch, { id: commitId, state: this.#state });
+    this.#commitStates.set(commitId, this.#state);
+    this.#commits.unshift({
+      id: commitId,
+      parents: parent === undefined ? [] : [parent],
+      title: title.trim(),
+      description: description.trim(),
+      warnings: [],
+      author: MOCK_AUTHOR,
+      time: MOCK_START_TIME + MOCK_COMMIT_INTERVAL * this.#commits.length,
+      branches: [],
+    });
+  }
+
+  /**
+   * The history (#362): `limit` commits after the first `offset` ones, the newest first, with
+   * the names of the branches at them, sorted. A commit comes before its parents, as the
+   * core's order is topological.
+   */
+  history(offset: number, limit: number): HistoryCommit[] {
+    return this.#commits.slice(offset, offset + limit).map((commit) => ({
+      ...commit,
+      branches: this.branches()
+        .filter((branch) => branch.commitId === commit.id)
+        .map((branch) => branch.name),
+    }));
+  }
+
+  /**
+   * „Branch hier anlegen“ (#362): the branch `name` at the commit `commitId`; the current
+   * branch and the state stay. The core's message for an invalid or existing name.
+   */
+  createBranchAt(name: string, commitId: string): ModelBranch[] | string {
+    const nameError = branchNameError(name);
+    if (nameError !== null) {
+      return nameError;
+    }
+    if (this.#branches.has(name)) {
+      return branchExists(name);
+    }
+    const commit = this.#commits.find((candidate) => candidate.id === commitId);
+    if (commit === undefined) {
+      return `Der Commit ${commitId} ließ sich nicht lesen.`;
+    }
+    this.#branches.set(name, { id: commit.id, state: this.#state });
+    return this.branches();
   }
 
   /** The Model Branches sorted by name, like the core (#360). */

@@ -143,3 +143,131 @@
 .git-actions {
   padding: 6px 12px 12px;
 }
+
+/* The history (#362): one row per commit, the lane graph at the left, the commit at the
+   right. The lanes are coloured one after the other; the Working Changes stand as an open
+   node on a dashed line above the newest commit of the current branch. */
+.git-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.git-commit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0 12px 0 8px;
+  min-height: 30px;
+}
+
+.git-graph {
+  flex: none;
+}
+
+.git-commit-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.git-working-changes-mark .git-commit-text {
+  color: var(--dim);
+  font-style: italic;
+}
+
+.git-commit-head {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.git-commit-head:hover,
+.git-commit-head:focus-visible {
+  color: var(--accent);
+}
+
+.git-branch-tag {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.git-commit-meta {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.git-commit-details {
+  flex-basis: 100%;
+  font-size: 11px;
+}
+
+.git-commit-details p {
+  margin: 2px 0;
+  white-space: pre-wrap;
+}
+
+.git-commit-details ul {
+  margin: 2px 0;
+  padding-left: 14px;
+  color: var(--dim);
+}
+
+.git-lane {
+  stroke-width: 2;
+  stroke: var(--lane);
+}
+
+.git-lane-dashed {
+  stroke-dasharray: 3 3;
+}
+
+.git-node {
+  fill: var(--lane);
+  stroke: none;
+}
+
+.git-node-open {
+  fill: var(--panel);
+  stroke: var(--lane);
+  stroke-width: 2;
+}
+
+.git-lane-0 {
+  --lane: var(--accent);
+}
+
+.git-lane-1 {
+  --lane: var(--ok);
+}
+
+.git-lane-2 {
+  --lane: var(--warning);
+}
+
+.git-lane-3 {
+  --lane: var(--danger);
+}
+
+.git-lane-4 {
+  --lane: var(--accent-dim);
+}
+
+.git-lane-5 {
+  --lane: var(--dim);
+}

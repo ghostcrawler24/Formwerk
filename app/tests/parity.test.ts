@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type {
   ChangeResult,
   ErrorMessage,
+  HistoryCommit,
   ModelBranch,
   ProjectState,
   Result,
@@ -68,11 +69,13 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
         ? null
         : call === "branches" || call === "createBranch"
           ? branchesView(data as ModelBranch[])
-          : call === "switchBranch"
-            ? stateView(data as ProjectState)
-            : call === "workingChanges" || data === null
-              ? data
-              : changeView(data as ChangeResult);
+          : call === "history"
+            ? historyView(data as HistoryCommit[])
+            : call === "switchBranch"
+              ? stateView(data as ProjectState)
+              : call === "workingChanges" || data === null
+                ? data
+                : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
@@ -246,6 +249,18 @@ function branchesView(branches: ModelBranch[]): unknown {
     name,
     hasCommit: commitId !== null,
     current,
+  }));
+}
+
+/** The history as the Golden Files hold it: no IDs and times, the parents as their number. */
+function historyView(commits: HistoryCommit[]): unknown {
+  return commits.map(({ title, description, warnings, author, parents, branches }) => ({
+    title,
+    description,
+    warnings,
+    author,
+    parents: parents.length,
+    branches,
   }));
 }
 

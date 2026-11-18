@@ -3501,3 +3501,24 @@ fn branch_anlegen_wechseln() {
         ],
     );
 }
+
+#[test]
+fn verlauf() {
+    check_parity(
+        "verlauf",
+        "Verlauf (#362): vor dem ersten Commit leer; eine Wand mit Titel und Beschreibung, Branch \r
+         variante mit einer zweiten Wand, dann der Verlauf als ganze Liste und seitenweise.",
+        &[
+            call("history", json!([0, 10])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", "Außenwand Süd."])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand", ""])),
+            call("history", json!([0, 10])),
+            call("history", json!([0, 1])),
+            call("history", json!([1, 1])),
+            call("history", json!([2, 1])),
+        ],
+    );
+}

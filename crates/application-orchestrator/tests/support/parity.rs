@@ -18,7 +18,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, ModelBranch, Orchestrator, ProjectState,
+    ChangeResult, ErrorMessage, HistoryCommit, ModelBranch, Orchestrator, ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -129,6 +129,14 @@ fn play(
             .map(|branches| branches_view(&branches))
             .map_err(ErrorMessage::from);
     }
+    // The history (#362) answers without IDs and times, which differ from run to run; the
+    // parents count as their number.
+    if method == "history" {
+        return orchestrator
+            .history(arg::<u32>(args, 0), arg::<u32>(args, 1))
+            .map(|commits| history_view(&commits))
+            .map_err(ErrorMessage::from);
+    }
     if method == "switchBranch" {
         return orchestrator
             .switch_branch(&arg::<String>(args, 0))
@@ -191,6 +199,24 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
                 "name": branch.name,
                 "hasCommit": branch.commit_id.is_some(),
                 "current": branch.current,
+            })
+        })
+        .collect()
+}
+
+/// The history as the mock answers it: per commit the title, description, warnings, author,
+/// the number of its parents and the names of the branches at it.
+fn history_view(commits: &[HistoryCommit]) -> Value {
+    commits
+        .iter()
+        .map(|commit| {
+            json!({
+                "title": commit.title,
+                "description": commit.description,
+                "warnings": commit.warnings,
+                "author": commit.author,
+                "parents": commit.parents.len(),
+                "branches": commit.branches,
             })
         })
         .collect()
