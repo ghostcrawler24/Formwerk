@@ -155,7 +155,7 @@ test("„Wechseln“ loads the workspace with the state of the other branch, wit
   fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
   fireEvent.keyDown(document.body, { key: "Delete" });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  expect((await backend.modelCommit("Ohne Wand")).status).toBe("ok");
+  expect((await backend.modelCommit("Ohne Wand", "")).status).toBe("ok");
 
   await switchTo("main");
 
