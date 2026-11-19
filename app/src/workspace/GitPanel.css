@@ -155,15 +155,21 @@
 }
 
 .git-commit-row {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  padding: 0 12px 0 8px;
+  padding: 0 12px 0 calc(8px + var(--graph-width, 0px) + 4px);
   min-height: 30px;
 }
 
+/* The graph fills the row's whole height, so the lines of the rows join without a gap. */
 .git-graph {
-  flex: none;
+  position: absolute;
+  top: 0;
+  left: 8px;
+  height: 100%;
+  overflow: visible;
 }
 
 .git-commit-text {
@@ -229,7 +235,8 @@
 }
 
 .git-lane {
-  stroke-width: 2;
+  fill: none;
+  stroke-width: 1.5;
   stroke: var(--lane);
 }
 
@@ -245,7 +252,7 @@
 .git-node-open {
   fill: var(--panel);
   stroke: var(--lane);
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 
 .git-lane-0 {

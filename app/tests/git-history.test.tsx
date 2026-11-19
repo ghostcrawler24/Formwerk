@@ -144,10 +144,46 @@ test("a merge commit with two parents draws a line to each of them", async () =>
 
   const list = within(historyPart()).getByRole("list", { name: "Verlauf" });
   const rows = list.querySelectorAll(".git-commit-item");
-  // The merge commit: lines from its node to the parent in its lane and to the one in the next.
-  const mergeLines = [...(rows[0]?.querySelectorAll("svg line") ?? [])];
-  expect(mergeLines.map((line) => line.getAttribute("x2"))).toEqual(["7", "21"]);
-  expect(rows[0]?.querySelectorAll("svg circle")).toHaveLength(1);
+  // The merge commit: a line from its node straight down to the parent in its lane, and a
+  // curve to the lane of the other parent, which goes on straight down.
+  const merge = rows[0]?.querySelector("svg");
+  const down = [...(merge?.querySelectorAll("line") ?? [])];
+  expect(down.map((line) => [line.getAttribute("x2"), line.getAttribute("y2")])).toEqual([
+    ["6", "100%"],
+    ["18", "100%"],
+  ]);
+  const curves = [...(merge?.querySelectorAll("path") ?? [])];
+  expect(curves.map((curve) => curve.getAttribute("d"))).toEqual([expect.stringMatching(/ 18 30$/)]);
+  expect(merge?.querySelectorAll("circle")).toHaveLength(1);
+});
+
+test("the lines of a row end where those of the next row begin, so they join without a gap", async () => {
+  await openPlan(backendWith(MERGED));
+  await waitFor(async () => expect(await listedCommits()).toHaveLength(5));
+
+  const rows = [...within(historyPart()).getByRole("list", { name: "Verlauf" }).children];
+  // The lanes whose line leaves the bottom edge of a row (an unfolded commit makes it taller,
+  // so the SVG ends at `100%`) are those whose line starts at the top edge of the next one.
+  const bottoms = (row: Element) =>
+    [...row.querySelectorAll("svg line")]
+      .filter((line) => line.getAttribute("y2") === "100%")
+      .map((line) => line.getAttribute("x2"))
+      .sort();
+  const tops = (row: Element) =>
+    [
+      ...[...row.querySelectorAll("svg line")]
+        .filter((line) => line.getAttribute("y1") === "0")
+        .map((line) => line.getAttribute("x1")),
+      ...[...row.querySelectorAll("svg path")]
+        .map((path) => /^M (\d+) 0 /.exec(path.getAttribute("d") ?? "")?.[1])
+        .filter((x) => x !== undefined),
+    ].sort();
+  expect(rows).toHaveLength(5);
+  for (let index = 0; index + 1 < rows.length; index += 1) {
+    expect(bottoms(rows[index]!), `rows ${index} and ${index + 1}`).toEqual(
+      tops(rows[index + 1]!),
+    );
+  }
 });
 
 test("the Working Changes stand above the newest commit of the current branch", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type {
   HistoryCommit,
@@ -22,10 +22,10 @@ export const NEW_BRANCH_AT_CHANGES_DIALOG = "new-branch-at-with-changes";
 /** How many commits the history loads at once; more load while the list is scrolled. */
 export const HISTORY_PAGE_SIZE = 50;
 
-/** The width of a lane, the height of a row and the radius of a node in the graph, in px. */
-const LANE_WIDTH = 14;
+/** The width of a lane, the height of a row (at least) and the radius of a node in the graph, in px. */
+const LANE_WIDTH = 12;
 const ROW_HEIGHT = 30;
-const NODE_RADIUS = 4;
+const NODE_RADIUS = 3;
 
 /** The classes that colour the lanes one after the other (`GitPanel.css`). */
 const LANE_COLOURS = 6;
@@ -197,6 +197,8 @@ export function GitHistory({
     return <p className="git-message">Noch kein Model Commit.</p>;
   }
   const { rows, laneCount } = historyLanes(loaded.commits);
+  // The graph stands at the left of the row, over its whole height; the text makes room for it.
+  const graphWidth = { "--graph-width": `${LANE_WIDTH * laneCount}px` } as CSSProperties;
   const toggle = (id: string) =>
     setUnfolded((now) => {
       const next = new Set(now);
@@ -223,13 +225,14 @@ export function GitHistory({
           return (
             <li key={commit.id} className="git-commit-item">
               {index === head ? (
-                <div className="git-commit-row git-working-changes-mark">
+                <div className="git-commit-row git-working-changes-mark" style={graphWidth}>
                   <LaneGraph row={row} laneCount={laneCount} mark />
                   <span className="git-commit-text">Working Changes</span>
                 </div>
               ) : null}
               <div
                 className="git-commit-row"
+                style={graphWidth}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   setMenu({ x: event.clientX, y: event.clientY, commit });
@@ -326,9 +329,13 @@ function MoreCommits({ onMore }: { onMore: () => void }) {
 
 /**
  * The lanes of one row as an SVG: the lines that pass, those that join the node from above,
- * the node, and the lines to the parents below. With `mark` the row stands above a commit and
- * shows the Working Changes: an open node in the lane of the commit, with a dashed line down
- * to it, and the other lanes pass through.
+ * the node, and the lines to the parents below. The SVG fills the whole row, which is taller
+ * when a commit is unfolded: lines that go on below end at the bottom edge (`100%`), so the
+ * lines of the rows join into one line from node to node. A line that changes lane is a curve
+ * within the first {@link ROW_HEIGHT} px (at the node it leaves, or ends in), then runs
+ * straight. With `mark` the row stands above a commit and shows the Working Changes: an open
+ * node in the lane of the commit, with a dashed line down to it, and the other lanes pass
+ * through.
  */
 function LaneGraph({
   row,
@@ -341,24 +348,32 @@ function LaneGraph({
 }) {
   const x = (lane: number) => LANE_WIDTH * lane + LANE_WIDTH / 2;
   const middle = ROW_HEIGHT / 2;
-  const line = (from: number, fromY: number, to: number, toY: number, lane: number) => (
+  const colour = (lane: number) => `git-lane git-lane-${lane % LANE_COLOURS}`;
+  /** A straight line in `lane` from `fromY` to `toY`, `null` for the bottom edge of the row. */
+  const line = (lane: number, fromY: number, toY: number | null, key = "") => (
     <line
-      key={`${fromY}-${from}-${toY}-${to}`}
-      className={`git-lane git-lane-${lane % LANE_COLOURS}`}
-      x1={x(from)}
+      key={`${key}${fromY}-${lane}`}
+      className={colour(lane)}
+      x1={x(lane)}
       y1={fromY}
-      x2={x(to)}
-      y2={toY}
+      x2={x(lane)}
+      y2={toY ?? "100%"}
     />
   );
-  const straight = (lane: number) => line(lane, 0, lane, ROW_HEIGHT, lane);
+  /** A curve between two lanes that starts and ends upright, `lane` gives it its colour. */
+  const curve = (key: string, lane: number, fromX: number, fromY: number, toX: number, toY: number) => {
+    const bend = (toY - fromY) * 0.6;
+    return (
+      <path
+        key={key}
+        className={colour(lane)}
+        d={`M ${fromX} ${fromY} C ${fromX} ${fromY + bend} ${toX} ${toY - bend} ${toX} ${toY}`}
+      />
+    );
+  };
+  const straight = (lane: number) => line(lane, 0, null);
   return (
-    <svg
-      className="git-graph"
-      width={LANE_WIDTH * laneCount}
-      height={ROW_HEIGHT}
-      aria-hidden="true"
-    >
+    <svg className="git-graph" width={LANE_WIDTH * laneCount} aria-hidden="true">
       {row.passing.map(straight)}
       {mark ? (
         <>
@@ -369,7 +384,7 @@ function LaneGraph({
             x1={x(row.lane)}
             y1={middle}
             x2={x(row.lane)}
-            y2={ROW_HEIGHT}
+            y2="100%"
           />
           <circle
             className={`git-node git-node-open git-lane-${row.lane % LANE_COLOURS}`}
@@ -380,9 +395,18 @@ function LaneGraph({
         </>
       ) : (
         <>
-          {row.incoming ? line(row.lane, 0, row.lane, middle, row.lane) : null}
-          {row.joining.map((lane) => line(lane, 0, row.lane, middle, lane))}
-          {row.outgoing.map((lane) => line(row.lane, middle, lane, ROW_HEIGHT, lane))}
+          {row.incoming ? line(row.lane, 0, middle) : null}
+          {row.joining.map((lane) =>
+            curve(`join-${lane}`, lane, x(lane), 0, x(row.lane), middle),
+          )}
+          {row.outgoing.map((lane) =>
+            lane === row.lane
+              ? line(lane, middle, null, "out-")
+              : [
+                  curve(`fork-${lane}`, lane, x(row.lane), middle, x(lane), ROW_HEIGHT),
+                  line(lane, ROW_HEIGHT, null, "on-"),
+                ],
+          )}
           <circle
             className={`git-node git-lane-${row.lane % LANE_COLOURS}`}
             cx={x(row.lane)}
