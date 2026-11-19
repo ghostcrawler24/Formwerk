@@ -1,0 +1,23 @@
+/* The choice „Überlagern“ in the head of a view (#392): a box per branch with its colour. */
+.overlay-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.overlay-choice-title {
+  color: var(--dim);
+}
+
+.overlay-choice-entry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.overlay-choice-swatch {
+  width: 12px;
+  height: 3px;
+  border-radius: var(--radius-s);
+}

@@ -73,6 +73,29 @@ fn the_view_on_the_current_branch_shows_its_last_commit_without_the_working_chan
 }
 
 #[test]
+fn overlaid_branches_each_give_the_scene_of_their_own_commit_again_and_again() {
+    // A view that overlays several branches (#392) asks for each one's scene with every new
+    // state of the project: the kept states of the branches must not mix them up.
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = two_branches(&user_data, &folder);
+    let files = project_files(folder.path());
+
+    for _ in 0..3 {
+        let variante = orchestrator
+            .branch_scene("variante", "storey-ground")
+            .unwrap();
+        let main = orchestrator.branch_scene("main", "storey-ground").unwrap();
+        assert_eq!(walls(&variante), ["wall-001"]);
+        assert_eq!(height(&variante, "wall-001"), 3.0);
+        assert_eq!(walls(&main), ["wall-001", "wall-002"]);
+        assert_eq!(height(&main, "wall-001"), 2.8);
+    }
+
+    assert_eq!(project_files(folder.path()), files);
+}
+
+#[test]
 fn a_view_needs_a_branch_with_a_commit_and_a_storey_of_its_state() {
     hide_machine_git_configuration();
     let user_data = UserDataFolder::new();

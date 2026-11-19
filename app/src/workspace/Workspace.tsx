@@ -60,6 +60,9 @@ import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDV
 import { UnitsProvider } from "./Units";
 import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
 
+/** For a view without overlaid branches: the same empty list every render. */
+const NO_BRANCHES: readonly string[] = [];
+
 /**
  * The open project: registers its components with the layout contract and leaves their
  * arrangement to the shell. A component that changes the project, like the wall tool,
@@ -234,10 +237,30 @@ export function Workspace({
     },
     [project.storeys, lastStoreyId],
   );
+  // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
+  // kept here while the tab is not shown; not in the project. Closing the tab drops them.
+  const [overlaid, setOverlaid] = useState<ReadonlyMap<string, readonly string[]>>(() => new Map());
+  const setOverlaidOf = useCallback((viewId: string, branches: readonly string[] | null) => {
+    setOverlaid((all) => {
+      const next = new Map(all);
+      if (branches === null || branches.length === 0) {
+        next.delete(viewId);
+      } else {
+        next.set(viewId, branches);
+      }
+      return next;
+    });
+    setSeenBranches((seen) => {
+      const added = (branches ?? []).filter((branch) => !seen.includes(branch));
+      return added.length === 0 ? seen : [...seen, ...added];
+    });
+  }, []);
   const closeBranchView = useCallback(
-    (view: BranchView) =>
-      setBranchViews((views) => views.filter((open) => branchViewId(open) !== branchViewId(view))),
-    [],
+    (view: BranchView) => {
+      setBranchViews((views) => views.filter((open) => branchViewId(open) !== branchViewId(view)));
+      setOverlaidOf(branchViewId(view), null);
+    },
+    [setOverlaidOf],
   );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
@@ -317,6 +340,8 @@ export function Workspace({
         comparingThreeD,
         setComparingThreeD,
         modelComparison,
+        overlaid,
+        setOverlaidOf,
       }),
     [
       project,
@@ -355,6 +380,8 @@ export function Workspace({
       showThread,
       comparingThreeD,
       modelComparison,
+      overlaid,
+      setOverlaidOf,
     ],
   );
   // The Bauteil-Liste above or below the KI-Chat, as the session has it.
@@ -446,6 +473,8 @@ function workspaceRegistrations({
   comparingThreeD,
   setComparingThreeD,
   modelComparison,
+  overlaid,
+  setOverlaidOf,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -489,6 +518,8 @@ function workspaceRegistrations({
   comparingThreeD: boolean;
   setComparingThreeD: (on: boolean) => void;
   modelComparison: CompareModelScene | null;
+  overlaid: ReadonlyMap<string, readonly string[]>;
+  setOverlaidOf: (viewId: string, branches: readonly string[] | null) => void;
 }): Registration[] {
   return [
     {
@@ -518,10 +549,12 @@ function workspaceRegistrations({
         id: floorPlanId(storey.id),
         title: floorPlanTitle(storey),
         place: "center",
-        // Closing the tab drops its paper scale and ends its Compare Mode (#386).
+        // Closing the tab drops its paper scale and ends its Compare Mode (#386) and its
+        // overlaid branches (#392).
         onClose: () => {
           setPaperScale(storey.id, null);
           setCompare(storey.id, false);
+          setOverlaidOf(floorPlanId(storey.id), null);
         },
         component: (
           <FloorPlanTab id={floorPlanId(storey.id)} onShown={viewSwitch.floorPlanShown}>
@@ -551,6 +584,9 @@ function workspaceRegistrations({
               onCompareChange={(on) => setCompare(storey.id, on)}
               project={project}
               onShowThread={showThread}
+              overlaid={overlaid.get(floorPlanId(storey.id)) ?? NO_BRANCHES}
+              seenBranches={seenBranches}
+              onOverlaidChange={(branches) => setOverlaidOf(floorPlanId(storey.id), branches)}
             />
           </FloorPlanTab>
         ),
@@ -576,6 +612,9 @@ function workspaceRegistrations({
                   reload={project}
                   handleChange={handleChange}
                   onSwitched={() => closeBranchView(view)}
+                  overlaid={overlaid.get(branchViewId(view)) ?? NO_BRANCHES}
+                  seenBranches={seenBranches}
+                  onOverlaidChange={(branches) => setOverlaidOf(branchViewId(view), branches)}
                 />
               ),
             },

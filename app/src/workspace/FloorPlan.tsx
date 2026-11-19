@@ -27,11 +27,13 @@ import { compareCaption } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
+import { OverlayChoice, useOverlayBranches, useOverlays } from "./Overlays";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { branchColour } from "./BranchViews";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { CompareSwitch } from "./CompareSwitch";
@@ -119,6 +121,9 @@ export function FloorPlan({
   onCompareChange,
   project,
   onShowThread,
+  overlaid,
+  seenBranches,
+  onOverlaidChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -153,6 +158,15 @@ export function FloorPlan({
   project: ProjectState;
   /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
   onShowThread: (threadId: string) => void;
+  /**
+   * The Model Branches the plan overlays (#392), which the caller keeps for the tab, in the
+   * order they were chosen, and `seenBranches` the branches in the order they first appeared
+   * in a view, for their colours; the head's choice „Überlagern“ hands a new list to
+   * `onOverlaidChange`.
+   */
+  overlaid: readonly string[];
+  seenBranches: readonly string[];
+  onOverlaidChange: (overlaid: readonly string[]) => void;
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
@@ -276,6 +290,14 @@ export function FloorPlan({
       contract.showPanel(CHANGES_PANEL);
     }
   }, [switchedOn, comparing, contract]);
+  // The overlaid branches as thin lines under the plan (#392), and the branches to choose.
+  const overlays = useOverlays({
+    storeyId: storey.id,
+    overlaid,
+    seen: seenBranches,
+    reload: scene,
+  });
+  const overlayBranches = useOverlayBranches(null, scene);
   // Where the last right click was on the screen, and where the context menu is open.
   const rightClick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -293,6 +315,12 @@ export function FloorPlan({
             onCompareChange(!comparing);
           }}
         />
+        <OverlayChoice
+          branches={overlayBranches}
+          overlaid={overlaid}
+          colourOf={(branch) => branchColour(seenBranches, branch)}
+          onChange={onOverlaidChange}
+        />
       </ViewHead>
       {/* A right click reaches this before the viewport, which reports it without its place on
           the screen. */}
@@ -308,6 +336,7 @@ export function FloorPlan({
           label={floorPlanTitle(storey)}
           scene={scene}
           underlay={sceneBelow}
+          overlays={overlays}
           preview={preview}
           highlighted={tools.highlighted}
           proposed={proposal}
@@ -375,6 +404,7 @@ export function FloorPlan({
         {menu !== null && (
           <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
         )}
+
       </div>
     </div>
   );

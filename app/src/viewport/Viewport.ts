@@ -96,6 +96,7 @@ import type {
   ViewportPointerStyle,
   ViewportPointerTool,
   ViewportReferenceLine,
+  ViewportOverlay,
   ViewportScene,
   ViewportSlab,
   ViewportWall,
@@ -119,6 +120,10 @@ const UNDERLAY_OPACITY = 0.3;
 const UNDERLAY_LINE_OPACITY = 0.5;
 /** The underlay is drawn after the grid (−2, −1) and before the scene (0 and up). */
 const UNDERLAY_ORDER = -0.5;
+/** The overlaid branches (#392) are drawn over the underlay, still before the scene. */
+const OVERLAY_ORDER = -0.4;
+/** How opaque the lines of an overlaid branch are: thin lines like a tracing. */
+const OVERLAY_LINE_OPACITY = 0.85;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
 const CAMERA_HEIGHT = 5_000;
 
@@ -214,6 +219,11 @@ export class Viewport {
    * and the scene; nothing in it can be hit.
    */
   readonly #underlay = new Group();
+  /**
+   * The overlaid branches, see {@link setOverlays}: one group per branch, in it one group per
+   * component, between the underlay and the scene.
+   */
+  readonly #overlays = new Group();
   readonly #underlayFillMaterial: MeshBasicMaterial;
   readonly #underlayLineMaterial: LineBasicMaterial;
   /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
@@ -354,6 +364,7 @@ export class Viewport {
     this.#scene.add(
       this.#gridShapes,
       this.#underlay,
+      this.#overlays,
       this.#objects,
       this.#proposed.group,
       this.#marks.group,
@@ -476,6 +487,68 @@ export class Viewport {
       }
     }
     this.#underlay.updateMatrixWorld();
+    this.#requestRender();
+  }
+
+  /**
+   * Shows `overlays` as thin lines in the colour of each over the underlay and under the scene
+   * (#392), instead of the previous ones; none: none. Like {@link setUnderlay} it draws the cut
+   * of the floor plan where it has `outlines`, otherwise the edges of its meshes, never fills.
+   * A click, a drag, a hotspot or a highlight never finds them, and a new scene keeps them.
+   */
+  setOverlays(overlays: readonly ViewportOverlay[]): void {
+    this.#clearOverlays();
+    for (const overlay of overlays) {
+      const group = new Group();
+      group.name = overlay.id;
+      group.userData = { colour: overlay.colour };
+      const material = new LineBasicMaterial({
+        color: this.#cssColour(overlay.colour),
+        transparent: true,
+        opacity: OVERLAY_LINE_OPACITY,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const byId = new Map<string, Group>();
+      const objectOf = (entityId: string): Group => {
+        let object = byId.get(entityId);
+        if (object === undefined) {
+          object = new Group();
+          object.name = entityId;
+          byId.set(entityId, object);
+          group.add(object);
+        }
+        return object;
+      };
+      if (overlay.outlines !== undefined) {
+        for (const outline of overlay.outlines) {
+          const line = new LineSegments(
+            new BufferGeometry().setFromPoints(
+              edges(outline.points).flatMap((segment) =>
+                segment.map(([x, y]) => new Vector3(x, y, 0)),
+              ),
+            ),
+            material,
+          );
+          line.renderOrder = OVERLAY_ORDER;
+          objectOf(outline.entityId).add(line);
+        }
+      } else {
+        for (const mesh of overlay.meshes ?? []) {
+          const geometry = new BufferGeometry();
+          geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+          geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+          geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+          const line = new LineSegments(new EdgesGeometry(geometry), material);
+          line.renderOrder = OVERLAY_ORDER;
+          objectOf(mesh.entityId).add(line);
+          geometry.dispose();
+        }
+      }
+      group.userData.material = material;
+      this.#overlays.add(group);
+    }
+    this.#overlays.updateMatrixWorld();
     this.#requestRender();
   }
 
@@ -648,6 +721,11 @@ export class Viewport {
       centre: this.#centre,
       objectIds: this.#objects.children.map((object) => object.name),
       underlayIds: this.#underlay.children.map((object) => object.name),
+      overlays: this.#overlays.children.map((group) => ({
+        id: group.name,
+        colour: group.userData.colour as string,
+        entityIds: group.children.map((object) => object.name),
+      })),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
           ? { ...shape, entityIds: this.#shownOf(shape.entityIds).map((object) => object.name) }
@@ -711,6 +789,7 @@ export class Viewport {
     this.#gridMajorMaterial.dispose();
     this.#gridMinorMaterial.dispose();
     this.#clearUnderlay();
+    this.#clearOverlays();
     this.#underlayFillMaterial.dispose();
     this.#underlayLineMaterial.dispose();
     this.#proposed.dispose();
@@ -1397,6 +1476,28 @@ export class Viewport {
       { x: endX, y: endY },
     ];
     this.#gridContent = { major: major.map(lineOf), minor: minor.map(lineOf) };
+  }
+
+  #clearOverlays(): void {
+    for (const group of this.#overlays.children) {
+      (group.userData.material as LineBasicMaterial).dispose();
+      for (const object of group.children) {
+        for (const part of object.children) {
+          if (part instanceof LineSegments) {
+            part.geometry.dispose();
+          }
+        }
+      }
+    }
+    this.#overlays.clear();
+  }
+
+  /** A colour of the page: a CSS variable `var(--x)` as the host has it, else the colour itself. */
+  #cssColour(value: string): Color {
+    const variable = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+    const resolved =
+      variable === undefined ? value : getComputedStyle(this.#host).getPropertyValue(variable).trim();
+    return new Color(resolved === "" ? "#86868b" : resolved);
   }
 
   #clearUnderlay(): void {

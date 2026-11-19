@@ -668,6 +668,15 @@ export interface ViewportReferenceLine {
   readonly points?: readonly ProjectPoint[];
 }
 
+/**
+ * A Model Branch laid over a floor plan (#392): its scene, drawn as thin lines in `colour` (a
+ * colour of the page, e.g. `var(--branch-1)`); `id` is the name of the branch.
+ */
+export interface ViewportOverlay extends Pick<ViewportScene, "meshes" | "outlines"> {
+  readonly id: string;
+  readonly colour: string;
+}
+
 /** What a viewport shows, as plain data, e.g. for tests, which run without WebGL. */
 export interface ViewportContent {
   /** The scale of the view, in px per metre. */
@@ -681,6 +690,15 @@ export interface ViewportContent {
    * its order; `[]` without one.
    */
   readonly underlayIds: readonly string[];
+  /**
+   * The overlaid branches (see {@link Viewport.setOverlays}), in their order: the ID and the
+   * colour as given and the IDs of the components drawn, one per component; `[]` without any.
+   */
+  readonly overlays: readonly {
+    readonly id: string;
+    readonly colour: string;
+    readonly entityIds: readonly string[];
+  }[];
   /**
    * The shapes of the preview as last set, in their order; none without a preview. Outlines
    * name only the IDs of shown components, in the order of the scene.

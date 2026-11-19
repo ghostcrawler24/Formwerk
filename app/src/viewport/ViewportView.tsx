@@ -16,6 +16,7 @@ import type {
   ViewportPointer,
   ViewportPointerStyle,
   ViewportPointerTool,
+  ViewportOverlay,
   ViewportScene,
 } from "./ViewportTypes";
 import "./Viewport.css";
@@ -29,6 +30,11 @@ export interface ViewportViewProps {
    * (see {@link Viewport.setUnderlay}); without it, none.
    */
   underlay?: Pick<ViewportScene, "meshes" | "outlines"> | null;
+  /**
+   * Model Branches laid over the scene as thin lines in their colours, under the components,
+   * which nothing can hit (see {@link Viewport.setOverlays}, #392); without it, none.
+   */
+  overlays?: readonly ViewportOverlay[];
   /**
    * The shapes of the preview, e.g. a line, a rectangle or moved outlines; without it, none.
    */
@@ -104,6 +110,8 @@ export interface ViewportViewProps {
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
 const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
+/** For {@link ViewportViewProps.overlays} left out: the same empty list every render. */
+const NO_OVERLAYS: readonly ViewportOverlay[] = [];
 /** For {@link ViewportViewProps.preview} left out: the same empty list every render. */
 const NO_PREVIEW: readonly PreviewShape[] = [];
 
@@ -121,6 +129,7 @@ export function ViewportView({
   label,
   scene,
   underlay = null,
+  overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
   highlighted = NOTHING_HIGHLIGHTED,
   lineWeight = "pen",
@@ -238,6 +247,10 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setUnderlay(underlay);
   }, [underlay]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setOverlays(overlays);
+  }, [overlays]);
 
   useLayoutEffect(() => {
     if (shownAllSignal.current !== showAllSignal) {

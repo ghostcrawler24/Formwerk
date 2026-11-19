@@ -16,13 +16,14 @@ import {
   type ViewportDrag,
   type ViewportPointer,
 } from "../viewport";
-import { branchViewTitle } from "./BranchViews";
+import { branchColour, branchViewTitle } from "./BranchViews";
 import type { ChangeHandler } from "./Changes";
 import { useBranchClipboardActions } from "./Clipboard";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { requestBranchSwitch } from "./GitBranches";
 import type { InputAids } from "./InputAids";
 import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
+import { OverlayChoice, useOverlayBranches, useOverlays } from "./Overlays";
 import type { PointerField } from "./PointerField";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
@@ -68,6 +69,9 @@ export function BranchFloorPlan({
   reload,
   handleChange,
   onSwitched,
+  overlaid,
+  seenBranches,
+  onOverlaidChange,
 }: {
   storey: ProjectStorey;
   branch: string;
@@ -75,6 +79,10 @@ export function BranchFloorPlan({
   reload: unknown;
   handleChange: ChangeHandler;
   onSwitched: () => void;
+  /** The branches the view overlays, the colours' order and the change, as in {@link FloorPlan}. */
+  overlaid: readonly string[];
+  seenBranches: readonly string[];
+  onOverlaidChange: (overlaid: readonly string[]) => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -101,6 +109,8 @@ export function BranchFloorPlan({
   const empty = useMemo(() => emptyScene(storey.id), [storey.id]);
   const scene = loaded ?? empty;
 
+  const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
+  const overlayBranches = useOverlayBranches(branch, reload);
   const tools = useReadOnlyTools({ scene, aids });
   useBranchWallInfobox({ branch, selection: tools.selection, walls: scene.walls });
   const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
@@ -150,6 +160,12 @@ export function BranchFloorPlan({
           onSwitch={switchToBranch}
           takeOver={{ label: takeOverLabel, disabled: !selected, run: takeOver }}
         />
+        <OverlayChoice
+          branches={overlayBranches}
+          overlaid={overlaid}
+          colourOf={(other) => branchColour(seenBranches, other)}
+          onChange={onOverlaidChange}
+        />
       </ViewHead>
       <div
         className="branch-floor-plan-view"
@@ -161,6 +177,7 @@ export function BranchFloorPlan({
         <ViewportView
           label={branchViewTitle(storey, branch)}
           scene={scene}
+          overlays={overlays}
           preview={tools.preview}
           highlighted={tools.highlighted}
           pointerStyle={pointer.style}
