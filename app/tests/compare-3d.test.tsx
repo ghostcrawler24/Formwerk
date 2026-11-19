@@ -6,6 +6,14 @@ import type { CompareModelScene } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
+import {
+  changeRow,
+  changeTitles,
+  compareSwitch,
+  drawnColours,
+  headOf,
+  openThreeD,
+} from "./compareSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -49,45 +57,6 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
   return plan;
-}
-
-/** Opens the tab 3D; returns its view. */
-async function openThreeD(): Promise<HTMLElement> {
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
-  return screen.findByRole("img", { name: "3D" });
-}
-
-/** The switch „Vergleich“ with what it compares, in the head of the 3D view `view`. */
-function headOf(view: HTMLElement): HTMLElement {
-  return within(view.closest(".three-d-view") as HTMLElement).getByRole("group", {
-    name: "Vergleich",
-  });
-}
-
-function compareSwitch(view: HTMLElement): HTMLElement {
-  return within(headOf(view)).getByRole("button", { name: "Vergleich" });
-}
-
-/** The rows of the panel „Änderungen“ as the texts of their titles. */
-async function changeTitles(): Promise<string[]> {
-  const panel = await screen.findByRole("region", { name: "Änderungen" });
-  const list = await within(panel).findByRole("list", { name: "Änderungen" });
-  return within(list)
-    .queryAllByRole("listitem")
-    .filter((item) => item.parentElement === list)
-    .map((item) => item.querySelector(".git-change-title")?.textContent ?? "");
-}
-
-/** The colour the 3D view draws the layers of `entityId` in, each once. */
-function drawnColours(view: HTMLElement, entityId: string): string[] {
-  const layers = modelViewportContent(view)?.layers ?? [];
-  return [
-    ...new Set(
-      layers
-        .filter((layer) => layer.entityId === entityId)
-        .flatMap(({ compared }) => compared ?? []),
-    ),
-  ];
 }
 
 test("the switch „Vergleich“ in the head of the 3D view colours the Working Changes against the last commit, like the floor plan", async () => {
@@ -192,12 +161,8 @@ test("a row of „Änderungen“ selects its component in the 3D view and the ro
   fireEvent.click(within(list).getByRole("button", { name: "Wand wall-001" }));
 
   await waitFor(() => expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001"]));
-  await waitFor(() =>
-    expect(
-      within(list)
-        .getAllByRole("listitem")
-        .find((item) => item.querySelector(".git-change-title")?.textContent === "Wand wall-001"),
-    ).toHaveAttribute("aria-current", "true"),
+  await waitFor(async () =>
+    expect(await changeRow("Wand wall-001")).toHaveAttribute("aria-current", "true"),
   );
   // A deleted component is not there to be selected: its row has no button.
   expect(within(list).queryByRole("button", { name: "Wand wall-009" })).toBeNull();

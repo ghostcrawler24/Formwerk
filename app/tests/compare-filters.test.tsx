@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { compareSwitch } from "./compareSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -41,11 +42,7 @@ test("a Layer hidden only in the Working Changes hides what the Compare Mode dra
   await backend.changeCadAttributes([
     { action: "change", id: "layer-001", settings: [{ key: "visible", value: false }] },
   ]);
-  const head = within(plan.closest(".floor-plan") as HTMLElement).getByRole("group", {
-    name: "Vergleich",
-  });
-
-  fireEvent.click(within(head).getByRole("button", { name: "Vergleich" }));
+  fireEvent.click(compareSwitch(plan));
 
   await waitFor(() => expect(viewportContent(plan)?.comparison).not.toBeNull());
   expect(viewportContent(plan)?.comparison?.marks).toEqual([]);

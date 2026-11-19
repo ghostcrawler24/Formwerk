@@ -6,6 +6,7 @@ import type { CompareScene, ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
+import { changeRow, changeTitles, compareSwitch, headOf, lineColours } from "./compareSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -67,50 +68,6 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Wand");
   return plan;
-}
-
-/** The switch „Vergleich“ with what it compares, in the head of the floor plan `plan`. */
-function headOf(plan: HTMLElement): HTMLElement {
-  return within(plan.closest(".floor-plan") as HTMLElement).getByRole("group", {
-    name: "Vergleich",
-  });
-}
-
-function compareSwitch(plan: HTMLElement): HTMLElement {
-  return within(headOf(plan)).getByRole("button", { name: "Vergleich" });
-}
-
-/** The list of the panel „Änderungen“, once it is there. */
-async function changesList(): Promise<HTMLElement> {
-  const panel = await screen.findByRole("region", { name: "Änderungen" });
-  return within(panel).findByRole("list", { name: "Änderungen" });
-}
-
-/** The rows of the panel „Änderungen“ as the texts of their titles. */
-async function changeTitles(): Promise<string[]> {
-  const list = await changesList();
-  return within(list)
-    .queryAllByRole("listitem")
-    .filter((item) => item.parentElement === list)
-    .map((item) => item.querySelector(".git-change-title")?.textContent ?? "");
-}
-
-/** The row of the panel „Änderungen“ titled `title`. */
-async function changeRow(title: string): Promise<HTMLElement> {
-  const list = await changesList();
-  const row = within(list)
-    .getAllByRole("listitem")
-    .find((item) => item.querySelector(".git-change-title")?.textContent === title);
-  if (row === undefined) {
-    throw new Error(`No row „${title}“.`);
-  }
-  return row;
-}
-
-/** The colours the plan draws the lines of `entityId` in, each once. */
-function lineColours(plan: HTMLElement, entityId: string): string[] {
-  const lines = viewportContent(plan)?.plan?.lines ?? [];
-  return [...new Set(lines.filter((line) => line.entityId === entityId).map(({ color }) => color))];
 }
 
 test("the switch „Vergleich“ colours the Working Changes against the last commit and the head of the view names the commit", async () => {

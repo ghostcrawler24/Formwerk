@@ -198,7 +198,7 @@ function ChangesList({
  * One component: its row, and under it, unfolded by the arrow, its changed parameters. A click
  * on its title hands a component that is there to `onShow`. The Working Changes and the panel
  * *Änderungen* of the Compare Mode (#386) show their entries alike; there the row of a selected
- * component is `marked` (`aria-current`) and scrolled into sight.
+ * component is `marked` (`aria-current`) and scrolled into sight. The row is named by its title.
  */
 export function ChangeRow({
   entry,
@@ -223,6 +223,7 @@ export function ChangeRow({
     <li
       ref={row}
       className={`git-change git-change-${entry.validation}${marked ? " git-change-marked" : ""}`}
+      aria-label={entryTitle(entry)}
       aria-current={marked ? "true" : undefined}
     >
       <div className="git-change-row">

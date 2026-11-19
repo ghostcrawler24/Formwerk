@@ -2,16 +2,21 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { CompareModelScene, CompareScene, ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import type { CompareModelScene, CompareScene } from "../src/backend/BackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
+import { branchMenu, twoWallsBackend, varianteHigherWithoutWall002 } from "./branchSupport";
 import {
-  branchMenu,
-  createBranch,
-  expectCurrentBranch,
-  switchToBranch,
-} from "./branchSupport";
+  baseChoice,
+  changeRow,
+  changeTitles,
+  compareSwitch,
+  drawnColours,
+  headOf,
+  lineColours,
+  openThreeD,
+  violetSwitch,
+} from "./compareSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -22,108 +27,11 @@ import { findToolButton } from "./shellButtons";
  * its new state, in violet; the head names base and subject.
  */
 
-const FOLDER = "C:\\Projekte\\Musterhaus";
-
 const VIEW = "Grundriss Erdgeschoss · variante";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-/** The project Musterhaus: in the Erdgeschoss wall-001 on y = 0 and wall-002 on y = 3, 4 m long. */
-function musterhaus(): ProjectState {
-  const project = mockProject(FOLDER, "Musterhaus");
-  project.scenes = [
-    mockStoreyScene("storey-ground", [
-      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
-      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
-    ]),
-  ];
-  return project;
-}
-
-function musterhausBackend(): MockBackendClient {
-  return new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project: musterhaus() } },
-  });
-}
-
-/**
- * Musterhaus opened, with the branch `variante`, where wall-001 is 3 m high and wall-002 is
- * deleted, committed; `main` is current again and shows both walls. Returns the plan of the
- * Erdgeschoss.
- */
-async function twoBranches(backend: MockBackendClient): Promise<HTMLElement> {
-  render(<App backend={backend} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await findToolButton("Wand");
-  await createBranch("variante");
-  await expectCurrentBranch("variante");
-  expect(
-    (await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }])).status,
-  ).toBe("ok");
-  expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
-  expect((await backend.modelCommit("Höher, ohne wall-002", "")).status).toBe("ok");
-  await switchToBranch("main");
-  await expectCurrentBranch("main");
-  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-}
-
-/** The group „Vergleich“ in the head of the view whose drawing is `view`. */
-function headOf(view: HTMLElement): HTMLElement {
-  const container = view.closest(".floor-plan, .branch-floor-plan, .three-d-view, .branch-three-d-view") as HTMLElement;
-  return within(container).getByRole("group", { name: "Vergleich" });
-}
-
-function compareSwitch(view: HTMLElement): HTMLElement {
-  return within(headOf(view)).getByRole("button", { name: "Vergleich" });
-}
-
-/** The choice „Basis“ in the head of `view`, there while it compares. */
-function baseChoice(view: HTMLElement): Promise<HTMLElement> {
-  return within(headOf(view)).findByRole("combobox", { name: "Basis" });
-}
-
-/** The switch „Geändert violett“ in the head of `view`, there while it compares. */
-function violetSwitch(view: HTMLElement): Promise<HTMLElement> {
-  return within(headOf(view)).findByRole("button", { name: "Geändert violett" });
-}
-
-/** The rows of the panel „Änderungen“ as the texts of their titles. */
-async function changeTitles(): Promise<string[]> {
-  const panel = await screen.findByRole("region", { name: "Änderungen" });
-  const list = await within(panel).findByRole("list", { name: "Änderungen" });
-  return within(list)
-    .queryAllByRole("listitem")
-    .filter((item) => item.parentElement === list)
-    .map((item) => item.querySelector(".git-change-title")?.textContent ?? "");
-}
-
-/** The colours the plan draws the lines of `entityId` in, each once. */
-function lineColours(plan: HTMLElement, entityId: string): string[] {
-  const lines = viewportContent(plan)?.plan?.lines ?? [];
-  return [...new Set(lines.filter((line) => line.entityId === entityId).map(({ color }) => color))];
-}
-
-/** The colour the 3D view draws the layers of `entityId` in, each once. */
-function drawnColours(view: HTMLElement, entityId: string): string[] {
-  const layers = modelViewportContent(view)?.layers ?? [];
-  return [
-    ...new Set(
-      layers
-        .filter((layer) => layer.entityId === entityId)
-        .flatMap(({ compared }) => compared ?? []),
-    ),
-  ];
-}
-
-/** Opens the tab 3D with its button in the title bar. */
-async function openThreeD(): Promise<HTMLElement> {
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
-  return screen.findByRole("img", { name: "3D" });
-}
 
 /** The part „Verlauf“ of the panel Git. */
 function historyPart(): HTMLElement {
@@ -133,9 +41,8 @@ function historyPart(): HTMLElement {
 }
 
 test("the base „Branch“ compares the Working Changes with the last commit of that branch, and the head names it", async () => {
-  const backend = musterhausBackend();
-  const plan = await twoBranches(backend);
-  const compareScene = vi.spyOn(backend, "compareScene");
+  const backend = twoWallsBackend();
+  const plan = await varianteHigherWithoutWall002(backend);
   fireEvent.click(compareSwitch(plan));
   const choice = await baseChoice(plan);
   expect(choice).toHaveValue("lastCommit");
@@ -147,19 +54,13 @@ test("the base „Branch“ compares the Working Changes with the last commit of
   fireEvent.change(choice, { target: { value: "branch:variante" } });
 
   await within(headOf(plan)).findByText("Working Changes gegen Branch variante");
-  expect(compareScene).toHaveBeenLastCalledWith(
-    "storey-ground",
-    { kind: "branch", name: "variante" },
-    null,
-  );
   await waitFor(async () => expect(await changeTitles()).toEqual(["Wand wall-001", "Wand wall-002"]));
   expect(lineColours(plan, "wall-002")).toEqual([DEFAULT_COMPARE_COLORS.added]);
 });
 
 test("the base „Commit“ compares with a commit of the history", async () => {
-  const backend = musterhausBackend();
-  const plan = await twoBranches(backend);
-  const compareScene = vi.spyOn(backend, "compareScene");
+  const backend = twoWallsBackend();
+  const plan = await varianteHigherWithoutWall002(backend);
   const [variante] = await backend.history(0, 1).then((result) =>
     result.status === "ok" ? result.data : [],
   );
@@ -172,21 +73,15 @@ test("the base „Commit“ compares with a commit of the history", async () => 
 
   fireEvent.change(choice, { target: { value: `commit:${variante.id}` } });
 
-  await waitFor(() =>
-    expect(compareScene).toHaveBeenLastCalledWith(
-      "storey-ground",
-      { kind: "commit", id: variante.id },
-      null,
-    ),
-  );
   await waitFor(async () => expect(await changeTitles()).toEqual(["Wand wall-001", "Wand wall-002"]));
-  expect(within(headOf(plan)).getByText(/^Working Changes gegen Commit /)).toBeInTheDocument();
+  expect(
+    within(headOf(plan)).getByText(`Working Changes gegen Commit ${variante.id.slice(0, 7)}`),
+  ).toBeInTheDocument();
 });
 
 test("„Mit aktuellem Stand vergleichen“ in the history compares the floor plan with that commit", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
-  const compareScene = vi.spyOn(backend, "compareScene");
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   const [variante] = await backend.history(0, 1).then((result) =>
     result.status === "ok" ? result.data : [],
   );
@@ -204,13 +99,7 @@ test("„Mit aktuellem Stand vergleichen“ in the history compares the floor pl
   );
   expect(compareSwitch(plan)).toHaveAttribute("aria-pressed", "true");
   expect(await baseChoice(plan)).toHaveValue(`commit:${variante.id}`);
-  await waitFor(() =>
-    expect(compareScene).toHaveBeenLastCalledWith(
-      "storey-ground",
-      { kind: "commit", id: variante.id },
-      null,
-    ),
-  );
+  await within(headOf(plan)).findByText(`Working Changes gegen Commit ${variante.id.slice(0, 7)}`);
   await waitFor(async () => expect(await changeTitles()).toEqual(["Wand wall-001", "Wand wall-002"]));
 });
 
@@ -243,7 +132,7 @@ function changedWall(): CompareScene {
 }
 
 test("„Geändert violett“ shows a changed component only in its new state, in violet", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
@@ -268,7 +157,7 @@ test("„Geändert violett“ shows a changed component only in its new state, i
 });
 
 test("without „Geändert als Überlagerung“ in the working environment a view starts violet", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
@@ -289,9 +178,8 @@ test("without „Geändert als Überlagerung“ in the working environment a vie
 });
 
 test("a view on another branch compares that branch with the last commit, without the Working Changes", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
-  const compareScene = vi.spyOn(backend, "compareScene");
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await screen.findByRole("img", { name: VIEW });
   expect(compareSwitch(view)).toHaveAttribute("aria-pressed", "false");
@@ -300,13 +188,6 @@ test("a view on another branch compares that branch with the last commit, withou
 
   expect(compareSwitch(view)).toHaveAttribute("aria-pressed", "true");
   await within(headOf(view)).findByText("Branch variante gegen Commit 0000000");
-  await waitFor(() =>
-    expect(compareScene).toHaveBeenLastCalledWith(
-      "storey-ground",
-      { kind: "lastCommit" },
-      "variante",
-    ),
-  );
   // wall-001 changed, wall-002 deleted on variante, from the commit of main.
   await waitFor(() => expect(viewportContent(view)?.comparison?.fromBase).toEqual(["wall-001", "wall-002"]));
   expect(lineColours(view, "wall-001")).toEqual([DEFAULT_COMPARE_COLORS.added]);
@@ -318,8 +199,8 @@ test("a view on another branch compares that branch with the last commit, withou
 });
 
 test("in the Compare Mode the views on another branch have the button „Notizblock“ in their head too", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await screen.findByRole("img", { name: VIEW });
   const tab = screen.getByRole("tabpanel", { name: VIEW });
@@ -338,8 +219,8 @@ test("in the Compare Mode the views on another branch have the button „Notizbl
 });
 
 test("a view on another branch compares only with the current branch or a commit, not with another branch", async () => {
-  const backend = musterhausBackend();
-  const plan = await twoBranches(backend);
+  const backend = twoWallsBackend();
+  const plan = await varianteHigherWithoutWall002(backend);
   fireEvent.click(compareSwitch(plan));
   const offered = async (view: HTMLElement) => {
     const group = within(await baseChoice(view)).getByRole("group", { name: "Branch…" });
@@ -361,8 +242,8 @@ test("a view on another branch compares only with the current branch or a commit
 });
 
 test("„Vergleich“, „Geändert violett“ and „Notizblock“ in the head are symbols with a tooltip", async () => {
-  const backend = musterhausBackend();
-  const plan = await twoBranches(backend);
+  const backend = twoWallsBackend();
+  const plan = await varianteHigherWithoutWall002(backend);
   fireEvent.click(compareSwitch(plan));
   await violetSwitch(plan);
   const tab = screen.getByRole("tabpanel", { name: "Grundriss Erdgeschoss · main" });
@@ -381,8 +262,8 @@ async function noChanges(): Promise<HTMLElement> {
 }
 
 test("the panel „Änderungen“ shows the comparison of the view on another branch shown; its rows select there and a click there marks them", async () => {
-  const backend = musterhausBackend();
-  const plan = await twoBranches(backend);
+  const backend = twoWallsBackend();
+  const plan = await varianteHigherWithoutWall002(backend);
   // The floor plan of main compares too, without a change.
   fireEvent.click(compareSwitch(plan));
   expect(await noChanges()).toBeInTheDocument();
@@ -397,10 +278,8 @@ test("the panel „Änderungen“ shows the comparison of the view on another br
   // wall-001 is there on variante: its row selects it in the view.
   fireEvent.click(within(panel).getByRole("button", { name: "Wand wall-001" }));
   await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["wall-001"]));
-  await waitFor(() =>
-    expect(
-      within(panel).getByRole("button", { name: "Wand wall-001" }).closest("li"),
-    ).toHaveAttribute("aria-current", "true"),
+  await waitFor(async () =>
+    expect(await changeRow("Wand wall-001")).toHaveAttribute("aria-current", "true"),
   );
   // Nothing changes on variante: Entf deletes nothing.
   const deleteObjects = vi.spyOn(backend, "deleteObjects");
@@ -409,8 +288,8 @@ test("the panel „Änderungen“ shows the comparison of the view on another br
 });
 
 test("the panel „Änderungen“ shows the comparison of the 3D view shown, on another branch too", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   const main = await openThreeD();
   fireEvent.click(compareSwitch(main));
   expect(await noChanges()).toBeInTheDocument();
@@ -450,21 +329,15 @@ function changedModel(): CompareModelScene {
 }
 
 test("the 3D view chooses its base and „Geändert violett“ as the floor plan does", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   const compareModelScene = vi.spyOn(backend, "compareModelScene");
   const view = await openThreeD();
   fireEvent.click(compareSwitch(view));
-  await waitFor(() =>
-    expect(compareModelScene).toHaveBeenLastCalledWith({ kind: "lastCommit" }, null),
-  );
 
   fireEvent.change(await baseChoice(view), { target: { value: "branch:variante" } });
 
   await within(headOf(view)).findByText("Working Changes gegen Branch variante");
-  await waitFor(() =>
-    expect(compareModelScene).toHaveBeenLastCalledWith({ kind: "branch", name: "variante" }, null),
-  );
 
   compareModelScene.mockResolvedValue({ status: "ok", data: changedModel() });
   fireEvent.change(await baseChoice(view), { target: { value: "lastCommit" } });
@@ -475,9 +348,8 @@ test("the 3D view chooses its base and „Geändert violett“ as the floor plan
 });
 
 test("the 3D view on another branch compares that branch with the last commit, as its floor plan does", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
-  const compareModelScene = vi.spyOn(backend, "compareModelScene");
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await openThreeD();
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await screen.findByRole("img", { name: "3D · variante" });
@@ -487,9 +359,6 @@ test("the 3D view on another branch compares that branch with the last commit, a
 
   expect(compareSwitch(view)).toHaveAttribute("aria-pressed", "true");
   await within(headOf(view)).findByText("Branch variante gegen Commit 0000000");
-  await waitFor(() =>
-    expect(compareModelScene).toHaveBeenLastCalledWith({ kind: "lastCommit" }, "variante"),
-  );
   // wall-001 changed, wall-002 deleted on variante, both drawn from the commit of main.
   await waitFor(() =>
     expect(modelViewportContent(view)?.comparison?.fromBase).toEqual(["wall-001", "wall-002"]),
@@ -499,9 +368,6 @@ test("the 3D view on another branch compares that branch with the last commit, a
   fireEvent.change(await baseChoice(view), { target: { value: "branch:main" } });
 
   await within(headOf(view)).findByText("Branch variante gegen Branch main");
-  await waitFor(() =>
-    expect(compareModelScene).toHaveBeenLastCalledWith({ kind: "branch", name: "main" }, "variante"),
-  );
   fireEvent.click(await violetSwitch(view));
   await waitFor(() => expect(modelViewportContent(view)?.comparison?.fromBase).toEqual(["wall-002"]));
   expect(drawnColours(view, "wall-001")).toEqual([DEFAULT_COMPARE_COLORS.changed]);

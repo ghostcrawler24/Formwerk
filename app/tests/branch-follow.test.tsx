@@ -1,17 +1,15 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { App } from "../src/App";
-import type { ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { clientPoint } from "./planSupport";
 import {
   branchMenu,
   branchOption,
-  createBranch,
   expectCurrentBranch,
   switchToBranch,
+  twoWallsBackend,
+  varianteWithoutWall002WithComment,
 } from "./branchSupport";
 import { findToolButton, showOtherPanels } from "./shellButtons";
 
@@ -21,51 +19,12 @@ import { findToolButton, showOtherPanels } from "./shellButtons";
 // aktuellen Branch zurück. Auch die 3D-View lässt sich auf einen Branch legen, und das Panel
 // Kommentare zeigt in einer nur lesbaren View die Kommentare des dargestellten Branch.
 
-const FOLDER = "C:\\Projekte\\Musterhaus";
-
 const VIEW = "Grundriss Erdgeschoss · variante";
 const VIEW_3D = "3D · variante";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-/** The project Musterhaus: in the Erdgeschoss wall-001 on y = 0 and wall-002 on y = 3. */
-function musterhaus(): ProjectState {
-  const project = mockProject(FOLDER, "Musterhaus");
-  project.scenes = [
-    mockStoreyScene("storey-ground", [
-      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
-      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
-    ]),
-  ];
-  return project;
-}
-
-function musterhausBackend(): MockBackendClient {
-  return new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project: musterhaus() } },
-  });
-}
-
-/**
- * Musterhaus opened, with the branch `variante`, where wall-002 is deleted and a comment sits at
- * wall-001, committed; `main` is current again and shows both walls, without a comment.
- */
-async function twoBranches(backend: MockBackendClient): Promise<void> {
-  render(<App backend={backend} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await findToolButton("Wand");
-  await createBranch("variante");
-  await expectCurrentBranch("variante");
-  expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
-  expect((await backend.createComment(["wall-001"], "Höhe prüfen")).status).toBe("ok");
-  expect((await backend.modelCommit("Ohne wall-002, mit Kommentar", "")).status).toBe("ok");
-  await switchToBranch("main");
-  await expectCurrentBranch("main");
-}
 
 function tab(name: string): HTMLElement {
   return screen.getByRole("tab", { name });
@@ -97,8 +56,8 @@ async function commentsPanel(): Promise<HTMLElement> {
 }
 
 test("a view fixed on a branch shows it after the switch, the floor plan of the current branch follows", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteWithoutWall002WithComment(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await screen.findByRole("img", { name: VIEW });
   await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
@@ -127,9 +86,9 @@ test("a view fixed on a branch shows it after the switch, the floor plan of the 
 });
 
 test("a view fixed on the current branch shows its Working Changes, and its new commit after a switch away", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const scene = vi.spyOn(backend, "branchScene");
-  await twoBranches(backend);
+  await varianteWithoutWall002WithComment(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await screen.findByRole("img", { name: VIEW });
   await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
@@ -157,8 +116,8 @@ test("a view fixed on the current branch shows its Working Changes, and its new 
 });
 
 test("the view of a deleted branch goes back to the current branch with a note", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteWithoutWall002WithComment(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   await screen.findByRole("img", { name: VIEW });
 
@@ -175,10 +134,10 @@ test("the view of a deleted branch goes back to the current branch with a note",
 });
 
 test("„View auf Branch öffnen“ in the 3D view shows the 3D view of the branch in a tab of its own, only to look at", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const scene = vi.spyOn(backend, "branchModelScene");
   const switchBranch = vi.spyOn(backend, "switchBranch");
-  await twoBranches(backend);
+  await varianteWithoutWall002WithComment(backend);
   switchBranch.mockClear();
 
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
@@ -209,9 +168,9 @@ test("„View auf Branch öffnen“ in the 3D view shows the 3D view of the bran
 });
 
 test("a view only to look at shows the comments of its branch in the panel Kommentare", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const threads = vi.spyOn(backend, "branchCommentThreads");
-  await twoBranches(backend);
+  await varianteWithoutWall002WithComment(backend);
   // On main there is no comment.
   expect(await within(await commentsPanel()).findByText("Keine Kommentare.")).toBeInTheDocument();
 

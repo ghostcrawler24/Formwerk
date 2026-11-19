@@ -1,61 +1,24 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { App } from "../src/App";
-import type { ProjectState } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { branchMenu, createBranch, expectCurrentBranch, switchToBranch } from "./branchSupport";
+import {
+  branchMenu,
+  createBranch,
+  expectCurrentBranch,
+  switchToBranch,
+  twoWallsBackend,
+  varianteHigherWithoutWall002,
+} from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton } from "./shellButtons";
 
 // Branches überlagern (#392): Im Kopf einer View wählt „Überlagern“ weitere Model Branches. Ihre
 // Bauteile erscheinen als dünne Linien in der Farbe des Branch (wie eine Pause), nicht
 // auswählbar, unter dem Inhalt der View. Mehrere Branches gleichzeitig; abwählen entfernt sie.
 
-const FOLDER = "C:\\Projekte\\Musterhaus";
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-/** The project Musterhaus: in the Erdgeschoss wall-001 on y = 0 and wall-002 on y = 3, 4 m long. */
-function musterhaus(): ProjectState {
-  const project = mockProject(FOLDER, "Musterhaus");
-  project.scenes = [
-    mockStoreyScene("storey-ground", [
-      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
-      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
-    ]),
-  ];
-  return project;
-}
-
-function musterhausBackend(): MockBackendClient {
-  return new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project: musterhaus() } },
-  });
-}
-
-/**
- * Musterhaus opened, with the branch `variante`, where wall-001 is 3 m high and wall-002 is
- * deleted, committed; `main` is current again and shows both walls.
- */
-async function twoBranches(backend: MockBackendClient): Promise<void> {
-  render(<App backend={backend} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await findToolButton("Wand");
-  await createBranch("variante");
-  await expectCurrentBranch("variante");
-  const height = await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }]);
-  expect(height.status).toBe("ok");
-  expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
-  expect((await backend.modelCommit("Höher, ohne wall-002", "")).status).toBe("ok");
-  await switchToBranch("main");
-  await expectCurrentBranch("main");
-}
 
 /** The floor plan of the Erdgeschoss on the current branch. */
 function plan(): Promise<HTMLElement> {
@@ -84,9 +47,9 @@ const ON_WALL_001: Metres = { x: 2, y: 0.04 };
 const ON_WALL_002: Metres = { x: 2, y: 3.04 };
 
 test("„Überlagern“ in the head draws the walls of the chosen branch as thin lines in its colour, under the content", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const scene = vi.spyOn(backend, "branchScene");
-  await twoBranches(backend);
+  await varianteHigherWithoutWall002(backend);
 
   const view = await plan();
   expect(viewportContent(view)?.overlays).toEqual([]);
@@ -102,8 +65,8 @@ test("„Überlagern“ in the head draws the walls of the chosen branch as thin
 });
 
 test("an overlaid branch cannot be selected, by click or rectangle", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   // On variante wall-002 is deleted: overlay main, which still has it.
   await switchToBranch("variante");
   await expectCurrentBranch("variante");
@@ -131,8 +94,8 @@ test("an overlaid branch cannot be selected, by click or rectangle", async () =>
 });
 
 test("several branches overlay at once, each in a colour of its own, and deselecting takes one away", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await createBranch("skizze");
   await expectCurrentBranch("skizze");
   await switchToBranch("main");
@@ -156,8 +119,8 @@ test("several branches overlay at once, each in a colour of its own, and deselec
 });
 
 test("the overlays belong to the view and stay while another tab is shown; a view on a branch has the choice too, without its own branch", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await overlay("variante");
   await waitFor(async () => expect(viewportContent(await plan())?.overlays).toHaveLength(1));
 

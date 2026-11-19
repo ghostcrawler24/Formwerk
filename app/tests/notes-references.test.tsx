@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { tabOf } from "./compareSupport";
 import { findToolButton, showOtherPanels } from "./shellButtons";
 
 /*
@@ -93,9 +94,7 @@ test("@ in the text of a note offers no Storey and no parameter", async () => {
 
 test("in the Compare Mode the head of the view has a button „Notizblock“ that shows and hides the panel", async () => {
   const { plan, panel } = await openNote();
-  const head = (plan.closest(".floor-plan") as HTMLElement).querySelector(
-    ".view-head",
-  ) as HTMLElement;
+  const head = tabOf(plan);
   expect(within(head).queryByRole("button", { name: "Notizblock" })).toBeNull();
 
   fireEvent.click(within(head).getByRole("button", { name: "Vergleich" }));
@@ -116,9 +115,7 @@ test("the head of the 3D view in the Compare Mode has the button „Notizblock�
   const { panel } = await openNote();
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
   const view = await screen.findByRole("img", { name: "3D" });
-  const head = (view.closest(".three-d-view") as HTMLElement).querySelector(
-    ".view-head",
-  ) as HTMLElement;
+  const head = tabOf(view);
   expect(within(head).queryByRole("button", { name: "Notizblock" })).toBeNull();
 
   fireEvent.click(within(head).getByRole("button", { name: "Vergleich" }));

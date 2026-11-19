@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { viewportContent } from "../src/viewport";
@@ -11,6 +10,8 @@ import {
   createBranch,
   expectCurrentBranch,
   switchToBranch,
+  twoWallsBackend,
+  varianteHigherWithoutWall002,
 } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, showAiTab, showOtherPanels, toolButton } from "./shellButtons";
@@ -30,46 +31,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The project Musterhaus: in the Erdgeschoss wall-001 on y = 0 and wall-002 on y = 3, 4 m long. */
-function musterhaus(): ProjectState {
-  const project = mockProject(FOLDER, "Musterhaus");
-  project.scenes = [
-    mockStoreyScene("storey-ground", [
-      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
-      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
-    ]),
-  ];
-  return project;
-}
-
 /** On the body of wall-001, beside its axis, in {@link musterhaus}. */
 const ON_WALL_001: Metres = { x: 2, y: 0.04 };
-
-function musterhausBackend(): MockBackendClient {
-  return new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project: musterhaus() } },
-  });
-}
-
-/**
- * Musterhaus opened, with the branch `variante`, where wall-001 is 3 m high and wall-002 is
- * deleted, committed; `main` is current again and shows both walls.
- */
-async function twoBranches(backend: MockBackendClient): Promise<void> {
-  render(<App backend={backend} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  await findToolButton("Wand");
-  await createBranch("variante");
-  await expectCurrentBranch("variante");
-  const height = await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }]);
-  expect(height.status).toBe("ok");
-  expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
-  expect((await backend.modelCommit("Höher, ohne wall-002", "")).status).toBe("ok");
-  await switchToBranch("main");
-  await expectCurrentBranch("main");
-}
 
 /** The tab `name` in the middle. */
 function tab(name: string): HTMLElement {
@@ -97,10 +60,10 @@ function infobox(): HTMLElement {
 }
 
 test("„View auf Branch öffnen“ shows the floor plan of the branch in a tab of its own, with its colour, without a checkout", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const scene = vi.spyOn(backend, "branchScene");
   const switchBranch = vi.spyOn(backend, "switchBranch");
-  await twoBranches(backend);
+  await varianteHigherWithoutWall002(backend);
   switchBranch.mockClear();
 
   await branchMenu("variante", "View auf Branch öffnen");
@@ -121,8 +84,8 @@ test("„View auf Branch öffnen“ shows the floor plan of the branch in a tab 
 });
 
 test("each branch keeps the colour of its first view for the session, another branch gets the next one", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await createBranch("skizze");
   await expectCurrentBranch("skizze");
   await switchToBranch("main");
@@ -145,8 +108,8 @@ test("each branch keeps the colour of its first view for the session, another br
 });
 
 test("every tab names the branch it shows, with its colour; a view can be fixed on the current branch too", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   // The floor plan and 3D show the current branch.
   await waitFor(() => expect(accentOf("Grundriss Erdgeschoss · main")).not.toBeNull());
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
@@ -180,9 +143,9 @@ test("every tab names the branch it shows, with its colour; a view can be fixed 
 });
 
 test("the view on another branch is read only: the band names it, the tools are greyed out but Auswahl and Messen", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const deleteObjects = vi.spyOn(backend, "deleteObjects");
-  await twoBranches(backend);
+  await varianteHigherWithoutWall002(backend);
   deleteObjects.mockClear();
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await findView();
@@ -210,9 +173,9 @@ test("the view on another branch is read only: the band names it, the tools are 
 });
 
 test("the infobox shows the values of the selected wall on the branch, only to look at", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const values = vi.spyOn(backend, "branchObjectParameters");
-  await twoBranches(backend);
+  await varianteHigherWithoutWall002(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await findView();
   await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
@@ -228,8 +191,8 @@ test("the infobox shows the values of the selected wall on the branch, only to l
 });
 
 test("*Suchen & Auswählen* selects in the view on another branch what it shows", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await findView();
   await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
@@ -340,9 +303,9 @@ test("the infobox shows the values of a selected window or slab on the branch, o
 });
 
 test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable, beside the view that stays", async () => {
-  const backend = musterhausBackend();
+  const backend = twoWallsBackend();
   const switchBranch = vi.spyOn(backend, "switchBranch");
-  await twoBranches(backend);
+  await varianteHigherWithoutWall002(backend);
   switchBranch.mockClear();
   await branchMenu("variante", "View auf Branch öffnen");
   await findView();
@@ -362,8 +325,8 @@ test("„Zu variante wechseln“ switches like the list of branches and shows th
 });
 
 test("„Zu variante wechseln“ asks about Working Changes first, like the list of branches", async () => {
-  const backend = musterhausBackend();
-  await twoBranches(backend);
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
   await branchMenu("variante", "View auf Branch öffnen");
   await findView();
   expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
