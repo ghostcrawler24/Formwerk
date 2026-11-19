@@ -184,7 +184,7 @@ Eine **Notiz** (M8, [#384](https://github.com/ghostcrawler24/Formwerk/issues/384
 - `author`: `user.name` aus der Git-Konfiguration, die der Application Orchestrator beim Anlegen mitgibt; *Notiz ändern* lässt ihn stehen.
 - `created`: Zeit des Anlegens (RFC 3339 in UTC); *Notiz ändern* lässt sie stehen.
 
-Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem Präfix `note-`, die gleich dem Dateinamen ist und nicht schon vergeben, und `title`, `text`, `author` und `created` als Text. Der Merge nimmt eine Notiz als ganze Datei.
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem Präfix `note-`, die gleich dem Dateinamen ist und nicht schon vergeben, und `title`, `text`, `author` und `created` als Text. Der Merge nimmt eine Notiz pro Feld wie einen Comment Thread.
 
 ## Nicht im Projektordner: Gespräche der KI
 

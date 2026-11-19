@@ -35,6 +35,21 @@ export function noteRecord({ title, text, author, created }: Note): JsonValue {
 }
 
 /**
+ * The note `id` of its record `record` as {@link noteRecord} gives it, e.g. as the merge
+ * (#384) makes it; a field the record lacks is empty.
+ */
+export function noteOf(id: string, record: JsonValue): Note {
+  const fields = record as Partial<Record<"title" | "text" | "author" | "created", string>>;
+  return {
+    id,
+    title: fields.title ?? "",
+    text: fields.text ?? "",
+    author: fields.author ?? "",
+    created: fields.created ?? "",
+  };
+}
+
+/**
  * „Notiz anlegen“ like the core: a new note with `title` and `text` by `author` at `created`
  * (RFC 3339 in UTC), the next ID of the counter `note`. A title of only spaces is an invalid
  * change, in the kernel's words.

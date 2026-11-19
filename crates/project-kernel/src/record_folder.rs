@@ -125,4 +125,4 @@ impl RecordFolder {
 
 /// Every kind of Project Record without host, e.g. for the merge, which takes each record of
 /// them as an entry without host by its ID (#395).
-pub(crate) const RECORD_FOLDERS: [RecordFolder; 1] = [COMMENT_THREADS];
+pub(crate) const RECORD_FOLDERS: [RecordFolder; 2] = [COMMENT_THREADS, NOTES];

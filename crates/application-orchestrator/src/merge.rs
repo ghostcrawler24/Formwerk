@@ -636,6 +636,9 @@ fn part_name(part: &MergePart) -> String {
         MergePart::RecordWithoutHost {
             kind: EntityKind::CommentThread,
         } => "Kommentar".to_string(),
+        MergePart::RecordWithoutHost {
+            kind: EntityKind::Note,
+        } => "Notiz".to_string(),
         MergePart::RecordWithoutHost { kind } => kind.label().to_string(),
         MergePart::File => "Datei".to_string(),
     }

@@ -16,9 +16,9 @@
  * the next number of its prefix at the start (#367), with its references and its folder: the
  * mock renames it in the state of the incoming branch.
  *
- * A Comment Thread (#395) is an entry without host after the 3D Objects, merged per field like
- * its record (`entries` by key); a new one both branches gave the same ID is renumbered after
- * the components, its `objectRefs` following a renumbered one.
+ * A Comment Thread (#395) and a Note (#384) are an entry without host after the 3D Objects,
+ * merged per field like their record (`entries` by key); a new one both branches gave the same
+ * ID is renumbered after the components, a thread's `objectRefs` following a renumbered one.
  */
 
 import type {
@@ -45,6 +45,7 @@ import type {
 import { roundCoordinate } from "../../plan/WallPlan";
 import { fittedOpening } from "./changes/FitOpenings";
 import { commentThreadOf } from "./Comments";
+import { noteOf } from "./Notes";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
@@ -90,7 +91,7 @@ interface RawEntry {
 }
 
 /** The Project Records without host the merge takes per field, like `RECORD_FOLDERS` (#395). */
-const RECORDS_WITHOUT_HOST: ReadonlySet<ChangedEntityKind> = new Set(["commentThread"]);
+const RECORDS_WITHOUT_HOST: ReadonlySet<ChangedEntityKind> = new Set(["commentThread", "note"]);
 
 /** No Undo Steps, for a state that only gives its diagnostics. */
 const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
@@ -1045,11 +1046,16 @@ function resultState(
     .filter(([, { record }]) => record.entityKind === "commentThread")
     .sort(([left], [right]) => order(left, right))
     .map(([id, now]) => commentThreadOf(id, now.merged ?? now.record.record!));
+  const notes = [...records]
+    .filter(([, { record }]) => record.entityKind === "note")
+    .sort(([left], [right]) => order(left, right))
+    .map(([id, now]) => noteOf(id, now.merged ?? now.record.record!));
   return {
     ...sides.target,
     project,
     parameters,
     ...(comments.length > 0 || sides.target.comments !== undefined ? { comments } : {}),
+    ...(notes.length > 0 || sides.target.notes !== undefined ? { notes } : {}),
   };
 }
 
@@ -1198,7 +1204,7 @@ export function numberOf(id: string, prefix: string): number | null {
 
 /**
  * `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object, and in
- * its Comment Threads (their IDs and `objectRefs`).
+ * its Comment Threads (their IDs and `objectRefs`) and its Notes (their IDs).
  */
 function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
   if (renamed.size === 0) {
@@ -1230,6 +1236,9 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
             objectRefs: thread.objectRefs.map((id) => renamed.get(id) ?? id),
           })),
         }),
+    ...(state.notes === undefined
+      ? {}
+      : { notes: state.notes.map((note) => ({ ...note, id: renamed.get(note.id) ?? note.id })) }),
   };
 }
 

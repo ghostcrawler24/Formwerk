@@ -8,7 +8,7 @@
 //! ```
 //!
 //! A note stands for itself: it is neither a Comment Thread (attached to components) nor the
-//! Description of a component. The merge takes it per note, as a whole file.
+//! Description of a component. The merge takes it per field like a Comment Thread (#395).
 
 use serde_json::{Value, json};
 
