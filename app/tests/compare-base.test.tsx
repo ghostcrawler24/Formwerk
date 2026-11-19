@@ -337,6 +337,59 @@ test("in the Compare Mode the views on another branch have the button „Notizbl
   expect(await within(modelTab).findByRole("button", { name: "Notizblock" })).toBeInTheDocument();
 });
 
+/** The note of the panel „Änderungen“ that the view shown changed nothing, once it is there. */
+async function noChanges(): Promise<HTMLElement> {
+  const panel = await screen.findByRole("region", { name: "Änderungen" });
+  return within(panel).findByText("Keine Änderungen.");
+}
+
+test("the panel „Änderungen“ shows the comparison of the view on another branch shown; its rows select there and a click there marks them", async () => {
+  const backend = musterhausBackend();
+  const plan = await twoBranches(backend);
+  // The floor plan of main compares too, without a change.
+  fireEvent.click(compareSwitch(plan));
+  expect(await noChanges()).toBeInTheDocument();
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await screen.findByRole("img", { name: VIEW });
+
+  fireEvent.click(compareSwitch(view));
+
+  await waitFor(async () => expect(await changeTitles()).toEqual(["Wand wall-001", "Wand wall-002"]));
+  const panel = screen.getByRole("region", { name: "Änderungen" });
+  expect(within(panel).getByText("Branch variante gegen Commit 0000000")).toBeInTheDocument();
+  // wall-001 is there on variante: its row selects it in the view.
+  fireEvent.click(within(panel).getByRole("button", { name: "Wand wall-001" }));
+  await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["wall-001"]));
+  await waitFor(() =>
+    expect(
+      within(panel).getByRole("button", { name: "Wand wall-001" }).closest("li"),
+    ).toHaveAttribute("aria-current", "true"),
+  );
+  // Nothing changes on variante: Entf deletes nothing.
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  expect(deleteObjects).not.toHaveBeenCalled();
+});
+
+test("the panel „Änderungen“ shows the comparison of the 3D view shown, on another branch too", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  const main = await openThreeD();
+  fireEvent.click(compareSwitch(main));
+  expect(await noChanges()).toBeInTheDocument();
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await screen.findByRole("img", { name: "3D · variante" });
+
+  fireEvent.click(compareSwitch(view));
+
+  await waitFor(async () => expect(await changeTitles()).toEqual(["Wand wall-001", "Wand wall-002"]));
+  const panel = screen.getByRole("region", { name: "Änderungen" });
+  expect(within(panel).getByText("Branch variante gegen Commit 0000000")).toBeInTheDocument();
+  // Back in the 3D view of main, its comparison again.
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
+  expect(await noChanges()).toBeInTheDocument();
+});
+
 /** A comparison of the 3D view with wall-001 changed. */
 function changedModel(): CompareModelScene {
   const { baseCommitId, changes, marks } = changedWall();

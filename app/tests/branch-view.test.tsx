@@ -12,7 +12,7 @@ import {
   switchToBranch,
 } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton, toolButton } from "./shellButtons";
+import { findToolButton, showOtherPanels, toolButton } from "./shellButtons";
 
 // Eine View auf einen anderen Model Branch (#385): „View auf Branch öffnen“ im Kontextmenü eines
 // Branch öffnet den Grundriss desselben Geschosses als eigenen Tab „Grundriss Erdgeschoss ·
@@ -224,6 +224,22 @@ test("the infobox shows the values of the selected wall on the branch, only to l
   expect(height).toHaveAttribute("readonly");
   expect(values).toHaveBeenCalledWith("variante", ["wall-001"]);
   expect(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" })).toBeDisabled();
+});
+
+test("*Suchen & Auswählen* selects in the view on another branch what it shows", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await findView();
+  await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
+  await showOtherPanels();
+  const search = screen.getByRole("region", { name: "Suchen & Auswählen" });
+
+  // „Typ ist Wand“: on variante only wall-001 is there.
+  fireEvent.click(within(search).getByRole("button", { name: "Auswählen" }));
+
+  await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["wall-001"]));
+  expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");
 });
 
 test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable, beside the view that stays", async () => {

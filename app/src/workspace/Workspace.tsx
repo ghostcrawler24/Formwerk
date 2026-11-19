@@ -395,6 +395,19 @@ export function Workspace({
     [branchThreeDs, comparing, compareBases, currentName],
   );
   const modelComparisons = useModelComparisons(project, modelRequests);
+  // The comparison of the view shown for the panel „Änderungen“, else of the first view that
+  // compares.
+  const shownViewId = shownView?.id ?? null;
+  const shownComparison = useMemo(
+    () =>
+      (shownViewId === null
+        ? undefined
+        : (comparisons.get(shownViewId) ?? modelComparisons.get(shownViewId))) ??
+      comparisons.values().next().value ??
+      modelComparisons.values().next().value ??
+      null,
+    [shownViewId, comparisons, modelComparisons],
+  );
   // „Mit aktuellem Stand vergleichen“ in the history (#394): the floor plan shown last (else
   // that of the Erdgeschoss) compares with the commit; answers with the ID of its tab.
   const compareWithCommit = useCallback(
@@ -510,6 +523,7 @@ export function Workspace({
         shownThread,
         showThread,
         modelComparisons,
+        shownComparison,
         overlaid,
         setOverlaidOf,
         compareSettingsOf,
@@ -557,6 +571,7 @@ export function Workspace({
       shownThread,
       showThread,
       modelComparisons,
+      shownComparison,
       overlaid,
       setOverlaidOf,
       compareSettingsOf,
@@ -616,7 +631,7 @@ export function Workspace({
  * `comparing` are the views in the Compare Mode by the ID of their tab (#386, #390, #394), which
  * each switches with `setComparing`; `comparisons` are the comparisons of the floor plans and
  * `modelComparisons` those of the 3D views, likewise by the ID of their tab; while one view is
- * in the Compare Mode, the panel „Änderungen“ is there. `compareSettingsOf` gives what a view
+ * in the Compare Mode, the panel „Änderungen“ is there with `shownComparison`. `compareSettingsOf` gives what a view
  * chose in its head (base, „Geändert violett“), which it changes with `setCompareSettings`.
  * `compareWithCommit` puts a floor plan into the Compare Mode against a commit of the history.
  */
@@ -664,6 +679,7 @@ function workspaceRegistrations({
   shownThread,
   showThread,
   modelComparisons,
+  shownComparison,
   overlaid,
   setOverlaidOf,
   compareSettingsOf,
@@ -719,6 +735,8 @@ function workspaceRegistrations({
   showThread: (threadId: string) => void;
   /** The comparisons of the 3D views by the ID of their tab (#390, #394). */
   modelComparisons: ReadonlyMap<string, CompareModelScene & Compared>;
+  /** What the panel „Änderungen“ shows: the comparison of the view shown, else the first. */
+  shownComparison: (CompareModelScene & Compared) | null;
   overlaid: ReadonlyMap<string, readonly string[]>;
   setOverlaidOf: (viewId: string, branches: readonly string[]) => void;
   compareSettingsOf: (viewId: string) => CompareSettings;
@@ -864,6 +882,7 @@ function workspaceRegistrations({
                   aids={inputAids}
                   reload={project}
                   handleChange={handleChange}
+                  selectionTargets={selectionTargets}
                   branches={branches}
                   overlaid={overlaid.get(id) ?? NO_BRANCHES}
                   seenBranches={seenBranches}
@@ -940,13 +959,7 @@ function workspaceRegistrations({
             place: "right",
             icon: "changes",
             component: (
-              <ChangesPanel
-                comparisons={comparisons}
-                model={
-                  modelComparisons.get(THREE_D_VIEW) ?? modelComparisons.values().next().value ?? null
-                }
-                targets={selectionTargets}
-              />
+              <ChangesPanel comparison={shownComparison} targets={selectionTargets} />
             ),
           } satisfies Registration,
         ]),

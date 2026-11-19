@@ -15,6 +15,7 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
   type PreviewShape,
+  type ProjectPoint,
   type ViewportDrag,
   type ViewportPointer,
 } from "../viewport";
@@ -22,6 +23,7 @@ import { currentBranch, useBranchReload, useReturnWhenDeleted } from "./BranchFo
 import { branchColour, branchViewTitle } from "./BranchViews";
 import type { ChangeHandler } from "./Changes";
 import { useBranchClipboardActions } from "./Clipboard";
+import { placeOf } from "./CommentBubbles";
 import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
@@ -34,6 +36,7 @@ import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
 import { SELECTION_METHOD, useSelection, type Selection } from "./Selection";
 import { SELECTION_TOOL } from "./SelectionTool";
+import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { useSessionSetting } from "./SessionSettings";
 import { floorPlanId } from "./StoreySwitcher";
 import { TOOLS } from "./ToolRegistry";
@@ -67,7 +70,10 @@ import "./BranchFloorPlan.css";
  * M; the others stand greyed out in the toolbar and their keys do nothing, nor do Entf and the
  * Edit Actions but „Kopieren“. With exactly one wall selected, the infobox shows its values on
  * the branch (`branchObjectParameters`), every field read only. „Alles zeigen“ and Pos1 show
- * the whole plan. Its selection is its own: the panels act on the view of the current branch.
+ * the whole plan. While it is shown, its selection is the one `selectionTargets` hands to the
+ * panels (#385, Story 11/12/24): *Suchen & Auswählen* selects there what the plan of the branch
+ * shows, and a row of the panel *Änderungen* selects its component there and moves the plan to
+ * it; nothing of it changes the branch.
  *
  * Its head has the parts of the Compare Mode as a floor plan has (#394, {@link CompareHead}):
  * while `compare` is on, the plan is drawn in the colours of its comparison, the last commit of
@@ -80,6 +86,7 @@ export function BranchFloorPlan({
   aids,
   reload,
   handleChange,
+  selectionTargets,
   branches,
   overlaid,
   seenBranches,
@@ -91,6 +98,7 @@ export function BranchFloorPlan({
   aids: InputAids;
   reload: unknown;
   handleChange: ChangeHandler;
+  selectionTargets: SelectionTargets;
   /** The Model Branches of the project, empty until the core answered. */
   branches: readonly ModelBranch[];
   /** The branches the view overlays, the colours' order and the change, as in {@link FloorPlan}. */
@@ -130,6 +138,24 @@ export function BranchFloorPlan({
 
   const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
   const tools = useReadOnlyTools({ scene, aids });
+  // Searches keep to what the plan of the branch shows; a row of a panel moves the plan there.
+  const shownIds = useMemo(
+    () => new Set(scene.meshes.map((mesh) => mesh.entityId)),
+    [scene],
+  );
+  const [centreOn, setCentreOn] = useState<{ point: ProjectPoint; signal: number } | null>(null);
+  useSelectionTarget(
+    selectionTargets,
+    storey.id,
+    tools.selection,
+    (entityIds) => entityIds.filter((id) => shownIds.has(id)),
+    (entityId) => {
+      const point = placeOf(scene, entityId);
+      if (point !== null) {
+        setCentreOn((last) => ({ point, signal: (last?.signal ?? 0) + 1 }));
+      }
+    },
+  );
   useBranchWallInfobox({ branch, selection: tools.selection, walls: scene.walls });
   const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
   const [showAllSignal, setShowAllSignal] = useState(0);
@@ -215,6 +241,7 @@ export function BranchFloorPlan({
           }}
           onDrag={tools.onDrag}
           showAllSignal={showAllSignal}
+          centreOn={centreOn}
         />
         <div className="floor-plan-navigation">
           <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
