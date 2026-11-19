@@ -339,6 +339,10 @@ _Avoid_: Review Mode (das ist der Approval Mode der KI), Diff View, Umbau-Darste
 An ein Bauteil gehefteter Gesprächsfaden im Projekt, mit Antworten und erledigt-Status.
 _Avoid_: Issue (das liegt auf GitHub), Notiz
 
+**Note (Notiz)**:
+Frei stehender Text mit Titel im Projekt, einer pro Datei unter `notes/` (Panel Notizblock); hängt an keinem Bauteil und ist nicht die Description eines Bauteils.
+_Avoid_: Kommentar (das ist der Comment Thread), Description
+
 **Validation Error (Fehler)**:
 Prüfergebnis des Project Kernel, das eine Änderung ungültig macht und blockiert.
 

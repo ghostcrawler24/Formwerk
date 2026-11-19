@@ -11,6 +11,7 @@ import type {
   ChangeResult,
   CommentThread,
   CompareScene,
+  Note,
   ComponentEntry,
   ErrorMessage,
   HistoryCommit,
@@ -43,6 +44,7 @@ import {
 } from "./Branches";
 import { commentRecordPath, commentThreads } from "./Comments";
 import { compareScene } from "./Compare";
+import { noteRecordPath, notes } from "./Notes";
 import { MockMerge, NOT_DONE, numberOf } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
@@ -93,6 +95,8 @@ export interface MockProjectState {
   readonly lockedForAi: ReadonlySet<string>;
   /** The Comment Threads (#383), by ID; left out, none. */
   readonly comments?: readonly CommentThread[];
+  /** The Notes (#384), by ID; left out, none. */
+  readonly notes?: readonly Note[];
 }
 
 /**
@@ -112,6 +116,8 @@ export interface MockIdNumbers {
   readonly storey: number;
   /** Of the Comment Threads of the folder (#383); left out, none were given out. */
   readonly comment?: number;
+  /** Of the Notes of the folder (#384); left out, none were given out. */
+  readonly note?: number;
   /** Of the CAD Attributes, per ID prefix. */
   readonly attributes: ReadonlyMap<string, number>;
 }
@@ -131,6 +137,8 @@ export interface MockIdCounters {
   readonly storeys: Map<string, number>;
   /** The Comment Threads per folder (#383); left out, none were given out. */
   readonly comments?: Map<string, number>;
+  /** The Notes per folder (#384); left out, none were given out. */
+  readonly notes?: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
 
@@ -423,6 +431,7 @@ export class MockProject {
     this.#counters.doors?.set(this.folder, numbers.door ?? 0);
     this.#counters.storeys.set(this.folder, numbers.storey);
     this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
+    this.#counters.notes?.set(this.folder, numbers.note ?? 0);
   }
 
   /**
@@ -820,6 +829,7 @@ export class MockProject {
       door: this.#counters.doors?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       comment: this.#counters.comments?.get(this.folder) ?? 0,
+      note: this.#counters.notes?.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
   }
@@ -873,7 +883,7 @@ export class MockProject {
         if (misfits.length > 0) {
           return this.apply(() => blockedBy(misfits, outcome.state), stepName, notDone);
         }
-        const { wall, slab, window, door, storey, comment, attributes } = outcome.numbers;
+        const { wall, slab, window, door, storey, comment, note, attributes } = outcome.numbers;
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -891,6 +901,9 @@ export class MockProject {
         }
         if (comment !== undefined) {
           this.#counters.comments?.set(this.folder, comment);
+        }
+        if (note !== undefined) {
+          this.#counters.notes?.set(this.folder, note);
         }
         for (const [prefix, number] of attributes ?? []) {
           this.#counters.attributes.set(prefix, number);
@@ -1096,6 +1109,10 @@ export function mockEntities(state: MockProjectState): MockEntities {
       recordPath: commentRecordPath(thread.id),
       contents: JSON.stringify(thread),
     });
+  }
+  // Each Note a record of its own (#384).
+  for (const note of notes(state)) {
+    entities.set(note.id, { recordPath: noteRecordPath(note.id), contents: JSON.stringify(note) });
   }
   return entities;
 }

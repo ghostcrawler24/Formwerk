@@ -24,6 +24,7 @@ import type {
 import type { JsonValue } from "../bindings";
 import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
+import { noteRecord, noteRecordPath, notes } from "./Notes";
 import { mockEntities, type MockProjectState } from "./MockProject";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
 
@@ -212,6 +213,16 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       hostId: null,
       recordPath: commentRecordPath(thread.id),
       record: commentRecord(thread),
+      text: "",
+    });
+  }
+  for (const note of notes(state)) {
+    records.set(note.id, {
+      entityKind: "note",
+      name: "Notiz",
+      hostId: null,
+      recordPath: noteRecordPath(note.id),
+      record: noteRecord(note),
       text: "",
     });
   }

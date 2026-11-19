@@ -14,6 +14,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::CommentThread;
 use application_orchestrator::CompareScene;
+use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
@@ -462,6 +463,28 @@ backend_commands! {
     /// for an ID that is no Comment Thread.
     fn resolve_comment(id: String, resolved: bool) -> Result<ChangeResult, ErrorMessage>
         => resolve_comment(&id, resolved);
+
+    /// The Notes of the open project (#384), by ID: each with title, text, author (of the Git
+    /// configuration) and creation time (RFC 3339 in UTC). An error without an open project.
+    fn notes() -> Result<Vec<Note>, ErrorMessage> => notes();
+
+    /// „Notiz anlegen“ (#384): a new Note `notes/note-<n>.json` with `title` and `text`, by
+    /// the author of the Git configuration (`user.name`), now. Accepted, it is the Undo Step
+    /// „Notiz anlegen“ and a Working Change („Notiz note-001“). Nothing is written and the
+    /// answer is an error without an open project, without `user.name` and for an empty
+    /// title („invalid change: …“).
+    fn create_note(title: String, text: String) -> Result<ChangeResult, ErrorMessage>
+        => create_note(&title, &text);
+
+    /// „Notiz ändern“ (#384): gives the Note `id` the title `title` and the text `text`;
+    /// author and creation stay. One Undo Step „Notiz ändern“. An error for an ID that is no
+    /// Note and for an empty title.
+    fn change_note(id: String, title: String, text: String) -> Result<ChangeResult, ErrorMessage>
+        => change_note(&id, &title, &text);
+
+    /// „Notiz löschen“ (#384): removes the Note `id`, one Undo Step „Notiz löschen“. An error
+    /// for an ID that is no Note.
+    fn delete_note(id: String) -> Result<ChangeResult, ErrorMessage> => delete_note(&id);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

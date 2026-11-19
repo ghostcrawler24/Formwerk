@@ -354,6 +354,18 @@ pub enum ProjectChange {
     /// [`crate::CommentResolution`]); an ID that is no Comment Thread is an invalid change.
     /// Locks and blocking as [`ProjectChange::ReplyToComment`].
     ResolveComment(crate::CommentResolution),
+    /// „Notiz anlegen“ (#384): a new Note `notes/<id>.json` (see [`crate::NewNote`]) with a
+    /// new ID in [`ChangeOutcome::new_entity_ids`]; no other record changes but
+    /// `id-counters.json`. A title of only spaces is an invalid change. Like a comment it
+    /// changes no component, so the locks leave it alone, and only an error it would add
+    /// blocks it.
+    CreateNote(crate::NewNote),
+    /// „Notiz ändern“ (#384): the title and text of a Note, its author and creation stay. An
+    /// ID that is no note and an empty title are an invalid change.
+    ChangeNote(crate::NoteEdit),
+    /// „Notiz löschen“ (#384): removes the record of the Note with this ID, which is not given
+    /// out again. An ID that is no note is an invalid change.
+    DeleteNote(String),
 }
 
 /// Input of „Wand anlegen“, in metres.

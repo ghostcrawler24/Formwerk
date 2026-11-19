@@ -20,6 +20,7 @@ import type {
   ChangeResult,
   CommentThread,
   CompareScene,
+  Note,
   ComponentEntry,
   CornerMove,
   Criterion,
@@ -122,6 +123,7 @@ import {
   replyToComment,
   resolveComment,
 } from "./mock/Comments";
+import { changeNote, createNote, deleteNote, notes } from "./mock/Notes";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -320,6 +322,7 @@ export class MockBackendClient implements BackendClient {
     doors: new Map(),
     storeys: new Map(),
     comments: new Map(),
+    notes: new Map(),
     attributes: new Map(),
   };
   /** The CAD Attributes an opened project starts with (see `MockBackendState.attributes`). */
@@ -946,6 +949,37 @@ export class MockBackendClient implements BackendClient {
   /** The Comment Threads of the open project (#383), see `mock/Comments.ts`. */
   commentThreads(): Promise<Result<CommentThread[], ErrorMessage>> {
     return this.#query((project) => [...commentThreads(project.state)]);
+  }
+
+  /** The Notes of the open project (#384), see `mock/Notes.ts`. */
+  notes(): Promise<Result<Note[], ErrorMessage>> {
+    return this.#query((project) => [...notes(project.state)]);
+  }
+
+  /**
+   * „Notiz anlegen“ (#384), see {@link createNote}: by the author of the Git configuration,
+   * now; without `user.name` the core's error.
+   */
+  createNote(title: string, text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && this.#missingAuthorSettings.includes("user.name")) {
+      return error(AUTHOR_NAME_MISSING);
+    }
+    const time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    return this.#apply(
+      createNote(title, text, MOCK_AUTHOR, time),
+      "Notiz anlegen",
+      "Die Notiz wurde nicht angelegt",
+    );
+  }
+
+  /** „Notiz ändern“ (#384), see {@link changeNote}. */
+  changeNote(id: string, title: string, text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(changeNote(id, title, text), "Notiz ändern", "Die Notiz wurde nicht geändert");
+  }
+
+  /** „Notiz löschen“ (#384), see {@link deleteNote}. */
+  deleteNote(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(deleteNote(id), "Notiz löschen", "Die Notiz wurde nicht gelöscht");
   }
 
   /**

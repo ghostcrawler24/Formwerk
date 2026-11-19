@@ -11,7 +11,8 @@ use project_kernel::{
     WallTrim, load_project,
 };
 use project_kernel::{
-    CommentReply, CommentResolution, NewComment, NewCommentEntry, OpeningTypeSave, OpeningTypeValue,
+    CommentReply, CommentResolution, NewComment, NewCommentEntry, NewNote, NoteEdit,
+    OpeningTypeSave, OpeningTypeValue,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -618,6 +619,33 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Kommentar wurde nicht geändert",
             true,
         ),
+        (
+            ProjectChange::CreateNote(NewNote {
+                title: "Besprechung".to_string(),
+                text: "Brüstung klären".to_string(),
+                author: "Pascal Waas".to_string(),
+                created: "2026-11-19T10:12:00Z".to_string(),
+            }),
+            "Notiz anlegen",
+            "Die Notiz wurde nicht angelegt",
+            true,
+        ),
+        (
+            ProjectChange::ChangeNote(NoteEdit {
+                id: "note-001".to_string(),
+                title: "Termin".to_string(),
+                text: String::new(),
+            }),
+            "Notiz ändern",
+            "Die Notiz wurde nicht geändert",
+            true,
+        ),
+        (
+            ProjectChange::DeleteNote("note-001".to_string()),
+            "Notiz löschen",
+            "Die Notiz wurde nicht gelöscht",
+            true,
+        ),
     ]
 }
 
@@ -667,10 +695,13 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::CreateComment(_) => 39,
         ProjectChange::ReplyToComment(_) => 40,
         ProjectChange::ResolveComment(_) => 41,
+        ProjectChange::CreateNote(_) => 42,
+        ProjectChange::ChangeNote(_) => 43,
+        ProjectChange::DeleteNote(_) => 44,
     }
 }
 
-const VARIANTS: usize = 42;
+const VARIANTS: usize = 45;
 
 #[test]
 fn every_variant_is_described() {

@@ -684,6 +684,58 @@ async branchObjectParameters(branch: string, entityIds: string[]) : Promise<Resu
 }
 },
 /**
+ * The Notes of the open project (#384), by ID: each with title, text, author (of the Git
+ * configuration) and creation time (RFC 3339 in UTC). An error without an open project.
+ */
+async notes() : Promise<Result<Note[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("notes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Notiz anlegen“ (#384): a new Note `notes/note-<n>.json` with `title` and `text`, by
+ * the author of the Git configuration (`user.name`), now. Accepted, it is the Undo Step
+ * „Notiz anlegen“ and a Working Change („Notiz note-001“). Nothing is written and the
+ * answer is an error without an open project, without `user.name` and for an empty
+ * title („invalid change: …“).
+ */
+async createNote(title: string, text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_note", { title, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Notiz ändern“ (#384): gives the Note `id` the title `title` and the text `text`;
+ * author and creation stay. One Undo Step „Notiz ändern“. An error for an ID that is no
+ * Note and for an empty title.
+ */
+async changeNote(id: string, title: string, text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_note", { id, title, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Notiz löschen“ (#384): removes the Note `id`, one Undo Step „Notiz löschen“. An error
+ * for an ID that is no Note.
+ */
+async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_note", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
@@ -2496,7 +2548,11 @@ export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "v
 /**
  * A Comment Thread under `comments/` (#383).
  */
-"commentThread"
+"commentThread" | 
+/**
+ * A Note under `notes/` (#384).
+ */
+"note"
 /**
  * One entry of a [`CommentThread`].
  */
@@ -3237,6 +3293,18 @@ exteriorSide: WallSide;
  * Werkzeug-Voreinstellungen: width, height, sill height, Layer.
  */
 parameters: ParameterSetting[] }
+/**
+ * A Note of the open project: free text with a title.
+ */
+export type Note = { 
+/**
+ * ID of the note, e.g. `note-001`.
+ */
+id: string; title: string; text: string; author: string; 
+/**
+ * RFC 3339 in UTC, e.g. `2026-11-19T10:12:00Z`.
+ */
+created: string }
 /**
  * The value of a parameter across the components asked for.
  */

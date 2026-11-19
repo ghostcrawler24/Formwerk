@@ -34,6 +34,7 @@ mod layer_lock;
 mod line_types;
 mod merge;
 mod moving;
+mod note;
 mod numerical_interpretation;
 mod object_parameters;
 mod opening_creation;
@@ -143,6 +144,7 @@ pub use merge::{
     read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
+pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,

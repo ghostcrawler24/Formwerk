@@ -35,6 +35,7 @@ import {
 } from "./ComponentListPanel";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { COMMENTS_PANEL, COMMENTS_TITLE, CommentsPanel } from "./CommentsPanel";
+import { NOTES_PANEL, NOTES_TITLE, NotesPanel } from "./NotesPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { CurrentBranchButton } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
@@ -645,6 +646,14 @@ function workspaceRegistrations({
       component: (
         <CommentsPanel project={project} targets={selectionTargets} handleChange={handleChange} />
       ),
+    },
+    {
+      // The Notes of the project (#384).
+      id: NOTES_PANEL,
+      title: NOTES_TITLE,
+      place: "right",
+      icon: "notes",
+      component: <NotesPanel project={project} handleChange={handleChange} />,
     },
     {
       id: GIT_PANEL,

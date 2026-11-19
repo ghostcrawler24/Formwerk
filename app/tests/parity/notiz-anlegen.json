@@ -1,0 +1,606 @@
+{
+  "about": "Notizblock (#384): Model Commit; eine Notiz ohne Titel abgelehnt; eine Notiz mit dem Autor der Git-Konfiguration ist ein Working Change, Ändern und Löschen je ein Undo Step, Rückgängig und Wiederholen, eine zweite Notiz bekommt note-002.",
+  "folder": "notiz-anlegen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "notiz-anlegen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "modelCommit",
+      "args": [
+        "Leer",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "notes",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": []
+      }
+    },
+    {
+      "call": "createNote",
+      "args": [
+        "  ",
+        "Text"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: a note needs a title"
+        }
+      }
+    },
+    {
+      "call": "createNote",
+      "args": [
+        "Besprechung",
+        "Erster Entwurf"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "note-001",
+              "operation": "created",
+              "recordPath": "notes/note-001.json"
+            }
+          ],
+          "state": {
+            "name": "notiz-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Notiz anlegen",
+            "undoSteps": [
+              "Notiz anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "notes",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "note-001",
+            "title": "Besprechung",
+            "text": "Erster Entwurf",
+            "author": "Erika Mustermann"
+          }
+        ]
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": [
+            {
+              "entityId": "note-001",
+              "entityKind": "note",
+              "name": "Notiz",
+              "operation": "created",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [],
+              "validation": "valid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeNote",
+      "args": [
+        "note-001",
+        "Termin",
+        "Zweiter Entwurf"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "note-001",
+              "operation": "updated",
+              "recordPath": "notes/note-001.json"
+            }
+          ],
+          "state": {
+            "name": "notiz-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Notiz ändern",
+            "undoSteps": [
+              "Notiz ändern",
+              "Notiz anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeNote",
+      "args": [
+        "note-009",
+        "Termin",
+        ""
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: note-009 is no note"
+        }
+      }
+    },
+    {
+      "call": "changeNote",
+      "args": [
+        "note-001",
+        "",
+        ""
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: a note needs a title"
+        }
+      }
+    },
+    {
+      "call": "notes",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "note-001",
+            "title": "Termin",
+            "text": "Zweiter Entwurf",
+            "author": "Erika Mustermann"
+          }
+        ]
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "note-001",
+              "operation": "updated",
+              "recordPath": "notes/note-001.json"
+            }
+          ],
+          "state": {
+            "name": "notiz-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Notiz anlegen",
+            "undoSteps": [
+              "Notiz anlegen"
+            ],
+            "redo": "Notiz ändern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "notes",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "note-001",
+            "title": "Besprechung",
+            "text": "Erster Entwurf",
+            "author": "Erika Mustermann"
+          }
+        ]
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "note-001",
+              "operation": "updated",
+              "recordPath": "notes/note-001.json"
+            }
+          ],
+          "state": {
+            "name": "notiz-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Notiz ändern",
+            "undoSteps": [
+              "Notiz ändern",
+              "Notiz anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "deleteNote",
+      "args": [
+        "note-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "note-001",
+              "operation": "deleted",
+              "recordPath": "notes/note-001.json"
+            }
+          ],
+          "state": {
+            "name": "notiz-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Notiz löschen",
+            "undoSteps": [
+              "Notiz löschen",
+              "Notiz ändern",
+              "Notiz anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "deleteNote",
+      "args": [
+        "note-001"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: note-001 is no note"
+        }
+      }
+    },
+    {
+      "call": "notes",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": []
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "note-001",
+              "operation": "created",
+              "recordPath": "notes/note-001.json"
+            }
+          ],
+          "state": {
+            "name": "notiz-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Notiz ändern",
+            "undoSteps": [
+              "Notiz ändern",
+              "Notiz anlegen"
+            ],
+            "redo": "Notiz löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createNote",
+      "args": [
+        "Zweite",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "note-002",
+              "operation": "created",
+              "recordPath": "notes/note-002.json"
+            }
+          ],
+          "state": {
+            "name": "notiz-anlegen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Notiz anlegen",
+            "undoSteps": [
+              "Notiz anlegen",
+              "Notiz ändern",
+              "Notiz anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "notes",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "note-001",
+            "title": "Termin",
+            "text": "Zweiter Entwurf",
+            "author": "Erika Mustermann"
+          },
+          {
+            "id": "note-002",
+            "title": "Zweite",
+            "text": "",
+            "author": "Erika Mustermann"
+          }
+        ]
+      }
+    }
+  ]
+}

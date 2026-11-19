@@ -370,7 +370,10 @@ export type ActionIcon =
   | "refresh"
   | "new-branch"
   // The panel *Kommentare* (#383).
-  | "comments";
+  | "comments"
+  // The panel *Notizblock* and its button *Neue Notiz* (#384).
+  | "notes"
+  | "new-note";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

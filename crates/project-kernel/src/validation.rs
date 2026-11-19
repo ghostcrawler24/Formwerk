@@ -15,6 +15,7 @@ use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::merge::{is_merge_log_path, merge_log_warnings};
+use crate::note::validate_notes;
 use crate::numerical_interpretation::round_coordinate;
 use crate::project_settings::validate_project_settings;
 use crate::provenance::provenance_warnings;
@@ -51,6 +52,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_annotation_object_records(snapshot, &mut diagnostics);
     validate_view_override_records(snapshot, &mut diagnostics);
     validate_comment_threads(snapshot, &mut diagnostics);
+    validate_notes(snapshot, &mut diagnostics);
     validate_documentation_warnings(snapshot, &mut diagnostics);
     validate_duplicate_entity_ids(snapshot, &mut diagnostics);
     provenance_warnings(snapshot, &mut diagnostics);
@@ -1026,6 +1028,18 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     thread.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+    for note in snapshot.notes() {
+        if let Some(first_path) = first_path_by_id.insert(note.id(), note.record_path()) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(note.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    note.id(),
                     first_path.display()
                 ),
             ));

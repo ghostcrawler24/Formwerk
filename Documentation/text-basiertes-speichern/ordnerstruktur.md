@@ -55,6 +55,7 @@ projekt/                                = Git-Repository
 │   └── textures/                       eigene Texturen (Standardtexturen liefert die App)  Beschlossen
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
 ├── comments/comment-001.json           Comment Thread: Bauteile, Einträge (M8)      Gebaut
+├── notes/note-001.json                 Notiz: Titel, Text, Autor (M8)               Gebaut
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
 ├── AGENTS.md                           Anleitung für externe Agents (erzeugt)       Gebaut
 ├── schema/                             JSON-Schemas je Dateiart (erzeugt)           Gebaut
@@ -114,6 +115,7 @@ Wo die einzelnen Teile beschrieben sind:
 
 **Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
 | `comments/` | [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare), Abschnitt [comments/](#comments) |
+| `notes/` | [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare), Abschnitt [notes/](#notes) |
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
 | `AGENTS.md`, `schema/` | Abschnitt [AGENTS.md und schema/](#agentsmd-und-schema) |
 
@@ -160,6 +162,29 @@ Ein **Comment Thread** (M8, [#383](https://github.com/ghostcrawler24/Formwerk/is
 - `entries`: ein **Objekt**, kein Array. Der Schlüssel ist die Zeit (ohne `-` und `:`) plus eine Kurz-ID, damit Antworten aus zwei Branches pro Schlüssel ohne Widerspruch mergen ([ADR 0016](../../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md): Objekte pro Schlüssel, Listen als ein Wert). Angezeigt wird nach `time` (RFC 3339 in UTC). `author` ist `user.name` aus der Git-Konfiguration, die der Application Orchestrator mitgibt.
 
 Die Prüfung verlangt `recordSchemaVersion` 1, `type` `commentThread`, eine `id` mit dem Präfix `comment-`, die gleich dem Dateinamen ist und nicht schon vergeben, `references.objectRefs` als Liste von IDs, `resolved` als `true` oder `false` und je Eintrag `author`, `time` und `text`.
+
+## notes/
+
+Eine **Notiz** (M8, [#384](https://github.com/ghostcrawler24/Formwerk/issues/384)) ist ein Project Record ohne Host: eine Datei pro Notiz, `notes/<id>.json`, mit Präfix und Zähler `note` in `id-counters.json` (`note-001`, eine gelöschte Nummer kommt nie wieder). Sie hängt an keinem Bauteil. Der Kernel lädt, prüft und schreibt sie wie jeden Record; sie erscheint in den Working Changes („Notiz note-001“) und kommt mit dem Model Commit. Feldnamen am 18.11.2026 bestätigt:
+
+```json
+{
+  "id": "note-001",
+  "recordSchemaVersion": 1,
+  "type": "note",
+  "title": "Besprechung",
+  "text": "Brüstung mit Bauherr klären",
+  "author": "Pascal Waas",
+  "created": "2026-11-19T10:12:00Z"
+}
+```
+
+- `title`: die Überschrift in der Liste des Notizblocks, nie leer.
+- `text`: der freie Text, auch leer.
+- `author`: `user.name` aus der Git-Konfiguration, die der Application Orchestrator beim Anlegen mitgibt; *Notiz ändern* lässt ihn stehen.
+- `created`: Zeit des Anlegens (RFC 3339 in UTC); *Notiz ändern* lässt sie stehen.
+
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem Präfix `note-`, die gleich dem Dateinamen ist und nicht schon vergeben, und `title`, `text`, `author` und `created` als Text. Der Merge nimmt eine Notiz als ganze Datei.
 
 ## Nicht im Projektordner: Gespräche der KI
 

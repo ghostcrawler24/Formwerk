@@ -38,6 +38,14 @@ pub(crate) const COMMENT_THREADS: RecordFolder = RecordFolder {
     label: "Comment Thread",
 };
 
+/// The Notes (#384), `notes/note-001.json`.
+pub(crate) const NOTES: RecordFolder = RecordFolder {
+    folder: "notes",
+    record_type: "note",
+    prefix: "note",
+    label: "Note",
+};
+
 impl RecordFolder {
     /// Path of the record of `id`, relative to the project folder: `<folder>/<id>.json`.
     pub(crate) fn record_path(&self, id: &str) -> PathBuf {

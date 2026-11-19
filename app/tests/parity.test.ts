@@ -4,6 +4,7 @@ import type {
   ChangeResult,
   CommentThread,
   CompareScene,
+  Note,
   ErrorMessage,
   HistoryCommit,
   MergeModelScene,
@@ -86,7 +87,9 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
-        : call === "commentThreads"
+        : call === "notes"
+          ? notesView(data as Note[])
+          : call === "commentThreads"
           ? commentThreadsView(data as CommentThread[])
           : call === "branches" || call === "createBranch" || call === "deleteBranch"
             ? branchesView(data as ModelBranch[])
@@ -350,6 +353,11 @@ function commentThreadsView(threads: CommentThread[]): unknown {
       .map(({ author, text }) => ({ author, text }))
       .sort((left, right) => (left.text < right.text ? -1 : left.text > right.text ? 1 : 0)),
   }));
+}
+
+/** The Notes as the Golden Files hold them (#384): without the creation time. */
+function notesView(notes: Note[]): unknown {
+  return notes.map(({ id, title, text, author }) => ({ id, title, text, author }));
 }
 
 /** The history as the Golden Files hold it: no IDs and times, the parents as their number. */

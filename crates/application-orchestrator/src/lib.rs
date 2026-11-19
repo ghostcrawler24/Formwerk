@@ -68,6 +68,7 @@ mod history;
 mod merge;
 mod merge_scene;
 mod model_commit;
+mod notes;
 mod opening_fit;
 mod opening_flip;
 mod opening_move;
@@ -125,6 +126,7 @@ pub use merge_scene::{
     MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide, MergeScenes,
 };
 pub use model_commit::ModelCommit;
+pub use notes::Note;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;

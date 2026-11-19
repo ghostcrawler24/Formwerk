@@ -127,18 +127,24 @@ impl Orchestrator {
         &self,
         text: &str,
     ) -> Result<NewCommentEntry, OrchestratorError> {
-        let folder = self.open_folder()?;
-        let author = self
-            .version_control
-            .author_name(&folder)
-            .map_err(version_control_error)?
-            .ok_or(OrchestratorError::AuthorNameMissing)?;
         Ok(NewCommentEntry {
-            author,
+            author: self.author_name()?,
             time: rfc3339_utc(SystemTime::now()),
             short_id: short_id(),
             text: text.to_string(),
         })
+    }
+}
+
+impl Orchestrator {
+    /// The name of the author from the Git configuration (`user.name`) of the open project
+    /// for what is written into it (#383, #384).
+    pub(crate) fn author_name(&self) -> Result<String, OrchestratorError> {
+        let folder = self.open_folder()?;
+        self.version_control
+            .author_name(&folder)
+            .map_err(version_control_error)?
+            .ok_or(OrchestratorError::AuthorNameMissing)
     }
 }
 

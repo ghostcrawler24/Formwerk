@@ -19,7 +19,7 @@ use std::path::PathBuf;
 
 use application_orchestrator::{
     ChangeResult, CommentThread, CompareScene, ErrorMessage, HistoryCommit, MergeModelScene,
-    MergeScene, MergeScenes, MergeState, ModelBranch, Orchestrator, ProjectState,
+    MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator, ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -120,6 +120,12 @@ fn play(
     }
     // The Comment Threads (#383) answer without the keys and times of their entries, which
     // differ from run to run.
+    if method == "notes" {
+        return orchestrator
+            .notes()
+            .map(|notes| notes_view(&notes))
+            .map_err(ErrorMessage::from);
+    }
     if method == "commentThreads" {
         return orchestrator
             .comment_threads()
@@ -225,6 +231,13 @@ fn play(
         "resolveComment" => {
             orchestrator.resolve_comment(&arg::<String>(args, 0), arg::<bool>(args, 1))
         }
+        "createNote" => orchestrator.create_note(&arg::<String>(args, 0), &arg::<String>(args, 1)),
+        "changeNote" => orchestrator.change_note(
+            &arg::<String>(args, 0),
+            &arg::<String>(args, 1),
+            &arg::<String>(args, 2),
+        ),
+        "deleteNote" => orchestrator.delete_note(&arg::<String>(args, 0)),
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -352,6 +365,21 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
                 "name": branch.name,
                 "hasCommit": branch.commit_id.is_some(),
                 "current": branch.current,
+            })
+        })
+        .collect()
+}
+
+/// The Notes as the mock answers them: each without its creation time.
+fn notes_view(notes: &[Note]) -> Value {
+    notes
+        .iter()
+        .map(|note| {
+            json!({
+                "id": note.id,
+                "title": note.title,
+                "text": note.text,
+                "author": note.author,
             })
         })
         .collect()

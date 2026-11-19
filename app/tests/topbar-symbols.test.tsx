@@ -89,6 +89,7 @@ test("the switches of the panels stand in the title bar, not among the commands 
     "Suchen & Auswählen",
     // #383
     "Kommentare",
+    "Notizblock",
     "Oberflächen-Katalog",
     "Bauteile",
     "KI",

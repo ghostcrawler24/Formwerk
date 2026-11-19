@@ -390,4 +390,12 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       strokeLinejoin="round"
     />
   ),
+  // A sheet with a folded corner and lines of text (Notizblock, #384).
+  notes: (
+    <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M6.5 8.5h5M6.5 11h5" strokeLinejoin="round" />
+  ),
+  // The same sheet with a plus (Neue Notiz, #384).
+  "new-note": (
+    <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M9 7.5v5M6.5 10h5" strokeLinejoin="round" />
+  ),
 };

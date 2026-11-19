@@ -21,6 +21,7 @@ use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
 use crate::door_creation::create_door;
 use crate::moving::move_objects;
+use crate::note::{change_note, create_note, delete_note};
 use crate::object_parameters::change_object_parameters;
 use crate::opening_fit::fit_openings;
 use crate::opening_flip::{OpeningFlipKind, flip_openings};
@@ -476,6 +477,27 @@ impl ProjectChange {
                 },
                 "Der Kommentar wurde nicht geändert",
                 move |snapshot| resolve_comment(snapshot, resolution),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::CreateNote(note) => ChangeDescription::new(
+                "Notiz anlegen",
+                "Die Notiz wurde nicht angelegt",
+                move |snapshot| create_note(snapshot, note),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ChangeNote(edit) => ChangeDescription::new(
+                "Notiz ändern",
+                "Die Notiz wurde nicht geändert",
+                move |snapshot| change_note(snapshot, edit),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::DeleteNote(id) => ChangeDescription::new(
+                "Notiz löschen",
+                "Die Notiz wurde nicht gelöscht",
+                move |snapshot| delete_note(snapshot, id),
             )
             .exempt()
             .blocked_by_new_errors(),

@@ -4058,3 +4058,34 @@ fn kommentar_antworten() {
         ],
     );
 }
+
+fn notiz_anlegen() {
+    check_parity(
+        "notiz-anlegen",
+        "Notizblock (#384): Model Commit; eine Notiz ohne Titel abgelehnt; eine Notiz mit dem Autor der Git-Konfiguration ist ein Working Change, Ändern und Löschen je ein Undo Step, Rückgängig und Wiederholen, eine zweite Notiz bekommt note-002.",
+        &[
+            call("modelCommit", json!(["Leer", ""])),
+            call("notes", json!([])),
+            call("createNote", json!(["  ", "Text"])),
+            call("createNote", json!(["Besprechung", "Erster Entwurf"])),
+            call("notes", json!([])),
+            call("workingChanges", json!([])),
+            call(
+                "changeNote",
+                json!(["note-001", "Termin", "Zweiter Entwurf"]),
+            ),
+            call("changeNote", json!(["note-009", "Termin", ""])),
+            call("changeNote", json!(["note-001", "", ""])),
+            call("notes", json!([])),
+            call("undo", json!([])),
+            call("notes", json!([])),
+            call("redo", json!([])),
+            call("deleteNote", json!(["note-001"])),
+            call("deleteNote", json!(["note-001"])),
+            call("notes", json!([])),
+            call("undo", json!([])),
+            call("createNote", json!(["Zweite", ""])),
+            call("notes", json!([])),
+        ],
+    );
+}
