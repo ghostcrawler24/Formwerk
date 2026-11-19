@@ -22,6 +22,11 @@ fn wall(start: [f64; 2], end: [f64; 2]) -> serde_json::Value {
     })
 }
 
+/// The base „Letzter Commit“ of the Compare Mode (#394), as the UI sends it.
+fn last_commit() -> serde_json::Value {
+    json!({ "kind": "lastCommit" })
+}
+
 /// `wall` with the connections `connections`.
 fn connected(mut wall: serde_json::Value, connections: serde_json::Value) -> serde_json::Value {
     wall["connections"] = connections;
@@ -4081,17 +4086,75 @@ fn vergleich_working_changes() {
                 json!([window("wall-002", 2.0, "center", "left")]),
             ),
             call("modelCommit", json!(["Drei Wände", ""])),
-            call("compareScene", json!(["storey-ground"])),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), null]),
+            ),
             call(
                 "changeObjectParameters",
                 json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
             ),
             call("deleteObjects", json!([["wall-002"]])),
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
-            call("compareScene", json!(["storey-ground"])),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), null]),
+            ),
             call("undo", json!([])),
-            call("compareScene", json!(["storey-ground"])),
-            call("compareScene", json!(["storey-x"])),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), null]),
+            ),
+            call("compareScene", json!(["storey-x", last_commit(), null])),
+        ],
+    );
+}
+
+#[test]
+fn vergleich_gegen_branch() {
+    check_parity(
+        "vergleich-gegen-branch",
+        "Compare Mode gegen einen Branch (#394): drei Wände, Model Commit; in variante die erste \
+         Wand 3 m hoch und die dritte gelöscht, committet; zurück auf main eine neue Wand als \
+         Working Change. main gegen variante: die erste Wand geändert, die dritte und die neue \
+         hinzugefügt. Die View auf variante gegen den letzten Commit von main: die erste Wand \
+         geändert, die dritte gelöscht, ohne die Working Changes von main, ebenso ihre 3D-View. \
+         Ein unbekannter Branch als Basis und ein Storey, den variante nicht hat, sind Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-003"]])),
+            call("modelCommit", json!(["Höher, ohne wall-003", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call(
+                "compareScene",
+                json!(["storey-ground", { "kind": "branch", "name": "variante" }, null]),
+            ),
+            call(
+                "compareModelScene",
+                json!([{ "kind": "branch", "name": "variante" }, null]),
+            ),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), "variante"]),
+            ),
+            call("compareModelScene", json!([last_commit(), "variante"])),
+            call(
+                "compareScene",
+                json!(["storey-ground", { "kind": "branch", "name": "skizze" }, null]),
+            ),
+            call(
+                "compareScene",
+                json!(["storey-x", last_commit(), "variante"]),
+            ),
         ],
     );
 }
@@ -4207,16 +4270,16 @@ fn vergleich_3d() {
                 json!([window("wall-002", 2.0, "center", "left")]),
             ),
             call("modelCommit", json!(["Drei Wände", ""])),
-            call("compareModelScene", json!([])),
+            call("compareModelScene", json!([last_commit(), null])),
             call(
                 "changeObjectParameters",
                 json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
             ),
             call("deleteObjects", json!([["wall-002"]])),
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
-            call("compareModelScene", json!([])),
+            call("compareModelScene", json!([last_commit(), null])),
             call("undo", json!([])),
-            call("compareModelScene", json!([])),
+            call("compareModelScene", json!([last_commit(), null])),
         ],
     );
 }

@@ -32,7 +32,7 @@ export interface ViewportCompareColours {
   readonly deleted: string;
   /** What was added, and the new state of what was changed. */
   readonly added: string;
-  /** What was changed, drawn only in its new state (#394); not used yet. */
+  /** What was changed, drawn only in its new state unless old and new are overlaid (#394). */
   readonly changed: string;
 }
 
@@ -40,10 +40,13 @@ export interface ViewportCompareColours {
  * The Compare Mode of a floor plan (#386) as a view draws it: the plan in `colours` instead of
  * its pens, unchanged components in `unchanged`, added ones and the new state of changed ones
  * in `added`; what was deleted and the old state of what was changed come from the base,
- * `baseMeshes` and `baseOutlines`, drawn in `deleted` over the plan.
+ * `baseMeshes` and `baseOutlines`, drawn in `deleted` over the plan. Without
+ * `changedAsOverlay` (#394) a changed component is drawn only in its new state, in `changed`.
  */
 export interface ViewportComparison {
   readonly colours: ViewportCompareColours;
+  /** Whether a changed component shows its old state over the new one (#394). */
+  readonly changedAsOverlay: boolean;
   readonly marks: readonly ViewportCompareMark[];
   readonly baseMeshes: readonly {
     readonly entityId: string;
@@ -62,10 +65,12 @@ export interface ViewportComparison {
  * The Compare Mode of the 3D view (#390): the model in `colours` instead of its Surfaces,
  * unchanged components in `unchanged`, added ones and the new state of changed ones in `added`;
  * what was deleted and the old state of what was changed come from the base, `baseMeshes`,
- * drawn translucent in `deleted` and never hit by a click.
+ * drawn translucent in `deleted` and never hit by a click. Without `changedAsOverlay` (#394)
+ * a changed component is drawn only in its new state, in `changed`.
  */
 export interface ViewportModelComparison {
   readonly colours: ViewportCompareColours;
+  readonly changedAsOverlay: boolean;
   readonly marks: readonly ViewportCompareMark[];
   readonly baseMeshes: ViewportComparison["baseMeshes"];
 }
@@ -119,7 +124,12 @@ export class ComparisonShapes {
       opacity: DELETED_OPACITY,
       depthWrite: false,
     });
-    const changes = new Map(comparison.marks.map((mark) => [mark.entityId, mark.change]));
+    // Only overlaid has a changed component its old state from the base (#394).
+    const changes = new Map(
+      comparison.marks
+        .filter(({ change }) => change !== "changed" || comparison.changedAsOverlay)
+        .map((mark) => [mark.entityId, mark.change]),
+    );
     const objectOf = (entityId: string): Group => {
       let object = this.group.children.find((child) => child.name === entityId);
       if (object === undefined) {

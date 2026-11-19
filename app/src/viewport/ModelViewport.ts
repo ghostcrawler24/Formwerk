@@ -379,6 +379,7 @@ export class ModelViewport {
   #comparisonMaterials: {
     unchanged: MeshLambertMaterial;
     added: MeshLambertMaterial;
+    changed: MeshLambertMaterial;
     deleted: MeshLambertMaterial;
   } | null = null;
 
@@ -628,6 +629,7 @@ export class ModelViewport {
       const materials = {
         unchanged: plain(comparison.colours.unchanged),
         added: plain(comparison.colours.added),
+        changed: plain(comparison.colours.changed),
         deleted: new MeshLambertMaterial({
           color: new Color(comparison.colours.deleted),
           transparent: true,
@@ -636,8 +638,14 @@ export class ModelViewport {
         }),
       };
       this.#comparisonMaterials = materials;
+      // Only overlaid has a changed component its old state from the base (#394).
       const fromBase = new Set(
-        comparison.marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),
+        comparison.marks
+          .filter(
+            ({ change }) =>
+              change === "deleted" || (change === "changed" && comparison.changedAsOverlay),
+          )
+          .map(({ entityId }) => entityId),
       );
       for (const mesh of comparison.baseMeshes) {
         if (!fromBase.has(mesh.entityId)) {
@@ -1022,7 +1030,9 @@ export class ModelViewport {
         : comparison !== null
           ? changes.get(id) === undefined
             ? comparison.unchanged
-            : comparison.added
+            : changes.get(id) === "changed" && this.#comparison?.changedAsOverlay === false
+              ? comparison.changed
+              : comparison.added
           : mark !== undefined && mark.change !== "deleted"
           ? this.#markMaterials[mark.confirmed ? "confirmed" : mark.change]
           : groups.length > 0

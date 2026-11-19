@@ -394,31 +394,35 @@ async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
 },
 /**
  * The Compare Mode of the floor plan of the Storey `storey_id` (#386): the open project
- * compared with the last commit of the current branch, also after a change not committed.
- * The Change Summary as in `working_changes`, and the mark of every component of the
- * Storey that was added, deleted or changed; what was deleted and the old state of what
- * was changed come as the commit has them, drawn like the floor plan (Pen Set, Umbau-Filter).
- * It changes nothing. An error without an open project or with an unknown Storey.
+ * compared with `base` (#394: the last commit of the current branch, of another branch or a
+ * commit of the history), also after a change not committed; with `branch`, a view on that
+ * branch (#385), the state of its last commit instead of the open project. The Change
+ * Summary as in `working_changes`, and the mark of every component of the Storey that was
+ * added, deleted or changed; what was deleted and the old state of what was changed come
+ * as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
+ * nothing. An error without an open project, with an unknown Storey and for a branch that
+ * does not exist or has no commit.
  */
-async compareScene(storeyId: string) : Promise<Result<CompareScene, ErrorMessage>> {
+async compareScene(storeyId: string, base: CompareBase, branch: string | null) : Promise<Result<CompareScene, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId }) };
+    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId, base, branch }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
 /**
- * The Compare Mode of the 3D view (#390): the open project compared with the last commit
- * of the current branch like `compare_scene`, for all Storeys. The Change Summary, the
+ * The Compare Mode of the 3D view (#390): the open project compared with `base` like
+ * `compare_scene`, for all Storeys. The Change Summary, the
  * mark of every component that was added, deleted or changed, and the meshes of what was
  * deleted and the old state of what was changed as the commit has them; the open project
- * itself is the scene of the 3D view. It changes nothing. An error without an open
- * project.
+ * itself is the scene of the 3D view; with `branch`, a 3D view on that branch (#393), the
+ * state of its last commit. It changes nothing. An error without an open project and as
+ * with `compare_scene` for the base and the branch.
  */
-async compareModelScene() : Promise<Result<CompareModelScene, ErrorMessage>> {
+async compareModelScene(base: CompareBase, branch: string | null) : Promise<Result<CompareModelScene, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("compare_model_scene") };
+    return { status: "ok", data: await TAURI_INVOKE("compare_model_scene", { base, branch }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2688,6 +2692,22 @@ resolved: boolean;
  * Its entries by time, the first one first.
  */
 entries: CommentEntry[] }
+/**
+ * What the Compare Mode compares with (#394), chosen in the head of the view.
+ */
+export type CompareBase = 
+/**
+ * „Letzter Commit“: the last commit of the current branch, the standard.
+ */
+{ kind: "lastCommit" } | 
+/**
+ * „Branch…“: the last commit of the Model Branch `name`.
+ */
+{ kind: "branch"; name: string } | 
+/**
+ * „Commit…“: the commit `id` of the history.
+ */
+{ kind: "commit"; id: string }
 /**
  * How a component of a [`CompareScene`] differs from the commit.
  */

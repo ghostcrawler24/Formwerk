@@ -837,7 +837,12 @@
     },
     {
       "call": "compareModelScene",
-      "args": [],
+      "args": [
+        {
+          "kind": "lastCommit"
+        },
+        null
+      ],
       "answer": {
         "status": "ok",
         "data": {
@@ -1495,7 +1500,12 @@
     },
     {
       "call": "compareModelScene",
-      "args": [],
+      "args": [
+        {
+          "kind": "lastCommit"
+        },
+        null
+      ],
       "answer": {
         "status": "ok",
         "data": {
@@ -1725,7 +1735,12 @@
     },
     {
       "call": "compareModelScene",
-      "args": [],
+      "args": [
+        {
+          "kind": "lastCommit"
+        },
+        null
+      ],
       "answer": {
         "status": "ok",
         "data": {

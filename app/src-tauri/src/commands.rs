@@ -28,7 +28,7 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
-use application_orchestrator::{CompareModelScene, CompareScene};
+use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{
     HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
     ModelBranch, SwitchChoice,
@@ -318,22 +318,26 @@ backend_commands! {
     fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
 
     /// The Compare Mode of the floor plan of the Storey `storey_id` (#386): the open project
-    /// compared with the last commit of the current branch, also after a change not committed.
-    /// The Change Summary as in `working_changes`, and the mark of every component of the
-    /// Storey that was added, deleted or changed; what was deleted and the old state of what
-    /// was changed come as the commit has them, drawn like the floor plan (Pen Set, Umbau-Filter).
-    /// It changes nothing. An error without an open project or with an unknown Storey.
-    fn compare_scene(storey_id: String) -> Result<CompareScene, ErrorMessage>
-        => compare_scene(&storey_id);
+    /// compared with `base` (#394: the last commit of the current branch, of another branch or a
+    /// commit of the history), also after a change not committed; with `branch`, a view on that
+    /// branch (#385), the state of its last commit instead of the open project. The Change
+    /// Summary as in `working_changes`, and the mark of every component of the Storey that was
+    /// added, deleted or changed; what was deleted and the old state of what was changed come
+    /// as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
+    /// nothing. An error without an open project, with an unknown Storey and for a branch that
+    /// does not exist or has no commit.
+    fn compare_scene(storey_id: String, base: CompareBase, branch: Option<String>) -> Result<CompareScene, ErrorMessage>
+        => compare_scene(&storey_id, &base, branch.as_deref());
 
-    /// The Compare Mode of the 3D view (#390): the open project compared with the last commit
-    /// of the current branch like `compare_scene`, for all Storeys. The Change Summary, the
+    /// The Compare Mode of the 3D view (#390): the open project compared with `base` like
+    /// `compare_scene`, for all Storeys. The Change Summary, the
     /// mark of every component that was added, deleted or changed, and the meshes of what was
     /// deleted and the old state of what was changed as the commit has them; the open project
-    /// itself is the scene of the 3D view. It changes nothing. An error without an open
-    /// project.
-    fn compare_model_scene() -> Result<CompareModelScene, ErrorMessage>
-        => compare_model_scene();
+    /// itself is the scene of the 3D view; with `branch`, a 3D view on that branch (#393), the
+    /// state of its last commit. It changes nothing. An error without an open project and as
+    /// with `compare_scene` for the base and the branch.
+    fn compare_model_scene(base: CompareBase, branch: Option<String>) -> Result<CompareModelScene, ErrorMessage>
+        => compare_model_scene(&base, branch.as_deref());
 
     /// The Model Branches of the open project (#360), sorted by name, the current one marked;
     /// before the first Model Commit only `main` without a commit.

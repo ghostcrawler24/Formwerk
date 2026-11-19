@@ -1279,9 +1279,12 @@ export class Viewport {
     const colourOfEntity = (entityId: string, pen: number) => {
       if (comparison !== null) {
         const change = compared.get(entityId);
-        return change === "added" || change === "changed"
-          ? comparison.colours.added
-          : comparison.colours.unchanged;
+        // Not overlaid, a changed component is violet in its new state alone (#394).
+        return change === "changed" && !comparison.changedAsOverlay
+          ? comparison.colours.changed
+          : change === "added" || change === "changed"
+            ? comparison.colours.added
+            : comparison.colours.unchanged;
       }
       return plan.renovationColors === null
         ? colourOf(pen)

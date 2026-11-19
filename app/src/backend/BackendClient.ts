@@ -107,6 +107,7 @@ export type {
   MergeScenes,
 } from "./bindings";
 export type {
+  CompareBase,
   CompareMark,
   CompareMarkChange,
   CompareModelScene,

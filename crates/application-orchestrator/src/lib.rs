@@ -114,7 +114,7 @@ pub use changes::{
     WallTrim,
 };
 pub use comment_threads::{CommentEntry, CommentThread};
-pub use compare::{CompareMark, CompareMarkChange, CompareModelScene, CompareScene};
+pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene, CompareScene};
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;

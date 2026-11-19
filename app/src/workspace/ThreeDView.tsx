@@ -13,7 +13,8 @@ import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
 import { useClipboardActions } from "./Clipboard";
 import { CHANGES_PANEL } from "./ChangesPanel";
-import { compareCaption } from "./CompareMode";
+import { CompareChoice } from "./CompareChoice";
+import { compareCaption, type Compared, type CompareSettings } from "./CompareMode";
 import { CompareSwitch } from "./CompareSwitch";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
@@ -60,7 +61,9 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * Its head ({@link ViewHead}, a strip over the view) has the switch *Vergleich* (#390): while
  * `comparing`, which the caller keeps for the tab and `onCompareChange` switches, the model
  * is drawn in `compareColors` by the comparison `comparison` of the Working Changes with the
- * last commit, as the floor plans are, and the panel „Änderungen“ comes into sight.
+ * base of `compareSettings`, as the floor plans are, and the panel „Änderungen“ comes into
+ * sight; beside the switch the head chooses the base and „Geändert violett“ (#394), which go to
+ * `onCompareSettingsChange`.
  *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
@@ -81,6 +84,8 @@ export function ThreeDView({
   comparing,
   comparison,
   onCompareChange,
+  compareSettings,
+  onCompareSettingsChange,
 }: {
   scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
@@ -99,8 +104,11 @@ export function ThreeDView({
   compareColors: ViewportCompareColours;
   comparing: boolean;
   /** The comparison of the model while `comparing`; `null` until the core answers. */
-  comparison: CompareModelScene | null;
+  comparison: (CompareModelScene & Compared) | null;
   onCompareChange: (comparing: boolean) => void;
+  /** The base and the display of the changed of the Compare Mode of the tab (#394). */
+  compareSettings: CompareSettings;
+  onCompareSettingsChange: (settings: CompareSettings) => void;
 }) {
   const contract = useLayoutContract();
   const shown = useMemo(
@@ -144,9 +152,14 @@ export function ThreeDView({
   const viewportComparison = useMemo(
     () =>
       comparing && comparison !== null
-        ? { colours: compareColors, marks: comparison.marks, baseMeshes: comparison.baseMeshes }
+        ? {
+            colours: compareColors,
+            changedAsOverlay: compareSettings.changedAsOverlay,
+            marks: comparison.marks,
+            baseMeshes: comparison.baseMeshes,
+          }
         : null,
-    [comparing, comparison, compareColors],
+    [comparing, comparison, compareColors, compareSettings.changedAsOverlay],
   );
   // Switched on, the panel „Änderungen“ comes into sight, once its registration is there.
   const [switchedOn, setSwitchedOn] = useState(false);
@@ -171,7 +184,13 @@ export function ThreeDView({
             setSwitchedOn(!comparing);
             onCompareChange(!comparing);
           }}
-        />
+        >
+          <CompareChoice
+            settings={compareSettings}
+            onChange={onCompareSettingsChange}
+            reload={comparison}
+          />
+        </CompareSwitch>
       </ViewHead>
       <div className="three-d-body">
         <ModelViewportView

@@ -1,8 +1,9 @@
 /*
- * The Compare Mode of a floor plan in the mock (#386) and of the 3D view (#390), like `Orchestrator::compare_scene`: the
- * state now compared with the state of the last Model Commit, through the Working Changes of
- * the mock (see `WorkingChanges.ts`) and the scenes of both states, drawn with the Pen Sets and
- * the Umbau-Filter of the session.
+ * The Compare Mode of a floor plan in the mock (#386) and of the 3D view (#390), like
+ * `Orchestrator::compare_scene`: the state now, or the last commit of the branch of a view,
+ * compared with the state of a Model Commit (#394), through the Working Changes of the mock
+ * (see `WorkingChanges.ts`) and the scenes of both states, drawn with the Pen Sets and the
+ * Umbau-Filter of the session.
  */
 
 import type {
@@ -15,6 +16,7 @@ import type {
   StoreyScene,
   WorkingChange,
 } from "../BackendClient";
+import { storeyMissingOnBranch } from "./Branches";
 import type { MockProjectState } from "./MockProject";
 import { derivedState } from "./Scene";
 import { workingChanges } from "./WorkingChanges";
@@ -38,15 +40,15 @@ function marksOf(changes: readonly WorkingChange[]): CompareMark[] {
 }
 
 /**
- * The floor plan of the Storey `storeyId` in `current` compared with `committed`, the state of
- * the commit `commitId` (`null` before the first: an empty project): the Change Summary, the
- * marks of the components of the Storey in either state, a deleted host followed by its
- * subblocks, and what was deleted or changed as `committed` draws it. The core's message for
- * an unknown Storey.
+ * The floor plan of the Storey `storeyId` in the state of `subject` compared with `committed`, a
+ * commit (`null` before the first: an empty project): the Change Summary, the marks of the
+ * components of the Storey in either state, a deleted host followed by its subblocks, and what
+ * was deleted or changed as `committed` draws it. `subject` is the state now or, with its
+ * `branch` (#394), that of a view on another branch. The core's message for an unknown Storey.
  */
 export function compareScene(
   storeyId: string,
-  current: MockProjectState,
+  subject: { readonly state: MockProjectState; readonly branch: string | null },
   committed: { readonly id: string; readonly state: MockProjectState } | null,
   planPenSets: ReadonlyMap<string, string>,
   renovationFilter: RenovationFilter,
@@ -55,12 +57,14 @@ export function compareScene(
     derivedState(state, planPenSets, renovationFilter, NO_HISTORY).scenes.find(
       (scene) => scene.storeyId === storeyId,
     );
-  const scene = sceneOf(current);
+  const scene = sceneOf(subject.state);
   if (scene === undefined) {
-    return `Einen Storey „${storeyId}“ gibt es nicht.`;
+    return subject.branch === null
+      ? `Einen Storey „${storeyId}“ gibt es nicht.`
+      : storeyMissingOnBranch(subject.branch, storeyId);
   }
   const base = committed === null ? undefined : sceneOf(committed.state);
-  const changes = workingChanges(committed?.state ?? null, current).entries;
+  const changes = workingChanges(committed?.state ?? null, subject.state).entries;
   const ids = (of: StoreyScene | undefined) => [
     ...(of?.meshes ?? []).map(({ entityId }) => entityId),
     ...(of?.walls ?? []).map(({ entityId }) => entityId),

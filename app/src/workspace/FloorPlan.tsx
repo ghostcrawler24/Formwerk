@@ -23,7 +23,8 @@ import { CHANGES_PANEL } from "./ChangesPanel";
 import type { ChangeHandler } from "./Changes";
 import { CommentBubbles, placeOf } from "./CommentBubbles";
 import { COMMENTS_PANEL } from "./CommentsPanel";
-import { compareCaption } from "./CompareMode";
+import { CompareChoice } from "./CompareChoice";
+import { compareCaption, type Compared, type CompareSettings } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
@@ -93,9 +94,11 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  *
  * Its head ({@link ViewHead}, a strip over the plan) has the switch *Vergleich* (#386): while `comparing`, which
  * the caller keeps for the tab and changes on `onCompareChange`, the plan is drawn in the
- * colours of `comparison`, the Working Changes against the last commit, which the head
- * names, and the panel *Änderungen* is shown when it is switched on. The tools work on as
- * before; what was deleted comes from the commit and cannot be hit.
+ * colours of `comparison`, the Working Changes against the base of `compareSettings`, which
+ * the head names, and the panel *Änderungen* is shown when it is switched on. The tools work
+ * on as before; what was deleted comes from the base and cannot be hit. Beside the switch the
+ * head chooses the base and „Geändert violett“ (#394, {@link CompareChoice}), which go to
+ * `onCompareSettingsChange`.
  */
 export function FloorPlan({
   storey,
@@ -124,6 +127,8 @@ export function FloorPlan({
   overlaid,
   seenBranches,
   onOverlaidChange,
+  compareSettings,
+  onCompareSettingsChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -152,7 +157,7 @@ export function FloorPlan({
   /** Whether the plan is in the Compare Mode (#386), which the caller keeps for the tab. */
   comparing: boolean;
   /** The comparison of the plan while `comparing`; `null` until the core answers. */
-  comparison: CompareScene | null;
+  comparison: (CompareScene & Compared) | null;
   onCompareChange: (comparing: boolean) => void;
   /** The open project, whose Comment Threads the plan shows as bubbles (#388). */
   project: ProjectState;
@@ -167,6 +172,9 @@ export function FloorPlan({
   overlaid: readonly string[];
   seenBranches: readonly string[];
   onOverlaidChange: (overlaid: readonly string[]) => void;
+  /** The base and the display of the changed of the Compare Mode of the tab (#394). */
+  compareSettings: CompareSettings;
+  onCompareSettingsChange: (settings: CompareSettings) => void;
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
@@ -276,12 +284,13 @@ export function FloorPlan({
       comparing && comparison !== null
         ? {
             colours: aids.environment.compareColors,
+            changedAsOverlay: compareSettings.changedAsOverlay,
             marks: comparison.marks,
             baseMeshes: comparison.baseMeshes,
             baseOutlines: comparison.baseOutlines,
           }
         : null,
-    [comparing, comparison, aids.environment.compareColors],
+    [comparing, comparison, aids.environment.compareColors, compareSettings.changedAsOverlay],
   );
   const [switchedOn, setSwitchedOn] = useState(false);
   useEffect(() => {
@@ -314,7 +323,13 @@ export function FloorPlan({
             setSwitchedOn(!comparing);
             onCompareChange(!comparing);
           }}
-        />
+        >
+          <CompareChoice
+            settings={compareSettings}
+            onChange={onCompareSettingsChange}
+            reload={comparison}
+          />
+        </CompareSwitch>
         <OverlayChoice
           branches={overlayBranches}
           overlaid={overlaid}

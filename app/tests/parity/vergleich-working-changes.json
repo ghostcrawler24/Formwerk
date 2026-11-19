@@ -838,7 +838,11 @@
     {
       "call": "compareScene",
       "args": [
-        "storey-ground"
+        "storey-ground",
+        {
+          "kind": "lastCommit"
+        },
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1498,7 +1502,11 @@
     {
       "call": "compareScene",
       "args": [
-        "storey-ground"
+        "storey-ground",
+        {
+          "kind": "lastCommit"
+        },
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1730,7 +1738,11 @@
     {
       "call": "compareScene",
       "args": [
-        "storey-ground"
+        "storey-ground",
+        {
+          "kind": "lastCommit"
+        },
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1799,7 +1811,11 @@
     {
       "call": "compareScene",
       "args": [
-        "storey-x"
+        "storey-x",
+        {
+          "kind": "lastCommit"
+        },
+        null
       ],
       "answer": {
         "status": "error",

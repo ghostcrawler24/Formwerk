@@ -45,7 +45,8 @@ const ABOVE_HISTORY_MIN_HEIGHT = 160;
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
  * `onChanged` takes the state of the project after a switch of branch, `onMergeStarted` the
  * state of a merge started from the branches (#363), `onOpenView` a branch to open a view on
- * (#385), see {@link GitBranches}.
+ * (#385), see {@link GitBranches}, `onCompare` a commit of the history to compare with (#394),
+ * see {@link GitHistory}.
  */
 export function GitPanel({
   project,
@@ -53,12 +54,14 @@ export function GitPanel({
   onChanged,
   onMergeStarted,
   onOpenView,
+  onCompare,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
   onChanged: (state: ProjectState) => void;
   onMergeStarted: (merge: MergeState) => void;
   onOpenView: (branch: string) => string | null;
+  onCompare: (commitId: string) => string | null;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -119,7 +122,7 @@ export function GitPanel({
           />
         </div>
         <div className="git-section-body" hidden={!historyOpen} style={{ height }}>
-          <GitHistory project={project} onChanged={onChanged} />
+          <GitHistory project={project} onChanged={onChanged} onCompare={onCompare} />
         </div>
       </section>
     </div>

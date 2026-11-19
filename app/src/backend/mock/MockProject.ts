@@ -11,6 +11,7 @@ import type {
   ChangeEntry,
   ChangeResult,
   CommentThread,
+  CompareBase,
   CompareModelScene,
   CompareScene,
   Note,
@@ -378,30 +379,61 @@ export class MockProject {
   }
 
   /**
-   * The floor plan of the Storey `storeyId` compared with the last Model Commit of the current
-   * branch (#386), see `mock/Compare.ts`.
+   * The floor plan of the Storey `storeyId` compared with `base` (#386, #394), see
+   * `mock/Compare.ts`; with `branch`, of a view on that branch: the state of its last commit
+   * instead of the state now. The core's message for a base or branch it cannot read.
    */
-  compareScene(storeyId: string): CompareScene | string {
+  compareScene(storeyId: string, base: CompareBase, branch: string | null): CompareScene | string {
+    const committed = this.#compareBase(base);
+    if (typeof committed === "string") {
+      return committed;
+    }
+    const subject = branch === null ? this.#state : this.branchState(branch);
+    if (typeof subject === "string") {
+      return subject;
+    }
     return compareScene(
       storeyId,
-      this.#state,
-      this.#branches.get(this.#currentBranch) ?? null,
+      { state: subject, branch },
+      committed,
       this.#planPenSets,
       this.#renovationFilter,
     );
   }
 
   /**
-   * The Compare Mode of the 3D view (#390) against the last commit of the current branch, see
-   * `mock/Compare.ts`.
+   * The Compare Mode of the 3D view (#390) against `base` (#394), see `mock/Compare.ts`; with
+   * `branch`, of a 3D view on that branch (#393): the state of its last commit.
    */
-  compareModelScene(): CompareModelScene {
-    return compareModelScene(
-      this.#state,
-      this.#branches.get(this.#currentBranch) ?? null,
-      this.#planPenSets,
-      this.#renovationFilter,
-    );
+  compareModelScene(base: CompareBase, branch: string | null): CompareModelScene | string {
+    const committed = this.#compareBase(base);
+    if (typeof committed === "string") {
+      return committed;
+    }
+    const subject = branch === null ? this.#state : this.branchState(branch);
+    if (typeof subject === "string") {
+      return subject;
+    }
+    return compareModelScene(subject, committed, this.#planPenSets, this.#renovationFilter);
+  }
+
+  /**
+   * The commit the Compare Mode compares with (#394): the last of the current branch (`null`
+   * before the first), of the branch named or the commit of the history; the core's message
+   * for a branch that does not exist or has no commit and for an unknown commit.
+   */
+  #compareBase(base: CompareBase): MockCommit | null | string {
+    switch (base.kind) {
+      case "lastCommit":
+        return this.#branches.get(this.#currentBranch) ?? null;
+      case "branch":
+        if (!this.#branches.has(base.name)) {
+          return branchMissing(base.name);
+        }
+        return this.#branches.get(base.name) ?? branchWithoutCommit(base.name);
+      case "commit":
+        return this.#commits.get(base.id) ?? `Der Commit ${base.id} ließ sich nicht lesen.`;
+    }
   }
 
   /**

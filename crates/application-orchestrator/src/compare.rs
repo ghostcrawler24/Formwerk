@@ -5,12 +5,14 @@
 //! and the old state of what it changed are drawn from the commit, the scene of a state
 //! (#382, `state_scene.rs`) drawn like the floor plans of the open project, with the Pen Set
 //! chosen and the Umbau-Filter of the session; what is hidden there is hidden in the commit too.
-//! The 3D view (#390) marks the same way over all Storeys.
+//! The 3D view (#390) marks the same way over all Storeys. The base can also be the last
+//! commit of another branch or a commit of the history, and a view on another branch compares
+//! the last commit of that branch instead of the open project (#394).
 
 use std::sync::Arc;
 
 use project_kernel::{EntityKind, ProjectSnapshot, summarize_project_change};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::model_commit::version_control_error;
 use crate::state_scene::{SceneMark, StateKey, StateModel, StatePlan};
@@ -18,6 +20,18 @@ use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
     WorkingChange,
 };
+
+/// What the Compare Mode compares with (#394), chosen in the head of the view.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CompareBase {
+    /// „Letzter Commit“: the last commit of the current branch, the standard.
+    LastCommit,
+    /// „Branch…“: the last commit of the Model Branch `name`.
+    Branch { name: String },
+    /// „Commit…“: the commit `id` of the history.
+    Commit { id: String },
+}
 
 /// The comparison of the floor plan of a Storey with the last commit.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -74,8 +88,10 @@ pub struct CompareModelScene {
     pub marks: Vec<CompareMark>,
 }
 
-/// What the open project differs in from the last commit of the current branch.
+/// What the open project, or the last commit of the branch of a view, differs in from the base.
 struct Compared {
+    /// The last commit of the branch of the view and its state; `None` for the open project.
+    subject: Option<(String, Arc<ProjectSnapshot>)>,
     base_commit_id: Option<String>,
     base: Option<Arc<ProjectSnapshot>>,
     changes: Vec<WorkingChange>,
@@ -83,20 +99,37 @@ struct Compared {
 }
 
 impl Orchestrator {
-    /// The floor plan of the Storey `storey_id` of the open project compared with the last
-    /// commit of the current branch, as it is now, also after a change not committed.
-    pub fn compare_scene(&mut self, storey_id: &str) -> Result<CompareScene, OrchestratorError> {
-        let project = self.current_project()?;
-        let scene = project
-            .scenes
-            .per_storey
-            .iter()
-            .find(|scene| scene.storey_id == storey_id)
-            .cloned()
-            .ok_or_else(|| OrchestratorError::VersionControl {
-                message: format!("Einen Storey „{storey_id}“ gibt es nicht."),
-            })?;
-        let compared = self.compared()?;
+    /// The floor plan of the Storey `storey_id` of the open project compared with `base`, as
+    /// it is now, also after a change not committed; with `branch`, the floor plan of a view on
+    /// that branch (#385): the state of its last commit compared, without the Working Changes.
+    /// An error for a branch that does not exist or has no commit, and for a Storey the state
+    /// compared does not have.
+    pub fn compare_scene(
+        &mut self,
+        storey_id: &str,
+        base: &CompareBase,
+        branch: Option<&str>,
+    ) -> Result<CompareScene, OrchestratorError> {
+        let compared = self.compared(base, branch)?;
+        let scene = match (&compared.subject, branch) {
+            (Some((commit_id, _)), Some(branch)) => self
+                .commit_storey(commit_id, storey_id)?
+                .ok_or_else(|| OrchestratorError::VersionControl {
+                    message: format!(
+                        "Auf dem Branch „{branch}“ gibt es keinen Storey „{storey_id}“."
+                    ),
+                })?,
+            _ => self
+                .current_project()?
+                .scenes
+                .per_storey
+                .iter()
+                .find(|scene| scene.storey_id == storey_id)
+                .cloned()
+                .ok_or_else(|| OrchestratorError::VersionControl {
+                    message: format!("Einen Storey „{storey_id}“ gibt es nicht."),
+                })?,
+        };
         let base_scene = match (&compared.base_commit_id, &compared.base) {
             (Some(commit_id), Some(base)) => {
                 let (painter, states) = self.session_painter();
@@ -116,13 +149,22 @@ impl Orchestrator {
         })
     }
 
-    /// The 3D view of the open project compared with the last commit of the current branch
-    /// (#390), as it is now, also after a change not committed: the marks of every component
-    /// of all Storeys, what was deleted and the old state of what was changed drawn from the
-    /// commit as its 3D view has them. The open project itself is the scene of the 3D view.
-    pub fn compare_model_scene(&mut self) -> Result<CompareModelScene, OrchestratorError> {
-        let scene = self.current_project()?.scenes.all_storeys.clone();
-        let compared = self.compared()?;
+    /// The 3D view of the open project compared with `base` (#390, #394), as it is now, also
+    /// after a change not committed: the marks of every component of all Storeys, what was
+    /// deleted and the old state of what was changed drawn from the commit as its 3D view has
+    /// them. The open project itself is the scene of the 3D view; with `branch`, of a 3D view
+    /// on that branch (#393), the state of its last commit, without the Working Changes.
+    /// Errors as with [`Orchestrator::compare_scene`].
+    pub fn compare_model_scene(
+        &mut self,
+        base: &CompareBase,
+        branch: Option<&str>,
+    ) -> Result<CompareModelScene, OrchestratorError> {
+        let compared = self.compared(base, branch)?;
+        let scene = match &compared.subject {
+            Some((commit_id, _)) => self.commit_model_scene(commit_id)?,
+            None => self.current_project()?.scenes.all_storeys.clone(),
+        };
         let base_scene = match (&compared.base_commit_id, &compared.base) {
             (Some(commit_id), Some(base)) => {
                 let (painter, states) = self.session_painter();
@@ -139,19 +181,39 @@ impl Orchestrator {
         })
     }
 
-    /// The Change Summary of the open project against the last commit of the current branch,
-    /// before the first commit against an empty project, and the mark of every component in it.
-    fn compared(&mut self) -> Result<Compared, OrchestratorError> {
+    /// The Change Summary of the open project, or of the last commit of `branch`, against
+    /// `base`; against the last commit before the first one against an empty project. And the
+    /// mark of every component in it.
+    fn compared(
+        &mut self,
+        base: &CompareBase,
+        branch: Option<&str>,
+    ) -> Result<Compared, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
-        let base_commit_id = self
-            .version_control
-            .head_commit(&folder)
-            .map_err(version_control_error)?;
+        let base_commit_id = match base {
+            CompareBase::LastCommit => self
+                .version_control
+                .head_commit(&folder)
+                .map_err(version_control_error)?,
+            CompareBase::Branch { name } => Some(self.branch_commit(name)?),
+            CompareBase::Commit { id } => Some(id.clone()),
+        };
         let base = match &base_commit_id {
             Some(commit_id) => Some(self.commit_snapshot(commit_id)?),
             None => None,
         };
-        let current = &self.current_project()?.snapshot;
+        let subject = match branch {
+            Some(branch) => {
+                let commit_id = self.branch_commit(branch)?;
+                let snapshot = self.commit_snapshot(&commit_id)?;
+                Some((commit_id, snapshot))
+            }
+            None => None,
+        };
+        let current = match &subject {
+            Some((_, snapshot)) => snapshot.as_ref(),
+            None => &self.current_project()?.snapshot,
+        };
         let summary = match &base {
             Some(base) => summarize_project_change(base, current),
             None => summarize_project_change(&ProjectSnapshot::empty(&folder), current),
@@ -178,6 +240,7 @@ impl Orchestrator {
             })
             .collect();
         Ok(Compared {
+            subject,
             base_commit_id,
             base,
             changes,

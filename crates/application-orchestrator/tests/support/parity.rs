@@ -141,17 +141,21 @@ fn play(
             .map_err(ErrorMessage::from);
     }
     // The Compare Mode (#386) answers without the ID of the commit compared with, which
-    // differs from run to run, and without meshes.
+    // differs from run to run, and without meshes; against a base and of a branch (#394).
     if method == "compareScene" {
         return orchestrator
-            .compare_scene(&arg::<String>(args, 0))
+            .compare_scene(
+                &arg::<String>(args, 0),
+                &arg(args, 1),
+                arg::<Option<String>>(args, 2).as_deref(),
+            )
             .map(|compared| compare_scene_view(&compared))
             .map_err(ErrorMessage::from);
     }
     // The Compare Mode of the 3D view (#390), likewise.
     if method == "compareModelScene" {
         return orchestrator
-            .compare_model_scene()
+            .compare_model_scene(&arg(args, 0), arg::<Option<String>>(args, 1).as_deref())
             .map(|model| compare_model_scene_view(&model))
             .map_err(ErrorMessage::from);
     }
