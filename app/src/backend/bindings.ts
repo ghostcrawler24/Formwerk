@@ -684,6 +684,33 @@ async branchObjectParameters(branch: string, entityIds: string[]) : Promise<Resu
 }
 },
 /**
+ * „Antworten“ (#387): a new entry `text` of the Comment Thread `id`, by the author of the
+ * Git configuration (`user.name`), now. Accepted, it is the Undo Step „Antworten“. Nothing
+ * is written and the answer is an error without an open project, without `user.name`, for
+ * an ID that is no Comment Thread („invalid change: …“) and for an empty text.
+ */
+async replyToComment(id: string, text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reply_to_comment", { id, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Erledigt“ (`resolved` true) and „Wieder öffnen“ (false) of the Comment Thread `id`
+ * (#387), each one Undo Step („Kommentar erledigen“, „Kommentar wieder öffnen“). An error
+ * for an ID that is no Comment Thread.
+ */
+async resolveComment(id: string, resolved: boolean) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("resolve_comment", { id, resolved }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The Notes of the open project (#384), by ID: each with title, text, author (of the Git
  * configuration) and creation time (RFC 3339 in UTC). An error without an open project.
  */
