@@ -318,3 +318,50 @@ test("the Umbau-Filter of the view keeps hiding what it hides in the Compare Mod
   expect(viewportContent(plan)?.comparison).not.toBeNull();
   expect(lineColours(plan, "wall-002")).toEqual([DEFAULT_COMPARE_COLORS.unchanged]);
 });
+
+/*
+ * Die Farben des Compare Mode (#391): the working environment holds them (`compareColors`,
+ * `compareChangedAsOverlay`), the dialog „Arbeitsumgebung“ in the group „Vergleich“ changes
+ * them and the views in the Compare Mode take the new colours at once.
+ */
+
+/** Opens „Einstellungen › Arbeitsumgebung“ and returns the dialog. */
+async function openWorkEnvironment(): Promise<HTMLElement> {
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Einstellungen" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Arbeitsumgebung" }));
+  return screen.findByRole("dialog", { name: "Arbeitsumgebung" });
+}
+
+test("the default colours of the Compare Mode differ from those of the Umbau-Filter", () => {
+  const renovation = ["#ff0000", "#ffcc00", "#000000"];
+  for (const colour of Object.values(DEFAULT_COMPARE_COLORS)) {
+    expect(renovation).not.toContain(colour.toLowerCase());
+  }
+});
+
+test("the group „Vergleich“ of „Arbeitsumgebung“ shows the defaults; new colours colour the views in the Compare Mode at once", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).not.toContain("wall-002"));
+  fireEvent.click(compareSwitch(plan));
+  await waitFor(() =>
+    expect(viewportContent(plan)?.comparison?.baseColour).toBe(DEFAULT_COMPARE_COLORS.deleted),
+  );
+
+  const dialog = await openWorkEnvironment();
+  const group = within(dialog).getByRole("group", { name: "Vergleich" });
+  expect(within(group).getByLabelText("Unverändert")).toHaveValue(DEFAULT_COMPARE_COLORS.unchanged);
+  expect(within(group).getByLabelText("Gelöscht")).toHaveValue(DEFAULT_COMPARE_COLORS.deleted);
+  expect(within(group).getByLabelText("Hinzugefügt")).toHaveValue(DEFAULT_COMPARE_COLORS.added);
+  expect(within(group).getByLabelText("Geändert")).toHaveValue(DEFAULT_COMPARE_COLORS.changed);
+  expect(within(group).getByRole("checkbox", { name: "Geändert als Überlagerung" })).toBeChecked();
+
+  fireEvent.change(within(group).getByLabelText("Gelöscht"), { target: { value: "#00aa00" } });
+  fireEvent.change(within(group).getByLabelText("Unverändert"), { target: { value: "#223344" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(viewportContent(plan)?.comparison?.baseColour).toBe("#00aa00"));
+  expect(lineColours(plan, "wall-001")).toEqual(["#223344"]);
+});

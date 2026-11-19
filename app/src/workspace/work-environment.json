@@ -4,5 +4,7 @@
   "grid": { "major": 1, "minor": 0.1, "angle": 0, "visible": true, "snap": false },
   "layers": { "newOnActiveLayer": false },
   "pointer": { "style": "crosshair" },
-  "hints": { "shown": true, "smallSlope": true, "narrowDoor": true }
+  "hints": { "shown": true, "smallSlope": true, "narrowDoor": true },
+  "compareColors": { "unchanged": "#5a5a60", "deleted": "#ff7a00", "added": "#0064e0", "changed": "#8a3ffc" },
+  "compareChangedAsOverlay": true
 }

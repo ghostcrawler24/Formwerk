@@ -23,7 +23,7 @@ import { CHANGES_PANEL } from "./ChangesPanel";
 import type { ChangeHandler } from "./Changes";
 import { CommentBubbles, placeOf } from "./CommentBubbles";
 import { COMMENTS_PANEL } from "./CommentsPanel";
-import { compareCaption, DEFAULT_COMPARE_COLORS } from "./CompareMode";
+import { compareCaption } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
@@ -261,13 +261,13 @@ export function FloorPlan({
     () =>
       comparing && comparison !== null
         ? {
-            colours: DEFAULT_COMPARE_COLORS,
+            colours: aids.environment.compareColors,
             marks: comparison.marks,
             baseMeshes: comparison.baseMeshes,
             baseOutlines: comparison.baseOutlines,
           }
         : null,
-    [comparing, comparison],
+    [comparing, comparison, aids.environment.compareColors],
   );
   const [switchedOn, setSwitchedOn] = useState(false);
   useEffect(() => {

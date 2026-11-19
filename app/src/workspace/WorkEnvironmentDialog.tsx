@@ -4,6 +4,7 @@ import type { ProjectUnits } from "../backend/BackendClient";
 import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { lengthSymbol, lengthText, parseLength, parseNumber, useUnits } from "./Units";
 import type {
+  CompareColors,
   ConstructionGrid,
   HintEnvironment,
   LayerEnvironment,
@@ -121,7 +122,8 @@ function environmentOf(
  * Hauptabstand and Nebenabstand in the length unit of the project, Drehwinkel in degrees),
  * shows the angle list (Winkel-Liste) the direction snaps to with Shift and, in the group
  * „Ebenen“, has the switch „Neue Bauteile auf die aktive Ebene“ (#177) and, in the group
- * „Hinweise“, the switch „Hinweis bei kleinem Gefälle“ (#314); arithmetic in the fields
+ * „Hinweise“, the switch „Hinweis bei kleinem Gefälle“ (#314) and, in the group „Vergleich“,
+ * the colours of the Compare Mode and „Geändert als Überlagerung“ (#391); arithmetic in the fields
  * counts. Everything stays in the dialog until OK; while a field holds no valid
  * value (a radius or spacing of 0 or less, text), it is marked and OK is
  * greyed out. OK hands the new working environment to `onChange` and closes the dialog;
@@ -145,10 +147,22 @@ export function WorkEnvironmentDialog({
   const [pointer, setPointer] = useState<PointerEnvironment>(environment.pointer);
   // The group „Hinweise“ (#314): a switch, apart from the fields typed.
   const [hints, setHints] = useState<HintEnvironment>(environment.hints);
+  // The group „Vergleich“ (#391): colours and a switch, apart from the fields typed.
+  const [compareColors, setCompareColors] = useState<CompareColors>(environment.compareColors);
+  const [compareChangedAsOverlay, setCompareChangedAsOverlay] = useState(
+    environment.compareChangedAsOverlay,
+  );
   const close = () => contract.closeDialog(WORK_ENVIRONMENT_DIALOG);
   const values = valuesOf(environment, form, initial, units);
   const typed = environmentOf(environment, values);
-  const changed = typed === null ? null : { ...typed, layers, pointer, hints };
+  const changed = typed === null ? null : {
+          ...typed,
+          layers,
+          pointer,
+          hints,
+          compareColors,
+          compareChangedAsOverlay,
+        };
   const symbol = lengthSymbol(units);
   const field = (key: keyof WorkEnvironmentForm, label: string) => (
     <label className="parameter-field">
@@ -161,6 +175,18 @@ export function WorkEnvironmentDialog({
         aria-invalid={values[key] === null}
         value={form[key]}
         onChange={(event) => setForm({ ...form, [key]: event.target.value })}
+      />
+    </label>
+  );
+
+  const colour = (key: keyof CompareColors, label: string) => (
+    <label className="parameter-field">
+      <span>{label}</span>
+      <input
+        type="color"
+        aria-label={label}
+        value={compareColors[key]}
+        onChange={(event) => setCompareColors({ ...compareColors, [key]: event.target.value })}
       />
     </label>
   );
@@ -256,6 +282,23 @@ export function WorkEnvironmentDialog({
               disabled={!hints.shown}
               checked={hints.narrowDoor}
               onChange={(event) => setHints({ ...hints, narrowDoor: event.target.checked })}
+            />
+          </label>
+        </fieldset>
+        <fieldset className="parameter-group">
+          <legend>Vergleich</legend>
+          {colour("unchanged", "Unverändert")}
+          {colour("deleted", "Gelöscht")}
+          {colour("added", "Hinzugefügt")}
+          {colour("changed", "Geändert")}
+          <label className="parameter-field">
+            <span>Geändert als Überlagerung</span>
+            <input
+              type="checkbox"
+              aria-label="Geändert als Überlagerung"
+              title="Ein geändertes Bauteil im Compare Mode alt und neu überlagert zeigen statt in der Farbe „Geändert“"
+              checked={compareChangedAsOverlay}
+              onChange={(event) => setCompareChangedAsOverlay(event.target.checked)}
             />
           </label>
         </fieldset>

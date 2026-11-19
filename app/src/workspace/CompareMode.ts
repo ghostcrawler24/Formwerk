@@ -4,20 +4,17 @@ import type { CompareScene, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportCompareColours } from "../viewport";
 import { onModelCommitted } from "./ModelCommitDialog";
+import { DEFAULT_WORK_ENVIRONMENT } from "./WorkEnvironment";
 
 /**
- * The colours of the Compare Mode (#386) until the working environment offers them (#391,
- * `compareColors`): unchanged dark grey, deleted orange, added blue, changed violet. None of
- * them is a colour of the Umbau-Filter (new `#ff0000`, demolition `#ffcc00`, existing
- * `#000000`, #327) or of the marks of a merge (green, yellow, red), so the comparison is not
- * read as a Renovation Status or a merge.
+ * The colours of the Compare Mode by default, those of `compareColors` in the working
+ * environment (#391, `work-environment.json`): unchanged dark grey, deleted orange, added
+ * blue, changed violet. None of them is a colour of the Umbau-Filter (new `#ff0000`,
+ * demolition `#ffcc00`, existing `#000000`, #327) or of the marks of a merge (green, yellow,
+ * red), so the comparison is not read as a Renovation Status or a merge.
  */
-export const DEFAULT_COMPARE_COLORS: ViewportCompareColours = {
-  unchanged: "#5a5a60",
-  deleted: "#ff7a00",
-  added: "#0064e0",
-  changed: "#8a3ffc",
-};
+export const DEFAULT_COMPARE_COLORS: ViewportCompareColours =
+  DEFAULT_WORK_ENVIRONMENT.compareColors;
 
 /**
  * What the head of a view in the Compare Mode says: what is compared with what, „Working Changes
