@@ -1021,6 +1021,31 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
+  /**
+   * „Kopieren“ in a view on the branch `branch` (#389): the components of the state of its last
+   * commit into the Zwischenablage, like {@link copyToClipboard} (see
+   * {@link MockProject.branchState}).
+   */
+  branchCopyToClipboard(branch: string, entityIds: string[]): Promise<Result<null, ErrorMessage>> {
+    return this.#result((project) => {
+      const state = project.branchState(branch);
+      const copied = typeof state === "string" ? state : copyToClipboard(state.project, entityIds);
+      if (typeof copied === "string") {
+        return { status: "error", error: { message: copied } };
+      }
+      this.#clipboard = copied;
+      return { status: "ok", data: null };
+    });
+  }
+
+  /** „Aus Branch übernehmen“ (#389), see {@link MockProject.takeOverFromBranch}. */
+  takeOverFromBranch(
+    branch: string,
+    entityIds: string[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#result((project) => project.takeOverFromBranch(branch, entityIds));
+  }
+
   /** „Einfügen“ (#325) on `storey`, see {@link pasteFromClipboard}. */
   pasteFromClipboard(storey: string): Promise<Result<ChangeResult, ErrorMessage>> {
     const clipboard = this.#clipboard;

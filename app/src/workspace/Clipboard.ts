@@ -138,3 +138,73 @@ export function useClipboardActions({
     { id: "paste", label: "Einfügen", disabled: !filled, run: paste },
   ];
 }
+
+/**
+ * Kopieren in a view on the Model Branch `branch` (#389), only to look at, while the calling
+ * component is mounted: „Kopieren (Strg+C)“ in the menu *Bearbeiten*, as its key and as the
+ * entry it gives for the context menu, hands the `selection` to `branchCopyToClipboard`, which
+ * keeps the components as the last commit of the branch has them in the Zwischenablage of the
+ * app; „Einfügen“ in a view of the current branch then puts copies with new IDs there.
+ * „Ausschneiden“ and „Einfügen“ stand greyed out and their keys do nothing: the view changes
+ * nothing. An error of the backend goes to `handleChange`.
+ */
+export function useBranchClipboardActions({
+  branch,
+  selection,
+  handleChange,
+}: {
+  branch: string;
+  selection: Selection;
+  handleChange: ChangeHandler;
+}): ContextMenuItem {
+  const backend = useBackend();
+  const [, setFilled] = useSessionSetting(CLIPBOARD_FILLED);
+  const busy = useRef(false);
+  const selected = selection.ids.size > 0;
+  const copy = () => {
+    if (!selected || busy.current) {
+      return;
+    }
+    busy.current = true;
+    const entityIds = [...selection.ids];
+    void backend
+      .branchCopyToClipboard(branch, entityIds)
+      .then((result) => {
+        if (result.status === "error") {
+          handleChange(result);
+        } else {
+          setFilled(true);
+        }
+      })
+      .finally(() => {
+        busy.current = false;
+      });
+  };
+  const nothing = () => undefined;
+  useAction({
+    id: "cut",
+    label: "Ausschneiden",
+    title: "Ausschneiden (Strg+X)",
+    menu: "edit",
+    disabled: true,
+    run: nothing,
+  });
+  useAction({
+    id: "copy",
+    label: "Kopieren",
+    title: "Kopieren (Strg+C)",
+    menu: "edit",
+    disabled: !selected,
+    run: copy,
+  });
+  useAction({
+    id: "paste",
+    label: "Einfügen",
+    title: "Einfügen (Strg+V)",
+    menu: "edit",
+    disabled: true,
+    run: nothing,
+  });
+  useShortcuts({ "Ctrl+C": copy });
+  return { id: "copy", label: "Kopieren", disabled: !selected, run: copy };
+}

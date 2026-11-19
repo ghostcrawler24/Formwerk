@@ -139,9 +139,9 @@ pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
-    MergeLog, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
+    MergeLog, MergeLogKind, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeSession, MergeSide, MergeState, ParameterConflict, Renumbering,
-    read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
+    TakeOver, read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
 pub use note::{NewNote, Note, NoteEdit};

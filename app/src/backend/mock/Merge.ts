@@ -1260,3 +1260,76 @@ function descendants(id: string, records: ReadonlyMap<string, SideRecord>): stri
   }
   return found;
 }
+
+/** What „Aus Branch übernehmen“ (#389) makes of the current state, see {@link takeOver}. */
+export interface MockTakeOver {
+  readonly state: MockProjectState;
+  /** The IDs new in the current branch, in the order taken. */
+  readonly created: readonly string[];
+  /** The components taken over that got a new ID. */
+  readonly renumbered: readonly MockRenumbering[];
+}
+
+/**
+ * „Aus Branch übernehmen“ (#389) of `entityIds` of the other branch `source` (`sides.incoming`)
+ * into the current branch `target` (`sides.target`), against their common state `sides.base`,
+ * like `take_over_from_branch` of the kernel: a host with everything in it as the other branch
+ * has it, the same component replaced, a new one with its ID, one whose ID the current branch
+ * gave another component renumbered like in a merge (`counters` as there). The kernel's text
+ * for an ID the other branch lacks and a subblock whose host the current branch lacks. The
+ * mock knows no joins.
+ */
+export function takeOver(
+  sides: MockMergeSides,
+  entityIds: readonly string[],
+  source: string,
+  target: string,
+  counters: ReadonlyMap<string, number>,
+): MockTakeOver | string {
+  if (entityIds.length === 0) {
+    return "invalid change: taking over needs at least one 3D Object";
+  }
+  const base = objects(sides.base, "base");
+  const current = objects(sides.target, "target");
+  const renamed = renumbering(base, current, objects(sides.incoming, "incoming"), counters);
+  const incomingState = renamedState(sides.incoming, renamed);
+  const other = objects(incomingState, "incoming");
+  const original = (id: string) => [...renamed].find(([, to]) => to === id)?.[0] ?? id;
+  const taken: string[] = [];
+  for (const chosen of entityIds) {
+    const id = renamed.get(chosen) ?? chosen;
+    if (!other.has(id)) {
+      return `invalid change: ${chosen} is no 3D Object on ${source}`;
+    }
+    for (const inside of [id, ...descendants(id, other)]) {
+      if (!taken.includes(inside)) {
+        taken.push(inside);
+      }
+    }
+  }
+  for (const id of taken) {
+    const host = other.get(id)!.record.hostId;
+    if (host !== null && !taken.includes(host) && !current.has(host)) {
+      return `invalid change: ${other.get(host)?.record.name ?? "Bauteil"} ${original(host)} fehlt in ${target}; übernimm sie mit`;
+    }
+  }
+  const records = new Map<string, ResultRecord>(current);
+  for (const id of taken) {
+    // What the other branch deleted in a host since the common state goes with it.
+    for (const inside of descendants(id, current)) {
+      if (base.has(inside) && !other.has(inside)) {
+        records.delete(inside);
+      }
+    }
+  }
+  for (const id of taken) {
+    records.set(id, other.get(id)!);
+  }
+  return {
+    state: resultState({ ...sides, incoming: incomingState }, current, records),
+    created: taken.filter((id) => !current.has(id)),
+    renumbered: [...renamed]
+      .filter(([, to]) => taken.includes(to))
+      .map(([from, to]) => ({ from, to, branch: source })),
+  };
+}

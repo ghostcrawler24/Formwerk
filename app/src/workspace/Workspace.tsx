@@ -557,6 +557,7 @@ function workspaceRegistrations({
                   branch={view.branch}
                   aids={inputAids}
                   reload={project}
+                  handleChange={handleChange}
                   onSwitched={() => closeBranchView(view)}
                 />
               ),

@@ -4,10 +4,12 @@
 //! [`Orchestrator::commit_scene`], „Szene eines Stands“). Only to look at: the operations that
 //! change the project take no branch, they change the current one.
 
+use project_kernel::Clipboard;
 use version_control::VersionControlError;
 
 use crate::model_commit::version_control_error;
 use crate::parameters::object_parameters_of;
+use crate::projects::kernel_error;
 use crate::{ObjectParameter, Orchestrator, OrchestratorError, StoreyScene};
 
 impl Orchestrator {
@@ -43,8 +45,26 @@ impl Orchestrator {
         object_parameters_of(&snapshot, entity_ids)
     }
 
+    /// „Kopieren“ in a view on the Model Branch `branch`: the 3D Objects `entity_ids` of the
+    /// state of its last commit, with the windows and doors in them, go into the Zwischenablage
+    /// of the app like [`Orchestrator::copy_to_clipboard`]; „Einfügen“ then puts copies with new
+    /// IDs into the current branch. An error as with [`Orchestrator::branch_scene`] and as with
+    /// „Kopieren“; the Zwischenablage then stays.
+    pub fn branch_copy_to_clipboard(
+        &mut self,
+        branch: &str,
+        entity_ids: &[String],
+    ) -> Result<(), OrchestratorError> {
+        let commit_id = self.branch_commit(branch)?;
+        let snapshot = self.commit_snapshot(&commit_id)?;
+        let clipboard = Clipboard::copy(&snapshot, entity_ids)
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        self.clipboard = Some(clipboard);
+        Ok(())
+    }
+
     /// The ID of the last commit of the Model Branch `branch`.
-    fn branch_commit(&self, branch: &str) -> Result<String, OrchestratorError> {
+    pub(crate) fn branch_commit(&self, branch: &str) -> Result<String, OrchestratorError> {
         let found = self
             .branches()?
             .into_iter()

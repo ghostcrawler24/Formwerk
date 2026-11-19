@@ -20,6 +20,7 @@ use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
 use crate::door_creation::create_door;
+use crate::merge::take_over_from_branch;
 use crate::moving::move_objects;
 use crate::note::{change_note, create_note, delete_note};
 use crate::object_parameters::change_object_parameters;
@@ -501,6 +502,11 @@ impl ProjectChange {
             )
             .exempt()
             .blocked_by_new_errors(),
+            Self::TakeOverFromBranch(take_over) => ChangeDescription::new(
+                "Aus Branch übernehmen",
+                "Die Bauteile wurden nicht übernommen",
+                move |snapshot| take_over_from_branch(snapshot, take_over),
+            ),
         }
     }
 }

@@ -45,7 +45,7 @@ import {
 import { commentRecordPath, commentThreads } from "./Comments";
 import { compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
-import { MockMerge, NOT_DONE, numberOf } from "./Merge";
+import { MockMerge, NOT_DONE, numberOf, takeOver } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
@@ -716,6 +716,76 @@ export class MockProject {
       redo: null,
     }).scenes.find((candidate) => candidate.storeyId === storeyId);
     return scene ?? storeyMissingOnBranch(name, storeyId);
+  }
+
+  /**
+   * „Aus Branch übernehmen“ (#389), like `Orchestrator::take_over_from_branch`: the components
+   * `entityIds` of the last commit of the branch `name` come into the current state, against
+   * the common state of both branches (see `takeOver` in `Merge.ts`), as the Undo Step „Aus
+   * Branch übernehmen“; the counters take the highest number of both branches and the
+   * renumbered IDs. The core's message for the current branch, a branch that does not exist
+   * or has no commit, a current branch without a commit and no common state.
+   */
+  takeOverFromBranch(name: string, entityIds: readonly string[]): Result<ChangeResult, ErrorMessage> {
+    const refused = (message: string): Result<ChangeResult, ErrorMessage> => ({
+      status: "error",
+      error: { message },
+    });
+    const target = this.#currentBranch;
+    if (name === target) {
+      return refused(`„${name}“ ist der aktuelle Branch: Es gibt nichts zu übernehmen.`);
+    }
+    const current = this.#branches.get(target) ?? null;
+    if (current === null) {
+      return refused(`Der Branch „${target}“ hat noch keinen Commit.`);
+    }
+    if (!this.#branches.has(name)) {
+      return refused(branchMissing(name));
+    }
+    const other = this.#branches.get(name) ?? null;
+    if (other === null) {
+      return refused(branchWithoutCommit(name));
+    }
+    const base = this.#mergeBase(current.id, other.id);
+    if (base === null) {
+      return refused(`„${name}“ und „${target}“ haben keinen gemeinsamen Stand.`);
+    }
+    const counters = new Map<string, number>();
+    for (const numbers of [this.numbers, other.numbers]) {
+      for (const prefix of FOLDER_NUMBERS) {
+        counters.set(prefix, Math.max(counters.get(prefix) ?? 0, numbers?.[prefix] ?? 0));
+      }
+    }
+    return this.apply(
+      (state) => {
+        const taken = takeOver(
+          { base: base.state, target: state, incoming: other.state },
+          entityIds,
+          name,
+          target,
+          counters,
+        );
+        if (typeof taken === "string") {
+          return invalid(taken);
+        }
+        const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) =>
+          Math.max(
+            counters.get(prefix) ?? 0,
+            ...taken.renumbered.map(({ to }) => numberOf(to, prefix) ?? 0),
+          );
+        return changedTo(taken.state, {
+          numbers: {
+            wall: highest("wall"),
+            slab: highest("slab"),
+            window: highest("window"),
+            door: highest("door"),
+            storey: highest("storey"),
+          },
+        });
+      },
+      "Aus Branch übernehmen",
+      "Die Bauteile wurden nicht übernommen",
+    );
   }
 
   /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */

@@ -103,6 +103,13 @@ fn play(
             .map(|()| Value::Null)
             .map_err(ErrorMessage::from);
     }
+    // „Kopieren“ in a view on a Model Branch (#389) likewise.
+    if method == "branchCopyToClipboard" {
+        return orchestrator
+            .branch_copy_to_clipboard(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1))
+            .map(|()| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
     // A Model Commit answers with the ID of the commit, which differs from run to run, so
     // only whether it was made counts (#357).
     if method == "modelCommit" {
@@ -209,6 +216,8 @@ fn play(
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
         "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
+        "takeOverFromBranch" => orchestrator
+            .take_over_from_branch(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1)),
         "changeObjectParameters" => orchestrator
             .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
         "changeStoreys" => orchestrator.change_storeys(&arg::<Vec<_>>(args, 0)),

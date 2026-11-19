@@ -366,6 +366,18 @@ pub enum ProjectChange {
     /// „Notiz löschen“ (#384): removes the record of the Note with this ID, which is not given
     /// out again. An ID that is no note is an invalid change.
     DeleteNote(String),
+
+    /// „Aus Branch übernehmen“ (#389): the components of a read-only view of another Model
+    /// Branch come into the current one, with the state of that branch and the common state of
+    /// both (see [`crate::TakeOver`] and `merge/take_over.rs`): a host with its subblocks, the
+    /// same component replaced, a new one with its ID, one whose ID the current branch gave
+    /// another component renumbered as in a merge (ADR 0016) with a Provenance file of kind
+    /// `takeOver`, joins to walls the current branch lacks dropped and the counters at the
+    /// highest of both. The IDs new in the current branch are in
+    /// [`ChangeOutcome::new_entity_ids`]. No ID, an ID the other branch lacks and a subblock
+    /// whose host the current branch lacks („Wand wall-003 fehlt in main; übernimm sie mit“)
+    /// are an invalid change; any Validation Error afterwards blocks it.
+    TakeOverFromBranch(Box<crate::TakeOver>),
 }
 
 /// Input of „Wand anlegen“, in metres.

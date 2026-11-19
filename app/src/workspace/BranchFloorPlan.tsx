@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   ObjectParameter,
@@ -17,6 +17,9 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import { branchViewTitle } from "./BranchViews";
+import type { ChangeHandler } from "./Changes";
+import { useBranchClipboardActions } from "./Clipboard";
+import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { requestBranchSwitch } from "./GitBranches";
 import type { InputAids } from "./InputAids";
 import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
@@ -45,9 +48,16 @@ import "./BranchFloorPlan.css";
  * {@link requestBranchSwitch}); once the switch took place, the floor plan of the Storey on the
  * now current branch is shown and `onSwitched` called.
  *
+ * The band also holds „Auswahl in <aktueller Branch> übernehmen“ (#389): the selection goes
+ * to `takeOverFromBranch`, a change of the current branch like any other, whose answer goes to
+ * `handleChange` (a blocked change or a window without its wall as a toast). The context menu
+ * of a component, with „Auswahl“ on, offers the same, „Kopieren“ and „Zu <branch> wechseln“;
+ * Strg+C copies the selection into the Zwischenablage of the app (`branchCopyToClipboard`),
+ * „Einfügen“ works only in a view of the current branch.
+ *
  * Of the tools only „Auswahl“ (a click or a rectangle) and „Messen“ work, with their keys Q and
- * M; the others stand greyed out in the toolbar and their keys do nothing, nor do Entf, the Edit
- * Actions and the context menu. With exactly one wall selected, the infobox shows its values on
+ * M; the others stand greyed out in the toolbar and their keys do nothing, nor do Entf and the
+ * Edit Actions but „Kopieren“. With exactly one wall selected, the infobox shows its values on
  * the branch (`branchObjectParameters`), every field read only. „Alles zeigen“ and Pos1 show
  * the whole plan. Its selection is its own: the panels act on the view of the current branch.
  */
@@ -56,12 +66,14 @@ export function BranchFloorPlan({
   branch,
   aids,
   reload,
+  handleChange,
   onSwitched,
 }: {
   storey: ProjectStorey;
   branch: string;
   aids: InputAids;
   reload: unknown;
+  handleChange: ChangeHandler;
   onSwitched: () => void;
 }) {
   const backend = useBackend();
@@ -104,12 +116,48 @@ export function BranchFloorPlan({
       onSwitched();
     });
 
+  const target = useCurrentBranch(reload);
+  const busy = useRef(false);
+  const selected = tools.selection.ids.size > 0;
+  const takeOver = () => {
+    if (!selected || busy.current) {
+      return;
+    }
+    busy.current = true;
+    void backend
+      .takeOverFromBranch(branch, [...tools.selection.ids])
+      .then(handleChange)
+      .finally(() => {
+        busy.current = false;
+      });
+  };
+  const takeOverLabel = `Auswahl in ${target ?? "aktuellen Branch"} übernehmen`;
+  const copy = useBranchClipboardActions({ branch, selection: tools.selection, handleChange });
+  // Where the last right click was on the screen, and where the context menu is open.
+  const rightClick = useRef({ x: 0, y: 0 });
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuItems: ContextMenuItem[] = [
+    { id: "take-over", label: takeOverLabel, disabled: !selected, run: takeOver },
+    copy,
+    { id: "switch", label: `Zu ${branch} wechseln`, run: switchToBranch },
+  ];
+
   return (
     <div className="branch-floor-plan">
       <ViewHead>
-        <ReadOnlyBand branch={branch} onSwitch={switchToBranch} />
+        <ReadOnlyBand
+          branch={branch}
+          onSwitch={switchToBranch}
+          takeOver={{ label: takeOverLabel, disabled: !selected, run: takeOver }}
+        />
       </ViewHead>
-      <div className="branch-floor-plan-view" onPointerMove={pointer.onPlanMove}>
+      <div
+        className="branch-floor-plan-view"
+        onPointerMove={pointer.onPlanMove}
+        onContextMenuCapture={(event) => {
+          rightClick.current = { x: event.clientX, y: event.clientY };
+        }}
+      >
         <ViewportView
           label={branchViewTitle(storey, branch)}
           scene={scene}
@@ -118,6 +166,11 @@ export function BranchFloorPlan({
           pointerStyle={pointer.style}
           pointerSnap={pointer.snap}
           onPick={tools.onPick}
+          onContextPick={(entityId) => {
+            if (tools.onContextPick(entityId)) {
+              setMenu(rightClick.current);
+            }
+          }}
           onPointer={(moved) => {
             pointer.follow(moved);
             tools.onPointer(moved);
@@ -136,24 +189,64 @@ export function BranchFloorPlan({
             {refusal}
           </p>
         )}
+        {menu !== null && (
+          <ContextMenu {...menu} items={menuItems} onClose={() => setMenu(null)} />
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * The band of a view on another branch: „Nur lesbar: <branch>“ and the button „Zu <branch>
- * wechseln“ (`onSwitch`).
+ * The band of a view on another branch: „Nur lesbar: <branch>“, the button „Zu <branch>
+ * wechseln“ (`onSwitch`) and the button „Auswahl in <aktueller Branch> übernehmen“ (`takeOver`,
+ * greyed out without a selection, #389).
  */
-function ReadOnlyBand({ branch, onSwitch }: { branch: string; onSwitch: () => void }) {
+function ReadOnlyBand({
+  branch,
+  onSwitch,
+  takeOver,
+}: {
+  branch: string;
+  onSwitch: () => void;
+  takeOver: { label: string; disabled: boolean; run: () => void };
+}) {
   return (
     <div className="read-only-band" role="note">
       <span className="read-only-band-text">Nur lesbar: {branch}</span>
       <button type="button" className="btn" onClick={onSwitch}>
         Zu {branch} wechseln
       </button>
+      <button type="button" className="btn" disabled={takeOver.disabled} onClick={takeOver.run}>
+        {takeOver.label}
+      </button>
     </div>
   );
+}
+
+/**
+ * The name of the current Model Branch, loaded anew with every `reload` (a new state of the
+ * project, e.g. after a switch); `null` until the core answered or without one.
+ */
+function useCurrentBranch(reload: unknown): string | null {
+  const backend = useBackend();
+  const [current, setCurrent] = useState<string | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    void backend.branches().then((result) => {
+      if (mounted) {
+        setCurrent(
+          result.status === "ok"
+            ? (result.data.find((branch) => branch.current)?.name ?? null)
+            : null,
+        );
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [backend, reload]);
+  return current;
 }
 
 /** The tools that change nothing, which a view on another branch keeps working. */
@@ -166,6 +259,12 @@ interface ReadOnlyTools {
   readonly preview: readonly PreviewShape[];
   readonly pointerField: PointerField | null;
   readonly onPick: (entityId: string | null, pointer: ViewportPointer) => void;
+  /**
+   * Takes a right click on the component `entityId`, `null` beside every one: with „Auswahl“ on
+   * and on a component, it selects exactly that one unless it is selected, and the context menu
+   * opens (`true`).
+   */
+  readonly onContextPick: (entityId: string | null) => boolean;
   readonly onPointer: (pointer: ViewportPointer) => void;
   readonly onDrag: (drag: ViewportDrag) => void;
 }
@@ -239,6 +338,15 @@ function useReadOnlyTools({ scene, aids }: { scene: StoreyScene; aids: InputAids
       } else {
         selection.click(entityId, pointer.shift);
       }
+    },
+    onContextPick: (entityId) => {
+      if (measuring || entityId === null) {
+        return false;
+      }
+      if (!selection.ids.has(entityId)) {
+        selection.click(entityId, false);
+      }
+      return true;
     },
     onPointer: (pointer) => {
       if (measuring) {

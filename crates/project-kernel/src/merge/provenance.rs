@@ -3,6 +3,9 @@
 //! of the AI. A file that is no valid entry is a Validation Warning at the log, not an Error:
 //! the log is no part of the model.
 //!
+//! „Aus Branch übernehmen“ (#389) writes a file of the same fields with `"kind":"takeOver"`
+//! when it renumbered a component; it is read the same way.
+//!
 //! An old reference „#wall-003“ means, depending on the branch it was written on, another
 //! component: [`resolve_old_id`] maps it with that branch or commit to today's ID.
 
@@ -26,6 +29,9 @@ pub struct MergeLog {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MergeLogEntry {
+    /// `takeOver` for „Aus Branch übernehmen“; a merge's file has no `kind`.
+    #[serde(default)]
+    kind: MergeLogKind,
     time: String,
     target: String,
     source: String,
@@ -35,9 +41,26 @@ struct MergeLogEntry {
     renumbered: Vec<Renumbering>,
 }
 
+/// What wrote a Provenance file under `provenance/merge/`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeLogKind {
+    /// A merge of the source into the target.
+    #[default]
+    Merge,
+    /// „Aus Branch übernehmen“ (#389): components of the source taken into the target, only
+    /// written when one was renumbered.
+    TakeOver,
+}
+
 impl MergeLog {
     pub fn record_path(&self) -> &Path {
         &self.record_path
+    }
+
+    /// A merge or a take-over.
+    pub fn kind(&self) -> MergeLogKind {
+        self.entry.kind
     }
 
     /// When the merge finished, RFC 3339 in UTC.

@@ -43,11 +43,14 @@ mod parts;
 mod preview;
 mod provenance;
 mod renumber;
+mod take_over;
 mod three_way;
 
-pub use provenance::{MergeLog, read_merge_logs, resolve_old_id};
+pub use provenance::{MergeLog, MergeLogKind, read_merge_logs, resolve_old_id};
 pub(crate) use provenance::{is_merge_log_path, merge_log_warnings};
 pub use renumber::Renumbering;
+pub use take_over::TakeOver;
+pub(crate) use take_over::take_over_from_branch;
 
 use std::collections::BTreeMap;
 use std::fmt;

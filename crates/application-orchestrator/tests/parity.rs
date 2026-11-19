@@ -3871,6 +3871,43 @@ fn branch_floor_plan() {
 }
 
 #[test]
+fn take_over_from_branch() {
+    check_parity(
+        "uebernehmen",
+        "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch \
+         und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. \
+         Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und wall-003 \
+         aus variante übernehmen ersetzt wall-001 und nummeriert die neue Wand auf wall-004 um, \
+         als Undo Step „Aus Branch übernehmen“; Rückgängig nimmt es zurück. Kopieren in der View \
+         auf variante und Einfügen gibt eine Kopie mit neuer ID (wall-005).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Höher, neue Wand", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call("modelCommit", json!(["Andere neue Wand", ""])),
+            call("takeOverFromBranch", json!(["skizze", ["wall-001"]])),
+            call("takeOverFromBranch", json!(["main", ["wall-001"]])),
+            call(
+                "takeOverFromBranch",
+                json!(["variante", ["wall-001", "wall-003"]]),
+            ),
+            call("undo", json!([])),
+            call("branchCopyToClipboard", json!(["variante", ["wall-001"]])),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+        ],
+    );
+}
+
+#[test]
 fn merge_3d() {
     check_parity(
         "merge-3d",

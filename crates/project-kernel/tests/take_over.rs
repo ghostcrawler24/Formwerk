@@ -1,0 +1,362 @@
+//! „Aus Branch übernehmen“ (#389, Stories 25–33) at Seam A: components chosen in a read-only
+//! view of another Model Branch come into the current one, as a change of the kernel with the
+//! state of the other branch and the common state of both. The fixtures are the three states
+//! of the merges of M8 A (`fixtures/merge/<case>/{base,target,incoming}`): the project folder
+//! is one side, the other branch another, the common state `base`.
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use project_fixture::ProjectFixture;
+use project_kernel::{
+    ChangeStatus, MergeInfo, MergeLogKind, ProjectChange, ProjectKernelError, ProjectSnapshot,
+    TakeOver, ValidationSeverity, apply_change, load_project, read_merge_logs, resolve_old_id,
+    validate_project,
+};
+use serde_json::{Value, json};
+
+/// Story 26: a wall both branches have since the common state gets the record of the other
+/// branch, word for word; a window only the current branch has stays in it.
+#[test]
+fn the_same_component_gets_its_record_from_the_other_branch_and_keeps_its_own_new_windows() {
+    let project = side_copy("verschiedene-parameter", "target");
+    project.write(
+        "objects/wall-001/window-009.json",
+        window("window-009", "wall-001", 3.0).to_string(),
+    );
+    project.write(
+        "id-counters.json",
+        json!({ "recordSchemaVersion": 1, "type": "idCounters", "counters": { "wall": 1, "window": 9 } })
+            .to_string(),
+    );
+    let before = project.files();
+
+    let outcome = apply_change(
+        project.path(),
+        &take_over("verschiedene-parameter", "incoming", &["wall-001"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(
+        written(&outcome),
+        ["objects/wall-001/object.json"],
+        "no counter, no Provenance file"
+    );
+    assert_eq!(
+        text(&project, "objects/wall-001/object.json"),
+        fixture_text(
+            "verschiedene-parameter",
+            "incoming",
+            "objects/wall-001/object.json"
+        ),
+        "the record of the other branch, word for word"
+    );
+    assert!(
+        project
+            .path()
+            .join("objects/wall-001/window-009.json")
+            .exists()
+    );
+    assert!(outcome.new_entity_ids().is_empty());
+
+    apply_change(project.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(project.files(), before, "Rückgängig gives the folder back");
+}
+
+/// Stories 27 and 29: a wall the current branch lacks comes with its ID and its window as
+/// the other branch has them; the wall it is joined to in the current branch joins it back.
+#[test]
+fn a_new_wall_comes_with_its_id_its_window_and_its_join() {
+    let project = side_copy("neue-wand-mit-fenster", "incoming");
+
+    let outcome = apply_change(
+        project.path(),
+        &take_over("neue-wand-mit-fenster", "target", &["wall-002"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(outcome.new_entity_ids(), ["wall-002", "window-001"]);
+    assert_eq!(
+        written(&outcome),
+        [
+            "id-counters.json",
+            "objects/wall-001/object.json",
+            "objects/wall-002/object.json",
+            "objects/wall-002/window-001.json",
+        ]
+    );
+    for path in [
+        "objects/wall-002/object.json",
+        "objects/wall-002/window-001.json",
+    ] {
+        assert_eq!(
+            text(&project, path),
+            fixture_text("neue-wand-mit-fenster", "target", path)
+        );
+    }
+    let wall = read(&project, "objects/wall-001/object.json");
+    assert_eq!(
+        wall["parameters"]["thickness"], 0.36,
+        "its own change stays"
+    );
+    assert_eq!(
+        wall["references"]["connections"],
+        json!({ "end": [{ "wallRef": "wall-002", "end": "start" }] })
+    );
+    assert_eq!(
+        read(&project, "id-counters.json")["counters"],
+        json!({ "wall": 2, "window": 1 }),
+        "the highest counter of each key"
+    );
+    assert_valid(&project);
+}
+
+/// Story 30: a window whose wall the current branch lacks does not come alone.
+#[test]
+fn a_window_without_its_wall_in_the_current_branch_is_refused_naming_the_wall() {
+    let project = side_copy("neue-wand-mit-fenster", "incoming");
+    let before = project.files();
+
+    let error = apply_change(
+        project.path(),
+        &take_over("neue-wand-mit-fenster", "target", &["window-001"]),
+    )
+    .unwrap_err();
+
+    assert!(
+        matches!(&error, ProjectKernelError::InvalidChange { reason }
+            if reason == "Wand wall-002 fehlt in main; übernimm sie mit"),
+        "{error}"
+    );
+    assert_eq!(project.files(), before);
+}
+
+/// Story 28 with ADR 0016: both branches created a `wall-003`; the one taken over becomes
+/// `wall-004` with its window, its folder and the join of `wall-002`, and a Provenance file of
+/// kind `takeOver` keeps the renumbering, so that „#wall-003“ written on `variante` resolves.
+#[test]
+fn the_same_new_id_is_renumbered_with_a_provenance_file_of_the_take_over() {
+    let project = side_copy("gleiche-neue-id", "target");
+    let own_wall = text(&project, "objects/wall-003/object.json");
+
+    let outcome = apply_change(
+        project.path(),
+        &take_over("gleiche-neue-id", "incoming", &["wall-003"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(outcome.new_entity_ids(), ["wall-004", "window-001"]);
+    assert_eq!(
+        written(&outcome),
+        [
+            "id-counters.json",
+            "objects/wall-002/object.json",
+            "objects/wall-004/object.json",
+            "objects/wall-004/window-001.json",
+            "provenance/merge/2026-11-19T10-12-00Z-k3f9.json",
+        ]
+    );
+    assert_eq!(text(&project, "objects/wall-003/object.json"), own_wall);
+    let wall = read(&project, "objects/wall-004/object.json");
+    assert_eq!(wall["id"], "wall-004");
+    assert_eq!(wall["name"], "Aussenwand Nord");
+    assert_eq!(
+        wall["references"]["connections"],
+        json!({ "start": [{ "wallRef": "wall-002", "end": "end" }] })
+    );
+    assert_eq!(
+        read(&project, "objects/wall-002/object.json")["references"]["connections"],
+        json!({ "end": [{ "wallRef": "wall-004", "end": "start" }] })
+    );
+    assert_eq!(
+        read(&project, "objects/wall-004/window-001.json")["references"]["hostRef"],
+        "wall-004"
+    );
+    assert_eq!(
+        read(&project, "id-counters.json")["counters"],
+        json!({ "wall": 4, "window": 1 })
+    );
+    let provenance = read(&project, "provenance/merge/2026-11-19T10-12-00Z-k3f9.json");
+    assert_eq!(provenance["kind"], "takeOver");
+    assert_eq!(provenance["target"], "main");
+    assert_eq!(provenance["source"], "variante");
+    assert_eq!(provenance["sourceCommit"], "s".repeat(40));
+    assert_eq!(
+        provenance["renumbered"],
+        json!([{ "from": "wall-003", "to": "wall-004", "branch": "variante" }])
+    );
+
+    let snapshot = load_project(project.path()).unwrap();
+    let logs = read_merge_logs(&snapshot);
+    assert_eq!(
+        logs.iter().map(|log| log.kind()).collect::<Vec<_>>(),
+        [MergeLogKind::TakeOver]
+    );
+    assert_eq!(resolve_old_id(&logs, "wall-003", "variante"), "wall-004");
+    assert_eq!(resolve_old_id(&logs, "wall-003", "main"), "wall-003");
+    assert_valid(&project);
+}
+
+/// Story 32: the join of the wall taken over to a wall the current branch deleted falls away.
+#[test]
+fn joins_to_walls_the_current_branch_lacks_fall_away() {
+    let project = side_copy("wand-loeschen-mit-anschluss", "target");
+
+    let outcome = apply_change(
+        project.path(),
+        &take_over("wand-loeschen-mit-anschluss", "incoming", &["wall-001"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    let wall = read(&project, "objects/wall-001/object.json");
+    assert_eq!(wall["parameters"]["thickness"], 0.36);
+    assert_eq!(wall["references"], json!({ "baseStorey": "storey-ground" }));
+    assert!(!project.path().join("objects/wall-002").exists());
+}
+
+/// Story 31: the kernel checks the state after the take-over like after any change; a window
+/// that does not fit into the shorter wall of the current branch blocks it.
+#[test]
+fn a_validation_error_after_taking_over_blocks_it() {
+    let project = side_copy("einzeln-passend-zusammen-nicht", "incoming");
+    let before = project.files();
+
+    let outcome = apply_change(
+        project.path(),
+        &take_over("einzeln-passend-zusammen-nicht", "target", &["window-001"]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert!(
+        outcome
+            .report()
+            .diagnostics_of(ValidationSeverity::Error)
+            .any(|error| error.project_entity_id() == Some("window-001")),
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(project.files(), before);
+}
+
+/// „Aus Branch übernehmen“ of `entity_ids` from the side `other` of `case`, the common state
+/// `base`, from `variante` into `main`.
+fn take_over(case: &str, other: &str, entity_ids: &[&str]) -> ProjectChange {
+    ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
+        other: state(case, other),
+        common: state(case, "base"),
+        entity_ids: entity_ids.iter().map(|id| id.to_string()).collect(),
+        info: MergeInfo {
+            target: "main".to_string(),
+            source: "variante".to_string(),
+            base_commit: "b".repeat(40),
+            target_commit: "t".repeat(40),
+            source_commit: "s".repeat(40),
+        },
+        time: "2026-11-19T10:12:00Z".to_string(),
+        short_id: "k3f9".to_string(),
+    }))
+}
+
+fn window(id: &str, host: &str, center: f64) -> Value {
+    json!({
+        "id": id, "recordSchemaVersion": 1, "type": "window", "role": "subblock",
+        "name": "Fenster", "layerRef": "layer-001",
+        "references": { "hostRef": host },
+        "placement": { "coordinateFrame": "host" },
+        "parameters": {
+            "opening": { "centerDistanceAlongHost": center, "width": 1.0, "height": 1.2 },
+            "sillHeight": 0.9
+        }
+    })
+}
+
+fn assert_valid(project: &ProjectFixture) {
+    let report = validate_project(&load_project(project.path()).unwrap());
+    assert!(report.is_success(), "{report:?}");
+}
+
+fn written(outcome: &project_kernel::ChangeOutcome) -> Vec<String> {
+    let mut paths: Vec<String> = outcome
+        .changed_records()
+        .iter()
+        .map(|record| path_text(record.path()))
+        .collect();
+    paths.sort();
+    paths
+}
+
+fn state(case: &str, side: &str) -> ProjectSnapshot {
+    load_project(case_path(case).join(side)).expect("fixture should load")
+}
+
+fn text(project: &ProjectFixture, path: &str) -> String {
+    fs::read_to_string(project.path().join(path)).unwrap()
+}
+
+fn read(project: &ProjectFixture, path: &str) -> Value {
+    serde_json::from_str(&text(project, path)).unwrap()
+}
+
+fn fixture_text(case: &str, side: &str, path: &str) -> String {
+    fs::read_to_string(case_path(case).join(side).join(path)).unwrap()
+}
+
+fn case_path(case: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/merge")
+        .join(case)
+}
+
+/// A temporary project folder with the files of `side` of `case`.
+fn side_copy(case: &str, side: &str) -> ProjectFixture {
+    fn copy(fixture: &ProjectFixture, root: &Path, folder: &Path) {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                copy(fixture, root, &path);
+            } else {
+                let relative = path_text(path.strip_prefix(root).unwrap());
+                fixture.write(&relative, fs::read(&path).unwrap());
+            }
+        }
+    }
+    let fixture = ProjectFixture::empty_folder("projekt");
+    let root = case_path(case).join(side);
+    copy(&fixture, &root, &root);
+    fixture
+}
+
+fn path_text(path: &Path) -> String {
+    path.components()
+        .map(|component| component.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}

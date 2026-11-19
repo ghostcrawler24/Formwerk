@@ -11,8 +11,8 @@ use project_kernel::{
     WallTrim, load_project,
 };
 use project_kernel::{
-    CommentReply, CommentResolution, NewComment, NewCommentEntry, NewNote, NoteEdit,
-    OpeningTypeSave, OpeningTypeValue,
+    CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry, NewNote, NoteEdit,
+    OpeningTypeSave, OpeningTypeValue, TakeOver,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -646,6 +646,25 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Die Notiz wurde nicht gelöscht",
             true,
         ),
+        (
+            ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
+                other: load_project(ProjectFixture::new().path()).unwrap(),
+                common: load_project(ProjectFixture::new().path()).unwrap(),
+                entity_ids: ids(),
+                info: MergeInfo {
+                    target: "main".to_string(),
+                    source: "variante".to_string(),
+                    base_commit: "b".repeat(40),
+                    target_commit: "t".repeat(40),
+                    source_commit: "s".repeat(40),
+                },
+                time: "2026-11-19T10:12:00Z".to_string(),
+                short_id: "k3f9".to_string(),
+            })),
+            "Aus Branch übernehmen",
+            "Die Bauteile wurden nicht übernommen",
+            false,
+        ),
     ]
 }
 
@@ -698,10 +717,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::CreateNote(_) => 42,
         ProjectChange::ChangeNote(_) => 43,
         ProjectChange::DeleteNote(_) => 44,
+        ProjectChange::TakeOverFromBranch(_) => 45,
     }
 }
 
-const VARIANTS: usize = 45;
+const VARIANTS: usize = 46;
 
 #[test]
 fn every_variant_is_described() {
