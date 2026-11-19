@@ -4,7 +4,8 @@
 //! component on the Storey from it: added, deleted or changed. What the open project deleted
 //! and the old state of what it changed are drawn from the commit, the scene of a state
 //! (#382, `state_scene.rs`) drawn like the floor plans of the open project, with the Pen Set
-//! chosen and the Umbau-Filter of the session; what is hidden there is hidden in the commit too.
+//! chosen and the Umbau-Filter of the session and by the Layers of the view: what is hidden
+//! there is hidden in the commit too, also on a Layer hidden only in the Working Changes.
 //! The 3D view (#390) marks the same way over all Storeys. The base can also be the last
 //! commit of another branch or a commit of the history, and a view on another branch compares
 //! the last commit of that branch instead of the open project (#394).
@@ -127,7 +128,11 @@ impl Orchestrator {
         })?;
         let base_scene = match (&compared.base_commit_id, &compared.base) {
             (Some(commit_id), Some(base)) => {
-                let (painter, states) = self.session_painter();
+                let view = compared
+                    .subject
+                    .as_ref()
+                    .map(|(_, subject)| subject.as_ref());
+                let (painter, states) = self.base_painter(view);
                 painter.storey(states, StateKey::Commit(commit_id.clone()), base, storey_id)
             }
             _ => None,
@@ -162,7 +167,11 @@ impl Orchestrator {
         };
         let base_scene = match (&compared.base_commit_id, &compared.base) {
             (Some(commit_id), Some(base)) => {
-                let (painter, states) = self.session_painter();
+                let view = compared
+                    .subject
+                    .as_ref()
+                    .map(|(_, subject)| subject.as_ref());
+                let (painter, states) = self.base_painter(view);
                 painter.all_storeys(states, StateKey::Commit(commit_id.clone()), base)
             }
             _ => AllStoreysScene::default(),

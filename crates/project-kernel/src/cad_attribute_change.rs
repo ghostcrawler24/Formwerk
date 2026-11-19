@@ -189,6 +189,21 @@ pub fn objects_on_hidden_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> 
     objects_on_layers_where(snapshot, "visible", false)
 }
 
+/// IDs of the 3D Objects of `snapshot`, another state of the project than the one a view
+/// shows, e.g. the commit the Compare Mode compares with (#386), whose `layerRef` names a Layer
+/// that `view` hides: what the view shows of that state goes by the Layers of the view. A
+/// Layer `view` does not have goes by `snapshot`.
+pub fn objects_on_layers_hidden_in(
+    snapshot: &ProjectSnapshot,
+    view: &ProjectSnapshot,
+) -> BTreeSet<String> {
+    let in_view: BTreeSet<&str> = layers(view).map(CadAttribute::id).collect();
+    let hidden: BTreeSet<&str> = layers_where(view, "visible", false)
+        .chain(layers_where(snapshot, "visible", false).filter(|id| !in_view.contains(id)))
+        .collect();
+    objects_on(snapshot, &hidden)
+}
+
 /// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer shown as wireframe
 /// (`wireframe` true; without it, false): the 3D view draws only their edges.
 pub fn objects_on_wireframe_layers(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
@@ -208,13 +223,30 @@ fn objects_on_layers_where(
     field: &str,
     value: bool,
 ) -> BTreeSet<String> {
-    let layers: BTreeSet<&str> = snapshot
+    objects_on(snapshot, &layers_where(snapshot, field, value).collect())
+}
+
+/// The Layers of `snapshot`.
+fn layers(snapshot: &ProjectSnapshot) -> impl Iterator<Item = &CadAttribute> {
+    snapshot
         .cad_attributes()
         .iter()
         .filter(|entry| entry.kind() == CadAttributeKind::Layer)
-        .filter(|layer| layer.json().get(field).and_then(Value::as_bool) == Some(value))
+}
+
+/// IDs of the Layers of `snapshot` with `field` equal to `value`.
+fn layers_where<'s>(
+    snapshot: &'s ProjectSnapshot,
+    field: &'s str,
+    value: bool,
+) -> impl Iterator<Item = &'s str> {
+    layers(snapshot)
+        .filter(move |layer| layer.json().get(field).and_then(Value::as_bool) == Some(value))
         .map(CadAttribute::id)
-        .collect();
+}
+
+/// IDs of the 3D Objects of `snapshot` whose `layerRef` is one of `layers`.
+fn objects_on(snapshot: &ProjectSnapshot, layers: &BTreeSet<&str>) -> BTreeSet<String> {
     snapshot
         .object_records()
         .filter_map(|record| record.json())

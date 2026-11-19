@@ -83,8 +83,8 @@ pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
-    new_cad_attribute_values, objects_on_hidden_layers, objects_on_locked_layers,
-    objects_on_wireframe_layers, supplied_cad_attribute_values,
+    new_cad_attribute_values, objects_on_hidden_layers, objects_on_layers_hidden_in,
+    objects_on_locked_layers, objects_on_wireframe_layers, supplied_cad_attribute_values,
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{

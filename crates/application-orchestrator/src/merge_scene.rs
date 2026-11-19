@@ -204,6 +204,7 @@ fn merge_painter<'a>(
         sources,
         pen_sets,
         renovation_filter: RenovationFilter::default(),
+        view: None,
     }
 }
 

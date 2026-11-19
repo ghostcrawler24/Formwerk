@@ -9,9 +9,9 @@
 //! repository.
 
 use application_orchestrator::{
-    ChangeOperation, CompareBase, CompareMark, CompareMarkChange, CompareModelScene, CompareScene,
-    NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, ParameterValue, RenovationFilter,
-    WallSide,
+    CadAttributeEdit, CadAttributeKind, ChangeOperation, CompareBase, CompareMark,
+    CompareMarkChange, CompareModelScene, CompareScene, NewWindow, OpeningAnchor, Orchestrator,
+    ParameterSetting, ParameterValue, RenovationFilter, WallSide,
 };
 
 mod support;
@@ -143,6 +143,136 @@ fn what_the_umbau_filter_of_the_session_hides_is_hidden_in_the_commit_too() {
         [mark("wall-001", CompareMarkChange::Deleted)]
     );
     assert_eq!(from_base(&compared), ["wall-001"]);
+}
+
+/// Story 14: a Layer hidden only in the Working Changes hides what the view draws from the
+/// commit too, deleted or the old state of a change, in the floor plan and in 3D.
+#[test]
+fn a_layer_hidden_in_the_working_changes_hides_what_comes_from_the_commit_too() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, _) = committed_walls(&user_data, &folder);
+    // wall-001, wall-002 and its window on the Layer „Möbel“, shown in the commit.
+    let created = orchestrator
+        .change_cad_attributes(&[CadAttributeEdit::Create {
+            kind: CadAttributeKind::Layer,
+            settings: vec![
+                setting("name", ParameterValue::Text("Möbel".to_string())),
+                setting("visible", ParameterValue::Switch(true)),
+            ],
+        }])
+        .unwrap();
+    assert_accepted(&created);
+    let layer = created
+        .entries
+        .iter()
+        .find(|entry| {
+            entry.record_path.starts_with("cad/") && entry.operation == ChangeOperation::Created
+        })
+        .map(|entry| entry.entity_id.clone())
+        .expect("a new Layer");
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &[
+                    "wall-001".to_string(),
+                    "wall-002".to_string(),
+                    "window-001".to_string(),
+                ],
+                &[setting("layerRef", ParameterValue::Text(layer.clone()))],
+            )
+            .unwrap(),
+    );
+    orchestrator.model_commit("Möbel", "").unwrap();
+    // Then wall-001 higher, wall-002 deleted with its window, and „Möbel“ hidden: all of it
+    // only in the Working Changes.
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &["wall-001".to_string()],
+                &[ParameterSetting::number("height", 3.0)],
+            )
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .delete_objects(&["wall-002".to_string()])
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .change_cad_attributes(&[CadAttributeEdit::Change {
+                id: layer,
+                settings: vec![setting("visible", ParameterValue::Switch(false))],
+            }])
+            .unwrap(),
+    );
+
+    let compared = orchestrator
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .unwrap();
+    let model = orchestrator
+        .compare_model_scene(&CompareBase::LastCommit, None)
+        .unwrap();
+
+    // The list has every change; the view draws nothing of the hidden Layer from the commit.
+    assert_eq!(
+        changes(&compared)
+            .into_iter()
+            .filter(|(id, _)| id.starts_with("wall") || id.starts_with("window"))
+            .collect::<Vec<_>>(),
+        [
+            ("wall-001", ChangeOperation::Updated),
+            ("wall-002", ChangeOperation::Deleted),
+        ]
+    );
+    assert!(
+        from_base(&compared).is_empty(),
+        "{:?}",
+        from_base(&compared)
+    );
+    assert!(outlined_from_base(&compared).is_empty());
+    assert!(
+        model_from_base(&model).is_empty(),
+        "{:?}",
+        model_from_base(&model)
+    );
+}
+
+/// Story 14: the Pen Set chosen for the floor plan holds for what comes from the commit too;
+/// the base is drawn with it (its pens are those of the view) and nothing of it goes missing.
+#[test]
+fn the_pen_set_of_the_view_holds_for_what_comes_from_the_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, _) = committed_walls(&user_data, &folder);
+    assert_accepted(
+        &orchestrator
+            .delete_objects(&["wall-002".to_string()])
+            .unwrap(),
+    );
+    let standard = orchestrator
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .unwrap();
+
+    let state = orchestrator
+        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .unwrap();
+    let draft = orchestrator
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .unwrap();
+
+    assert_eq!(from_base(&draft), ["wall-002", "window-001"]);
+    assert_eq!(draft, standard);
+    // The outlines from the commit name pens the floor plan of „Entwurf“ has.
+    let pens: Vec<u32> = state.scenes[0].pens.iter().map(|pen| pen.number).collect();
+    assert!(
+        draft
+            .base_outlines
+            .iter()
+            .all(|outline| pens.contains(&outline.pen)),
+        "{pens:?}"
+    );
 }
 
 #[test]
@@ -496,6 +626,13 @@ fn mark(entity_id: &str, change: CompareMarkChange) -> CompareMark {
     CompareMark {
         entity_id: entity_id.to_string(),
         change,
+    }
+}
+
+fn setting(key: &str, value: ParameterValue) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value: Some(value),
     }
 }
 

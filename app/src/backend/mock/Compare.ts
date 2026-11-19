@@ -3,7 +3,7 @@
  * `Orchestrator::compare_scene`: the state now, or the last commit of the branch of a view,
  * compared with the state of a Model Commit (#394), through the Working Changes of the mock
  * (see `WorkingChanges.ts`) and the scenes of both states, drawn with the Pen Sets and the
- * Umbau-Filter of the session.
+ * Umbau-Filter of the session; the base by the Layers of the view.
  */
 
 import type {
@@ -29,6 +29,20 @@ const MARK_CHANGES: Record<ChangeOperation, CompareMarkChange> = {
 };
 
 const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
+
+/**
+ * `base` with the Layers of `view` (#386, Story 14), the state a view shows: what the view draws
+ * of the base goes by its Layers, so a Layer hidden only in the Working Changes hides the base
+ * too, as `objects_on_layers_hidden_in` of the core; a Layer the view lacks stays as in `base`.
+ */
+function withLayersOf(base: MockProjectState, view: MockProjectState): MockProjectState {
+  const own = view.attributes.layer;
+  const layer = [
+    ...own,
+    ...base.attributes.layer.filter(({ id }) => !own.some((other) => other.id === id)),
+  ];
+  return { ...base, attributes: { ...base.attributes, layer } };
+}
 
 /** The mark of every component in `changes`, a deleted host followed by its subblocks. */
 function marksOf(changes: readonly WorkingChange[]): CompareMark[] {
@@ -63,7 +77,7 @@ export function compareScene(
       ? `Einen Storey „${storeyId}“ gibt es nicht.`
       : storeyMissingOnBranch(subject.branch, storeyId);
   }
-  const base = committed === null ? undefined : sceneOf(committed.state);
+  const base = committed === null ? undefined : sceneOf(withLayersOf(committed.state, subject.state));
   const changes = workingChanges(committed?.state ?? null, subject.state).entries;
   const ids = (of: StoreyScene | undefined) => [
     ...(of?.meshes ?? []).map(({ entityId }) => entityId),
@@ -98,7 +112,7 @@ export function compareModelScene(
   const modelOf = (state: MockProjectState) =>
     derivedState(state, planPenSets, renovationFilter, NO_HISTORY).allStoreysScene;
   const scene = modelOf(current);
-  const base = committed === null ? undefined : modelOf(committed.state);
+  const base = committed === null ? undefined : modelOf(withLayersOf(committed.state, current));
   const changes = workingChanges(committed?.state ?? null, current).entries;
   const shown = new Set(
     [...scene.meshes, ...(base?.meshes ?? [])].map(({ entityId }) => entityId),

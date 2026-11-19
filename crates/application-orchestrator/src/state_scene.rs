@@ -80,12 +80,15 @@ impl KeptStates {
 }
 
 /// How the scenes of states are drawn: by `engine`, with the components of `sources`, each
-/// floor plan with the Pen Set `pen_sets` give it, without what `renovation_filter` hides.
+/// floor plan with the Pen Set `pen_sets` give it, without what `renovation_filter` hides and
+/// what is on a hidden Layer: of the state itself, or with `view` of the state a view shows,
+/// e.g. for the base of the Compare Mode (#386).
 pub(crate) struct StatePainter<'a> {
     pub(crate) engine: &'a dyn GeometryEngine,
     pub(crate) sources: &'a ComponentSources,
     pub(crate) pen_sets: &'a PlanPenSets,
     pub(crate) renovation_filter: RenovationFilter,
+    pub(crate) view: Option<&'a ProjectSnapshot>,
 }
 
 impl StatePainter<'_> {
@@ -99,6 +102,7 @@ impl StatePainter<'_> {
         states.of(key).meshes.scenes(
             self.engine,
             snapshot,
+            self.view,
             self.pen_sets,
             self.renovation_filter,
             self.sources,
@@ -289,6 +293,25 @@ impl Orchestrator {
             sources: &self.component_sources,
             pen_sets: &self.plan_pen_sets,
             renovation_filter: self.renovation_filter,
+            view: None,
+        };
+        (painter, &mut self.kept_states)
+    }
+
+    /// The painter of the base a view compares with (#386): as [`Orchestrator::session_painter`],
+    /// and what the base has on a Layer the view hides is hidden too; `view` is the state the
+    /// view shows, `None` the open project. So the Layers, the Umbau-Filter and the Pen Set of
+    /// the view hold for what it draws of the base.
+    pub(crate) fn base_painter<'a>(
+        &'a mut self,
+        view: Option<&'a ProjectSnapshot>,
+    ) -> (StatePainter<'a>, &'a mut KeptStates) {
+        let painter = StatePainter {
+            engine: self.geometry_engine.as_ref(),
+            sources: &self.component_sources,
+            pen_sets: &self.plan_pen_sets,
+            renovation_filter: self.renovation_filter,
+            view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
         };
         (painter, &mut self.kept_states)
     }
