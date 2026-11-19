@@ -139,8 +139,8 @@ fn a_window_without_its_wall_in_the_current_branch_is_refused_naming_the_wall() 
     .unwrap_err();
 
     assert!(
-        matches!(&error, ProjectKernelError::InvalidChange { reason }
-            if reason == "Wand wall-002 fehlt in main; übernimm sie mit"),
+        matches!(&error, ProjectKernelError::Refused { message }
+            if message == "Wand wall-002 fehlt in main; übernimm sie mit"),
         "{error}"
     );
     assert_eq!(project.files(), before);

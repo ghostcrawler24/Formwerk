@@ -92,9 +92,10 @@ fn a_window_without_its_wall_is_not_taken_over() {
         .take_over_from_branch("variante", &["window-001".to_string()])
         .unwrap_err();
 
+    // The message the user acts on, without the prefix of an invalid change (#389).
     assert_eq!(
         error.to_string(),
-        "invalid change: Wand wall-003 fehlt in main; übernimm sie mit"
+        "Wand wall-003 fehlt in main; übernimm sie mit"
     );
     assert_eq!(project_files(folder.path()), before);
     assert!(

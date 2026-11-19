@@ -817,7 +817,7 @@ async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
  * Accepted, it is the Undo Step „Aus Branch übernehmen“; blocked, `message` reads „Die
  * Bauteile wurden nicht übernommen: …“. An error for the current branch, a branch that
  * does not exist or has no commit, no common state, and a window whose wall the current
- * branch lacks („invalid change: Wand wall-003 fehlt in main; übernimm sie mit“).
+ * branch lacks („Wand wall-003 fehlt in main; übernimm sie mit“).
  */
 async takeOverFromBranch(branch: string, entityIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {

@@ -137,12 +137,14 @@ pub(crate) fn take_over_from_branch(
             continue;
         };
         if !taken.iter().any(|taken| taken == host) && !current.records.contains_key(host) {
-            return Err(ProjectKernelError::invalid_change(format!(
-                "{} {} fehlt in {}; übernimm sie mit",
-                kind_of(&other.records[host]).display_name(),
-                original(host),
-                info.target
-            )));
+            return Err(ProjectKernelError::Refused {
+                message: format!(
+                    "{} {} fehlt in {}; übernimm sie mit",
+                    kind_of(&other.records[host]).display_name(),
+                    original(host),
+                    info.target
+                ),
+            });
         }
     }
 

@@ -374,9 +374,10 @@ pub enum ProjectChange {
     /// another component renumbered as in a merge (ADR 0016) with a Provenance file of kind
     /// `takeOver`, joins to walls the current branch lacks dropped and the counters at the
     /// highest of both. The IDs new in the current branch are in
-    /// [`ChangeOutcome::new_entity_ids`]. No ID, an ID the other branch lacks and a subblock
-    /// whose host the current branch lacks („Wand wall-003 fehlt in main; übernimm sie mit“)
-    /// are an invalid change; any Validation Error afterwards blocks it.
+    /// [`ChangeOutcome::new_entity_ids`]. No ID and an ID the other branch lacks are an invalid
+    /// change; a subblock whose host the current branch lacks is refused with a message for
+    /// the user („Wand wall-003 fehlt in main; übernimm sie mit“, see
+    /// [`ProjectKernelError::Refused`]); any Validation Error afterwards blocks it.
     TakeOverFromBranch(Box<crate::TakeOver>),
 }
 

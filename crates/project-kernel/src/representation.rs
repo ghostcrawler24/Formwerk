@@ -971,6 +971,13 @@ pub enum ProjectKernelError {
     InvalidChange {
         reason: String,
     },
+    /// The change is refused for a reason the user can act on, e.g. „Aus Branch übernehmen“ of
+    /// a window whose wall the current branch lacks (#389); `message` is meant for the user,
+    /// in German, and shown as it is, without the prefix of an invalid change. Nothing was
+    /// written.
+    Refused {
+        message: String,
+    },
     /// The criteria of „nach Kriterien auswählen“ are invalid (see
     /// [`crate::select_by_criteria`]); `reason` names the criterion by its position from 1
     /// and says what is wrong with it.
@@ -1014,6 +1021,7 @@ impl fmt::Display for ProjectKernelError {
             ProjectKernelError::InvalidCriteria { reason } => {
                 write!(formatter, "invalid criteria: {reason}")
             }
+            ProjectKernelError::Refused { message } => formatter.write_str(message),
         }
     }
 }
@@ -1025,7 +1033,8 @@ impl Error for ProjectKernelError {
             | ProjectKernelError::DirectoryNotEmpty { .. }
             | ProjectKernelError::RestoreConflict { .. }
             | ProjectKernelError::InvalidChange { .. }
-            | ProjectKernelError::InvalidCriteria { .. } => None,
+            | ProjectKernelError::InvalidCriteria { .. }
+            | ProjectKernelError::Refused { .. } => None,
             ProjectKernelError::ReadPath { source, .. }
             | ProjectKernelError::WritePath { source, .. } => Some(source),
         }

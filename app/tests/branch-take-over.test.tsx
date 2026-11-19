@@ -125,7 +125,7 @@ test("a window whose wall main lacks is not taken over, with the core's message"
   const backend = musterhausBackend();
   vi.spyOn(backend, "takeOverFromBranch").mockResolvedValue({
     status: "error",
-    error: { message: "invalid change: Wand wall-003 fehlt in main; übernimm sie mit" },
+    error: { message: "Wand wall-003 fehlt in main; übernimm sie mit" },
   });
   const view = await viewOnVariante(backend);
   fireEvent.click(view, pointOf(view, ON_WALL_001));
@@ -136,7 +136,7 @@ test("a window whose wall main lacks is not taken over, with the core's message"
 
   fireEvent.click(button);
 
-  expect(await screen.findByText(/Wand wall-003 fehlt in main; übernimm sie mit/)).toBeInTheDocument();
+  expect(await screen.findByText("Wand wall-003 fehlt in main; übernimm sie mit")).toBeInTheDocument();
 });
 
 test("Strg+C in the view copies from variante, Strg+V pastes only in the view of main", async () => {

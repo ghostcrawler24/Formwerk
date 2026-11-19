@@ -1363,7 +1363,7 @@ export function takeOver(
   for (const id of taken) {
     const host = other.get(id)!.record.hostId;
     if (host !== null && !taken.includes(host) && !current.has(host)) {
-      return `invalid change: ${other.get(host)?.record.name ?? "Bauteil"} ${original(host)} fehlt in ${target}; übernimm sie mit`;
+      return `${other.get(host)?.record.name ?? "Bauteil"} ${original(host)} fehlt in ${target}; übernimm sie mit`;
     }
   }
   const records = new Map<string, ResultRecord>(current);

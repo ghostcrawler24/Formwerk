@@ -21,8 +21,8 @@ impl Orchestrator {
     /// blocks is a result with [`crate::ChangeStatus::Blocked`] („Die Bauteile wurden nicht
     /// übernommen: …“). An error for the current branch, a branch that does not exist or has
     /// no commit, a current branch without a commit or without a common state with `branch`,
-    /// and a change the kernel cannot take („invalid change: Wand wall-003 fehlt in main;
-    /// übernimm sie mit“).
+    /// and a change the kernel cannot take or refuses („Wand wall-003 fehlt in main; übernimm
+    /// sie mit“).
     pub fn take_over_from_branch(
         &mut self,
         branch: &str,
