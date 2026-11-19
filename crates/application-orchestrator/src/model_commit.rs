@@ -40,9 +40,8 @@ impl Orchestrator {
         // project was opened, so the kernel checks the folder again: no state with a
         // Validation Error may reach the history.
         let report = validate_project_path(folder).map_err(|error| kernel_error(folder, error))?;
-        let error_count = report.diagnostics_of(ValidationSeverity::Error).count();
-        if error_count > 0 {
-            return Err(OrchestratorError::CommitBlocked { error_count });
+        if let Some(blocked) = commit_blocked(&report) {
+            return Err(blocked);
         }
         if !self
             .version_control
@@ -98,6 +97,13 @@ Warnungen:
         ));
     }
     message
+}
+
+/// Why the project with the Validation Report `report` cannot be committed: its Validation
+/// Errors; `None` if it has none.
+pub(crate) fn commit_blocked(report: &ValidationReport) -> Option<OrchestratorError> {
+    let error_count = report.diagnostics_of(ValidationSeverity::Error).count();
+    (error_count > 0).then_some(OrchestratorError::CommitBlocked { error_count })
 }
 
 pub(crate) fn version_control_error(error: VersionControlError) -> OrchestratorError {

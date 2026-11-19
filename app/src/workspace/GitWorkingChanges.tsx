@@ -13,7 +13,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { JsonValue } from "../backend/bindings";
-import { announceModelCommit, onModelCommitted } from "./ModelCommitDialog";
+import { onModelCommitted, useModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
 
@@ -87,7 +87,9 @@ export function GitWorkingChanges({
 
   return (
     <>
-      <CommitBox project={project} />
+      <CommitBox
+        blocked={loaded.kind === "loaded" ? (loaded.changes.commitBlocked ?? null) : null}
+      />
       {loaded.kind === "loading" ? null : loaded.kind === "failed" ? (
         <p className="git-message">{loaded.message}</p>
       ) : loaded.changes.entries.length === 0 ? (
@@ -101,58 +103,32 @@ export function GitWorkingChanges({
 
 /**
  * The fields „Titel“ and „Beschreibung“ with „Commit“ below them over the whole width: the
- * Model Commit of the dialog (#359) made from the panel, through the same call. Without a
- * title, or while the project has Validation Errors (the reason as the tooltip), the button
- * is disabled. After a commit the fields are empty and the listeners of
- * {@link onModelCommitted} hear of it; when the core makes none, its message stays under the
- * button and the fields keep what was typed.
+ * Model Commit of the dialog (#359) made from the panel, through the same hook
+ * ({@link useModelCommit}). While the core says in the Working Changes why no commit can be
+ * made (`blocked`, e.g. Validation Errors), the button is disabled with that as its tooltip.
+ * After a commit the fields are empty and the confirmation stands under the button; when the
+ * core makes none, e.g. without a title, its message stands there and the fields keep what was
+ * typed.
  */
-function CommitBox({ project }: { project: ProjectState }) {
-  const backend = useBackend();
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  // What the last try came to: the core's refusal, or the confirmation.
-  const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const errors = project.diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
-  const reason =
-    errors > 0
-      ? `Kein Model Commit möglich: Das Projekt hat ${errors} Fehler.`
-      : title.trim() === ""
-        ? "Ein Model Commit braucht einen Titel."
-        : null;
-
-  async function commit() {
-    if (reason !== null || busy) {
-      return;
-    }
-    setBusy(true);
-    setOutcome(null);
-    try {
-      const result = await backend.modelCommit(title, description);
-      if (result.status === "ok") {
-        setOutcome({ ok: true, message: `Model Commit „${title.trim()}“ erstellt.` });
-        setTitle("");
-        setDescription("");
-        announceModelCommit();
-      } else {
-        setOutcome({ ok: false, message: result.error.message });
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
+function CommitBox({ blocked }: { blocked: string | null }) {
+  // The confirmation of the last commit, until the next try.
+  const [confirmation, setConfirmation] = useState<string | null>(null);
+  const { title, setTitle, description, setDescription, refusal, busy, commit } =
+    useModelCommit(setConfirmation);
 
   return (
     <form
       className="git-commit-box"
       onSubmit={(event) => {
         event.preventDefault();
-        void commit();
+        if (blocked === null) {
+          setConfirmation(null);
+          void commit();
+        }
       }}
     >
       <input
-        className="git-commit-field"
+        className="field-input git-commit-field"
         type="text"
         aria-label="Titel"
         placeholder="Titel"
@@ -160,7 +136,7 @@ function CommitBox({ project }: { project: ProjectState }) {
         onChange={(event) => setTitle(event.target.value)}
       />
       <textarea
-        className="git-commit-field"
+        className="field-input git-commit-field"
         rows={3}
         aria-label="Beschreibung"
         placeholder="Beschreibung"
@@ -170,20 +146,20 @@ function CommitBox({ project }: { project: ProjectState }) {
       <button
         type="submit"
         className="btn primary git-commit-button"
-        disabled={reason !== null || busy}
-        title={reason ?? undefined}
+        disabled={blocked !== null || busy}
+        title={blocked ?? undefined}
       >
         Commit
       </button>
-      {outcome === null ? null : outcome.ok ? (
-        <p className="git-message" role="status">
-          {outcome.message}
-        </p>
-      ) : (
+      {refusal !== null ? (
         <p className="git-message git-refusal" role="alert">
-          {outcome.message}
+          {refusal}
         </p>
-      )}
+      ) : confirmation !== null ? (
+        <p className="git-message" role="status">
+          {confirmation}
+        </p>
+      ) : null}
     </form>
   );
 }

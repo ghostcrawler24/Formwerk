@@ -1,5 +1,5 @@
 {
-  "about": "Working Changes (#357): eine Wand, Model Commit, die Höhe auf 3 m; die Working Changes nennen die Wand mit dem Parameter vorher und nachher, nach Rückgängig keine mehr.",
+  "about": "Working Changes (#357): eine Wand, Model Commit (ohne Titel abgelehnt), die Höhe auf 3 m; die Working Changes nennen die Wand mit dem Parameter vorher und nachher, nach Rückgängig keine mehr.",
   "folder": "working-changes",
   "start": {
     "status": "ok",
@@ -157,6 +157,19 @@
               }
             ]
           }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "  ",
+        "Vier Meter lang."
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Ein Model Commit braucht einen Titel."
         }
       }
     },

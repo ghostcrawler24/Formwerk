@@ -447,13 +447,14 @@ test("the panel commits from its fields with the title and the description, and 
   await openPlan(backend);
   const { title, description, commit } = commitForm();
 
-  // Without a title there is no commit, and the tooltip says why.
-  expect(commit).toBeDisabled();
-  expect(commit).toHaveAttribute("title", "Ein Model Commit braucht einen Titel.");
+  // Without a title the core makes no commit and says why; the fields keep what was typed.
   fireEvent.change(description, { target: { value: "Vier Meter lang." } });
-  expect(commit).toBeDisabled();
   fireEvent.change(title, { target: { value: "  " } });
-  expect(commit).toBeDisabled();
+  fireEvent.click(commit);
+  expect(
+    await within(screen.getByRole("region", { name: "Git" })).findByRole("alert"),
+  ).toHaveTextContent("Ein Model Commit braucht einen Titel.");
+  expect(description).toHaveValue("Vier Meter lang.");
 
   fireEvent.change(title, { target: { value: "Erste Wand" } });
   expect(commit).toBeEnabled();
@@ -461,7 +462,7 @@ test("the panel commits from its fields with the title and the description, and 
 
   await waitFor(() => expect(title).toHaveValue(""));
   expect(description).toHaveValue("");
-  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand", "Vier Meter lang.");
+  expect(modelCommit).toHaveBeenLastCalledWith("Erste Wand", "Vier Meter lang.");
   expect(await within(screen.getByRole("region", { name: "Git" })).findByRole("status")).toHaveTextContent(
     "Model Commit „Erste Wand“ erstellt.",
   );
@@ -506,10 +507,25 @@ test("while the project has an error the button stays disabled, and the reason i
 
   fireEvent.change(title, { target: { value: "Erste Wand" } });
 
-  expect(commit).toBeDisabled();
+  await waitFor(() => expect(commit).toBeDisabled());
   expect(commit).toHaveAttribute("title", "Kein Model Commit möglich: Das Projekt hat 1 Fehler.");
   fireEvent.submit(title.closest("form") as HTMLFormElement);
   expect(modelCommit).not.toHaveBeenCalled();
+});
+
+test("the button takes why no commit can be made from the Working Changes of the core", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "workingChanges").mockResolvedValue({
+    status: "ok",
+    data: { entries: [], commitBlocked: "Der Kern sagt nein." },
+  });
+  await openPlan(backend);
+  const { title, commit } = commitForm();
+
+  fireEvent.change(title, { target: { value: "Erste Wand" } });
+
+  await waitFor(() => expect(commit).toHaveAttribute("title", "Der Kern sagt nein."));
+  expect(commit).toBeDisabled();
 });
 
 /** The section „Verlauf“ of the panel Git (#376). */

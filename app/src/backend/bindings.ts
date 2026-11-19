@@ -4662,7 +4662,13 @@ validation: ChangeValidation }
  * The Working Changes of the open project, in the kernel's order (updated, then created,
  * then deleted, each by record path).
  */
-export type WorkingChanges = { entries: WorkingChange[] }
+export type WorkingChanges = { entries: WorkingChange[]; 
+/**
+ * Why no Model Commit can be made of the project as it is, e.g. „Kein Model Commit
+ * möglich: Das Projekt hat 1 Fehler.“, the message of the commit refused; left out while
+ * one can.
+ */
+commitBlocked?: string | null }
 
 /** tauri-specta globals **/
 

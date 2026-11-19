@@ -110,6 +110,7 @@ import {
   wallsOnLayers,
   type MockWallParameters,
 } from "./mock/WallParameters";
+import { commitBlocked } from "./mock/WorkingChanges";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -720,14 +721,11 @@ export class MockBackendClient implements BackendClient {
       contents !== undefined && "project" in contents && contents.workingChanges;
     const { project: state } = project.state;
     if (title.trim() === "") {
-      return "Ein Model Commit braucht eine Nachricht.";
+      return "Ein Model Commit braucht einen Titel.";
     }
-    // Like the core, which checks the folder again: the diagnostics of the folder count.
-    const errorCount = state.diagnostics.filter(
-      (diagnostic) => diagnostic.severity === "error",
-    ).length;
-    if (errorCount > 0) {
-      return `Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.`;
+    const blocked = commitBlocked(state);
+    if (blocked !== null) {
+      return blocked;
     }
     if (workingChanges !== true) {
       return "Keine Änderungen";

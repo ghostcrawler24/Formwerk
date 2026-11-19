@@ -119,9 +119,23 @@ export function workingChanges(
       order(left.recordPath, right.recordPath) ||
       order(left.entityId, right.entityId),
   );
+  const blocked = commitBlocked(current.project);
   return {
     entries: foldDeletedSubblocks(entries).map(({ recordPath: _recordPath, ...change }) => change),
+    ...(blocked === null ? {} : { commitBlocked: blocked }),
   };
+}
+
+/**
+ * Why no Model Commit can be made of `project`, in the core's words: its Validation Errors
+ * (the diagnostics of the folder count, as the core checks the folder again); `null` if it
+ * has none.
+ */
+export function commitBlocked(project: ProjectState): string | null {
+  const errorCount = project.diagnostics.filter(
+    (diagnostic) => diagnostic.severity === "error",
+  ).length;
+  return errorCount > 0 ? `Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.` : null;
 }
 
 /** The Project Entities of `state` as {@link MockRecord}s, by ID; the merge (#363) uses them too. */

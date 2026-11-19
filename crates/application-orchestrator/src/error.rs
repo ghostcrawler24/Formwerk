@@ -30,7 +30,7 @@ pub enum OrchestratorError {
     /// Version control failed. A project created before stays on disk, but is not open; a
     /// Model Commit was not made.
     VersionControl { message: String },
-    /// A Model Commit needs a message; an empty one or one of only spaces was given.
+    /// A Model Commit needs a title; an empty one or one of only spaces was given.
     EmptyCommitMessage,
     /// The project has Validation Errors, so no Model Commit was made.
     CommitBlocked {
@@ -95,7 +95,7 @@ impl fmt::Display for OrchestratorError {
                 formatter.write_str(message)
             }
             Self::EmptyCommitMessage => {
-                formatter.write_str("Ein Model Commit braucht eine Nachricht.")
+                formatter.write_str("Ein Model Commit braucht einen Titel.")
             }
             Self::CommitBlocked { error_count } => write!(
                 formatter,

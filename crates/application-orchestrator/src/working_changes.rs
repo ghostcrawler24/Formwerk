@@ -9,11 +9,11 @@ use std::path::Path;
 
 use project_kernel::{
     CadAttributeKind, EntityKind, ProjectSnapshot, ValidationStatus, load_project,
-    summarize_project_change,
+    summarize_project_change, validate_project,
 };
 use serde::Serialize;
 
-use crate::model_commit::version_control_error;
+use crate::model_commit::{commit_blocked, version_control_error};
 use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
 use crate::{ChangeOperation, Orchestrator, OrchestratorError, ParameterKind};
@@ -28,6 +28,12 @@ const COMMITS_FOLDER: &str = ".cache/commits";
 #[serde(rename_all = "camelCase")]
 pub struct WorkingChanges {
     pub entries: Vec<WorkingChange>,
+    /// Why no Model Commit can be made of the project as it is, e.g. „Kein Model Commit
+    /// möglich: Das Projekt hat 1 Fehler.“, the message of the commit refused; left out while
+    /// one can.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub commit_blocked: Option<String>,
 }
 
 /// One Change Entry of the Working Changes: a component (or Storey, CAD Attribute …) that
@@ -119,6 +125,8 @@ impl Orchestrator {
         let summary = summarize_project_change(&committed, &current);
         Ok(WorkingChanges {
             entries: summary.entries().iter().map(WorkingChange::from).collect(),
+            commit_blocked: commit_blocked(&validate_project(&current))
+                .map(|blocked| blocked.to_string()),
         })
     }
 

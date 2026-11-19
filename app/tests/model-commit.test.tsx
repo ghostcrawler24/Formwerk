@@ -44,23 +44,23 @@ test("a title and „Commit“ make a Model Commit with the title; the dialog cl
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("without a title there is no Model Commit, also not with only spaces", async () => {
+test("without a title the core makes no Model Commit, also not with only spaces; the dialog shows why", async () => {
   const backend = musterhausBackend();
-  const modelCommit = vi.spyOn(backend, "modelCommit");
   render(<App backend={backend} />);
   const dialog = await openCommitDialog();
   const field = within(dialog).getByRole<HTMLInputElement>("textbox", { name: "Titel" });
-  const commit = within(dialog).getByRole("button", { name: "Commit" });
 
   for (const message of ["", "   "]) {
     fireEvent.change(field, { target: { value: message } });
-    expect(commit).toBeDisabled();
     // As Enter in the field does.
     fireEvent.submit(field.form as HTMLFormElement);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Ein Model Commit braucht einen Titel.",
+    );
   }
 
-  expect(modelCommit).not.toHaveBeenCalled();
-  expect(screen.getByRole("dialog", { name: "Model Commit" })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Model Commit" })).toBe(dialog);
+  expect(await backend.history(0, 10)).toEqual({ status: "ok", data: [] });
 });
 
 const invalidMusterhaus = {
@@ -126,7 +126,7 @@ test("„Abbrechen“ closes the dialog without a Model Commit", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-test("the description goes with the title to the Model Commit; without a title „Commit“ stays disabled", async () => {
+test("the description goes with the title to the Model Commit", async () => {
   const backend = musterhausBackend();
   const modelCommit = vi.spyOn(backend, "modelCommit");
   render(<App backend={backend} />);
@@ -136,7 +136,6 @@ test("the description goes with the title to the Model Commit; without a title �
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Beschreibung" }), {
     target: { value: "Vier Meter lang.\nNoch ohne Fenster." },
   });
-  expect(commit).toBeDisabled();
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
     target: { value: "Erste Wand" },
   });

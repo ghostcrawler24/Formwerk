@@ -183,7 +183,7 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
 }
 
 #[test]
-fn a_model_commit_without_a_message_is_rejected_and_makes_no_commit() {
+fn a_model_commit_without_a_title_is_rejected_and_makes_no_commit() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator(&user_data);
@@ -193,13 +193,10 @@ fn a_model_commit_without_a_message_is_rejected_and_makes_no_commit() {
     for message in ["", "   ", "\n\t"] {
         let error = orchestrator
             .model_commit(message, "")
-            .expect_err("a Model Commit needs a message");
+            .expect_err("a Model Commit needs a title");
 
         assert_eq!(error, OrchestratorError::EmptyCommitMessage);
-        assert_eq!(
-            error.to_string(),
-            "Ein Model Commit braucht eine Nachricht."
-        );
+        assert_eq!(error.to_string(), "Ein Model Commit braucht einen Titel.");
     }
     assert_no_commit(folder.path());
 }
@@ -223,6 +220,27 @@ fn a_project_with_a_validation_error_blocks_the_model_commit() {
         "Kein Model Commit möglich: Das Projekt hat 1 Fehler."
     );
     assert_no_commit(fixture.path());
+}
+
+#[test]
+fn the_working_changes_say_why_no_model_commit_can_be_made_while_the_project_has_errors() {
+    let user_data = UserDataFolder::new();
+    let fixture = ProjectFixture::new();
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.open_project(fixture.path()).unwrap();
+    assert_eq!(orchestrator.working_changes().unwrap().commit_blocked, None);
+
+    fixture.write("objects/wall-001/object.json", WALL_WITHOUT_HEIGHT);
+    orchestrator.open_project(fixture.path()).unwrap();
+
+    assert_eq!(
+        orchestrator
+            .working_changes()
+            .unwrap()
+            .commit_blocked
+            .as_deref(),
+        Some("Kein Model Commit möglich: Das Projekt hat 1 Fehler.")
+    );
 }
 
 #[test]

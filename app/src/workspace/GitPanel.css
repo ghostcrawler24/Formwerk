@@ -112,21 +112,11 @@
   padding: 6px 12px 8px;
 }
 
+/* A field of the app (`.field-input`), a little tighter and on the background of the panel. */
 .git-commit-field {
-  width: 100%;
   padding: 4px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
   background: var(--bg);
-  font: inherit;
-  font-size: 12px;
-  color: var(--text);
   resize: vertical;
-}
-
-.git-commit-field:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
 }
 
 .git-commit-button {
