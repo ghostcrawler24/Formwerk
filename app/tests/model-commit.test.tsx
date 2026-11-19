@@ -149,22 +149,33 @@ test("the description goes with the title to the Model Commit; without a title �
   );
 });
 
-test("„Commit…“ in the part Working Changes of the panel Git opens the dialog; after the commit the Working Changes load anew", async () => {
+test("„Commit“ in the part Working Changes of the panel Git commits from its fields, the topbar dialog stays; the Working Changes load anew", async () => {
   const backend = musterhausBackend();
   const workingChanges = vi.spyOn(backend, "workingChanges");
+  const modelCommit = vi.spyOn(backend, "modelCommit");
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const panel = await screen.findByRole("region", { name: "Git" });
   await within(panel).findByRole("list", { name: "Working Changes" });
   const loaded = workingChanges.mock.calls.length;
 
-  fireEvent.click(within(panel).getByRole("button", { name: "Commit…" }));
-  const dialog = screen.getByRole("dialog", { name: "Model Commit" });
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
+  fireEvent.change(within(panel).getByRole("textbox", { name: "Titel" }), {
     target: { value: "Erste Wand" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Commit" }));
+  fireEvent.change(within(panel).getByRole("textbox", { name: "Beschreibung" }), {
+    target: { value: "Vier Meter lang." },
+  });
+  fireEvent.click(within(panel).getByRole("button", { name: "Commit" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Model Commit „Erste Wand“ erstellt.");
+  expect(await within(panel).findByRole("status")).toHaveTextContent(
+    "Model Commit „Erste Wand“ erstellt.",
+  );
+  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand", "Vier Meter lang.");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await waitFor(() => expect(workingChanges.mock.calls.length).toBeGreaterThan(loaded));
+
+  // The dialog of the topbar is still there.
+  const topbar = await screen.findByRole("banner");
+  fireEvent.click(await within(topbar).findByRole("button", { name: "Model Commit" }));
+  expect(screen.getByRole("dialog", { name: "Model Commit" })).toBeInTheDocument();
 });

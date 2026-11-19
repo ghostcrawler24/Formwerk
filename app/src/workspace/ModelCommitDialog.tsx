@@ -18,7 +18,8 @@ export function onModelCommitted(listener: () => void): () => void {
   return () => void commitListeners.delete(listener);
 }
 
-function announceModelCommit(): void {
+/** Tells the {@link onModelCommitted} listeners of a Model Commit, also one made in the panel Git. */
+export function announceModelCommit(): void {
   commitListeners.forEach((listener) => listener());
 }
 

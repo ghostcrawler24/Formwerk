@@ -202,21 +202,18 @@ test("the Working Changes stand above the newest commit of the current branch", 
   expect(within(historyPart()).getAllByText("Working Changes")).toHaveLength(1);
 });
 
-test("a Model Commit through the dialog adds a row and removes the mark", async () => {
+test("a Model Commit from the panel adds a row and removes the mark", async () => {
   const backend = backendWith(MERGED);
   const plan = await openPlan(backend);
   fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
   fireEvent.keyDown(document.body, { key: "Delete" });
   await within(historyPart()).findByText("Working Changes");
 
-  fireEvent.click(
-    within(screen.getByRole("region", { name: "Git" })).getByRole("button", { name: "Commit…" }),
-  );
-  const dialog = await screen.findByRole("dialog", { name: "Model Commit" });
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
+  const git = screen.getByRole("region", { name: "Git" });
+  fireEvent.change(within(git).getByRole("textbox", { name: "Titel" }), {
     target: { value: "Wand gelöscht" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Commit" }));
+  fireEvent.click(within(git).getByRole("button", { name: "Commit" }));
 
   const list = within(historyPart()).getByRole("list", { name: "Verlauf" });
   await waitFor(() => expect(list.querySelectorAll(".git-commit-item")).toHaveLength(6));

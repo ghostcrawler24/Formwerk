@@ -10,8 +10,9 @@ import { findToolButton } from "./shellButtons";
 
 // Das Panel Git (#357) links im Tab „Git“, die Ebenen im Tab „Panels“. Sein erster Teil sind
 // die Working Changes: die Change Entries seit dem letzten Commit, benannt nach Bauteilen, mit
-// den Parametern vorher → nachher und dem Prüfergebnis; ein Klick wählt das Bauteil aus, und
-// nach jeder Änderung, Rückgängig und Wiederholen lädt die Liste neu.
+// dem Prüfzeichen und dem Buchstaben N/G/L (#374, wie Source Control in VS Code), die Parameter
+// vorher → nachher erst aufgeklappt; ein Klick wählt das Bauteil aus, und nach jeder Änderung,
+// Rückgängig und Wiederholen lädt die Liste neu. Darüber das Commit-Formular.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -147,27 +148,41 @@ test("the Working Changes list each component with its parameters before → aft
 
   await waitFor(async () =>
     expect(await entryTitles()).toEqual([
-      "Wand wall-001 geändert",
-      "Fenster window-001 in wall-001 erstellt",
-      "Wand wall-003 mit window-004 gelöscht",
+      "Wand wall-001",
+      "Fenster window-001 in wall-001",
+      "Wand wall-003 mit window-004",
     ]),
   );
   const list = await workingChangesList();
   const [wall, window, deleted] = within(list)
     .getAllByRole("listitem")
     .filter((item) => item.parentElement === list);
+  // The parameters show only once the arrow unfolds the row.
+  expect(within(wall).queryByRole("list", { name: "Parameter von wall-001" })).toBeNull();
+  const arrow = within(wall).getByRole("button", { name: "Parameter von wall-001" });
+  expect(arrow).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(arrow);
+  expect(arrow).toHaveAttribute("aria-expanded", "true");
   expect(
     within(within(wall).getByRole("list", { name: "Parameter von wall-001" }))
       .getAllByRole("listitem")
       .map((item) => item.textContent),
   ).toEqual(["Höhe: 2.80 → 3.00", "Aufbau: fehlt → null"]);
-  expect(within(wall).getByText("Warnung")).toBeInTheDocument();
-  expect(within(window).getByText("Fehler")).toBeInTheDocument();
-  expect(within(deleted).getByText("Gültig")).toBeInTheDocument();
-  // A deleted component is nowhere to be selected.
+  fireEvent.click(arrow);
+  expect(within(wall).queryByRole("list", { name: "Parameter von wall-001" })).toBeNull();
+
+  // The check as a sign with its word as the tooltip, the kind of change as a letter.
+  expect(within(wall).getByRole("img", { name: "Warnung" })).toHaveAttribute("title", "Warnung");
+  expect(within(window).getByRole("img", { name: "Fehler" })).toHaveAttribute("title", "Fehler");
+  expect(within(deleted).getByRole("img", { name: "Gültig" })).toHaveAttribute("title", "Gültig");
+  expect(within(wall).getByRole("img", { name: "geändert" })).toHaveTextContent("G");
+  expect(within(window).getByRole("img", { name: "neu" })).toHaveTextContent("N");
+  expect(within(deleted).getByRole("img", { name: "gelöscht" })).toHaveTextContent("L");
+  // Only a row with parameters has an arrow, and a deleted component is nowhere to be selected.
+  expect(within(window).getAllByRole("button")).toHaveLength(1);
   expect(within(deleted).queryByRole("button")).toBeNull();
 
-  fireEvent.click(within(wall).getByRole("button", { name: "Wand wall-001 geändert" }));
+  fireEvent.click(within(wall).getByRole("button", { name: "Wand wall-001" }));
 
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
 });
@@ -181,13 +196,13 @@ test("the Working Changes load anew after a change, Rückgängig and Wiederholen
   fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
   fireEvent.keyDown(document.body, { key: "Delete" });
 
-  await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002 gelöscht"]));
+  await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002"]));
 
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
   await within(panel).findByText("Keine Working Changes seit dem letzten Commit.");
 
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true, shiftKey: true });
-  await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002 gelöscht"]));
+  await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002"]));
 });
 
 test("a CAD Attribute stands in the Working Changes by its name with its field, and a click selects nothing", async () => {
@@ -236,20 +251,121 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
   const plan = await openPlan(backend);
 
   await waitFor(async () =>
-    expect(await entryTitles()).toEqual([
-      "Layer Wand geändert",
-      "Stift 3 von Stiftset Standard geändert",
-    ]),
+    expect(await entryTitles()).toEqual(["Layer Wand", "Stift 3 von Stiftset Standard"]),
   );
   const list = await workingChangesList();
+  fireEvent.click(within(list).getByRole("button", { name: "Parameter von layer-001" }));
   expect(
     within(within(list).getByRole("list", { name: "Parameter von layer-001" }))
       .getAllByRole("listitem")
       .map((item) => item.textContent),
   ).toEqual(["Gesperrt: aus → an"]);
 
-  // Nothing to click, and nothing selected in the view.
-  expect(within(list).queryByRole("button")).toBeNull();
-  fireEvent.click(within(list).getByText("Layer Wand geändert"));
+  // Nothing to click but the arrows, and nothing selected in the view.
+  fireEvent.click(within(list).getByText("Layer Wand"));
   expect(viewportContent(plan)?.highlightedIds ?? []).toEqual([]);
+});
+
+test("„Changes“ shows the number of entries and folds the list in and out", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: WORKING_CHANGES });
+  await openPlan(backend);
+  const panel = screen.getByRole("region", { name: "Git" });
+
+  const head = await within(panel).findByRole("button", { name: /^Changes/ });
+  expect(head).toHaveTextContent("Changes3");
+  expect(head).toHaveAttribute("aria-expanded", "true");
+  const list = await workingChangesList();
+  expect(list).toBeVisible();
+
+  fireEvent.click(head);
+  expect(head).toHaveAttribute("aria-expanded", "false");
+  expect(list).not.toBeVisible();
+
+  fireEvent.click(head);
+  expect(list).toBeVisible();
+});
+
+/** The fields and the button of the commit form in the panel Git. */
+function commitForm(): { title: HTMLElement; description: HTMLElement; commit: HTMLElement } {
+  const panel = screen.getByRole("region", { name: "Git" });
+  return {
+    title: within(panel).getByRole("textbox", { name: "Titel" }),
+    description: within(panel).getByRole("textbox", { name: "Beschreibung" }),
+    commit: within(panel).getByRole("button", { name: "Commit" }),
+  };
+}
+
+test("the panel commits from its fields with the title and the description, and the fields are empty after it", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(), workingChanges: true } },
+  });
+  const modelCommit = vi.spyOn(backend, "modelCommit");
+  await openPlan(backend);
+  const { title, description, commit } = commitForm();
+
+  // Without a title there is no commit, and the tooltip says why.
+  expect(commit).toBeDisabled();
+  expect(commit).toHaveAttribute("title", "Ein Model Commit braucht einen Titel.");
+  fireEvent.change(description, { target: { value: "Vier Meter lang." } });
+  expect(commit).toBeDisabled();
+  fireEvent.change(title, { target: { value: "  " } });
+  expect(commit).toBeDisabled();
+
+  fireEvent.change(title, { target: { value: "Erste Wand" } });
+  expect(commit).toBeEnabled();
+  fireEvent.click(commit);
+
+  await waitFor(() => expect(title).toHaveValue(""));
+  expect(description).toHaveValue("");
+  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand", "Vier Meter lang.");
+  expect(await within(screen.getByRole("region", { name: "Git" })).findByRole("status")).toHaveTextContent(
+    "Model Commit „Erste Wand“ erstellt.",
+  );
+});
+
+test("a refused commit keeps the fields and shows the message of the core under the button", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "modelCommit").mockResolvedValue({
+    status: "error",
+    error: { message: "Keine Änderungen" },
+  } as never);
+  await openPlan(backend);
+  const { title, commit } = commitForm();
+
+  fireEvent.change(title, { target: { value: "Erste Wand" } });
+  fireEvent.click(commit);
+
+  expect(
+    await within(screen.getByRole("region", { name: "Git" })).findByRole("alert"),
+  ).toHaveTextContent("Keine Änderungen");
+  expect(title).toHaveValue("Erste Wand");
+  expect(commit).toBeEnabled();
+});
+
+test("while the project has an error the button stays disabled, and the reason is its tooltip", async () => {
+  const project = musterhaus();
+  project.diagnostics = [
+    {
+      severity: "error",
+      entityId: "wall-001",
+      recordPath: "objects/wall-001.json",
+      message: "wall axis must have a length greater than zero",
+    },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const modelCommit = vi.spyOn(backend, "modelCommit");
+  await openPlan(backend);
+  const { title, commit } = commitForm();
+
+  fireEvent.change(title, { target: { value: "Erste Wand" } });
+
+  expect(commit).toBeDisabled();
+  expect(commit).toHaveAttribute("title", "Kein Model Commit möglich: Das Projekt hat 1 Fehler.");
+  fireEvent.submit(title.closest("form") as HTMLFormElement);
+  expect(modelCommit).not.toHaveBeenCalled();
 });

@@ -1,8 +1,8 @@
 /* Panel „Git“ (#357): its parts one below the other, each under a head that folds it like
    the heads of the side panels (mono type, dim, upper case). An entry of the Working Changes
-   is a row like the rows of the panel „Prüfung“: the title in the text colour, the check at
-   the right (errors in --danger, warnings in the text colour, valid dim), the parameters
-   below it in mono type. */
+   (#374) is one line like in Source Control of VS Code: arrow, title in the text colour, at
+   the right the check (errors in --danger, warnings in --warning, valid dim) and the letter
+   N, G or L; the parameters unfold below it in mono type. */
 .git-part + .git-part {
   border-top: 1px solid var(--line);
 }
@@ -36,6 +36,74 @@
   color: var(--dim);
 }
 
+/* The commit box (#374): title, description and „Commit“ over the whole width, as in the
+   Source Control of VS Code. */
+.git-commit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 8px;
+}
+
+.git-commit-field {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  resize: vertical;
+}
+
+.git-commit-field:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.git-commit-button {
+  width: 100%;
+}
+
+.git-commit-box .git-message {
+  padding: 0;
+}
+
+/* The head „Changes“ with its number, which folds the rows. */
+.git-changes-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 12px;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.git-changes-head::before {
+  content: "▾";
+}
+
+.git-changes-head[aria-expanded="false"]::before {
+  content: "▸";
+}
+
+.git-changes-count {
+  padding: 0 5px;
+  border-radius: var(--radius-s);
+  background: var(--line);
+  letter-spacing: 0;
+  color: var(--text);
+}
+
 .git-changes {
   margin: 0;
   padding: 0;
@@ -43,19 +111,47 @@
   font-size: 12px;
 }
 
-.git-change {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-  padding: 5px 12px;
+/* One line per component: arrow, title, check, letter. */
+.git-change-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 12px 2px 8px;
+  min-height: 22px;
 }
 
-.git-change + .git-change {
-  border-top: 1px solid var(--line-faint);
+.git-change-arrow {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--dim);
+}
+
+.git-change-toggle {
+  cursor: pointer;
+}
+
+.git-change-toggle::before {
+  content: "▸";
+}
+
+.git-change-toggle[aria-expanded="true"]::before {
+  content: "▾";
 }
 
 .git-change-title {
-  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A component that is still there: a click selects it. */
@@ -76,23 +172,43 @@
 }
 
 .git-change-check {
-  font-family: var(--mono);
-  font-size: 10px;
+  flex: none;
+  font-size: 11px;
   color: var(--dim);
 }
 
 .git-change-warning .git-change-check {
-  color: var(--text);
+  color: var(--warning);
 }
 
 .git-change-error .git-change-check {
   color: var(--danger);
 }
 
+/* N, G, L as VS Code marks a file: new green, changed yellow, deleted red. */
+.git-change-letter {
+  flex: none;
+  width: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+.git-change-letter.git-change-created {
+  color: var(--ok);
+}
+
+.git-change-letter.git-change-updated {
+  color: var(--warning);
+}
+
+.git-change-letter.git-change-deleted {
+  color: var(--danger);
+}
+
 .git-parameters {
-  grid-column: 1 / -1;
   margin: 0;
-  padding: 0;
+  padding: 0 12px 4px 26px;
   list-style: none;
   font-family: var(--mono);
   font-size: 11px;
