@@ -211,7 +211,8 @@ pub enum MergeResultOperation {
 
 impl Orchestrator {
     /// „In <aktuell> mergen“: starts the merge of the branch `source` into the current one.
-    /// Refused with Working Changes, while another merge runs, if `source` has no commit
+    /// Refused with Working Changes (new Provenance Logs under `provenance/` are none: they
+    /// stay and come into the merge commit), while another merge runs, if `source` has no commit
     /// the current branch lacks („nichts zu mergen“) or the two have no common state.
     pub fn merge_start(&mut self, source: &str) -> Result<MergeState, OrchestratorError> {
         if self.merge.is_some() {
@@ -223,10 +224,7 @@ impl Orchestrator {
             .current_branch(&folder)
             .map_err(version_control_error)?
             .ok_or_else(|| merge_error("Ein Merge braucht einen aktuellen Branch."))?;
-        if vc
-            .has_working_changes(&folder)
-            .map_err(version_control_error)?
-        {
+        if self.has_blocking_working_changes(&folder)? {
             return Err(merge_error(
                 "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.",
             ));
@@ -359,10 +357,7 @@ impl Orchestrator {
             )
             .map_err(|error| merge_error(&error.to_string()))?;
         let vc = &self.version_control;
-        if vc
-            .has_working_changes(&folder)
-            .map_err(version_control_error)?
-        {
+        if self.has_blocking_working_changes(&folder)? {
             return Err(merge_error(
                 "Der Merge wurde nicht abgeschlossen: Es gibt Working Changes, die nicht committet sind.",
             ));

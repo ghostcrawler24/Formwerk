@@ -169,6 +169,63 @@ fn working_changes_block_the_start_of_a_merge() {
     assert_eq!(orchestrator.merge_state().unwrap(), None);
 }
 
+/// The log of a lapsed AI Change Set is a new file under `provenance/` (Story 74): alone it
+/// does not block a merge; it stays in the folder and comes into the merge commit once.
+#[test]
+fn the_log_of_a_lapsed_ai_change_set_blocks_no_merge_and_comes_into_its_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
+    orchestrator.add_ai_provider(
+        "fake",
+        "Fake",
+        Arc::new(
+            ScriptedProvider::from_json(&format!(
+                r#"[ {{ "toolCalls": [{}] }}, {{ "text": "Fertig." }} ]"#,
+                propose_wall_on(&storey)
+            ))
+            .unwrap(),
+        ),
+    );
+    let orchestrator = Mutex::new(orchestrator);
+    let end = run_ai_order(
+        &orchestrator,
+        &AiOrder {
+            text: "Lege eine Wand an".to_string(),
+            mode: AiMode::Approval,
+            provider: None,
+            model: Some("modell-x".to_string()),
+        },
+        &AiCancel::new(),
+    );
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let mut orchestrator = orchestrator.into_inner().unwrap();
+    // The set lapses with the switch; its log comes along back to `main`.
+    orchestrator.switch_branch("variante", None).unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    let log = provenance_logs(folder.path());
+    assert_eq!(log.len(), 1, "{log:?}");
+
+    orchestrator.merge_start("variante").unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    orchestrator.merge_finish().unwrap();
+
+    assert_eq!(provenance_logs(folder.path()), log);
+    let repository = Repository::open(folder.path()).unwrap();
+    let tree = repository.head().unwrap().peel_to_tree().unwrap();
+    assert!(tree.get_path(Path::new(&log[0].0)).is_ok());
+    assert!(
+        repository
+            .statuses(None)
+            .unwrap()
+            .iter()
+            .all(|entry| entry.status().is_ignored()),
+        "nothing left as a Working Change"
+    );
+}
+
 #[test]
 fn a_branch_without_a_commit_that_the_current_one_lacks_has_nothing_to_merge() {
     let user_data = UserDataFolder::new();
@@ -603,6 +660,14 @@ fn merge_provenance(folder: &Path) -> Value {
     };
     assert!(path.ends_with(".json"), "{path}");
     serde_json::from_slice(bytes).unwrap()
+}
+
+/// The files under `provenance/ai/` (Provenance Logs of AI Change Sets) with their bytes.
+fn provenance_logs(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    folder_contents(folder)
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("provenance/ai/"))
+        .collect()
 }
 
 /// ID of the last commit of the current branch of the repository in `folder`.

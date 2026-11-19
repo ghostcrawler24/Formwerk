@@ -407,8 +407,49 @@ fn switching_with_discard_drops_the_working_changes_including_new_files() {
     orchestrator
         .switch_branch("variante", Some(SwitchChoice::Discard))
         .unwrap();
-    assert_eq!(project_files(folder.path()), on_main);
+    // The log stays under `provenance/` (Story 74); everything else is as committed.
+    assert_eq!(
+        project_files(folder.path())
+            .into_iter()
+            .filter(|(path, _)| !path.starts_with("provenance/"))
+            .collect::<Vec<_>>(),
+        on_main
+    );
+    assert_eq!(provenance_files(folder.path()).len(), 1);
     assert_eq!(changed_entities(&orchestrator), Vec::<String>::new());
+}
+
+/// Story 74: „Verwerfen“ with real changes beside the log of a lapsed AI Change Set removes
+/// the changes and leaves the log where it is.
+#[test]
+fn discarding_leaves_the_log_of_a_lapsed_ai_change_set_in_the_folder() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let on_main = project_files(folder.path())
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with("provenance/"))
+        .collect::<Vec<_>>();
+    orchestrator.create_branch("variante").unwrap();
+    let mut orchestrator = with_an_open_ai_change_set(orchestrator);
+    orchestrator.switch_branch("main", None).unwrap();
+    let logs = provenance_files(folder.path());
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    raise_wall_to_3_m(&mut orchestrator);
+
+    orchestrator
+        .switch_branch("variante", Some(SwitchChoice::Discard))
+        .unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "variante");
+    assert_eq!(provenance_files(folder.path()), logs);
+    assert_eq!(
+        project_files(folder.path())
+            .into_iter()
+            .filter(|(path, _)| !path.starts_with("provenance/"))
+            .collect::<Vec<_>>(),
+        on_main
+    );
 }
 
 #[test]

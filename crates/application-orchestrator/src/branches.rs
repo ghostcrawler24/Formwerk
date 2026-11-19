@@ -3,6 +3,8 @@
 //! the state of the other branch into the project folder; the orchestrator then loads the
 //! project again (see [`Orchestrator::reload_after_checkout`]).
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 use version_control::{BranchInfo, ChangedFile, CommitInfo, VersionControlError};
 
@@ -193,10 +195,7 @@ impl Orchestrator {
                 Some(SwitchChoice::Commit { title, description }) => {
                     self.model_commit(&title, &description)?;
                 }
-                Some(SwitchChoice::Discard) => self
-                    .version_control
-                    .discard_working_changes(&folder)
-                    .map_err(version_control_error)?,
+                Some(SwitchChoice::Discard) => self.discard_working_changes(&folder, &changed)?,
             }
         }
         self.version_control
@@ -234,9 +233,63 @@ impl Orchestrator {
     }
 }
 
-/// Whether `file` comes along on a switch without blocking it: a new Provenance Log, e.g. of
-/// an AI Change Set that lapsed on an earlier switch.
-fn comes_along(file: &ChangedFile) -> bool {
+impl Orchestrator {
+    /// Whether the project folder has Working Changes beyond the new Provenance Logs
+    /// ([`comes_along`]): those a merge refuses to start or finish with.
+    pub(crate) fn has_blocking_working_changes(
+        &self,
+        folder: &Path,
+    ) -> Result<bool, OrchestratorError> {
+        let changed = self
+            .version_control
+            .changed_files(folder)
+            .map_err(version_control_error)?;
+        Ok(!changed.iter().all(comes_along))
+    }
+
+    /// Puts the project folder back to the last commit, but leaves the new files under
+    /// `provenance/` where they are (Story 74), the same ones [`comes_along`] names. The
+    /// version control removes every new file, so they are read first and written back.
+    pub(crate) fn discard_working_changes(
+        &self,
+        folder: &Path,
+        changed: &[ChangedFile],
+    ) -> Result<(), OrchestratorError> {
+        let kept = changed
+            .iter()
+            .filter(|file| comes_along(file))
+            .map(|file| {
+                let path = folder.join(&file.path);
+                std::fs::read(&path).map(|bytes| (path, bytes))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| keep_error(folder, &error))?;
+        self.version_control
+            .discard_working_changes(folder)
+            .map_err(version_control_error)?;
+        for (path, bytes) in kept {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| keep_error(folder, &error))?;
+            }
+            std::fs::write(&path, bytes).map_err(|error| keep_error(folder, &error))?;
+        }
+        Ok(())
+    }
+}
+
+fn keep_error(folder: &Path, error: &std::io::Error) -> OrchestratorError {
+    OrchestratorError::VersionControl {
+        message: format!(
+            "Die Provenance-Dateien in {} ließen sich nicht erhalten: {error}",
+            folder.display()
+        ),
+    }
+}
+
+/// Whether `file` is no Working Change that blocks a switch or a merge: a new Provenance
+/// Log, e.g. of an AI Change Set that lapsed on an earlier switch. It stays in the folder
+/// until a Model Commit (or the merge commit) takes it, and „Verwerfen“ leaves it alone.
+pub(crate) fn comes_along(file: &ChangedFile) -> bool {
     file.new && file.path.starts_with(PROVENANCE_FOLDER)
 }
 
