@@ -21,11 +21,9 @@ import {
 import { currentBranch, useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
 import { branchColour, branchViewTitle } from "./BranchViews";
 import type { ChangeHandler } from "./Changes";
-import { CHANGES_PANEL } from "./ChangesPanel";
 import { useBranchClipboardActions } from "./Clipboard";
-import { CompareChoice } from "./CompareChoice";
-import { compareCaption, type Compared, type CompareSettings } from "./CompareMode";
-import { CompareSwitch } from "./CompareSwitch";
+import { CompareHead } from "./CompareHead";
+import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { requestBranchSwitch } from "./GitBranches";
 import type { InputAids } from "./InputAids";
@@ -71,10 +69,10 @@ import "./BranchFloorPlan.css";
  * the branch (`branchObjectParameters`), every field read only. „Alles zeigen“ and Pos1 show
  * the whole plan. Its selection is its own: the panels act on the view of the current branch.
  *
- * Its head has the switch *Vergleich* as a floor plan has (#394): while `comparing`, the plan is
- * drawn in the colours of `comparison`, the last commit of the branch against the base of
- * `compareSettings` (by default the last commit of the current branch), without the Working
- * Changes; the head names both and chooses the base and „Geändert violett“.
+ * Its head has the parts of the Compare Mode as a floor plan has (#394, {@link CompareHead}):
+ * while `compare` is on, the plan is drawn in the colours of its comparison, the last commit of
+ * the branch against the base the head chose (by default the last commit of the current
+ * branch), without the Working Changes; the head names both.
  */
 export function BranchFloorPlan({
   storey,
@@ -86,11 +84,7 @@ export function BranchFloorPlan({
   overlaid,
   seenBranches,
   onOverlaidChange,
-  comparing,
-  comparison,
-  onCompareChange,
-  compareSettings,
-  onCompareSettingsChange,
+  compare,
 }: {
   storey: ProjectStorey;
   branch: string;
@@ -103,13 +97,8 @@ export function BranchFloorPlan({
   overlaid: readonly string[];
   seenBranches: readonly string[];
   onOverlaidChange: (overlaid: readonly string[]) => void;
-  /** Whether the view is in the Compare Mode (#394), which the caller keeps for the tab. */
-  comparing: boolean;
-  /** The comparison of the view while `comparing`; `null` until the core answers. */
-  comparison: (CompareScene & Compared) | null;
-  onCompareChange: (comparing: boolean) => void;
-  compareSettings: CompareSettings;
-  onCompareSettingsChange: (settings: CompareSettings) => void;
+  /** The Compare Mode of the view (#394), which the caller keeps for the tab. */
+  compare: ViewCompare<CompareScene & Compared>;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -149,26 +138,7 @@ export function BranchFloorPlan({
   useShortcuts({ Home: showAll });
 
   // The Compare Mode in the colours of the working environment, as in a floor plan.
-  const viewportComparison = useMemo(
-    () =>
-      comparing && comparison !== null
-        ? {
-            colours: aids.environment.compareColors,
-            changedAsOverlay: compareSettings.changedAsOverlay,
-            marks: comparison.marks,
-            baseMeshes: comparison.baseMeshes,
-            baseOutlines: comparison.baseOutlines,
-          }
-        : null,
-    [comparing, comparison, aids.environment.compareColors, compareSettings.changedAsOverlay],
-  );
-  const [switchedOn, setSwitchedOn] = useState(false);
-  useEffect(() => {
-    if (switchedOn && comparing) {
-      setSwitchedOn(false);
-      contract.showPanel(CHANGES_PANEL);
-    }
-  }, [switchedOn, comparing, contract]);
+  const viewportComparison = useViewportComparison(compare, aids.environment.compareColors);
 
   const switchToBranch = () =>
     requestBranchSwitch(branch, () => {
@@ -211,20 +181,7 @@ export function BranchFloorPlan({
           onSwitch={switchToBranch}
           takeOver={{ label: takeOverLabel, disabled: !selected, run: takeOver }}
         />
-        <CompareSwitch
-          on={comparing}
-          caption={comparing ? compareCaption(comparison) : null}
-          onToggle={() => {
-            setSwitchedOn(!comparing);
-            onCompareChange(!comparing);
-          }}
-        >
-          <CompareChoice
-            settings={compareSettings}
-            onChange={onCompareSettingsChange}
-            reload={comparison}
-          />
-        </CompareSwitch>
+        <CompareHead compare={compare} branches={branches} />
         <OverlayChoice
           branches={overlayBranches(branches, branch)}
           overlaid={overlaid}

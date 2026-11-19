@@ -39,6 +39,7 @@ import {
   type ModelCompareRequest,
   type Compared,
   type CompareSettings,
+  type ViewCompare,
 } from "./CompareMode";
 import {
   COMPONENT_LIST_PANEL,
@@ -707,6 +708,17 @@ function workspaceRegistrations({
   setCompareSettings: (viewId: string, settings: CompareSettings) => void;
   compareWithCommit: (commitId: string) => string | null;
 }): Registration[] {
+  // The Compare Mode of the view of the tab `viewId`, with its comparison in `of`.
+  const compareOf = <Comparison,>(
+    viewId: string,
+    of: ReadonlyMap<string, Comparison>,
+  ): ViewCompare<Comparison> => ({
+    on: comparing.has(viewId),
+    comparison: of.get(viewId) ?? null,
+    settings: compareSettingsOf(viewId),
+    onChange: (on) => setComparing(viewId, on),
+    onSettingsChange: (settings) => setCompareSettings(viewId, settings),
+  });
   return [
     {
       id: "topbar",
@@ -768,19 +780,13 @@ function workspaceRegistrations({
                 onRenovationFilterChange={chooseRenovationFilter}
                 paperScale={paperScales.get(floorPlanId(storey.id)) ?? DEFAULT_PAPER_SCALE}
                 onPaperScaleChange={(paperScale) => setPaperScale(floorPlanId(storey.id), paperScale)}
-                comparing={comparing.has(floorPlanId(storey.id))}
-                comparison={comparisons.get(floorPlanId(storey.id)) ?? null}
-                onCompareChange={(on) => setComparing(floorPlanId(storey.id), on)}
+                compare={compareOf(floorPlanId(storey.id), comparisons)}
                 project={project}
                 onShowThread={showThread}
                 branches={branches}
                 overlaid={overlaid.get(floorPlanId(storey.id)) ?? NO_BRANCHES}
                 seenBranches={seenBranches}
                 onOverlaidChange={(branches) => setOverlaidOf(floorPlanId(storey.id), branches)}
-                compareSettings={compareSettingsOf(floorPlanId(storey.id))}
-                onCompareSettingsChange={(settings) =>
-                  setCompareSettings(floorPlanId(storey.id), settings)
-                }
               />
             </FloorPlanTab>
           </ShownView>
@@ -817,13 +823,7 @@ function workspaceRegistrations({
                     overlaid={overlaid.get(branchViewId(view)) ?? NO_BRANCHES}
                     seenBranches={seenBranches}
                     onOverlaidChange={(branches) => setOverlaidOf(branchViewId(view), branches)}
-                    comparing={comparing.has(branchViewId(view))}
-                    comparison={comparisons.get(branchViewId(view)) ?? null}
-                    onCompareChange={(on) => setComparing(branchViewId(view), on)}
-                    compareSettings={compareSettingsOf(branchViewId(view))}
-                    onCompareSettingsChange={(settings) =>
-                      setCompareSettings(branchViewId(view), settings)
-                    }
+                    compare={compareOf(branchViewId(view), comparisons)}
                   />
                 </ShownView>
               ),
@@ -852,13 +852,7 @@ function workspaceRegistrations({
               reload={project}
               pointerStyle={inputAids.environment.pointer.style}
               compareColors={inputAids.environment.compareColors}
-              comparing={comparing.has(branchThreeDId(branch))}
-              comparison={modelComparisons.get(branchThreeDId(branch)) ?? null}
-              onCompareChange={(on) => setComparing(branchThreeDId(branch), on)}
-              compareSettings={compareSettingsOf(branchThreeDId(branch))}
-              onCompareSettingsChange={(settings) =>
-                setCompareSettings(branchThreeDId(branch), settings)
-              }
+              compare={compareOf(branchThreeDId(branch), modelComparisons)}
             />
           </ShownView>
         ),
@@ -911,11 +905,8 @@ function workspaceRegistrations({
             marked={markedInThreeD}
             onRemoveMarquee={removeThreeDMarquee}
             compareColors={inputAids.environment.compareColors}
-            comparing={comparing.has(THREE_D_VIEW)}
-            comparison={modelComparisons.get(THREE_D_VIEW) ?? null}
-            onCompareChange={(on) => setComparing(THREE_D_VIEW, on)}
-            compareSettings={compareSettingsOf(THREE_D_VIEW)}
-            onCompareSettingsChange={(settings) => setCompareSettings(THREE_D_VIEW, settings)}
+            compare={compareOf(THREE_D_VIEW, modelComparisons)}
+            branches={branches}
           />
         </ShownView>
       ),

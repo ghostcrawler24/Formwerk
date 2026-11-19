@@ -7,22 +7,25 @@ import { HISTORY_PAGE_SIZE } from "./GitHistory";
 
 /**
  * What the head of a view in the Compare Mode chooses beside the switch *Vergleich* (#394): the
- * base, „Basis“, of „Letzter Commit“ (the standard), the branches with a commit under „Branch…“
- * and the first {@link HISTORY_PAGE_SIZE} commits of the history under „Commit…“; and the
- * switch „Geändert violett“, pressed while a changed component shows only its new state in
- * violet instead of old and new overlaid. Both go to `onChange`. The branches and commits load
- * anew with every `reload` (a new state of the project) while it is there.
+ * base, „Basis“, of „Letzter Commit“ (the standard), those of `branches` with a commit under
+ * „Branch…“ and the first {@link HISTORY_PAGE_SIZE} commits of the history under „Commit…“; and
+ * the switch „Geändert violett“, pressed while a changed component shows only its new state in
+ * violet instead of old and new overlaid. Both go to `onChange`. The commits load anew with
+ * every `reload` (a new state of the project) while it is there.
  */
 export function CompareChoice({
   settings,
   onChange,
+  branches: offered,
   reload,
 }: {
   settings: CompareSettings;
   onChange: (settings: CompareSettings) => void;
+  branches: readonly ModelBranch[];
   reload: unknown;
 }) {
-  const { branches, commits } = useBaseCandidates(reload);
+  const commits = useHistoryCommits(reload);
+  const branches = offered.filter((branch) => branch.commitId !== null);
   const chosen = baseValue(settings.base);
   const base = settings.base;
   // A commit chosen in the history beyond the first page is offered as well.
@@ -94,34 +97,22 @@ function baseOf(value: string): CompareBase {
 }
 
 /**
- * The branches with a commit and the first page of the history, the bases a view can compare
- * with; loaded anew with every `reload`, empty until the core answers.
+ * The first page of the history, the commits a view can compare with; loaded anew with every
+ * `reload`, empty until the core answers.
  */
-function useBaseCandidates(reload: unknown): {
-  branches: readonly ModelBranch[];
-  commits: readonly HistoryCommit[];
-} {
+function useHistoryCommits(reload: unknown): readonly HistoryCommit[] {
   const backend = useBackend();
-  const [branches, setBranches] = useState<readonly ModelBranch[]>([]);
   const [commits, setCommits] = useState<readonly HistoryCommit[]>([]);
   useEffect(() => {
     let current = true;
-    void Promise.all([backend.branches(), backend.history(0, HISTORY_PAGE_SIZE)]).then(
-      ([branchesResult, historyResult]) => {
-        if (!current) {
-          return;
-        }
-        if (branchesResult.status === "ok") {
-          setBranches(branchesResult.data.filter((branch) => branch.commitId !== null));
-        }
-        if (historyResult.status === "ok") {
-          setCommits(historyResult.data);
-        }
-      },
-    );
+    void backend.history(0, HISTORY_PAGE_SIZE).then((result) => {
+      if (current && result.status === "ok") {
+        setCommits(result.data);
+      }
+    });
     return () => {
       current = false;
     };
   }, [backend, reload]);
-  return { branches, commits };
+  return commits;
 }

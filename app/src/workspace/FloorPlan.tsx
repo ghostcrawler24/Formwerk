@@ -20,12 +20,11 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
-import { CHANGES_PANEL } from "./ChangesPanel";
 import type { ChangeHandler } from "./Changes";
 import { CommentBubbles, placeOf } from "./CommentBubbles";
 import { COMMENTS_PANEL } from "./CommentsPanel";
-import { CompareChoice } from "./CompareChoice";
-import { compareCaption, type Compared, type CompareSettings } from "./CompareMode";
+import { CompareHead } from "./CompareHead";
+import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
@@ -38,8 +37,6 @@ import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
-import { CompareSwitch } from "./CompareSwitch";
-import { NotesSwitch } from "./NotesPanel";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
@@ -94,13 +91,11 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * session, e.g. the Konstruktionsmethode of the wall tool, come with `useSessionSetting`, not
  * as props.
  *
- * Its head ({@link ViewHead}, a strip over the plan) has the switch *Vergleich* (#386): while `comparing`, which
- * the caller keeps for the tab and changes on `onCompareChange`, the plan is drawn in the
- * colours of `comparison`, the Working Changes against the base of `compareSettings`, which
- * the head names, and the panel *Änderungen* is shown when it is switched on. The tools work
- * on as before; what was deleted comes from the base and cannot be hit. Beside the switch the
- * head chooses the base and „Geändert violett“ (#394, {@link CompareChoice}), which go to
- * `onCompareSettingsChange`.
+ * Its head ({@link ViewHead}, a strip over the plan) has the parts of the Compare Mode
+ * ({@link CompareHead}, #386, #394): while `compare` is on, which the caller keeps for the tab,
+ * the plan is drawn in the colours of its comparison, the Working Changes against the base the
+ * head chose and names. The tools work on as before; what was deleted comes from the base and
+ * cannot be hit.
  */
 export function FloorPlan({
   storey,
@@ -121,17 +116,13 @@ export function FloorPlan({
   onRenovationFilterChange,
   paperScale,
   onPaperScaleChange,
-  comparing,
-  comparison,
-  onCompareChange,
+  compare,
   project,
   onShowThread,
   branches,
   overlaid,
   seenBranches,
   onOverlaidChange,
-  compareSettings,
-  onCompareSettingsChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -157,11 +148,8 @@ export function FloorPlan({
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
-  /** Whether the plan is in the Compare Mode (#386), which the caller keeps for the tab. */
-  comparing: boolean;
-  /** The comparison of the plan while `comparing`; `null` until the core answers. */
-  comparison: (CompareScene & Compared) | null;
-  onCompareChange: (comparing: boolean) => void;
+  /** The Compare Mode of the plan (#386), which the caller keeps for the tab. */
+  compare: ViewCompare<CompareScene & Compared>;
   /** The open project, whose Comment Threads the plan shows as bubbles (#388). */
   project: ProjectState;
   /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
@@ -177,9 +165,6 @@ export function FloorPlan({
   overlaid: readonly string[];
   seenBranches: readonly string[];
   onOverlaidChange: (overlaid: readonly string[]) => void;
-  /** The base and the display of the changed of the Compare Mode of the tab (#394). */
-  compareSettings: CompareSettings;
-  onCompareSettingsChange: (settings: CompareSettings) => void;
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
@@ -282,28 +267,8 @@ export function FloorPlan({
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
   useShortcuts({ Home: showAll });
-  // The Compare Mode in the colours of the comparison; switched on, the panel „Änderungen“
-  // comes into sight, once its registration is there.
-  const viewportComparison = useMemo(
-    () =>
-      comparing && comparison !== null
-        ? {
-            colours: aids.environment.compareColors,
-            changedAsOverlay: compareSettings.changedAsOverlay,
-            marks: comparison.marks,
-            baseMeshes: comparison.baseMeshes,
-            baseOutlines: comparison.baseOutlines,
-          }
-        : null,
-    [comparing, comparison, aids.environment.compareColors, compareSettings.changedAsOverlay],
-  );
-  const [switchedOn, setSwitchedOn] = useState(false);
-  useEffect(() => {
-    if (switchedOn && comparing) {
-      setSwitchedOn(false);
-      contract.showPanel(CHANGES_PANEL);
-    }
-  }, [switchedOn, comparing, contract]);
+  // The Compare Mode in the colours of the working environment.
+  const viewportComparison = useViewportComparison(compare, aids.environment.compareColors);
   // The overlaid branches as thin lines under the plan (#392), and the branches to choose.
   const overlays = useOverlays({
     storeyId: storey.id,
@@ -320,27 +285,13 @@ export function FloorPlan({
   return (
     <div className="floor-plan">
       <ViewHead>
-        <CompareSwitch
-          on={comparing}
-          caption={comparing ? compareCaption(comparison) : null}
-          onToggle={() => {
-            setSwitchedOn(!comparing);
-            onCompareChange(!comparing);
-          }}
-        >
-          <CompareChoice
-            settings={compareSettings}
-            onChange={onCompareSettingsChange}
-            reload={comparison}
-          />
-        </CompareSwitch>
+        <CompareHead compare={compare} branches={branches} />
         <OverlayChoice
           branches={overlayBranches(branches, null)}
           overlaid={overlaid}
           colourOf={(branch) => branchColour(seenBranches, branch)}
           onChange={onOverlaidChange}
         />
-        {comparing && <NotesSwitch />}
       </ViewHead>
       {/* A right click reaches this before the viewport, which reports it without its place on
           the screen. */}

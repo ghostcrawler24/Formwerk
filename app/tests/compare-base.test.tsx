@@ -317,6 +317,26 @@ test("a view on another branch compares that branch with the last commit, withou
   await within(headOf(view)).findByText("Branch variante gegen Branch main");
 });
 
+test("in the Compare Mode the views on another branch have the button „Notizblock“ in their head too", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await screen.findByRole("img", { name: VIEW });
+  const tab = screen.getByRole("tabpanel", { name: VIEW });
+  expect(within(tab).queryByRole("button", { name: "Notizblock" })).toBeNull();
+
+  fireEvent.click(compareSwitch(view));
+
+  expect(await within(tab).findByRole("button", { name: "Notizblock" })).toBeInTheDocument();
+
+  await openThreeD();
+  await branchMenu("variante", "View auf Branch öffnen");
+  const model = await screen.findByRole("img", { name: "3D · variante" });
+  fireEvent.click(compareSwitch(model));
+  const modelTab = screen.getByRole("tabpanel", { name: "3D · variante" });
+  expect(await within(modelTab).findByRole("button", { name: "Notizblock" })).toBeInTheDocument();
+});
+
 /** A comparison of the 3D view with wall-001 changed. */
 function changedModel(): CompareModelScene {
   const { baseCommitId, changes, marks } = changedWall();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type {
   BackendClient,
@@ -35,6 +35,36 @@ export const LAST_COMMIT: CompareBase = { kind: "lastCommit" };
 export interface CompareSettings {
   readonly base: CompareBase;
   readonly changedAsOverlay: boolean;
+}
+
+/**
+ * The Compare Mode of a view, which the caller keeps for its tab (#386, #394): whether it is
+ * `on`, its `comparison` while on (`null` until the core answers) and what its head chose,
+ * `settings`; the head hands a switch to `onChange` and another choice to `onSettingsChange`.
+ */
+export interface ViewCompare<Comparison> {
+  readonly on: boolean;
+  readonly comparison: Comparison | null;
+  readonly settings: CompareSettings;
+  readonly onChange: (on: boolean) => void;
+  readonly onSettingsChange: (settings: CompareSettings) => void;
+}
+
+/**
+ * What the viewport of a view in the Compare Mode draws: the comparison of `compare` in
+ * `colours`, with „Geändert violett“ as chosen; `null` while it is off or the core has not
+ * answered. The same object as long as none of these changes.
+ */
+export function useViewportComparison<Comparison extends CompareModelScene>(
+  compare: ViewCompare<Comparison>,
+  colours: ViewportCompareColours,
+): (Comparison & { colours: ViewportCompareColours; changedAsOverlay: boolean }) | null {
+  const { on, comparison } = compare;
+  const { changedAsOverlay } = compare.settings;
+  return useMemo(
+    () => (on && comparison !== null ? { ...comparison, colours, changedAsOverlay } : null),
+    [on, comparison, colours, changedAsOverlay],
+  );
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { AllStoreysScene, CompareModelScene, ModelBranch } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -12,10 +12,8 @@ import {
 import { ReadOnlyBand } from "./BranchFloorPlan";
 import { currentBranch, useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
 import { branchThreeDTitle } from "./BranchViews";
-import { CHANGES_PANEL } from "./ChangesPanel";
-import { CompareChoice } from "./CompareChoice";
-import { compareCaption, type Compared, type CompareSettings } from "./CompareMode";
-import { CompareSwitch } from "./CompareSwitch";
+import { CompareHead } from "./CompareHead";
+import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { requestBranchSwitch } from "./GitBranches";
 import { useSelection } from "./Selection";
 import { THREE_D_VIEW } from "./ThreeDView";
@@ -34,10 +32,10 @@ import "./BranchFloorPlan.css";
  * out), shown highlighted and in the hint text; nothing changes the project, there is no
  * settings dialog and no Edit Action. Its selection is its own.
  *
- * Its head has the switch *Vergleich* as the 3D view has (#394): while `comparing`, the model is
- * drawn in `compareColors` by `comparison`, the last commit of the branch against the base of
- * `compareSettings` (by default the last commit of the current branch); the head names both and
- * chooses the base and „Geändert violett“.
+ * Its head has the parts of the Compare Mode as the 3D view has (#394, {@link CompareHead}):
+ * while `compare` is on, the model is drawn in `compareColors` by its comparison, the last commit
+ * of the branch against the base the head chose (by default the last commit of the current
+ * branch); the head names both.
  */
 export function BranchThreeDView({
   branch,
@@ -45,11 +43,7 @@ export function BranchThreeDView({
   reload,
   pointerStyle,
   compareColors,
-  comparing,
-  comparison,
-  onCompareChange,
-  compareSettings,
-  onCompareSettingsChange,
+  compare,
 }: {
   branch: string;
   /** The Model Branches of the project, empty until the core answered. */
@@ -58,13 +52,8 @@ export function BranchThreeDView({
   pointerStyle: ViewportPointerStyle;
   /** The colours of the Compare Mode, from the working environment (#391). */
   compareColors: ViewportCompareColours;
-  /** Whether the view is in the Compare Mode (#394), which the caller keeps for the tab. */
-  comparing: boolean;
-  /** The comparison of the view while `comparing`; `null` until the core answers. */
-  comparison: (CompareModelScene & Compared) | null;
-  onCompareChange: (comparing: boolean) => void;
-  compareSettings: CompareSettings;
-  onCompareSettingsChange: (settings: CompareSettings) => void;
+  /** The Compare Mode of the view (#394), which the caller keeps for the tab. */
+  compare: ViewCompare<CompareModelScene & Compared>;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -98,26 +87,7 @@ export function BranchThreeDView({
     contract.setStatus("hint", selection.hint);
     return () => contract.setStatus("hint", null);
   }, [contract, selection.hint]);
-  const viewportComparison = useMemo(
-    () =>
-      comparing && comparison !== null
-        ? {
-            colours: compareColors,
-            changedAsOverlay: compareSettings.changedAsOverlay,
-            marks: comparison.marks,
-            baseMeshes: comparison.baseMeshes,
-          }
-        : null,
-    [comparing, comparison, compareColors, compareSettings.changedAsOverlay],
-  );
-  // Switched on, the panel „Änderungen“ comes into sight, once its registration is there.
-  const [switchedOn, setSwitchedOn] = useState(false);
-  useEffect(() => {
-    if (switchedOn && comparing) {
-      setSwitchedOn(false);
-      contract.showPanel(CHANGES_PANEL);
-    }
-  }, [switchedOn, comparing, contract]);
+  const viewportComparison = useViewportComparison(compare, compareColors);
 
   return (
     <div className="branch-floor-plan">
@@ -133,20 +103,7 @@ export function BranchThreeDView({
             })
           }
         />
-        <CompareSwitch
-          on={comparing}
-          caption={comparing ? compareCaption(comparison) : null}
-          onToggle={() => {
-            setSwitchedOn(!comparing);
-            onCompareChange(!comparing);
-          }}
-        >
-          <CompareChoice
-            settings={compareSettings}
-            onChange={onCompareSettingsChange}
-            reload={comparison}
-          />
-        </CompareSwitch>
+        <CompareHead compare={compare} branches={branches} />
       </ViewHead>
       <div className="branch-floor-plan-view">
         <ModelViewportView

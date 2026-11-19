@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
-import type { AllStoreysScene, CompareModelScene, ProjectState } from "../backend/BackendClient";
+import type {
+  AllStoreysScene,
+  CompareModelScene,
+  ModelBranch,
+  ProjectState,
+} from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -12,11 +17,8 @@ import {
 import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
 import { useClipboardActions } from "./Clipboard";
-import { CHANGES_PANEL } from "./ChangesPanel";
-import { CompareChoice } from "./CompareChoice";
-import { compareCaption, type Compared, type CompareSettings } from "./CompareMode";
-import { CompareSwitch } from "./CompareSwitch";
-import { NotesSwitch } from "./NotesPanel";
+import { CompareHead } from "./CompareHead";
+import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -59,12 +61,10 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * *Suchen & Auswählen* keeps to them. Escape, once nothing is selected, and the button
  * „Markierungsbereich entfernen“ over the view hand on to `onRemoveMarquee`, which removes it.
  *
- * Its head ({@link ViewHead}, a strip over the view) has the switch *Vergleich* (#390): while
- * `comparing`, which the caller keeps for the tab and `onCompareChange` switches, the model
- * is drawn in `compareColors` by the comparison `comparison` of the Working Changes with the
- * base of `compareSettings`, as the floor plans are, and the panel „Änderungen“ comes into
- * sight; beside the switch the head chooses the base and „Geändert violett“ (#394), which go to
- * `onCompareSettingsChange`.
+ * Its head ({@link ViewHead}, a strip over the view) has the parts of the Compare Mode
+ * ({@link CompareHead}, #390, #394): while `compare` is on, which the caller keeps for the tab,
+ * the model is drawn in `compareColors` by its comparison of the Working Changes with the base
+ * the head chose among `branches` and the commits, as the floor plans are.
  *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
@@ -82,11 +82,8 @@ export function ThreeDView({
   marked,
   onRemoveMarquee,
   compareColors,
-  comparing,
-  comparison,
-  onCompareChange,
-  compareSettings,
-  onCompareSettingsChange,
+  compare,
+  branches,
 }: {
   scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
@@ -103,13 +100,10 @@ export function ThreeDView({
   onRemoveMarquee: () => void;
   /** The colours of the Compare Mode, from the working environment (#391). */
   compareColors: ViewportCompareColours;
-  comparing: boolean;
-  /** The comparison of the model while `comparing`; `null` until the core answers. */
-  comparison: (CompareModelScene & Compared) | null;
-  onCompareChange: (comparing: boolean) => void;
-  /** The base and the display of the changed of the Compare Mode of the tab (#394). */
-  compareSettings: CompareSettings;
-  onCompareSettingsChange: (settings: CompareSettings) => void;
+  /** The Compare Mode of the view (#390), which the caller keeps for the tab. */
+  compare: ViewCompare<CompareModelScene & Compared>;
+  /** The Model Branches of the project, to compare with (#394). */
+  branches: readonly ModelBranch[];
 }) {
   const contract = useLayoutContract();
   const shown = useMemo(
@@ -150,26 +144,7 @@ export function ThreeDView({
       }
     },
   });
-  const viewportComparison = useMemo(
-    () =>
-      comparing && comparison !== null
-        ? {
-            colours: compareColors,
-            changedAsOverlay: compareSettings.changedAsOverlay,
-            marks: comparison.marks,
-            baseMeshes: comparison.baseMeshes,
-          }
-        : null,
-    [comparing, comparison, compareColors, compareSettings.changedAsOverlay],
-  );
-  // Switched on, the panel „Änderungen“ comes into sight, once its registration is there.
-  const [switchedOn, setSwitchedOn] = useState(false);
-  useEffect(() => {
-    if (switchedOn && comparing) {
-      setSwitchedOn(false);
-      contract.showPanel(CHANGES_PANEL);
-    }
-  }, [switchedOn, comparing, contract]);
+  const viewportComparison = useViewportComparison(compare, compareColors);
   useEffect(() => {
     contract.setStatus("hint", selection.hint);
     return () => contract.setStatus("hint", null);
@@ -178,21 +153,7 @@ export function ThreeDView({
   return (
     <div className="three-d-view">
       <ViewHead>
-        <CompareSwitch
-          on={comparing}
-          caption={comparing ? compareCaption(comparison) : null}
-          onToggle={() => {
-            setSwitchedOn(!comparing);
-            onCompareChange(!comparing);
-          }}
-        >
-          <CompareChoice
-            settings={compareSettings}
-            onChange={onCompareSettingsChange}
-            reload={comparison}
-          />
-        </CompareSwitch>
-        {comparing && <NotesSwitch />}
+        <CompareHead compare={compare} branches={branches} />
       </ViewHead>
       <div className="three-d-body">
         <ModelViewportView
