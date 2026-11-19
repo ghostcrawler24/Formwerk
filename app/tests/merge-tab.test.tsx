@@ -110,6 +110,23 @@ async function findMergeTab(): Promise<HTMLElement> {
   return screen.getByRole("region", { name: TAB });
 }
 
+/** The tabs of the left panel, the one chosen with „ (gewählt)“ (#377). */
+function leftTabs(): string[] {
+  const left = screen.getByRole("complementary", { name: "Linkes Panel" });
+  return within(left)
+    .getAllByRole("tab")
+    .map((tab) =>
+      tab.getAttribute("aria-selected") === "true"
+        ? `${tab.textContent} (gewählt)`
+        : (tab.textContent ?? ""),
+    );
+}
+
+/** The tab Merge in the middle, with the views of the merge (#377). */
+function views(): HTMLElement {
+  return screen.getByRole("tabpanel", { name: TAB });
+}
+
 /** The steps of the step bar with their counters, the one shown with „ (gezeigt)“. */
 function steps(tab: HTMLElement): string[] {
   return within(within(tab).getByRole("navigation", { name: "Schritte" }))
@@ -161,6 +178,34 @@ test("„In main mergen“ opens the tab Merge with step 1, and the answers lead
   expect(entries(tab, "Schritt 1")).toEqual(["Wand wall-001 gelöscht (behalten)"]);
 });
 
+test("the list of the merge stands in the tab Merge of the left panel, chosen at the start; the tab Merge in the middle shows only the views", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  expect(leftTabs()).toEqual(["Git (gewählt)", "Panels"]);
+
+  await branchMenu("variante", "In main mergen");
+
+  const list = await findMergeTab();
+  expect(leftTabs()).toEqual(["Git", "Merge (gewählt)", "Panels"]);
+  const left = screen.getByRole("complementary", { name: "Linkes Panel" });
+  expect(left).toContainElement(list);
+  expect(within(list).getByRole("navigation", { name: "Schritte" })).toBeInTheDocument();
+  expect(within(list).getByRole("list", { name: "Schritt 1" })).toBeInTheDocument();
+  expect(within(list).getByRole("button", { name: "Alle behalten" })).toBeInTheDocument();
+  expect(within(list).getByRole("button", { name: "Abbrechen" })).toBeInTheDocument();
+  expect(
+    await within(views()).findByRole("img", { name: "Grundriss main (Ziel)" }),
+  ).toBeInTheDocument();
+  expect(within(views()).queryByRole("navigation", { name: "Schritte" })).toBeNull();
+  expect(within(views()).queryByRole("list", { name: "Schritt 1" })).toBeNull();
+  expect(within(views()).queryByRole("button", { name: "Abbrechen" })).toBeNull();
+
+  fireEvent.click(within(list).getByRole("button", { name: "Abbrechen" }));
+
+  await waitFor(() => expect(leftTabs()).toEqual(["Git (gewählt)", "Panels"]));
+  expect(screen.queryByRole("tab", { name: TAB })).toBeNull();
+});
+
 test("„Merge abschließen“ closes the tab and loads the workspace with the merged state", async () => {
   const backend = musterhausBackend();
   const finish = vi.spyOn(backend, "mergeFinish");
@@ -177,6 +222,7 @@ test("„Merge abschließen“ closes the tab and loads the workspace with the m
   fireEvent.click(button);
 
   await waitFor(() => expect(screen.queryByRole("tab", { name: TAB })).toBeNull());
+  expect(leftTabs()).toEqual(["Git (gewählt)", "Panels"]);
   expect(finish).toHaveBeenCalledOnce();
   const plan = await findPlan();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
@@ -216,6 +262,7 @@ test("a change in the current branch aborts the merge: the tab closes with the c
     "Der Merge von „variante“ wurde abgebrochen, weil sich „main“ geändert hat.",
   );
   await waitFor(() => expect(screen.queryByRole("tab", { name: TAB })).toBeNull());
+  expect(leftTabs()).toEqual(["Git (gewählt)", "Panels"]);
   expect(await backend.mergeState()).toEqual({ status: "ok", data: null });
 });
 

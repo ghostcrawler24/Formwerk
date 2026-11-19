@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import type {
   MergeState,
@@ -10,7 +10,6 @@ import { useBackend } from "../backend/BackendContext";
 import { useDialog, useDialogFor, useLayoutContract } from "../layout/contract";
 import { ContextMenu } from "./ContextMenu";
 import { useOpenModelCommit } from "./ModelCommitDialog";
-import { MERGE_TAB } from "./MergeTab";
 
 /** The id of the dialog „Neuer Branch“ with the layout contract. */
 export const NEW_BRANCH_DIALOG = "new-branch";
@@ -73,9 +72,10 @@ function useBranches(project: ProjectState) {
  * {@link DELETE_BRANCH_DIALOG} asks first.
  *
  * „In <aktuell> mergen“ (#363, greyed out for the current branch) starts the merge of the
- * branch into the current one: its state goes to `onMergeStarted`, which registers the tab
- * {@link MERGE_TAB}, and the part shows that tab. A merge the core refuses (Working Changes,
- * nothing to merge, …) shows its message here instead.
+ * branch into the current one: its state goes to `onMergeStarted`, which registers its list in
+ * the tab „Merge“ of the left panel and its views in the tab „Merge“ in the middle (#377), and
+ * these show themselves. A merge the core refuses (Working Changes, nothing to merge, …) shows
+ * its message here instead.
  */
 export function GitBranches({
   project,
@@ -102,15 +102,6 @@ export function GitBranches({
   const [menu, setMenu] = useState<{ x: number; y: number; branch: ModelBranch } | null>(null);
   // Why the core did not switch, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
-  // Each merge started shows its tab once it is registered, after the render that registers it.
-  const [mergesStarted, setMergesStarted] = useState(0);
-  const tabsShown = useRef(0);
-  useEffect(() => {
-    if (mergesStarted > tabsShown.current) {
-      tabsShown.current = mergesStarted;
-      contract.openTab(MERGE_TAB);
-    }
-  }, [contract, mergesStarted]);
   useDialog({
     id: NEW_BRANCH_DIALOG,
     title: "Neuer Branch",
@@ -205,7 +196,6 @@ export function GitBranches({
     const result = await backend.mergeStart(source);
     if (result.status === "ok") {
       onMergeStarted(result.data);
-      setMergesStarted((count) => count + 1);
     } else {
       setRefusal(result.error.message);
     }

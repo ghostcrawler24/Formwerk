@@ -102,12 +102,13 @@ export async function chooseRightTab(
 }
 
 /**
- * Chooses the tab `name` of the left side (#357): „Git“ with the panel Git (shown first) or
- * „Panels“ with the other panels (Ebenen).
+ * Chooses the tab `name` of the left side (#357): „Git“ with the panel Git (shown first),
+ * „Merge“ with the list of a merge while it runs (#377) or „Panels“ with the other panels
+ * (Ebenen).
  */
 export async function chooseLeftTab(
   browser: WebdriverIO.Browser,
-  name: "Git" | "Panels",
+  name: "Git" | "Merge" | "Panels",
 ): Promise<void> {
   const tab = browser.$("aside.shell-left").$(`button.shell-side-tab=${name}`);
   if ((await tab.getAttribute("aria-selected")) !== "true") {

@@ -26,6 +26,8 @@ import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSel
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { CurrentBranchButton } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
+import { MERGE_PANEL, MERGE_PANEL_TAB, MergePanel } from "./MergePanel";
+import { useMergeSelection, type MergeSelection } from "./MergeSelection";
 import { MERGE_TAB, MergeTab, mergeTabTitle } from "./MergeTab";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
@@ -118,8 +120,10 @@ export function Workspace({
     }),
     [componentsBelowChat],
   );
-  // The merge of a Model Branch that runs (#363), shown in its tab while it runs.
+  // The merge of a Model Branch that runs (#363), shown in its tabs while it runs: the list
+  // in the left panel, the views in the middle, which share what is shown (#377).
   const [merge, setMerge] = useState<MergeState | null>(null);
+  const mergeSelection = useMergeSelection(merge);
   const abortMerge = useCallback(() => {
     void backend.mergeAbort();
     setMerge(null);
@@ -231,6 +235,7 @@ export function Workspace({
         setPaperScale,
         componentListPlacement,
         merge,
+        mergeSelection,
         setMerge,
         abortMerge,
       }),
@@ -258,6 +263,7 @@ export function Workspace({
       setPaperScale,
       componentListPlacement,
       merge,
+      mergeSelection,
       abortMerge,
     ],
   );
@@ -297,9 +303,10 @@ export function Workspace({
  * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
  * it is drawn with through `choosePenSet` (#185). `paperScales` is the paper scale of each
  * floor plan by Storey ID, which it changes with `setPaperScale` and which closing its tab
- * drops (`null`, #193). `merge` is the merge that runs (#363), with its tab while it runs;
- * `setMerge` takes its state after every answer, `null` once it is finished or aborted;
- * `abortMerge` aborts it in the core too.
+ * drops (`null`, #193). `merge` is the merge that runs (#363), with its list in the tab
+ * „Merge“ of the left panel and its views in the tab „Merge“ in the middle while it runs (#377),
+ * which share `mergeSelection`; `setMerge` takes its state after every answer, `null` once it
+ * is finished or aborted; `abortMerge` aborts it in the core too.
  */
 function workspaceRegistrations({
   project,
@@ -327,6 +334,7 @@ function workspaceRegistrations({
   setPaperScale,
   componentListPlacement,
   merge,
+  mergeSelection,
   setMerge,
   abortMerge,
 }: {
@@ -356,6 +364,7 @@ function workspaceRegistrations({
   setPaperScale: (storeyId: string, paperScale: number | null) => void;
   componentListPlacement: ComponentListPlacement;
   merge: MergeState | null;
+  mergeSelection: MergeSelection;
   setMerge: (merge: MergeState | null) => void;
   abortMerge: () => void;
 }): Registration[] {
@@ -416,7 +425,8 @@ function workspaceRegistrations({
         ),
       }),
     ),
-    // The tab „Merge“ while a merge runs (#363); closing it with its × aborts the merge.
+    // The tab „Merge“ with the views while a merge runs (#363); closing it with its × aborts
+    // the merge.
     ...(merge === null
       ? []
       : [
@@ -426,16 +436,7 @@ function workspaceRegistrations({
             place: "center",
             onClose: abortMerge,
             component: (
-              <MergeTab
-                merge={merge}
-                onMergeChanged={setMerge}
-                onFinished={(state) => {
-                  setMerge(null);
-                  onChanged(state);
-                }}
-                onAborted={() => setMerge(null)}
-                storeys={project.storeys}
-              />
+              <MergeTab merge={merge} storeys={project.storeys} selection={mergeSelection} />
             ),
           } satisfies Registration,
         ]),
@@ -517,6 +518,30 @@ function workspaceRegistrations({
         />
       ),
     },
+    // The list of the merge in a tab „Merge“ of its own beside „Git“ while a merge runs (#377).
+    ...(merge === null
+      ? []
+      : [
+          {
+            id: MERGE_PANEL,
+            title: mergeTabTitle(merge),
+            place: "left",
+            icon: "git",
+            tab: MERGE_PANEL_TAB,
+            component: (
+              <MergePanel
+                merge={merge}
+                selection={mergeSelection}
+                onMergeChanged={setMerge}
+                onFinished={(state) => {
+                  setMerge(null);
+                  onChanged(state);
+                }}
+                onAborted={() => setMerge(null)}
+              />
+            ),
+          } satisfies Registration,
+        ]),
     {
       id: LAYERS_PANEL,
       title: LAYERS_TITLE,

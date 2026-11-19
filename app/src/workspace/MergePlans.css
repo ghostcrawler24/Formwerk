@@ -1,12 +1,14 @@
 /* The floor plans of the tab „Merge“ (#368): the Storey switcher in a row on top, below it
    target, incoming and result side by side, each with its caption in its top left corner; the
-   result waits in a dashed frame until both steps are done. */
+   result waits in a dashed frame until both steps are done. They fill the tab, whose list
+   stands in the left panel (#377). */
 .merge-plans {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
+  min-height: 0;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--line);
 }
 
 .merge-plans-storeys {
@@ -33,8 +35,9 @@
 .merge-plans-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: 1;
   gap: 6px;
-  height: 240px;
+  min-height: 240px;
 }
 
 .merge-plan {

@@ -12,7 +12,8 @@ import { findToolButton } from "./shellButtons";
 // gefärbt (neu, geändert, gelöscht; bestätigt grau), das Ergebnis erst nach beiden Schritten.
 // Der aktuelle Eintrag ist in Liste und Grundriss markiert, ein Klick auf eine Zeile zeigt das
 // Bauteil, ein Klick auf ein Bauteil markiert seine Zeile. Ein gemeinsamer Storey-Wechsler und
-// ein gekoppelter Ausschnitt.
+// ein gekoppelter Ausschnitt. Die Liste steht im Tab Merge des linken Panels, die Grundrisse im
+// Tab Merge in der Mitte (#377).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -89,7 +90,7 @@ async function deleteWall(plan: HTMLElement, at: Metres, left: string[]): Promis
 /**
  * Musterhaus opened, with the branch `variante` without wall-002 and `main` without
  * wall-001, each committed; `main` is current. Then „In main mergen“ of `variante`; returns
- * the tab Merge.
+ * the list of the merge in the tab Merge of the left panel (#377).
  */
 async function mergeOfTwoBranches(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -117,16 +118,21 @@ async function mergeOfTwoBranches(backend: MockBackendClient): Promise<HTMLEleme
   return screen.getByRole("region", { name: TAB });
 }
 
+/** The tab Merge in the middle, with the views of the merge (#377). */
+function views(): HTMLElement {
+  return screen.getByRole("tabpanel", { name: TAB });
+}
+
 /** The three floor plans of the tab: target, incoming, result (`null` before it exists). */
-function plans(tab: HTMLElement): {
+function plans(): {
   target: HTMLElement;
   incoming: HTMLElement;
   result: HTMLElement | null;
 } {
   return {
-    target: within(tab).getByRole("img", { name: "Grundriss main (Ziel)" }),
-    incoming: within(tab).getByRole("img", { name: "Grundriss variante (hereinkommend)" }),
-    result: within(tab).queryByRole("img", { name: "Grundriss Ergebnis" }),
+    target: within(views()).getByRole("img", { name: "Grundriss main (Ziel)" }),
+    incoming: within(views()).getByRole("img", { name: "Grundriss variante (hereinkommend)" }),
+    result: within(views()).queryByRole("img", { name: "Grundriss Ergebnis" }),
   };
 }
 
@@ -138,8 +144,8 @@ function marks(plan: HTMLElement | null): string[] {
 }
 
 /** The row of the list `name` that is the current entry, as its text without its parameters. */
-function currentRow(tab: HTMLElement, name: string): string | null {
-  const row = [...within(tab).getByRole("list", { name }).children].find(
+function currentRow(list: HTMLElement, name: string): string | null {
+  const row = [...within(list).getByRole("list", { name }).children].find(
     (item) => item.getAttribute("aria-current") === "true",
   );
   return row === undefined ? null : (row.firstElementChild?.textContent ?? "");
@@ -148,68 +154,68 @@ function currentRow(tab: HTMLElement, name: string): string | null {
 test("the plans of the target and of the incoming branch are coloured against the common state, the result comes after both steps", async () => {
   const backend = musterhausBackend();
   const scene = vi.spyOn(backend, "mergeScene");
-  const tab = await mergeOfTwoBranches(backend);
+  const list = await mergeOfTwoBranches(backend);
 
-  await waitFor(() => expect(marks(plans(tab).target)).toEqual(["wall-001 deleted"]));
+  await waitFor(() => expect(marks(plans().target)).toEqual(["wall-001 deleted"]));
   expect(scene).toHaveBeenCalledWith("storey-ground");
-  const { target, incoming, result } = plans(tab);
+  const { target, incoming, result } = plans();
   expect(viewportContent(target)?.objectIds).toEqual(["wall-002"]);
   expect(viewportContent(incoming)?.objectIds).toEqual(["wall-001"]);
   expect(marks(incoming)).toEqual(["wall-002 deleted"]);
   expect(result).toBeNull();
-  expect(within(tab).getByText("Das Ergebnis erscheint, wenn Schritt 1 und Schritt 2 fertig sind.")).toBeInTheDocument();
+  expect(within(views()).getByText("Das Ergebnis erscheint, wenn Schritt 1 und Schritt 2 fertig sind.")).toBeInTheDocument();
 
   // Kept, the deletion of main turns grey.
-  fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
-  await waitFor(() => expect(marks(plans(tab).target)).toEqual(["wall-001 deleted grau"]));
-  expect(plans(tab).result).toBeNull();
+  fireEvent.click(within(list).getByRole("button", { name: "Alle behalten" }));
+  await waitFor(() => expect(marks(plans().target)).toEqual(["wall-001 deleted grau"]));
+  expect(plans().result).toBeNull();
 
-  fireEvent.click(within(tab).getByRole("button", { name: "Alle ohne Widerspruch übernehmen" }));
-  await waitFor(() => expect(plans(tab).result).not.toBeNull());
-  expect(marks(plans(tab).incoming)).toEqual(["wall-002 deleted grau"]);
-  expect(viewportContent(plans(tab).result!)?.objectIds).toEqual([]);
-  expect(marks(plans(tab).result)).toEqual(["wall-001 deleted", "wall-002 deleted"]);
+  fireEvent.click(within(list).getByRole("button", { name: "Alle ohne Widerspruch übernehmen" }));
+  await waitFor(() => expect(plans().result).not.toBeNull());
+  expect(marks(plans().incoming)).toEqual(["wall-002 deleted grau"]);
+  expect(viewportContent(plans().result!)?.objectIds).toEqual([]);
+  expect(marks(plans().result)).toEqual(["wall-001 deleted", "wall-002 deleted"]);
 });
 
 test("the current entry is marked in its list and in the plans; a click on a component marks its row, a click on a row shows its component", async () => {
-  const tab = await mergeOfTwoBranches(musterhausBackend());
-  await waitFor(() => expect(marks(plans(tab).target)).toEqual(["wall-001 deleted"]));
+  const list = await mergeOfTwoBranches(musterhausBackend());
+  await waitFor(() => expect(marks(plans().target)).toEqual(["wall-001 deleted"]));
 
   // The first open entry of step 1: wall-001, which only the incoming plan still shows.
-  expect(currentRow(tab, "Schritt 1")).toBe("Wand wall-001 gelöscht (offen)");
-  expect(viewportContent(plans(tab).incoming)?.highlightedIds).toEqual(["wall-001"]);
-  expect(viewportContent(plans(tab).target)?.highlightedIds).toEqual([]);
+  expect(currentRow(list, "Schritt 1")).toBe("Wand wall-001 gelöscht (offen)");
+  expect(viewportContent(plans().incoming)?.highlightedIds).toEqual(["wall-001"]);
+  expect(viewportContent(plans().target)?.highlightedIds).toEqual([]);
 
   // wall-002, which variante deleted, in the plan of main: its entry in step 2.
-  clickAt(plans(tab).target, ON_WALL_002);
+  clickAt(plans().target, ON_WALL_002);
 
-  await waitFor(() => expect(currentRow(tab, "Schritt 2")).toBe("Wand wall-002 gelöscht (offen)"));
-  expect(viewportContent(plans(tab).target)?.highlightedIds).toEqual(["wall-002"]);
-  expect(viewportContent(plans(tab).incoming)?.highlightedIds).toEqual([]);
+  await waitFor(() => expect(currentRow(list, "Schritt 2")).toBe("Wand wall-002 gelöscht (offen)"));
+  expect(viewportContent(plans().target)?.highlightedIds).toEqual(["wall-002"]);
+  expect(viewportContent(plans().incoming)?.highlightedIds).toEqual([]);
 
   // Back in step 1, a click on the row of wall-001 shows it in the middle of all plans.
-  fireEvent.click(within(tab).getByRole("button", { name: /^Schritt 1/ }));
-  const row = within(within(tab).getByRole("list", { name: "Schritt 1" })).getAllByRole(
+  fireEvent.click(within(list).getByRole("button", { name: /^Schritt 1/ }));
+  const row = within(within(list).getByRole("list", { name: "Schritt 1" })).getAllByRole(
     "listitem",
   )[0];
   fireEvent.click(row);
 
   await waitFor(() => expect(row).toHaveAttribute("aria-current", "true"));
-  for (const plan of [plans(tab).target, plans(tab).incoming]) {
+  for (const plan of [plans().target, plans().incoming]) {
     expect(viewportContent(plan)?.centre.x).toBeCloseTo(2);
     expect(viewportContent(plan)?.centre.y).toBeCloseTo(0);
   }
-  expect(viewportContent(plans(tab).incoming)?.highlightedIds).toEqual(["wall-001"]);
+  expect(viewportContent(plans().incoming)?.highlightedIds).toEqual(["wall-001"]);
 });
 
 test("zooming and moving one plan zoom and move the others with it", async () => {
-  const tab = await mergeOfTwoBranches(musterhausBackend());
-  fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
+  const list = await mergeOfTwoBranches(musterhausBackend());
+  fireEvent.click(within(list).getByRole("button", { name: "Alle behalten" }));
   fireEvent.click(
-    await within(tab).findByRole("button", { name: "Alle ohne Widerspruch übernehmen" }),
+    await within(list).findByRole("button", { name: "Alle ohne Widerspruch übernehmen" }),
   );
-  await waitFor(() => expect(plans(tab).result).not.toBeNull());
-  const { target, incoming, result } = plans(tab);
+  await waitFor(() => expect(plans().result).not.toBeNull());
+  const { target, incoming, result } = plans();
   const view = (plan: HTMLElement | null) => {
     const content = viewportContent(plan!)!;
     return { centre: content.centre, pixelsPerMetre: content.pixelsPerMetre };
@@ -240,8 +246,8 @@ test("zooming and moving one plan zoom and move the others with it", async () =>
 test("the Storey switcher of the tab shows the same Storey in all plans", async () => {
   const backend = musterhausBackend();
   const scene = vi.spyOn(backend, "mergeScene");
-  const tab = await mergeOfTwoBranches(backend);
-  const switcher = within(tab).getByRole("navigation", { name: "Geschoss der Grundrisse" });
+  await mergeOfTwoBranches(backend);
+  const switcher = within(views()).getByRole("navigation", { name: "Geschoss der Grundrisse" });
   expect(within(switcher).getByRole("button", { name: "Erdgeschoss" })).toHaveAttribute(
     "aria-current",
     "true",
@@ -250,11 +256,11 @@ test("the Storey switcher of the tab shows the same Storey in all plans", async 
   fireEvent.click(within(switcher).getByRole("button", { name: "Obergeschoss" }));
 
   await waitFor(() =>
-    expect(viewportContent(plans(tab).target)?.objectIds).toEqual(["wall-003"]),
+    expect(viewportContent(plans().target)?.objectIds).toEqual(["wall-003"]),
   );
   expect(scene).toHaveBeenLastCalledWith("storey-upper");
-  expect(viewportContent(plans(tab).incoming)?.objectIds).toEqual(["wall-003"]);
-  expect(marks(plans(tab).target)).toEqual([]);
+  expect(viewportContent(plans().incoming)?.objectIds).toEqual(["wall-003"]);
+  expect(marks(plans().target)).toEqual([]);
   expect(within(switcher).getByRole("button", { name: "Obergeschoss" })).toHaveAttribute(
     "aria-current",
     "true",
