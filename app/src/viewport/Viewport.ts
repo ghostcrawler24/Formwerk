@@ -365,9 +365,11 @@ export class Viewport {
     this.#resizeObserver =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
     this.#resizeObserver?.observe(host);
+    // The view it starts with is no change: a viewport mounted later, e.g. the result of a
+    // merge or a view back from full screen (#378), must not move the views coupled to it.
+    this.#reportedView = this.#view();
     this.#resize();
     this.#reportScale();
-    this.#reportedView = this.#view();
     live.set(host, this);
   }
 

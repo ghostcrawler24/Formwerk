@@ -13,7 +13,9 @@ import { findToolButton } from "./shellButtons";
 // Der aktuelle Eintrag ist in Liste und Grundriss markiert, ein Klick auf eine Zeile zeigt das
 // Bauteil, ein Klick auf ein Bauteil markiert seine Zeile. Ein gemeinsamer Storey-Wechsler und
 // ein gekoppelter Ausschnitt. Die Liste steht im Tab Merge des linken Panels, die Grundrisse im
-// Tab Merge in der Mitte (#377).
+// Tab Merge in der Mitte (#377). In Schritt 1 und 2 stehen Ziel und hereinkommend als
+// Splitscreen nebeneinander, danach ist das Ergebnis die große Ansicht links; jede Ansicht
+// wechselt oben rechts ins Vollbild und zurück (#378).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -136,6 +138,18 @@ function plans(): {
   };
 }
 
+/** The views of the tab by their names, in the order they stand. */
+function viewNames(): string[] {
+  return within(views())
+    .getAllByRole("group")
+    .map((view) => view.getAttribute("aria-label") ?? "");
+}
+
+/** The view `name` of the tab, e.g. „main (Ziel)“. */
+function view(name: string): HTMLElement {
+  return within(views()).getByRole("group", { name });
+}
+
 /** The marks of `plan` as `<ID> <change>`, ` grau` once confirmed. */
 function marks(plan: HTMLElement | null): string[] {
   return (viewportContent(plan!)?.marks ?? []).map(
@@ -163,7 +177,6 @@ test("the plans of the target and of the incoming branch are coloured against th
   expect(viewportContent(incoming)?.objectIds).toEqual(["wall-001"]);
   expect(marks(incoming)).toEqual(["wall-002 deleted"]);
   expect(result).toBeNull();
-  expect(within(views()).getByText("Das Ergebnis erscheint, wenn Schritt 1 und Schritt 2 fertig sind.")).toBeInTheDocument();
 
   // Kept, the deletion of main turns grey.
   fireEvent.click(within(list).getByRole("button", { name: "Alle behalten" }));
@@ -265,4 +278,52 @@ test("the Storey switcher of the tab shows the same Storey in all plans", async 
     "aria-current",
     "true",
   );
+});
+
+test("in step 1 and 2 target and incoming stand side by side, then the result is the large view; each view goes to full screen and back", async () => {
+  const list = await mergeOfTwoBranches(musterhausBackend());
+  await waitFor(() => expect(marks(plans().target)).toEqual(["wall-001 deleted"]));
+
+  // Splitscreen of the two branches, without room for a result that is not there yet.
+  expect(viewNames()).toEqual(["main (Ziel)", "variante (hereinkommend)"]);
+  expect(view("main (Ziel)").parentElement).toHaveClass("merge-plans-row--split");
+  expect(within(views()).queryByText(/Das Ergebnis erscheint/)).toBeNull();
+
+  // Full screen of the incoming branch: it alone fills the tab, its button leads back.
+  fireEvent.click(within(view("variante (hereinkommend)")).getByRole("button", { name: "Vollbild" }));
+  expect(viewNames()).toEqual(["variante (hereinkommend)"]);
+  expect(
+    viewportContent(within(view("variante (hereinkommend)")).getByRole("img"))?.highlightedIds,
+  ).toEqual(["wall-001"]);
+  fireEvent.click(
+    within(view("variante (hereinkommend)")).getByRole("button", { name: "Splitscreen" }),
+  );
+  expect(viewNames()).toEqual(["main (Ziel)", "variante (hereinkommend)"]);
+
+  // All answered: the result, large on the left, the two branches beside it.
+  fireEvent.click(within(list).getByRole("button", { name: "Alle behalten" }));
+  fireEvent.click(
+    await within(list).findByRole("button", { name: "Alle ohne Widerspruch übernehmen" }),
+  );
+  await waitFor(() => expect(plans().result).not.toBeNull());
+  expect(viewNames()).toEqual(["Ergebnis", "main (Ziel)", "variante (hereinkommend)"]);
+  expect(view("Ergebnis").parentElement).toHaveClass("merge-plans-row--result");
+
+  // Full screen of the result, zoomed there, back with Escape: the others show its view.
+  fireEvent.click(within(view("Ergebnis")).getByRole("button", { name: "Vollbild" }));
+  expect(viewNames()).toEqual(["Ergebnis"]);
+  const shown = (plan: HTMLElement | null) => {
+    const content = viewportContent(plan!)!;
+    return { centre: content.centre, pixelsPerMetre: content.pixelsPerMetre };
+  };
+  const alone = within(view("Ergebnis")).getByRole("img");
+  const before = shown(alone);
+  fireEvent.wheel(alone, { deltaY: 1000, ...clientPoint(alone, { x: 0, y: 0 }, before.centre) });
+  const zoomed = shown(alone);
+  expect(zoomed.pixelsPerMetre).toBeLessThan(before.pixelsPerMetre);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(viewNames()).toEqual(["Ergebnis", "main (Ziel)", "variante (hereinkommend)"]);
+  expect(shown(plans().result)).toEqual(zoomed);
+  expect(shown(plans().target)).toEqual(zoomed);
+  expect(shown(plans().incoming)).toEqual(zoomed);
 });

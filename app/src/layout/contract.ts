@@ -295,6 +295,9 @@ export type ActionIcon =
   | "ai-chat"
   | "history"
   | "panel"
+  // A view to full screen and back to the splitscreen (Merge, #378).
+  | "full-screen"
+  | "split-screen"
   | "layers"
   | "git"
   | "validation"

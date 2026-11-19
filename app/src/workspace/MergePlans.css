@@ -1,7 +1,9 @@
 /* The floor plans of the tab „Merge“ (#368): the Storey switcher in a row on top, below it
-   target, incoming and result side by side, each with its caption in its top left corner; the
-   result waits in a dashed frame until both steps are done. They fill the tab, whose list
-   stands in the left panel (#377). */
+   the views, each with its name in its top left corner and the button Vollbild/Splitscreen in
+   its top right one. In step 1 and 2 target and incoming share the width; then the result
+   takes two thirds on the left, target and incoming stand one above the other beside it; in
+   full screen one view takes all (#378). They fill the tab, whose list stands in the left
+   panel (#377). */
 .merge-plans {
   display: flex;
   flex: 1;
@@ -34,35 +36,61 @@
 
 .merge-plans-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: 1;
   gap: 6px;
   min-height: 240px;
 }
 
+.merge-plans-row--split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.merge-plans-row--result {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+/* The result, the first view, over the full height. */
+.merge-plans-row--result > .merge-plan:first-child {
+  grid-row: 1 / span 2;
+}
+
+.merge-plans-row--full {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .merge-plan {
   position: relative;
   min-width: 0;
+  min-height: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   overflow: hidden;
 }
 
-.merge-plan-caption {
+/* Over the plan: the name on the left, the button on the right; only the button takes clicks. */
+.merge-plan-head {
   position: absolute;
   top: 4px;
+  right: 4px;
   left: 6px;
-  font-size: 11px;
-  color: var(--dim);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   pointer-events: none;
 }
 
-.merge-plan-waiting {
+.merge-plan-caption {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.merge-plan-full {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-style: dashed;
-  padding: 12px;
-  color: var(--dim);
-  text-align: center;
+  padding: 2px;
+  pointer-events: auto;
 }

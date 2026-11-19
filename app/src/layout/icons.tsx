@@ -126,6 +126,10 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   ),
   // A window with a bar at its side (a panel without a symbol of its own).
   panel: <path d="M2.5 3.5h13v11h-13zM7 3.5v11" strokeLinejoin="round" />,
+  // Four corners pointing outwards (Vollbild, #378).
+  "full-screen": <path d="M2.5 6.5v-4h4M11.5 2.5h4v4M15.5 11.5v4h-4M6.5 15.5h-4v-4" />,
+  // A window split in two halves (Splitscreen, #378).
+  "split-screen": <path d="M2.5 3.5h13v11h-13zM9 3.5v11" strokeLinejoin="round" />,
   // Three sheets stacked (Ebenen).
   layers: <path d="M9 3l6.5 3.5L9 10 2.5 6.5zM2.5 9.5L9 13l6.5-3.5M2.5 12L9 15.5l6.5-3.5" strokeLinejoin="round" />,
   // Two branches that part and meet again, with a commit on each (panel Git, #357).
