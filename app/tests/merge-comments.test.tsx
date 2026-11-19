@@ -71,19 +71,19 @@ test("a Comment Thread both branches replied to is one row without host and come
   );
   const tab = screen.getByRole("region", { name: TAB });
   expect(rows(tab, "Schritt 1")).toEqual(["Kommentar comment-001 geändert (offen)"]);
-  // The reply of main is a new entry of `entries`, by its key.
+  // The reply of main is a new entry of `entries`, by its key, shown as the reply it is.
   expect(
     within(tab).getByRole("list", { name: "Parameter von comment-001" }),
-  ).toHaveTextContent(/^entries\.\S+: fehlt → author: Erika Mustermann/);
+  ).toHaveTextContent(/^Antwort von Erika Mustermann: Auf main nachgemessen$/);
 
   fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
   await within(tab).findByRole("list", { name: "Schritt 2" });
   expect(rows(tab, "Schritt 2")).toEqual(["Kommentar comment-001 geändert (offen)"]);
   const step2 = within(tab).getByRole("list", { name: "Schritt 2" });
   const parameters = within(step2).getByRole("list", { name: "Parameter von comment-001" });
-  expect(Array.from(parameters.children, (row) => row.textContent?.split(":")[0])).toEqual([
-    "resolved",
-    expect.stringMatching(/^entries\./),
+  expect(Array.from(parameters.children, (row) => row.textContent)).toEqual([
+    "Status: offen → erledigt",
+    "Antwort von Erika Mustermann: In variante geprüft",
   ]);
   expect(
     within(step2).queryByRole("list", { name: "Widersprüche von comment-001" }),
