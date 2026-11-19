@@ -128,7 +128,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss", "3D"]);
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss · main", "3D · main"]);
     await expectHistory({ undo: null, redo: null });
   });
 
@@ -152,7 +152,7 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     await dialog.waitForExist({ reverse: true });
     await expect
       .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
-      .toEqual(["Grundriss Untergeschoss", "Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
+      .toEqual(["Grundriss Untergeschoss · main", "Grundriss Erdgeschoss · main", "Grundriss Obergeschoss · main", "3D · main"]);
     await expectHistory({ undo: "Geschosse ändern", redo: null });
   });
 
@@ -323,10 +323,10 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
     await browser().$(".recent-project").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
     expect(await tabTitles()).toEqual([
-      "Grundriss Untergeschoss",
-      "Grundriss Erdgeschoss",
-      "Grundriss Obergeschoss",
-      "3D",
+      "Grundriss Untergeschoss · main",
+      "Grundriss Erdgeschoss · main",
+      "Grundriss Obergeschoss · main",
+      "3D · main",
     ]);
     await expectHistory({ undo: null, redo: null });
   });
@@ -407,7 +407,7 @@ function floorPlan(storey: string): ChainablePromiseElement {
 
 /** Opens the tab of the floor plan of `storey`, which shows it anew. */
 async function openFloorPlan(storey: string): Promise<WebdriverIO.Element> {
-  const tab = browser().$(`button.shell-tab=Grundriss ${storey}`);
+  const tab = browser().$(`button.shell-tab=Grundriss ${storey} · main`);
   await tab.click();
   expect(await tab.getAttribute("aria-selected")).toBe("true");
   const plan = floorPlan(storey);

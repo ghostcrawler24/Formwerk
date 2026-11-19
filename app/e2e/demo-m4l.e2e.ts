@@ -144,7 +144,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss", "3D"]);
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Erdgeschoss · main", "3D · main"]);
     await expectHistory({ undo: null, redo: null });
   });
 
@@ -188,13 +188,13 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await dialog.waitForExist({ reverse: true });
     await expect
       .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
-      .toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
+      .toEqual(["Grundriss Erdgeschoss · main", "Grundriss Obergeschoss · main", "3D · main"]);
     await expectHistory({ undo: "Geschosse ändern", redo: null });
   });
 
   await step("the × of the tab „Grundriss Erdgeschoss“ closes it; the Storey switcher in the floor plan of the Obergeschoss opens it again", async () => {
-    await browser().$('button[aria-label="Grundriss Erdgeschoss schließen"]').click();
-    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Obergeschoss", "3D"]);
+    await browser().$('button[aria-label="Grundriss Erdgeschoss · main schließen"]').click();
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual(["Grundriss Obergeschoss · main", "3D · main"]);
     await floorPlan("Obergeschoss").waitForDisplayed();
     const switcher = browser().$('nav[aria-label="Geschoss wechseln"]');
     expect(await switcher.$$("button").map((button) => button.getText())).toEqual([
@@ -205,8 +205,8 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await switcher.$("button=Erdgeschoss").click();
     await expect
       .poll(tabTitles, { timeout: WAIT_TIMEOUT_MS })
-      .toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss", "3D"]);
-    const tab = browser().$("button.shell-tab=Grundriss Erdgeschoss");
+      .toEqual(["Grundriss Erdgeschoss · main", "Grundriss Obergeschoss · main", "3D · main"]);
+    const tab = browser().$("button.shell-tab=Grundriss Erdgeschoss · main");
     expect(await tab.getAttribute("aria-selected")).toBe("true");
     await floorPlan("Erdgeschoss").waitForDisplayed();
   });
