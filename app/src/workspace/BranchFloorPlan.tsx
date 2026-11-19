@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   CompareScene,
+  ModelBranch,
   ObjectParameter,
   ParameterDefinition,
   ProjectStorey,
@@ -17,7 +18,7 @@ import {
   type ViewportDrag,
   type ViewportPointer,
 } from "../viewport";
-import { useBranchReload, useCurrentBranch, useReturnWhenDeleted } from "./BranchFollow";
+import { currentBranch, useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
 import { branchColour, branchViewTitle } from "./BranchViews";
 import type { ChangeHandler } from "./Changes";
 import { CHANGES_PANEL } from "./ChangesPanel";
@@ -29,7 +30,7 @@ import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { requestBranchSwitch } from "./GitBranches";
 import type { InputAids } from "./InputAids";
 import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
-import { OverlayChoice, useOverlayBranches, useOverlays } from "./Overlays";
+import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import type { PointerField } from "./PointerField";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
@@ -81,6 +82,7 @@ export function BranchFloorPlan({
   aids,
   reload,
   handleChange,
+  branches,
   overlaid,
   seenBranches,
   onOverlaidChange,
@@ -95,6 +97,8 @@ export function BranchFloorPlan({
   aids: InputAids;
   reload: unknown;
   handleChange: ChangeHandler;
+  /** The Model Branches of the project, empty until the core answered. */
+  branches: readonly ModelBranch[];
   /** The branches the view overlays, the colours' order and the change, as in {@link FloorPlan}. */
   overlaid: readonly string[];
   seenBranches: readonly string[];
@@ -110,7 +114,7 @@ export function BranchFloorPlan({
   const backend = useBackend();
   const contract = useLayoutContract();
   const loadAgain = useBranchReload(reload);
-  const target = useCurrentBranch(loadAgain);
+  const target = currentBranch(branches);
   const isCurrent = target === branch;
   useReturnWhenDeleted(branch, floorPlanId(storey.id));
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
@@ -137,7 +141,6 @@ export function BranchFloorPlan({
   const scene = loaded ?? empty;
 
   const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
-  const overlayBranches = useOverlayBranches(branch, reload);
   const tools = useReadOnlyTools({ scene, aids });
   useBranchWallInfobox({ branch, selection: tools.selection, walls: scene.walls });
   const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
@@ -223,7 +226,7 @@ export function BranchFloorPlan({
           />
         </CompareSwitch>
         <OverlayChoice
-          branches={overlayBranches}
+          branches={overlayBranches(branches, branch)}
           overlaid={overlaid}
           colourOf={(other) => branchColour(seenBranches, other)}
           onChange={onOverlaidChange}

@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 
 import type {
+  BackendClient,
   CompareBase,
   CompareModelScene,
   CompareScene,
+  ErrorMessage,
   ProjectState,
+  Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportCompareColours } from "../viewport";
-import { onModelCommitted } from "./ModelCommitDialog";
+import { useModelCommits } from "./BranchFollow";
 import { DEFAULT_WORK_ENVIRONMENT } from "./WorkEnvironment";
 
 /**
@@ -76,57 +79,23 @@ export interface CompareRequest extends Compared {
   readonly storeyId: string;
 }
 
-/** Counts the Model Commits made, which compare anew: they change the base, not the project. */
-function useModelCommits(): number {
-  const [commits, setCommits] = useState(0);
-  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
-  return commits;
-}
-
 /**
  * The Compare Mode of the floor plans in `requests` (#386), each compared by the core with its
- * base (#394), by the key of its request; anew with every new `project` (every change,
- * Rückgängig and Wiederholen) and after every Model Commit, which changes the base but no
- * project state. Without a floor plan comparing it asks the core nothing. A floor plan the core
- * cannot compare, e.g. of a Storey just deleted, is missing.
+ * base (#394), by the key of its request; see {@link useCompared}. A floor plan the core cannot
+ * compare, e.g. of a Storey just deleted, is missing.
  */
 export function useComparisons(
   project: ProjectState,
   requests: readonly CompareRequest[],
 ): ReadonlyMap<string, CompareScene & Compared> {
-  const backend = useBackend();
-  const [comparisons, setComparisons] = useState<ReadonlyMap<string, CompareScene & Compared>>(
-    () => new Map(),
-  );
-  const commits = useModelCommits();
-  useEffect(() => {
-    if (requests.length === 0) {
-      setComparisons((was) => (was.size === 0 ? was : new Map()));
-      return;
-    }
-    // Only the answers for the newest state count.
-    let current = true;
-    void Promise.all(
-      requests.map(({ storeyId, base, branch }) => backend.compareScene(storeyId, base, branch)),
-    ).then((results) => {
-      if (current) {
-        setComparisons(
-          new Map(
-            requests.flatMap(({ key, base, branch }, index) => {
-              const result = results[index];
-              return result.status === "ok"
-                ? [[key, { ...result.data, base, branch }] as const]
-                : [];
-            }),
-          ),
-        );
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, project, requests, commits]);
-  return comparisons;
+  return useCompared(project, requests, compareFloorPlan);
+}
+
+function compareFloorPlan(
+  backend: BackendClient,
+  { storeyId, base, branch }: CompareRequest,
+): Promise<Result<CompareScene, ErrorMessage>> {
+  return backend.compareScene(storeyId, base, branch);
 }
 
 /**
@@ -139,17 +108,38 @@ export interface ModelCompareRequest extends Compared {
 
 /**
  * The Compare Mode of the 3D views in `requests` (#390), each compared by the core with its
- * base (#394) for all Storeys, by the key of its request; anew with every new `project` and
- * after every Model Commit, as {@link useComparisons}. Missing until the core answers.
+ * base (#394) for all Storeys, by the key of its request; see {@link useCompared}.
  */
 export function useModelComparisons(
   project: ProjectState,
   requests: readonly ModelCompareRequest[],
 ): ReadonlyMap<string, CompareModelScene & Compared> {
+  return useCompared(project, requests, compareModel);
+}
+
+function compareModel(
+  backend: BackendClient,
+  { base, branch }: ModelCompareRequest,
+): Promise<Result<CompareModelScene, ErrorMessage>> {
+  return backend.compareModelScene(base, branch);
+}
+
+/**
+ * The answers of the core to `requests`, each asked with `compare` (the same function on every
+ * render), by the key of its request: anew with every new `project` (every change, Rückgängig
+ * and Wiederholen) and after every Model Commit, which changes the base but no project state.
+ * Without a request it asks the core nothing; a request the core refuses is missing, and until
+ * it answers, so is every one.
+ */
+function useCompared<Request extends Compared & { readonly key: string }, Scene>(
+  project: ProjectState,
+  requests: readonly Request[],
+  compare: (backend: BackendClient, request: Request) => Promise<Result<Scene, ErrorMessage>>,
+): ReadonlyMap<string, Scene & Compared> {
   const backend = useBackend();
-  const [comparisons, setComparisons] = useState<
-    ReadonlyMap<string, CompareModelScene & Compared>
-  >(() => new Map());
+  const [comparisons, setComparisons] = useState<ReadonlyMap<string, Scene & Compared>>(
+    () => new Map(),
+  );
   const commits = useModelCommits();
   useEffect(() => {
     if (requests.length === 0) {
@@ -158,9 +148,7 @@ export function useModelComparisons(
     }
     // Only the answers for the newest state count.
     let current = true;
-    void Promise.all(
-      requests.map(({ base, branch }) => backend.compareModelScene(base, branch)),
-    ).then((results) => {
+    void Promise.all(requests.map((request) => compare(backend, request))).then((results) => {
       if (current) {
         setComparisons(
           new Map(
@@ -177,6 +165,6 @@ export function useModelComparisons(
     return () => {
       current = false;
     };
-  }, [backend, project, requests, commits]);
+  }, [backend, project, requests, commits, compare]);
   return comparisons;
 }

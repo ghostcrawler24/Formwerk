@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { AllStoreysScene, CompareModelScene } from "../backend/BackendClient";
+import type { AllStoreysScene, CompareModelScene, ModelBranch } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -10,7 +10,7 @@ import {
   type ViewportPointerStyle,
 } from "../viewport";
 import { ReadOnlyBand } from "./BranchFloorPlan";
-import { useBranchReload, useCurrentBranch, useReturnWhenDeleted } from "./BranchFollow";
+import { currentBranch, useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
 import { branchThreeDTitle } from "./BranchViews";
 import { CHANGES_PANEL } from "./ChangesPanel";
 import { CompareChoice } from "./CompareChoice";
@@ -41,6 +41,7 @@ import "./BranchFloorPlan.css";
  */
 export function BranchThreeDView({
   branch,
+  branches,
   reload,
   pointerStyle,
   compareColors,
@@ -51,6 +52,8 @@ export function BranchThreeDView({
   onCompareSettingsChange,
 }: {
   branch: string;
+  /** The Model Branches of the project, empty until the core answered. */
+  branches: readonly ModelBranch[];
   reload: unknown;
   pointerStyle: ViewportPointerStyle;
   /** The colours of the Compare Mode, from the working environment (#391). */
@@ -66,7 +69,7 @@ export function BranchThreeDView({
   const backend = useBackend();
   const contract = useLayoutContract();
   const loadAgain = useBranchReload(reload);
-  const isCurrent = useCurrentBranch(loadAgain) === branch;
+  const isCurrent = currentBranch(branches) === branch;
   useReturnWhenDeleted(branch, THREE_D_VIEW);
   const [loaded, setLoaded] = useState<AllStoreysScene | null>(null);
   // Why the core gives no 3D view, e.g. a branch deleted meanwhile.

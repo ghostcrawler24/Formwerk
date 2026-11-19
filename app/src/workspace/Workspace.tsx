@@ -5,6 +5,7 @@ import type {
   CompareScene,
   CompareBase,
   MergeState,
+  ModelBranch,
   ProjectDiagnostic,
   ProjectState,
   RenovationFilter,
@@ -18,6 +19,7 @@ import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { BranchFloorPlan } from "./BranchFloorPlan";
+import { useBranchReload, useModelBranches } from "./BranchFollow";
 import {
   branchColour,
   branchThreeDId,
@@ -68,7 +70,7 @@ import {
   SURFACE_CATALOG_TITLE,
   SurfaceCatalogPanel,
 } from "./SurfaceCatalogPanel";
-import { ShownView, type ShownHandler, type ViewKind } from "./ShownView";
+import { ShownView, type ShownHandler, type ShownViewInfo, type ViewKind } from "./ShownView";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
 import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
@@ -228,32 +230,29 @@ export function Workspace({
     },
     [compareSettingsOf],
   );
-  // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
-  const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
-  // The kind of the view shown last, for „View auf Branch öffnen“ (#393), and the branch of the
-  // view shown when it is one only to look at, for the panel „Kommentare“.
+  // The view shown (#393): the branch of a view only to look at for the panel „Kommentare“.
+  const [shownView, setShownView] = useState<ShownViewInfo | null>(null);
+  const shownBranch = shownView?.branch ?? null;
+  // The kind of the view shown last, for „View auf Branch öffnen“ (#393), and the floor plan
+  // of the current branch shown last, for F2 in 3D and its Markierungsbereich there.
   const [shownKind, setShownKind] = useState<ViewKind>("floor-plan");
-  const [shownBranch, setShownBranch] = useState<string | null>(null);
-  const viewShown = useCallback<ShownHandler>((kind, branch) => {
-    if (kind !== null) {
-      setShownKind(kind);
+  const [lastFloorPlan, setLastFloorPlan] = useState<ShownViewInfo | null>(null);
+  const viewShown = useCallback<ShownHandler>((view) => {
+    setShownView(view);
+    if (view === null) {
+      return;
     }
-    setShownBranch(branch);
+    setShownKind(view.kind);
+    if (view.kind === "floor-plan" && view.branch === null) {
+      setLastFloorPlan(view);
+    }
   }, []);
-  const viewSwitch = useMemo(
-    (): ViewSwitch => ({
-      floorPlanShown: (id) => {
-        setLastFloorPlan(id);
-        setShownKind("floor-plan");
-      },
-      lastFloorPlan: () => lastFloorPlan,
-    }),
-    [lastFloorPlan],
-  );
+  const lastFloorPlanId = lastFloorPlan?.id ?? null;
+  const lastFloorPlanTab = useCallback(() => lastFloorPlanId, [lastFloorPlanId]);
   // The Storey of that floor plan and what touches its Markierungsbereich, which 3D shows:
   // with „einfach“ the components of that Storey, with „alle Geschosse“ those of every one.
   const lastStoreyId =
-    project.storeys.find((storey) => floorPlanId(storey.id) === lastFloorPlan)?.id ?? null;
+    project.storeys.find((storey) => storey.id === lastFloorPlan?.storeyId)?.id ?? null;
   const lastMarquee = lastStoreyId === null ? null : (marquees.get(lastStoreyId) ?? null);
   const markedInThreeD = useMemo(
     () =>
@@ -267,6 +266,9 @@ export function Workspace({
           ),
     [project, lastStoreyId, lastMarquee],
   );
+  // The Model Branches, for every view: which is the current one, which a view overlays (#392)
+  // and compares with (#394); anew with every new state and every Model Commit.
+  const branches = useModelBranches(useBranchReload(project));
   // The views on other Model Branches (#385), each in a tab of its own, only to look at; and the
   // branches in the order they first appeared in one, for their colours. Both for the session.
   const [branchViews, setBranchViews] = useState<readonly BranchView[]>([]);
@@ -457,7 +459,7 @@ export function Workspace({
         showToast,
         cancelInputSignal,
         cancelInput,
-        viewSwitch,
+        lastFloorPlan: lastFloorPlanTab,
         viewShown,
         shownBranch,
         threeDMode,
@@ -486,6 +488,7 @@ export function Workspace({
         abortMerge,
         branchViews,
         branchThreeDs,
+        branches,
         seenBranches,
         openBranchView,
         closeView,
@@ -509,7 +512,7 @@ export function Workspace({
       showToast,
       cancelInputSignal,
       cancelInput,
-      viewSwitch,
+      lastFloorPlanTab,
       viewShown,
       shownBranch,
       threeDMode,
@@ -531,6 +534,7 @@ export function Workspace({
       abortMerge,
       branchViews,
       branchThreeDs,
+      branches,
       seenBranches,
       openBranchView,
       closeView,
@@ -569,7 +573,7 @@ export function Workspace({
  * project as props,
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
- * floor plans to drop a begun input; `cancelInput` gives the next one. `viewSwitch` keeps
+ * floor plans to drop a begun input; `cancelInput` gives the next one. `lastFloorPlan` gives
  * the floor plan shown last, to which F2 in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
@@ -609,7 +613,7 @@ function workspaceRegistrations({
   showToast,
   cancelInputSignal,
   cancelInput,
-  viewSwitch,
+  lastFloorPlan,
   viewShown,
   shownBranch,
   threeDMode,
@@ -634,6 +638,7 @@ function workspaceRegistrations({
   abortMerge,
   branchViews,
   branchThreeDs,
+  branches,
   seenBranches,
   openBranchView,
   closeView,
@@ -656,7 +661,8 @@ function workspaceRegistrations({
   showToast: (message: string) => void;
   cancelInputSignal: number;
   cancelInput: () => void;
-  viewSwitch: ViewSwitch;
+  /** The ID of the tab of the floor plan shown last, to which F2 in 3D goes back. */
+  lastFloorPlan: () => string | null;
   viewShown: ShownHandler;
   shownBranch: string | null;
   threeDMode: ModelDisplayMode;
@@ -682,6 +688,8 @@ function workspaceRegistrations({
   abortMerge: () => void;
   branchViews: readonly BranchView[];
   branchThreeDs: readonly string[];
+  /** The Model Branches of the project, empty until the core answered. */
+  branches: readonly ModelBranch[];
   seenBranches: readonly string[];
   openBranchView: (branch: string) => string | null;
   closeView: (viewId: string) => void;
@@ -731,42 +739,51 @@ function workspaceRegistrations({
         // overlaid branches (#392).
         onClose: () => closeView(floorPlanId(storey.id)),
         component: (
-          <FloorPlanTab id={floorPlanId(storey.id)} onShown={viewSwitch.floorPlanShown}>
-            <FloorPlan
-              storey={storey}
-              storeys={project.storeys}
-              scene={sceneOf(project, storey.id)}
-              sceneBelow={sceneBelow(project, storey)}
-              cancelInputSignal={cancelInputSignal}
-              aids={inputAids}
-              onUserOriginChange={(userOrigin) =>
-                setInputAids((aids) => ({ ...aids, userOrigin }))
-              }
-              handleChange={handleChange}
-              onChanged={onChanged}
-              lineWeight={lineWeights.get(storey.id) ?? "pen"}
-              onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
-              selectionTargets={selectionTargets}
-              penSets={project.penSets ?? []}
-              onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
-              renovationFilter={renovationFilter}
-              onRenovationFilterChange={chooseRenovationFilter}
-              paperScale={paperScales.get(floorPlanId(storey.id)) ?? DEFAULT_PAPER_SCALE}
-              onPaperScaleChange={(paperScale) => setPaperScale(floorPlanId(storey.id), paperScale)}
-              comparing={comparing.has(floorPlanId(storey.id))}
-              comparison={comparisons.get(floorPlanId(storey.id)) ?? null}
-              onCompareChange={(on) => setComparing(floorPlanId(storey.id), on)}
-              project={project}
-              onShowThread={showThread}
-              overlaid={overlaid.get(floorPlanId(storey.id)) ?? NO_BRANCHES}
-              seenBranches={seenBranches}
-              onOverlaidChange={(branches) => setOverlaidOf(floorPlanId(storey.id), branches)}
-              compareSettings={compareSettingsOf(floorPlanId(storey.id))}
-              onCompareSettingsChange={(settings) =>
-                setCompareSettings(floorPlanId(storey.id), settings)
-              }
-            />
-          </FloorPlanTab>
+          <ShownView
+            id={floorPlanId(storey.id)}
+            kind="floor-plan"
+            storeyId={storey.id}
+            branch={null}
+            onShown={viewShown}
+          >
+            <FloorPlanTab>
+              <FloorPlan
+                storey={storey}
+                storeys={project.storeys}
+                scene={sceneOf(project, storey.id)}
+                sceneBelow={sceneBelow(project, storey)}
+                cancelInputSignal={cancelInputSignal}
+                aids={inputAids}
+                onUserOriginChange={(userOrigin) =>
+                  setInputAids((aids) => ({ ...aids, userOrigin }))
+                }
+                handleChange={handleChange}
+                onChanged={onChanged}
+                lineWeight={lineWeights.get(storey.id) ?? "pen"}
+                onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
+                selectionTargets={selectionTargets}
+                penSets={project.penSets ?? []}
+                onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
+                renovationFilter={renovationFilter}
+                onRenovationFilterChange={chooseRenovationFilter}
+                paperScale={paperScales.get(floorPlanId(storey.id)) ?? DEFAULT_PAPER_SCALE}
+                onPaperScaleChange={(paperScale) => setPaperScale(floorPlanId(storey.id), paperScale)}
+                comparing={comparing.has(floorPlanId(storey.id))}
+                comparison={comparisons.get(floorPlanId(storey.id)) ?? null}
+                onCompareChange={(on) => setComparing(floorPlanId(storey.id), on)}
+                project={project}
+                onShowThread={showThread}
+                branches={branches}
+                overlaid={overlaid.get(floorPlanId(storey.id)) ?? NO_BRANCHES}
+                seenBranches={seenBranches}
+                onOverlaidChange={(branches) => setOverlaidOf(floorPlanId(storey.id), branches)}
+                compareSettings={compareSettingsOf(floorPlanId(storey.id))}
+                onCompareSettingsChange={(settings) =>
+                  setCompareSettings(floorPlanId(storey.id), settings)
+                }
+              />
+            </FloorPlanTab>
+          </ShownView>
         ),
       }),
     ),
@@ -783,13 +800,20 @@ function workspaceRegistrations({
               accent: branchColour(seenBranches, view.branch),
               onClose: () => closeView(branchViewId(view)),
               component: (
-                <ShownView kind="floor-plan" branch={view.branch} onShown={viewShown}>
+                <ShownView
+                  id={branchViewId(view)}
+                  kind="floor-plan"
+                  storeyId={view.storeyId}
+                  branch={view.branch}
+                  onShown={viewShown}
+                >
                   <BranchFloorPlan
                     storey={storey}
                     branch={view.branch}
                     aids={inputAids}
                     reload={project}
                     handleChange={handleChange}
+                    branches={branches}
                     overlaid={overlaid.get(branchViewId(view)) ?? NO_BRANCHES}
                     seenBranches={seenBranches}
                     onOverlaidChange={(branches) => setOverlaidOf(branchViewId(view), branches)}
@@ -815,9 +839,16 @@ function workspaceRegistrations({
         accent: branchColour(seenBranches, branch),
         onClose: () => closeView(branchThreeDId(branch)),
         component: (
-          <ShownView kind="3d" branch={branch} onShown={viewShown}>
+          <ShownView
+            id={branchThreeDId(branch)}
+            kind="3d"
+            storeyId={null}
+            branch={branch}
+            onShown={viewShown}
+          >
             <BranchThreeDView
               branch={branch}
+              branches={branches}
               reload={project}
               pointerStyle={inputAids.environment.pointer.style}
               compareColors={inputAids.environment.compareColors}
@@ -860,10 +891,16 @@ function workspaceRegistrations({
       // Closing the tab ends its Compare Mode (#390), as that of a floor plan.
       onClose: () => closeView(THREE_D_VIEW),
       component: (
-        <ShownView kind="3d" branch={null} onShown={viewShown}>
+        <ShownView
+          id={THREE_D_VIEW}
+          kind="3d"
+          storeyId={null}
+          branch={null}
+          onShown={viewShown}
+        >
           <ThreeDView
             scene={project.allStoreysScene}
-            lastFloorPlan={viewSwitch.lastFloorPlan}
+            lastFloorPlan={lastFloorPlan}
             displayMode={threeDMode}
             onDisplayModeChange={setThreeDMode}
             pointerStyle={inputAids.environment.pointer.style}
@@ -1070,12 +1107,6 @@ function workspaceRegistrations({
 
 /** The tab of the right side with the KI-Chat and the Bauteil-Liste (#235). */
 const AI_TAB = "KI";
-
-/** Which floor plan was shown last: each floor plan tells it when shown, 3D asks it. */
-interface ViewSwitch {
-  floorPlanShown: (id: string) => void;
-  lastFloorPlan: () => string | null;
-}
 
 /**
  * The counters of the status bar, „n Fehler · m Warnungen“ (with „1 Warnung“ for a single

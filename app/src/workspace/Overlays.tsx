@@ -7,30 +7,15 @@ import { branchColour } from "./BranchViews";
 import "./Overlays.css";
 
 /**
- * The Model Branches a view can overlay (#392): those with a commit, bar `own`, the branch the
- * view shows (`null`: the current one), by name. Read anew with every new `reload`.
+ * The Model Branches a view can overlay (#392): those of `branches` with a commit, bar `own`, the
+ * branch the view shows (`null`: the current one), by name.
  */
-export function useOverlayBranches(own: string | null, reload: unknown): readonly string[] {
-  const backend = useBackend();
-  const [branches, setBranches] = useState<readonly ModelBranch[]>([]);
-  useEffect(() => {
-    let current = true;
-    void backend.branches().then((result) => {
-      if (current && result.status === "ok") {
-        setBranches(result.data);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, reload]);
-  return useMemo(() => {
-    const shown = own ?? branches.find((branch) => branch.current)?.name ?? null;
-    return branches
-      .filter((branch) => branch.commitId !== null && branch.name !== shown)
-      .map((branch) => branch.name)
-      .sort((a, b) => a.localeCompare(b));
-  }, [branches, own]);
+export function overlayBranches(branches: readonly ModelBranch[], own: string | null): string[] {
+  const shown = own ?? branches.find((branch) => branch.current)?.name ?? null;
+  return branches
+    .filter((branch) => branch.commitId !== null && branch.name !== shown)
+    .map((branch) => branch.name)
+    .sort((a, b) => a.localeCompare(b));
 }
 
 /**

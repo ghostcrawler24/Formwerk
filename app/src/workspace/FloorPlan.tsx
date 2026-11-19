@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 
 import type {
   CompareScene,
+  ModelBranch,
   ProjectPenSet,
   RenovationFilter,
   ProjectState,
@@ -28,7 +29,7 @@ import { compareCaption, type Compared, type CompareSettings } from "./CompareMo
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
-import { OverlayChoice, useOverlayBranches, useOverlays } from "./Overlays";
+import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
@@ -125,6 +126,7 @@ export function FloorPlan({
   onCompareChange,
   project,
   onShowThread,
+  branches,
   overlaid,
   seenBranches,
   onOverlaidChange,
@@ -164,6 +166,8 @@ export function FloorPlan({
   project: ProjectState;
   /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
   onShowThread: (threadId: string) => void;
+  /** The Model Branches of the project, to overlay (#392) and compare with (#394). */
+  branches: readonly ModelBranch[];
   /**
    * The Model Branches the plan overlays (#392), which the caller keeps for the tab, in the
    * order they were chosen, and `seenBranches` the branches in the order they first appeared
@@ -307,7 +311,6 @@ export function FloorPlan({
     seen: seenBranches,
     reload: scene,
   });
-  const overlayBranches = useOverlayBranches(null, scene);
   // Where the last right click was on the screen, and where the context menu is open.
   const rightClick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -332,7 +335,7 @@ export function FloorPlan({
           />
         </CompareSwitch>
         <OverlayChoice
-          branches={overlayBranches}
+          branches={overlayBranches(branches, null)}
           overlaid={overlaid}
           colourOf={(branch) => branchColour(seenBranches, branch)}
           onChange={onOverlaidChange}

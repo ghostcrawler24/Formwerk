@@ -241,22 +241,12 @@ export function ThreeDView({
 }
 
 /**
- * A floor plan as a tab: while it is shown, it is the floor plan shown last (`onShown`
- * gets its tab's `id`), and F3 switches to 3D, as in Archicad; F2, the key of the floor
- * plan, does nothing here. Tab belongs to the tools: it steps through the components under
- * the pointer (see `StepThrough.ts`).
+ * A floor plan as a tab: F3 switches to 3D, as in Archicad; F2, the key of the floor plan,
+ * does nothing here. Tab belongs to the tools: it steps through the components under the
+ * pointer (see `StepThrough.ts`). That it is shown it tells with `ShownView`.
  */
-export function FloorPlanTab({
-  id,
-  onShown,
-  children,
-}: {
-  id: string;
-  onShown: (id: string) => void;
-  children: ReactNode;
-}) {
+export function FloorPlanTab({ children }: { children: ReactNode }) {
   const contract = useLayoutContract();
-  useEffect(() => onShown(id), [id, onShown]);
   useShortcuts({ F3: () => contract.openTab(THREE_D_VIEW), F2: () => {} });
   return children;
 }
