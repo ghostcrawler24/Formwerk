@@ -278,7 +278,7 @@ impl Orchestrator {
 }
 
 fn keep_error(folder: &Path, error: &std::io::Error) -> OrchestratorError {
-    OrchestratorError::VersionControl {
+    OrchestratorError::ProjectFile {
         message: format!(
             "Die Provenance-Dateien in {} ließen sich nicht erhalten: {error}",
             folder.display()

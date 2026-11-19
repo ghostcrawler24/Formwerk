@@ -30,6 +30,9 @@ pub enum OrchestratorError {
     /// Version control failed. A project created before stays on disk, but is not open; a
     /// Model Commit was not made.
     VersionControl { message: String },
+    /// A file of the project folder the orchestrator handles itself, e.g. a Provenance Log
+    /// kept over „Verwerfen“, could not be read or written; `message` says which.
+    ProjectFile { message: String },
     /// A Model Commit needs a title; an empty one or one of only spaces was given.
     EmptyCommitMessage,
     /// The project has Validation Errors, so no Model Commit was made.
@@ -91,9 +94,9 @@ impl fmt::Display for OrchestratorError {
                 missing_verb(missing_records)
             ),
             Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
-            Self::ProjectKernel { message } | Self::VersionControl { message } => {
-                formatter.write_str(message)
-            }
+            Self::ProjectKernel { message }
+            | Self::VersionControl { message }
+            | Self::ProjectFile { message } => formatter.write_str(message),
             Self::EmptyCommitMessage => {
                 formatter.write_str("Ein Model Commit braucht einen Titel.")
             }
