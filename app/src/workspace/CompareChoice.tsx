@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { CompareBase, HistoryCommit, ModelBranch } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { SymbolButton } from "../layout/SymbolButton";
 import type { CompareSettings } from "./CompareMode";
 import { HISTORY_PAGE_SIZE } from "./GitHistory";
 
@@ -9,7 +10,7 @@ import { HISTORY_PAGE_SIZE } from "./GitHistory";
  * What the head of a view in the Compare Mode chooses beside the switch *Vergleich* (#394): the
  * base, „Basis“, of „Letzter Commit“ (the standard), those of `branches` with a commit under
  * „Branch…“ and the first {@link HISTORY_PAGE_SIZE} commits of the history under „Commit…“; and
- * the switch „Geändert violett“, pressed while a changed component shows only its new state in
+ * the switch „Geändert violett“ (a symbol with its tooltip), pressed while a changed component shows only its new state in
  * violet instead of old and new overlaid. Both go to `onChange`. The commits load anew with
  * every `reload` (a new state of the project) while it is there.
  */
@@ -60,15 +61,15 @@ export function CompareChoice({
           {chosenCommit !== null && <option value={chosen}>{chosenCommit.slice(0, 7)}</option>}
         </optgroup>
       </select>
-      <button
-        type="button"
-        className="btn"
-        aria-pressed={!settings.changedAsOverlay}
+      <SymbolButton
+        icon="changed-violet"
+        name="Geändert violett"
         title="Geändert violett: geänderte Bauteile nur im neuen Stand, violett (sonst alt und neu überlagert)"
+        pressed={!settings.changedAsOverlay}
+        size={16}
+        className="btn view-head-symbol"
         onClick={() => onChange({ ...settings, changedAsOverlay: !settings.changedAsOverlay })}
-      >
-        Geändert violett
-      </button>
+      />
     </>
   );
 }

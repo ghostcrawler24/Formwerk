@@ -395,6 +395,20 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M6.5 8.5h5M6.5 11h5" strokeLinejoin="round" />
   ),
   // The same sheet with a plus (Neue Notiz, #384).
+  // The switch „Vergleich“ in the head of a view (#386): a plan over its dashed base.
+  compare: (
+    <>
+      <path d="M2.5 4.5h8v8h-8z" strokeLinejoin="round" />
+      <path d="M7.5 6.5h8v8h-8z" strokeDasharray="2 1.5" strokeLinejoin="round" />
+    </>
+  ),
+  // „Geändert violett“ (#394): a changed component only in its new state, filled.
+  "changed-violet": (
+    <>
+      <path d="M3 6h12v6H3z" fill="currentColor" fillOpacity="0.35" strokeLinejoin="round" />
+      <path d="M6 3.5l1.5 1.5M12 3.5L10.5 5" />
+    </>
+  ),
   "new-note": (
     <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M9 7.5v5M6.5 10h5" strokeLinejoin="round" />
   ),

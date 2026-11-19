@@ -10,3 +10,10 @@
   background: var(--panel);
   font-size: 12px;
 }
+
+/* A switch of the head as a symbol (#394), e.g. „Vergleich“: as high as the text buttons. */
+.view-head-symbol {
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+}

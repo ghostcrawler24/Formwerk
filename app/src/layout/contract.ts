@@ -373,7 +373,9 @@ export type ActionIcon =
   | "comments"
   // The panel *Notizblock* and its button *Neue Notiz* (#384).
   | "notes"
-  | "new-note";
+  | "new-note"
+  | "compare"
+  | "changed-violet";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

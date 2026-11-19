@@ -360,6 +360,20 @@ test("a view on another branch compares only with the current branch or a commit
   );
 });
 
+test("„Vergleich“, „Geändert violett“ and „Notizblock“ in the head are symbols with a tooltip", async () => {
+  const backend = musterhausBackend();
+  const plan = await twoBranches(backend);
+  fireEvent.click(compareSwitch(plan));
+  await violetSwitch(plan);
+  const tab = screen.getByRole("tabpanel", { name: "Grundriss Erdgeschoss · main" });
+
+  for (const name of ["Vergleich", "Geändert violett", "Notizblock"]) {
+    const button = within(tab).getByRole("button", { name });
+    expect(button.textContent).toBe("");
+    expect(button.getAttribute("title")).toMatch(new RegExp(`^${name}`));
+  }
+});
+
 /** The note of the panel „Änderungen“ that the view shown changed nothing, once it is there. */
 async function noChanges(): Promise<HTMLElement> {
   const panel = await screen.findByRole("region", { name: "Änderungen" });

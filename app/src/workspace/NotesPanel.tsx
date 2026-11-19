@@ -21,21 +21,22 @@ export const NOTES_PANEL = "notes";
 export const NOTES_TITLE = "Notizblock";
 
 /**
- * The button *Notizblock* in the head of a view in the Compare Mode (#396): pressed while the
- * panel is shown, a click shows or hides it, like its switch in the title bar.
+ * The button *Notizblock* in the head of a view in the Compare Mode (#396), a symbol with its
+ * tooltip: pressed while the panel is shown, a click shows or hides it, like its switch in the
+ * title bar.
  */
 export function NotesSwitch() {
   const { shown, toggle } = usePanelToggle(NOTES_PANEL);
   return (
-    <button
-      type="button"
-      className="btn"
-      aria-pressed={shown}
+    <SymbolButton
+      icon="notes"
+      name={NOTES_TITLE}
       title="Notizblock ein- und ausblenden"
+      pressed={shown}
+      size={16}
+      className="btn view-head-symbol"
       onClick={toggle}
-    >
-      {NOTES_TITLE}
-    </button>
+    />
   );
 }
 
