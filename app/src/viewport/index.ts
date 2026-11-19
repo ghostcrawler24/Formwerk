@@ -22,6 +22,7 @@ export {
   type ViewportCompareMark,
   type ViewportComparison,
   type ViewportComparisonContent,
+  type ViewportModelComparison,
 } from "./Comparison";
 export {
   type ViewportProposal,

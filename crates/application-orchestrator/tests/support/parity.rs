@@ -18,8 +18,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, CommentThread, CompareScene, ErrorMessage, HistoryCommit, MergeModelScene,
-    MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator, ProjectState,
+    ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
+    MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator,
+    ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -145,6 +146,13 @@ fn play(
         return orchestrator
             .compare_scene(&arg::<String>(args, 0))
             .map(|compared| compare_scene_view(&compared))
+            .map_err(ErrorMessage::from);
+    }
+    // The Compare Mode of the 3D view (#390), likewise.
+    if method == "compareModelScene" {
+        return orchestrator
+            .compare_model_scene()
+            .map(|model| compare_model_scene_view(&model))
             .map_err(ErrorMessage::from);
     }
     // The Model Branches (#360) answer without the IDs of their commits, which differ from
@@ -388,6 +396,24 @@ fn compare_scene_view(compared: &CompareScene) -> Value {
         "hasBaseCommit": compared.base_commit_id.is_some(),
         "changes": compared.changes,
         "marks": compared.marks,
+        "fromBase": from_base,
+    })
+}
+
+/// The Compare Mode of the 3D view (#390) as the mock answers it: like
+/// [`compare_scene_view`], over all Storeys.
+fn compare_model_scene_view(model: &CompareModelScene) -> Value {
+    let mut from_base: Vec<&str> = model
+        .base_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    from_base.sort_unstable();
+    from_base.dedup();
+    json!({
+        "hasBaseCommit": model.base_commit_id.is_some(),
+        "changes": model.changes,
+        "marks": model.marks,
         "fromBase": from_base,
     })
 }

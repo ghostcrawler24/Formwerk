@@ -1,5 +1,5 @@
 /*
- * The Compare Mode of a floor plan in the mock (#386), like `Orchestrator::compare_scene`: the
+ * The Compare Mode of a floor plan in the mock (#386) and of the 3D view (#390), like `Orchestrator::compare_scene`: the
  * state now compared with the state of the last Model Commit, through the Working Changes of
  * the mock (see `WorkingChanges.ts`) and the scenes of both states, drawn with the Pen Sets and
  * the Umbau-Filter of the session.
@@ -8,10 +8,12 @@
 import type {
   CompareMark,
   CompareMarkChange,
+  CompareModelScene,
   CompareScene,
   ChangeOperation,
   RenovationFilter,
   StoreyScene,
+  WorkingChange,
 } from "../BackendClient";
 import type { MockProjectState } from "./MockProject";
 import { derivedState } from "./Scene";
@@ -25,6 +27,15 @@ const MARK_CHANGES: Record<ChangeOperation, CompareMarkChange> = {
 };
 
 const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
+
+/** The mark of every component in `changes`, a deleted host followed by its subblocks. */
+function marksOf(changes: readonly WorkingChange[]): CompareMark[] {
+  return changes
+    .filter(({ entityKind }) => entityKind === "object3d")
+    .flatMap(({ entityId, operation, deletedSubblocks }): CompareMark[] =>
+      [entityId, ...deletedSubblocks].map((id) => ({ entityId: id, change: MARK_CHANGES[operation] })),
+    );
+}
 
 /**
  * The floor plan of the Storey `storeyId` in `current` compared with `committed`, the state of
@@ -55,12 +66,7 @@ export function compareScene(
     ...(of?.walls ?? []).map(({ entityId }) => entityId),
   ];
   const onStorey = new Set([...ids(scene), ...ids(base)]);
-  const marks = changes
-    .filter(({ entityKind }) => entityKind === "object3d")
-    .flatMap(({ entityId, operation, deletedSubblocks }): CompareMark[] =>
-      [entityId, ...deletedSubblocks].map((id) => ({ entityId: id, change: MARK_CHANGES[operation] })),
-    )
-    .filter(({ entityId }) => onStorey.has(entityId));
+  const marks = marksOf(changes).filter(({ entityId }) => onStorey.has(entityId));
   const fromBase = new Set(
     marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),
   );
@@ -69,6 +75,38 @@ export function compareScene(
     changes,
     baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => fromBase.has(entityId)),
     baseOutlines: (base?.outlines ?? []).filter(({ entityId }) => fromBase.has(entityId)),
+    marks,
+  };
+}
+
+/**
+ * The 3D view of `current` compared with `committed` (#390), like
+ * `Orchestrator::compare_model_scene`: the Change Summary, the marks of the components shown in
+ * either state, and what was deleted or changed as `committed` draws it. The mock's 3D scene
+ * has the walls and openings of its floor plans, nothing else.
+ */
+export function compareModelScene(
+  current: MockProjectState,
+  committed: { readonly id: string; readonly state: MockProjectState } | null,
+  planPenSets: ReadonlyMap<string, string>,
+  renovationFilter: RenovationFilter,
+): CompareModelScene {
+  const modelOf = (state: MockProjectState) =>
+    derivedState(state, planPenSets, renovationFilter, NO_HISTORY).allStoreysScene;
+  const scene = modelOf(current);
+  const base = committed === null ? undefined : modelOf(committed.state);
+  const changes = workingChanges(committed?.state ?? null, current).entries;
+  const shown = new Set(
+    [...scene.meshes, ...(base?.meshes ?? [])].map(({ entityId }) => entityId),
+  );
+  const marks = marksOf(changes).filter(({ entityId }) => shown.has(entityId));
+  const fromBase = new Set(
+    marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),
+  );
+  return {
+    baseCommitId: committed?.id ?? null,
+    changes,
+    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => fromBase.has(entityId)),
     marks,
   };
 }

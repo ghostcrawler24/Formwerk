@@ -409,6 +409,22 @@ async compareScene(storeyId: string) : Promise<Result<CompareScene, ErrorMessage
 }
 },
 /**
+ * The Compare Mode of the 3D view (#390): the open project compared with the last commit
+ * of the current branch like `compare_scene`, for all Storeys. The Change Summary, the
+ * mark of every component that was added, deleted or changed, and the meshes of what was
+ * deleted and the old state of what was changed as the commit has them; the open project
+ * itself is the scene of the 3D view. It changes nothing. An error without an open
+ * project.
+ */
+async compareModelScene() : Promise<Result<CompareModelScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("compare_model_scene") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The Model Branches of the open project (#360), sorted by name, the current one marked;
  * before the first Model Commit only `main` without a commit.
  */
@@ -2629,6 +2645,29 @@ export type CompareMarkChange = "added" |
  * Drawn as the open project has it, and as the commit has it.
  */
 "changed"
+/**
+ * The 3D view of the Compare Mode (#390): the open project compared with the last commit of
+ * the current branch, all Storeys, marked like the floor plans.
+ */
+export type CompareModelScene = { 
+/**
+ * ID of the commit compared with, the last of the current branch; `null` before the
+ * first, when the project is compared with an empty one.
+ */
+baseCommitId: string | null; 
+/**
+ * The Change Summary from the commit to the open project, as in [`CompareScene`].
+ */
+changes: WorkingChange[]; 
+/**
+ * The display meshes of what was deleted and of what was changed, as in the commit.
+ */
+baseMeshes: SceneMesh[]; 
+/**
+ * Every component shown in either state that differs from the commit, by ID, in the
+ * order of `changes`, the subblocks deleted with a host after it.
+ */
+marks: CompareMark[] }
 /**
  * The comparison of the floor plan of a Storey with the last commit.
  */

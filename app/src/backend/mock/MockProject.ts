@@ -10,6 +10,7 @@ import type {
   ChangeEntry,
   ChangeResult,
   CommentThread,
+  CompareModelScene,
   CompareScene,
   Note,
   ComponentEntry,
@@ -43,7 +44,7 @@ import {
   storeyMissingOnBranch,
 } from "./Branches";
 import { commentRecordPath, commentThreads } from "./Comments";
-import { compareScene } from "./Compare";
+import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
 import { MockMerge, NOT_DONE, numberOf, takeOver } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
@@ -382,6 +383,19 @@ export class MockProject {
   compareScene(storeyId: string): CompareScene | string {
     return compareScene(
       storeyId,
+      this.#state,
+      this.#branches.get(this.#currentBranch) ?? null,
+      this.#planPenSets,
+      this.#renovationFilter,
+    );
+  }
+
+  /**
+   * The Compare Mode of the 3D view (#390) against the last commit of the current branch, see
+   * `mock/Compare.ts`.
+   */
+  compareModelScene(): CompareModelScene {
+    return compareModelScene(
       this.#state,
       this.#branches.get(this.#currentBranch) ?? null,
       this.#planPenSets,

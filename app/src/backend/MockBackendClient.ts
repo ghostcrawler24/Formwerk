@@ -19,6 +19,7 @@ import type {
   CadAttributeList,
   ChangeResult,
   CommentThread,
+  CompareModelScene,
   CompareScene,
   Note,
   ComponentEntry,
@@ -734,6 +735,11 @@ export class MockBackendClient implements BackendClient {
   /** The Compare Mode of a floor plan (#386), see {@link MockProject.compareScene}. */
   compareScene(storeyId: string): Promise<Result<CompareScene, ErrorMessage>> {
     return this.#query((project) => orFailure(project.compareScene(storeyId)));
+  }
+
+  /** The Compare Mode of the 3D view (#390), see {@link MockProject.compareModelScene}. */
+  compareModelScene(): Promise<Result<CompareModelScene, ErrorMessage>> {
+    return this.#query((project) => project.compareModelScene());
   }
 
   /** The Model Branches of the open project (#360), see {@link MockProject.branches}. */

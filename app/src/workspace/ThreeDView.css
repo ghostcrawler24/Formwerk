@@ -1,8 +1,16 @@
-/* Tab 3D: the view fills the tab, the switch of the display mode floats at its top left. */
+/* Tab 3D: the head (#390) over the view, which fills the rest of the tab; the switch of the
+   display mode floats at its top left. */
 .three-d-view {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
+}
+
+.three-d-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 .three-d-modes {

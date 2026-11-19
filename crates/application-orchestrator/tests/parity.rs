@@ -4163,3 +4163,31 @@ fn merge_kommentare() {
         ],
     );
 }
+
+#[test]
+fn vergleich_3d() {
+    check_parity(
+        "vergleich-3d",
+        "Compare Mode in 3D (#390): drei Wände, in der zweiten ein Fenster, Model Commit; die          erste Wand 3 m hoch, die zweite mit ihrem Fenster gelöscht, eine neue Wand. Die          Färbung pro Bauteil in der 3D-Szene wie im Grundriss: die erste Wand geändert, die neue          hinzugefügt, die zweite und ihr Fenster gelöscht (aus dem Commit gezeichnet, wie die          alte erste Wand); nach Rückgängig ist die neue Wand fort.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call("compareModelScene", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call("compareModelScene", json!([])),
+            call("undo", json!([])),
+            call("compareModelScene", json!([])),
+        ],
+    );
+}

@@ -13,7 +13,6 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::CommentThread;
-use application_orchestrator::CompareScene;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
@@ -28,6 +27,7 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
+use application_orchestrator::{CompareModelScene, CompareScene};
 use application_orchestrator::{
     HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
     ModelBranch, SwitchChoice,
@@ -324,6 +324,15 @@ backend_commands! {
     /// It changes nothing. An error without an open project or with an unknown Storey.
     fn compare_scene(storey_id: String) -> Result<CompareScene, ErrorMessage>
         => compare_scene(&storey_id);
+
+    /// The Compare Mode of the 3D view (#390): the open project compared with the last commit
+    /// of the current branch like `compare_scene`, for all Storeys. The Change Summary, the
+    /// mark of every component that was added, deleted or changed, and the meshes of what was
+    /// deleted and the old state of what was changed as the commit has them; the open project
+    /// itself is the scene of the 3D view. It changes nothing. An error without an open
+    /// project.
+    fn compare_model_scene() -> Result<CompareModelScene, ErrorMessage>
+        => compare_model_scene();
 
     /// The Model Branches of the open project (#360), sorted by name, the current one marked;
     /// before the first Model Commit only `main` without a commit.

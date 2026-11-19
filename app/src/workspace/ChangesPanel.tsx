@@ -1,4 +1,4 @@
-import type { CompareScene } from "../backend/BackendClient";
+import type { CompareModelScene, CompareScene } from "../backend/BackendClient";
 import { compareCaption } from "./CompareMode";
 import { ChangeRow } from "./GitWorkingChanges";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -12,23 +12,30 @@ export const CHANGES_TITLE = "Änderungen";
  * The panel „Änderungen“ beside a view in the Compare Mode (#386): what it compares, „Working
  * Changes gegen Commit a1b2c3d“, and below one row per component and its changed parameters,
  * as the Working Changes show them (see {@link ChangeRow}). It shows the comparison of the
- * floor plan shown, of `comparisons` by Storey ID, else the first. A click on a row of a
+ * floor plan shown, of `comparisons` by Storey ID, in the tab 3D that of `model` (#390), else
+ * the first, else `model`. A click on a row of a
  * component that is there selects it in the view shown and moves the view to it; the rows of
  * the components selected there are marked, so a click on a coloured component in the plan
  * marks its row.
  */
 export function ChangesPanel({
   comparisons,
+  model,
   targets,
 }: {
   comparisons: ReadonlyMap<string, CompareScene>;
+  /** The comparison of the 3D view while it is in the Compare Mode; else `null`. */
+  model: CompareModelScene | null;
   targets: SelectionTargets;
 }) {
   const target = useCurrentSelectionTarget(targets);
-  const comparison =
-    (target?.storeyId == null ? undefined : comparisons.get(target.storeyId)) ??
-    comparisons.values().next().value ??
-    null;
+  const shown =
+    target === null
+      ? undefined
+      : target.storeyId === null
+        ? model
+        : comparisons.get(target.storeyId);
+  const comparison = shown ?? comparisons.values().next().value ?? model;
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
     target?.reveal?.(entityId);

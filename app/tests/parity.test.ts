@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type {
   ChangeResult,
   CommentThread,
+  CompareModelScene,
   CompareScene,
   Note,
   ErrorMessage,
@@ -101,6 +102,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                   ? sceneView(data as StoreyScene)
                   : call === "compareScene"
                     ? compareSceneView(data as CompareScene)
+                    : call === "compareModelScene"
+                      ? compareSceneView(data as CompareModelScene)
                     : call === "mergeScene"
                       ? mergeScenesView(data as MergeScenes)
                       : call === "mergeModelScene"
@@ -343,7 +346,12 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
  * a commit (not its ID), the Change Summary, the marks and which components it draws from the
  * commit, by ID and sorted, not their meshes.
  */
-function compareSceneView({ baseCommitId, changes, marks, baseMeshes }: CompareScene): unknown {
+function compareSceneView({
+  baseCommitId,
+  changes,
+  marks,
+  baseMeshes,
+}: CompareScene | CompareModelScene): unknown {
   return {
     hasBaseCommit: baseCommitId !== null,
     changes,

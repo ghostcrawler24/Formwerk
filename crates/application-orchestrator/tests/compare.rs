@@ -7,8 +7,8 @@
 //! repository.
 
 use application_orchestrator::{
-    ChangeOperation, CompareMark, CompareMarkChange, CompareScene, NewWindow, OpeningAnchor,
-    Orchestrator, ParameterSetting, ParameterValue, RenovationFilter, WallSide,
+    ChangeOperation, CompareMark, CompareMarkChange, CompareModelScene, CompareScene, NewWindow,
+    OpeningAnchor, Orchestrator, ParameterSetting, ParameterValue, RenovationFilter, WallSide,
 };
 
 mod support;
@@ -160,6 +160,81 @@ fn before_the_first_commit_everything_is_added() {
 }
 
 #[test]
+fn the_3d_view_marks_every_component_of_all_storeys_like_the_floor_plan() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, commit) = committed_walls(&user_data, &folder);
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &["wall-001".to_string()],
+                &[ParameterSetting::number("height", 3.0)],
+            )
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .delete_objects(&["wall-002".to_string()])
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 9.0], [4.0, 9.0]))
+            .unwrap(),
+    );
+
+    let model = orchestrator.compare_model_scene().unwrap();
+    let plan = orchestrator.compare_scene("storey-ground").unwrap();
+
+    assert_eq!(model.base_commit_id.as_deref(), Some(commit.as_str()));
+    // The same Change Summary and marks as the floor plan of the only Storey.
+    assert_eq!(model.changes, plan.changes);
+    assert_eq!(model.marks, plan.marks);
+    // From the commit: the old state of wall-001 and what was deleted, in 3D too.
+    assert_eq!(
+        model_from_base(&model),
+        ["wall-001", "wall-002", "window-001"]
+    );
+
+    // A change not committed is in the next one.
+    assert_accepted(
+        &orchestrator
+            .delete_objects(&["wall-003".to_string()])
+            .unwrap(),
+    );
+    let model = orchestrator.compare_model_scene().unwrap();
+    assert!(
+        model
+            .marks
+            .contains(&mark("wall-003", CompareMarkChange::Deleted))
+    );
+    assert_eq!(
+        model_from_base(&model),
+        ["wall-001", "wall-002", "wall-003", "window-001"]
+    );
+}
+
+#[test]
+fn before_the_first_commit_the_3d_view_adds_everything() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = support::orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+            .unwrap(),
+    );
+
+    let model = orchestrator.compare_model_scene().unwrap();
+
+    assert_eq!(model.base_commit_id, None);
+    assert_eq!(model.marks, [mark("wall-001", CompareMarkChange::Added)]);
+    assert!(model.base_meshes.is_empty());
+}
+
+#[test]
 fn the_compare_mode_needs_a_storey_of_the_open_project() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
@@ -245,6 +320,17 @@ fn outlined_from_base(compared: &CompareScene) -> Vec<&str> {
         .base_outlines
         .iter()
         .map(|outline| outline.entity_id.as_str())
+        .collect();
+    ids.dedup();
+    ids
+}
+
+/// The IDs of the components the 3D view draws from the commit, each once, in their order.
+fn model_from_base(model: &CompareModelScene) -> Vec<&str> {
+    let mut ids: Vec<&str> = model
+        .base_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
         .collect();
     ids.dedup();
     ids

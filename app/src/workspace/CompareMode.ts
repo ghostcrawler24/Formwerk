@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { CompareScene, ProjectState } from "../backend/BackendClient";
+import type { CompareModelScene, CompareScene, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { ViewportCompareColours } from "../viewport";
 import { onModelCommitted } from "./ModelCommitDialog";
@@ -21,13 +21,22 @@ export const DEFAULT_COMPARE_COLORS: ViewportCompareColours =
  * gegen Commit a1b2c3d“ (the first seven characters of its ID), before the first commit
  * „Working Changes gegen leeres Projekt“; „Vergleich wird geladen …“ until the core answers.
  */
-export function compareCaption(comparison: CompareScene | null): string {
+export function compareCaption(
+  comparison: Pick<CompareScene, "baseCommitId"> | null,
+): string {
   if (comparison === null) {
     return "Vergleich wird geladen …";
   }
   return comparison.baseCommitId === null
     ? "Working Changes gegen leeres Projekt"
     : `Working Changes gegen Commit ${comparison.baseCommitId.slice(0, 7)}`;
+}
+
+/** Counts the Model Commits made, which compare anew: they change the base, not the project. */
+function useModelCommits(): number {
+  const [commits, setCommits] = useState(0);
+  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
+  return commits;
 }
 
 /**
@@ -45,9 +54,7 @@ export function useComparisons(
   const [comparisons, setComparisons] = useState<ReadonlyMap<string, CompareScene>>(
     () => new Map(),
   );
-  // Counts the Model Commits made, which compare anew.
-  const [commits, setCommits] = useState(0);
-  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
+  const commits = useModelCommits();
   useEffect(() => {
     const storeyIds = [...comparing];
     if (storeyIds.length === 0) {
@@ -75,4 +82,35 @@ export function useComparisons(
     };
   }, [backend, project, comparing, commits]);
   return comparisons;
+}
+
+/**
+ * The Compare Mode of the 3D view while `comparing` (#390), compared with the last commit by
+ * the core for all Storeys; anew with every new `project` and after every Model Commit, as
+ * {@link useComparisons}. `null` while not comparing and until the core answers.
+ */
+export function useModelComparison(
+  project: ProjectState,
+  comparing: boolean,
+): CompareModelScene | null {
+  const backend = useBackend();
+  const [comparison, setComparison] = useState<CompareModelScene | null>(null);
+  const commits = useModelCommits();
+  useEffect(() => {
+    if (!comparing) {
+      setComparison(null);
+      return;
+    }
+    // Only the answer for the newest state counts.
+    let current = true;
+    void backend.compareModelScene().then((result) => {
+      if (current) {
+        setComparison(result.status === "ok" ? result.data : null);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project, comparing, commits]);
+  return comparison;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
+  CompareModelScene,
   CompareScene,
   MergeState,
   ProjectDiagnostic,
@@ -25,7 +26,7 @@ import {
 } from "./BranchViews";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import { CHANGES_PANEL, CHANGES_TITLE, ChangesPanel } from "./ChangesPanel";
-import { useComparisons } from "./CompareMode";
+import { useComparisons, useModelComparison } from "./CompareMode";
 import {
   COMPONENT_LIST_PANEL,
   COMPONENT_LIST_TITLE,
@@ -188,6 +189,9 @@ export function Workspace({
       setShownThread((last) => ({ threadId, signal: (last?.signal ?? 0) + 1 })),
     [],
   );
+  // The 3D view in the Compare Mode likewise (#390).
+  const [comparingThreeD, setComparingThreeD] = useState(false);
+  const modelComparison = useModelComparison(project, comparingThreeD);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
@@ -310,6 +314,9 @@ export function Workspace({
         comparisons,
         shownThread,
         showThread,
+        comparingThreeD,
+        setComparingThreeD,
+        modelComparison,
       }),
     [
       project,
@@ -346,6 +353,8 @@ export function Workspace({
       comparisons,
       shownThread,
       showThread,
+      comparingThreeD,
+      modelComparison,
     ],
   );
   // The Bauteil-Liste above or below the KI-Chat, as the session has it.
@@ -392,7 +401,9 @@ export function Workspace({
  * from `seenBranches`; the panel Git opens one with `openBranchView`, and closing its tab or
  * switching to its branch drops it (`closeBranchView`). `comparing` are the floor
  * plans in the Compare Mode by Storey ID (#386), which each switches with `setCompare`, and
- * `comparisons` their comparisons; while there is one, the panel „Änderungen“ is there.
+ * `comparisons` their comparisons; `comparingThreeD` is the same for the tab 3D (#390), switched
+ * with `setComparingThreeD`, `modelComparison` its comparison; while one view is in the Compare
+ * Mode, the panel „Änderungen“ is there.
  */
 function workspaceRegistrations({
   project,
@@ -432,6 +443,9 @@ function workspaceRegistrations({
   comparisons,
   shownThread,
   showThread,
+  comparingThreeD,
+  setComparingThreeD,
+  modelComparison,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -472,6 +486,9 @@ function workspaceRegistrations({
   /** The thread the panel Kommentare shows (#388); `showThread` sets it. */
   shownThread: { threadId: string; signal: number } | null;
   showThread: (threadId: string) => void;
+  comparingThreeD: boolean;
+  setComparingThreeD: (on: boolean) => void;
+  modelComparison: CompareModelScene | null;
 }): Registration[] {
   return [
     {
@@ -588,6 +605,8 @@ function workspaceRegistrations({
       id: THREE_D_VIEW,
       title: THREE_D_TITLE,
       place: "center",
+      // Closing the tab ends its Compare Mode (#390), as that of a floor plan.
+      onClose: () => setComparingThreeD(false),
       component: (
         <ThreeDView
           scene={project.allStoreysScene}
@@ -601,11 +620,15 @@ function workspaceRegistrations({
           selectionTargets={selectionTargets}
           marked={markedInThreeD}
           onRemoveMarquee={removeThreeDMarquee}
+          compareColors={inputAids.environment.compareColors}
+          comparing={comparingThreeD}
+          comparison={modelComparison}
+          onCompareChange={setComparingThreeD}
         />
       ),
     },
     // The panel „Änderungen“ while a floor plan is in the Compare Mode (#386).
-    ...(comparing.size === 0
+    ...(comparing.size === 0 && !comparingThreeD
       ? []
       : [
           {
@@ -613,7 +636,13 @@ function workspaceRegistrations({
             title: CHANGES_TITLE,
             place: "right",
             icon: "changes",
-            component: <ChangesPanel comparisons={comparisons} targets={selectionTargets} />,
+            component: (
+              <ChangesPanel
+                comparisons={comparisons}
+                model={modelComparison}
+                targets={selectionTargets}
+              />
+            ),
           } satisfies Registration,
         ]),
     {

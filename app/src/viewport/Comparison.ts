@@ -58,6 +58,18 @@ export interface ViewportComparison {
   }[];
 }
 
+/**
+ * The Compare Mode of the 3D view (#390): the model in `colours` instead of its Surfaces,
+ * unchanged components in `unchanged`, added ones and the new state of changed ones in `added`;
+ * what was deleted and the old state of what was changed come from the base, `baseMeshes`,
+ * drawn translucent in `deleted` and never hit by a click.
+ */
+export interface ViewportModelComparison {
+  readonly colours: ViewportCompareColours;
+  readonly marks: readonly ViewportCompareMark[];
+  readonly baseMeshes: ViewportComparison["baseMeshes"];
+}
+
 /** What a view draws of a comparison, as plain data, for tests. */
 export interface ViewportComparisonContent {
   /** The marks as last set, in their order. */
