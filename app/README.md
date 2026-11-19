@@ -20,6 +20,18 @@ Alle npm-Befehle laufen im Ordner `app/`.
 
 Die CI führt im Job *Frontend* `npm ci`, `npm run typecheck` und `npm test` aus; der Job *Rust (Windows)* baut das Frontend mit `npm ci` und `npm run build`, bevor er Clippy und die Tests startet. Die End-to-End-Tests führt sie nicht aus.
 
+## Apple-Silicon-App bauen
+
+Vorausgesetzt sind Xcode mit aktivem macOS-SDK, `rustup`, Node.js mit npm sowie CMake und Ninja im `PATH` (bei Homebrew `brew install cmake ninja`). Im Repo-Root `rustup toolchain install` ausführen. Das installiert die in `rust-toolchain.toml` festgelegte Toolchain und ihre Komponenten. Danach im Ordner `app/`:
+
+```sh
+npm ci
+APPLE_SIGNING_IDENTITY=- npm run build:macos
+open ../target/aarch64-apple-darwin/release/bundle/macos/Formwerk.app
+```
+
+Der erste Build kompiliert OpenCascade aus dem Quellcode. Tauri baut auch das Frontend und legt die App im Cargo-Target-Ordner ab. `APPLE_SIGNING_IDENTITY=-` signiert die App ad hoc für lokale Tests.
+
 ## Desktop-App bauen und starten
 
 In **PowerShell** (im Terminal von VS Code über das Menü neben „+“ wählbar), im Ordner `app/`:
