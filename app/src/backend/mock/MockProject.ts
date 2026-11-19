@@ -48,7 +48,7 @@ import {
 import { commentRecordPath, commentThreads } from "./Comments";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
-import { MockMerge, NOT_DONE, numberOf, takeOver } from "./Merge";
+import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
@@ -908,8 +908,9 @@ export class MockProject {
       window: highest("window"),
       door: highest("door"),
       storey: highest("storey"),
-      comment: highest("comment"),
-      note: highest("note"),
+      ...Object.fromEntries(
+        RECORDS_WITHOUT_HOST_KINDS.map(({ prefix }) => [prefix, highest(prefix)] as const),
+      ),
     });
     this.#record(
       { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },

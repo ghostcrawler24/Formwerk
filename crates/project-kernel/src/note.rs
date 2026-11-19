@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use crate::id_counters::IdAssignment;
 use crate::record_folder::NOTES;
-use crate::representation::{EntityKind, string_field};
-use crate::validation::{RECORD_SCHEMA_VERSION, ValidationDiagnostic};
+use crate::representation::string_field;
+use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -122,23 +122,15 @@ pub(crate) fn create_note(
     note: &NewNote,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
     require_title(&note.title)?;
-    let mut ids = IdAssignment::new(snapshot);
-    let id = ids.next_id(NOTES.prefix);
-    let record = json!({
-        "id": id,
-        "recordSchemaVersion": RECORD_SCHEMA_VERSION,
-        "type": NOTES.record_type,
-        "title": note.title,
-        "text": note.text,
-        "author": note.author,
-        "created": note.created,
-    });
-    let mut records = vec![ChangedRecord::new(
+    let (id, records) = NOTES.create(
         snapshot,
-        NOTES.record_path(&id),
-        Some(format_project_record(&record)),
-    )];
-    records.extend(ids.changed_record());
+        json!({
+            "title": note.title,
+            "text": note.text,
+            "author": note.author,
+            "created": note.created,
+        }),
+    );
     Ok((vec![id], records))
 }
 
@@ -148,15 +140,8 @@ pub(crate) fn change_note(
     snapshot: &ProjectSnapshot,
     edit: &NoteEdit,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let note = existing_note(snapshot, &edit.id)?;
+    let (path, mut json) = existing_note(snapshot, &edit.id)?;
     require_title(&edit.title)?;
-    let record = snapshot
-        .record(note.record_path())
-        .ok_or_else(|| ProjectKernelError::invalid_change(format!("{} is no note", edit.id)))?;
-    let mut json = record
-        .json()
-        .cloned()
-        .ok_or_else(|| ProjectKernelError::invalid_change(format!("{} is no note", edit.id)))?;
     let Some(fields) = json.as_object_mut() else {
         return Err(ProjectKernelError::invalid_change(format!(
             "{} is no note",
@@ -167,7 +152,7 @@ pub(crate) fn change_note(
     fields.insert("text".to_string(), Value::from(edit.text.as_str()));
     Ok(vec![ChangedRecord::new(
         snapshot,
-        note.record_path(),
+        path,
         Some(format_project_record(&json)),
     )])
 }
@@ -178,23 +163,22 @@ pub(crate) fn delete_note(
     snapshot: &ProjectSnapshot,
     id: &str,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let note = existing_note(snapshot, id)?;
+    let (path, _) = existing_note(snapshot, id)?;
     let mut ids = IdAssignment::new(snapshot);
     ids.retire(id);
-    let mut records = vec![ChangedRecord::new(snapshot, note.record_path(), None)];
+    let mut records = vec![ChangedRecord::new(snapshot, path, None)];
     records.extend(ids.changed_record());
     Ok(records)
 }
 
-fn existing_note<'s>(
-    snapshot: &'s ProjectSnapshot,
+/// The path of the record of the note `id` of `snapshot` and its JSON; an ID that is no note is
+/// an invalid change.
+fn existing_note(
+    snapshot: &ProjectSnapshot,
     id: &str,
-) -> Result<&'s Note, ProjectKernelError> {
-    snapshot
-        .index()
-        .entity(id)
-        .filter(|entry| entry.kind() == EntityKind::Note)
-        .and_then(|_| snapshot.notes().iter().find(|note| note.id() == id))
+) -> Result<(std::path::PathBuf, Value), ProjectKernelError> {
+    NOTES
+        .existing(snapshot, id)
         .ok_or_else(|| ProjectKernelError::invalid_change(format!("{id} is no note")))
 }
 

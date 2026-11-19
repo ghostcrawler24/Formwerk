@@ -7,16 +7,20 @@
 //! renumbers a new one both branches gave the same ID (#395).
 //!
 //! A kind of them is one [`RecordFolder`]: where its files lie, the `type` and the prefix of
-//! its records, and the checks every such record gets ([`RecordFolder::validate`]). What a
-//! record holds beyond that is up to its own module, e.g. `comment_thread.rs`.
+//! its records, the checks every such record gets ([`RecordFolder::validate`]), how a new one
+//! is written ([`RecordFolder::create`]) and an existing one found
+//! ([`RecordFolder::existing`]). What a record holds beyond that is up to its own module, e.g.
+//! `comment_thread.rs`.
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::id_counters::IdAssignment;
 use crate::representation::string_field;
-use crate::validation::{ValidationDiagnostic, require_schema_version};
-use crate::{ProjectRecord, ProjectSnapshot};
+use crate::validation::{RECORD_SCHEMA_VERSION, ValidationDiagnostic, require_schema_version};
+use crate::writing::format_project_record;
+use crate::{ChangedRecord, ProjectRecord, ProjectSnapshot};
 
 /// A kind of Project Record without host, see the module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +64,42 @@ impl RecordFolder {
         path.starts_with(self.folder)
             && path.components().count() == 2
             && path.extension().and_then(|extension| extension.to_str()) == Some("json")
+    }
+
+    /// A new record of this kind in `snapshot`: the next ID of its counter, the record with
+    /// `id`, `recordSchemaVersion` and `type` and then the fields of `fields` (a JSON object)
+    /// in their order, and `id-counters.json` with the counter. Returns the new ID and both
+    /// records.
+    pub(crate) fn create(
+        self,
+        snapshot: &ProjectSnapshot,
+        fields: Value,
+    ) -> (String, Vec<ChangedRecord>) {
+        let mut ids = IdAssignment::new(snapshot);
+        let id = ids.next_id(self.prefix);
+        let mut record = json!({
+            "id": id,
+            "recordSchemaVersion": RECORD_SCHEMA_VERSION,
+            "type": self.record_type,
+        });
+        if let (Some(record), Value::Object(fields)) = (record.as_object_mut(), fields) {
+            record.extend(fields);
+        }
+        let mut records = vec![ChangedRecord::new(
+            snapshot,
+            self.record_path(&id),
+            Some(format_project_record(&record)),
+        )];
+        records.extend(ids.changed_record());
+        (id, records)
+    }
+
+    /// The record of `id` of this kind in `snapshot`: its path and its JSON to change; `None`
+    /// if there is none, or its file is no valid JSON.
+    pub(crate) fn existing(self, snapshot: &ProjectSnapshot, id: &str) -> Option<(PathBuf, Value)> {
+        let path = self.record_path(id);
+        let json = snapshot.record(&path)?.json()?.clone();
+        Some((path, json))
     }
 
     /// Its records in `records`, with their JSON; a file that is no valid JSON is left out

@@ -17,10 +17,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::id_counters::IdAssignment;
 use crate::record_folder::COMMENT_THREADS;
 use crate::representation::{EntityKind, deduplicate_preserving_order, string_field};
-use crate::validation::{RECORD_SCHEMA_VERSION, ValidationDiagnostic};
+use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -263,45 +262,29 @@ pub(crate) fn create_comment(
         return Err(ProjectKernelError::invalid_change("a comment needs a text"));
     }
 
-    let mut ids = IdAssignment::new(snapshot);
-    let id = ids.next_id(COMMENT_THREADS.prefix);
     let mut entries = Map::new();
     entries.insert(comment.entry.key(), comment.entry.json());
-    let record = json!({
-        "id": id,
-        "recordSchemaVersion": RECORD_SCHEMA_VERSION,
-        "type": COMMENT_THREADS.record_type,
-        "references": {
-            "objectRefs": deduplicate_preserving_order(comment.object_refs.clone()),
-        },
-        "resolved": false,
-        "entries": entries,
-    });
-    let mut records = vec![ChangedRecord::new(
+    let (id, records) = COMMENT_THREADS.create(
         snapshot,
-        COMMENT_THREADS.record_path(&id),
-        Some(format_project_record(&record)),
-    )];
-    records.extend(ids.changed_record());
+        json!({
+            "references": {
+                "objectRefs": deduplicate_preserving_order(comment.object_refs.clone()),
+            },
+            "resolved": false,
+            "entries": entries,
+        }),
+    );
     Ok((vec![id], records))
 }
 
-/// The thread `id` of `snapshot` with the JSON of its record; an ID that is no Comment
-/// Thread is an invalid change.
-fn thread_record<'s>(
-    snapshot: &'s ProjectSnapshot,
+/// The path of the record of the thread `id` of `snapshot` and its JSON; an ID that is no
+/// Comment Thread is an invalid change.
+fn thread_record(
+    snapshot: &ProjectSnapshot,
     id: &str,
-) -> Result<(&'s CommentThread, Value), ProjectKernelError> {
-    snapshot
-        .comment_threads()
-        .iter()
-        .find(|thread| thread.id() == id)
-        .and_then(|thread| {
-            Some((
-                thread,
-                snapshot.record(thread.record_path())?.json()?.clone(),
-            ))
-        })
+) -> Result<(PathBuf, Value), ProjectKernelError> {
+    COMMENT_THREADS
+        .existing(snapshot, id)
         .ok_or_else(|| ProjectKernelError::invalid_change(format!("{id} is no Comment Thread")))
 }
 
@@ -312,7 +295,7 @@ pub(crate) fn reply_to_comment(
     snapshot: &ProjectSnapshot,
     reply: &CommentReply,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let (thread, mut record) = thread_record(snapshot, &reply.id)?;
+    let (path, mut record) = thread_record(snapshot, &reply.id)?;
     if reply.entry.text.trim().is_empty() {
         return Err(ProjectKernelError::invalid_change("a reply needs a text"));
     }
@@ -332,7 +315,7 @@ pub(crate) fn reply_to_comment(
     entries.insert(key, reply.entry.json());
     Ok(vec![ChangedRecord::new(
         snapshot,
-        thread.record_path().to_path_buf(),
+        path,
         Some(format_project_record(&record)),
     )])
 }
@@ -343,11 +326,11 @@ pub(crate) fn resolve_comment(
     snapshot: &ProjectSnapshot,
     resolution: &CommentResolution,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let (thread, mut record) = thread_record(snapshot, &resolution.id)?;
+    let (path, mut record) = thread_record(snapshot, &resolution.id)?;
     record["resolved"] = Value::Bool(resolution.resolved);
     Ok(vec![ChangedRecord::new(
         snapshot,
-        thread.record_path().to_path_buf(),
+        path,
         Some(format_project_record(&record)),
     )])
 }

@@ -90,8 +90,58 @@ interface RawEntry {
   withoutHost: boolean;
 }
 
-/** The Project Records without host the merge takes per field, like `RECORD_FOLDERS` (#395). */
-const RECORDS_WITHOUT_HOST: ReadonlySet<ChangedEntityKind> = new Set(["commentThread", "note"]);
+/**
+ * A kind of Project Record without host the merge takes per field (#395): its kind in the Working
+ * Changes, the prefix of its IDs and key of its counter, the field of the state of the mock that
+ * holds them, how one is made of its merged record and renamed after a renumbering.
+ */
+interface RecordWithoutHost<F extends "comments" | "notes"> {
+  readonly kind: ChangedEntityKind;
+  readonly prefix: "comment" | "note";
+  readonly field: F;
+  readonly of: (id: string, record: JsonValue) => NonNullable<MockProjectState[F]>[number];
+  readonly renamed: (
+    item: NonNullable<MockProjectState[F]>[number],
+    rename: (id: string) => string,
+  ) => NonNullable<MockProjectState[F]>[number];
+}
+
+/** One of {@link RECORDS_WITHOUT_HOST_KINDS}, checked against its field. */
+function recordWithoutHost<F extends "comments" | "notes">(
+  kind: RecordWithoutHost<F>,
+): RecordWithoutHost<"comments" | "notes"> {
+  return kind as unknown as RecordWithoutHost<"comments" | "notes">;
+}
+
+/**
+ * The kinds of Project Record without host, like `RECORD_FOLDERS` of the kernel: the Comment
+ * Threads (#395), their `objectRefs` following renumbered components, and the Notes (#384).
+ */
+export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost<"comments" | "notes">[] = [
+  recordWithoutHost({
+    kind: "commentThread",
+    prefix: "comment",
+    field: "comments",
+    of: commentThreadOf,
+    renamed: (thread, rename) => ({
+      ...thread,
+      id: rename(thread.id),
+      objectRefs: thread.objectRefs.map(rename),
+    }),
+  }),
+  recordWithoutHost({
+    kind: "note",
+    prefix: "note",
+    field: "notes",
+    of: noteOf,
+    renamed: (note, rename) => ({ ...note, id: rename(note.id) }),
+  }),
+];
+
+/** The kinds of {@link RECORDS_WITHOUT_HOST_KINDS} in the Working Changes. */
+const RECORDS_WITHOUT_HOST: ReadonlySet<ChangedEntityKind> = new Set(
+  RECORDS_WITHOUT_HOST_KINDS.map(({ kind }) => kind),
+);
 
 /** No Undo Steps, for a state that only gives its diagnostics. */
 const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
@@ -1042,20 +1092,18 @@ function resultState(
     scene.walls.sort((left, right) => order(left.entityId, right.entityId));
     scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
   }
-  const comments = [...records]
-    .filter(([, { record }]) => record.entityKind === "commentThread")
-    .sort(([left], [right]) => order(left, right))
-    .map(([id, now]) => commentThreadOf(id, now.merged ?? now.record.record!));
-  const notes = [...records]
-    .filter(([, { record }]) => record.entityKind === "note")
-    .sort(([left], [right]) => order(left, right))
-    .map(([id, now]) => noteOf(id, now.merged ?? now.record.record!));
+  const withoutHost = RECORDS_WITHOUT_HOST_KINDS.flatMap(({ kind, field, of }) => {
+    const items = [...records]
+      .filter(([, { record }]) => record.entityKind === kind)
+      .sort(([left], [right]) => order(left, right))
+      .map(([id, now]) => of(id, now.merged ?? now.record.record!));
+    return items.length > 0 || sides.target[field] !== undefined ? [[field, items] as const] : [];
+  });
   return {
     ...sides.target,
     project,
     parameters,
-    ...(comments.length > 0 || sides.target.comments !== undefined ? { comments } : {}),
-    ...(notes.length > 0 || sides.target.notes !== undefined ? { notes } : {}),
+    ...(Object.fromEntries(withoutHost) as Partial<MockProjectState>),
   };
 }
 
@@ -1204,7 +1252,7 @@ export function numberOf(id: string, prefix: string): number | null {
 
 /**
  * `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object, and in
- * its Comment Threads (their IDs and `objectRefs`) and its Notes (their IDs).
+ * its Project Records without host (see {@link RECORDS_WITHOUT_HOST_KINDS}).
  */
 function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
   if (renamed.size === 0) {
@@ -1227,18 +1275,14 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
     project: rename(state.project, "") as MockProjectState["project"],
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
     lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
-    ...(state.comments === undefined
-      ? {}
-      : {
-          comments: state.comments.map((thread) => ({
-            ...thread,
-            id: renamed.get(thread.id) ?? thread.id,
-            objectRefs: thread.objectRefs.map((id) => renamed.get(id) ?? id),
-          })),
-        }),
-    ...(state.notes === undefined
-      ? {}
-      : { notes: state.notes.map((note) => ({ ...note, id: renamed.get(note.id) ?? note.id })) }),
+    ...(Object.fromEntries(
+      RECORDS_WITHOUT_HOST_KINDS.flatMap(({ field, renamed: renamedItem }) => {
+        const items = state[field];
+        return items === undefined
+          ? []
+          : [[field, items.map((item) => renamedItem(item, (id) => renamed.get(id) ?? id))] as const];
+      }),
+    ) as Partial<MockProjectState>),
   };
 }
 
