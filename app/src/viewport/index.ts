@@ -26,6 +26,7 @@ export {
   MODEL_DEFAULT_COLOR,
   ModelViewport,
   modelViewportContent,
+  type ModelCamera,
   type ModelDisplayMode,
   type ModelEmission,
   type ModelFaceGroup,

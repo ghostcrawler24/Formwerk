@@ -25,13 +25,16 @@ import type {
   MergeEntryStatus,
   MergeFix,
   MergeMark,
+  MergeModelScene,
   MergeResultEntry,
   MergeScene,
+  MergeSceneSide,
   MergeScenes,
   MergeState,
   ParameterConflict,
   ParameterState,
   SceneWall,
+  AllStoreysScene,
   StoreyScene,
 } from "../bindings";
 import { roundCoordinate } from "../../plan/WallPlan";
@@ -64,6 +67,12 @@ interface SideRecord {
 }
 
 type Records = Map<string, SideRecord>;
+
+/** The state a view of a merge shows, with the marks of its components (#368, #379). */
+interface MarkedState {
+  readonly state: MockProjectState;
+  readonly marks: MergeMark[];
+}
 
 /** An entry before its status, with the hosts of its component. */
 interface RawEntry {
@@ -249,14 +258,56 @@ export class MockMerge {
     if (!this.#sides.base.project.storeys.some(({ id }) => id === storeyId)) {
       return `Einen Storey „${storeyId}“ gibt es nicht.`;
     }
+    const common = sceneOf(this.#sides.base, storeyId);
+    const side = ({ state, marks }: MarkedState) =>
+      sideScene(sceneOf(state, storeyId), common, marks);
+    const result = this.#marked("result");
+    return {
+      target: side(this.#marked("target")!),
+      incoming: side(this.#marked("incoming")!),
+      result: result === null ? null : side(result),
+    };
+  }
+
+  /**
+   * The 3D view of the side `side` (#379), like `Orchestrator::merge_model_scene`: all
+   * Storeys of the state of {@link scenes} with the same marks, what it deleted drawn from
+   * the common state; `null` for the result while a step is open. The mock's 3D scene has the
+   * walls and openings of its floor plans, nothing else.
+   */
+  modelScene(side: MergeSceneSide): MergeModelScene | null {
+    const marked = this.#marked(side);
+    if (marked === null) {
+      return null;
+    }
+    const scene = modelSceneOf(marked.state);
+    const common = modelSceneOf(this.#sides.base);
+    const shown = new Set([...scene.meshes, ...common.meshes].map(({ entityId }) => entityId));
+    const marks = marked.marks.filter(({ entityId }) => shown.has(entityId));
+    const deleted = new Set(
+      marks.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId),
+    );
+    return {
+      scene,
+      deletedMeshes: common.meshes.filter(({ entityId }) => deleted.has(entityId)),
+      marks,
+    };
+  }
+
+  /**
+   * The state the views of the side `side` show, with the marks of its components against
+   * the common state: the target with every entry of step 1 taken back or dropped as in the
+   * common state again, the incoming branch likewise with the entries of step 2 not taken or
+   * dropped (once step 1 is done), the result once both steps are done; `null` before.
+   */
+  #marked(side: MergeSceneSide): MarkedState | null {
     const { base, target, incoming } = this.#records;
     const { state, result } = this.#derive();
-    const common = sceneOf(this.#sides.base, storeyId);
-    const side = (
+    const marked = (
       shownState: MockProjectState,
       records: Records,
       items: readonly MergeEntry[],
-    ): MergeScene => {
+    ): MarkedState => {
       const confirmed = new Set(
         items
           .filter(({ status }) => status.status === "decided" && ["keep", "take"].includes(status.answer))
@@ -271,29 +322,29 @@ export class MockMerge {
             old === undefined ? "created" : now === undefined ? "deleted" : same(old, now) ? null : "updated";
           return change === null ? [] : [{ entityId: id, change, confirmed: confirmed.has(id) }];
         });
-      return sideScene(sceneOf(shownState, storeyId), common, marks);
+      return { state: shownState, marks };
     };
-    const afterStep1 = targetAfterStep1(base, target, state.step1);
-    const step2 = state.step1Done ? state.step2 : [];
-    const notTaken = notTakenAsIn(base, incoming, step2);
-    return {
-      target: side(resultState(this.#sides, target, afterStep1), afterStep1, state.step1),
-      incoming: side(
+    if (side === "target") {
+      const afterStep1 = targetAfterStep1(base, target, state.step1);
+      return marked(resultState(this.#sides, target, afterStep1), afterStep1, state.step1);
+    }
+    if (side === "incoming") {
+      const step2 = state.step1Done ? state.step2 : [];
+      const notTaken = notTakenAsIn(base, incoming, step2);
+      return marked(
         resultState({ ...this.#sides, target: this.#sides.incoming }, incoming, notTaken),
         notTaken,
         step2,
-      ),
-      result:
-        result === null || state.result === null
-          ? null
-          : sideScene(
-              sceneOf(result, storeyId),
-              common,
-              state.result.entries.flatMap(({ entityId, operation }): MergeMark[] =>
-                operation === "unchanged" ? [] : [{ entityId, change: operation, confirmed: false }],
-              ),
-            ),
-    };
+      );
+    }
+    return result === null || state.result === null
+      ? null
+      : {
+          state: result,
+          marks: state.result.entries.flatMap(({ entityId, operation }): MergeMark[] =>
+            operation === "unchanged" ? [] : [{ entityId, change: operation, confirmed: false }],
+          ),
+        };
   }
 
   /** Drops, with a note, the repairs whose component has no error or is gone; see `fix`. */
@@ -410,6 +461,11 @@ function sceneOf(state: MockProjectState, storeyId: string): StoreyScene {
   return derivedState(state, new Map(), "all", NO_HISTORY).scenes.find(
     (scene) => scene.storeyId === storeyId,
   )!;
+}
+
+/** All Storeys of `state` for the 3D view (#379). */
+function modelSceneOf(state: MockProjectState): AllStoreysScene {
+  return derivedState(state, new Map(), "all", NO_HISTORY).allStoreysScene;
 }
 
 /** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { viewportContent } from "../src/viewport";
+import { modelViewportContent, viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
 import {
   branchMenu,
@@ -17,11 +17,12 @@ import { findToolButton } from "./shellButtons";
 // Drei Grundrisse im Tab Merge (#368): Ziel und hereinkommend, je gegen den gemeinsamen Stand
 // gefärbt (neu, geändert, gelöscht; bestätigt grau), das Ergebnis erst nach beiden Schritten.
 // Der aktuelle Eintrag ist in Liste und Grundriss markiert, ein Klick auf eine Zeile zeigt das
-// Bauteil, ein Klick auf ein Bauteil markiert seine Zeile. Ein gemeinsamer Storey-Wechsler und
-// ein gekoppelter Ausschnitt. Die Liste steht im Tab Merge des linken Panels, die Grundrisse im
-// Tab Merge in der Mitte (#377). In Schritt 1 und 2 stehen Ziel und hereinkommend als
-// Splitscreen nebeneinander, danach ist das Ergebnis die große Ansicht links; jede Ansicht
-// wechselt oben rechts ins Vollbild und zurück (#378).
+// Bauteil, ein Klick auf ein Bauteil markiert seine Zeile. Ein gekoppelter Ausschnitt. Die Liste
+// steht im Tab Merge des linken Panels, die Grundrisse im Tab Merge in der Mitte (#377). In
+// Schritt 1 und 2 stehen Ziel und hereinkommend als Splitscreen nebeneinander, danach ist das
+// Ergebnis die große Ansicht links; jede Ansicht wechselt oben rechts ins Vollbild und zurück
+// (#378). Oben links wählt jede Ansicht für sich ihre View: den Grundriss eines Storeys oder 3D
+// mit allen Storeys ihres Stands, gleich gefärbt, mit gekoppelter Kamera (#379).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -130,6 +131,11 @@ function plans(): {
   };
 }
 
+/** The floor plan of the view `name`, e.g. „main (Ziel)“; `null` while it shows none. */
+function plan(name: string): HTMLElement | null {
+  return within(views()).queryByRole("img", { name: `Grundriss ${name}` });
+}
+
 /** The views of the tab by their names, in the order they stand. */
 function viewNames(): string[] {
   return within(views())
@@ -142,11 +148,28 @@ function view(name: string): HTMLElement {
   return within(views()).getByRole("group", { name });
 }
 
-/** The marks of `plan` as `<ID> <change>`, ` grau` once confirmed. */
+/** The marks of `plan`, a floor plan or a 3D view, as `<ID> <change>`, ` grau` once confirmed. */
 function marks(plan: HTMLElement | null): string[] {
-  return (viewportContent(plan!)?.marks ?? []).map(
+  return ((viewportContent(plan!) ?? modelViewportContent(plan!))?.marks ?? []).map(
     ({ entityId, change, confirmed }) => `${entityId} ${change}${confirmed ? " grau" : ""}`,
   );
+}
+
+/** The choice of the view at the top left of the view `name`, e.g. „main (Ziel)“ (#379). */
+function viewChoice(name: string): HTMLSelectElement {
+  return within(view(name)).getByRole("combobox", { name: "Ansicht" });
+}
+
+/** Chooses `choice`, a Storey or „3D“, for the view `name`. */
+function chooseView(name: string, choice: string): void {
+  const select = viewChoice(name);
+  const option = within(select).getByRole<HTMLOptionElement>("option", { name: choice });
+  fireEvent.change(select, { target: { value: option.value } });
+}
+
+/** The 3D view of the view `name`, once it is shown. */
+function findModel(name: string): Promise<HTMLElement> {
+  return within(view(name)).findByRole("img", { name: `3D ${name}` });
 }
 
 /** The row of the list `name` that is the current entry, as its text without its parameters. */
@@ -248,28 +271,121 @@ test("zooming and moving one plan zoom and move the others with it", async () =>
   expect(view(incoming)).toEqual(moved);
 });
 
-test("the Storey switcher of the tab shows the same Storey in all plans", async () => {
+test("each view chooses at its top left a Storey or 3D, switching one leaves the others", async () => {
   const backend = musterhausBackend();
   const scene = vi.spyOn(backend, "mergeScene");
+  const model = vi.spyOn(backend, "mergeModelScene");
   await mergeOfTwoBranches(backend);
-  const switcher = within(views()).getByRole("navigation", { name: "Geschoss der Grundrisse" });
-  expect(within(switcher).getByRole("button", { name: "Erdgeschoss" })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  await waitFor(() => expect(marks(plan("main (Ziel)"))).toEqual(["wall-001 deleted"]));
 
-  fireEvent.click(within(switcher).getByRole("button", { name: "Obergeschoss" }));
+  // No switcher for all views any more; each view offers the Storeys, the highest first, and 3D.
+  expect(within(views()).queryByRole("navigation", { name: "Geschoss der Grundrisse" })).toBeNull();
+  expect(
+    within(viewChoice("main (Ziel)"))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Obergeschoss", "Erdgeschoss", "3D"]);
+  expect(viewChoice("main (Ziel)").selectedOptions[0]?.textContent).toBe("Erdgeschoss");
+
+  chooseView("main (Ziel)", "Obergeschoss");
 
   await waitFor(() =>
-    expect(viewportContent(plans().target)?.objectIds).toEqual(["wall-003"]),
+    expect(viewportContent(plan("main (Ziel)")!)?.objectIds).toEqual(["wall-003"]),
   );
   expect(scene).toHaveBeenLastCalledWith("storey-upper");
-  expect(viewportContent(plans().incoming)?.objectIds).toEqual(["wall-003"]);
-  expect(marks(plans().target)).toEqual([]);
-  expect(within(switcher).getByRole("button", { name: "Obergeschoss" })).toHaveAttribute(
-    "aria-current",
-    "true",
+  expect(marks(plan("main (Ziel)"))).toEqual([]);
+  expect(viewportContent(plan("variante (hereinkommend)")!)?.objectIds).toEqual(["wall-001"]);
+  expect(viewChoice("variante (hereinkommend)").selectedOptions[0]?.textContent).toBe(
+    "Erdgeschoss",
   );
+  // Nothing in 3D yet: no 3D scene asked for.
+  expect(model).not.toHaveBeenCalled();
+
+  chooseView("variante (hereinkommend)", "3D");
+
+  const incoming = await findModel("variante (hereinkommend)");
+  // All Storeys of variante, which deleted wall-002: that is drawn red from the common state.
+  await waitFor(() =>
+    expect(modelViewportContent(incoming)?.objectIds).toEqual(["wall-001", "wall-003"]),
+  );
+  expect(marks(incoming)).toEqual(["wall-002 deleted"]);
+  expect(modelViewportContent(incoming)?.deletedIds).toEqual(["wall-002"]);
+  expect(model).toHaveBeenCalledTimes(1);
+  expect(model).toHaveBeenCalledWith("incoming");
+  expect(viewportContent(plan("main (Ziel)")!)?.objectIds).toEqual(["wall-003"]);
+  expect(plan("variante (hereinkommend)")).toBeNull();
+
+  // Back to a floor plan and to 3D again: the 3D scene comes from memory until the next answer.
+  chooseView("variante (hereinkommend)", "Erdgeschoss");
+  await waitFor(() =>
+    expect(viewportContent(plan("variante (hereinkommend)")!)?.objectIds).toEqual(["wall-001"]),
+  );
+  chooseView("variante (hereinkommend)", "3D");
+  await findModel("variante (hereinkommend)");
+  expect(model).toHaveBeenCalledTimes(1);
+});
+
+test("in 3D each view is coloured like its plan and follows the answers, a click on a component marks its row, the cameras move together", async () => {
+  const backend = musterhausBackend();
+  const model = vi.spyOn(backend, "mergeModelScene");
+  const list = await mergeOfTwoBranches(backend);
+  await waitFor(() => expect(marks(plan("main (Ziel)"))).toEqual(["wall-001 deleted"]));
+
+  // A click on the row of wall-001 turns the 3D view of variante to it; a click there marks
+  // its row in step 1, also while step 2 is shown.
+  chooseView("variante (hereinkommend)", "3D");
+  const incoming = await findModel("variante (hereinkommend)");
+  await waitFor(() => expect(marks(incoming)).toEqual(["wall-002 deleted"]));
+  expect(modelViewportContent(incoming)?.highlightedIds).toEqual(["wall-001"]);
+  fireEvent.click(
+    within(within(list).getByRole("list", { name: "Schritt 1" })).getAllByRole("listitem")[0]!,
+  );
+  await waitFor(() => {
+    const { target } = modelViewportContent(incoming)!.camera;
+    expect([target[0], target[1]]).toEqual([2, 0]);
+  });
+  fireEvent.click(within(list).getByRole("button", { name: /^Schritt 2/ }));
+  await waitFor(() => expect(currentRow(list, "Schritt 2")).toBe("Wand wall-002 gelöscht (offen)"));
+  expect(modelViewportContent(incoming)?.highlightedIds).toEqual([]);
+
+  fireEvent.click(incoming, { clientX: 400, clientY: 300 });
+
+  await waitFor(() => expect(currentRow(list, "Schritt 1")).toBe("Wand wall-001 gelöscht (offen)"));
+  expect(modelViewportContent(incoming)?.highlightedIds).toEqual(["wall-001"]);
+
+  // The 3D view of main takes the camera of the other; turning one turns both.
+  chooseView("main (Ziel)", "3D");
+  const target = await findModel("main (Ziel)");
+  await waitFor(() =>
+    expect(modelViewportContent(target)?.objectIds).toEqual(["wall-002", "wall-003"]),
+  );
+  expect(marks(target)).toEqual(["wall-001 deleted"]);
+  const camera = (view: HTMLElement) => modelViewportContent(view)!.camera;
+  expect(camera(target)).toEqual(camera(incoming));
+  const before = camera(incoming);
+  fireEvent.pointerDown(target, { clientX: 400, clientY: 300, button: 0, buttons: 1, pointerId: 1 });
+  fireEvent.pointerMove(target, { clientX: 460, clientY: 280, buttons: 1, pointerId: 1 });
+  fireEvent.pointerUp(target, { clientX: 460, clientY: 280, button: 0, pointerId: 1 });
+  expect(camera(target)).not.toEqual(before);
+  expect(camera(incoming)).toEqual(camera(target));
+  fireEvent.wheel(incoming, { deltaY: 500, clientX: 400, clientY: 300 });
+  expect(camera(target)).toEqual(camera(incoming));
+
+  // Kept, the deletion of main turns grey; the 3D scenes are asked for anew after an answer.
+  expect(model).toHaveBeenCalledTimes(2);
+  fireEvent.click(within(list).getByRole("button", { name: "Alle behalten" }));
+  await waitFor(() => expect(marks(target)).toEqual(["wall-001 deleted grau"]));
+  fireEvent.click(within(list).getByRole("button", { name: "Alle ohne Widerspruch übernehmen" }));
+  await waitFor(() => expect(marks(incoming)).toEqual(["wall-002 deleted grau"]));
+
+  // The result appears as a floor plan; in 3D it shows wall-003 alone.
+  await waitFor(() => expect(plan("Ergebnis")).not.toBeNull());
+  chooseView("Ergebnis", "3D");
+  const result = await findModel("Ergebnis");
+  await waitFor(() => expect(modelViewportContent(result)?.objectIds).toEqual(["wall-003"]));
+  expect(marks(result)).toEqual(["wall-001 deleted", "wall-002 deleted"]);
+  expect(model).toHaveBeenLastCalledWith("result");
+  expect(camera(result)).toEqual(camera(target));
 });
 
 test("in step 1 and 2 target and incoming stand side by side, then the result is the large view; each view goes to full screen and back", async () => {

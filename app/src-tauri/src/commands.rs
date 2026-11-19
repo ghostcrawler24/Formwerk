@@ -26,7 +26,8 @@ use application_orchestrator::{
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use application_orchestrator::{
-    HistoryCommit, MergeAnswer, MergeFix, MergeScenes, MergeState, ModelBranch, SwitchChoice,
+    HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
+    ModelBranch, SwitchChoice,
 };
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
@@ -401,6 +402,12 @@ backend_commands! {
     /// unknown Storey an error.
     fn merge_scene(storey_id: String) -> Result<MergeScenes, ErrorMessage>
         => merge_scene(&storey_id);
+
+    /// The 3D view of the side `side` of the merge that runs (#379): all Storeys of its state
+    /// after the answers so far, with the same marks as its floor plans; `null` for the result
+    /// while a step is open. Without a merge an error.
+    fn merge_model_scene(side: MergeSceneSide) -> Result<Option<MergeModelScene>, ErrorMessage>
+        => merge_model_scene(side);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

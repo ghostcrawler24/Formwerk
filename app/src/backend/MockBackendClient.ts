@@ -60,6 +60,8 @@ import type {
   SwitchChoice,
   MergeAnswer,
   MergeFix,
+  MergeModelScene,
+  MergeSceneSide,
   MergeScenes,
   MergeState,
 } from "./BackendClient";
@@ -898,6 +900,11 @@ export class MockBackendClient implements BackendClient {
   /** The floor plans of a Storey in the merge (#368), see {@link MockProject.mergeScene}. */
   mergeScene(storeyId: string): Promise<Result<MergeScenes, ErrorMessage>> {
     return this.#query((project) => orFailure(project.mergeScene(storeyId)));
+  }
+
+  /** The 3D view of a side of the merge (#379), see {@link MockProject.mergeModelScene}. */
+  mergeModelScene(side: MergeSceneSide): Promise<Result<MergeModelScene | null, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeModelScene(side)));
   }
 
   /** „Abbrechen“ (#363): forgets the merge. */

@@ -597,6 +597,19 @@ async mergeScene(storeyId: string) : Promise<Result<MergeScenes, ErrorMessage>> 
 }
 },
 /**
+ * The 3D view of the side `side` of the merge that runs (#379): all Storeys of its state
+ * after the answers so far, with the same marks as its floor plans; `null` for the result
+ * while a step is open. Without a merge an error.
+ */
+async mergeModelScene(side: MergeSceneSide) : Promise<Result<MergeModelScene | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_model_scene", { side }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
@@ -2743,7 +2756,7 @@ export type MergeFix =
  */
 { kind: "omit" }
 /**
- * How a component of a [`MergeScene`] differs from the common state.
+ * How a component of a [`MergeScene`] or [`MergeModelScene`] differs from the common state.
  */
 export type MergeMark = { entityId: string; change: MergeMarkChange; 
 /**
@@ -2754,6 +2767,22 @@ confirmed: boolean }
  * What a state did to a component since the common state.
  */
 export type MergeMarkChange = "created" | "updated" | "deleted"
+/**
+ * The 3D view of one state of a merge (#379): all Storeys, marked like its floor plans.
+ */
+export type MergeModelScene = { 
+/**
+ * All Storeys as the state has them, without what it deleted.
+ */
+scene: AllStoreysScene; 
+/**
+ * The display meshes of what the state deleted, as in the common state.
+ */
+deletedMeshes: SceneMesh[]; 
+/**
+ * Every component that differs from the common state, by ID.
+ */
+marks: MergeMark[] }
 /**
  * The result of a merge against the common state, with the kernel's check.
  */
@@ -2818,6 +2847,22 @@ deletedOutlines: SceneOutline[];
  * Every component of the Storey that differs from the common state, by ID.
  */
 marks: MergeMark[] }
+/**
+ * Which state of a merge a view shows (#379).
+ */
+export type MergeSceneSide = 
+/**
+ * The current branch after the answers of step 1.
+ */
+"target" | 
+/**
+ * The branch merged after the answers of step 2.
+ */
+"incoming" | 
+/**
+ * The result, once both steps are done.
+ */
+"result"
 /**
  * The floor plans of a Storey in the tab *Merge*.
  */

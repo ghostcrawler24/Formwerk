@@ -3842,6 +3842,44 @@ fn merge_grundrisse() {
 }
 
 #[test]
+fn merge_3d() {
+    check_parity(
+        "merge-3d",
+        "3D-Ansicht des Merge (#379): zwei Wände, Model Commit; in variante wall-002 gelöscht, in \
+         main wall-001 3 m hoch und wall-003 neu, je committet. Ohne Merge ein Fehler. Die \
+         Färbung pro Bauteil gegen den gemeinsamen Stand in der 3D-Szene jeder Seite: vor jeder \
+         Antwort (das Ergebnis noch keins), nach „zurücknehmen“ der Höhe und „behalten“ von \
+         wall-003 (grau), nach „Alle ohne Widerspruch übernehmen“ mit dem Ergebnis.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("modelCommit", json!(["Ohne wall-002", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Höher, wall-003", ""])),
+            call("mergeModelScene", json!(["target"])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeModelScene", json!(["target"])),
+            call("mergeModelScene", json!(["incoming"])),
+            call("mergeModelScene", json!(["result"])),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["new:wall-003", "keep"])),
+            call("mergeModelScene", json!(["target"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeModelScene", json!(["incoming"])),
+            call("mergeModelScene", json!(["result"])),
+        ],
+    );
+}
+
+#[test]
 fn merge_ergebnis_nachbessern() {
     check_parity(
         "merge-ergebnis-nachbessern",

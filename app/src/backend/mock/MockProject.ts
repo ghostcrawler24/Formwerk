@@ -14,6 +14,8 @@ import type {
   HistoryCommit,
   MergeAnswer,
   MergeFix,
+  MergeModelScene,
+  MergeSceneSide,
   MergeScenes,
   MergeState,
   ModelBranch,
@@ -652,6 +654,11 @@ export class MockProject {
   /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */
   mergeScene(storeyId: string): MergeScenes | string {
     return this.#merge?.scenes(storeyId) ?? NO_MERGE;
+  }
+
+  /** The 3D view of a side of the merge (#379), see {@link MockMerge.modelScene}. */
+  mergeModelScene(side: MergeSceneSide): MergeModelScene | null | string {
+    return this.#merge === null ? NO_MERGE : this.#merge.modelScene(side);
   }
 
   /** Repairs a component with an error in the result of the merge (#369), see `MockMerge.fix`. */

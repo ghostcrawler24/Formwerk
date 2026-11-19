@@ -4,6 +4,7 @@ import type {
   ChangeResult,
   ErrorMessage,
   HistoryCommit,
+  MergeModelScene,
   MergeScene,
   MergeScenes,
   ModelBranch,
@@ -77,7 +78,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // its ID differs, and the Working Changes as they are (#357); the Model Branches without
     // the IDs of their commits, switching with the state of the project (#360); the merge as
     // it is, finishing it with the state of the project (#363), its floor plans by their marks
-    // (#368).
+    // (#368), its 3D views likewise (#379).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -89,7 +90,9 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? stateView(data as ProjectState)
               : call === "mergeScene"
                 ? mergeScenesView(data as MergeScenes)
-                : call === "workingChanges" ||
+                : call === "mergeModelScene"
+                  ? mergeModelSceneView(data as MergeModelScene | null)
+                  : call === "workingChanges" ||
                     call === "unmergedCommits" ||
                     call.startsWith("merge") ||
                     data === null
@@ -282,6 +285,22 @@ function mergeSceneView({ scene, deletedMeshes, marks }: MergeScene): unknown {
     openings: (scene.openings ?? []).map(({ entityId }) => entityId),
     deleted: [...new Set(deletedMeshes.map(({ entityId }) => entityId))].sort(),
   };
+}
+
+/**
+ * The 3D view of a side of a merge (#379) as the Golden Files hold it: its marks and which
+ * components it shows and draws from the common state, each by ID and sorted, not their meshes.
+ */
+function mergeModelSceneView(scene: MergeModelScene | null): unknown {
+  const ids = (meshes: readonly { entityId: string }[]) =>
+    [...new Set(meshes.map(({ entityId }) => entityId))].sort();
+  return scene === null
+    ? null
+    : {
+        marks: scene.marks,
+        components: ids(scene.scene.meshes),
+        deleted: ids(scene.deletedMeshes),
+      };
 }
 
 /** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */

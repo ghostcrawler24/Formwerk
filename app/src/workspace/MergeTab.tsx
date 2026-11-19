@@ -13,8 +13,8 @@ export function mergeTabTitle(merge: MergeState): string {
 
 /**
  * The tab „Merge <Quelle> → <Ziel>“ in the middle (#363, ADR 0016): only the views of the
- * merge that runs, the floor plans of the Storeys `storeys` (#368, {@link MergePlans}), as a
- * splitscreen or one of them in full screen (#378); its list stands in the tab „Merge“ of the
+ * merge that runs, the floor plans of the Storeys `storeys` (#368, {@link MergePlans}) or 3D,
+ * chosen per view (#379), as a splitscreen or one of them in full screen (#378); its list stands in the tab „Merge“ of the
  * left panel (#377, `MergePanel`). Both share
  * `selection`: the current entry of the list is marked in the views, a click on a row moves
  * them to its components, a click on a component marks its row.

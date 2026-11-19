@@ -114,7 +114,9 @@ pub use merge::{
     MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
     MergeResult, MergeResultEntry, MergeResultOperation, MergeState, ParameterConflict,
 };
-pub use merge_scene::{MergeMark, MergeMarkChange, MergeScene, MergeScenes};
+pub use merge_scene::{
+    MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide, MergeScenes,
+};
 pub use model_commit::ModelCommit;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;

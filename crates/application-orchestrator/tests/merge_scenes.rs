@@ -3,11 +3,13 @@
 //! the scene of a Storey for the target, the incoming branch and the result, each with the
 //! mark of every component against the common state: created, updated or deleted, and whether
 //! an answer confirmed it. Taken back or not taken, a component stands as in the common state
-//! again and has no mark. Like `merge.rs`, this test program hides the machine's Git
-//! configuration and sets the author in each repository.
+//! again and has no mark. The 3D view of a side (#379) shows all Storeys of its state with
+//! the same marks. Like `merge.rs`, this test program hides the machine's Git configuration
+//! and sets the author in each repository.
 
 use application_orchestrator::{
-    MergeAnswer, MergeMark, MergeMarkChange, MergeScene, Orchestrator, ParameterSetting,
+    MergeAnswer, MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide,
+    Orchestrator, ParameterSetting,
 };
 
 mod support;
@@ -104,6 +106,72 @@ fn not_taken_a_deletion_of_the_incoming_branch_stands_as_in_the_common_state() {
 }
 
 #[test]
+fn the_3d_scene_of_each_side_marks_each_component_against_the_common_state_and_follows_the_answers()
+{
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = two_branches(&user_data, &folder);
+    orchestrator.merge_start("variante").unwrap();
+    let side =
+        |orchestrator: &mut Orchestrator, side| orchestrator.merge_model_scene(side).unwrap();
+
+    // main made wall-001 higher and added wall-003; nothing is answered yet.
+    let target = side(&mut orchestrator, MergeSceneSide::Target).expect("the target has one");
+    assert_eq!(
+        target.marks,
+        [
+            mark("wall-001", MergeMarkChange::Updated, false),
+            mark("wall-003", MergeMarkChange::Created, false),
+        ]
+    );
+    assert_eq!(shown(&target), ["wall-001", "wall-002", "wall-003"]);
+    assert!(deleted_3d(&target).is_empty());
+    // variante deleted wall-002: it is not in the scene, only drawn from the common state.
+    let incoming = side(&mut orchestrator, MergeSceneSide::Incoming).unwrap();
+    assert_eq!(
+        incoming.marks,
+        [mark("wall-002", MergeMarkChange::Deleted, false)]
+    );
+    assert_eq!(shown(&incoming), ["wall-001"]);
+    assert_eq!(deleted_3d(&incoming), ["wall-002"]);
+    assert!(
+        side(&mut orchestrator, MergeSceneSide::Result).is_none(),
+        "the result waits for both steps"
+    );
+
+    // Taken back, wall-001 stands as in the common state again; kept, wall-003 is grey.
+    orchestrator
+        .merge_answer("chg:wall-001", MergeAnswer::Revert)
+        .unwrap();
+    orchestrator
+        .merge_answer("new:wall-003", MergeAnswer::Keep)
+        .unwrap();
+    let target = side(&mut orchestrator, MergeSceneSide::Target).unwrap();
+    assert_eq!(
+        target.marks,
+        [mark("wall-003", MergeMarkChange::Created, true)]
+    );
+    assert!((top(&target, "wall-001") - 2.8).abs() < 1e-4);
+
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    let incoming = side(&mut orchestrator, MergeSceneSide::Incoming).unwrap();
+    assert_eq!(
+        incoming.marks,
+        [mark("wall-002", MergeMarkChange::Deleted, true)]
+    );
+    let result = side(&mut orchestrator, MergeSceneSide::Result).expect("both steps are done");
+    assert_eq!(
+        result.marks,
+        [
+            mark("wall-002", MergeMarkChange::Deleted, false),
+            mark("wall-003", MergeMarkChange::Created, false),
+        ]
+    );
+    assert_eq!(shown(&result), ["wall-001", "wall-003"]);
+    assert_eq!(deleted_3d(&result), ["wall-002"]);
+}
+
+#[test]
 fn the_scenes_of_a_merge_need_a_running_merge_and_a_storey_of_the_target() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
@@ -112,6 +180,13 @@ fn the_scenes_of_a_merge_need_a_running_merge_and_a_storey_of_the_target() {
     assert_eq!(
         orchestrator
             .merge_scene("storey-ground")
+            .unwrap_err()
+            .to_string(),
+        "Es läuft kein Merge."
+    );
+    assert_eq!(
+        orchestrator
+            .merge_model_scene(MergeSceneSide::Target)
             .unwrap_err()
             .to_string(),
         "Es läuft kein Merge."
@@ -205,4 +280,39 @@ fn height(scene: &MergeScene, entity_id: &str) -> f64 {
         .find(|wall| wall.entity_id == entity_id)
         .unwrap()
         .height
+}
+
+/// The IDs of the components the 3D scene shows, each once, in its order.
+fn shown(scene: &MergeModelScene) -> Vec<&str> {
+    let mut ids: Vec<&str> = scene
+        .scene
+        .meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    ids.dedup();
+    ids
+}
+
+/// The IDs of the components the 3D scene draws from the common state because the side
+/// deleted them.
+fn deleted_3d(scene: &MergeModelScene) -> Vec<&str> {
+    let mut ids: Vec<&str> = scene
+        .deleted_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    ids.dedup();
+    ids
+}
+
+/// The highest point of the meshes of `entity_id` in the 3D scene, in metres.
+fn top(scene: &MergeModelScene, entity_id: &str) -> f64 {
+    scene
+        .scene
+        .meshes
+        .iter()
+        .filter(|mesh| mesh.entity_id == entity_id)
+        .flat_map(|mesh| mesh.positions.chunks(3).map(|point| f64::from(point[2])))
+        .fold(f64::NEG_INFINITY, f64::max)
 }

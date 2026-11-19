@@ -4,15 +4,18 @@
 //! confirmed it). The states come from the merge model of the Project Kernel
 //! ([`MergeSession::preview`]); what a side deleted is drawn from the common state. Each of
 //! the four states keeps its own display meshes in memory: one [`MeshCache`] forgets every
-//! component its last state did not have.
+//! component its last state did not have. The 3D view of a side (#379) shows all Storeys of
+//! its state with the same marks, built from the same display meshes.
 
 use project_kernel::{MergeItemKind, MergeSession, MergeSide, ProjectSnapshot};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::plan_pen_sets::PlanPenSets;
 use crate::renovation_filter::RenovationFilter;
-use crate::scene::{ComponentSources, MeshCache};
-use crate::{Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::{
+    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
+};
 
 /// The floor plans of a Storey in the tab *Merge*.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -40,7 +43,31 @@ pub struct MergeScene {
     pub marks: Vec<MergeMark>,
 }
 
-/// How a component of a [`MergeScene`] differs from the common state.
+/// Which state of a merge a view shows (#379).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeSceneSide {
+    /// The current branch after the answers of step 1.
+    Target,
+    /// The branch merged after the answers of step 2.
+    Incoming,
+    /// The result, once both steps are done.
+    Result,
+}
+
+/// The 3D view of one state of a merge (#379): all Storeys, marked like its floor plans.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeModelScene {
+    /// All Storeys as the state has them, without what it deleted.
+    pub scene: AllStoreysScene,
+    /// The display meshes of what the state deleted, as in the common state.
+    pub deleted_meshes: Vec<SceneMesh>,
+    /// Every component that differs from the common state, by ID.
+    pub marks: Vec<MergeMark>,
+}
+
+/// How a component of a [`MergeScene`] or [`MergeModelScene`] differs from the common state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeMark {
@@ -89,14 +116,12 @@ impl Orchestrator {
         let builder = SceneBuilder {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
-            storey_id,
         };
         let meshes = &mut self.merge_meshes;
-        let common = builder.scene(&mut meshes.common, &common);
+        let common = builder.scene(&mut meshes.common, &common, storey_id);
         let side = |cache: &mut MeshCache, side: MergeSide| {
-            preview(session, side).map(|(snapshot, marks)| {
-                builder.side(cache, &snapshot, &common, marks.into_iter().collect())
-            })
+            preview(session, side)
+                .map(|(snapshot, marks)| builder.side(cache, &snapshot, &common, storey_id, marks))
         };
         Ok(MergeScenes {
             target: side(&mut meshes.target, MergeSide::Target).expect("the target has a preview"),
@@ -104,6 +129,70 @@ impl Orchestrator {
                 .expect("the incoming branch has a preview"),
             result: side(&mut meshes.result, MergeSide::Result),
         })
+    }
+
+    /// The 3D view of the side `side` of the merge that runs (#379): all Storeys of its state
+    /// after the answers so far, marked like its floor plans, what it deleted drawn from the
+    /// common state; `None` for the result while a step is open.
+    pub fn merge_model_scene(
+        &mut self,
+        side: MergeSceneSide,
+    ) -> Result<Option<MergeModelScene>, OrchestratorError> {
+        self.current_project()?;
+        let session = self
+            .merge
+            .as_ref()
+            .ok_or_else(|| error("Es läuft kein Merge."))?;
+        let Some((snapshot, marks)) = preview(session, side.into()) else {
+            return Ok(None);
+        };
+        let builder = SceneBuilder {
+            engine: self.geometry_engine.as_ref(),
+            sources: &self.component_sources,
+        };
+        let meshes = &mut self.merge_meshes;
+        let common = builder
+            .scenes(&mut meshes.common, &session.common_state())
+            .all_storeys;
+        let cache = match side {
+            MergeSceneSide::Target => &mut meshes.target,
+            MergeSceneSide::Incoming => &mut meshes.incoming,
+            MergeSceneSide::Result => &mut meshes.result,
+        };
+        let scene = builder.scenes(cache, &snapshot).all_storeys;
+        let shown = |id: &str| {
+            scene.meshes.iter().any(|mesh| mesh.entity_id == id)
+                || common.meshes.iter().any(|mesh| mesh.entity_id == id)
+        };
+        let marks: Vec<MergeMark> = marks
+            .into_iter()
+            .filter(|mark| shown(&mark.entity_id))
+            .collect();
+        let deleted = |id: &str| {
+            marks
+                .iter()
+                .any(|mark| mark.entity_id == id && mark.change == MergeMarkChange::Deleted)
+        };
+        Ok(Some(MergeModelScene {
+            deleted_meshes: common
+                .meshes
+                .iter()
+                .filter(|mesh| deleted(&mesh.entity_id))
+                .cloned()
+                .collect(),
+            scene,
+            marks,
+        }))
+    }
+}
+
+impl From<MergeSceneSide> for MergeSide {
+    fn from(side: MergeSceneSide) -> Self {
+        match side {
+            MergeSceneSide::Target => MergeSide::Target,
+            MergeSceneSide::Incoming => MergeSide::Incoming,
+            MergeSceneSide::Result => MergeSide::Result,
+        }
     }
 }
 
@@ -130,36 +219,45 @@ fn preview(session: &MergeSession, side: MergeSide) -> Option<(ProjectSnapshot, 
 struct SceneBuilder<'a> {
     engine: &'a dyn geometry::GeometryEngine,
     sources: &'a ComponentSources,
-    storey_id: &'a str,
 }
 
 impl SceneBuilder<'_> {
-    /// The scene of the Storey in `snapshot`, its display meshes from `cache`.
-    fn scene(&self, cache: &mut MeshCache, snapshot: &ProjectSnapshot) -> StoreyScene {
-        cache
-            .scenes(
-                self.engine,
-                snapshot,
-                &PlanPenSets::default(),
-                RenovationFilter::default(),
-                self.sources,
-            )
+    /// The scenes of `snapshot`, its display meshes from `cache`.
+    fn scenes(&self, cache: &mut MeshCache, snapshot: &ProjectSnapshot) -> ProjectScenes {
+        cache.scenes(
+            self.engine,
+            snapshot,
+            &PlanPenSets::default(),
+            RenovationFilter::default(),
+            self.sources,
+        )
+    }
+
+    /// The scene of the Storey `storey_id` in `snapshot`, its display meshes from `cache`.
+    fn scene(
+        &self,
+        cache: &mut MeshCache,
+        snapshot: &ProjectSnapshot,
+        storey_id: &str,
+    ) -> StoreyScene {
+        self.scenes(cache, snapshot)
             .per_storey
             .into_iter()
-            .find(|scene| scene.storey_id == self.storey_id)
+            .find(|scene| scene.storey_id == storey_id)
             .expect("every state of a merge has the Storeys of the target")
     }
 
-    /// The floor plan of `snapshot` with the `marks` of the components on the Storey; what it
-    /// deleted from the scene `common` of the common state.
+    /// The floor plan of the Storey `storey_id` in `snapshot` with the `marks` of the
+    /// components on it; what it deleted from the scene `common` of the common state.
     fn side(
         &self,
         cache: &mut MeshCache,
         snapshot: &ProjectSnapshot,
         common: &StoreyScene,
+        storey_id: &str,
         marks: Vec<MergeMark>,
     ) -> MergeScene {
-        let scene = self.scene(cache, snapshot);
+        let scene = self.scene(cache, snapshot, storey_id);
         let on_storey = |id: &str| {
             scene.meshes.iter().any(|mesh| mesh.entity_id == id)
                 || scene.walls.iter().any(|wall| wall.entity_id == id)

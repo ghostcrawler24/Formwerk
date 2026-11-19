@@ -18,8 +18,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, HistoryCommit, MergeScene, MergeScenes, MergeState, ModelBranch,
-    Orchestrator, ProjectState,
+    ChangeResult, ErrorMessage, HistoryCommit, MergeModelScene, MergeScene, MergeScenes,
+    MergeState, ModelBranch, Orchestrator, ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -234,6 +234,9 @@ fn play_merge(
         "mergeScene" => orchestrator
             .merge_scene(&arg::<String>(args, 0))
             .map(|scenes| merge_scenes_view(&scenes)),
+        "mergeModelScene" => orchestrator
+            .merge_model_scene(arg(args, 0))
+            .map(|scene| scene.as_ref().map_or(Value::Null, merge_model_scene_view)),
         _ => return None,
     };
     Some(answer.map_err(ErrorMessage::from))
@@ -269,6 +272,22 @@ fn merge_scene_view(scene: &MergeScene) -> Value {
             .map(|opening| &opening.entity_id)
             .collect::<Vec<_>>(),
         "deleted": deleted,
+    })
+}
+
+/// The 3D view of a side of a merge (#379) as the mock answers it: its marks and which
+/// components it shows and draws from the common state, each by ID and sorted, not their meshes.
+fn merge_model_scene_view(scene: &MergeModelScene) -> Value {
+    let ids = |meshes: &[application_orchestrator::SceneMesh]| {
+        let mut ids: Vec<&str> = meshes.iter().map(|mesh| mesh.entity_id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter().map(str::to_string).collect::<Vec<_>>()
+    };
+    json!({
+        "marks": scene.marks,
+        "components": ids(&scene.scene.meshes),
+        "deleted": ids(&scene.deleted_meshes),
     })
 }
 

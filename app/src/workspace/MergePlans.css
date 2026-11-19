@@ -1,6 +1,5 @@
-/* The floor plans of the tab „Merge“ (#368): the Storey switcher in a row on top, below it
-   the views, each with its name in its top left corner and the button Vollbild/Splitscreen in
-   its top right one. In step 1 and 2 target and incoming share the width; then the result
+/* The views of the tab „Merge“ (#368), each with the choice of its view (#379) and its name
+   in its top left corner and the button Vollbild/Splitscreen in its top right one. In step 1 and 2 target and incoming share the width; then the result
    takes two thirds on the left, target and incoming stand one above the other beside it; in
    full screen one view takes all (#378). They fill the tab, whose list stands in the left
    panel (#377). */
@@ -11,27 +10,6 @@
   gap: 4px;
   min-height: 0;
   padding: 6px 12px;
-}
-
-.merge-plans-storeys {
-  display: flex;
-  gap: 2px;
-}
-
-.merge-plans-storey {
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.merge-plans-storey[aria-current="true"] {
-  border-color: var(--accent);
-  font-weight: 600;
 }
 
 .merge-plans-row {
@@ -70,7 +48,8 @@
   overflow: hidden;
 }
 
-/* Over the plan: the name on the left, the button on the right; only the button takes clicks. */
+/* Over the view: the choice and the name on the left, the button on the right; only the
+   choice and the button take clicks. */
 .merge-plan-head {
   position: absolute;
   top: 4px;
@@ -80,6 +59,20 @@
   align-items: flex-start;
   justify-content: space-between;
   pointer-events: none;
+}
+
+.merge-plan-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.merge-plan-view {
+  width: auto;
+  padding: 1px 4px;
+  font-size: 11px;
+  pointer-events: auto;
 }
 
 .merge-plan-caption {
