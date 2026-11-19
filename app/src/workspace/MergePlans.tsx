@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   MergeModelScene,
   MergeScene,
+  MergeSceneSide,
   MergeScenes,
   MergeState,
   ProjectStorey,
@@ -22,11 +23,18 @@ import "./MergePlans.css";
 /** The scale of the plans before any of them showed all, as a new viewport has it. */
 const DEFAULT_PIXELS_PER_METRE = 50;
 
-/** One of the views of a merge: the target, the incoming branch or the result. */
-type MergeSide = "target" | "incoming" | "result";
-
 /** The choice of a view for 3D (#379); every other choice is the ID of a Storey. */
 const THREE_D = "3d";
+
+/** What a view shown needs of the core: the floor plans of a Storey or the 3D view of a side. */
+type Wanted =
+  | { readonly kind: "plan"; readonly storeyId: string }
+  | { readonly kind: "model"; readonly side: MergeSceneSide };
+
+/** The same text for the same {@link Wanted}, to ask for each only once per answer. */
+function wantedKey(wanted: Wanted): string {
+  return wanted.kind === "plan" ? `plan ${wanted.storeyId}` : `model ${wanted.side}`;
+}
 
 /** An answer of the core for the state `merge` of a merge, kept until the next answer. */
 interface Kept<T> {
@@ -42,8 +50,9 @@ interface Kept<T> {
  * done. In step 1 and 2 the two branches stand side by side as a splitscreen; once the result
  * is there it is the large view on the left, the two branches one above the other beside it
  * (#378). The button at the top right of each view shows it alone in the tab and back again,
- * as does Escape. At its top left each view chooses on its own what it shows (#379): the floor
- * plan of one of the Storeys `storeys`, at first the first of them, or 3D, all Storeys of its
+ * as does Escape within the tab. At its top left each view chooses on its own what it shows
+ * (#379): the floor plan of one of the Storeys `storeys`, at first that of `storeyId` (the floor
+ * plan shown last in the workspace), else the Erdgeschoss or the lowest, or 3D, all Storeys of its
  * state coloured the same way, deleted components red and translucent. The floor plans share
  * one view and the 3D views one camera: zooming or moving one moves all of the same kind. The
  * components `highlighted` are those of the current entry; each new `focus` moves all views
@@ -55,70 +64,74 @@ interface Kept<T> {
 export function MergePlans({
   merge,
   storeys,
+  storeyId,
   highlighted,
   focus,
   onPick,
 }: {
   merge: MergeState;
   storeys: readonly ProjectStorey[];
+  storeyId: string | null;
   highlighted: ReadonlySet<string>;
   focus: { readonly entityIds: readonly string[]; readonly signal: number } | null;
   onPick: (entityId: string) => void;
 }) {
   const backend = useBackend();
-  const [chosen, setChosen] = useState<Record<MergeSide, string>>(() => {
-    const first = storeys[0]?.id ?? "";
+  const [chosen, setChosen] = useState<Record<MergeSceneSide, string>>(() => {
+    const first = startStorey(storeys, storeyId);
     return { target: first, incoming: first, result: first };
   });
   // The floor plans by Storey and the 3D views by side, each of the merge it was asked for.
   const [plans, setPlans] = useState<ReadonlyMap<string, Kept<MergeScenes>>>(() => new Map());
-  const [models, setModels] = useState<ReadonlyMap<MergeSide, Kept<MergeModelScene | null>>>(
+  const [models, setModels] = useState<
+    ReadonlyMap<MergeSceneSide, Kept<MergeModelScene | null>>
+  >(
     () => new Map(),
   );
   const asked = useRef<{ merge: MergeState; keys: Set<string> }>({ merge, keys: new Set() });
   const [view, setView] = useState<ViewportCamera | null>(null);
   const [camera, setCamera] = useState<ModelCamera | null>(null);
-  const [fullScreen, setFullScreen] = useState<MergeSide | null>(null);
+  const [fullScreen, setFullScreen] = useState<MergeSceneSide | null>(null);
 
   // The result first: once it is there it is the large view on the left.
-  const present: MergeSide[] =
+  const present: MergeSceneSide[] =
     merge.result === null ? ["target", "incoming"] : ["result", "target", "incoming"];
-  const alone = present.includes(fullScreen as MergeSide) ? fullScreen : null;
+  const alone = fullScreen !== null && present.includes(fullScreen) ? fullScreen : null;
   const shownSides = present.filter((side) => alone === null || side === alone);
-  const planOf = (side: MergeSide): MergeScene | null =>
+  const planOf = (side: MergeSceneSide): MergeScene | null =>
     chosen[side] === THREE_D ? null : (plans.get(chosen[side])?.data[side] ?? null);
-  const modelOf = (side: MergeSide): MergeModelScene | null =>
+  const modelOf = (side: MergeSceneSide): MergeModelScene | null =>
     chosen[side] === THREE_D ? (models.get(side)?.data ?? null) : null;
   const latest = useRef({ merge, shownSides, planOf, modelOf, view, camera });
   latest.current = { merge, shownSides, planOf, modelOf, view, camera };
 
   // Only what the views shown need: the floor plans of their Storeys, the 3D views of sides.
-  const wanted = [
-    ...new Set(
-      shownSides.map((side) =>
-        chosen[side] === THREE_D ? `model:${side}` : `plan:${chosen[side]}`,
-      ),
-    ),
-  ].join(" ");
+  const wanted = shownSides.map(
+    (side): Wanted =>
+      chosen[side] === THREE_D ? { kind: "model", side } : { kind: "plan", storeyId: chosen[side] },
+  );
+  // Stands for `wanted`, which is new with every render.
+  const wantedKeys = wanted.map(wantedKey).join(" ");
   useEffect(() => {
     if (asked.current.merge !== merge) {
       asked.current = { merge, keys: new Set() };
     }
     const keys = asked.current.keys;
-    for (const key of wanted.split(" ")) {
-      if (key === "" || keys.has(key)) {
+    for (const item of wanted) {
+      const key = wantedKey(item);
+      if (keys.has(key)) {
         continue;
       }
       keys.add(key);
-      const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
-      if (kind === "plan") {
-        void backend.mergeScene(id).then((result) => {
+      if (item.kind === "plan") {
+        const { storeyId } = item;
+        void backend.mergeScene(storeyId).then((result) => {
           if (result.status === "ok" && latest.current.merge === merge) {
-            setPlans((before) => new Map(before).set(id, { merge, data: result.data }));
+            setPlans((before) => new Map(before).set(storeyId, { merge, data: result.data }));
           }
         });
       } else {
-        const side = id as MergeSide;
+        const { side } = item;
         void backend.mergeModelScene(side).then((result) => {
           if (result.status === "ok" && latest.current.merge === merge) {
             setModels((before) => new Map(before).set(side, { merge, data: result.data }));
@@ -126,7 +139,7 @@ export function MergePlans({
         });
       }
     }
-  }, [backend, merge, wanted]);
+  }, [backend, merge, wantedKeys]);
 
   useEffect(() => {
     if (focus === null) {
@@ -159,28 +172,26 @@ export function MergePlans({
     }
   }, [focus]);
 
-  useEffect(() => {
-    if (fullScreen === null) {
-      return;
+  // Escape ends the full screen only from within the tab, unless something in it handled it
+  // already, and goes no further.
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape" && alone !== null && !event.defaultPrevented) {
+      setFullScreen(null);
+      event.preventDefault();
+      event.stopPropagation();
     }
-    const back = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setFullScreen(null);
-      }
-    };
-    document.addEventListener("keydown", back);
-    return () => document.removeEventListener("keydown", back);
-  }, [fullScreen]);
+  };
 
   const highestFirst = [...storeys].sort((a, b) => b.elevation - a.elevation);
-  const names: Record<MergeSide, string> = {
+  const names: Record<MergeSceneSide, string> = {
     result: "Ergebnis",
     target: `${merge.target} (Ziel)`,
     incoming: `${merge.source} (hereinkommend)`,
   };
   const arrangement = alone !== null ? "full" : merge.result === null ? "split" : "result";
   return (
-    <div className="merge-plans">
+    // Focusable, so that a click into a view brings the focus, and with it Escape, into the tab.
+    <div className="merge-plans" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className={`merge-plans-row merge-plans-row--${arrangement}`}>
         {shownSides.map((side) => (
           <MergePlan
@@ -321,6 +332,16 @@ function MergePlan({
       </div>
     </div>
   );
+}
+
+/**
+ * The Storey a view shows at first: `storeyId` if the project has it, else the Erdgeschoss
+ * (elevation 0) or the lowest Storey; `""` without any.
+ */
+function startStorey(storeys: readonly ProjectStorey[], storeyId: string | null): string {
+  const shown = storeys.find((storey) => storey.id === storeyId);
+  const lowestFirst = [...storeys].sort((a, b) => a.elevation - b.elevation);
+  return (shown ?? lowestFirst.find((storey) => storey.elevation === 0) ?? lowestFirst[0])?.id ?? "";
 }
 
 /**

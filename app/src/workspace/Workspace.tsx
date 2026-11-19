@@ -436,7 +436,12 @@ function workspaceRegistrations({
             place: "center",
             onClose: abortMerge,
             component: (
-              <MergeTab merge={merge} storeys={project.storeys} selection={mergeSelection} />
+              <MergeTab
+                merge={merge}
+                storeys={project.storeys}
+                storeyId={lastStoreyId}
+                selection={mergeSelection}
+              />
             ),
           } satisfies Registration,
         ]),

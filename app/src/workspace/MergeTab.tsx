@@ -22,10 +22,13 @@ export function mergeTabTitle(merge: MergeState): string {
 export function MergeTab({
   merge,
   storeys,
+  storeyId,
   selection,
 }: {
   merge: MergeState;
   storeys: readonly ProjectStorey[];
+  /** The Storey of the floor plan shown last in the workspace, which the views show first. */
+  storeyId: string | null;
   selection: MergeSelection;
 }) {
   return (
@@ -33,6 +36,7 @@ export function MergeTab({
       <MergePlans
         merge={merge}
         storeys={storeys}
+        storeyId={storeyId}
         highlighted={selection.highlighted}
         focus={selection.focus}
         onPick={selection.pick}

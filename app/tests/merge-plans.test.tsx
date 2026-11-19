@@ -84,10 +84,14 @@ async function deleteWall(plan: HTMLElement, at: Metres, left: string[]): Promis
 
 /**
  * Musterhaus opened, with the branch `variante` without wall-002 and `main` without
- * wall-001, each committed; `main` is current. Then „In main mergen“ of `variante`; returns
- * the list of the merge in the tab Merge of the left panel (#377).
+ * wall-001, each committed; `main` is current. With `shownStorey`, its floor plan is shown
+ * last. Then „In main mergen“ of `variante`; returns the list of the merge in the tab Merge of
+ * the left panel (#377).
  */
-async function mergeOfTwoBranches(backend: MockBackendClient): Promise<HTMLElement> {
+async function mergeOfTwoBranches(
+  backend: MockBackendClient,
+  shownStorey?: string,
+): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   let plan = await findPlan();
@@ -106,6 +110,10 @@ async function mergeOfTwoBranches(backend: MockBackendClient): Promise<HTMLEleme
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
   await deleteWall(plan, ON_WALL_001, ["wall-002"]);
   expect((await backend.modelCommit("Ohne wall-001", "")).status).toBe("ok");
+  if (shownStorey !== undefined) {
+    fireEvent.click(screen.getByRole("tab", { name: `Grundriss ${shownStorey}` }));
+    await screen.findByRole("img", { name: `Grundriss ${shownStorey}` });
+  }
   await branchMenu("variante", "In main mergen");
   await waitFor(() =>
     expect(screen.getByRole("tab", { name: TAB })).toHaveAttribute("aria-selected", "true"),
@@ -429,9 +437,50 @@ test("in step 1 and 2 target and incoming stand side by side, then the result is
   fireEvent.wheel(alone, { deltaY: 1000, ...clientPoint(alone, { x: 0, y: 0 }, before.centre) });
   const zoomed = shown(alone);
   expect(zoomed.pixelsPerMetre).toBeLessThan(before.pixelsPerMetre);
-  fireEvent.keyDown(document.body, { key: "Escape" });
+  fireEvent.keyDown(alone, { key: "Escape" });
   expect(viewNames()).toEqual(["Ergebnis", "main (Ziel)", "variante (hereinkommend)"]);
   expect(shown(plans().result)).toEqual(zoomed);
   expect(shown(plans().target)).toEqual(zoomed);
   expect(shown(plans().incoming)).toEqual(zoomed);
+});
+
+test("Escape ends the full screen only from within the tab, and not once something else took it", async () => {
+  const list = await mergeOfTwoBranches(musterhausBackend());
+  await waitFor(() => expect(marks(plans().target)).toEqual(["wall-001 deleted"]));
+  fireEvent.click(within(view("main (Ziel)")).getByRole("button", { name: "Vollbild" }));
+  expect(viewNames()).toEqual(["main (Ziel)"]);
+
+  // In the list of the merge on the left, Escape is not for the views.
+  const step = within(list).getAllByRole("button")[0];
+  step.focus();
+  fireEvent.keyDown(step, { key: "Escape" });
+  expect(viewNames()).toEqual(["main (Ziel)"]);
+
+  // Nor in the tab once an element in it handled Escape itself.
+  const choice = viewChoice("main (Ziel)");
+  const handle = (event: KeyboardEvent) => event.preventDefault();
+  choice.addEventListener("keydown", handle);
+  fireEvent.keyDown(choice, { key: "Escape" });
+  choice.removeEventListener("keydown", handle);
+  expect(viewNames()).toEqual(["main (Ziel)"]);
+
+  // Within the tab it ends the full screen.
+  fireEvent.keyDown(within(view("main (Ziel)")).getByRole("img"), { key: "Escape" });
+  expect(viewNames()).toEqual(["main (Ziel)", "variante (hereinkommend)"]);
+});
+
+test("each view starts with the Storey of the floor plan shown last, the list keeps the highest first", async () => {
+  await mergeOfTwoBranches(musterhausBackend(), "Obergeschoss");
+
+  await waitFor(() =>
+    expect(viewportContent(plan("main (Ziel)")!)?.objectIds).toEqual(["wall-003"]),
+  );
+  for (const name of ["main (Ziel)", "variante (hereinkommend)"]) {
+    expect(viewChoice(name).selectedOptions[0]?.textContent).toBe("Obergeschoss");
+  }
+  expect(
+    within(viewChoice("main (Ziel)"))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Obergeschoss", "Erdgeschoss", "3D"]);
 });

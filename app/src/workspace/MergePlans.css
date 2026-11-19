@@ -12,6 +12,11 @@
   padding: 6px 12px;
 }
 
+/* Takes the focus only so that Escape reaches it (#378), without a frame. */
+.merge-plans:focus {
+  outline: none;
+}
+
 .merge-plans-row {
   display: grid;
   flex: 1;
