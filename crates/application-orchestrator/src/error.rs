@@ -25,6 +25,12 @@ pub enum OrchestratorError {
     },
     /// The operation needs an open project.
     NoOpenProject,
+    /// The state asked for has no Storey `storey_id`: the open project, or with `branch` the
+    /// state of the last commit of that Model Branch.
+    StoreyMissing {
+        storey_id: String,
+        branch: Option<String>,
+    },
     /// The Project Kernel could not read or write the project folder.
     ProjectKernel { message: String },
     /// Version control failed. A project created before stays on disk, but is not open; a
@@ -97,6 +103,17 @@ impl fmt::Display for OrchestratorError {
                 missing_verb(missing_records)
             ),
             Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
+            Self::StoreyMissing {
+                storey_id,
+                branch: None,
+            } => write!(formatter, "Einen Storey „{storey_id}“ gibt es nicht."),
+            Self::StoreyMissing {
+                storey_id,
+                branch: Some(branch),
+            } => write!(
+                formatter,
+                "Auf dem Branch „{branch}“ gibt es keinen Storey „{storey_id}“."
+            ),
             Self::ProjectKernel { message }
             | Self::VersionControl { message }
             | Self::ProjectFile { message } => formatter.write_str(message),

@@ -111,25 +111,20 @@ impl Orchestrator {
         branch: Option<&str>,
     ) -> Result<CompareScene, OrchestratorError> {
         let compared = self.compared(base, branch)?;
-        let scene = match (&compared.subject, branch) {
-            (Some((commit_id, _)), Some(branch)) => self
-                .commit_storey(commit_id, storey_id)?
-                .ok_or_else(|| OrchestratorError::VersionControl {
-                    message: format!(
-                        "Auf dem Branch „{branch}“ gibt es keinen Storey „{storey_id}“."
-                    ),
-                })?,
-            _ => self
+        let scene = match &compared.subject {
+            Some((commit_id, _)) => self.commit_storey(commit_id, storey_id)?,
+            None => self
                 .current_project()?
                 .scenes
                 .per_storey
                 .iter()
                 .find(|scene| scene.storey_id == storey_id)
-                .cloned()
-                .ok_or_else(|| OrchestratorError::VersionControl {
-                    message: format!("Einen Storey „{storey_id}“ gibt es nicht."),
-                })?,
-        };
+                .cloned(),
+        }
+        .ok_or_else(|| OrchestratorError::StoreyMissing {
+            storey_id: storey_id.to_string(),
+            branch: branch.map(str::to_string),
+        })?;
         let base_scene = match (&compared.base_commit_id, &compared.base) {
             (Some(commit_id), Some(base)) => {
                 let (painter, states) = self.session_painter();
@@ -203,11 +198,7 @@ impl Orchestrator {
             None => None,
         };
         let subject = match branch {
-            Some(branch) => {
-                let commit_id = self.branch_commit(branch)?;
-                let snapshot = self.commit_snapshot(&commit_id)?;
-                Some((commit_id, snapshot))
-            }
+            Some(branch) => Some(self.branch_snapshot(branch)?),
             None => None,
         };
         let current = match &subject {

@@ -236,20 +236,8 @@ impl Orchestrator {
     /// The floor plan of the Storey `storey_id` in the commit `commit_id` of the open project,
     /// from its state in `.cache/commits/`, without a checkout: the project folder and the
     /// open project stay as they are. Drawn like the floor plans of the open project, with the
-    /// Pen Set chosen for the Storey and the Umbau-Filter of the session.
-    pub fn commit_scene(
-        &mut self,
-        commit_id: &str,
-        storey_id: &str,
-    ) -> Result<StoreyScene, OrchestratorError> {
-        self.commit_storey(commit_id, storey_id)?
-            .ok_or_else(|| OrchestratorError::VersionControl {
-                message: format!("Im Commit {commit_id} gibt es keinen Storey „{storey_id}“."),
-            })
-    }
-
-    /// The floor plan of the Storey `storey_id` in the commit `commit_id`, as
-    /// [`Orchestrator::commit_scene`] draws it; `None` if its state has no such Storey.
+    /// Pen Set chosen for the Storey and the Umbau-Filter of the session; `None` if its state
+    /// has no such Storey.
     pub(crate) fn commit_storey(
         &mut self,
         commit_id: &str,
@@ -266,8 +254,8 @@ impl Orchestrator {
     }
 
     /// The 3D view of the commit `commit_id` of the open project: all Storeys of its state, as
-    /// [`Orchestrator::commit_scene`] draws them.
-    pub fn commit_model_scene(
+    /// [`Orchestrator::commit_storey`] draws them.
+    pub(crate) fn commit_model_scene(
         &mut self,
         commit_id: &str,
     ) -> Result<AllStoreysScene, OrchestratorError> {
