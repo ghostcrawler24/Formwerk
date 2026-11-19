@@ -154,11 +154,15 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   const backend = musterhausBackend();
   await openMusterhaus(backend);
   const called = Object.getOwnPropertyNames(Object.getPrototypeOf(backend))
-    // The floor plan asks once whether tool presets are saved (Spritze, #199) and for the
-    // Comment Threads of its bubbles (#388); not about 3D.
+    // The floor plan asks once whether tool presets are saved (Spritze, #199), for the Comment
+    // Threads of its bubbles (#388) and which branches there are for its choice „Überlagern“
+    // (#392); not about 3D.
     .filter(
       (name) =>
-        name !== "constructor" && name !== "hasSavedToolPresets" && name !== "commentThreads",
+        name !== "constructor" &&
+        name !== "hasSavedToolPresets" &&
+        name !== "commentThreads" &&
+        name !== "branches",
     )
     .map((name) => vi.spyOn(backend, name as keyof MockBackendClient));
   let view = await openThreeD();
