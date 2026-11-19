@@ -179,6 +179,15 @@ export function Workspace({
     [],
   );
   const comparisons = useComparisons(project, comparing);
+  // The thread the panel Kommentare shows, after a click on its bubble in a floor plan (#388).
+  const [shownThread, setShownThread] = useState<{ threadId: string; signal: number } | null>(
+    null,
+  );
+  const showThread = useCallback(
+    (threadId: string) =>
+      setShownThread((last) => ({ threadId, signal: (last?.signal ?? 0) + 1 })),
+    [],
+  );
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
@@ -299,6 +308,8 @@ export function Workspace({
         comparing,
         setCompare,
         comparisons,
+        shownThread,
+        showThread,
       }),
     [
       project,
@@ -333,6 +344,8 @@ export function Workspace({
       comparing,
       setCompare,
       comparisons,
+      shownThread,
+      showThread,
     ],
   );
   // The Bauteil-Liste above or below the KI-Chat, as the session has it.
@@ -417,6 +430,8 @@ function workspaceRegistrations({
   comparing,
   setCompare,
   comparisons,
+  shownThread,
+  showThread,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -454,6 +469,9 @@ function workspaceRegistrations({
   comparing: ReadonlySet<string>;
   setCompare: (storeyId: string, on: boolean) => void;
   comparisons: ReadonlyMap<string, CompareScene>;
+  /** The thread the panel Kommentare shows (#388); `showThread` sets it. */
+  shownThread: { threadId: string; signal: number } | null;
+  showThread: (threadId: string) => void;
 }): Registration[] {
   return [
     {
@@ -514,6 +532,8 @@ function workspaceRegistrations({
               comparing={comparing.has(storey.id)}
               comparison={comparisons.get(storey.id) ?? null}
               onCompareChange={(on) => setCompare(storey.id, on)}
+              project={project}
+              onShowThread={showThread}
             />
           </FloorPlanTab>
         ),
@@ -644,7 +664,12 @@ function workspaceRegistrations({
       place: "right",
       icon: "comments",
       component: (
-        <CommentsPanel project={project} targets={selectionTargets} handleChange={handleChange} />
+        <CommentsPanel
+          project={project}
+          targets={selectionTargets}
+          handleChange={handleChange}
+          shown={shownThread}
+        />
       ),
     },
     {

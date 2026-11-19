@@ -99,3 +99,8 @@
   flex: 1;
   min-width: 0;
 }
+
+/* The thread a bubble in the floor plan opened (#388). */
+.comment-thread[aria-current="true"] {
+  background: var(--line-faint);
+}

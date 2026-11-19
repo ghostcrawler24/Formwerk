@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import type { CommentThread, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -45,10 +45,16 @@ export function CommentsPanel({
   project,
   targets,
   handleChange,
+  shown = null,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
   handleChange: ChangeHandler;
+  /**
+   * The thread to show, e.g. that of a bubble in the floor plan (#388): the panel marks it
+   * (`aria-current`) and scrolls to it; each new `signal` shows it again.
+   */
+  shown?: { readonly threadId: string; readonly signal: number } | null;
 }) {
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
@@ -77,6 +83,12 @@ export function CommentsPanel({
       target?.reveal?.(first);
     }
   };
+
+  // The thread to show, once the threads are loaded.
+  const shownThread = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    shownThread.current?.scrollIntoView?.({ block: "nearest" });
+  }, [shown, threads]);
 
   if (threads === null) {
     return null;
@@ -124,6 +136,7 @@ export function CommentsPanel({
               target={target}
               handleChange={handleChange}
               onShow={() => show(thread)}
+              shown={thread.id === shown?.threadId ? shownThread : null}
             />
           ))}
         </ul>
@@ -139,12 +152,15 @@ function ThreadItem({
   target,
   handleChange,
   onShow,
+  shown,
 }: {
   thread: CommentThread;
   index: ReferenceIndex;
   target: SelectionTarget | null;
   handleChange: ChangeHandler;
   onShow: () => void;
+  /** Set for the thread the panel is to show (#388): marked, and the ref the panel scrolls to. */
+  shown: RefObject<HTMLLIElement | null> | null;
 }) {
   const backend = useBackend();
   const [reply, setReply] = useState("");
@@ -180,6 +196,8 @@ function ThreadItem({
     <li
       className={thread.resolved ? "comment-thread comment-thread-resolved" : "comment-thread"}
       aria-label={thread.id}
+      aria-current={shown === null ? undefined : "true"}
+      ref={shown ?? undefined}
     >
       <button type="button" className="comment-thread-head" onClick={onShow}>
         <span className="comment-thread-id">{thread.id}</span>

@@ -1,0 +1,31 @@
+/* Sprechblasen der offenen Threads im Grundriss (#388): eine Ebene über der Ansicht, die
+   jeden Klick durchlässt; jede Blase sitzt um `--bubble-x`/`--bubble-y` px von der Mitte. */
+.comment-bubbles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.comment-bubble {
+  position: absolute;
+  left: calc(50% + var(--bubble-x));
+  top: calc(50% + var(--bubble-y));
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--accent);
+  cursor: pointer;
+  pointer-events: auto;
+  /* The bubble stands over the component: the middle of its lower edge is the point. */
+  transform: translate(-50%, -100%);
+}
+
+.comment-bubble:hover {
+  background: var(--line-faint);
+}

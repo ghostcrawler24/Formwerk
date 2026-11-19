@@ -14,12 +14,15 @@ import {
   ViewportView,
   type PreviewShape,
   type ProjectPoint,
+  type ViewportCamera,
   type ViewportLineWeight,
   type ViewportPointer,
 } from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
 import { CHANGES_PANEL } from "./ChangesPanel";
 import type { ChangeHandler } from "./Changes";
+import { CommentBubbles, placeOf } from "./CommentBubbles";
+import { COMMENTS_PANEL } from "./CommentsPanel";
 import { compareCaption, DEFAULT_COMPARE_COLORS } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
@@ -114,6 +117,8 @@ export function FloorPlan({
   comparing,
   comparison,
   onCompareChange,
+  project,
+  onShowThread,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -144,6 +149,10 @@ export function FloorPlan({
   /** The comparison of the plan while `comparing`; `null` until the core answers. */
   comparison: CompareScene | null;
   onCompareChange: (comparing: boolean) => void;
+  /** The open project, whose Comment Threads the plan shows as bubbles (#388). */
+  project: ProjectState;
+  /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
+  onShowThread: (threadId: string) => void;
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
@@ -270,6 +279,8 @@ export function FloorPlan({
   // Where the last right click was on the screen, and where the context menu is open.
   const rightClick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // What the plan shows, for the bubbles of the Comment Threads (#388).
+  const [camera, setCamera] = useState<ViewportCamera | null>(null);
 
   return (
     <div className="floor-plan">
@@ -320,6 +331,16 @@ export function FloorPlan({
           onScale={followScale}
           showAllSignal={showAllSignal}
           centreOn={centreOn}
+          onView={setCamera}
+        />
+        <CommentBubbles
+          project={project}
+          storey={storey}
+          camera={camera}
+          onShow={(threadId) => {
+            onShowThread(threadId);
+            contract.showPanel(COMMENTS_PANEL);
+          }}
         />
         <div className="floor-plan-navigation">
           <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
@@ -461,18 +482,4 @@ function RenovationFilterChoice({
       ))}
     </select>
   );
-}
-
-/**
- * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
- * the ends of a window or door, of the axis of a wall; `null` for another component or one the
- * scene lacks.
- */
-function placeOf(scene: StoreyScene, entityId: string): ProjectPoint | null {
-  const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
-  const ends =
-    opening?.ends ?? scene.walls.find((candidate) => candidate.entityId === entityId)?.axis;
-  return ends === undefined
-    ? null
-    : { x: (ends[0][0] + ends[1][0]) / 2, y: (ends[0][1] + ends[1][1]) / 2 };
 }
