@@ -4089,3 +4089,39 @@ fn notiz_anlegen() {
         ],
     );
 }
+
+#[test]
+fn merge_kommentare() {
+    check_parity(
+        "merge-kommentare",
+        "Kommentare im Merge (#395): eine Wand mit Kommentar, Model Commit; in variante eine Antwort, Erledigt und eine zweite Wand mit Kommentar, in main eine andere Antwort und eine andere zweite Wand mit Kommentar, je committet. Der Thread ist ein Eintrag ohne Host, die Antworten beider Branches kommen ohne Widerspruch zusammen, Erledigt kommt aus variante; die hereinkommende Wand wird wall-003, ihr Kommentar comment-003 und zeigt auf wall-003. Nach dem Abschluss gibt es drei Threads und keine Working Changes.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createComment", json!([["wall-001"], "Brüstung prüfen"])),
+            call("modelCommit", json!(["Kommentar", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "replyToComment",
+                json!(["comment-001", "In variante geprüft"]),
+            ),
+            call("resolveComment", json!(["comment-001", true])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createComment", json!([["wall-002"], "Dämmung?"])),
+            call("modelCommit", json!(["Geprüft", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "replyToComment",
+                json!(["comment-001", "Auf main nachgemessen"]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("createComment", json!([["wall-002"], "Putz?"])),
+            call("modelCommit", json!(["Nachgemessen", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("commentThreads", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}

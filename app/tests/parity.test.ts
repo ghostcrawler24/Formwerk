@@ -82,8 +82,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // the IDs of their commits, switching with the state of the project (#360); the merge as
     // it is, finishing it with the state of the project (#363), its floor plans by their marks
     // (#368), its 3D views likewise (#379); the Comment Threads without the keys and times of
-    // their entries (#383); the floor plan of a view on a branch as a project state holds it
-    // (#385); the Compare Mode without the ID of its commit (#386).
+    // their entries (#383), in the merge too (#395); the floor plan of a view on a branch as a
+    // project state holds it (#385); the Compare Mode without the ID of its commit (#386).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -101,16 +101,17 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                   ? sceneView(data as StoreyScene)
                   : call === "compareScene"
                     ? compareSceneView(data as CompareScene)
-                  : call === "mergeScene"
-                    ? mergeScenesView(data as MergeScenes)
-                    : call === "mergeModelScene"
-                      ? mergeModelSceneView(data as MergeModelScene | null)
-                      : call === "workingChanges" ||
-                          call === "unmergedCommits" ||
-                          call.startsWith("merge") ||
-                          data === null
-                        ? data
-                        : changeView(data as ChangeResult);
+                    : call === "mergeScene"
+                      ? mergeScenesView(data as MergeScenes)
+                      : call === "mergeModelScene"
+                        ? mergeModelSceneView(data as MergeModelScene | null)
+                        : call.startsWith("merge")
+                          ? withoutEntryKeys(data)
+                          : call === "workingChanges" ||
+                              call === "unmergedCommits" ||
+                              data === null
+                            ? data
+                            : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
@@ -276,6 +277,27 @@ function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unkno
   return result.status === "ok"
     ? { status: "ok", data: view(result.data) }
     : { status: "error", error: { message: result.error.message } };
+}
+
+/**
+ * `value`, a merge, without the key of an entry of a Comment Thread in a path (`entries.…`) and
+ * without the time in the value of an entry: both differ from run to run (#395).
+ */
+function withoutEntryKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutEntryKeys);
+  }
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const fields = Object.entries(value as Record<string, unknown>)
+    .filter(([field]) => field !== "time" || !("author" in value && "text" in value))
+    .map(([field, item]): [string, unknown] =>
+      field === "path" && typeof item === "string" && item.startsWith("entries.")
+        ? [field, "entries.…"]
+        : [field, withoutEntryKeys(item)],
+    );
+  return Object.fromEntries(fields);
 }
 
 /** The floor plans of a merge (#368) as the Golden Files hold them: the marks of each state. */

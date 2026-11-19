@@ -15,9 +15,14 @@
  * A new component of the incoming branch whose ID the target created with another record gets
  * the next number of its prefix at the start (#367), with its references and its folder: the
  * mock renames it in the state of the incoming branch.
+ *
+ * A Comment Thread (#395) is an entry without host after the 3D Objects, merged per field like
+ * its record (`entries` by key); a new one both branches gave the same ID is renumbered after
+ * the components, its `objectRefs` following a renumbered one.
  */
 
 import type {
+  ChangedEntityKind,
   JsonValue,
   MergeAnswer,
   MergeAppliedFix,
@@ -39,6 +44,7 @@ import type {
 } from "../bindings";
 import { roundCoordinate } from "../../plan/WallPlan";
 import { fittedOpening } from "./changes/FitOpenings";
+import { commentThreadOf } from "./Comments";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
@@ -60,7 +66,7 @@ export interface MockMergeSides {
 
 type Origin = keyof MockMergeSides;
 
-/** A 3D Object of a side, with the side whose state has it. */
+/** A 3D Object or a Project Record without host of a side, with the side whose state has it. */
 interface SideRecord {
   readonly record: MockRecord;
   readonly origin: Origin;
@@ -79,7 +85,12 @@ interface RawEntry {
   entry: MergeEntry;
   ancestors: string[];
   depth: number;
+  /** Whether it is a Project Record without host, listed after the 3D Objects (#395). */
+  withoutHost: boolean;
 }
+
+/** The Project Records without host the merge takes per field, like `RECORD_FOLDERS` (#395). */
+const RECORDS_WITHOUT_HOST: ReadonlySet<ChangedEntityKind> = new Set(["commentThread"]);
 
 /** No Undo Steps, for a state that only gives its diagnostics. */
 const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
@@ -141,9 +152,22 @@ export class MockMerge {
       target: objects(sides.target, "target"),
       incoming: objects(sides.incoming, "incoming"),
     };
-    const renamed = renumbering(records.base, records.target, records.incoming, counters);
-    this.renumbered = [...renamed].map(([from, to]) => ({ from, to, branch: source }));
-    this.#sides = { ...sides, incoming: renamedState(sides.incoming, renamed) };
+    // First the components, then the records without host with their references renamed.
+    const renamedObjects = renumbering(records.base, records.target, records.incoming, counters, false);
+    const withObjects = renamedState(sides.incoming, renamedObjects);
+    const renamedRecords = renumbering(
+      records.base,
+      records.target,
+      objects(withObjects, "incoming"),
+      counters,
+      true,
+    );
+    this.renumbered = [...renamedObjects, ...renamedRecords].map(([from, to]) => ({
+      from,
+      to,
+      branch: source,
+    }));
+    this.#sides = { ...sides, incoming: renamedState(withObjects, renamedRecords) };
     this.#records = { ...records, incoming: objects(this.#sides.incoming, "incoming") };
   }
 
@@ -429,8 +453,17 @@ export class MockMerge {
       // Checked like the kernel checks the project after a change.
       const report = derivedState(fixedState, new Map(), "all", NO_HISTORY).diagnostics;
       const errors = errorsOf(fixedState);
+      // The 3D Objects first, then the records without host, like the kernel.
+      const withoutHost = (id: string) =>
+        Number(
+          RECORDS_WITHOUT_HOST.has(
+            (base.get(id) ?? target.get(id) ?? incoming.get(id))!.record.entityKind,
+          ),
+        );
       view = {
-        entries: [...shown].sort(order).flatMap((id) => resultEntry(id, base, resultRecordsOf)),
+        entries: [...shown]
+          .sort((left, right) => withoutHost(left) - withoutHost(right) || order(left, right))
+          .flatMap((id) => resultEntry(id, base, resultRecordsOf)),
         report,
         canFinish: !report.some(({ severity }) => severity === "error"),
         fixes,
@@ -579,11 +612,11 @@ function withFix(state: MockProjectState, entityId: string, fix: MergeFix): Mock
   return { ...state, project: { ...state.project, scenes } };
 }
 
-/** The 3D Objects of `state`, by ID. */
+/** The 3D Objects and the Project Records without host of `state`, by ID. */
 function objects(state: MockProjectState, origin: Origin): Records {
   const records: Records = new Map();
   for (const [id, record] of mockRecords(state)) {
-    if (record.entityKind === "object3d") {
+    if (record.entityKind === "object3d" || RECORDS_WITHOUT_HOST.has(record.entityKind)) {
       records.set(id, { record, origin });
     }
   }
@@ -600,6 +633,12 @@ function same(left: SideRecord | undefined, right: SideRecord | undefined): bool
 }
 
 const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
+/** The order of the entries of a step: 3D Objects before records without host, hosts first, then by ID. */
+const entryOrder = (left: RawEntry, right: RawEntry) =>
+  Number(left.withoutHost) - Number(right.withoutHost) ||
+  left.depth - right.depth ||
+  order(left.entry.entityId, right.entry.entityId);
 
 function decided(entry: MergeEntry): boolean {
   return entry.status.status === "decided" || entry.status.status === "dropped";
@@ -656,10 +695,9 @@ function sideEntries(base: Records, side: Records): RawEntry[] {
         ...new Set([...ancestors(entry.entityId, side), ...ancestors(entry.entityId, base)]),
       ],
       depth: ancestors(entry.entityId, both).length,
+      withoutHost: RECORDS_WITHOUT_HOST.has(both.get(entry.entityId)!.record.entityKind),
     }))
-    .sort(
-      (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
-    );
+    .sort(entryOrder);
 }
 
 /**
@@ -780,9 +818,7 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
     // The same new ID on both sides with different records was renumbered at the start.
     entries.push(raw);
   }
-  return [...entries, ...restores].sort(
-    (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
-  );
+  return [...entries, ...restores].sort(entryOrder);
 }
 
 /** The topmost component of `base` the target deleted that `raw` changed or added something in. */
@@ -820,6 +856,7 @@ function restoreEntry(root: string, base: Records, incoming: Records): RawEntry 
     },
     ancestors: hosts,
     depth: hosts.length,
+    withoutHost: false,
   };
 }
 
@@ -1004,7 +1041,16 @@ function resultState(
     scene.walls.sort((left, right) => order(left.entityId, right.entityId));
     scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
   }
-  return { ...sides.target, project, parameters };
+  const comments = [...records]
+    .filter(([, { record }]) => record.entityKind === "commentThread")
+    .sort(([left], [right]) => order(left, right))
+    .map(([id, now]) => commentThreadOf(id, now.merged ?? now.record.record!));
+  return {
+    ...sides.target,
+    project,
+    parameters,
+    ...(comments.length > 0 || sides.target.comments !== undefined ? { comments } : {}),
+  };
 }
 
 /** The scene data of a wall both sides changed, field by field like its record. */
@@ -1096,21 +1142,27 @@ function stateOf(value: JsonValue | undefined): ParameterState {
 }
 
 /**
- * The new IDs of the incoming branch for its new components whose ID the target created with
- * another record, by their old ID, like `renumber_incoming` of the kernel: hosts first, each the
- * highest number of its prefix in `counters` and the IDs of the three states, or given out
- * already, plus 1.
+ * The new IDs of the incoming branch for its new components (`withoutHost`: its new Project
+ * Records without host) whose ID the target created with another record, by their old ID, like
+ * `renumber_incoming` of the kernel: hosts first, each the highest number of its prefix in
+ * `counters` and the IDs of the three states, or given out already, plus 1.
  */
 function renumbering(
   base: Records,
   target: Records,
   incoming: Records,
   counters: ReadonlyMap<string, number>,
+  withoutHost: boolean,
 ): Map<string, string> {
   const renamed = new Map<string, string>();
   const given = new Map<string, number>();
   const candidates = [...incoming.keys()]
-    .filter((id) => !base.has(id) && target.has(id))
+    .filter(
+      (id) =>
+        !base.has(id) &&
+        target.has(id) &&
+        RECORDS_WITHOUT_HOST.has(incoming.get(id)!.record.entityKind) === withoutHost,
+    )
     .sort(
       (left, right) =>
         ancestors(left, incoming).length - ancestors(right, incoming).length || order(left, right),
@@ -1144,7 +1196,10 @@ export function numberOf(id: string, prefix: string): number | null {
   return /^\d+$/.test(digits) ? Number(digits) : null;
 }
 
-/** `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object. */
+/**
+ * `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object, and in
+ * its Comment Threads (their IDs and `objectRefs`).
+ */
 function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
   if (renamed.size === 0) {
     return state;
@@ -1166,6 +1221,15 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
     project: rename(state.project, "") as MockProjectState["project"],
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
     lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
+    ...(state.comments === undefined
+      ? {}
+      : {
+          comments: state.comments.map((thread) => ({
+            ...thread,
+            id: renamed.get(thread.id) ?? thread.id,
+            objectRefs: thread.objectRefs.map((id) => renamed.get(id) ?? id),
+          })),
+        }),
   };
 }
 

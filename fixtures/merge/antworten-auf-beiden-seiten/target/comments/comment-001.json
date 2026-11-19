@@ -1,0 +1,21 @@
+{
+  "id": "comment-001",
+  "recordSchemaVersion": 1,
+  "type": "commentThread",
+  "references": {
+    "objectRefs": ["wall-001"]
+  },
+  "resolved": false,
+  "entries": {
+    "20261119T100000Z-b001": {
+      "author": "Anna",
+      "time": "2026-11-19T10:00:00Z",
+      "text": "Brüstung prüfen"
+    },
+    "20261119T101500Z-t001": {
+      "author": "Bernd",
+      "time": "2026-11-19T10:15:00Z",
+      "text": "Brüstung ist 0,9 m hoch"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "comment-002",
+  "recordSchemaVersion": 1,
+  "type": "commentThread",
+  "references": {
+    "objectRefs": ["wall-001", "wall-003"]
+  },
+  "resolved": false,
+  "entries": {
+    "20261119T102000Z-i001": {
+      "author": "Clara",
+      "time": "2026-11-19T10:20:00Z",
+      "text": "Trennwand an die Aussenwand anschliessen"
+    }
+  }
+}

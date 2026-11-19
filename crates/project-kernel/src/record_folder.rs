@@ -2,7 +2,9 @@
 //! no other record, one file per entity in a folder of their own, `<folder>/<id>.json`, with
 //! an ID prefix and a counter in `id-counters.json` of their own, e.g. the Comment Threads
 //! under `comments/`. They are loaded, checked and written like every Project Record, so
-//! they get Undo, the Working Changes and the merge without a way of their own.
+//! they get Undo, the Working Changes and the merge without a way of their own; the merge
+//! takes a record of each kind in [`RECORD_FOLDERS`] per field as an entry without host and
+//! renumbers a new one both branches gave the same ID (#395).
 //!
 //! A kind of them is one [`RecordFolder`]: where its files lie, the `type` and the prefix of
 //! its records, and the checks every such record gets ([`RecordFolder::validate`]). What a
@@ -120,3 +122,7 @@ impl RecordFolder {
         records
     }
 }
+
+/// Every kind of Project Record without host, e.g. for the merge, which takes each record of
+/// them as an entry without host by its ID (#395).
+pub(crate) const RECORD_FOLDERS: [RecordFolder; 1] = [COMMENT_THREADS];

@@ -246,7 +246,7 @@ interface MockCommit {
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
-const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey"] as const;
+const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment"] as const;
 
 /** The core's message while a merge runs, for switching or creating a branch (#363). */
 export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch nicht wechseln.";
@@ -774,6 +774,7 @@ export class MockProject {
       window: highest("window"),
       door: highest("door"),
       storey: highest("storey"),
+      comment: highest("comment"),
     });
     this.#record(
       { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },

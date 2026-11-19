@@ -7,6 +7,9 @@
 //!   contradiction at this pen. A new or deleted Pen Set is one entry with its pens.
 //! - **Storeys** per entry of `storeys.json` and per field.
 //! - The **Project Settings**, `project.json` per field, under the ID `project.json`.
+//! - Each **Project Record without host** (a Comment Thread under `comments/`, #395) per
+//!   field, an entry without host under its ID: objects go key by key, so the replies two
+//!   branches added to a thread (`entries` by key) come together without a contradiction.
 //! - **Every other file** as a whole, by its path, whether it is a Project Record the merge has
 //!   no rules for (a View, an Asset, a JSON file the kernel does not know) or a file that is no
 //!   Project Record at all ([`MergeSession::with_other_files`](super::MergeSession)): the side
@@ -18,11 +21,14 @@
 //! - `id-counters.json` follows the 3D Objects; `AGENTS.md` and `schema/` stay as the target
 //!   has them.
 //!
-//! A new CAD Attribute or Storey both branches gave the same numbered ID with different
-//! contents gets a new ID in the incoming branch when the merge starts, like a component
-//! (ADR 0016): the highest number of its prefix in the counters and IDs of the three states
-//! plus 1, every reference to it in the incoming branch follows. Any other part both branches
-//! created (a pen, a file) is merged per field like a changed one.
+//! A new CAD Attribute, Storey or Project Record without host both branches gave the same
+//! numbered ID with different contents gets a new ID in the incoming branch when the merge
+//! starts, like a component (ADR 0016): the highest number of its prefix in the counters and
+//! IDs of the three states plus 1, every reference to it in the incoming branch follows, a
+//! record without host gets the file of its new ID. Before that, the references of the
+//! incoming parts follow the components the merge renumbered (`objectRefs` of a thread at a
+//! renumbered wall). Any other part both branches created (a pen, a file) is merged per field
+//! like a changed one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -35,13 +41,14 @@ use super::items::{self, RawItem};
 use super::renumber::{next_id, rewrite};
 use super::three_way::{merge, same};
 use super::{
-    MergeItemKind, MergeResultEntry, MergeResultOperation, MergeState, Record, Records, Side,
-    kind_of,
+    MergeItemKind, MergeResultEntry, MergeResultOperation, MergeState, Record, Records,
+    Renumbering, Side, kind_of,
 };
 use crate::cad_attributes::{CadAttributeKind, cad_record_text};
 use crate::id_counters::numbered_id;
 use crate::record_diff::parameter_changes;
-use crate::representation::{STOREYS_RECORD, string_field};
+use crate::record_folder::{RECORD_FOLDERS, RecordFolder};
+use crate::representation::{EntityKind, STOREYS_RECORD, string_field};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
@@ -60,6 +67,9 @@ pub enum MergePart {
     },
     /// The Project Settings in `project.json`.
     ProjectSettings,
+    /// A Project Record without host by its ID, e.g. a Comment Thread (#395), with the kind
+    /// of its entity.
+    RecordWithoutHost { kind: EntityKind },
     /// A file merged as a whole, by its path.
     File,
 }
@@ -90,6 +100,9 @@ pub(super) struct Parts {
     provenance: Vec<(PathBuf, String)>,
     /// The new IDs of the incoming branch both branches gave out, renumbered: old, new.
     renumbered: Vec<(String, String)>,
+    /// The kind of each Project Record without host of the three states by its ID, a
+    /// renumbered one also by its new ID.
+    records_without_host: BTreeMap<String, EntityKind>,
 }
 
 /// What the result makes of the parts: its entries against the common state and what to
@@ -110,17 +123,25 @@ pub(super) struct ChangedFile {
 }
 
 impl Parts {
-    /// The parts of `base`, `target` and `incoming` (the snapshots), the new ones of the
+    /// The parts of `base`, `target` and `incoming` (the snapshots), their references to the
+    /// components the merge renumbered (`objects_renumbered`) following, the new ones of the
     /// incoming branch both gave the same ID renumbered, with every reference in its parts
     /// and 3D Objects (`incoming_objects`, whose counters count the new numbers).
     pub(super) fn of(
         [base, target, incoming]: [&ProjectSnapshot; 3],
         [base_objects, target_objects]: [&Side; 2],
         incoming_objects: &mut Side,
+        objects_renumbered: &[Renumbering],
     ) -> Self {
-        let base_parts = parts_of(base);
-        let mut target_parts = parts_of(target);
-        let mut incoming_parts = parts_of(incoming);
+        let mut records_without_host = BTreeMap::new();
+        let base_parts = parts_of(base, &mut records_without_host);
+        let mut target_parts = parts_of(target, &mut records_without_host);
+        let mut incoming_parts = parts_of(incoming, &mut records_without_host);
+        let moved: BTreeMap<String, String> = objects_renumbered
+            .iter()
+            .map(|renumbering| (renumbering.from().to_string(), renumbering.to().to_string()))
+            .collect();
+        rewrite_references(incoming_parts.values_mut(), &moved);
         let renumbered = renumber(
             [&base_parts, &target_parts],
             [&base_objects.counters, &target_objects.counters],
@@ -148,6 +169,12 @@ impl Parts {
             }
         }
 
+        for (old, new) in &renumbered {
+            if let Some(kind) = records_without_host.get(old).copied() {
+                records_without_host.insert(new.clone(), kind);
+            }
+        }
+
         Self {
             base: with_pens(base_parts),
             target: with_pens(target_parts),
@@ -155,6 +182,7 @@ impl Parts {
             files: Default::default(),
             provenance,
             renumbered,
+            records_without_host,
         }
     }
 
@@ -193,6 +221,9 @@ impl Parts {
     /// What the part `id` is, from the target, else the incoming branch, else the common
     /// state.
     pub(super) fn part(&self, id: &str) -> Option<MergePart> {
+        if let Some(kind) = self.records_without_host.get(id) {
+            return Some(MergePart::RecordWithoutHost { kind: *kind });
+        }
         [&self.target, &self.incoming, &self.base]
             .into_iter()
             .find_map(|parts| Some(part_of(id, parts.get(id)?, parts)))
@@ -307,8 +338,9 @@ impl Parts {
                 ));
                 continue;
             }
+            // A file is a part by its path, a record without host by its ID.
             let id = path_id(path);
-            let record = result.get(&id);
+            let record = result.values().find(|record| record.path == *path);
             if self.files.iter().any(|files| files.contains_key(path)) {
                 files.push(ChangedFile {
                     path: path.clone(),
@@ -363,7 +395,7 @@ pub(super) fn side_items(base: &Records, side: &Records) -> Vec<RawItem> {
 
 /// The entries of the parts tidied: the pens of a new or deleted Pen Set go with the entry of
 /// their set, a whole file lists no parameter, and the Project Settings come first, then the
-/// Storeys, the CAD Attributes and the files (in `sides`).
+/// Storeys, the CAD Attributes, the Project Records without host and the files (in `sides`).
 fn tidy(mut rows: Vec<RawItem>, sides: [&Records; 2]) -> Vec<RawItem> {
     let whole_sets: Vec<(String, MergeItemKind)> = rows
         .iter()
@@ -407,7 +439,8 @@ fn tidy(mut rows: Vec<RawItem>, sides: [&Records; 2]) -> Vec<RawItem> {
             _ if id == PROJECT_SETTINGS => 0,
             Some(path) if path == Path::new(STOREYS_RECORD) => 1,
             Some(path) if cad_kind(path).is_some() => 2,
-            _ => 3,
+            Some(path) if record_folder(path).is_some() => 3,
+            _ => 4,
         }
     };
     rows.sort_by(|left, right| {
@@ -430,8 +463,12 @@ fn whole_file_kept(
         .collect()
 }
 
-/// The parts of `snapshot` by ID, a Pen Set still with its pens.
-fn parts_of(snapshot: &ProjectSnapshot) -> Records {
+/// The parts of `snapshot` by ID, a Pen Set still with its pens; the kind of each Project
+/// Record without host goes into `records_without_host`.
+fn parts_of(
+    snapshot: &ProjectSnapshot,
+    records_without_host: &mut BTreeMap<String, EntityKind>,
+) -> Records {
     let mut parts = Records::new();
     if let Some(record) = snapshot.record(PROJECT_SETTINGS)
         && let Some(json) = record.json()
@@ -468,9 +505,34 @@ fn parts_of(snapshot: &ProjectSnapshot) -> Records {
                 text: None,
             });
     }
+    // A record without host the kernel does not index by its ID (no valid JSON, a
+    // duplicate) stays a file.
+    let mut without_host = BTreeSet::new();
+    for folder in RECORD_FOLDERS {
+        for (record, json) in folder.records(snapshot.records()) {
+            let path = record.relative_path();
+            let Some(entry) = string_field(json, "id")
+                .and_then(|id| snapshot.index().entity(id))
+                .filter(|entry| entry.record_path() == path)
+            else {
+                continue;
+            };
+            records_without_host.insert(entry.id().to_string(), entry.kind());
+            without_host.insert(path);
+            parts.insert(
+                entry.id().to_string(),
+                Record {
+                    path: path.to_path_buf(),
+                    json: json.clone(),
+                    text: Some(record.text().to_string()),
+                },
+            );
+        }
+    }
     for record in snapshot.records() {
         let path = record.relative_path();
-        let known = path == Path::new(PROJECT_SETTINGS)
+        let known = without_host.contains(path)
+            || path == Path::new(PROJECT_SETTINGS)
             || path == Path::new(STOREYS_RECORD)
             || path == Path::new(crate::id_counters::ID_COUNTERS_RECORD)
             || path.starts_with("objects")
@@ -520,6 +582,11 @@ fn cad_kind(path: &Path) -> Option<CadAttributeKind> {
     CadAttributeKind::ALL
         .into_iter()
         .find(|kind| path == Path::new(kind.record_path()))
+}
+
+/// The kind of Project Record without host at `path`.
+fn record_folder(path: &Path) -> Option<RecordFolder> {
+    RECORD_FOLDERS.into_iter().find(|folder| folder.holds(path))
 }
 
 /// The field with the entries of the file at `path`, if it holds parts by ID.
@@ -654,12 +721,13 @@ fn rebuilt(before: Option<&Value>, path: &Path, field: &str, result: &Records) -
     file
 }
 
-/// Renumbers each new CAD Attribute and Storey of `incoming` whose numbered ID the target
-/// gave another one: the highest number of its prefix in the counters (`counters` of the
-/// common state and the target, those of `objects`) and the IDs of the three states, or given
-/// out already, plus 1. Every reference to it in `incoming` and in the 3D Objects of the
-/// incoming branch follows: a string under `references`, or in a field whose name ends in
-/// `Ref` or `Refs`. Gives the renumberings.
+/// Renumbers each new CAD Attribute, Storey and Project Record without host of `incoming`
+/// whose numbered ID the target gave another one: the highest number of its prefix in the
+/// counters (`counters` of the common state and the target, those of `objects`) and the IDs
+/// of the three states, or given out already, plus 1. Every reference to it in `incoming` and
+/// in the 3D Objects of the incoming branch follows: a string under `references`, or in a
+/// field whose name ends in `Ref` or `Refs`; a record without host moves to the file of its
+/// new ID. Gives the renumberings.
 fn renumber(
     [base, target]: [&Records; 2],
     counters: [&BTreeMap<String, u64>; 2],
@@ -670,7 +738,7 @@ fn renumber(
     let mut given: BTreeMap<String, u64> = BTreeMap::new();
     for (id, record) in incoming.iter() {
         let collides = !base.contains_key(id)
-            && entries_field(&record.path).is_some()
+            && (entries_field(&record.path).is_some() || record_folder(&record.path).is_some())
             && target
                 .get(id)
                 .is_some_and(|other| !same(Some(&other.json), Some(&record.json)));
@@ -704,24 +772,40 @@ fn renumber(
                     if let Some(fields) = record.json.as_object_mut() {
                         fields.insert("id".to_string(), Value::from(new.as_str()));
                     }
+                    if let Some(folder) = record_folder(&record.path) {
+                        record.path = folder.record_path(new);
+                        record.text = None;
+                    }
                     (new.clone(), record)
                 }
                 None => (id, record),
             }
         })
         .collect();
-    for record in objects.records.values_mut() {
-        let json = rewrite(&record.json, &renamed, false, "");
-        if !same(Some(&json), Some(&record.json)) {
-            record.json = json;
-            record.text = None;
-        }
-    }
+    rewrite_references(objects.records.values_mut(), &renamed);
     for (prefix, number) in given {
         let counter = objects.counters.entry(prefix).or_insert(0);
         *counter = (*counter).max(number);
     }
     renamed.into_iter().collect()
+}
+
+/// `records` with every reference to an ID of `renamed` renamed, see [`rewrite`]; a record
+/// that changes is no longer written word for word.
+fn rewrite_references<'r>(
+    records: impl IntoIterator<Item = &'r mut Record>,
+    renamed: &BTreeMap<String, String>,
+) {
+    if renamed.is_empty() {
+        return;
+    }
+    for record in records {
+        let json = rewrite(&record.json, renamed, false, "");
+        if !same(Some(&json), Some(&record.json)) {
+            record.json = json;
+            record.text = None;
+        }
+    }
 }
 
 /// Writes `files` below the project folder `root`, each with its bytes after (`reverse`:

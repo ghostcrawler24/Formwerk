@@ -180,8 +180,9 @@ fn play(
             .map(Value::from)
             .map_err(ErrorMessage::from);
     }
-    // The merge (#363) answers with its state as it is (it holds no ID of a commit),
-    // finishing it with the state of the project, aborting it with nothing.
+    // The merge (#363) answers with its state as it is (it holds no ID of a commit) but for
+    // the keys and times of the entries of Comment Threads (#395), finishing it with the state
+    // of the project, aborting it with nothing.
     if let Some(merge) = play_merge(orchestrator, method, args) {
         return merge;
     }
@@ -253,7 +254,11 @@ fn play_merge(
     method: &str,
     args: &[Value],
 ) -> Option<Result<Value, ErrorMessage>> {
-    let merge_view = |state: MergeState| serde_json::to_value(state).expect("a merge is JSON");
+    let merge_view = |state: MergeState| {
+        let mut view = serde_json::to_value(state).expect("a merge is JSON");
+        without_entry_keys(&mut view);
+        view
+    };
     let answer = match method {
         "mergeStart" => orchestrator
             .merge_start(&arg::<String>(args, 0))
@@ -285,6 +290,29 @@ fn play_merge(
         _ => return None,
     };
     Some(answer.map_err(ErrorMessage::from))
+}
+
+/// `value`, a merge, without the key of an entry of a Comment Thread in a path (`entries.…`)
+/// and without the time in the value of an entry: both differ from run to run (#395).
+fn without_entry_keys(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            if let Some(Value::String(path)) = fields.get_mut("path")
+                && path.starts_with("entries.")
+            {
+                *path = "entries.…".to_string();
+            }
+            if ["author", "time", "text"]
+                .iter()
+                .all(|field| fields.contains_key(*field))
+            {
+                fields.remove("time");
+            }
+            fields.values_mut().for_each(without_entry_keys);
+        }
+        Value::Array(values) => values.iter_mut().for_each(without_entry_keys),
+        _ => {}
+    }
 }
 
 /// The floor plans of a merge (#368) as the mock answers them: the marks of each state and

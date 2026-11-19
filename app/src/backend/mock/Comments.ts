@@ -5,7 +5,7 @@
  * state of the project, so Rückgängig and the branches take them along.
  */
 
-import type { CommentThread } from "../BackendClient";
+import type { CommentEntry, CommentThread } from "../BackendClient";
 import type { JsonValue } from "../bindings";
 import {
   changedTo,
@@ -43,6 +43,34 @@ export function commentRecord(thread: CommentThread): JsonValue {
       thread.entries.map(({ key, author, time, text }) => [key, { author, time, text }]),
     ),
   };
+}
+
+/**
+ * The thread `id` of its record `record` as {@link commentRecord} gives it, e.g. as the merge
+ * (#395) makes it, the entries by time, then by key.
+ */
+export function commentThreadOf(id: string, record: JsonValue): CommentThread {
+  const fields = record as {
+    references: { objectRefs: string[] };
+    resolved: boolean;
+    entries: Record<string, { author: string; time: string; text: string }>;
+  };
+  return {
+    id,
+    objectRefs: fields.references.objectRefs,
+    resolved: fields.resolved,
+    entries: Object.entries(fields.entries)
+      .map(([key, { author, time, text }]) => ({ key, author, time, text }))
+      .sort(byTime),
+  };
+}
+
+/** Entries of a thread by time, then by key, like the kernel lists them. */
+function byTime(left: CommentEntry, right: CommentEntry): number {
+  return (
+    (left.time < right.time ? -1 : left.time > right.time ? 1 : 0) ||
+    (left.key < right.key ? -1 : left.key > right.key ? 1 : 0)
+  );
 }
 
 /**
@@ -116,6 +144,12 @@ function withThread(
 }
 
 /**
+ * The replies given so far, for the short ID of the next one: like the kernel's random short
+ * ID, two branches replying to the same thread in the same second get different keys (#395).
+ */
+let replies = 0;
+
+/**
  * „Antworten“ (#387) like the core: a new entry `text` by `author` at `time` of the thread
  * `id`, listed by time, then by key. An ID that is no thread, an empty text and a key the
  * thread has already are an invalid change, in the kernel's words.
@@ -135,15 +169,11 @@ export function replyToComment(
     if (text.trim() === "") {
       return invalid("invalid change: a reply needs a text");
     }
-    const key = `${time.replace(/[-:]/g, "")}-r${thread.entries.length + 1}`;
+    const key = `${time.replace(/[-:]/g, "")}-r${++replies}`;
     if (thread.entries.some((entry) => entry.key === key)) {
       return invalid(`invalid change: ${id} has an entry ${key} already`);
     }
-    const entries = [...thread.entries, { key, author, time, text }].sort(
-      (left, right) =>
-        (left.time < right.time ? -1 : left.time > right.time ? 1 : 0) ||
-        (left.key < right.key ? -1 : left.key > right.key ? 1 : 0),
-    );
+    const entries = [...thread.entries, { key, author, time, text }].sort(byTime);
     return withThread(state, others, { ...thread, entries });
   };
 }

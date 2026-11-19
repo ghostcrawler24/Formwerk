@@ -9,8 +9,8 @@
 use std::time::SystemTime;
 
 use project_kernel::{
-    ComponentKind, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart, MergeSession,
-    load_other_files, revert_merge_outcome, write_merge_outcome,
+    ComponentKind, EntityKind, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart,
+    MergeSession, load_other_files, revert_merge_outcome, write_merge_outcome,
 };
 use serde::{Deserialize, Serialize};
 
@@ -512,7 +512,9 @@ fn owner<'a>(kind: &'a ComponentKind, part: Option<&MergePart>) -> ParameterOwne
             pen: pen.is_some(),
         },
         Some(MergePart::ProjectSettings) => ParameterOwner::ProjectSettings,
-        Some(MergePart::Storey | MergePart::File) => ParameterOwner::None,
+        Some(MergePart::Storey | MergePart::RecordWithoutHost { .. } | MergePart::File) => {
+            ParameterOwner::None
+        }
     }
 }
 
@@ -618,7 +620,8 @@ impl From<project_kernel::MergeFix> for MergeFix {
 
 /// What the UI calls an entry of a merge that is no 3D Object: „Geschoss“, a CAD Attribute
 /// like the Working Changes („Layer Wand“, „Stift 3 von Stiftset Standard“),
-/// „Projekteinstellungen“, „Datei“.
+/// „Projekteinstellungen“, a Project Record without host like the Working Changes
+/// („Kommentar“), „Datei“.
 fn part_name(part: &MergePart) -> String {
     match part {
         MergePart::Storey => "Geschoss".to_string(),
@@ -630,6 +633,10 @@ fn part_name(part: &MergePart) -> String {
             }
         }
         MergePart::ProjectSettings => "Projekteinstellungen".to_string(),
+        MergePart::RecordWithoutHost {
+            kind: EntityKind::CommentThread,
+        } => "Kommentar".to_string(),
+        MergePart::RecordWithoutHost { kind } => kind.label().to_string(),
         MergePart::File => "Datei".to_string(),
     }
 }

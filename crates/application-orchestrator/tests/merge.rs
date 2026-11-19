@@ -553,6 +553,125 @@ fn restoring_a_wall_the_target_deleted_writes_the_wall_and_its_windows_as_incomi
     );
 }
 
+/// Both branches replied to comment-001, `variante` marked it „Erledigt“, and each branch
+/// started a thread comment-002 of its own (#395): the replies come together without a
+/// contradiction, `resolved` comes from `variante`, the thread of `variante` is renumbered,
+/// and the merge commit holds all of it.
+#[test]
+fn comment_threads_of_both_branches_come_into_the_merge_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let wall = ["wall-001".to_string()];
+    assert_accepted(
+        &orchestrator
+            .create_comment(&wall, "Brüstung prüfen")
+            .unwrap(),
+    );
+    orchestrator.model_commit("Kommentar", "").unwrap();
+    orchestrator.create_branch("variante").unwrap();
+    assert_accepted(
+        &orchestrator
+            .reply_to_comment("comment-001", "In variante geprüft")
+            .unwrap(),
+    );
+    assert_accepted(&orchestrator.resolve_comment("comment-001", true).unwrap());
+    assert_accepted(&orchestrator.create_comment(&wall, "Dämmung?").unwrap());
+    orchestrator.model_commit("Geprüft", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    assert_accepted(
+        &orchestrator
+            .reply_to_comment("comment-001", "Auf main nachgemessen")
+            .unwrap(),
+    );
+    assert_accepted(&orchestrator.create_comment(&wall, "Putz?").unwrap());
+    orchestrator.model_commit("Nachgemessen", "").unwrap();
+
+    let state = orchestrator.merge_start("variante").unwrap();
+    assert_eq!(
+        state
+            .step1
+            .iter()
+            .map(|entry| (
+                entry.key.as_str(),
+                entry.name.as_str(),
+                entry.host_id.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("chg:comment-001", "Kommentar", None),
+            ("new:comment-002", "Kommentar", None)
+        ]
+    );
+    orchestrator.merge_keep_all().unwrap();
+    let state = orchestrator.merge_take_all_without_conflict().unwrap();
+    assert_eq!(
+        state
+            .step2
+            .iter()
+            .map(|entry| (
+                entry.key.as_str(),
+                entry.conflicts.len(),
+                entry.renamed_from.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("chg:comment-001", 0, None),
+            ("new:comment-003", 0, Some("comment-002"))
+        ]
+    );
+    assert!(
+        state
+            .result
+            .as_ref()
+            .expect("both steps are done")
+            .can_finish
+    );
+
+    orchestrator.merge_finish().unwrap();
+
+    let threads = orchestrator.comment_threads().unwrap();
+    assert_eq!(
+        threads
+            .iter()
+            .map(|thread| (
+                thread.id.as_str(),
+                thread.resolved,
+                // Entries of the same second go by their random short ID.
+                sorted(thread.entries.iter().map(|entry| entry.text.as_str()))
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "comment-001",
+                true,
+                vec![
+                    "Auf main nachgemessen",
+                    "Brüstung prüfen",
+                    "In variante geprüft"
+                ]
+            ),
+            ("comment-002", false, vec!["Putz?"]),
+            ("comment-003", false, vec!["Dämmung?"]),
+        ]
+    );
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+    let repository = Repository::open(folder.path()).unwrap();
+    let head = repository.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(head.parent_count(), 2);
+    assert_eq!(
+        head.message(),
+        Some("Merge variante in main\n\n- comment-002 aus variante heißt jetzt comment-003\n")
+    );
+}
+
+/// `texts` in alphabetical order.
+fn sorted<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut texts: Vec<&str> = texts.collect();
+    texts.sort_unstable();
+    texts
+}
+
 /// „Fenster anlegen“: a window 1.0 m wide in wall-001 with its centre at `distance`.
 fn add_window(orchestrator: &mut Orchestrator, distance: f64) {
     let window = NewWindow {
