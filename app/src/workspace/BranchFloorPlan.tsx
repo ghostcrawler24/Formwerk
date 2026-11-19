@@ -1,0 +1,352 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type {
+  ObjectParameter,
+  ParameterDefinition,
+  ProjectStorey,
+  SceneWall,
+  StoreyScene,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { useAction, useInfobox, useLayoutContract, type InfoboxField } from "../layout/contract";
+import { useShortcuts } from "../shortcuts/useShortcuts";
+import {
+  ViewportView,
+  type PreviewShape,
+  type ViewportDrag,
+  type ViewportPointer,
+} from "../viewport";
+import { branchViewTitle } from "./BranchViews";
+import { requestBranchSwitch } from "./GitBranches";
+import type { InputAids } from "./InputAids";
+import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
+import type { PointerField } from "./PointerField";
+import { PointerInput } from "./PointerInput";
+import { usePointerState } from "./PointerState";
+import { SELECTION_METHOD, useSelection, type Selection } from "./Selection";
+import { SELECTION_TOOL } from "./SelectionTool";
+import { useSessionSetting } from "./SessionSettings";
+import { floorPlanId } from "./StoreySwitcher";
+import { TOOLS } from "./ToolRegistry";
+import { useUnits } from "./Units";
+import { ViewHead } from "./ViewHead";
+import { infoboxLengthFormat, wallFields } from "./WallInfobox";
+// The bar „Alles zeigen“ over the top right corner, as in every floor plan.
+import "./FloorPlan.css";
+import "./BranchFloorPlan.css";
+
+/**
+ * The floor plan of the Storey `storey` on the Model Branch `branch` (#385), a view on a branch
+ * other than the current one, only to look at: the core draws it from the state of the last
+ * commit of the branch, without a checkout (`branchScene`), anew with every `reload` (a new
+ * state of the project, e.g. another Pen Set or Umbau-Filter of the session). The head of the
+ * view ({@link ViewHead}) holds the band „Nur lesbar: <branch>“ with the button „Zu <branch>
+ * wechseln“, the switch of the list of branches with its question about Working Changes (see
+ * {@link requestBranchSwitch}); once the switch took place, the floor plan of the Storey on the
+ * now current branch is shown and `onSwitched` called.
+ *
+ * Of the tools only „Auswahl“ (a click or a rectangle) and „Messen“ work, with their keys Q and
+ * M; the others stand greyed out in the toolbar and their keys do nothing, nor do Entf, the Edit
+ * Actions and the context menu. With exactly one wall selected, the infobox shows its values on
+ * the branch (`branchObjectParameters`), every field read only. „Alles zeigen“ and Pos1 show
+ * the whole plan. Its selection is its own: the panels act on the view of the current branch.
+ */
+export function BranchFloorPlan({
+  storey,
+  branch,
+  aids,
+  reload,
+  onSwitched,
+}: {
+  storey: ProjectStorey;
+  branch: string;
+  aids: InputAids;
+  reload: unknown;
+  onSwitched: () => void;
+}) {
+  const backend = useBackend();
+  const contract = useLayoutContract();
+  const [loaded, setLoaded] = useState<StoreyScene | null>(null);
+  // Why the core gives no floor plan, e.g. a branch deleted meanwhile.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void backend.branchScene(branch, storey.id).then((result) => {
+      if (!current) {
+        return;
+      }
+      if (result.status === "ok") {
+        setLoaded(result.data);
+        setRefusal(null);
+      } else {
+        setRefusal(result.error.message);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, branch, storey.id, reload]);
+  const empty = useMemo(() => emptyScene(storey.id), [storey.id]);
+  const scene = loaded ?? empty;
+
+  const tools = useReadOnlyTools({ scene, aids });
+  useBranchWallInfobox({ branch, selection: tools.selection, walls: scene.walls });
+  const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
+  const [showAllSignal, setShowAllSignal] = useState(0);
+  const showAll = () => setShowAllSignal((signal) => signal + 1);
+  useShortcuts({ Home: showAll });
+
+  const switchToBranch = () =>
+    requestBranchSwitch(branch, () => {
+      if (loaded !== null) {
+        contract.openTab(floorPlanId(storey.id));
+      }
+      onSwitched();
+    });
+
+  return (
+    <div className="branch-floor-plan">
+      <ViewHead>
+        <ReadOnlyBand branch={branch} onSwitch={switchToBranch} />
+      </ViewHead>
+      <div className="branch-floor-plan-view" onPointerMove={pointer.onPlanMove}>
+        <ViewportView
+          label={branchViewTitle(storey, branch)}
+          scene={scene}
+          preview={tools.preview}
+          highlighted={tools.highlighted}
+          pointerStyle={pointer.style}
+          pointerSnap={pointer.snap}
+          onPick={tools.onPick}
+          onPointer={(moved) => {
+            pointer.follow(moved);
+            tools.onPointer(moved);
+          }}
+          onDrag={tools.onDrag}
+          showAllSignal={showAllSignal}
+        />
+        <div className="floor-plan-navigation">
+          <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
+            Alles zeigen
+          </button>
+        </div>
+        {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
+        {refusal === null ? null : (
+          <p className="branch-floor-plan-refusal" role="alert">
+            {refusal}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The band of a view on another branch: „Nur lesbar: <branch>“ and the button „Zu <branch>
+ * wechseln“ (`onSwitch`).
+ */
+function ReadOnlyBand({ branch, onSwitch }: { branch: string; onSwitch: () => void }) {
+  return (
+    <div className="read-only-band" role="note">
+      <span className="read-only-band-text">Nur lesbar: {branch}</span>
+      <button type="button" className="btn" onClick={onSwitch}>
+        Zu {branch} wechseln
+      </button>
+    </div>
+  );
+}
+
+/** The tools that change nothing, which a view on another branch keeps working. */
+const LOOKING_TOOLS: ReadonlySet<string> = new Set([SELECTION_TOOL.id, MEASURE_TOOL.id]);
+
+/** What the tools of a view only to look at give it. */
+interface ReadOnlyTools {
+  readonly selection: Selection;
+  readonly highlighted: ReadonlySet<string>;
+  readonly preview: readonly PreviewShape[];
+  readonly pointerField: PointerField | null;
+  readonly onPick: (entityId: string | null, pointer: ViewportPointer) => void;
+  readonly onPointer: (pointer: ViewportPointer) => void;
+  readonly onDrag: (drag: ViewportDrag) => void;
+}
+
+/**
+ * The tools of a view only to look at (#385), while the calling component is mounted: every tool
+ * of the Tool Registry offered as its action in the toolbar, as in a floor plan, but greyed out
+ * but „Auswahl“ (on at the start) and „Messen“ (see {@link LOOKING_TOOLS}). Their keys Q and M
+ * switch them on, Escape takes back a step of „Messen“, then goes back to „Auswahl“, then
+ * clears the selection. The hint text is that of the tool on.
+ */
+function useReadOnlyTools({ scene, aids }: { scene: StoreyScene; aids: InputAids }): ReadOnlyTools {
+  const contract = useLayoutContract();
+  const [measuring, setMeasuring] = useState(false);
+  const [method] = useSessionSetting(SELECTION_METHOD);
+  const selection = useSelection(scene, method);
+  const measure = useMeasureTool({ active: measuring, walls: scene.walls, aids });
+  useInfobox(measure.infobox);
+
+  const switchMeasuring = (on: boolean) => {
+    if (!on) {
+      measure.cancel();
+    }
+    setMeasuring(on);
+  };
+  // The list never changes, so the actions are offered in the same order on every render.
+  for (const description of TOOLS) {
+    const looking = LOOKING_TOOLS.has(description.id);
+    const isMeasure = description.id === MEASURE_TOOL.id;
+    useAction({
+      ...description.action,
+      group: "tool",
+      pressed: looking && isMeasure === measuring,
+      disabled: !looking,
+      run: () => switchMeasuring(isMeasure && !measuring),
+    });
+  }
+  useShortcuts({
+    Q: () => switchMeasuring(false),
+    M: () => switchMeasuring(true),
+    Escape: () => {
+      if (!measuring) {
+        selection.clear();
+      } else if (!measure.cancel()) {
+        setMeasuring(false);
+      }
+    },
+  });
+
+  const hint = measuring ? measure.hint : selection.hint;
+  useEffect(() => {
+    contract.setStatus("hint", hint);
+    return () => contract.setStatus("hint", null);
+  }, [contract, hint]);
+
+  const highlighted = useMemo(
+    (): ReadonlySet<string> =>
+      measuring && measure.highlighted.size > 0
+        ? new Set([...selection.ids, ...measure.highlighted])
+        : selection.ids,
+    [measuring, measure.highlighted, selection.ids],
+  );
+  return {
+    selection,
+    highlighted,
+    preview: measuring ? measure.preview : selection.preview,
+    pointerField: measuring ? measure.field : null,
+    onPick: (entityId, pointer) => {
+      if (measuring) {
+        measure.onPick(entityId, pointer);
+      } else {
+        selection.click(entityId, pointer.shift);
+      }
+    },
+    onPointer: (pointer) => {
+      if (measuring) {
+        measure.onPointer(pointer);
+      }
+    },
+    onDrag: (drag) => {
+      if (!measuring) {
+        selection.drag(drag);
+      }
+    },
+  };
+}
+
+/**
+ * The infobox of a view on the branch `branch` (#385) while the calling component is mounted:
+ * with exactly one wall of `walls` selected, the fields of the infobox of a wall (see
+ * {@link wallFields}) with its values on the branch, loaded anew for every new scene, each read
+ * only with the note „Nur lesbar: <branch>“; otherwise nothing.
+ */
+function useBranchWallInfobox({
+  branch,
+  selection,
+  walls,
+}: {
+  branch: string;
+  selection: Selection;
+  walls: readonly SceneWall[];
+}): void {
+  const backend = useBackend();
+  const units = useUnits();
+  const format = useMemo(() => infoboxLengthFormat(units), [units]);
+  const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
+  const wall = walls.find((candidate) => candidate.entityId === selectedId);
+  const wallId = wall?.entityId ?? null;
+  const [loaded, setLoaded] = useState<{
+    readonly wallId: string;
+    readonly parameters: readonly ParameterDefinition[];
+    readonly values: readonly ObjectParameter[];
+  } | null>(null);
+  useEffect(() => {
+    if (wallId === null) {
+      return;
+    }
+    let current = true;
+    void Promise.all([
+      backend.parameterList("wall"),
+      backend.branchObjectParameters(branch, [wallId]),
+    ]).then(([parameters, values]) => {
+      if (current) {
+        setLoaded(
+          parameters.status === "ok" && values.status === "ok"
+            ? { wallId, parameters: parameters.data, values: values.data }
+            : null,
+        );
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, branch, wallId, walls]);
+  const note = `Nur lesbar: ${branch}`;
+  const fields =
+    wall === undefined || loaded === null || loaded.wallId !== wall.entityId
+      ? []
+      : wallFields(
+          {
+            thickness: wall.thickness,
+            height: wall.height,
+            parameters: loaded.parameters,
+            values: loaded.values,
+            attributes: null,
+          },
+          format,
+          { parameter: () => undefined, referenceSide: () => undefined },
+        ).map((field) => readOnly(field, note));
+  useInfobox(fields);
+}
+
+/** `field` only to look at, with `note` as why; a choice without previews and symbols. */
+function readOnly(field: InfoboxField, note: string): InfoboxField {
+  switch (field.kind) {
+    case "length":
+      return { ...field, readOnly: true, note };
+    case "cycle":
+      return { ...field, readOnly: true };
+    case "choice":
+      return {
+        ...field,
+        readOnly: true,
+        note,
+        options: field.options.map(({ value, label }) => ({ value, label })),
+      };
+  }
+}
+
+/** The floor plan of the Storey `storeyId` without anything, until the core sent it. */
+function emptyScene(storeyId: string): StoreyScene {
+  return {
+    storeyId,
+    meshes: [],
+    walls: [],
+    surfaces: [],
+    cutPolygons: [],
+    outlines: [],
+    hatchPatterns: [],
+    pens: [],
+    lines: [],
+    lineTypes: [],
+  };
+}

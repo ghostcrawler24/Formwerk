@@ -24,7 +24,7 @@ use application_orchestrator::{
     NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
     Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use application_orchestrator::{
     HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
@@ -424,6 +424,21 @@ backend_commands! {
     /// that is no 3D Object („invalid change: …“) and for an empty text.
     fn create_comment(object_refs: Vec<String>, text: String) -> Result<ChangeResult, ErrorMessage>
         => create_comment(&object_refs, &text);
+
+    /// The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
+    /// state of its last commit, without a checkout, only to look at; on the current branch
+    /// without its Working Changes. An error for a branch that does not exist or has no commit
+    /// yet, and for a Storey its state lacks.
+    fn branch_scene(branch: String, storey_id: String) -> Result<StoreyScene, ErrorMessage>
+        => branch_scene(&branch, &storey_id);
+
+    /// The values of the components `entity_ids` on the Model Branch `branch` (#385), merged
+    /// like `objectParameters`, from the state of its last commit: what the infobox of a view
+    /// on that branch shows, only to look at. Errors as with `branchScene`, and for an ID its
+    /// state lacks.
+    fn branch_object_parameters(branch: String, entity_ids: Vec<String>)
+        -> Result<Vec<ObjectParameter>, ErrorMessage>
+        => branch_object_parameters(&branch, &entity_ids);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

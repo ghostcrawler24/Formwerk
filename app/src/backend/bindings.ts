@@ -640,6 +640,34 @@ async createComment(objectRefs: string[], text: string) : Promise<Result<ChangeR
 }
 },
 /**
+ * The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
+ * state of its last commit, without a checkout, only to look at; on the current branch
+ * without its Working Changes. An error for a branch that does not exist or has no commit
+ * yet, and for a Storey its state lacks.
+ */
+async branchScene(branch: string, storeyId: string) : Promise<Result<StoreyScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_scene", { branch, storeyId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The values of the components `entity_ids` on the Model Branch `branch` (#385), merged
+ * like `objectParameters`, from the state of its last commit: what the infobox of a view
+ * on that branch shows, only to look at. Errors as with `branchScene`, and for an ID its
+ * state lacks.
+ */
+async branchObjectParameters(branch: string, entityIds: string[]) : Promise<Result<ObjectParameter[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_object_parameters", { branch, entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing

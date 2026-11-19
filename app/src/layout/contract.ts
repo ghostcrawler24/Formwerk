@@ -52,6 +52,11 @@ export interface Registration {
    */
   readonly onClose?: () => void;
   /**
+   * For a tab: a CSS colour that marks it beside its title, e.g. the colour of the Model Branch
+   * a view on another branch shows (#385); without one the tab has no mark.
+   */
+  readonly accent?: string;
+  /**
    * For a panel (place `left` or `right`): the symbol of its switch in the title bar (#235);
    * without one the switch shows a plain panel symbol.
    */
@@ -443,6 +448,8 @@ export interface InfoboxCycleField {
   readonly value: string;
   /** Switches to the next value; until the promise settles, the button sends nothing more. */
   readonly onNext: () => void | Promise<void>;
+  /** Whether it cannot be switched here, e.g. in a view on another Model Branch (#385). */
+  readonly readOnly?: boolean;
 }
 
 /** One of `options` to choose, e.g. the Assembly of a wall. */

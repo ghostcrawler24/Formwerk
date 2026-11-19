@@ -3844,6 +3844,33 @@ fn merge_grundrisse() {
 }
 
 #[test]
+fn branch_floor_plan() {
+    check_parity(
+        "branch-grundriss",
+        "Grundriss eines Storey auf einem anderen Branch (#385): zwei Wände, Model Commit; in          variante wall-001 3 m hoch und wall-002 gelöscht, committet; zurück auf main wall-003          als Working Change. Die View auf variante zeigt den Stand des letzten Commits von          variante, die auf main den seines letzten Commits ohne die Working Changes, beide ohne          Checkout (main bleibt aktuell). Ein unbekannter Branch und ein Storey, den der Stand          nicht hat, sind Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("modelCommit", json!(["Höher, ohne wall-002", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("branchScene", json!(["variante", "storey-ground"])),
+            call("branchScene", json!(["main", "storey-ground"])),
+            call("branches", json!([])),
+            call("branchScene", json!(["skizze", "storey-ground"])),
+            call("branchScene", json!(["variante", "storey-x"])),
+        ],
+    );
+}
+
+#[test]
 fn merge_3d() {
     check_parity(
         "merge-3d",

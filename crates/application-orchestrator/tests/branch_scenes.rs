@@ -1,0 +1,188 @@
+//! A view on a Model Branch (#385, „View auf Branch, nur lesbar“), at Seam B (ADR 0001): with a
+//! temporary project folder, the real Project Kernel and real libgit2. The orchestrator draws
+//! the floor plan of a Storey on another branch from the state of its last commit, without a
+//! checkout, and gives the values of its components to look at: the project folder, the current
+//! branch and the open project stay as they are. Like `merge.rs`, this test program hides the
+//! machine's Git configuration and sets the author in each repository.
+
+use std::path::Path;
+
+use application_orchestrator::{
+    ObjectParameter, Orchestrator, ParameterSetting, ParameterValue, StoreyScene,
+};
+
+mod support;
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, folder_contents,
+    hide_machine_git_configuration, set_test_author, wall_from, walls_on,
+};
+
+#[test]
+fn the_view_on_another_branch_shows_its_last_commit_without_a_checkout() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = two_branches(&user_data, &folder);
+    let files = project_files(folder.path());
+
+    let scene = orchestrator
+        .branch_scene("variante", "storey-ground")
+        .expect("variante has the ground Storey");
+    let values = orchestrator
+        .branch_object_parameters("variante", &["wall-001".to_string()])
+        .expect("variante has wall-001");
+
+    // variante made wall-001 3 m high and deleted wall-002; wall-003 is a Working Change of
+    // main, which the commit of variante does not have.
+    assert_eq!(walls(&scene), ["wall-001"]);
+    assert_eq!(height(&scene, "wall-001"), 3.0);
+    assert_eq!(number(&values, "height"), Some(3.0));
+    // Nothing was checked out: the folder, the current branch and the open project stay.
+    assert_eq!(project_files(folder.path()), files);
+    let current: Vec<String> = orchestrator
+        .branches()
+        .unwrap()
+        .into_iter()
+        .filter(|branch| branch.current)
+        .map(|branch| branch.name)
+        .collect();
+    assert_eq!(current, ["main"]);
+    assert_eq!(
+        walls_on(&orchestrator.project_state().unwrap(), "storey-ground"),
+        ["wall-001", "wall-002", "wall-003"]
+    );
+    assert_eq!(
+        number(
+            &orchestrator
+                .object_parameters(&["wall-001".to_string()])
+                .unwrap(),
+            "height"
+        ),
+        Some(2.8)
+    );
+}
+
+#[test]
+fn the_view_on_the_current_branch_shows_its_last_commit_without_the_working_changes() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = two_branches(&user_data, &folder);
+
+    let scene = orchestrator.branch_scene("main", "storey-ground").unwrap();
+
+    assert_eq!(walls(&scene), ["wall-001", "wall-002"]);
+}
+
+#[test]
+fn a_view_needs_a_branch_with_a_commit_and_a_storey_of_its_state() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = support::orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+
+    // Before the first Model Commit main points at nothing.
+    assert_eq!(
+        error(orchestrator.branch_scene("main", "storey-ground")),
+        "Der Branch „main“ hat noch keinen Commit."
+    );
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Eine Wand", "").unwrap();
+    assert_eq!(
+        error(orchestrator.branch_scene("variante", "storey-ground")),
+        "Einen Branch „variante“ gibt es nicht."
+    );
+    assert_eq!(
+        error(orchestrator.branch_object_parameters("variante", &["wall-001".to_string()])),
+        "Einen Branch „variante“ gibt es nicht."
+    );
+    assert_eq!(
+        error(orchestrator.branch_scene("main", "storey-x")),
+        "Auf dem Branch „main“ gibt es keinen Storey „storey-x“."
+    );
+}
+
+/// A new project with the walls wall-001 from (0, 0) to (4, 0) and wall-002 from (0, 3) to
+/// (4, 3), both 2.8 m high, in its first Model Commit on main; the branch variante from there,
+/// with wall-001 3 m high and without wall-002, committed; back on main, wall-003 from (0, 6) to
+/// (4, 6) as a Working Change.
+fn two_branches(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orchestrator {
+    hide_machine_git_configuration();
+    let mut orchestrator = support::orchestrator_with(FakeEngine::new(), user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    for (start, end) in [([0.0, 0.0], [4.0, 0.0]), ([0.0, 3.0], [4.0, 3.0])] {
+        assert_accepted(&orchestrator.create_wall(&wall_from(start, end)).unwrap());
+    }
+    orchestrator.model_commit("Zwei Wände", "").unwrap();
+    orchestrator.create_branch("variante").unwrap();
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &["wall-001".to_string()],
+                &[ParameterSetting::number("height", 3.0)],
+            )
+            .unwrap(),
+    );
+    assert_accepted(
+        &orchestrator
+            .delete_objects(&["wall-002".to_string()])
+            .unwrap(),
+    );
+    orchestrator
+        .model_commit("Höher, ohne wall-002", "")
+        .unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 6.0], [4.0, 6.0]))
+            .unwrap(),
+    );
+    orchestrator
+}
+
+/// The message of `result`, which must be an error.
+fn error<T: std::fmt::Debug>(
+    result: Result<T, application_orchestrator::OrchestratorError>,
+) -> String {
+    result.unwrap_err().to_string()
+}
+
+/// The files of the project folder with their bytes, without the repository and without
+/// `.cache/`, where the states of commits are kept.
+fn project_files(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    folder_contents(folder)
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".git/") && !path.starts_with(".cache/"))
+        .collect()
+}
+
+/// The IDs of the walls the floor plan shows, in its order.
+fn walls(scene: &StoreyScene) -> Vec<&str> {
+    scene
+        .walls
+        .iter()
+        .map(|wall| wall.entity_id.as_str())
+        .collect()
+}
+
+fn height(scene: &StoreyScene, entity_id: &str) -> f64 {
+    scene
+        .walls
+        .iter()
+        .find(|wall| wall.entity_id == entity_id)
+        .unwrap()
+        .height
+}
+
+/// The number `key` of `values`, if it is one.
+fn number(values: &[ObjectParameter], key: &str) -> Option<f64> {
+    match values.iter().find(|value| value.key == key)?.value {
+        Some(ParameterValue::Number(number)) => Some(number),
+        _ => None,
+    }
+}

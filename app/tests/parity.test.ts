@@ -80,7 +80,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // the IDs of their commits, switching with the state of the project (#360); the merge as
     // it is, finishing it with the state of the project (#363), its floor plans by their marks
     // (#368), its 3D views likewise (#379); the Comment Threads without the keys and times of
-    // their entries (#383).
+    // their entries (#383); the floor plan of a view on a branch as a project state holds it
+    // (#385).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -92,16 +93,18 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? historyView(data as HistoryCommit[])
               : call === "switchBranch" || call === "mergeFinish"
                 ? stateView(data as ProjectState)
-                : call === "mergeScene"
-                  ? mergeScenesView(data as MergeScenes)
-                  : call === "mergeModelScene"
-                    ? mergeModelSceneView(data as MergeModelScene | null)
-                    : call === "workingChanges" ||
-                      call === "unmergedCommits" ||
-                      call.startsWith("merge") ||
-                      data === null
-                  ? data
-                  : changeView(data as ChangeResult);
+                : call === "branchScene"
+                  ? sceneView(data as StoreyScene)
+                  : call === "mergeScene"
+                    ? mergeScenesView(data as MergeScenes)
+                    : call === "mergeModelScene"
+                      ? mergeModelSceneView(data as MergeModelScene | null)
+                      : call === "workingChanges" ||
+                          call === "unmergedCommits" ||
+                          call.startsWith("merge") ||
+                          data === null
+                        ? data
+                        : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
@@ -368,17 +371,25 @@ function stateView(state: ProjectState): unknown {
     undo,
     undoSteps,
     redo,
-    scenes: state.scenes.map((scene) => ({
-      storeyId: scene.storeyId,
-      walls: scene.walls.map(wallView),
-      outlines: scene.outlines.map(outlineView),
-      // The slabs only where there are some, as in the Golden Files (#303).
-      ...((scene.slabs ?? []).length > 0 ? { slabs: (scene.slabs ?? []).map(slabView) } : {}),
-      // The openings likewise (#331).
-      ...((scene.openings ?? []).length > 0
-        ? { openings: (scene.openings ?? []).map(slabView) }
-        : {}),
-    })),
+    scenes: state.scenes.map(sceneView),
+  };
+}
+
+/**
+ * What the mock must answer of the floor plan of a Storey like the core, in a project state or
+ * on its own (#385): its walls and outlines, its slabs and openings where there are some.
+ */
+function sceneView(scene: StoreyScene): unknown {
+  return {
+    storeyId: scene.storeyId,
+    walls: scene.walls.map(wallView),
+    outlines: scene.outlines.map(outlineView),
+    // The slabs only where there are some, as in the Golden Files (#303).
+    ...((scene.slabs ?? []).length > 0 ? { slabs: (scene.slabs ?? []).map(slabView) } : {}),
+    // The openings likewise (#331).
+    ...((scene.openings ?? []).length > 0
+      ? { openings: (scene.openings ?? []).map(slabView) }
+      : {}),
   };
 }
 

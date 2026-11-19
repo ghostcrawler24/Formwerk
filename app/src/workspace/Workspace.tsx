@@ -14,6 +14,14 @@ import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
+import { BranchFloorPlan } from "./BranchFloorPlan";
+import {
+  branchColour,
+  branchViewId,
+  branchViewTitle,
+  viewStorey,
+  type BranchView,
+} from "./BranchViews";
 import { changeHandler, type ChangeHandler } from "./Changes";
 import {
   COMPONENT_LIST_PANEL,
@@ -173,6 +181,30 @@ export function Workspace({
           ),
     [project, lastStoreyId, lastMarquee],
   );
+  // The views on other Model Branches (#385), each in a tab of its own, only to look at; and the
+  // branches in the order they first appeared in one, for their colours. Both for the session.
+  const [branchViews, setBranchViews] = useState<readonly BranchView[]>([]);
+  const [seenBranches, setSeenBranches] = useState<readonly string[]>([]);
+  const openBranchView = useCallback(
+    (branch: string): string | null => {
+      const storeyId = viewStorey(project.storeys, lastStoreyId);
+      if (storeyId === null) {
+        return null;
+      }
+      const view: BranchView = { storeyId, branch };
+      setBranchViews((views) =>
+        views.some((open) => branchViewId(open) === branchViewId(view)) ? views : [...views, view],
+      );
+      setSeenBranches((seen) => (seen.includes(branch) ? seen : [...seen, branch]));
+      return branchViewId(view);
+    },
+    [project.storeys, lastStoreyId],
+  );
+  const closeBranchView = useCallback(
+    (view: BranchView) =>
+      setBranchViews((views) => views.filter((open) => branchViewId(open) !== branchViewId(view))),
+    [],
+  );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
     onClosed();
@@ -239,6 +271,10 @@ export function Workspace({
         mergeSelection,
         setMerge,
         abortMerge,
+        branchViews,
+        seenBranches,
+        openBranchView,
+        closeBranchView,
       }),
     [
       project,
@@ -266,6 +302,10 @@ export function Workspace({
       merge,
       mergeSelection,
       abortMerge,
+      branchViews,
+      seenBranches,
+      openBranchView,
+      closeBranchView,
     ],
   );
   // The Bauteil-Liste above or below the KI-Chat, as the session has it.
@@ -307,7 +347,10 @@ export function Workspace({
  * drops (`null`, #193). `merge` is the merge that runs (#363), with its list in the tab
  * „Merge“ of the left panel and its views in the tab „Merge“ in the middle while it runs (#377),
  * which share `mergeSelection`; `setMerge` takes its state after every answer, `null` once it
- * is finished or aborted; `abortMerge` aborts it in the core too.
+ * is finished or aborted; `abortMerge` aborts it in the core too. `branchViews` are the views on
+ * other Model Branches (#385), each a tab after the floor plans with the colour of its branch
+ * from `seenBranches`; the panel Git opens one with `openBranchView`, and closing its tab or
+ * switching to its branch drops it (`closeBranchView`).
  */
 function workspaceRegistrations({
   project,
@@ -338,6 +381,10 @@ function workspaceRegistrations({
   mergeSelection,
   setMerge,
   abortMerge,
+  branchViews,
+  seenBranches,
+  openBranchView,
+  closeBranchView,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -368,6 +415,10 @@ function workspaceRegistrations({
   mergeSelection: MergeSelection;
   setMerge: (merge: MergeState | null) => void;
   abortMerge: () => void;
+  branchViews: readonly BranchView[];
+  seenBranches: readonly string[];
+  openBranchView: (branch: string) => string | null;
+  closeBranchView: (view: BranchView) => void;
 }): Registration[] {
   return [
     {
@@ -426,6 +477,30 @@ function workspaceRegistrations({
         ),
       }),
     ),
+    // The views on other Model Branches (#385), each a tab of its own until it is closed.
+    ...branchViews.flatMap((view): Registration[] => {
+      const storey = project.storeys.find((candidate) => candidate.id === view.storeyId);
+      return storey === undefined
+        ? []
+        : [
+            {
+              id: branchViewId(view),
+              title: branchViewTitle(storey, view.branch),
+              place: "center",
+              accent: branchColour(seenBranches, view.branch),
+              onClose: () => closeBranchView(view),
+              component: (
+                <BranchFloorPlan
+                  storey={storey}
+                  branch={view.branch}
+                  aids={inputAids}
+                  reload={project}
+                  onSwitched={() => closeBranchView(view)}
+                />
+              ),
+            },
+          ];
+    }),
     // The tab „Merge“ with the views while a merge runs (#363); closing it with its × aborts
     // the merge.
     ...(merge === null
@@ -529,6 +604,7 @@ function workspaceRegistrations({
           targets={selectionTargets}
           onChanged={onChanged}
           onMergeStarted={setMerge}
+          onOpenView={openBranchView}
         />
       ),
     },

@@ -220,6 +220,17 @@
   outline-offset: -2px;
 }
 
+/* The mark of a tab in its colour, e.g. of the Model Branch a view shows (#385). */
+.shell-tab-accent {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--tab-accent);
+  vertical-align: baseline;
+}
+
 /* A tab with its ×; the line under the active tab runs under both. */
 .shell-tab-item {
   display: flex;

@@ -24,6 +24,14 @@
   --warning: #b7791f;
   /* A field with an invalid value. */
   --invalid: #d9534f;
+  /* The colours of the Model Branches in views on them (#385), in the order they first appear;
+     apart from the Umbau colours and those of the merge. */
+  --branch-1: #00897b;
+  --branch-2: #c2185b;
+  --branch-3: #6d4c41;
+  --branch-4: #827717;
+  --branch-5: #546e7a;
+  --branch-6: #00838f;
   /* The shadow of what floats above the window: menus, palettes, toasts. */
   --shadow: rgb(0 0 0 / 12%);
   /* The faint line between the rows of a list. */

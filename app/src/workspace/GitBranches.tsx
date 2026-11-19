@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -44,6 +45,18 @@ const listOpeners = new Set<() => void>();
  */
 export function openBranchList(): void {
   listOpeners.forEach((open) => open());
+}
+
+const switchRequests = new Set<(name: string, onSwitched: () => void) => void>();
+
+/**
+ * „Zu <name> wechseln“ from outside the list (#385), e.g. from the band of a view on another
+ * branch: the same switch as a click on the branch in the list of the panel Git, with the
+ * question about Working Changes (#361); `onSwitched` runs once the switch took place, by
+ * whichever answer. A refusal of the core stands under the branch button.
+ */
+export function requestBranchSwitch(name: string, onSwitched: () => void): void {
+  switchRequests.forEach((request) => request(name, onSwitched));
 }
 
 /** What a list of branches shows: nothing yet, the core's message, or the branches. */
@@ -100,15 +113,21 @@ function useBranches(project: ProjectState) {
  * core refuses (Working Changes, nothing to merge, …) shows its message here instead. And
  * „Löschen“ (greyed out for the current branch and for `main`) deletes a branch; if it has
  * commits that stand in no other branch, the dialog {@link DELETE_BRANCH_DIALOG} asks first.
+ * Before both, „View auf Branch öffnen“ (#385, greyed out for the current branch and a branch
+ * without a commit) hands the branch to `onOpenView`, which registers a view on it and answers
+ * with the ID of its tab, `null` without one; the tab is shown once it is there. A switch asked
+ * for from elsewhere ({@link requestBranchSwitch}) takes the same way as one from the list.
  */
 export function GitBranches({
   project,
   onChanged,
   onMergeStarted,
+  onOpenView,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
   onMergeStarted: (merge: MergeState) => void;
+  onOpenView: (branch: string) => string | null;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -133,6 +152,8 @@ export function GitBranches({
   });
 
   const openModelCommit = useOpenModelCommit();
+  // What runs once a switch asked for from elsewhere took place (#385).
+  const afterSwitch = useRef<{ readonly name: string; readonly run: () => void } | null>(null);
 
   /**
    * Switches to `name`, with `choice` for Working Changes; `null` is the answer „nothing
@@ -143,6 +164,11 @@ export function GitBranches({
     const result = await backend.switchBranch(name, choice);
     if (result.status === "ok") {
       onChanged(result.data);
+      const after = afterSwitch.current;
+      afterSwitch.current = null;
+      if (after?.name === name) {
+        after.run();
+      }
       return null;
     }
     if (choice === null) {
@@ -160,6 +186,29 @@ export function GitBranches({
     setRefusal(null);
     setRefusal(await trySwitch(name, null));
   }
+
+  // A switch asked for from elsewhere, e.g. the band of a view on another branch (#385).
+  const latestSwitchTo = useRef(switchTo);
+  useLayoutEffect(() => {
+    latestSwitchTo.current = switchTo;
+  });
+  useEffect(() => {
+    const request = (name: string, onSwitched: () => void) => {
+      afterSwitch.current = { name, run: onSwitched };
+      void latestSwitchTo.current(name);
+    };
+    switchRequests.add(request);
+    return () => void switchRequests.delete(request);
+  }, []);
+
+  // The tab of a view just opened on a branch, shown once it is registered (#385).
+  const [openedView, setOpenedView] = useState<string | null>(null);
+  useEffect(() => {
+    if (openedView !== null) {
+      contract.openTab(openedView);
+      setOpenedView(null);
+    }
+  }, [contract, openedView]);
 
   // Before the first opening there is no branch to ask about; the dialog is not shown then.
   const askAboutChanges = useDialogFor<string | undefined>({
@@ -249,6 +298,7 @@ export function GitBranches({
     } else if (branch.current) {
       button.current?.focus();
     } else {
+      afterSwitch.current = null;
       void switchTo(branch.name);
     }
   }
@@ -296,6 +346,15 @@ export function GitBranches({
           y={menu.y}
           label={`Branch ${menu.branch.name}`}
           items={[
+            {
+              id: "view",
+              label: "View auf Branch öffnen",
+              disabled: menu.branch.current || menu.branch.commitId === null,
+              run: () => {
+                setOpen(false);
+                setOpenedView(onOpenView(menu.branch.name));
+              },
+            },
             {
               id: "merge",
               label: `In ${current?.name ?? "den aktuellen Branch"} mergen`,

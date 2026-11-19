@@ -146,6 +146,13 @@ fn play(
             .map(|commits| history_view(&commits))
             .map_err(ErrorMessage::from);
     }
+    // The floor plan of a view on a Model Branch (#385) answers as a project state holds it.
+    if method == "branchScene" {
+        return orchestrator
+            .branch_scene(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            .map(|scene| scene_view(&serde_json::to_value(scene).expect("a scene is JSON")))
+            .map_err(ErrorMessage::from);
+    }
     if method == "switchBranch" {
         return orchestrator
             .switch_branch(&arg::<String>(args, 0), arg(args, 1))
@@ -401,31 +408,35 @@ fn state_view(state: &ProjectState) -> Value {
         .as_array()
         .expect("the scenes are an array")
         .iter()
-        .map(|scene| {
-            let mut view = json!({
-                "storeyId": scene["storeyId"],
-                "walls": each(&scene["walls"], wall_view),
-                "outlines": each(&scene["outlines"], outline_view),
-            });
-            // The slabs only where there are some, so the files of the walls stay (#303).
-            if scene["slabs"]
-                .as_array()
-                .is_some_and(|slabs| !slabs.is_empty())
-            {
-                view["slabs"] = each(&scene["slabs"], slab_view);
-            }
-            // The openings only where there are some, likewise (#331).
-            if scene["openings"]
-                .as_array()
-                .is_some_and(|openings| !openings.is_empty())
-            {
-                view["openings"] = each(&scene["openings"], slab_view);
-            }
-            view
-        })
+        .map(scene_view)
         .collect();
     view.insert("scenes".to_string(), Value::Array(scenes));
     Value::Object(view)
+}
+
+/// What the mock must answer of the floor plan of a Storey the same, in a project state or
+/// on its own (#385): its walls and outlines, its slabs and openings where there are some.
+fn scene_view(scene: &Value) -> Value {
+    let mut view = json!({
+        "storeyId": scene["storeyId"],
+        "walls": each(&scene["walls"], wall_view),
+        "outlines": each(&scene["outlines"], outline_view),
+    });
+    // The slabs only where there are some, so the files of the walls stay (#303).
+    if scene["slabs"]
+        .as_array()
+        .is_some_and(|slabs| !slabs.is_empty())
+    {
+        view["slabs"] = each(&scene["slabs"], slab_view);
+    }
+    // The openings only where there are some, likewise (#331).
+    if scene["openings"]
+        .as_array()
+        .is_some_and(|openings| !openings.is_empty())
+    {
+        view["openings"] = each(&scene["openings"], slab_view);
+    }
+    view
 }
 
 /// A wall of a scene without the values TypeScript takes as optional when they are the

@@ -50,6 +50,7 @@ import type {
   SlabSlopeEdit,
   SlopeOperation,
   StoreyEntry,
+  StoreyScene,
   WallAdjust,
   WallChain,
   WallCurve,
@@ -449,55 +450,20 @@ export class MockBackendClient implements BackendClient {
    * windows (#332) likewise, with their lists.
    */
   objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
+    return this.#query((project) => objectParameters(project.state, entityIds));
+  }
+
+  /**
+   * The values of the components `entityIds` on the branch `branch` (#385), like
+   * {@link objectParameters} of the state of its last commit (see {@link MockProject.branchState}).
+   */
+  branchObjectParameters(
+    branch: string,
+    entityIds: string[],
+  ): Promise<Result<ObjectParameter[], ErrorMessage>> {
     return this.#query((project) => {
-      const walls: MockWallParameters[] = [];
-      const all = (is: (state: MockProjectState, id: string) => boolean) =>
-        entityIds.length > 0 && entityIds.every((id) => is(project.state, id));
-      const slab = all(isSlab);
-      const opening = all(isOpening);
-      for (const id of entityIds) {
-        const values = opening
-          ? openingParameters(project.state, id)
-          : slab
-          ? (slabParameters(project.state, id) as MockSlabParameters | null)
-          : wallParameters(project.state, id);
-        if (values === null) {
-          return failure(`invalid change: ${id} is no 3D Object of the project`);
-        }
-        walls.push(values);
-      }
-      if (walls.length === 0) {
-        return [];
-      }
-      const doors = opening && entityIds.every((id) => isDoor(project.state, id));
-      const list = doors
-        ? MOCK_DOOR_PARAMETERS
-        : opening
-        ? MOCK_WINDOW_PARAMETERS
-        : slab
-          ? MOCK_SLAB_PARAMETERS
-          : MOCK_WALL_PARAMETERS;
-      // Whether the values come from the type of a window or door (#345), like the core.
-      const origins = opening ? entityIds.map((id) => valueOrigins(project.state, id)) : [];
-      return list.map(({ key }): ObjectParameter => {
-        const values = walls.map((wall) => wall[key] ?? null);
-        // By content, like the core: a table of each window is its own array (#302).
-        const varied = values.some(
-          (value) => JSON.stringify(value) !== JSON.stringify(values[0]),
-        );
-        const of = origins.map((origin) => origin.get(key));
-        const origin = of.includes("override")
-          ? "override"
-          : of.length > 0 && of.every((one) => one === "type")
-            ? "type"
-            : null;
-        return {
-          key,
-          value: varied ? null : (values[0] ?? null),
-          varied,
-          ...(origin === null ? {} : { origin }),
-        };
-      });
+      const state = project.branchState(branch);
+      return typeof state === "string" ? failure(state) : objectParameters(state, entityIds);
     });
   }
 
@@ -897,6 +863,11 @@ export class MockBackendClient implements BackendClient {
       this.#commitCount += 1;
       return state;
     });
+  }
+
+  /** The floor plan of a Storey on a Model Branch (#385), see {@link MockProject.branchScene}. */
+  branchScene(branch: string, storeyId: string): Promise<Result<StoreyScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.branchScene(branch, storeyId)));
   }
 
   /** The floor plans of a Storey in the merge (#368), see {@link MockProject.mergeScene}. */
@@ -1556,6 +1527,64 @@ export class MockBackendClient implements BackendClient {
 /** The core's error `message`, as a query of {@link MockBackendClient} answers it. */
 class Failure {
   constructor(readonly message: string) {}
+}
+
+/**
+ * The values of the walls `entityIds` of `state`, see {@link MockBackendClient.objectParameters}:
+ * of the project now, or of the last commit of a branch for a view on it (#385).
+ */
+function objectParameters(
+  state: MockProjectState,
+  entityIds: string[],
+): ObjectParameter[] | Failure {
+  const walls: MockWallParameters[] = [];
+  const all = (is: (of: MockProjectState, id: string) => boolean) =>
+    entityIds.length > 0 && entityIds.every((id) => is(state, id));
+  const slab = all(isSlab);
+  const opening = all(isOpening);
+  for (const id of entityIds) {
+    const values = opening
+      ? openingParameters(state, id)
+      : slab
+      ? (slabParameters(state, id) as MockSlabParameters | null)
+      : wallParameters(state, id);
+    if (values === null) {
+      return failure(`invalid change: ${id} is no 3D Object of the project`);
+    }
+    walls.push(values);
+  }
+  if (walls.length === 0) {
+    return [];
+  }
+  const doors = opening && entityIds.every((id) => isDoor(state, id));
+  const list = doors
+    ? MOCK_DOOR_PARAMETERS
+    : opening
+    ? MOCK_WINDOW_PARAMETERS
+    : slab
+      ? MOCK_SLAB_PARAMETERS
+      : MOCK_WALL_PARAMETERS;
+  // Whether the values come from the type of a window or door (#345), like the core.
+  const origins = opening ? entityIds.map((id) => valueOrigins(state, id)) : [];
+  return list.map(({ key }): ObjectParameter => {
+    const values = walls.map((wall) => wall[key] ?? null);
+    // By content, like the core: a table of each window is its own array (#302).
+    const varied = values.some(
+      (value) => JSON.stringify(value) !== JSON.stringify(values[0]),
+    );
+    const of = origins.map((origin) => origin.get(key));
+    const origin = of.includes("override")
+      ? "override"
+      : of.length > 0 && of.every((one) => one === "type")
+        ? "type"
+        : null;
+    return {
+      key,
+      value: varied ? null : (values[0] ?? null),
+      varied,
+      ...(origin === null ? {} : { origin }),
+    };
+  });
 }
 
 /** `answer`, or a failure with the core's message `answer`. */

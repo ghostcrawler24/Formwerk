@@ -1,0 +1,228 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { ProjectState } from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
+import {
+  branchMenu,
+  createBranch,
+  expectCurrentBranch,
+  switchToBranch,
+} from "./branchSupport";
+import { clientPoint, type Metres } from "./planSupport";
+import { findToolButton, toolButton } from "./shellButtons";
+
+// Eine View auf einen anderen Model Branch (#385): „View auf Branch öffnen“ im Kontextmenü eines
+// Branch öffnet den Grundriss desselben Geschosses als eigenen Tab „Grundriss Erdgeschoss ·
+// variante“, mit der Farbe des Branch, ohne Checkout. Die View ist nur lesbar: die Werkzeuge
+// sind ausgegraut außer Auswahl und Messen, ein Hinweisband nennt den Branch und wechselt mit
+// „Zu variante wechseln“ wie die Liste der Branches; Auswahl und Infobox zeigen die Werte des
+// Branch nur zum Ansehen.
+
+const FOLDER = "C:\\Projekte\\Musterhaus";
+
+const VIEW = "Grundriss Erdgeschoss · variante";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** The project Musterhaus: in the Erdgeschoss wall-001 on y = 0 and wall-002 on y = 3, 4 m long. */
+function musterhaus(): ProjectState {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  ];
+  return project;
+}
+
+/** On the body of wall-001, beside its axis, in {@link musterhaus}. */
+const ON_WALL_001: Metres = { x: 2, y: 0.04 };
+
+function musterhausBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+}
+
+/**
+ * Musterhaus opened, with the branch `variante`, where wall-001 is 3 m high and wall-002 is
+ * deleted, committed; `main` is current again and shows both walls.
+ */
+async function twoBranches(backend: MockBackendClient): Promise<void> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  await createBranch("variante");
+  await expectCurrentBranch("variante");
+  const height = await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }]);
+  expect(height.status).toBe("ok");
+  expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
+  expect((await backend.modelCommit("Höher, ohne wall-002", "")).status).toBe("ok");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+}
+
+/** The tab `name` in the middle. */
+function tab(name: string): HTMLElement {
+  return screen.getByRole("tab", { name });
+}
+
+/** The colour that marks the tab `name` beside its title; `null` without a mark. */
+function accentOf(name: string): string | null {
+  const mark = tab(name).querySelector<HTMLElement>(".shell-tab-accent");
+  return mark === null ? null : mark.style.getPropertyValue("--tab-accent");
+}
+
+/** The floor plan of the view on variante, once it is shown. */
+function findView(): Promise<HTMLElement> {
+  return screen.findByRole("img", { name: VIEW });
+}
+
+/** A click on `at` in `plan`, at the view it shows now. */
+function clickAt(plan: HTMLElement, at: Metres): void {
+  fireEvent.click(plan, clientPoint(plan, at, viewportContent(plan)?.centre));
+}
+
+function infobox(): HTMLElement {
+  return within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+}
+
+test("„View auf Branch öffnen“ shows the floor plan of the branch in a tab of its own, with its colour, without a checkout", async () => {
+  const backend = musterhausBackend();
+  const scene = vi.spyOn(backend, "branchScene");
+  const switchBranch = vi.spyOn(backend, "switchBranch");
+  await twoBranches(backend);
+  switchBranch.mockClear();
+
+  await branchMenu("variante", "View auf Branch öffnen");
+
+  const view = await findView();
+  expect(tab(VIEW)).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
+  expect(scene).toHaveBeenCalledWith("variante", "storey-ground");
+  expect(accentOf(VIEW)).not.toBe("");
+  expect(accentOf(VIEW)).not.toBeNull();
+  expect(accentOf("Grundriss Erdgeschoss")).toBeNull();
+  // No checkout: main stays the current branch and its floor plan shows both walls.
+  expect(switchBranch).not.toHaveBeenCalled();
+  await expectCurrentBranch("main");
+  fireEvent.click(tab("Grundriss Erdgeschoss"));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
+});
+
+test("each branch keeps the colour of its first view for the session, another branch gets the next one", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  await createBranch("skizze");
+  await expectCurrentBranch("skizze");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+
+  await branchMenu("variante", "View auf Branch öffnen");
+  await findView();
+  const variante = accentOf(VIEW);
+  await branchMenu("skizze", "View auf Branch öffnen");
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss · skizze" });
+
+  expect(accentOf("Grundriss Erdgeschoss · skizze")).not.toBe(variante);
+  // Closed and opened again, the view on variante has its colour still, and only one tab.
+  fireEvent.click(screen.getByRole("button", { name: `${VIEW} schließen` }));
+  await waitFor(() => expect(screen.queryByRole("tab", { name: VIEW })).toBeNull());
+  await branchMenu("variante", "View auf Branch öffnen");
+  await findView();
+  expect(screen.getAllByRole("tab", { name: VIEW })).toHaveLength(1);
+  expect(accentOf(VIEW)).toBe(variante);
+});
+
+test("the view on another branch is read only: the band names it, the tools are greyed out but Auswahl and Messen", async () => {
+  const backend = musterhausBackend();
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  await twoBranches(backend);
+  deleteObjects.mockClear();
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await findView();
+  await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
+
+  const band = screen.getByRole("note");
+  expect(band).toHaveTextContent("Nur lesbar: variante");
+  expect(within(band).getByRole("button", { name: "Zu variante wechseln" })).toBeEnabled();
+  for (const name of ["Wand", "Decke", "Fenster", "Tür", "Markierungsbereich"] as const) {
+    expect(toolButton(name)).toBeDisabled();
+  }
+  expect(toolButton("Auswahl")).toBeEnabled();
+  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  // The key of a tool that changes the project does nothing.
+  fireEvent.keyDown(document.body, { key: "w" });
+  expect(toolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  // A selected wall is not deleted.
+  clickAt(view, ON_WALL_001);
+  await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["wall-001"]));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  expect(deleteObjects).not.toHaveBeenCalled();
+  // Messen goes.
+  fireEvent.click(toolButton("Messen"));
+  expect(toolButton("Messen")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the infobox shows the values of the selected wall on the branch, only to look at", async () => {
+  const backend = musterhausBackend();
+  const values = vi.spyOn(backend, "branchObjectParameters");
+  await twoBranches(backend);
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await findView();
+  await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
+
+  clickAt(view, ON_WALL_001);
+
+  const height = await within(infobox()).findByRole("textbox", { name: "Höhe" });
+  // On variante wall-001 is 3 m high, on main 2.8 m.
+  expect(height).toHaveValue("3.00");
+  expect(height).toHaveAttribute("readonly");
+  expect(values).toHaveBeenCalledWith("variante", ["wall-001"]);
+  expect(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" })).toBeDisabled();
+});
+
+test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable", async () => {
+  const backend = musterhausBackend();
+  const switchBranch = vi.spyOn(backend, "switchBranch");
+  await twoBranches(backend);
+  switchBranch.mockClear();
+  await branchMenu("variante", "View auf Branch öffnen");
+  await findView();
+
+  fireEvent.click(screen.getByRole("button", { name: "Zu variante wechseln" }));
+
+  await expectCurrentBranch("variante");
+  expect(switchBranch).toHaveBeenCalledWith("variante", null);
+  await waitFor(() => expect(screen.queryByRole("tab", { name: VIEW })).toBeNull());
+  expect(tab("Grundriss Erdgeschoss")).toHaveAttribute("aria-selected", "true");
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  expect(toolButton("Wand")).toBeEnabled();
+});
+
+test("„Zu variante wechseln“ asks about Working Changes first, like the list of branches", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  await branchMenu("variante", "View auf Branch öffnen");
+  await findView();
+  expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
+
+  fireEvent.click(screen.getByRole("button", { name: "Zu variante wechseln" }));
+
+  const dialog = await screen.findByRole("dialog", {
+    name: "Du hast Änderungen, die nicht committet sind",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  await expectCurrentBranch("main");
+  expect(tab(VIEW)).toBeInTheDocument();
+});

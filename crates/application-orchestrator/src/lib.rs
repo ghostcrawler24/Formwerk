@@ -52,6 +52,7 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod branch_view;
 mod branches;
 mod cad_attributes;
 mod calendar;

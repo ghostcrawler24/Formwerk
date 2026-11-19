@@ -151,7 +151,7 @@ test("the keys move through the list: Enter switches to the branch the arrows ar
   expect(await screen.findByRole("dialog", { name: "Neuer Branch" })).toBeInTheDocument();
 });
 
-test("the context menu of a branch in the list offers „In <aktuell> mergen“ and „Löschen“", async () => {
+test("the context menu of a branch in the list offers „View auf Branch öffnen“ (#385), „In <aktuell> mergen“ and „Löschen“", async () => {
   await openPlan(musterhausBackend());
   await createBranch("variante");
   await waitFor(async () =>
@@ -162,6 +162,7 @@ test("the context menu of a branch in the list offers „In <aktuell> mergen“ 
 
   const menu = await screen.findByRole("menu", { name: "Branch main" });
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "View auf Branch öffnen",
     "In variante mergen",
     "Löschen",
   ]);

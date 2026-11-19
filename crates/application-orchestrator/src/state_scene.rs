@@ -242,18 +242,27 @@ impl Orchestrator {
         commit_id: &str,
         storey_id: &str,
     ) -> Result<StoreyScene, OrchestratorError> {
-        let snapshot = self.commit_snapshot(commit_id)?;
-        let (painter, states) = self.session_painter();
-        painter
-            .storey(
-                states,
-                StateKey::Commit(commit_id.to_string()),
-                &snapshot,
-                storey_id,
-            )
+        self.commit_storey(commit_id, storey_id)?
             .ok_or_else(|| OrchestratorError::VersionControl {
                 message: format!("Im Commit {commit_id} gibt es keinen Storey „{storey_id}“."),
             })
+    }
+
+    /// The floor plan of the Storey `storey_id` in the commit `commit_id`, as
+    /// [`Orchestrator::commit_scene`] draws it; `None` if its state has no such Storey.
+    pub(crate) fn commit_storey(
+        &mut self,
+        commit_id: &str,
+        storey_id: &str,
+    ) -> Result<Option<StoreyScene>, OrchestratorError> {
+        let snapshot = self.commit_snapshot(commit_id)?;
+        let (painter, states) = self.session_painter();
+        Ok(painter.storey(
+            states,
+            StateKey::Commit(commit_id.to_string()),
+            &snapshot,
+            storey_id,
+        ))
     }
 
     /// The 3D view of the commit `commit_id` of the open project: all Storeys of its state, as
@@ -269,7 +278,7 @@ impl Orchestrator {
 
     /// The state of the commit `commit_id` of the open project: kept in memory, or loaded from
     /// `.cache/commits/` and kept from now on.
-    fn commit_snapshot(
+    pub(crate) fn commit_snapshot(
         &mut self,
         commit_id: &str,
     ) -> Result<Arc<ProjectSnapshot>, OrchestratorError> {

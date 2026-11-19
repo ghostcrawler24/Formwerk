@@ -44,18 +44,21 @@ const ABOVE_HISTORY_MIN_HEIGHT = 160;
  * `project` is the state of the open project; a new one after every change, Rückgängig and
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
  * `onChanged` takes the state of the project after a switch of branch, `onMergeStarted` the
- * state of a merge started from the branches (#363).
+ * state of a merge started from the branches (#363), `onOpenView` a branch to open a view on
+ * (#385), see {@link GitBranches}.
  */
 export function GitPanel({
   project,
   targets,
   onChanged,
   onMergeStarted,
+  onOpenView,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
   onChanged: (state: ProjectState) => void;
   onMergeStarted: (merge: MergeState) => void;
+  onOpenView: (branch: string) => string | null;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -73,7 +76,12 @@ export function GitPanel({
 
   return (
     <div ref={panel} className="git-panel">
-      <GitBranches project={project} onChanged={onChanged} onMergeStarted={onMergeStarted} />
+      <GitBranches
+        project={project}
+        onChanged={onChanged}
+        onMergeStarted={onMergeStarted}
+        onOpenView={onOpenView}
+      />
       <div className="git-changes-part">
         <GitWorkingChanges project={project} targets={targets} />
       </div>

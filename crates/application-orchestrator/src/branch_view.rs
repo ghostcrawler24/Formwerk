@@ -1,0 +1,63 @@
+//! A view on a Model Branch (#385, „View auf Branch, nur lesbar“): the floor plan of a Storey
+//! and the values of its components on a branch other than the one the project folder shows,
+//! from the state of the last commit of that branch, without a checkout (see
+//! [`Orchestrator::commit_scene`], „Szene eines Stands“). Only to look at: the operations that
+//! change the project take no branch, they change the current one.
+
+use version_control::VersionControlError;
+
+use crate::model_commit::version_control_error;
+use crate::parameters::object_parameters_of;
+use crate::{ObjectParameter, Orchestrator, OrchestratorError, StoreyScene};
+
+impl Orchestrator {
+    /// The floor plan of the Storey `storey_id` on the Model Branch `branch` of the open
+    /// project: of the state of its last commit, drawn like [`Orchestrator::commit_scene`],
+    /// without a checkout. On the current branch, too, without its Working Changes. An error
+    /// for a branch that does not exist, one without a commit (`main` before the first Model
+    /// Commit) and a Storey its state does not have.
+    pub fn branch_scene(
+        &mut self,
+        branch: &str,
+        storey_id: &str,
+    ) -> Result<StoreyScene, OrchestratorError> {
+        let commit_id = self.branch_commit(branch)?;
+        self.commit_storey(&commit_id, storey_id)?.ok_or_else(|| {
+            OrchestratorError::VersionControl {
+                message: format!("Auf dem Branch „{branch}“ gibt es keinen Storey „{storey_id}“."),
+            }
+        })
+    }
+
+    /// The values of the components `entity_ids` on the Model Branch `branch` of the open
+    /// project, merged like [`Orchestrator::object_parameters`], from the state of its last
+    /// commit: what the infobox of a view on that branch shows, only to look at. An error as
+    /// with [`Orchestrator::branch_scene`] and for an ID the state lacks.
+    pub fn branch_object_parameters(
+        &mut self,
+        branch: &str,
+        entity_ids: &[String],
+    ) -> Result<Vec<ObjectParameter>, OrchestratorError> {
+        let commit_id = self.branch_commit(branch)?;
+        let snapshot = self.commit_snapshot(&commit_id)?;
+        object_parameters_of(&snapshot, entity_ids)
+    }
+
+    /// The ID of the last commit of the Model Branch `branch`.
+    fn branch_commit(&self, branch: &str) -> Result<String, OrchestratorError> {
+        let found = self
+            .branches()?
+            .into_iter()
+            .find(|candidate| candidate.name == branch)
+            .ok_or_else(|| {
+                version_control_error(VersionControlError::BranchMissing {
+                    name: branch.to_string(),
+                })
+            })?;
+        found
+            .commit_id
+            .ok_or_else(|| OrchestratorError::VersionControl {
+                message: format!("Der Branch „{branch}“ hat noch keinen Commit."),
+            })
+    }
+}

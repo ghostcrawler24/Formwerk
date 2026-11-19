@@ -24,6 +24,7 @@ import type {
   ProjectState,
   RenovationFilter,
   Result,
+  StoreyScene,
   WorkingChanges,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
@@ -33,9 +34,11 @@ import {
   branchExists,
   branchIsCurrent,
   branchMissing,
+  branchWithoutCommit,
   branchNameError,
   branchNotDeletable,
   switchBlocked,
+  storeyMissingOnBranch,
 } from "./Branches";
 import { commentRecordPath, commentThreads } from "./Comments";
 import { MockMerge, NOT_DONE, numberOf } from "./Merge";
@@ -658,6 +661,36 @@ export class MockProject {
   mergeTakeAllWithoutConflict(): MergeState | string {
     this.#merge?.takeAllWithoutConflict();
     return this.#merge?.state() ?? NO_MERGE;
+  }
+
+  /**
+   * The state of the last commit of the branch `name`, for a view on it (#385); the core's
+   * message for a branch that does not exist or has no commit yet.
+   */
+  branchState(name: string): MockProjectState | string {
+    if (!this.#branches.has(name)) {
+      return branchMissing(name);
+    }
+    return this.#branches.get(name)?.state ?? branchWithoutCommit(name);
+  }
+
+  /**
+   * The floor plan of the Storey `storeyId` on the branch `name` (#385), like
+   * `Orchestrator::branch_scene`: of the state of its last commit, drawn with the Pen Set of the
+   * session and its Umbau-Filter, without a checkout; the core's message as for
+   * {@link branchState} and for a Storey the state lacks.
+   */
+  branchScene(name: string, storeyId: string): StoreyScene | string {
+    const state = this.branchState(name);
+    if (typeof state === "string") {
+      return state;
+    }
+    const scene = derivedState(state, this.#planPenSets, this.#renovationFilter, {
+      undo: null,
+      undoSteps: [],
+      redo: null,
+    }).scenes.find((candidate) => candidate.storeyId === storeyId);
+    return scene ?? storeyMissingOnBranch(name, storeyId);
   }
 
   /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */
