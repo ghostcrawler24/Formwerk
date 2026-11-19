@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::comment_thread::{CommentThread, parse_comment_threads};
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::round_coordinate;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
@@ -50,6 +51,7 @@ pub struct ProjectSnapshot {
     view_overrides: Vec<ViewOverride>,
     provenance_logs: Vec<ProvenanceLog>,
     cad_attributes: Vec<CadAttribute>,
+    comment_threads: Vec<CommentThread>,
     index: ProjectIndex,
 }
 
@@ -73,6 +75,7 @@ impl ProjectSnapshot {
         let view_overrides = parse_view_overrides(&records);
         let provenance_logs = parse_provenance_logs(&records);
         let cad_attributes = parse_cad_attributes(&records);
+        let comment_threads = parse_comment_threads(&records);
         let index = ProjectIndex::build(
             project_metadata.as_ref(),
             &storeys,
@@ -82,6 +85,7 @@ impl ProjectSnapshot {
             &annotation_objects,
             &view_overrides,
             &cad_attributes,
+            &comment_threads,
         );
 
         Self {
@@ -96,6 +100,7 @@ impl ProjectSnapshot {
             view_overrides,
             provenance_logs,
             cad_attributes,
+            comment_threads,
             index,
         }
     }
@@ -185,6 +190,12 @@ impl ProjectSnapshot {
     /// are left out.
     pub fn cad_attributes(&self) -> &[CadAttribute] {
         &self.cad_attributes
+    }
+
+    /// The Comment Threads under `comments/` (#383), by path. Records without an `id` are
+    /// left out.
+    pub fn comment_threads(&self) -> &[CommentThread] {
+        &self.comment_threads
     }
 
     pub fn index(&self) -> &ProjectIndex {
@@ -657,6 +668,7 @@ impl ProjectIndex {
         annotation_objects: &[AnnotationObject],
         view_overrides: &[ViewOverride],
         cad_attributes: &[CadAttribute],
+        comment_threads: &[CommentThread],
     ) -> Self {
         let mut entities = BTreeMap::new();
 
@@ -796,6 +808,22 @@ impl ProjectIndex {
             );
         }
 
+        for thread in comment_threads {
+            entities.insert(
+                thread.id().to_string(),
+                ProjectIndexEntry {
+                    id: thread.id().to_string(),
+                    kind: EntityKind::CommentThread,
+                    record_path: thread.record_path().to_path_buf(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: thread.object_refs().to_vec(),
+                },
+            );
+        }
+
         Self { entities }
     }
 
@@ -865,6 +893,8 @@ pub enum EntityKind {
     ViewOverride,
     /// An entry of a CAD Attribute file under `cad/`.
     CadAttribute(CadAttributeKind),
+    /// A Comment Thread under `comments/` (#383).
+    CommentThread,
 }
 
 impl EntityKind {
@@ -878,6 +908,7 @@ impl EntityKind {
             EntityKind::View => "View",
             EntityKind::AnnotationObject => "Annotation Object",
             EntityKind::ViewOverride => "View Override",
+            EntityKind::CommentThread => "Comment Thread",
         }
     }
 }

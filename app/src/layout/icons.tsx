@@ -381,4 +381,11 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M5 5.6v6.8M11 9.6c0 2-2.6 2.8-5.6 3.6M14.5 2v4M12.5 4h4" />
     </>
   ),
+  // Two speech bubbles, one answering the other (Kommentare, #383).
+  comments: (
+    <path
+      d="M2.5 3h9v6.5H6L3.5 12V9.5h-1zM13.5 6.5h2v6.5h-1V15l-2.5-2h-4.5v-1.5"
+      strokeLinejoin="round"
+    />
+  ),
 };

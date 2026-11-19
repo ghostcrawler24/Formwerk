@@ -18,8 +18,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, HistoryCommit, MergeModelScene, MergeScene, MergeScenes,
-    MergeState, ModelBranch, Orchestrator, ProjectState,
+    ChangeResult, CommentThread, ErrorMessage, HistoryCommit, MergeModelScene, MergeScene,
+    MergeScenes, MergeState, ModelBranch, Orchestrator, ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -118,6 +118,14 @@ fn play(
             .map(|changes| serde_json::to_value(changes).expect("Working Changes are JSON"))
             .map_err(ErrorMessage::from);
     }
+    // The Comment Threads (#383) answer without the keys and times of their entries, which
+    // differ from run to run.
+    if method == "commentThreads" {
+        return orchestrator
+            .comment_threads()
+            .map(|threads| comment_threads_view(&threads))
+            .map_err(ErrorMessage::from);
+    }
     // The Model Branches (#360) answer without the IDs of their commits, which differ from
     // run to run; switching answers with the state of the project on the other branch.
     if method == "branches" || method == "createBranch" || method == "deleteBranch" {
@@ -193,6 +201,9 @@ fn play(
         "takeIntoType" => orchestrator.take_into_type(&arg(args, 0)),
         "resetToType" => orchestrator.reset_to_type(&arg(args, 0)),
         "saveAsType" => orchestrator.save_as_type(&arg(args, 0)),
+        "createComment" => {
+            orchestrator.create_comment(&arg::<Vec<String>>(args, 0), &arg::<String>(args, 1))
+        }
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -301,6 +312,25 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
                 "name": branch.name,
                 "hasCommit": branch.commit_id.is_some(),
                 "current": branch.current,
+            })
+        })
+        .collect()
+}
+
+/// The Comment Threads as the mock answers them: each entry without its key and time.
+fn comment_threads_view(threads: &[CommentThread]) -> Value {
+    threads
+        .iter()
+        .map(|thread| {
+            json!({
+                "id": thread.id,
+                "objectRefs": thread.object_refs,
+                "resolved": thread.resolved,
+                "entries": thread
+                    .entries
+                    .iter()
+                    .map(|entry| json!({ "author": entry.author, "text": entry.text }))
+                    .collect::<Vec<_>>(),
             })
         })
         .collect()

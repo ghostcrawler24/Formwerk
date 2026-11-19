@@ -1,0 +1,65 @@
+/* Panel „Kommentare“ (#383): one block per thread, its head a row like the rows of the panel
+   „Prüfung“ (the ID in mono type in the accent colour), its entries below with author and
+   time dim, the text in the text colour. */
+.comments-empty {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.comments-threads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.comment-thread + .comment-thread {
+  border-top: 1px solid var(--line-faint);
+}
+
+.comment-thread-head {
+  display: block;
+  width: 100%;
+  padding: 6px 12px 2px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.comment-thread-head:hover {
+  background: var(--line-faint);
+}
+
+.comment-thread-id {
+  font-family: var(--mono);
+  color: var(--accent);
+}
+
+.comment-thread-components {
+  font-family: var(--mono);
+  color: var(--dim);
+}
+
+.comment-entry {
+  padding: 2px 12px 6px 24px;
+}
+
+.comment-entry p {
+  margin: 0;
+}
+
+.comment-entry-meta {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.comment-entry-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

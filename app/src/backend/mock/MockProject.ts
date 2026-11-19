@@ -9,6 +9,7 @@ import type {
   CadAttributeKind,
   ChangeEntry,
   ChangeResult,
+  CommentThread,
   ComponentEntry,
   ErrorMessage,
   HistoryCommit,
@@ -36,6 +37,7 @@ import {
   branchNotDeletable,
   switchBlocked,
 } from "./Branches";
+import { commentRecordPath, commentThreads } from "./Comments";
 import { MockMerge, NOT_DONE, numberOf } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
@@ -84,6 +86,8 @@ export interface MockProjectState {
   readonly attributes: MockAttributes;
   /** The components locked for the AI (#225), by „AI Access ändern“. */
   readonly lockedForAi: ReadonlySet<string>;
+  /** The Comment Threads (#383), by ID; left out, none. */
+  readonly comments?: readonly CommentThread[];
 }
 
 /**
@@ -101,6 +105,8 @@ export interface MockIdNumbers {
   readonly door?: number;
   /** Of the Storeys of the folder. */
   readonly storey: number;
+  /** Of the Comment Threads of the folder (#383); left out, none were given out. */
+  readonly comment?: number;
   /** Of the CAD Attributes, per ID prefix. */
   readonly attributes: ReadonlyMap<string, number>;
 }
@@ -118,6 +124,8 @@ export interface MockIdCounters {
   /** The doors per folder (#335); left out, none were given out. */
   readonly doors?: Map<string, number>;
   readonly storeys: Map<string, number>;
+  /** The Comment Threads per folder (#383); left out, none were given out. */
+  readonly comments?: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
 
@@ -205,7 +213,7 @@ ${error.message}`;
 }
 
 /** The author the mock gives every Model Commit, as the tests of the core do. */
-const MOCK_AUTHOR = "Erika Mustermann";
+export const MOCK_AUTHOR = "Erika Mustermann";
 
 /** The time of the commit a folder opens with, in seconds, and the time between two commits. */
 const MOCK_START_TIME = 1_700_000_000;
@@ -395,6 +403,7 @@ export class MockProject {
     this.#counters.windows?.set(this.folder, numbers.window ?? 0);
     this.#counters.doors?.set(this.folder, numbers.door ?? 0);
     this.#counters.storeys.set(this.folder, numbers.storey);
+    this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
   }
 
   /**
@@ -761,6 +770,7 @@ export class MockProject {
       window: this.#counters.windows?.get(this.folder) ?? 0,
       door: this.#counters.doors?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
+      comment: this.#counters.comments?.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
   }
@@ -814,7 +824,7 @@ export class MockProject {
         if (misfits.length > 0) {
           return this.apply(() => blockedBy(misfits, outcome.state), stepName, notDone);
         }
-        const { wall, slab, window, door, storey, attributes } = outcome.numbers;
+        const { wall, slab, window, door, storey, comment, attributes } = outcome.numbers;
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -829,6 +839,9 @@ export class MockProject {
         }
         if (storey !== undefined) {
           this.#counters.storeys.set(this.folder, storey);
+        }
+        if (comment !== undefined) {
+          this.#counters.comments?.set(this.folder, comment);
         }
         for (const [prefix, number] of attributes ?? []) {
           this.#counters.attributes.set(prefix, number);
@@ -988,7 +1001,8 @@ export type MockEntities = Map<string, { recordPath: string; contents: string }>
  * The Project Entities of `state`, as the kernel indexes them: each 3D Object by its scene
  * data, meshes, Geometry Hints and parameters, each Storey and each CAD Attribute entry.
  */
-export function mockEntities({ project, parameters, attributes }: MockProjectState): MockEntities {
+export function mockEntities(state: MockProjectState): MockEntities {
+  const { project, parameters, attributes } = state;
   const entities: MockEntities = new Map();
   // A window or door lies in the folder of its wall (#331).
   const hosts = new Map(
@@ -1026,6 +1040,13 @@ export function mockEntities({ project, parameters, attributes }: MockProjectSta
     for (const entry of attributes[kind]) {
       entities.set(entry.id, { recordPath: mockRecordPath(kind), contents: JSON.stringify(entry) });
     }
+  }
+  // Each Comment Thread a record of its own (#383).
+  for (const thread of commentThreads(state)) {
+    entities.set(thread.id, {
+      recordPath: commentRecordPath(thread.id),
+      contents: JSON.stringify(thread),
+    });
   }
   return entities;
 }

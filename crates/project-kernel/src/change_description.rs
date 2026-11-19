@@ -15,6 +15,7 @@ use crate::ai_access::{AiAccess, change_ai_access};
 use crate::cad_attribute_change::change_cad_attributes;
 use crate::cad_attributes::complete_cad_attributes;
 use crate::clipboard::paste;
+use crate::comment_thread::create_comment;
 use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
@@ -157,8 +158,8 @@ impl<'c> ChangeDescription<'c> {
     }
 
     /// Whether the locks leave it alone, a locked Layer (#171) and AI Access (#225):
-    /// Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern and AI Access ändern,
-    /// which change no 3D Object in the model.
+    /// Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern, AI Access ändern and
+    /// Kommentar anlegen, which change no 3D Object in the model.
     pub fn exempt_from_locks(&self) -> bool {
         self.exempt_from_locks
     }
@@ -453,6 +454,13 @@ impl ProjectChange {
                 "Der Typ wurde nicht gespeichert",
                 move |snapshot| save_as_type(snapshot, save),
             ),
+            Self::CreateComment(comment) => ChangeDescription::new(
+                "Kommentar anlegen",
+                "Der Kommentar wurde nicht angelegt",
+                move |snapshot| create_comment(snapshot, comment),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
         }
     }
 }

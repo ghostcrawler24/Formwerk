@@ -361,7 +361,9 @@ export type ActionIcon =
   | "save-as-type"
   // The head of the history in the panel Git (#376): Aktualisieren and Neuer Branch.
   | "refresh"
-  | "new-branch";
+  | "new-branch"
+  // The panel *Kommentare* (#383).
+  | "comments";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

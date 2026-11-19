@@ -18,6 +18,7 @@ import type {
   CadAttributeKind,
   CadAttributeList,
   ChangeResult,
+  CommentThread,
   ComponentEntry,
   CornerMove,
   Criterion,
@@ -86,6 +87,7 @@ import {
 } from "./mock/OpeningTypes";
 import { criterionHolds, criterionProblem, type CriterionProperties } from "./mock/Criteria";
 import {
+  MOCK_AUTHOR,
   MockProject,
   noChange,
   refusedWith,
@@ -111,6 +113,7 @@ import {
   type MockWallParameters,
 } from "./mock/WallParameters";
 import { commitBlocked } from "./mock/WorkingChanges";
+import { AUTHOR_NAME_MISSING, commentThreads, createComment } from "./mock/Comments";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -308,6 +311,7 @@ export class MockBackendClient implements BackendClient {
     windows: new Map(),
     doors: new Map(),
     storeys: new Map(),
+    comments: new Map(),
     attributes: new Map(),
   };
   /** The CAD Attributes an opened project starts with (see `MockBackendState.attributes`). */
@@ -954,6 +958,28 @@ export class MockBackendClient implements BackendClient {
       this.#clipboard = copied;
       return { status: "ok", data: null };
     });
+  }
+
+  /** The Comment Threads of the open project (#383), see `mock/Comments.ts`. */
+  commentThreads(): Promise<Result<CommentThread[], ErrorMessage>> {
+    return this.#query((project) => [...commentThreads(project.state)]);
+  }
+
+  /**
+   * „Kommentar anlegen“ (#383), see {@link createComment}: by the author of the Git
+   * configuration, now; without `user.name` (`MockBackendState.missingAuthorSettings`) the
+   * core's error.
+   */
+  createComment(objectRefs: string[], text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && this.#missingAuthorSettings.includes("user.name")) {
+      return error(AUTHOR_NAME_MISSING);
+    }
+    const time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    return this.#apply(
+      createComment(objectRefs, text, MOCK_AUTHOR, time),
+      "Kommentar anlegen",
+      "Der Kommentar wurde nicht angelegt",
+    );
   }
 
   /** „Einfügen“ (#325) on `storey`, see {@link pasteFromClipboard}. */

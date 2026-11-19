@@ -23,6 +23,7 @@ import type {
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
 import { mockAttributeParameters, mockRecordPath } from "./Attributes";
+import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
 import { mockEntities, type MockProjectState } from "./MockProject";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
 
@@ -203,6 +204,16 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
         attributeKind: kind,
       });
     }
+  }
+  for (const thread of commentThreads(state)) {
+    records.set(thread.id, {
+      entityKind: "commentThread",
+      name: "Kommentar",
+      hostId: null,
+      recordPath: commentRecordPath(thread.id),
+      record: commentRecord(thread),
+      text: "",
+    });
   }
   return records;
 }

@@ -23,6 +23,7 @@ import {
   type ComponentListPlacement,
 } from "./ComponentListPanel";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
+import { COMMENTS_PANEL, COMMENTS_TITLE, CommentsPanel } from "./CommentsPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { CurrentBranchButton } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
@@ -506,6 +507,14 @@ function workspaceRegistrations({
           handleChange={handleChange}
         />
       ),
+    },
+    {
+      // The Comment Threads of the project (#383).
+      id: COMMENTS_PANEL,
+      title: COMMENTS_TITLE,
+      place: "right",
+      icon: "comments",
+      component: <CommentsPanel project={project} targets={selectionTargets} />,
     },
     {
       id: GIT_PANEL,

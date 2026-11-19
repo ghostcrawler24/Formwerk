@@ -20,8 +20,9 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 pub struct Clipboard {
     /// The IDs of the components copied, without the Subblocks listed with their host.
     entity_ids: Vec<String>,
-    /// Their records and those of their Subblocks, as a project state of its own.
-    records: ProjectSnapshot,
+    /// Their records and those of their Subblocks, as a project state of its own; boxed, so
+    /// that [`crate::ProjectChange::Paste`] stays small beside the other changes.
+    records: Box<ProjectSnapshot>,
 }
 
 impl Clipboard {
@@ -49,7 +50,7 @@ impl Clipboard {
                 .iter()
                 .map(|component| component.object.id().to_string())
                 .collect(),
-            records: snapshot.only(|path| paths.contains(path)),
+            records: Box::new(snapshot.only(|path| paths.contains(path))),
         })
     }
 

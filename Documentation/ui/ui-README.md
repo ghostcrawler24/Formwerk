@@ -193,6 +193,12 @@ Im rechten Panel. Im Template war er ein Tab neben „Bauteile“.
 
 **Gebaut mit [#225](https://github.com/ghostcrawler24/Formwerk/issues/225) (M10): Schloss.** Rechts neben jeder Zeile steht das Schloss (Knopf „Für KI gesperrt: <Name> (<ID>)“, ohne Namen „Für KI gesperrt: <ID>“, damit gleiche Namen wie „Wand“ eindeutig bleiben; gedrückt, `aria-pressed`, solange das Bauteil gesperrt ist). Ein Klick schaltet AI Access des Bauteils um (`BackendClient.changeAiAccess([id], "locked" | "free")`), als Undo-Schritt „Für KI sperren“ bzw. „Für KI freigeben“. Die Liste liest den Stand aus `ComponentEntry.aiAccess` (`"free"` | `"locked"`, im TypeScript optional, fehlt = frei), die Szene trägt ihn als `aiAccess` an Wänden und Meshes. Für den Nutzer ändert die Sperre nichts (siehe [Sperre für die KI](../software-architektur/ki-aenderungsablauf.md#sperre-für-die-ki)).
 
+### Kommentare
+
+Comment Threads an Bauteilen (M8, siehe [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)).
+
+- **Gebaut mit [#383](https://github.com/ghostcrawler24/Formwerk/issues/383)** (`app/src/workspace/CommentsPanel.tsx`, `CommentDialog.tsx`): Das Kontextmenü an Bauteilen im Grundriss hat nach *Einfügen* den Eintrag **Kommentar…**. Er öffnet den Dialog *Kommentar* mit einem mehrzeiligen Feld *Kommentar*, **Anlegen** (ohne Text ausgegraut) und **Abbrechen**; *Anlegen* heftet den Text als neuen Thread an die Auswahl (`createComment(objectRefs, text)`), Undo Step „Kommentar anlegen“. Lehnt der Kern ab (kein `user.name` in der Git-Konfiguration), bleibt der Dialog offen und zeigt seine Meldung als `alert`. Das Panel **Kommentare** meldet sich rechts im Tab *Panels* an (Symbol `comments`, Schalter in der Titelleiste): pro Thread ein Eintrag (`listitem` mit der ID als Namen) mit einem Knopf „comment-001 · wall-001“ (ID und Bauteile) und darunter den Einträgen nach Zeit (`article`: Autor, Zeit in Ortszeit, Text). Ein Klick auf den Knopf wählt die Bauteile des Threads in der gezeigten View aus und zeigt das erste. Das Panel lädt die Threads bei jedem neuen Projektzustand (`commentThreads`); ohne Thread steht dort „Keine Kommentare.“. Antworten, *Erledigt*, Filter, `#`-Verweise und „Bauteil gelöscht“ kommen mit [#387](https://github.com/ghostcrawler24/Formwerk/issues/387), die Sprechblase im Grundriss mit [#388](https://github.com/ghostcrawler24/Formwerk/issues/388).
+
 ### Einstellungsdialog
 
 **Stand:** Beschlossen am 13.10.2026

@@ -1,0 +1,90 @@
+/*
+ * The Comment Threads of the mock (#383), like `comment_thread.rs` in the kernel and
+ * `comment_threads.rs` in the orchestrator: each thread a Project Record of its own,
+ * `comments/<id>.json`, with the prefix and counter `comment`. The mock keeps them in the
+ * state of the project, so Rückgängig and the branches take them along.
+ */
+
+import type { CommentThread } from "../BackendClient";
+import type { JsonValue } from "../bindings";
+import {
+  changedTo,
+  entityIdsOf,
+  highestNumber,
+  invalid,
+  numberedId,
+  type MockChange,
+  type MockProjectState,
+} from "./MockProject";
+
+/** The ID prefix of a Comment Thread and its counter. */
+export const COMMENT_PREFIX = "comment";
+
+/** The core's message when the Git configuration names no author (`user.name`). */
+export const AUTHOR_NAME_MISSING = "Für den Autor fehlt in der Git-Konfiguration user.name.";
+
+/** The Comment Threads of `state`, by ID. */
+export function commentThreads(state: MockProjectState): readonly CommentThread[] {
+  return state.comments ?? [];
+}
+
+/** Path of the record of the thread `id`, as the kernel writes it. */
+export function commentRecordPath(id: string): string {
+  return `comments/${id}.json`;
+}
+
+/** The thread `thread` as the kernel compares its record (`references`, `resolved`, `entries`). */
+export function commentRecord(thread: CommentThread): JsonValue {
+  return {
+    references: { objectRefs: thread.objectRefs },
+    resolved: thread.resolved,
+    entries: Object.fromEntries(
+      thread.entries.map(({ key, author, time, text }) => [key, { author, time, text }]),
+    ),
+  };
+}
+
+/**
+ * „Kommentar anlegen“ like the core: a new thread at the components `objectRefs` (each once)
+ * with the first entry `text` by `author` at `time` (RFC 3339 in UTC), the next ID of the
+ * counter `comment`. No component, an ID that is no component of the mock and an empty text
+ * are an invalid change, in the kernel's words.
+ */
+export function createComment(
+  objectRefs: readonly string[],
+  text: string,
+  author: string,
+  time: string,
+): MockChange {
+  return (state, numbers) => {
+    if (objectRefs.length === 0) {
+      return invalid("invalid change: a comment needs at least one component");
+    }
+    const components = new Set(entityIdsOf(state.project));
+    const unknown = objectRefs.find((id) => !components.has(id));
+    if (unknown !== undefined) {
+      return invalid(`invalid change: ${unknown} is no 3D Object`);
+    }
+    if (text.trim() === "") {
+      return invalid("invalid change: a comment needs a text");
+    }
+    const threads = commentThreads(state);
+    const number =
+      highestNumber(
+        threads.map(({ id }) => id),
+        COMMENT_PREFIX,
+        numbers.comment ?? 0,
+      ) + 1;
+    const id = numberedId(COMMENT_PREFIX, number);
+    const thread: CommentThread = {
+      id,
+      objectRefs: [...new Set(objectRefs)],
+      resolved: false,
+      entries: [{ key: `${time.replace(/[-:]/g, "")}-m${number}`, author, time, text }],
+    };
+    return changedTo(
+      { ...state, comments: [...threads, thread] },
+      { numbers: { comment: number } },
+    );
+  };
+}

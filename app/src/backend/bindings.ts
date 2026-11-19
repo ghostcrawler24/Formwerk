@@ -610,6 +610,36 @@ async mergeModelScene(side: MergeSceneSide) : Promise<Result<MergeModelScene | n
 }
 },
 /**
+ * The Comment Threads of the open project (#383), by ID: each with the components it is
+ * attached to (`objectRefs`, a component that is gone stays), whether it is done
+ * (`resolved`) and its entries by time, each with author, time (RFC 3339 in UTC) and
+ * text. An error without an open project.
+ */
+async commentThreads() : Promise<Result<CommentThread[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("comment_threads") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Kommentar anlegen“ (#383): a new Comment Thread `comments/comment-<n>.json` at the
+ * components `object_refs` with the first entry `text`, by the author of the Git
+ * configuration (`user.name`), now. Accepted, it is the Undo Step „Kommentar anlegen“ and
+ * a Working Change („Kommentar comment-001“). Nothing is written and the answer is an
+ * error without an open project, without `user.name`, without a component, for an ID
+ * that is no 3D Object („invalid change: …“) and for an empty text.
+ */
+async createComment(objectRefs: string[], text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_comment", { objectRefs, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
@@ -2418,7 +2448,44 @@ export type ChangeValidation = "valid" | "warning" | "error"
 /**
  * The kind of Project Entity of a [`WorkingChange`].
  */
-export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "view" | "annotationObject" | "viewOverride" | "cadAttribute"
+export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "view" | "annotationObject" | "viewOverride" | "cadAttribute" | 
+/**
+ * A Comment Thread under `comments/` (#383).
+ */
+"commentThread"
+/**
+ * One entry of a [`CommentThread`].
+ */
+export type CommentEntry = { 
+/**
+ * Its key in the record, time and short ID, e.g. `20261119T101200Z-k3f9`.
+ */
+key: string; author: string; 
+/**
+ * RFC 3339 in UTC, e.g. `2026-11-19T10:12:00Z`.
+ */
+time: string; text: string }
+/**
+ * A Comment Thread of the open project: remarks attached to components.
+ */
+export type CommentThread = { 
+/**
+ * ID of the thread, e.g. `comment-001`.
+ */
+id: string; 
+/**
+ * IDs of the components it is attached to, in their order; a component that is gone
+ * stays.
+ */
+objectRefs: string[]; 
+/**
+ * Whether it is marked as done („Erledigt“).
+ */
+resolved: boolean; 
+/**
+ * Its entries by time, the first one first.
+ */
+entries: CommentEntry[] }
 /**
  * One component in the list of „Bauteile“.
  */

@@ -57,6 +57,7 @@ mod cad_attributes;
 mod calendar;
 mod changes;
 mod clipboard;
+mod comment_threads;
 mod components;
 mod criteria;
 mod door_creation;
@@ -108,6 +109,7 @@ pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,
 };
+pub use comment_threads::{CommentEntry, CommentThread};
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;

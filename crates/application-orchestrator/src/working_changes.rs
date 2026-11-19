@@ -73,6 +73,8 @@ pub enum ChangedEntityKind {
     AnnotationObject,
     ViewOverride,
     CadAttribute,
+    /// A Comment Thread under `comments/` (#383).
+    CommentThread,
 }
 
 /// One changed parameter: its path below the record, joined with `.` (e.g.
@@ -207,6 +209,9 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 cad_attribute_name(kind, entry),
             ),
             EntityKind::Project => (ChangedEntityKind::Project, "Projekt".to_string()),
+            EntityKind::CommentThread => {
+                (ChangedEntityKind::CommentThread, "Kommentar".to_string())
+            }
         };
         let validation = match entry.validation_status() {
             ValidationStatus::Invalid => ChangeValidation::Error,

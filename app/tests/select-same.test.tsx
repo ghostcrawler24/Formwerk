@@ -97,6 +97,8 @@ test("the context menu of a component offers „Alle gleichen auswählen“ with
     "Ausschneiden",
     "Kopieren",
     "Einfügen",
+    // #383
+    "Kommentar…",
     "Layer ausblenden",
     "Layer sperren",
     "Alle anderen Layer ausblenden",

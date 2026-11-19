@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use application_orchestrator::CommentThread;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
@@ -408,6 +409,21 @@ backend_commands! {
     /// while a step is open. Without a merge an error.
     fn merge_model_scene(side: MergeSceneSide) -> Result<Option<MergeModelScene>, ErrorMessage>
         => merge_model_scene(side);
+
+    /// The Comment Threads of the open project (#383), by ID: each with the components it is
+    /// attached to (`objectRefs`, a component that is gone stays), whether it is done
+    /// (`resolved`) and its entries by time, each with author, time (RFC 3339 in UTC) and
+    /// text. An error without an open project.
+    fn comment_threads() -> Result<Vec<CommentThread>, ErrorMessage> => comment_threads();
+
+    /// „Kommentar anlegen“ (#383): a new Comment Thread `comments/comment-<n>.json` at the
+    /// components `object_refs` with the first entry `text`, by the author of the Git
+    /// configuration (`user.name`), now. Accepted, it is the Undo Step „Kommentar anlegen“ and
+    /// a Working Change („Kommentar comment-001“). Nothing is written and the answer is an
+    /// error without an open project, without `user.name`, without a component, for an ID
+    /// that is no 3D Object („invalid change: …“) and for an empty text.
+    fn create_comment(object_refs: Vec<String>, text: String) -> Result<ChangeResult, ErrorMessage>
+        => create_comment(&object_refs, &text);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

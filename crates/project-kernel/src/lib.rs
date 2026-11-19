@@ -12,6 +12,7 @@ mod change_application;
 mod change_description;
 mod change_summary;
 mod clipboard;
+mod comment_thread;
 mod component;
 mod component_copies;
 mod component_kind;
@@ -50,6 +51,7 @@ pub mod polygon;
 mod project_settings;
 mod provenance;
 mod record_diff;
+mod record_folder;
 mod record_replacement;
 mod reference_side_switch;
 mod representation;
@@ -94,6 +96,7 @@ pub use change_summary::{
     summarize_project_change,
 };
 pub use clipboard::Clipboard;
+pub use comment_thread::{CommentEntry, CommentThread, NewComment, NewCommentEntry};
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };

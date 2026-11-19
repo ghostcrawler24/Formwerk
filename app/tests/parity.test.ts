@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import type {
   ChangeResult,
+  CommentThread,
   ErrorMessage,
   HistoryCommit,
   MergeModelScene,
@@ -78,26 +79,29 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // its ID differs, and the Working Changes as they are (#357); the Model Branches without
     // the IDs of their commits, switching with the state of the project (#360); the merge as
     // it is, finishing it with the state of the project (#363), its floor plans by their marks
-    // (#368), its 3D views likewise (#379).
+    // (#368), its 3D views likewise (#379); the Comment Threads without the keys and times of
+    // their entries (#383).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
-        : call === "branches" || call === "createBranch" || call === "deleteBranch"
-          ? branchesView(data as ModelBranch[])
-          : call === "history"
-            ? historyView(data as HistoryCommit[])
-            : call === "switchBranch" || call === "mergeFinish"
-              ? stateView(data as ProjectState)
-              : call === "mergeScene"
-                ? mergeScenesView(data as MergeScenes)
-                : call === "mergeModelScene"
-                  ? mergeModelSceneView(data as MergeModelScene | null)
-                  : call === "workingChanges" ||
-                    call === "unmergedCommits" ||
-                    call.startsWith("merge") ||
-                    data === null
-                ? data
-                : changeView(data as ChangeResult);
+        : call === "commentThreads"
+          ? commentThreadsView(data as CommentThread[])
+          : call === "branches" || call === "createBranch" || call === "deleteBranch"
+            ? branchesView(data as ModelBranch[])
+            : call === "history"
+              ? historyView(data as HistoryCommit[])
+              : call === "switchBranch" || call === "mergeFinish"
+                ? stateView(data as ProjectState)
+                : call === "mergeScene"
+                  ? mergeScenesView(data as MergeScenes)
+                  : call === "mergeModelScene"
+                    ? mergeModelSceneView(data as MergeModelScene | null)
+                    : call === "workingChanges" ||
+                      call === "unmergedCommits" ||
+                      call.startsWith("merge") ||
+                      data === null
+                  ? data
+                  : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
@@ -309,6 +313,19 @@ function branchesView(branches: ModelBranch[]): unknown {
     name,
     hasCommit: commitId !== null,
     current,
+  }));
+}
+
+/**
+ * The Comment Threads as the Golden Files hold them (#383): each entry without its key and
+ * time, which differ from run to run.
+ */
+function commentThreadsView(threads: CommentThread[]): unknown {
+  return threads.map(({ id, objectRefs, resolved, entries }) => ({
+    id,
+    objectRefs,
+    resolved,
+    entries: entries.map(({ author, text }) => ({ author, text })),
   }));
 }
 

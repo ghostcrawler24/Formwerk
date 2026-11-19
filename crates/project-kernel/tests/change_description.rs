@@ -10,7 +10,7 @@ use project_kernel::{
     WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
     WallTrim, load_project,
 };
-use project_kernel::{OpeningTypeSave, OpeningTypeValue};
+use project_kernel::{NewComment, NewCommentEntry, OpeningTypeSave, OpeningTypeValue};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -570,6 +570,20 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Typ wurde nicht gespeichert",
             false,
         ),
+        (
+            ProjectChange::CreateComment(NewComment {
+                object_refs: ids(),
+                entry: NewCommentEntry {
+                    author: "Pascal Waas".to_string(),
+                    time: "2026-11-19T10:12:00Z".to_string(),
+                    short_id: "k3f9".to_string(),
+                    text: "Höhe?".to_string(),
+                },
+            }),
+            "Kommentar anlegen",
+            "Der Kommentar wurde nicht angelegt",
+            true,
+        ),
     ]
 }
 
@@ -616,10 +630,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::ResetToType(_) => 36,
         ProjectChange::TakeIntoType(_) => 37,
         ProjectChange::SaveAsType(_) => 38,
+        ProjectChange::CreateComment(_) => 39,
     }
 }
 
-const VARIANTS: usize = 39;
+const VARIANTS: usize = 40;
 
 #[test]
 fn every_variant_is_described() {

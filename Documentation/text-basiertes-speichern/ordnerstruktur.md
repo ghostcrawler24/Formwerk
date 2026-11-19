@@ -54,6 +54,7 @@ projekt/                                = Git-Repository
 │   ├── node-templates/                 eigene Node-Vorlagen (Standardvorlagen liefert die App)  Beschlossen
 │   └── textures/                       eigene Texturen (Standardtexturen liefert die App)  Beschlossen
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
+├── comments/comment-001.json           Comment Thread: Bauteile, Einträge (M8)      Gebaut
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
 ├── AGENTS.md                           Anleitung für externe Agents (erzeugt)       Gebaut
 ├── schema/                             JSON-Schemas je Dateiart (erzeugt)           Gebaut
@@ -112,6 +113,7 @@ Wo die einzelnen Teile beschrieben sind:
 | neue Dateien in `cad/` (21.10.2026) | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md), [BIM-Daten](../bim-daten/bim-daten-README.md), [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad) |
 
 **Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
+| `comments/` | [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare), Abschnitt [comments/](#comments) |
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
 | `AGENTS.md`, `schema/` | Abschnitt [AGENTS.md und schema/](#agentsmd-und-schema) |
 
@@ -127,6 +129,37 @@ Seit M3.8 ([#288](https://github.com/ghostcrawler24/Formwerk/issues/288)) liegen
 - **Wann geschrieben:** beim Anlegen eines Projekts; beim Öffnen nur, wenn `AGENTS.md` fehlt oder eine kleinere Version nennt (dann werden beide neu geschrieben, Schema-Dateien, die es nicht mehr gibt, entfernt). Bei gleicher oder grösserer Version rührt Formwerk nichts an, damit ein App-Update keinen Diff in Git erzeugt.
 - **Kein Undo Step.** Die Dateien erscheinen als Working Change und gehen mit dem nächsten Model Commit ins Git, wie das Herkunftsprotokoll. Schreiben ist Best Effort: Scheitert es, öffnet das Projekt trotzdem, und eine Validation Warning zu `AGENTS.md` nennt den Grund.
 - **Der Project Kernel ignoriert beides beim Laden:** `AGENTS.md` ist keine JSON-Datei, und `schema/` im Wurzelordner zählt nicht zu den Project Records. Es gibt dazu keine Diagnose. Die KI-Werkzeuge sehen sie deshalb nicht im Snapshot.
+
+## comments/
+
+Ein **Comment Thread** (M8, [#383](https://github.com/ghostcrawler24/Formwerk/issues/383)) ist ein Project Record ohne Host: eine Datei pro Thread, `comments/<id>.json`, mit Präfix und Zähler `comment` in `id-counters.json` (`comment-001`, eine gelöschte Nummer kommt nie wieder). Der Kernel lädt, prüft und schreibt ihn wie jeden Record; er erscheint in den Working Changes („Kommentar comment-001“) und kommt mit dem Model Commit. Feldnamen am 18.11.2026 bestätigt:
+
+```json
+{
+  "id": "comment-001",
+  "recordSchemaVersion": 1,
+  "type": "commentThread",
+  "references": {
+    "objectRefs": [
+      "wall-001"
+    ]
+  },
+  "resolved": false,
+  "entries": {
+    "20261119T101200Z-k3f9": {
+      "author": "Pascal Waas",
+      "time": "2026-11-19T10:12:00Z",
+      "text": "Brüstung prüfen, #window-003 auch?"
+    }
+  }
+}
+```
+
+- `references.objectRefs`: die Bauteile, an denen der Thread hängt. Endet auf `Refs`, damit das Umnummerieren beim Merge sie umschreiben kann. Ein Verweis auf ein gelöschtes Bauteil ist **keine Warnung**; der Thread bleibt.
+- `resolved`: erledigt oder offen.
+- `entries`: ein **Objekt**, kein Array. Der Schlüssel ist die Zeit (ohne `-` und `:`) plus eine Kurz-ID, damit Antworten aus zwei Branches pro Schlüssel ohne Widerspruch mergen ([ADR 0016](../../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md): Objekte pro Schlüssel, Listen als ein Wert). Angezeigt wird nach `time` (RFC 3339 in UTC). `author` ist `user.name` aus der Git-Konfiguration, die der Application Orchestrator mitgibt.
+
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `commentThread`, eine `id` mit dem Präfix `comment-`, die gleich dem Dateinamen ist und nicht schon vergeben, `references.objectRefs` als Liste von IDs, `resolved` als `true` oder `false` und je Eintrag `author`, `time` und `text`.
 
 ## Nicht im Projektordner: Gespräche der KI
 

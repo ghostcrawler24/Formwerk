@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
+use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::ID_COUNTERS_RECORD;
@@ -49,6 +50,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_view_records(snapshot, &mut diagnostics);
     validate_annotation_object_records(snapshot, &mut diagnostics);
     validate_view_override_records(snapshot, &mut diagnostics);
+    validate_comment_threads(snapshot, &mut diagnostics);
     validate_documentation_warnings(snapshot, &mut diagnostics);
     validate_duplicate_entity_ids(snapshot, &mut diagnostics);
     provenance_warnings(snapshot, &mut diagnostics);
@@ -1011,6 +1013,19 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     view_override.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+
+    for thread in snapshot.comment_threads() {
+        if let Some(first_path) = first_path_by_id.insert(thread.id(), thread.record_path()) {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(thread.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    thread.id(),
                     first_path.display()
                 ),
             ));

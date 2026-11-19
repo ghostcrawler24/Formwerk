@@ -3945,3 +3945,27 @@ fn merge_umnummerieren() {
         ],
     );
 }
+
+#[test]
+fn kommentar_anlegen() {
+    check_parity(
+        "kommentar-anlegen",
+        "Kommentar an Bauteil heften (#383): eine Wand, Model Commit; Kommentare ohne Bauteil, an          einem fehlenden Bauteil und ohne Text abgelehnt; ein Kommentar an der Wand mit dem Autor          der Git-Konfiguration ist ein Working Change, Rückgängig nimmt ihn zurück, Wiederholen          bringt ihn wieder, ein zweiter bekommt comment-002.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("commentThreads", json!([])),
+            call("createComment", json!([[], "Höhe?"])),
+            call("createComment", json!([["wall-009"], "Höhe?"])),
+            call("createComment", json!([["wall-001"], "  "])),
+            call("createComment", json!([["wall-001"], "Brüstung prüfen"])),
+            call("commentThreads", json!([])),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("commentThreads", json!([])),
+            call("redo", json!([])),
+            call("createComment", json!([["wall-001", "wall-001"], "Höhe?"])),
+            call("commentThreads", json!([])),
+        ],
+    );
+}

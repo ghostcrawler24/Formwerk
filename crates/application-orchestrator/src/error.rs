@@ -47,6 +47,9 @@ pub enum OrchestratorError {
         /// The missing settings, e.g. `user.name` and `user.email`.
         missing_settings: Vec<String>,
     },
+    /// The Git configuration names no author (`user.name`) for an entry written into the
+    /// project, e.g. a comment (#383); nothing was written.
+    AuthorNameMissing,
     /// Rückgängig without an Undo Step to take back.
     NothingToUndo,
     /// Wiederholen without an Undo Step to apply again.
@@ -111,6 +114,9 @@ impl fmt::Display for OrchestratorError {
                 missing_verb(missing_settings),
                 missing_settings.join(" und ")
             ),
+            Self::AuthorNameMissing => {
+                formatter.write_str("Für den Autor fehlt in der Git-Konfiguration user.name.")
+            }
             Self::NothingToUndo => formatter.write_str("Es gibt nichts rückgängig zu machen."),
             Self::NothingToRedo => formatter.write_str("Es gibt nichts zu wiederholen."),
             Self::NoParameterList { tool } => {

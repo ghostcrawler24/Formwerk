@@ -87,13 +87,15 @@ test("the switches of the panels stand in the title bar, not among the commands 
     "Ebenen",
     "Prüfung",
     "Suchen & Auswählen",
+    // #383
+    "Kommentare",
     "Oberflächen-Katalog",
     "Bauteile",
     "KI",
     "Rechtes Panel",
   ]);
   expect(banner.querySelectorAll(".shell-commands .shell-panel-switch")).toHaveLength(0);
-  for (const name of ["Ebenen", "Prüfung", "Suchen & Auswählen", "Oberflächen-Katalog", "Bauteile", "KI"]) {
+  for (const name of ["Ebenen", "Prüfung", "Suchen & Auswählen", "Kommentare", "Oberflächen-Katalog", "Bauteile", "KI"]) {
     expect(within(titleBar).getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
     expect(within(banner.querySelector(".shell-commands") as HTMLElement).queryByRole("button", { name })).toBeNull();
   }

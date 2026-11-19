@@ -337,6 +337,13 @@ pub enum ProjectChange {
     /// loses the values, so that it looks as before. An ID that is no window or door is an
     /// invalid change.
     SaveAsType(crate::OpeningTypeSave),
+    /// „Kommentar anlegen“ (#383): a new Comment Thread at 3D Objects with its first entry
+    /// (see [`crate::NewComment`]), its own record `comments/<id>.json` with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`]; no other record changes but `id-counters.json`. No
+    /// component, an ID that is no 3D Object and an empty text are an invalid change. It
+    /// changes no component, so the locks leave it alone, and only an error it would add
+    /// blocks it: a project with errors can be commented on.
+    CreateComment(crate::NewComment),
 }
 
 /// Input of „Wand anlegen“, in metres.
