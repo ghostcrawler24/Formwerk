@@ -17,6 +17,12 @@ afterEach(() => {
   cleanup();
 });
 
+// The storage of the window keeps what the app stores there, e.g. a dragged panel size
+// (`layout/storedSize.ts`), over the tests of a file; each test starts without it.
+beforeEach(() => {
+  localStorage.clear();
+});
+
 // jsdom knows <dialog> but not its methods. Stand-ins for what the UI uses: showModal()
 // opens it, close() closes it and fires "close" like a browser. There is deliberately no
 // show(): a dialog of the layout is always modal.

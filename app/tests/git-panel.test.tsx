@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState, WorkingChanges } from "../src/backend/BackendClient";
@@ -18,10 +18,6 @@ import { findToolButton } from "./shellButtons";
 // des Verlaufs, und die bleibt über einen Neustart.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
-
-beforeEach(() => {
-  localStorage.clear();
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
