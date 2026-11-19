@@ -14,6 +14,7 @@ import {
   invalid,
   numberedId,
   type MockChange,
+  type MockOutcome,
   type MockProjectState,
 } from "./MockProject";
 
@@ -86,5 +87,74 @@ export function createComment(
       { ...state, comments: [...threads, thread] },
       { numbers: { comment: number } },
     );
+  };
+}
+
+/** The thread `id` of `state` and the others, or the kernel's invalid change. */
+function findThread(
+  state: MockProjectState,
+  id: string,
+): { thread: CommentThread; others: readonly CommentThread[] } | MockOutcome {
+  const threads = commentThreads(state);
+  const thread = threads.find((candidate) => candidate.id === id);
+  if (thread === undefined) {
+    return invalid(`invalid change: ${id} is no Comment Thread`);
+  }
+  return { thread, others: threads };
+}
+
+/** `state` with the thread `thread` in place of the one of its ID. */
+function withThread(
+  state: MockProjectState,
+  others: readonly CommentThread[],
+  thread: CommentThread,
+): MockOutcome {
+  return changedTo({
+    ...state,
+    comments: others.map((other) => (other.id === thread.id ? thread : other)),
+  });
+}
+
+/**
+ * „Antworten“ (#387) like the core: a new entry `text` by `author` at `time` of the thread
+ * `id`, listed by time, then by key. An ID that is no thread, an empty text and a key the
+ * thread has already are an invalid change, in the kernel's words.
+ */
+export function replyToComment(
+  id: string,
+  text: string,
+  author: string,
+  time: string,
+): MockChange {
+  return (state) => {
+    const found = findThread(state, id);
+    if (!("thread" in found)) {
+      return found;
+    }
+    const { thread, others } = found;
+    if (text.trim() === "") {
+      return invalid("invalid change: a reply needs a text");
+    }
+    const key = `${time.replace(/[-:]/g, "")}-r${thread.entries.length + 1}`;
+    if (thread.entries.some((entry) => entry.key === key)) {
+      return invalid(`invalid change: ${id} has an entry ${key} already`);
+    }
+    const entries = [...thread.entries, { key, author, time, text }].sort(
+      (left, right) =>
+        (left.time < right.time ? -1 : left.time > right.time ? 1 : 0) ||
+        (left.key < right.key ? -1 : left.key > right.key ? 1 : 0),
+    );
+    return withThread(state, others, { ...thread, entries });
+  };
+}
+
+/** „Erledigt“ (`resolved` true) and „Wieder öffnen“ (false) of the thread `id` (#387). */
+export function resolveComment(id: string, resolved: boolean): MockChange {
+  return (state) => {
+    const found = findThread(state, id);
+    if (!("thread" in found)) {
+      return found;
+    }
+    return withThread(state, found.others, { ...found.thread, resolved });
   };
 }

@@ -129,3 +129,80 @@ fn project_with_a_wall(user_data: &UserDataFolder, folder: &ProjectFixture) -> O
     );
     orchestrator
 }
+
+#[test]
+fn a_reply_takes_its_author_from_the_git_configuration_and_is_one_undo_step() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = project_with_a_wall(&user_data, &folder);
+    assert_accepted(
+        &orchestrator
+            .create_comment(&["wall-001".to_string()], "Höhe?")
+            .unwrap(),
+    );
+
+    let result = orchestrator
+        .reply_to_comment("comment-001", "Ja, 2.60")
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(result.state.undo.as_deref(), Some("Antworten"));
+    let threads = orchestrator.comment_threads().unwrap();
+    let entries = &threads[0].entries;
+    let texts = entries
+        .iter()
+        .map(|entry| (entry.author.as_str(), entry.text.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(texts, [(AUTHOR_NAME, "Höhe?"), (AUTHOR_NAME, "Ja, 2.60")]);
+    assert_ne!(entries[0].key, entries[1].key);
+
+    assert_accepted(&orchestrator.undo().unwrap());
+    assert_eq!(orchestrator.comment_threads().unwrap()[0].entries.len(), 1);
+}
+
+#[test]
+fn resolving_and_reopening_are_undo_steps_of_their_own() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = project_with_a_wall(&user_data, &folder);
+    assert_accepted(
+        &orchestrator
+            .create_comment(&["wall-001".to_string()], "Höhe?")
+            .unwrap(),
+    );
+
+    let done = orchestrator.resolve_comment("comment-001", true).unwrap();
+    assert_accepted(&done);
+    assert_eq!(done.state.undo.as_deref(), Some("Kommentar erledigen"));
+    assert!(orchestrator.comment_threads().unwrap()[0].resolved);
+
+    let reopened = orchestrator.resolve_comment("comment-001", false).unwrap();
+    assert_accepted(&reopened);
+    assert_eq!(
+        reopened.state.undo.as_deref(),
+        Some("Kommentar wieder öffnen")
+    );
+    assert!(!orchestrator.comment_threads().unwrap()[0].resolved);
+
+    assert_accepted(&orchestrator.undo().unwrap());
+    assert!(orchestrator.comment_threads().unwrap()[0].resolved);
+}
+
+#[test]
+fn a_reply_without_a_name_in_the_git_configuration_is_refused() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = project_with_a_wall(&user_data, &folder);
+    assert_accepted(
+        &orchestrator
+            .create_comment(&["wall-001".to_string()], "Höhe?")
+            .unwrap(),
+    );
+    set_author(folder.path(), Some(" "), None);
+
+    assert_eq!(
+        orchestrator.reply_to_comment("comment-001", "Ja"),
+        Err(OrchestratorError::AuthorNameMissing)
+    );
+    assert_eq!(orchestrator.comment_threads().unwrap()[0].entries.len(), 1);
+}

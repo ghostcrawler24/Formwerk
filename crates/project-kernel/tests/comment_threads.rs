@@ -4,8 +4,9 @@
 //! Summary and taken back with Rückgängig.
 
 use project_kernel::{
-    ChangeOperation, ChangeStatus, EntityKind, NewComment, NewCommentEntry, ProjectChange,
-    ProjectKernelError, ValidationSeverity, apply_change, load_project, validate_project,
+    ChangeOperation, ChangeStatus, CommentReply, CommentResolution, EntityKind, NewComment,
+    NewCommentEntry, ProjectChange, ProjectKernelError, ValidationSeverity, apply_change,
+    load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -294,4 +295,181 @@ fn a_project_with_an_error_can_be_commented_on() {
 
     assert_eq!(outcome.status(), ChangeStatus::Accepted);
     assert!(fixture.path().join("comments/comment-001.json").is_file());
+}
+
+/// „Antworten“ of Max at 10:45:00 on 19.11.2026, short ID `a81c`.
+fn reply(id: &str, time: &str, text: &str) -> ProjectChange {
+    ProjectChange::ReplyToComment(CommentReply {
+        id: id.to_string(),
+        entry: NewCommentEntry {
+            author: "Max".to_string(),
+            time: time.to_string(),
+            short_id: "a81c".to_string(),
+            text: text.to_string(),
+        },
+    })
+}
+
+fn resolve(id: &str, resolved: bool) -> ProjectChange {
+    ProjectChange::ResolveComment(CommentResolution {
+        id: id.to_string(),
+        resolved,
+    })
+}
+
+#[test]
+fn a_reply_is_an_entry_with_its_own_key_listed_by_time_not_by_key() {
+    let fixture = ProjectFixture::new();
+    apply_change(fixture.path(), &comment(&["wall-001"], "Brüstung prüfen")).unwrap();
+
+    // Its time is before the first entry, its key after it: the list follows the time.
+    let outcome = apply_change(
+        fixture.path(),
+        &reply("comment-001", "2026-11-19T09:00:00Z", "Vorab: ja"),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    let [entry] = outcome.entries() else {
+        panic!("one entry expected: {:?}", outcome.entries());
+    };
+    assert_eq!(
+        (entry.entity_id(), entry.operation(), entry.summary()),
+        (
+            "comment-001",
+            ChangeOperation::Updated,
+            "Updated Comment Thread comment-001"
+        )
+    );
+    // The new entry is a parameter by its key, not a change of the whole list.
+    let paths = entry
+        .parameter_changes()
+        .iter()
+        .map(|change| change.path())
+        .collect::<Vec<_>>();
+    assert!(!paths.is_empty(), "{paths:?}");
+    assert!(
+        paths
+            .iter()
+            .all(|path| path.starts_with("entries.20261119T090000Z-a81c")),
+        "{paths:?}"
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let [thread] = snapshot.comment_threads() else {
+        panic!("one thread expected");
+    };
+    let texts = thread
+        .entries()
+        .iter()
+        .map(|entry| (entry.key(), entry.author(), entry.text()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        texts,
+        [
+            ("20261119T090000Z-a81c", "Max", "Vorab: ja"),
+            ("20261119T101200Z-k3f9", "Pascal Waas", "Brüstung prüfen"),
+        ]
+    );
+    assert!(validate_project(&snapshot).is_success());
+
+    let undone = apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(undone.status(), ChangeStatus::Accepted);
+    let snapshot = load_project(fixture.path()).unwrap();
+    assert_eq!(snapshot.comment_threads()[0].entries().len(), 1);
+}
+
+#[test]
+fn a_reply_needs_its_thread_a_text_and_a_new_key() {
+    let fixture = ProjectFixture::new();
+    apply_change(fixture.path(), &comment(&["wall-001"], "Höhe?")).unwrap();
+    let files_before = fixture.files();
+
+    for (change, reason) in [
+        (
+            reply("comment-009", "2026-11-19T10:45:00Z", "Ja"),
+            "comment-009 is no Comment Thread",
+        ),
+        (
+            reply("wall-001", "2026-11-19T10:45:00Z", "Ja"),
+            "wall-001 is no Comment Thread",
+        ),
+        (
+            reply("comment-001", "2026-11-19T10:45:00Z", " "),
+            "a reply needs a text",
+        ),
+        (
+            ProjectChange::ReplyToComment(CommentReply {
+                id: "comment-001".to_string(),
+                entry: NewCommentEntry {
+                    author: "Max".to_string(),
+                    time: "2026-11-19T10:12:00Z".to_string(),
+                    short_id: "k3f9".to_string(),
+                    text: "Gleicher Schlüssel".to_string(),
+                },
+            }),
+            "comment-001 has an entry 20261119T101200Z-k3f9 already",
+        ),
+    ] {
+        match apply_change(fixture.path(), &change) {
+            Err(ProjectKernelError::InvalidChange { reason: given }) => assert_eq!(given, reason),
+            other => panic!("expected an invalid change, got {other:?}"),
+        }
+    }
+    assert_eq!(fixture.files(), files_before);
+}
+
+#[test]
+fn resolving_and_reopening_flip_resolved_and_show_in_the_change_summary() {
+    let fixture = ProjectFixture::new();
+    apply_change(fixture.path(), &comment(&["wall-001"], "Höhe?")).unwrap();
+
+    let done = apply_change(fixture.path(), &resolve("comment-001", true)).unwrap();
+
+    assert_eq!(done.status(), ChangeStatus::Accepted);
+    let [entry] = done.entries() else {
+        panic!("one entry expected: {:?}", done.entries());
+    };
+    assert_eq!(entry.summary(), "Updated Comment Thread comment-001");
+    let paths = entry
+        .parameter_changes()
+        .iter()
+        .map(|change| change.path())
+        .collect::<Vec<_>>();
+    assert_eq!(paths, ["resolved"]);
+    assert!(load_project(fixture.path()).unwrap().comment_threads()[0].resolved());
+
+    let reopened = apply_change(fixture.path(), &resolve("comment-001", false)).unwrap();
+    assert_eq!(reopened.status(), ChangeStatus::Accepted);
+    assert!(!load_project(fixture.path()).unwrap().comment_threads()[0].resolved());
+
+    match apply_change(fixture.path(), &resolve("comment-007", true)) {
+        Err(ProjectKernelError::InvalidChange { reason }) => {
+            assert_eq!(reason, "comment-007 is no Comment Thread")
+        }
+        other => panic!("expected an invalid change, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_thread_of_a_deleted_component_can_still_be_answered_and_resolved_without_a_warning() {
+    let fixture = ProjectFixture::new();
+    apply_change(fixture.path(), &comment(&["wall-001"], "Höhe?")).unwrap();
+    apply_change(
+        fixture.path(),
+        &ProjectChange::DeleteObjects(vec!["wall-001".to_string()]),
+    )
+    .unwrap();
+
+    let replied = apply_change(
+        fixture.path(),
+        &reply("comment-001", "2026-11-19T10:45:00Z", "Wand ist weg"),
+    )
+    .unwrap();
+    let resolved = apply_change(fixture.path(), &resolve("comment-001", true)).unwrap();
+
+    assert_eq!(replied.status(), ChangeStatus::Accepted);
+    assert_eq!(resolved.status(), ChangeStatus::Accepted);
+    let snapshot = load_project(fixture.path()).unwrap();
+    assert_eq!(snapshot.comment_threads()[0].object_refs(), ["wall-001"]);
+    assert_eq!(validate_project(&snapshot).diagnostics(), []);
 }

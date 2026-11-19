@@ -450,6 +450,19 @@ backend_commands! {
         -> Result<Vec<ObjectParameter>, ErrorMessage>
         => branch_object_parameters(&branch, &entity_ids);
 
+    /// „Antworten“ (#387): a new entry `text` of the Comment Thread `id`, by the author of the
+    /// Git configuration (`user.name`), now. Accepted, it is the Undo Step „Antworten“. Nothing
+    /// is written and the answer is an error without an open project, without `user.name`, for
+    /// an ID that is no Comment Thread („invalid change: …“) and for an empty text.
+    fn reply_to_comment(id: String, text: String) -> Result<ChangeResult, ErrorMessage>
+        => reply_to_comment(&id, &text);
+
+    /// „Erledigt“ (`resolved` true) and „Wieder öffnen“ (false) of the Comment Thread `id`
+    /// (#387), each one Undo Step („Kommentar erledigen“, „Kommentar wieder öffnen“). An error
+    /// for an ID that is no Comment Thread.
+    fn resolve_comment(id: String, resolved: bool) -> Result<ChangeResult, ErrorMessage>
+        => resolve_comment(&id, resolved);
+
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
     /// from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing

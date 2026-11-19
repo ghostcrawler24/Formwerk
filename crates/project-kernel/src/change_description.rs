@@ -15,7 +15,7 @@ use crate::ai_access::{AiAccess, change_ai_access};
 use crate::cad_attribute_change::change_cad_attributes;
 use crate::cad_attributes::complete_cad_attributes;
 use crate::clipboard::paste;
-use crate::comment_thread::create_comment;
+use crate::comment_thread::{create_comment, reply_to_comment, resolve_comment};
 use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
@@ -458,6 +458,24 @@ impl ProjectChange {
                 "Kommentar anlegen",
                 "Der Kommentar wurde nicht angelegt",
                 move |snapshot| create_comment(snapshot, comment),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ReplyToComment(reply) => ChangeDescription::new(
+                "Antworten",
+                "Die Antwort wurde nicht gespeichert",
+                move |snapshot| reply_to_comment(snapshot, reply),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ResolveComment(resolution) => ChangeDescription::new(
+                if resolution.resolved {
+                    "Kommentar erledigen"
+                } else {
+                    "Kommentar wieder öffnen"
+                },
+                "Der Kommentar wurde nicht geändert",
+                move |snapshot| resolve_comment(snapshot, resolution),
             )
             .exempt()
             .blocked_by_new_errors(),

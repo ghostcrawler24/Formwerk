@@ -642,7 +642,9 @@ function workspaceRegistrations({
       title: COMMENTS_TITLE,
       place: "right",
       icon: "comments",
-      component: <CommentsPanel project={project} targets={selectionTargets} />,
+      component: (
+        <CommentsPanel project={project} targets={selectionTargets} handleChange={handleChange} />
+      ),
     },
     {
       id: GIT_PANEL,

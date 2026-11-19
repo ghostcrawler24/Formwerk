@@ -33,6 +33,23 @@ pub struct NewComment {
     pub entry: NewCommentEntry,
 }
 
+/// Input of „Antworten“ (#387): a new entry of the thread `id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentReply {
+    /// ID of the thread, e.g. `comment-001`.
+    pub id: String,
+    pub entry: NewCommentEntry,
+}
+
+/// Input of „Erledigt“ and „Wieder öffnen“ (#387): the thread `id` is marked as done or
+/// open again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentResolution {
+    /// ID of the thread, e.g. `comment-001`.
+    pub id: String,
+    pub resolved: bool,
+}
+
 /// A new entry of a Comment Thread. Author and time come from outside the kernel: the
 /// orchestrator gives the author of the Git configuration (`user.name`) and the time now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -267,4 +284,70 @@ pub(crate) fn create_comment(
     )];
     records.extend(ids.changed_record());
     Ok((vec![id], records))
+}
+
+/// The thread `id` of `snapshot` with the JSON of its record; an ID that is no Comment
+/// Thread is an invalid change.
+fn thread_record<'s>(
+    snapshot: &'s ProjectSnapshot,
+    id: &str,
+) -> Result<(&'s CommentThread, Value), ProjectKernelError> {
+    snapshot
+        .comment_threads()
+        .iter()
+        .find(|thread| thread.id() == id)
+        .and_then(|thread| {
+            Some((
+                thread,
+                snapshot.record(thread.record_path())?.json()?.clone(),
+            ))
+        })
+        .ok_or_else(|| ProjectKernelError::invalid_change(format!("{id} is no Comment Thread")))
+}
+
+/// „Antworten“: the record of the thread with one more entry. An ID that is no Comment
+/// Thread, a text of only spaces and a key the thread has already are an invalid change.
+/// The thread stays as it is otherwise, also when its components are gone.
+pub(crate) fn reply_to_comment(
+    snapshot: &ProjectSnapshot,
+    reply: &CommentReply,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let (thread, mut record) = thread_record(snapshot, &reply.id)?;
+    if reply.entry.text.trim().is_empty() {
+        return Err(ProjectKernelError::invalid_change("a reply needs a text"));
+    }
+    let key = reply.entry.key();
+    let Some(entries) = record.get_mut("entries").and_then(Value::as_object_mut) else {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "{} has no entries",
+            reply.id
+        )));
+    };
+    if entries.contains_key(&key) {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "{} has an entry {key} already",
+            reply.id
+        )));
+    }
+    entries.insert(key, reply.entry.json());
+    Ok(vec![ChangedRecord::new(
+        snapshot,
+        thread.record_path().to_path_buf(),
+        Some(format_project_record(&record)),
+    )])
+}
+
+/// „Erledigt“ and „Wieder öffnen“: the record of the thread with `resolved` as given. An ID
+/// that is no Comment Thread is an invalid change.
+pub(crate) fn resolve_comment(
+    snapshot: &ProjectSnapshot,
+    resolution: &CommentResolution,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let (thread, mut record) = thread_record(snapshot, &resolution.id)?;
+    record["resolved"] = Value::Bool(resolution.resolved);
+    Ok(vec![ChangedRecord::new(
+        snapshot,
+        thread.record_path().to_path_buf(),
+        Some(format_project_record(&record)),
+    )])
 }

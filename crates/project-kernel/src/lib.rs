@@ -96,7 +96,9 @@ pub use change_summary::{
     summarize_project_change,
 };
 pub use clipboard::Clipboard;
-pub use comment_thread::{CommentEntry, CommentThread, NewComment, NewCommentEntry};
+pub use comment_thread::{
+    CommentEntry, CommentReply, CommentResolution, CommentThread, NewComment, NewCommentEntry,
+};
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };

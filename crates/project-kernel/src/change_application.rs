@@ -344,6 +344,16 @@ pub enum ProjectChange {
     /// changes no component, so the locks leave it alone, and only an error it would add
     /// blocks it: a project with errors can be commented on.
     CreateComment(crate::NewComment),
+    /// „Antworten“ (#387): a new entry of a Comment Thread (see [`crate::CommentReply`]),
+    /// with a key of its own in `entries`; a key the thread has already, an ID that is no
+    /// Comment Thread and an empty text are an invalid change. The thread may name
+    /// components that are gone. Like [`ProjectChange::CreateComment`] it is no change of a
+    /// component: the locks leave it alone, and only an error it would add blocks it.
+    ReplyToComment(crate::CommentReply),
+    /// „Erledigt“ and „Wieder öffnen“ (#387): `resolved` of a Comment Thread (see
+    /// [`crate::CommentResolution`]); an ID that is no Comment Thread is an invalid change.
+    /// Locks and blocking as [`ProjectChange::ReplyToComment`].
+    ResolveComment(crate::CommentResolution),
 }
 
 /// Input of „Wand anlegen“, in metres.

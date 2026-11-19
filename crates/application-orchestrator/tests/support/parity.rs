@@ -219,6 +219,12 @@ fn play(
         "createComment" => {
             orchestrator.create_comment(&arg::<Vec<String>>(args, 0), &arg::<String>(args, 1))
         }
+        "replyToComment" => {
+            orchestrator.reply_to_comment(&arg::<String>(args, 0), &arg::<String>(args, 1))
+        }
+        "resolveComment" => {
+            orchestrator.resolve_comment(&arg::<String>(args, 0), arg::<bool>(args, 1))
+        }
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -351,19 +357,26 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
         .collect()
 }
 
-/// The Comment Threads as the mock answers them: each entry without its key and time.
+/// The Comment Threads as the mock answers them: each entry without its key and time, by
+/// text: entries of the same second are ordered by their random short ID (#387), the order
+/// by time is tested at the kernel and in the panel.
 fn comment_threads_view(threads: &[CommentThread]) -> Value {
     threads
         .iter()
         .map(|thread| {
+            let mut entries = thread
+                .entries
+                .iter()
+                .map(|entry| (entry.text.as_str(), entry.author.as_str()))
+                .collect::<Vec<_>>();
+            entries.sort();
             json!({
                 "id": thread.id,
                 "objectRefs": thread.object_refs,
                 "resolved": thread.resolved,
-                "entries": thread
-                    .entries
-                    .iter()
-                    .map(|entry| json!({ "author": entry.author, "text": entry.text }))
+                "entries": entries
+                    .into_iter()
+                    .map(|(text, author)| json!({ "author": author, "text": text }))
                     .collect::<Vec<_>>(),
             })
         })

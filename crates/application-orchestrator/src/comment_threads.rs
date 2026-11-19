@@ -6,7 +6,7 @@
 use std::hash::BuildHasher;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use project_kernel::{NewComment, NewCommentEntry, ProjectChange};
+use project_kernel::{CommentReply, CommentResolution, NewComment, NewCommentEntry, ProjectChange};
 use serde::Serialize;
 
 use crate::calendar::rfc3339_utc;
@@ -88,6 +88,36 @@ impl Orchestrator {
         self.apply(&ProjectChange::CreateComment(NewComment {
             object_refs: object_refs.to_vec(),
             entry,
+        }))
+    }
+
+    /// „Antworten“: a new entry `text` of the thread `id`, by the author of the Git
+    /// configuration, now. Accepted, it is the Undo Step „Antworten“. An error means as for
+    /// [`Orchestrator::create_comment`], an ID that is no Comment Thread and an empty text
+    /// the kernel refuses.
+    pub fn reply_to_comment(
+        &mut self,
+        id: &str,
+        text: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let entry = self.new_comment_entry(text)?;
+        self.apply(&ProjectChange::ReplyToComment(CommentReply {
+            id: id.to_string(),
+            entry,
+        }))
+    }
+
+    /// „Erledigt“ (`resolved` true) and „Wieder öffnen“ (false) of the thread `id`, each one
+    /// Undo Step. An error means there is no open project, the kernel refuses an ID that is
+    /// no Comment Thread or the project folder could not be read or written.
+    pub fn resolve_comment(
+        &mut self,
+        id: &str,
+        resolved: bool,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.apply(&ProjectChange::ResolveComment(CommentResolution {
+            id: id.to_string(),
+            resolved,
         }))
     }
 

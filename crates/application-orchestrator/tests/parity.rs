@@ -4029,3 +4029,32 @@ fn vergleich_working_changes() {
         ],
     );
 }
+
+#[test]
+fn kommentar_antworten() {
+    check_parity(
+        "kommentar-antworten",
+        "Threads (#387): eine Wand, ein Kommentar; Antworten an einen fehlenden Thread, ohne Text und an eine Wand abgelehnt; zwei Antworten nach Zeit, Erledigt und Wieder öffnen je ein Undo Step, Rückgängig und Wiederholen; Thread bleibt nach dem Löschen der Wand.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createComment", json!([["wall-001"], "Höhe?"])),
+            call("replyToComment", json!(["comment-009", "Ja"])),
+            call("replyToComment", json!(["wall-001", "Ja"])),
+            call("replyToComment", json!(["comment-001", "  "])),
+            call("replyToComment", json!(["comment-001", "Ja, 2.60"])),
+            call("replyToComment", json!(["comment-001", "Danke"])),
+            call("commentThreads", json!([])),
+            call("resolveComment", json!(["comment-001", true])),
+            call("commentThreads", json!([])),
+            call("resolveComment", json!(["comment-009", true])),
+            call("resolveComment", json!(["comment-001", false])),
+            call("commentThreads", json!([])),
+            call("undo", json!([])),
+            call("commentThreads", json!([])),
+            call("redo", json!([])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("replyToComment", json!(["comment-001", "Wand weg"])),
+            call("commentThreads", json!([])),
+        ],
+    );
+}

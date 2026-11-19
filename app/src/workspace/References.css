@@ -1,0 +1,26 @@
+/* The marks of `#` references (References.tsx), in the chat with the AI, the Comment Threads
+   and the Notizblock. The class names stay those of the chat (#228). */
+.ai-ref {
+  display: inline;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-l);
+  background: transparent;
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+button.ai-ref-link {
+  cursor: pointer;
+}
+
+button.ai-ref-link:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.ai-ref-unknown {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}

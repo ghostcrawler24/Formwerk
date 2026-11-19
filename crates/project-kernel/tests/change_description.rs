@@ -10,7 +10,9 @@ use project_kernel::{
     WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
     WallTrim, load_project,
 };
-use project_kernel::{NewComment, NewCommentEntry, OpeningTypeSave, OpeningTypeValue};
+use project_kernel::{
+    CommentReply, CommentResolution, NewComment, NewCommentEntry, OpeningTypeSave, OpeningTypeValue,
+};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -584,6 +586,38 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Kommentar wurde nicht angelegt",
             true,
         ),
+        (
+            ProjectChange::ReplyToComment(CommentReply {
+                id: "comment-001".to_string(),
+                entry: NewCommentEntry {
+                    author: "Max".to_string(),
+                    time: "2026-11-19T10:45:00Z".to_string(),
+                    short_id: "a81c".to_string(),
+                    text: "Ja".to_string(),
+                },
+            }),
+            "Antworten",
+            "Die Antwort wurde nicht gespeichert",
+            true,
+        ),
+        (
+            ProjectChange::ResolveComment(CommentResolution {
+                id: "comment-001".to_string(),
+                resolved: true,
+            }),
+            "Kommentar erledigen",
+            "Der Kommentar wurde nicht geändert",
+            true,
+        ),
+        (
+            ProjectChange::ResolveComment(CommentResolution {
+                id: "comment-001".to_string(),
+                resolved: false,
+            }),
+            "Kommentar wieder öffnen",
+            "Der Kommentar wurde nicht geändert",
+            true,
+        ),
     ]
 }
 
@@ -631,10 +665,12 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::TakeIntoType(_) => 37,
         ProjectChange::SaveAsType(_) => 38,
         ProjectChange::CreateComment(_) => 39,
+        ProjectChange::ReplyToComment(_) => 40,
+        ProjectChange::ResolveComment(_) => 41,
     }
 }
 
-const VARIANTS: usize = 40;
+const VARIANTS: usize = 42;
 
 #[test]
 fn every_variant_is_described() {

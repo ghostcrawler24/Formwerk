@@ -63,3 +63,39 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Filter, state and reply of a thread (#387). */
+.comments-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.comment-thread-gone {
+  color: var(--danger);
+}
+
+.comment-thread-state {
+  margin: 0;
+  padding: 0 12px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.comment-thread-resolved .comment-entry-text {
+  color: var(--dim);
+}
+
+.comment-reply {
+  display: flex;
+  gap: 6px;
+  padding: 2px 12px 8px 24px;
+}
+
+.comment-reply input {
+  flex: 1;
+  min-width: 0;
+}

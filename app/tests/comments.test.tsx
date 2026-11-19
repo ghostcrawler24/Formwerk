@@ -145,3 +145,167 @@ test("without any thread the panel says so", async () => {
 
   expect(await within(panel).findByText("Keine Kommentare.")).toBeVisible();
 });
+
+/** Attaches `text` to the wall at `point` through the context menu and waits for the dialog to close. */
+async function commentOn(plan: HTMLElement, point: Metres, text: string): Promise<void> {
+  write(await commentDialog(plan, point), text);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Kommentar" })).toBeNull());
+}
+
+/** The thread `id` in the panel. */
+async function thread(panel: HTMLElement, id: string): Promise<HTMLElement> {
+  return within(panel).findByRole("listitem", { name: id });
+}
+
+/** Writes `text` into the field „Antwort“ of `item` and presses „Antworten“. */
+function reply(item: HTMLElement, text: string): void {
+  fireEvent.change(within(item).getByRole("textbox", { name: "Antwort" }), {
+    target: { value: text },
+  });
+  fireEvent.click(within(item).getByRole("button", { name: "Antworten" }));
+}
+
+/*
+ * Threads (#387): antworten, erledigt, Filter, mehrere Bauteile, `#`-Verweise, „Bauteil
+ * gelöscht“.
+ */
+
+test("a reply goes to the core with the thread, stands below the first entry by time and is one Undo Step", async () => {
+  const backend = musterhausBackend();
+  const replyToComment = vi.spyOn(backend, "replyToComment");
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Höhe?");
+  const panel = await commentsPanel();
+  const item = await thread(panel, "comment-001");
+
+  reply(item, "Ja, 2.60");
+
+  await waitFor(() => expect(within(item).getAllByRole("article")).toHaveLength(2));
+  expect(replyToComment).toHaveBeenCalledExactlyOnceWith("comment-001", "Ja, 2.60");
+  const [first, second] = within(item).getAllByRole("article");
+  expect(first).toHaveTextContent("Höhe?");
+  expect(second).toHaveTextContent("Erika Mustermann");
+  expect(second).toHaveTextContent("Ja, 2.60");
+  expect(within(item).getByRole("textbox", { name: "Antwort" })).toHaveValue("");
+  const undo = within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
+  expect(undo).toHaveAttribute("title", "Rückgängig: Antworten (Strg+Z)");
+
+  fireEvent.click(undo);
+  await waitFor(() => expect(within(item).getAllByRole("article")).toHaveLength(1));
+});
+
+test("without a text „Antworten“ stays off", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Höhe?");
+  const item = await thread(await commentsPanel(), "comment-001");
+
+  expect(within(item).getByRole("button", { name: "Antworten" })).toBeDisabled();
+});
+
+test("„Erledigt“ marks the thread as done and „Wieder öffnen“ takes it back, each one Undo Step", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Höhe?");
+  const panel = await commentsPanel();
+  const item = await thread(panel, "comment-001");
+  const undo = within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
+
+  fireEvent.click(within(item).getByRole("button", { name: "Erledigt" }));
+
+  await waitFor(() =>
+    expect(within(item).getByRole("button", { name: "Wieder öffnen" })).toBeVisible(),
+  );
+  expect(within(item).getByText("Erledigt", { selector: "p" })).toBeVisible();
+  expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar erledigen (Strg+Z)");
+
+  fireEvent.click(within(item).getByRole("button", { name: "Wieder öffnen" }));
+
+  await waitFor(() => expect(within(item).getByRole("button", { name: "Erledigt" })).toBeVisible());
+  expect(within(item).queryByText("Erledigt", { selector: "p" })).toBeNull();
+  expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar wieder öffnen (Strg+Z)");
+});
+
+test("the filter shows the open, the done or all threads", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Höhe?");
+  await commentOn(plan, ON_WALL_002, "Farbe?");
+  const panel = await commentsPanel();
+  fireEvent.click(
+    within(await thread(panel, "comment-002")).getByRole("button", { name: "Erledigt" }),
+  );
+  await waitFor(() => expect(within(panel).getAllByRole("button", { name: "Wieder öffnen" })).toHaveLength(1));
+  const filter = within(panel).getByRole("combobox", { name: "Anzeigen" });
+  const listed = () => within(panel).queryAllByRole("listitem").map((item) => item.getAttribute("aria-label"));
+
+  expect(listed()).toEqual(["comment-001", "comment-002"]);
+  fireEvent.change(filter, { target: { value: "open" } });
+  expect(listed()).toEqual(["comment-001"]);
+  fireEvent.change(filter, { target: { value: "resolved" } });
+  expect(listed()).toEqual(["comment-002"]);
+  fireEvent.change(filter, { target: { value: "all" } });
+  expect(listed()).toEqual(["comment-001", "comment-002"]);
+});
+
+test("„Nur Auswahl“ lists the threads at the selected components", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Höhe?");
+  await commentOn(plan, ON_WALL_002, "Farbe?");
+  const panel = await commentsPanel();
+  fireEvent.click(plan, at(plan, ON_WALL_002));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
+
+  fireEvent.click(within(panel).getByRole("checkbox", { name: "Nur Auswahl" }));
+
+  await waitFor(() =>
+    expect(within(panel).queryAllByRole("listitem").map((item) => item.getAttribute("aria-label"))).toEqual([
+      "comment-002",
+    ]),
+  );
+});
+
+test("a comment at two selected walls is one thread at both", async () => {
+  const backend = musterhausBackend();
+  const createComment = vi.spyOn(backend, "createComment");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  fireEvent.click(plan, { ...at(plan, ON_WALL_002), shiftKey: true });
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]),
+  );
+
+  await commentOn(plan, ON_WALL_002, "Beide Wände prüfen");
+
+  expect(createComment).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-002"], "Beide Wände prüfen");
+  const item = await thread(await commentsPanel(), "comment-001");
+  expect(within(item).getByRole("button", { name: "comment-001 · wall-001, wall-002" })).toBeVisible();
+});
+
+test("a # reference in an entry is a button that selects its component, like in the chat with the AI", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Gleiche Höhe wie #wall-002, nicht wie #wall-077");
+  const item = await thread(await commentsPanel(), "comment-001");
+
+  fireEvent.click(await within(item).findByRole("button", { name: "#wall-002" }));
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
+  expect(within(item).getByText("#wall-077")).toHaveClass("ai-ref-unknown");
+});
+
+test("a thread whose wall is deleted stays and says „Bauteil gelöscht“", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Höhe?");
+  const item = await thread(await commentsPanel(), "comment-001");
+  expect(within(item).queryByText(/Bauteil gelöscht/)).toBeNull();
+
+  await backend.deleteObjects(["wall-001"]);
+  // Another change gives the panel a new project state.
+  fireEvent.click(within(item).getByRole("button", { name: "Erledigt" }));
+
+  expect(await within(item).findByText(/wall-001: Bauteil gelöscht/)).toBeVisible();
+  expect(within(item).getByRole("textbox", { name: "Antwort" })).toBeVisible();
+});

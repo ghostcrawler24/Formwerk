@@ -115,7 +115,13 @@ import {
   type MockWallParameters,
 } from "./mock/WallParameters";
 import { commitBlocked } from "./mock/WorkingChanges";
-import { AUTHOR_NAME_MISSING, commentThreads, createComment } from "./mock/Comments";
+import {
+  AUTHOR_NAME_MISSING,
+  commentThreads,
+  createComment,
+  replyToComment,
+  resolveComment,
+} from "./mock/Comments";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -956,6 +962,28 @@ export class MockBackendClient implements BackendClient {
       createComment(objectRefs, text, MOCK_AUTHOR, time),
       "Kommentar anlegen",
       "Der Kommentar wurde nicht angelegt",
+    );
+  }
+
+  /** „Antworten“ (#387), see {@link replyToComment}; author and error as for {@link createComment}. */
+  replyToComment(id: string, text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && this.#missingAuthorSettings.includes("user.name")) {
+      return error(AUTHOR_NAME_MISSING);
+    }
+    const time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    return this.#apply(
+      replyToComment(id, text, MOCK_AUTHOR, time),
+      "Antworten",
+      "Die Antwort wurde nicht gespeichert",
+    );
+  }
+
+  /** „Erledigt“ and „Wieder öffnen“ (#387), see {@link resolveComment}. */
+  resolveComment(id: string, resolved: boolean): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      resolveComment(id, resolved),
+      resolved ? "Kommentar erledigen" : "Kommentar wieder öffnen",
+      "Der Kommentar wurde nicht geändert",
     );
   }
 
