@@ -149,10 +149,12 @@ fn a_reply_takes_its_author_from_the_git_configuration_and_is_one_undo_step() {
     assert_eq!(result.state.undo.as_deref(), Some("Antworten"));
     let threads = orchestrator.comment_threads().unwrap();
     let entries = &threads[0].entries;
-    let texts = entries
+    let mut texts = entries
         .iter()
         .map(|entry| (entry.author.as_str(), entry.text.as_str()))
         .collect::<Vec<_>>();
+    // Entries of the same second are ordered by their random short ID, so only the set is fixed.
+    texts.sort();
     assert_eq!(texts, [(AUTHOR_NAME, "Höhe?"), (AUTHOR_NAME, "Ja, 2.60")]);
     assert_ne!(entries[0].key, entries[1].key);
 
