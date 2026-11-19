@@ -12,6 +12,7 @@ import type {
   WorkingChanges,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import type { JsonValue } from "../backend/bindings";
 import { announceModelCommit, onModelCommitted } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
@@ -299,10 +300,15 @@ function isSelectable(entry: WorkingChange): boolean {
 /**
  * A changed parameter as the Working Changes and the tab Merge (#363) show it (#354): the label
  * of its field, else its path, with its value before and after, e.g. „Höhe: 2.80 → 3.00“,
- * „Gesperrt: aus → an“.
+ * „Gesperrt: aus → an“. Of an axis whose one end stays, only the other end (#375): „Achse Ende:
+ * (4.20, 3.00) → (3.80, 3.00)“.
  */
 export function parameterText(parameter: ParameterChange, units: ProjectUnits): string {
   const { before, after, kind } = parameter;
+  const end = kind === "axis" ? movedEnd(before, after) : undefined;
+  if (end !== undefined) {
+    return `${parameterName(parameter)} ${end.word}: ${pointText(end.before, units)} → ${pointText(end.after, units)}`;
+  }
   return `${parameterName(parameter)}: ${stateText(before, kind, units)} → ${stateText(after, kind, units)}`;
 }
 
@@ -317,7 +323,11 @@ export function parameterName(parameter: {
 /**
  * A parameter's value as the entry shows it, like its field (#354): a length or an angle in the
  * unit of `units` with its decimals, a switch „an“ or „aus“ (also missing, its standard), else
- * „fehlt“ for a missing field and its JSON.
+ * „fehlt“ for a missing field. Fields of the record outside the parameter lists by their kind
+ * (#375): an axis or an outline as its points in the length unit, „(-3.11, -0.40) – (1.09,
+ * -0.40)“, connections by the wall and its end, „an wall-006 (Körper)“, „keiner“ for none. Any
+ * other value without its JSON: a text as it is, a number without the noise of its binary
+ * digits, a list or an object shortened with the names of its fields (see {@link shortText}).
  */
 export function stateText(
   state: ParameterState,
@@ -327,11 +337,184 @@ export function stateText(
   if (kind === "switch" && (state.state === "missing" || typeof state.value === "boolean")) {
     return state.state === "set" && state.value === true ? "an" : "aus";
   }
+  if (kind === "connection" || kind === "connections") {
+    const text = connectionsText(state.state === "set" ? state.value : null, kind);
+    if (text !== undefined) {
+      return text;
+    }
+  }
   if (state.state === "missing") {
     return "fehlt";
   }
   if (typeof state.value === "number" && (kind === "length" || kind === "angle")) {
     return kind === "length" ? lengthText(state.value, units) : angleText(state.value, units);
   }
-  return typeof state.value === "string" ? state.value : JSON.stringify(state.value);
+  if (kind === "axis" || kind === "outline") {
+    const points = pointsOf(state.value, kind);
+    if (points !== undefined) {
+      return pointsText(points, units);
+    }
+  }
+  return shortText(state.value, 0);
+}
+
+/** A point of an axis or an outline, `[x, y]` or `[x, y, z]` in metres. */
+type Point = readonly number[];
+
+/** What the ends of an axis are called, start first. */
+const AXIS_ENDS = ["Anfang", "Ende"] as const;
+
+/** What a connection calls the end of the wall it names: its start, its end or its body. */
+const WALL_ENDS: Readonly<Record<string, string>> = {
+  start: "Anfang",
+  end: "Ende",
+  body: "Körper",
+};
+
+/** Up to this many points of an outline or plain values of a list are written out. */
+const SHOWN_VALUES = 4;
+
+/** Up to this many characters an object without a kind is shown, then „…“. */
+const SHORT_LENGTH = 60;
+
+/** The one end of an axis that moved while the other stayed, before and after; else none. */
+function movedEnd(
+  before: ParameterState,
+  after: ParameterState,
+): { word: string; before: Point; after: Point } | undefined {
+  const old = before.state === "set" ? pointsOf(before.value, "axis") : undefined;
+  const now = after.state === "set" ? pointsOf(after.value, "axis") : undefined;
+  if (old?.length !== 2 || now?.length !== 2) {
+    return undefined;
+  }
+  const same = (left: Point, right: Point) =>
+    left.length === right.length && left.every((value, index) => value === right[index]);
+  const moved = [0, 1].filter((index) => !same(old[index], now[index]));
+  return moved.length === 1
+    ? { word: AXIS_ENDS[moved[0]], before: old[moved[0]], after: now[moved[0]] }
+    : undefined;
+}
+
+/**
+ * The points of `value` as an axis, `[[x, y, z], …]`, or an outline, `[{ point: [x, y], bulge },
+ * …]`; none for a value of another shape.
+ */
+function pointsOf(value: JsonValue, kind: "axis" | "outline"): Point[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const points = value.map((entry) => (kind === "outline" && isObject(entry) ? entry.point : entry));
+  return points.every(
+    (point): point is number[] =>
+      Array.isArray(point) &&
+      point.length >= 2 &&
+      point.every((coordinate) => typeof coordinate === "number"),
+  )
+    ? points
+    : undefined;
+}
+
+/** `points` joined by dashes, beyond {@link SHOWN_VALUES} with their number: „… (6 Punkte)“. */
+function pointsText(points: readonly Point[], units: ProjectUnits): string {
+  const shown =
+    points.length <= SHOWN_VALUES
+      ? points.map((point) => pointText(point, units))
+      : [
+          ...points.slice(0, SHOWN_VALUES - 1).map((point) => pointText(point, units)),
+          `… (${points.length} Punkte)`,
+        ];
+  return shown.join(" – ");
+}
+
+/** A point in the length unit of `units`, „(-3.11, -0.40)“; its height only when it has one. */
+function pointText(point: Point, units: ProjectUnits): string {
+  const shown = point.length > 2 && point[2] !== 0 ? point.slice(0, 3) : point.slice(0, 2);
+  return `(${shown.map((coordinate) => lengthText(coordinate, units)).join(", ")})`;
+}
+
+/**
+ * The connections of one end of a wall, `[{ wallRef, end }, …]`, as „an wall-006 (Körper)“, or
+ * of all its ends, `{ start: […], end: […], body: […] }`, as „Ende an wall-004 (Anfang); Körper
+ * an wall-005 (Ende)“; „keiner“ or „keine“ for none (`null`: missing); none for another shape.
+ */
+function connectionsText(
+  value: JsonValue,
+  kind: "connection" | "connections",
+): string | undefined {
+  if (kind === "connection") {
+    return value === null || (Array.isArray(value) && value.length === 0)
+      ? "keiner"
+      : partnersText(value);
+  }
+  if (value === null) {
+    return "keine";
+  }
+  if (!isObject(value)) {
+    return undefined;
+  }
+  const ends = Object.entries(value).map(([end, partners]) => {
+    const text = partners === undefined ? undefined : partnersText(partners);
+    return text === undefined || text === "" ? text : `${WALL_ENDS[end] ?? end} ${text}`;
+  });
+  if (ends.some((text) => text === undefined)) {
+    return undefined;
+  }
+  const shown = ends.filter((text) => text !== "");
+  return shown.length === 0 ? "keine" : shown.join("; ");
+}
+
+/** The wall ends `[{ wallRef, end }, …]` as „an wall-004 (Anfang), …“; none for another shape. */
+function partnersText(value: JsonValue): string | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const partners = value.map((entry) => {
+    if (!isObject(entry) || typeof entry.wallRef !== "string") {
+      return undefined;
+    }
+    const end = typeof entry.end === "string" ? (WALL_ENDS[entry.end] ?? entry.end) : undefined;
+    return end === undefined ? `an ${entry.wallRef}` : `an ${entry.wallRef} (${end})`;
+  });
+  return partners.every((text) => text !== undefined) ? partners.join(", ") : undefined;
+}
+
+/**
+ * `value` without its JSON, for a field without a kind (#375): a text as it is, a number with at
+ * most three decimals, a list of up to {@link SHOWN_VALUES} plain values in brackets, „(1,
+ * 2.5)“, a longer one or one of lists or objects by its number of entries, „2 Einträge“
+ * („leer“ for none), an object by its fields, „factor: 0.3, scale: (1, 2.5)“, cut at
+ * {@link SHORT_LENGTH} characters, with „…“ for what lies deeper.
+ */
+function shortText(value: JsonValue, depth: number): string {
+  if (typeof value === "number") {
+    return String(Number(value.toFixed(3)));
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "boolean" || value === null) {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return "leer";
+    }
+    const plain = value.every((entry) => entry === null || typeof entry !== "object");
+    return plain && value.length <= SHOWN_VALUES
+      ? `(${value.map((entry) => shortText(entry, depth + 1)).join(", ")})`
+      : value.length === 1
+        ? "1 Eintrag"
+        : `${value.length} Einträge`;
+  }
+  if (depth > 0) {
+    return "…";
+  }
+  const text = Object.entries(value)
+    .flatMap(([key, field]) => (field === undefined ? [] : [`${key}: ${shortText(field, 1)}`]))
+    .join(", ");
+  return text.length > SHORT_LENGTH ? `${text.slice(0, SHORT_LENGTH - 1)}…` : text;
+}
+
+function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue | undefined } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -356,3 +356,43 @@ test("a contradiction shows both values per parameter with two choices, and the 
     "true",
   );
 });
+
+test("the tab Merge shows the axis of a moved wall in metres with two decimals, not as JSON (#375)", async () => {
+  const backend = musterhausBackend();
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await findPlan();
+  await findToolButton("Wand");
+  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
+    target: { value: "variante" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect((await backend.moveObjects(["wall-001"], [0.3, -0.4])).status).toBe("ok");
+  expect((await backend.modelCommit("Verschoben", "")).status).toBe("ok");
+  await branchMenu("main", "Wechseln");
+  await waitFor(() =>
+    expect(within(branchesPart()).getByRole("button", { name: "main" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    ),
+  );
+  expect(
+    (await backend.changeObjectParameters(["wall-002"], [{ key: "height", value: 3 }])).status,
+  ).toBe("ok");
+  expect((await backend.modelCommit("Höher", "")).status).toBe("ok");
+
+  await branchMenu("variante", "In main mergen");
+  const tab = await findMergeTab();
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
+  await waitFor(() =>
+    expect(steps(tab)).toEqual(["Schritt 1 · 1/1", "Schritt 2 · 0/1 (gezeigt)", "Ergebnis"]),
+  );
+
+  const parameters = within(tab).getByRole("list", { name: "Parameter von wall-001" });
+  expect(within(parameters).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Achse: (0.00, 0.00) – (4.00, 0.00) → (0.30, -0.40) – (4.30, -0.40)",
+  ]);
+});

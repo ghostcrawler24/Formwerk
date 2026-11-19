@@ -5,7 +5,7 @@
 
 use application_orchestrator::{
     CadAttributeEdit, ChangeOperation, ChangeValidation, Orchestrator, ParameterKind,
-    ParameterSetting, ParameterState, ParameterValue, WorkingChange,
+    ParameterSetting, ParameterState, ParameterValue, WallEnd, WallEndRef, WorkingChange,
 };
 use serde_json::json;
 
@@ -150,8 +150,8 @@ fn after_changing_a_layer_the_working_changes_name_the_layer_with_the_field() {
 }
 
 /// User stories 2 and 8: „Höhe 2.80 → 3.00“, „Layer Wand: gesperrt aus → an“. A parameter is
-/// named like its field in the kernel's parameter list, with its kind; one that is no field
-/// (the axis) keeps only its path.
+/// named like its field in the kernel's parameter list, with its kind; the axis, which is no
+/// field, is named „Achse“ (#375).
 #[test]
 fn each_changed_parameter_has_the_label_and_kind_of_its_field() {
     let user_data = UserDataFolder::new();
@@ -196,7 +196,11 @@ fn each_changed_parameter_has_the_label_and_kind_of_its_field() {
     assert_eq!(
         named("wall-001"),
         [
-            ("placement.axis".to_string(), None, None),
+            (
+                "placement.axis".to_string(),
+                Some("Achse".to_string()),
+                Some(ParameterKind::Axis)
+            ),
             (
                 "parameters.height".to_string(),
                 Some("Höhe".to_string()),
@@ -211,6 +215,97 @@ fn each_changed_parameter_has_the_label_and_kind_of_its_field() {
             Some("Gesperrt".to_string()),
             Some(ParameterKind::Switch)
         )]
+    );
+}
+
+/// #375: the connections of a wall are named „Anschlüsse“, per end „Anschluss Ende“ and on
+/// its body „Anschluss Körper“, with a kind of their own, so that the UI shows them readable
+/// instead of their JSON („Anschluss Ende: keiner → an wall-004 (Anfang)“); likewise the axis
+/// of a moved wall.
+#[test]
+fn the_axis_and_the_connections_of_a_wall_have_a_label_and_kind() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let end = |wall_id: &str, end: WallEnd| WallEndRef {
+        wall_id: wall_id.to_string(),
+        end,
+    };
+    let mut corner = wall_from([4.0, 0.0], [4.0, 3.0]);
+    corner.connections.start = vec![end("wall-001", WallEnd::End)];
+    assert_accepted(&orchestrator.create_wall(&corner).unwrap());
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 5.0], [4.0, 5.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Drei Wände", "").unwrap();
+
+    assert_accepted(
+        &orchestrator
+            .move_objects(&["wall-003".to_string()], [0.0, -1.0])
+            .unwrap(),
+    );
+    let mut closing = wall_from([4.0, 3.0], [4.0, 4.0]);
+    closing.connections.start = vec![end("wall-002", WallEnd::End)];
+    closing.connections.end = vec![end("wall-003", WallEnd::End)];
+    assert_accepted(&orchestrator.create_wall(&closing).unwrap());
+    let mut tee = wall_from([2.0, 4.0], [2.0, 0.0]);
+    tee.connections.start_on_body = vec!["wall-003".to_string()];
+    tee.connections.end_on_body = vec!["wall-001".to_string()];
+    assert_accepted(&orchestrator.create_wall(&tee).unwrap());
+
+    let changes = orchestrator.working_changes().unwrap();
+
+    let named = |entity_id: &str| {
+        entry(&changes.entries, entity_id)
+            .parameters
+            .iter()
+            .map(|parameter| {
+                (
+                    parameter.path.as_str(),
+                    parameter.label.as_deref(),
+                    parameter.kind,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        named("wall-001"),
+        [(
+            "references.connections.body",
+            Some("Anschluss Körper"),
+            Some(ParameterKind::Connection)
+        )]
+    );
+    assert_eq!(
+        named("wall-002"),
+        [(
+            "references.connections.end",
+            Some("Anschluss Ende"),
+            Some(ParameterKind::Connection)
+        )]
+    );
+    assert_eq!(
+        named("wall-003"),
+        [
+            (
+                "references.connections",
+                Some("Anschlüsse"),
+                Some(ParameterKind::Connections)
+            ),
+            ("placement.axis", Some("Achse"), Some(ParameterKind::Axis)),
+        ]
+    );
+    let ending = &entry(&changes.entries, "wall-002").parameters[0];
+    assert_eq!(
+        (&ending.before, &ending.after),
+        (
+            &ParameterState::Missing,
+            &ParameterState::Set {
+                value: json!([{ "wallRef": "wall-004", "end": "start" }])
+            }
+        )
     );
 }
 

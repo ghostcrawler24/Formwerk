@@ -1,7 +1,8 @@
 //! What the UI calls a changed parameter of the Working Changes and the merge (#354, user
 //! stories 2 and 8: „Höhe 2.80 → 3.00“, „Layer Wand: gesperrt aus → an“): the label and kind
-//! of its field in the kernel's parameter list (ADR 0011), as the Einstellungen show it. A
-//! path that is no field of a list, e.g. the axis of a wall, has none and is shown by its path.
+//! of its field in the kernel's parameter list (ADR 0011), as the Einstellungen show it. The
+//! fields of a 3D Object's record outside its list have a label and kind of their own (#375,
+//! „Achse“, „Anschluss Ende“); any other path has none and is shown by its path.
 
 use project_kernel::{
     CadAttributeKind, ComponentKind, ParameterDefinition, cad_attribute_parameter_list,
@@ -32,9 +33,15 @@ pub(crate) fn parameter_name(
     let definition = match owner {
         ParameterOwner::Component(kind) => {
             let tool = kind.record_text();
-            parameter_list(tool)?.into_iter().find(|definition| {
-                parameter_record_path(tool, &definition.key).as_deref() == Some(path)
-            })?
+            let field = parameter_list(tool).and_then(|list| {
+                list.into_iter().find(|definition| {
+                    parameter_record_path(tool, &definition.key).as_deref() == Some(path)
+                })
+            });
+            match field {
+                Some(definition) => definition,
+                None => return record_field(path),
+            }
         }
         ParameterOwner::CadAttribute { kind, pen: false } => {
             by_key(cad_attribute_parameter_list(kind), path)?
@@ -49,6 +56,22 @@ pub(crate) fn parameter_name(
         ParameterOwner::None => return None,
     };
     Some((definition.label, kind_of(&definition.kind)))
+}
+
+/// The label and kind of the field at `path` of a 3D Object's record that is in no parameter
+/// list (#375): where it lies (`placement`) and what it is connected to (`references`).
+fn record_field(path: &str) -> Option<(String, ParameterKind)> {
+    let (label, kind) = match path {
+        "placement.axis" => ("Achse", ParameterKind::Axis),
+        "placement.outline" => ("Umriss", ParameterKind::Outline),
+        "references.hostRef" => ("Host", ParameterKind::Text),
+        "references.connections" => ("Anschlüsse", ParameterKind::Connections),
+        "references.connections.start" => ("Anschluss Anfang", ParameterKind::Connection),
+        "references.connections.end" => ("Anschluss Ende", ParameterKind::Connection),
+        "references.connections.body" => ("Anschluss Körper", ParameterKind::Connection),
+        _ => return None,
+    };
+    Some((label.to_string(), kind))
 }
 
 fn by_key(list: Vec<ParameterDefinition>, key: &str) -> Option<ParameterDefinition> {

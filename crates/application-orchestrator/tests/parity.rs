@@ -3471,6 +3471,52 @@ fn working_changes() {
 }
 
 #[test]
+fn working_changes_lage_und_anschluesse() {
+    check_parity(
+        "working-changes-lage-und-anschluesse",
+        "Working Changes mit Lage und Anschlüssen (#375): zwei verknüpfte Wände und eine dritte, \
+         Model Commit; die dritte verschoben, eine Wand schließt das Ende der zweiten an das der \
+         dritten an, eine weitere stößt an die Körper der ersten und der dritten. Die \
+         Working Changes nennen Achse und Anschlüsse mit Bezeichnung und Art.",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call("createWall", json!([wall([0.0, 5.0], [4.0, 5.0])])),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call("moveObjects", json!([["wall-003"], [0.0, -1.0]])),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([4.0, 3.0], [4.0, 4.0]),
+                    json!({
+                        "start": [{ "wallId": "wall-002", "end": "end" }],
+                        "end": [{ "wallId": "wall-003", "end": "end" }],
+                    }),
+                )]),
+            ),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([2.0, 4.0], [2.0, 0.0]),
+                    json!({
+                        "start": [],
+                        "end": [],
+                        "startOnBody": ["wall-003"],
+                        "endOnBody": ["wall-001"],
+                    }),
+                )]),
+            ),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn branch_anlegen_wechseln() {
     check_parity(
         "branch-anlegen-wechseln",

@@ -3383,9 +3383,12 @@ export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | 
  * and off, a free text, a colour `#rrggbb`, a table of rows with a value per column,
  * the value of a criterion of a Criteria Set (a number or a text, by its field; none for
  * no entry), or the number of a pen from 1 to 255 (#186), which the UI shows with the
- * colour and width of the pen.
+ * colour and width of the pen. The last four are no fields of a list but the fields of a
+ * record a changed parameter of the Working Changes and the merge can be (#375): the axis
+ * `[[x, y, z], …]` and the outline `[{ point, bulge }, …]` in metres, the connections of
+ * one end of a wall `[{ wallRef, end }, …]` and all of them by end.
  */
-export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue" | "pen"
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue" | "pen" | "axis" | "outline" | "connection" | "connections"
 /**
  * Something to choose: the value stored and its label.
  */

@@ -187,6 +187,137 @@ test("the Working Changes list each component with its parameters before → aft
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
 });
 
+/** Working Changes of #375: a moved wall, a longer one, new connections and unknown values. */
+const PLACEMENT_CHANGES: WorkingChanges = {
+  entries: [
+    {
+      entityId: "wall-001",
+      entityKind: "object3d",
+      name: "Wand",
+      operation: "updated",
+      hostId: null,
+      deletedSubblocks: [],
+      parameters: [
+        {
+          path: "references.connections.end",
+          label: "Anschluss Ende",
+          kind: "connection",
+          before: { state: "missing" },
+          after: { state: "set", value: [{ wallRef: "wall-006", end: "body" }] },
+        },
+        {
+          path: "references.connections",
+          label: "Anschlüsse",
+          kind: "connections",
+          before: { state: "missing" },
+          after: {
+            state: "set",
+            value: {
+              start: [{ wallRef: "wall-004", end: "start" }],
+              body: [{ wallRef: "wall-005", end: "end" }],
+            },
+          },
+        },
+        {
+          path: "placement.axis",
+          label: "Achse",
+          kind: "axis",
+          before: {
+            state: "set",
+            value: [
+              [-3.1100000000000003, -0.4000000000000001, 0],
+              [1.09, -0.4000000000000001, 0],
+            ],
+          },
+          after: {
+            state: "set",
+            value: [
+              [-2.79, -0.4, 0],
+              [1.4100000000000001, -0.4, 0],
+            ],
+          },
+        },
+        {
+          path: "placement.cutouts",
+          before: { state: "set", value: [] },
+          after: {
+            state: "set",
+            value: [
+              [
+                { point: [0, 0], bulge: 0 },
+                { point: [1, 0], bulge: 0 },
+              ],
+            ],
+          },
+        },
+        {
+          path: "parameters.extra",
+          before: { state: "missing" },
+          after: { state: "set", value: { factor: 0.30000000000000004, scale: [1, 2.5] } },
+        },
+      ],
+      validation: "valid",
+    },
+    {
+      entityId: "wall-002",
+      entityKind: "object3d",
+      name: "Wand",
+      operation: "updated",
+      hostId: null,
+      deletedSubblocks: [],
+      parameters: [
+        {
+          path: "placement.axis",
+          label: "Achse",
+          kind: "axis",
+          before: {
+            state: "set",
+            value: [
+              [0, 3, 0],
+              [4.2, 3, 0],
+            ],
+          },
+          after: {
+            state: "set",
+            value: [
+              [0, 3, 0],
+              [3.8000000000000003, 3, 0],
+            ],
+          },
+        },
+      ],
+      validation: "valid",
+    },
+  ],
+};
+
+test("the axis in metres with two decimals, the connections as text and other values shortened, never as JSON (#375)", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: PLACEMENT_CHANGES });
+  await openPlan(backend);
+  await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-001", "Wand wall-002"]));
+  const list = await workingChangesList();
+  const parameters = (entityId: string) => {
+    fireEvent.click(within(list).getByRole("button", { name: `Parameter von ${entityId}` }));
+    return within(within(list).getByRole("list", { name: `Parameter von ${entityId}` }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+  };
+
+  expect(parameters("wall-001")).toEqual([
+    "Anschluss Ende: keiner → an wall-006 (Körper)",
+    "Anschlüsse: keine → Anfang an wall-004 (Anfang); Körper an wall-005 (Ende)",
+    "Achse: (-3.11, -0.40) – (1.09, -0.40) → (-2.79, -0.40) – (1.41, -0.40)",
+    "placement.cutouts: leer → 1 Eintrag",
+    "parameters.extra: fehlt → factor: 0.3, scale: (1, 2.5)",
+  ]);
+  // Only the end that moved, when the other stays.
+  expect(parameters("wall-002")).toEqual(["Achse Ende: (4.20, 3.00) → (3.80, 3.00)"]);
+  for (const item of within(list).getAllByRole("listitem")) {
+    expect(item.textContent).not.toMatch(/[[\]{}"]/);
+  }
+});
+
 test("the Working Changes load anew after a change, Rückgängig and Wiederholen", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);

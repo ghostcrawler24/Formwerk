@@ -2,8 +2,8 @@
  * The Working Changes of the mock (#357), like `Orchestrator::working_changes`: the Change
  * Summary of the kernel from the state of the last Model Commit to the state now. The mock has
  * no Project Records, so it compares record-like values it derives from its states (see
- * {@link mockRecords}): a wall with `placement.axis` and `parameters.height`/`thickness` as the
- * kernel writes them, an opening with the kernel's paths as near as the scene allows, a Storey
+ * {@link mockRecords}): a wall with `references.connections`, `placement.axis` and
+ * `parameters.height`/`thickness` as the kernel writes them, an opening with the kernel's paths as near as the scene allows, a Storey
  * with `id`, `name` and `elevation`, a CAD Attribute entry with its values. Other components
  * (slabs) compare as a whole, like a record that is no JSON: updated without parameters.
  */
@@ -14,8 +14,10 @@ import type {
   ChangeOperation,
   ChangeValidation,
   ParameterChange,
+  ParameterKind,
   ParameterState,
   ProjectState,
+  WallConnections,
   WorkingChange,
   WorkingChanges,
 } from "../BackendClient";
@@ -40,13 +42,14 @@ export interface MockRecord {
 /**
  * `item`, a changed parameter or a contradiction at its path in `record`, with the label and
  * kind of its field, like the orchestrator names it after the kernel's parameter lists (#354):
- * for the paths the mock's records have, a wall's parameters under `parameters` and a CAD
- * Attribute entry's fields. A path that is no field (the axis) stays as it is.
+ * for the paths the mock's records have, a wall's parameters under `parameters`, its axis and
+ * its connections (#375) and a CAD Attribute entry's fields.
  */
 export function namedParameter<T extends { readonly path: string }>(record: MockRecord, item: T): T {
   const field =
     record.entityKind === "object3d" && record.name === "Wand"
-      ? MOCK_WALL_PARAMETERS.find(({ key }) => `parameters.${key}` === item.path)
+      ? (MOCK_WALL_PARAMETERS.find(({ key }) => `parameters.${key}` === item.path) ??
+        WALL_RECORD_FIELDS[item.path])
       : record.attributeKind === undefined
         ? undefined
         : mockAttributeParameters(record.attributeKind).find(({ key }) => key === item.path);
@@ -145,6 +148,7 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       });
     if (wall !== undefined) {
       object("Wand", null, {
+        references: wallConnections(wall.connections),
         placement: { axis: wall.axis.map(([x, y]) => [x, y, 0]) },
         parameters: { height: wall.height, thickness: wall.thickness },
       });
@@ -188,6 +192,44 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
   }
   return records;
 }
+
+/**
+ * The `references` of a wall with `connections` as the kernel writes them (`connection.rs`): per
+ * end the wall ends it is connected to, then the walls on whose body it lies (`end: "body"`),
+ * then the ends on its own body; without `connections` when there are none.
+ */
+function wallConnections(connections: WallConnections): JsonValue {
+  const entry = (wallRef: string, end: string) => ({ wallRef, end });
+  const stored: Record<string, JsonValue> = {};
+  for (const [end, onBody] of [
+    ["start", connections.startOnBody],
+    ["end", connections.endOnBody],
+  ] as const) {
+    const entries = [
+      ...connections[end].map((partner) => entry(partner.wallId, partner.end)),
+      ...(onBody ?? []).map((through) => entry(through, "body")),
+    ];
+    if (entries.length > 0) {
+      stored[end] = entries;
+    }
+  }
+  if ((connections.body ?? []).length > 0) {
+    stored.body = connections.body!.map((partner) => entry(partner.wallId, partner.end));
+  }
+  return Object.keys(stored).length === 0 ? {} : { connections: stored };
+}
+
+/**
+ * The label and kind of the fields of a wall's record outside its parameter list, as the
+ * orchestrator names them (`parameter_names.rs`, #375).
+ */
+const WALL_RECORD_FIELDS: Readonly<Record<string, { label: string; kind: ParameterKind }>> = {
+  "placement.axis": { label: "Achse", kind: "axis" },
+  "references.connections": { label: "Anschlüsse", kind: "connections" },
+  "references.connections.start": { label: "Anschluss Anfang", kind: "connection" },
+  "references.connections.end": { label: "Anschluss Ende", kind: "connection" },
+  "references.connections.body": { label: "Anschluss Körper", kind: "connection" },
+};
 
 /** What the UI calls the entries of each kind of CAD Attribute, as the orchestrator does. */
 const CAD_ATTRIBUTE_LABELS: Record<CadAttributeKind, string> = {
