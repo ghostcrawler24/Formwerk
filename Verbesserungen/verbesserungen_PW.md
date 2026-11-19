@@ -22,6 +22,34 @@ TO-DO (nicht in den mailensteinen):
 9. Verwenden von der UI libraries wie Kitchen, 21st.dev etc
 
 
+
+
+Verbesserungen M8 19.11.2026 (alle eingeplant am 19.11.2026 als Nachtrag zu M8 A, [#354](https://github.com/ghostcrawler24/Formwerk/issues/354)):
+Das git anzeige soll sich stark an dem von VS-Code orientieren.
+- git graph anpassungen:
+    - eine dünne linie zwischen den commits die koplet von punkt zu punkt verbunden ist. → [#373](https://github.com/ghostcrawler24/Formwerk/issues/373)
+    - die linie darf gebogen sein. → [#373](https://github.com/ghostcrawler24/Formwerk/issues/373)
+- Panel darstellung und funktionen. 
+    - Commit Titel und kommentar und darunter der commit buton → [#374](https://github.com/ghostcrawler24/Formwerk/issues/374)
+    - Changes können ein und augeklapt werden. → [#374](https://github.com/ghostcrawler24/Formwerk/issues/374)
+    - changes sollen pro element sein zb. Fenster, Wand etc. → [#374](https://github.com/ghostcrawler24/Formwerk/issues/374), [#375](https://github.com/ghostcrawler24/Formwerk/issues/375)
+        - die genauen änderungen werden erst ausgeklapt wenn man darauf drückt. → [#374](https://github.com/ghostcrawler24/Formwerk/issues/374)
+        - es wird angezeigt ob es neu, geändert oder gelöst wurde. → [#374](https://github.com/ghostcrawler24/Formwerk/issues/374)
+    - die grap abschnitt kann verikal kleiner oder grösser gemacht werden (verschieben) → [#376](https://github.com/ghostcrawler24/Formwerk/issues/376)
+    - änliche icons für push, pull, fetch und refresh nutzen. → [#376](https://github.com/ghostcrawler24/Formwerk/issues/376) (Push/Pull/Fetch mit M9)
+    - das wächseln zwischen branches anderst darstellen etwas simpler und platzsparender. → [#376](https://github.com/ghostcrawler24/Formwerk/issues/376)
+- Merger Darstellung
+    - Die Änderungen anzeige unter den grundrissen sollen als temporärer tab/panel bei git auftauchen und dort die liste haben. → [#377](https://github.com/ghostcrawler24/Formwerk/issues/377)
+    - die beiden Branch grundrisse werden zusammen als splitscreen angezeigt und der ergebniss tabe erst den wen alle entscheidungen getroffen sind. und dan gibt es eine neue anordnung. → [#378](https://github.com/ghostcrawler24/Formwerk/issues/378)
+    - der Ergebniss grundriss ist dan der grösste. alle können oben rechts zwischen normele splitscreen anischt zu fullscreen wechseln. → [#378](https://github.com/ghostcrawler24/Formwerk/issues/378)
+    - es sollen nicht nur grundrisse sondern auch 3d ansichten möglich sein. oben links der views der branches switchen. → [#379](https://github.com/ghostcrawler24/Formwerk/issues/379)
+
+
+
+
+
+
+
 Verbesserungen M5 A.2 04.11.2026 (eingeplant am 04.11.2026 als Fehler-Tickets zu M5 A, [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)):
 - die einzelwand funktioniert nicht mehr und auch das pet palette ist weg → [#329](https://github.com/ghostcrawler24/Formwerk/issues/329), [#328](https://github.com/ghostcrawler24/Formwerk/issues/328)
 - wenn man eine wand zieht dan wird eine gebogene wand gezeichnet. der standart ist aber eine grade wand. → [#329](https://github.com/ghostcrawler24/Formwerk/issues/329)
