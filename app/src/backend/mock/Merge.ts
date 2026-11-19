@@ -1291,7 +1291,7 @@ export function takeOver(
   }
   const base = objects(sides.base, "base");
   const current = objects(sides.target, "target");
-  const renamed = renumbering(base, current, objects(sides.incoming, "incoming"), counters);
+  const renamed = renumbering(base, current, objects(sides.incoming, "incoming"), counters, false);
   const incomingState = renamedState(sides.incoming, renamed);
   const other = objects(incomingState, "incoming");
   const original = (id: string) => [...renamed].find(([, to]) => to === id)?.[0] ?? id;

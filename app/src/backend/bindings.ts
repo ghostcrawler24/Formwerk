@@ -779,6 +779,38 @@ async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
+ * last commit of the Model Branch `branch` come into the current branch, by the rules of
+ * the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
+ * current branch gave another component renumbered, a host with its windows and doors).
+ * Accepted, it is the Undo Step „Aus Branch übernehmen“; blocked, `message` reads „Die
+ * Bauteile wurden nicht übernommen: …“. An error for the current branch, a branch that
+ * does not exist or has no commit, no common state, and a window whose wall the current
+ * branch lacks („invalid change: Wand wall-003 fehlt in main; übernimm sie mit“).
+ */
+async takeOverFromBranch(branch: string, entityIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("take_over_from_branch", { branch, entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Kopieren“ in a view on the Model Branch `branch` (#389): the components `entity_ids`
+ * of the state of its last commit go into the Zwischenablage of the app like
+ * `copyToClipboard`; „Einfügen“ then puts copies with new IDs into the current branch.
+ * Errors as with `branchScene` and `copyToClipboard`.
+ */
+async branchCopyToClipboard(branch: string, entityIds: string[]) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_copy_to_clipboard", { branch, entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
  * from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
  * from the Project Kernel (e.g. `storey-001`, never given out twice); a Storey missing
