@@ -4059,6 +4059,7 @@ fn kommentar_antworten() {
     );
 }
 
+#[test]
 fn notiz_anlegen() {
     check_parity(
         "notiz-anlegen",
