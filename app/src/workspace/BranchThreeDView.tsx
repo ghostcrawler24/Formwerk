@@ -10,6 +10,7 @@ import {
   type ViewportPointerStyle,
 } from "../viewport";
 import { ReadOnlyBand } from "./BranchFloorPlan";
+import { currentOnly } from "./BranchFloorPlan";
 import { useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
 import { branchThreeDTitle } from "./BranchViews";
 import { CompareHead } from "./CompareHead";
@@ -36,7 +37,7 @@ import "./BranchFloorPlan.css";
  * Its head has the parts of the Compare Mode as the 3D view has (#394, {@link CompareHead}):
  * while `compare` is on, the model is drawn in `compareColors` by its comparison, the last commit
  * of the branch against the base the head chose (by default the last commit of the current
- * branch); the head names both.
+ * branch), with no other branch as the base than the current one; the head names both.
  */
 export function BranchThreeDView({
   branch,
@@ -102,7 +103,7 @@ export function BranchThreeDView({
             })
           }
         />
-        <CompareHead compare={compare} branches={branches} />
+        <CompareHead compare={compare} branches={currentOnly(branches)} />
       </ViewHead>
       <div className="branch-floor-plan-view">
         <ModelViewportView

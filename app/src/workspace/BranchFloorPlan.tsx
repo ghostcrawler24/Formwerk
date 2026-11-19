@@ -80,7 +80,8 @@ import "./BranchFloorPlan.css";
  * Its head has the parts of the Compare Mode as a floor plan has (#394, {@link CompareHead}):
  * while `compare` is on, the plan is drawn in the colours of its comparison, the last commit of
  * the branch against the base the head chose (by default the last commit of the current
- * branch), without the Working Changes; the head names both.
+ * branch), without the Working Changes; the head names both. As a base it offers of the
+ * branches only the current one (see {@link currentOnly}).
  */
 export function BranchFloorPlan({
   storey,
@@ -207,7 +208,7 @@ export function BranchFloorPlan({
           onSwitch={switchToBranch}
           takeOver={{ label: takeOverLabel, disabled: !selected, run: takeOver }}
         />
-        <CompareHead compare={compare} branches={branches} />
+        <CompareHead compare={compare} branches={currentOnly(branches)} />
         <OverlayChoice
           branches={overlayBranches(branches, branch)}
           overlaid={overlaid}
@@ -496,6 +497,15 @@ function readOnly(field: InfoboxField, note: string): InfoboxField {
         options: field.options.map(({ value, label }) => ({ value, label })),
       };
   }
+}
+
+/**
+ * Of `branches` only the current one: a view on another branch compares with it or with a
+ * commit, never with a third branch (Out of Scope of #355: a comparison of two branches of
+ * which none is the current one).
+ */
+export function currentOnly(branches: readonly ModelBranch[]): readonly ModelBranch[] {
+  return branches.filter((branch) => branch.current);
 }
 
 /** The floor plan of the Storey `storeyId` without anything, until the core sent it. */

@@ -337,6 +337,29 @@ test("in the Compare Mode the views on another branch have the button „Notizbl
   expect(await within(modelTab).findByRole("button", { name: "Notizblock" })).toBeInTheDocument();
 });
 
+test("a view on another branch compares only with the current branch or a commit, not with another branch", async () => {
+  const backend = musterhausBackend();
+  const plan = await twoBranches(backend);
+  fireEvent.click(compareSwitch(plan));
+  const offered = async (view: HTMLElement) => {
+    const group = within(await baseChoice(view)).getByRole("group", { name: "Branch…" });
+    return within(group).queryAllByRole("option").map((option) => option.textContent);
+  };
+  // The floor plan of the current branch offers every branch with a commit.
+  await waitFor(async () => expect(await offered(plan)).toEqual(["main", "variante"]));
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await screen.findByRole("img", { name: VIEW });
+
+  fireEvent.click(compareSwitch(view));
+
+  await waitFor(async () => expect(await offered(view)).toEqual(["main"]));
+  // The commits stay to choose.
+  const choice = await baseChoice(view);
+  await waitFor(() =>
+    expect(within(choice).getByRole("option", { name: /Höher, ohne wall-002/ })).toBeInTheDocument(),
+  );
+});
+
 /** The note of the panel „Änderungen“ that the view shown changed nothing, once it is there. */
 async function noChanges(): Promise<HTMLElement> {
   const panel = await screen.findByRole("region", { name: "Änderungen" });
