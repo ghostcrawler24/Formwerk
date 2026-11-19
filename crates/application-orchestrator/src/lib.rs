@@ -21,7 +21,8 @@
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
 //! `model_commit.rs` (the Model Commit), `working_changes.rs` (the Working Changes),
 //! `branches.rs` (the Model Branches: creating, switching), `merge.rs` (the merge of a Model
-//! Branch into the current one; its floor plans in `merge_scene.rs`) and `criteria.rs` („nach Kriterien auswählen“,
+//! Branch into the current one; its floor plans in `merge_scene.rs`, drawn like the scene of
+//! a commit by `state_scene.rs`) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
@@ -84,6 +85,7 @@ mod slab_edit;
 mod slab_from_walls;
 mod slab_slope;
 mod state;
+mod state_scene;
 mod storey_change;
 mod storey_move;
 mod tool_presets;
@@ -192,8 +194,9 @@ pub struct Orchestrator {
     /// The merge of a Model Branch into the current one that runs, at most one (#363,
     /// `merge.rs`); closing the project aborts it.
     merge: Option<MergeSession>,
-    /// The display meshes of the floor plans of the merge (#368, `merge_scene.rs`).
-    merge_meshes: merge_scene::MergeMeshes,
+    /// The states other than the open project drawn last with their display meshes, e.g. the
+    /// sides of the merge or a commit (#382, `state_scene.rs`).
+    kept_states: state_scene::KeptStates,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -228,7 +231,7 @@ impl Orchestrator {
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
-            merge_meshes: Default::default(),
+            kept_states: Default::default(),
         }
     }
 

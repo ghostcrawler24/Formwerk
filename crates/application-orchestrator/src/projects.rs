@@ -59,7 +59,7 @@ impl Orchestrator {
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
-    /// walls, its Undo Steps, the Zwischenablage and the choices of the session (Pen Sets,
+    /// walls and of its other states drawn, its Undo Steps, the Zwischenablage and the choices of the session (Pen Sets,
     /// Umbau-Filter); its open AI Change Set lapses, a running order ends without a change,
     /// and a running merge is aborted.
     pub fn close_project(&mut self) {
@@ -68,6 +68,7 @@ impl Orchestrator {
         self.open_project = None;
         self.merge = None;
         self.mesh_cache.clear();
+        self.kept_states.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
@@ -99,6 +100,7 @@ impl Orchestrator {
     ) -> ProjectState {
         self.leave_ai_project();
         self.merge = None;
+        self.kept_states.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
