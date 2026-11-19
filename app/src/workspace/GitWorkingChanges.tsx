@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   ChangeOperation,
@@ -16,6 +16,7 @@ import type { JsonValue } from "../backend/bindings";
 import { onModelCommitted, useModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
+import "./GitPanel.css";
 
 /** The letter and the word of what happened to a component, as VS Code marks a file. */
 const OPERATIONS: Record<ChangeOperation, { letter: string; word: string }> = {
@@ -193,20 +194,37 @@ function ChangesList({
   );
 }
 
-/** One component: its row, and under it, unfolded by the arrow, its changed parameters. */
-function ChangeRow({
+/**
+ * One component: its row, and under it, unfolded by the arrow, its changed parameters. A click
+ * on its title hands a component that is there to `onShow`. The Working Changes and the panel
+ * *Änderungen* of the Compare Mode (#386) show their entries alike; there the row of a selected
+ * component is `marked` (`aria-current`) and scrolled into sight.
+ */
+export function ChangeRow({
   entry,
   onShow,
+  marked = false,
 }: {
   entry: WorkingChange;
   onShow: (entityId: string) => void;
+  marked?: boolean;
 }) {
   const units = useUnits();
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (marked) {
+      row.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [marked]);
   const operation = OPERATIONS[entry.operation];
   const check = VALIDATIONS[entry.validation];
   return (
-    <li className={`git-change git-change-${entry.validation}`}>
+    <li
+      ref={row}
+      className={`git-change git-change-${entry.validation}${marked ? " git-change-marked" : ""}`}
+      aria-current={marked ? "true" : undefined}
+    >
       <div className="git-change-row">
         {entry.parameters.length === 0 ? (
           <span className="git-change-arrow" aria-hidden="true" />

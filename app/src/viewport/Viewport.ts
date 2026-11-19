@@ -76,6 +76,7 @@ import {
   shapeOf,
   type PreviewContext,
 } from "./PreviewDrawers";
+import { ComparisonShapes, type ViewportComparison } from "./Comparison";
 import { MarkShapes, markColours, type ViewportMarks } from "./Marks";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
@@ -219,6 +220,10 @@ export class Viewport {
   readonly #proposed: ProposedShapes;
   /** The marks of the floor plan of a merge (#368), see {@link setMarks}. */
   readonly #marks: MarkShapes;
+  /** The Compare Mode (#386), see {@link setComparison}; `null`: off. */
+  #comparison: ViewportComparison | null = null;
+  /** What the Compare Mode draws from its base, over the scene. */
+  readonly #comparisonShapes = new ComparisonShapes();
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -352,6 +357,7 @@ export class Viewport {
       this.#objects,
       this.#proposed.group,
       this.#marks.group,
+      this.#comparisonShapes.group,
       this.#referenceShapes,
       this.#previewShapes,
     );
@@ -507,6 +513,24 @@ export class Viewport {
   }
 
   /**
+   * Draws the floor plan in the Compare Mode `comparison` (#386), `null`: as usual. The lines
+   * and the hatches of each component in the colours of the comparison instead of its pens
+   * (widths and Line Types stay): unchanged ones in `unchanged`, added ones and the new state
+   * of changed ones in `added`; over the scene, what was deleted and the old state of what was
+   * changed as the base has it, in `deleted`, which a click never finds. It holds for later
+   * scenes too.
+   */
+  setComparison(comparison: ViewportComparison | null): void {
+    if (comparison === null && this.#comparison === null) {
+      return;
+    }
+    this.#comparison = comparison === null ? null : structuredClone(comparison);
+    this.#comparisonShapes.set(comparison);
+    this.#drawPlan();
+    this.#requestRender();
+  }
+
+  /**
    * Moves and zooms the view to `view`, e.g. that of a coupled view (#368); it is not
    * reported to {@link ViewportOptions.onView}.
    */
@@ -634,6 +658,7 @@ export class Viewport {
         .filter((id) => this.#highlighted.has(id)),
       proposed: this.#proposed.content(),
       marks: this.#marks.content(),
+      comparison: this.#comparisonShapes.content(),
       referenceLines: this.#referenceLines(),
       slabHandles: this.#slabHandles(),
       plan: this.#planContent,
@@ -690,6 +715,7 @@ export class Viewport {
     this.#underlayLineMaterial.dispose();
     this.#proposed.dispose();
     this.#marks.dispose();
+    this.#comparisonShapes.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -1168,10 +1194,20 @@ export class Viewport {
       ),
     );
     const newColour = plan.renovationColors?.find(({ status }) => status === "new")?.color;
-    const colourOfEntity = (entityId: string, pen: number) =>
-      plan.renovationColors === null
+    // In the Compare Mode (#386) the colour of a component is that of what was done to it.
+    const comparison = this.#comparison;
+    const compared = new Map(comparison?.marks.map(({ entityId, change }) => [entityId, change]));
+    const colourOfEntity = (entityId: string, pen: number) => {
+      if (comparison !== null) {
+        const change = compared.get(entityId);
+        return change === "added" || change === "changed"
+          ? comparison.colours.added
+          : comparison.colours.unchanged;
+      }
+      return plan.renovationColors === null
         ? colourOf(pen)
         : (statusColours.get(entityId) ?? newColour ?? colourOf(pen));
+    };
     // One width for every line: that of its pen, with thin lines 1 px.
     const widthOf = (pen: number) =>
       this.#lineWeight === "thin"

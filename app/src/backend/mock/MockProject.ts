@@ -10,6 +10,7 @@ import type {
   ChangeEntry,
   ChangeResult,
   CommentThread,
+  CompareScene,
   ComponentEntry,
   ErrorMessage,
   HistoryCommit,
@@ -41,6 +42,7 @@ import {
   storeyMissingOnBranch,
 } from "./Branches";
 import { commentRecordPath, commentThreads } from "./Comments";
+import { compareScene } from "./Compare";
 import { MockMerge, NOT_DONE, numberOf } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
@@ -363,6 +365,20 @@ export class MockProject {
   /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
   workingChanges(): WorkingChanges {
     return workingChanges(this.#committed, this.#state);
+  }
+
+  /**
+   * The floor plan of the Storey `storeyId` compared with the last Model Commit of the current
+   * branch (#386), see `mock/Compare.ts`.
+   */
+  compareScene(storeyId: string): CompareScene | string {
+    return compareScene(
+      storeyId,
+      this.#state,
+      this.#branches.get(this.#currentBranch) ?? null,
+      this.#planPenSets,
+      this.#renovationFilter,
+    );
   }
 
   /**

@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type {
   ChangeResult,
   CommentThread,
+  CompareScene,
   ErrorMessage,
   HistoryCommit,
   MergeModelScene,
@@ -81,7 +82,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // it is, finishing it with the state of the project (#363), its floor plans by their marks
     // (#368), its 3D views likewise (#379); the Comment Threads without the keys and times of
     // their entries (#383); the floor plan of a view on a branch as a project state holds it
-    // (#385).
+    // (#385); the Compare Mode without the ID of its commit (#386).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -95,6 +96,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
                   ? sceneView(data as StoreyScene)
+                  : call === "compareScene"
+                    ? compareSceneView(data as CompareScene)
                   : call === "mergeScene"
                     ? mergeScenesView(data as MergeScenes)
                     : call === "mergeModelScene"
@@ -308,6 +311,20 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
         components: ids(scene.scene.meshes),
         deleted: ids(scene.deletedMeshes),
       };
+}
+
+/**
+ * The Compare Mode of a floor plan (#386) as the Golden Files hold it: whether it compares with
+ * a commit (not its ID), the Change Summary, the marks and which components it draws from the
+ * commit, by ID and sorted, not their meshes.
+ */
+function compareSceneView({ baseCommitId, changes, marks, baseMeshes }: CompareScene): unknown {
+  return {
+    hasBaseCommit: baseCommitId !== null,
+    changes,
+    marks,
+    fromBase: [...new Set(baseMeshes.map(({ entityId }) => entityId))].sort(),
+  };
 }
 
 /** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */

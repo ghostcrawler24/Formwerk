@@ -6,6 +6,7 @@
 
 import type { PlanWall, WallEnd } from "../plan/WallPlan";
 import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
+import type { ViewportComparisonContent } from "./Comparison";
 import type { ViewportMark } from "./Marks";
 import type { ViewportProposedComponent } from "./Proposed";
 import type { SnapKind } from "./SnapSymbols";
@@ -698,6 +699,11 @@ export interface ViewportContent {
    * order; `[]` without any.
    */
   readonly marks: readonly ViewportMark[];
+  /**
+   * What the Compare Mode (#386, see {@link Viewport.setComparison}) draws from its base, with
+   * its marks; `null` while it is off. The colours of the plan stand in `plan.lines`.
+   */
+  readonly comparison: ViewportComparisonContent | null;
   /**
    * The reference lines with their handles, one per highlighted wall of the scene that has
    * a display mesh, in the order of its walls.

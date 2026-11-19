@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import type {
+  CompareScene,
   ProjectPenSet,
   RenovationFilter,
   ProjectState,
@@ -17,7 +18,9 @@ import {
   type ViewportPointer,
 } from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
+import { CHANGES_PANEL } from "./ChangesPanel";
 import type { ChangeHandler } from "./Changes";
+import { compareCaption, DEFAULT_COMPARE_COLORS } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
@@ -28,6 +31,8 @@ import { SegmentPalette } from "./SegmentPalette";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
+import { CompareSwitch } from "./CompareSwitch";
+import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
@@ -80,6 +85,12 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * it is. *Suchen & Auswählen* selects only what touches it. The settings of the tools for the
  * session, e.g. the Konstruktionsmethode of the wall tool, come with `useSessionSetting`, not
  * as props.
+ *
+ * Its head ({@link ViewHead}, a strip over the plan) has the switch *Vergleich* (#386): while `comparing`, which
+ * the caller keeps for the tab and changes on `onCompareChange`, the plan is drawn in the
+ * colours of `comparison`, the Working Changes against the last commit, which the head
+ * names, and the panel *Änderungen* is shown when it is switched on. The tools work on as
+ * before; what was deleted comes from the commit and cannot be hit.
  */
 export function FloorPlan({
   storey,
@@ -100,6 +111,9 @@ export function FloorPlan({
   onRenovationFilterChange,
   paperScale,
   onPaperScaleChange,
+  comparing,
+  comparison,
+  onCompareChange,
 }: {
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
@@ -125,6 +139,11 @@ export function FloorPlan({
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
+  /** Whether the plan is in the Compare Mode (#386), which the caller keeps for the tab. */
+  comparing: boolean;
+  /** The comparison of the plan while `comparing`; `null` until the core answers. */
+  comparison: CompareScene | null;
+  onCompareChange: (comparing: boolean) => void;
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
@@ -227,81 +246,115 @@ export function FloorPlan({
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
   useShortcuts({ Home: showAll });
+  // The Compare Mode in the colours of the comparison; switched on, the panel „Änderungen“
+  // comes into sight, once its registration is there.
+  const viewportComparison = useMemo(
+    () =>
+      comparing && comparison !== null
+        ? {
+            colours: DEFAULT_COMPARE_COLORS,
+            marks: comparison.marks,
+            baseMeshes: comparison.baseMeshes,
+            baseOutlines: comparison.baseOutlines,
+          }
+        : null,
+    [comparing, comparison],
+  );
+  const [switchedOn, setSwitchedOn] = useState(false);
+  useEffect(() => {
+    if (switchedOn && comparing) {
+      setSwitchedOn(false);
+      contract.showPanel(CHANGES_PANEL);
+    }
+  }, [switchedOn, comparing, contract]);
   // Where the last right click was on the screen, and where the context menu is open.
   const rightClick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   return (
-    // A right click reaches this before the viewport, which reports it without its place on
-    // the screen.
-    <div
-      className="floor-plan"
-      onPointerMove={pointer.onPlanMove}
-      onClickCapture={trackClick}
-      onContextMenuCapture={(event) => {
-        rightClick.current = { x: event.clientX, y: event.clientY };
-      }}
-    >
-      <ViewportView
-        label={floorPlanTitle(storey)}
-        scene={scene}
-        underlay={sceneBelow}
-        preview={preview}
-        highlighted={tools.highlighted}
-        proposed={proposal}
-        lineWeight={lineWeight}
-        paperScale={paperScale}
-        grid={aids.environment.grid.visible ? aids.environment.grid : null}
-        pointerStyle={pointer.style}
-        pointerSnap={pointer.snap}
-        pointerTool={pointer.tool}
-        onPick={tools.onPick}
-        onDoublePick={tools.onDoublePick}
-        onContextPick={(entityId, pointer, hotspots) => {
-          if (tools.onContextPick(entityId, pointer, hotspots)) {
-            setMenu(rightClick.current);
-          }
+    <div className="floor-plan">
+      <ViewHead>
+        <CompareSwitch
+          on={comparing}
+          caption={comparing ? compareCaption(comparison) : null}
+          onToggle={() => {
+            setSwitchedOn(!comparing);
+            onCompareChange(!comparing);
+          }}
+        />
+      </ViewHead>
+      {/* A right click reaches this before the viewport, which reports it without its place on
+          the screen. */}
+      <div
+        className="floor-plan-view"
+        onPointerMove={pointer.onPlanMove}
+        onClickCapture={trackClick}
+        onContextMenuCapture={(event) => {
+          rightClick.current = { x: event.clientX, y: event.clientY };
         }}
-        onPointer={followPointer}
-        onHover={tools.onHover}
-        onDrag={tools.onDrag}
-        onScale={followScale}
-        showAllSignal={showAllSignal}
-        centreOn={centreOn}
-      />
-      <div className="floor-plan-navigation">
-        <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
-          Alles zeigen
-        </button>
-        <ThinLinesSwitch
-          thin={lineWeight === "thin"}
-          onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
+      >
+        <ViewportView
+          label={floorPlanTitle(storey)}
+          scene={scene}
+          underlay={sceneBelow}
+          preview={preview}
+          highlighted={tools.highlighted}
+          proposed={proposal}
+          comparison={viewportComparison}
+          lineWeight={lineWeight}
+          paperScale={paperScale}
+          grid={aids.environment.grid.visible ? aids.environment.grid : null}
+          pointerStyle={pointer.style}
+          pointerSnap={pointer.snap}
+          pointerTool={pointer.tool}
+          onPick={tools.onPick}
+          onDoublePick={tools.onDoublePick}
+          onContextPick={(entityId, pointer, hotspots) => {
+            if (tools.onContextPick(entityId, pointer, hotspots)) {
+              setMenu(rightClick.current);
+            }
+          }}
+          onPointer={followPointer}
+          onHover={tools.onHover}
+          onDrag={tools.onDrag}
+          onScale={followScale}
+          showAllSignal={showAllSignal}
+          centreOn={centreOn}
         />
-        <PenSetChoice
-          penSets={penSets}
-          chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
-          onChoose={onPenSetChange}
-        />
-        <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
-        {marquee !== null && (
-          <button type="button" className="btn" onClick={() => setMarquee(null)}>
-            Markierungsbereich entfernen
+        <div className="floor-plan-navigation">
+          <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
+            Alles zeigen
           </button>
+          <ThinLinesSwitch
+            thin={lineWeight === "thin"}
+            onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
+          />
+          <PenSetChoice
+            penSets={penSets}
+            chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
+            onChoose={onPenSetChange}
+          />
+          <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
+          {marquee !== null && (
+            <button type="button" className="btn" onClick={() => setMarquee(null)}>
+              Markierungsbereich entfernen
+            </button>
+          )}
+        </div>
+        <StoreySwitcher storeys={storeys} currentId={storey.id} />
+        {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
+        {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
+        {tools.segmentPalette !== null && (
+          <SegmentPalette
+            chosen={tools.segmentPalette.chosen}
+            onChoose={tools.segmentPalette.choose}
+            at={segmentAt}
+          />
+        )}
+        {menu !== null && (
+          <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
         )}
       </div>
-      <StoreySwitcher storeys={storeys} currentId={storey.id} />
-      {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
-      {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
-      {tools.segmentPalette !== null && (
-        <SegmentPalette
-          chosen={tools.segmentPalette.chosen}
-          onChoose={tools.segmentPalette.choose}
-          at={segmentAt}
-        />
-      )}
-      {menu !== null && (
-        <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
-      )}
     </div>
   );
 }

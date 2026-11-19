@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::CommentThread;
+use application_orchestrator::CompareScene;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
@@ -313,6 +314,15 @@ backend_commands! {
     /// everything is created. It changes nothing. An error without an open project or if the
     /// folder or the last commit could not be read.
     fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
+
+    /// The Compare Mode of the floor plan of the Storey `storey_id` (#386): the open project
+    /// compared with the last commit of the current branch, also after a change not committed.
+    /// The Change Summary as in `working_changes`, and the mark of every component of the
+    /// Storey that was added, deleted or changed; what was deleted and the old state of what
+    /// was changed come as the commit has them, drawn like the floor plan (Pen Set, Umbau-Filter).
+    /// It changes nothing. An error without an open project or with an unknown Storey.
+    fn compare_scene(storey_id: String) -> Result<CompareScene, ErrorMessage>
+        => compare_scene(&storey_id);
 
     /// The Model Branches of the open project (#360), sorted by name, the current one marked;
     /// before the first Model Commit only `main` without a commit.

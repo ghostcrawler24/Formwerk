@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
+  CompareScene,
   MergeState,
   ProjectDiagnostic,
   ProjectState,
@@ -23,6 +24,8 @@ import {
   type BranchView,
 } from "./BranchViews";
 import { changeHandler, type ChangeHandler } from "./Changes";
+import { CHANGES_PANEL, CHANGES_TITLE, ChangesPanel } from "./ChangesPanel";
+import { useComparisons } from "./CompareMode";
 import {
   COMPONENT_LIST_PANEL,
   COMPONENT_LIST_TITLE,
@@ -158,6 +161,23 @@ export function Workspace({
       current = false;
     };
   }, [backend, project, merging]);
+  // The floor plans in the Compare Mode by Storey ID (#386), each switched for its tab and
+  // the session, not in the project; their comparisons, anew after every change.
+  const [comparing, setComparing] = useState<ReadonlySet<string>>(() => new Set());
+  const setCompare = useCallback(
+    (storeyId: string, on: boolean) =>
+      setComparing((current) => {
+        const next = new Set(current);
+        if (on) {
+          next.add(storeyId);
+        } else {
+          next.delete(storeyId);
+        }
+        return next;
+      }),
+    [],
+  );
+  const comparisons = useComparisons(project, comparing);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   const viewSwitch = useMemo(
@@ -275,6 +295,9 @@ export function Workspace({
         seenBranches,
         openBranchView,
         closeBranchView,
+        comparing,
+        setCompare,
+        comparisons,
       }),
     [
       project,
@@ -306,6 +329,9 @@ export function Workspace({
       seenBranches,
       openBranchView,
       closeBranchView,
+      comparing,
+      setCompare,
+      comparisons,
     ],
   );
   // The Bauteil-Liste above or below the KI-Chat, as the session has it.
@@ -350,7 +376,9 @@ export function Workspace({
  * is finished or aborted; `abortMerge` aborts it in the core too. `branchViews` are the views on
  * other Model Branches (#385), each a tab after the floor plans with the colour of its branch
  * from `seenBranches`; the panel Git opens one with `openBranchView`, and closing its tab or
- * switching to its branch drops it (`closeBranchView`).
+ * switching to its branch drops it (`closeBranchView`). `comparing` are the floor
+ * plans in the Compare Mode by Storey ID (#386), which each switches with `setCompare`, and
+ * `comparisons` their comparisons; while there is one, the panel „Änderungen“ is there.
  */
 function workspaceRegistrations({
   project,
@@ -385,6 +413,9 @@ function workspaceRegistrations({
   seenBranches,
   openBranchView,
   closeBranchView,
+  comparing,
+  setCompare,
+  comparisons,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
@@ -419,6 +450,9 @@ function workspaceRegistrations({
   seenBranches: readonly string[];
   openBranchView: (branch: string) => string | null;
   closeBranchView: (view: BranchView) => void;
+  comparing: ReadonlySet<string>;
+  setCompare: (storeyId: string, on: boolean) => void;
+  comparisons: ReadonlyMap<string, CompareScene>;
 }): Registration[] {
   return [
     {
@@ -448,7 +482,11 @@ function workspaceRegistrations({
         id: floorPlanId(storey.id),
         title: floorPlanTitle(storey),
         place: "center",
-        onClose: () => setPaperScale(storey.id, null),
+        // Closing the tab drops its paper scale and ends its Compare Mode (#386).
+        onClose: () => {
+          setPaperScale(storey.id, null);
+          setCompare(storey.id, false);
+        },
         component: (
           <FloorPlanTab id={floorPlanId(storey.id)} onShown={viewSwitch.floorPlanShown}>
             <FloorPlan
@@ -472,6 +510,9 @@ function workspaceRegistrations({
               onRenovationFilterChange={chooseRenovationFilter}
               paperScale={paperScales.get(storey.id) ?? DEFAULT_PAPER_SCALE}
               onPaperScaleChange={(paperScale) => setPaperScale(storey.id, paperScale)}
+              comparing={comparing.has(storey.id)}
+              comparison={comparisons.get(storey.id) ?? null}
+              onCompareChange={(on) => setCompare(storey.id, on)}
             />
           </FloorPlanTab>
         ),
@@ -541,6 +582,18 @@ function workspaceRegistrations({
         />
       ),
     },
+    // The panel „Änderungen“ while a floor plan is in the Compare Mode (#386).
+    ...(comparing.size === 0
+      ? []
+      : [
+          {
+            id: CHANGES_PANEL,
+            title: CHANGES_TITLE,
+            place: "right",
+            icon: "changes",
+            component: <ChangesPanel comparisons={comparisons} targets={selectionTargets} />,
+          } satisfies Registration,
+        ]),
     {
       id: "validation",
       title: "Prüfung",

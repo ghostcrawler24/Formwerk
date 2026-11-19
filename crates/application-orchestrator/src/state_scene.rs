@@ -295,7 +295,7 @@ impl Orchestrator {
 
     /// The painter that draws like the floor plans of the open project, with the Pen Sets
     /// chosen and the Umbau-Filter of the session, and the states kept.
-    fn session_painter(&mut self) -> (StatePainter<'_>, &mut KeptStates) {
+    pub(crate) fn session_painter(&mut self) -> (StatePainter<'_>, &mut KeptStates) {
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,

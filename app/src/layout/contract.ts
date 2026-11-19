@@ -307,6 +307,8 @@ export type ActionIcon =
   | "git"
   | "validation"
   | "surface-catalog"
+  // A plus and a minus on either side of a stroke (panel Änderungen, #386).
+  | "changes"
   | "straight"
   | "arc-tangential"
   | "arc-three-points"

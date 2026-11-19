@@ -18,8 +18,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, CommentThread, ErrorMessage, HistoryCommit, MergeModelScene, MergeScene,
-    MergeScenes, MergeState, ModelBranch, Orchestrator, ProjectState,
+    ChangeResult, CommentThread, CompareScene, ErrorMessage, HistoryCommit, MergeModelScene,
+    MergeScene, MergeScenes, MergeState, ModelBranch, Orchestrator, ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -124,6 +124,14 @@ fn play(
         return orchestrator
             .comment_threads()
             .map(|threads| comment_threads_view(&threads))
+            .map_err(ErrorMessage::from);
+    }
+    // The Compare Mode (#386) answers without the ID of the commit compared with, which
+    // differs from run to run, and without meshes.
+    if method == "compareScene" {
+        return orchestrator
+            .compare_scene(&arg::<String>(args, 0))
+            .map(|compared| compare_scene_view(&compared))
             .map_err(ErrorMessage::from);
     }
     // The Model Branches (#360) answer without the IDs of their commits, which differ from
@@ -306,6 +314,25 @@ fn merge_model_scene_view(scene: &MergeModelScene) -> Value {
         "marks": scene.marks,
         "components": ids(&scene.scene.meshes),
         "deleted": ids(&scene.deleted_meshes),
+    })
+}
+
+/// The Compare Mode of a floor plan (#386) as the mock answers it: whether it compares with a
+/// commit (not its ID), the Change Summary, the marks and which components it draws from the
+/// commit, by ID and sorted, not their meshes.
+fn compare_scene_view(compared: &CompareScene) -> Value {
+    let mut from_base: Vec<&str> = compared
+        .base_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    from_base.sort_unstable();
+    from_base.dedup();
+    json!({
+        "hasBaseCommit": compared.base_commit_id.is_some(),
+        "changes": compared.changes,
+        "marks": compared.marks,
+        "fromBase": from_base,
     })
 }
 

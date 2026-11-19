@@ -393,6 +393,22 @@ async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
 }
 },
 /**
+ * The Compare Mode of the floor plan of the Storey `storey_id` (#386): the open project
+ * compared with the last commit of the current branch, also after a change not committed.
+ * The Change Summary as in `working_changes`, and the mark of every component of the
+ * Storey that was added, deleted or changed; what was deleted and the old state of what
+ * was changed come as the commit has them, drawn like the floor plan (Pen Set, Umbau-Filter).
+ * It changes nothing. An error without an open project or with an unknown Storey.
+ */
+async compareScene(storeyId: string) : Promise<Result<CompareScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The Model Branches of the open project (#360), sorted by name, the current one marked;
  * before the first Model Commit only `main` without a commit.
  */
@@ -2514,6 +2530,49 @@ resolved: boolean;
  * Its entries by time, the first one first.
  */
 entries: CommentEntry[] }
+/**
+ * How a component of a [`CompareScene`] differs from the commit.
+ */
+export type CompareMark = { entityId: string; change: CompareMarkChange }
+/**
+ * What the open project did to a component since the commit.
+ */
+export type CompareMarkChange = "added" | 
+/**
+ * Drawn as the commit has it.
+ */
+"deleted" | 
+/**
+ * Drawn as the open project has it, and as the commit has it.
+ */
+"changed"
+/**
+ * The comparison of the floor plan of a Storey with the last commit.
+ */
+export type CompareScene = { 
+/**
+ * ID of the commit compared with, the last of the current branch; `null` before the
+ * first, when the project is compared with an empty one.
+ */
+baseCommitId: string | null; 
+/**
+ * The Change Summary from the commit to the open project, as in the Working Changes
+ * (updated, then created, then deleted), of every Storey.
+ */
+changes: WorkingChange[]; 
+/**
+ * The display meshes of what was deleted and of what was changed, as in the commit.
+ */
+baseMeshes: SceneMesh[]; 
+/**
+ * Their outlines in the floor plan, as in the commit.
+ */
+baseOutlines: SceneOutline[]; 
+/**
+ * Every component of the Storey that differs from the commit, by ID, in the order of
+ * `changes`, the subblocks deleted with a host after it; the others are unchanged.
+ */
+marks: CompareMark[] }
 /**
  * One component in the list of „Bauteile“.
  */

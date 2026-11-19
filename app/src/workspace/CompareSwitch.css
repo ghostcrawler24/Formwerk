@@ -1,0 +1,10 @@
+/* The switch „Vergleich“ in the head of a view (#386), what it compares beside it. */
+.compare-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-switch-caption {
+  color: var(--dim);
+}

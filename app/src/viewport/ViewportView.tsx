@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
+import type { ViewportComparison } from "./Comparison";
 import type { ViewportMarks } from "./Marks";
 import type { ViewportProposal } from "./Proposed";
 import { Viewport } from "./Viewport";
@@ -88,6 +89,11 @@ export interface ViewportViewProps {
    */
   marks?: ViewportMarks | null;
   /**
+   * The Compare Mode of the floor plan (#386, see {@link Viewport.setComparison}); without it,
+   * off.
+   */
+  comparison?: ViewportComparison | null;
+  /**
    * The view to show, e.g. that of a coupled view (#368, see {@link Viewport.setView}); each
    * new value moves the view there. Without it, the view is the viewport's own.
    */
@@ -134,6 +140,7 @@ export function ViewportView({
   centreOn = null,
   proposed = null,
   marks = null,
+  comparison = null,
   view = null,
   onView,
 }: ViewportViewProps) {
@@ -260,6 +267,10 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setMarks(marks);
   }, [marks]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setComparison(comparison);
+  }, [comparison]);
 
   useLayoutEffect(() => {
     if (view !== null) {

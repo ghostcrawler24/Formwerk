@@ -106,6 +106,7 @@ export type {
   MergeSceneSide,
   MergeScenes,
 } from "./bindings";
+export type { CompareMark, CompareMarkChange, CompareScene } from "./bindings";
 export type {
   ChangedEntityKind,
   ChangeValidation,

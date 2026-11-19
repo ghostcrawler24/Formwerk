@@ -1,0 +1,190 @@
+import {
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  EdgesGeometry,
+  Float32BufferAttribute,
+  Group,
+  LineBasicMaterial,
+  LineSegments,
+  Mesh,
+  MeshBasicMaterial,
+  Uint32BufferAttribute,
+  Vector3,
+} from "three";
+
+import { edges } from "./PlanGeometry";
+
+/** What the state compared did to a component since the base of the Compare Mode (#386). */
+export type ViewportCompareChange = "added" | "deleted" | "changed";
+
+/** A component that differs from the base: its ID and what was done to it. */
+export interface ViewportCompareMark {
+  readonly entityId: string;
+  readonly change: ViewportCompareChange;
+}
+
+/** The colours of the Compare Mode, CSS colours, e.g. `#0a64ff`. */
+export interface ViewportCompareColours {
+  /** What did not change: the whole plan but the marked components. */
+  readonly unchanged: string;
+  /** What was deleted, and the old state of what was changed, as the base has it. */
+  readonly deleted: string;
+  /** What was added, and the new state of what was changed. */
+  readonly added: string;
+  /** What was changed, drawn only in its new state (#394); not used yet. */
+  readonly changed: string;
+}
+
+/**
+ * The Compare Mode of a floor plan (#386) as a view draws it: the plan in `colours` instead of
+ * its pens, unchanged components in `unchanged`, added ones and the new state of changed ones
+ * in `added`; what was deleted and the old state of what was changed come from the base,
+ * `baseMeshes` and `baseOutlines`, drawn in `deleted` over the plan.
+ */
+export interface ViewportComparison {
+  readonly colours: ViewportCompareColours;
+  readonly marks: readonly ViewportCompareMark[];
+  readonly baseMeshes: readonly {
+    readonly entityId: string;
+    readonly positions: readonly number[];
+    readonly normals: readonly number[];
+    readonly indices: readonly number[];
+  }[];
+  /** The outlines of the base, drawn instead of the edges of the meshes where there are some. */
+  readonly baseOutlines: readonly {
+    readonly entityId: string;
+    readonly points: readonly (readonly [number, number])[];
+  }[];
+}
+
+/** What a view draws of a comparison, as plain data, for tests. */
+export interface ViewportComparisonContent {
+  /** The marks as last set, in their order. */
+  readonly marks: readonly ViewportCompareMark[];
+  /** The IDs of the components drawn from the base, each once, in the order drawn. */
+  readonly fromBase: readonly string[];
+  /** The colour they are drawn in. */
+  readonly baseColour: string;
+}
+
+/** Draws over the scene, like the marks of a merge; never hit by a click or a highlight. */
+const COMPARISON_ORDER = 2;
+
+/** How opaque the fill of a deleted component is: pale, so the plan under it shows. */
+const DELETED_OPACITY = 0.25;
+
+/**
+ * What the Compare Mode draws from its base in a view (#386), apart from the scene: the outlines
+ * of what was deleted, filled pale, and of the old state of what was changed, in the colour of
+ * deleted components. Nothing of it can be clicked, so a deleted component cannot be selected
+ * or changed.
+ */
+export class ComparisonShapes {
+  /** Add it to the scene of the view. */
+  readonly group = new Group();
+  #comparison: ViewportComparison | null = null;
+  #line: LineBasicMaterial | null = null;
+  #fill: MeshBasicMaterial | null = null;
+
+  constructor() {
+    this.group.renderOrder = COMPARISON_ORDER;
+  }
+
+  /** Draws `comparison` instead of the previous one; `null`: none. */
+  set(comparison: ViewportComparison | null): void {
+    this.clear();
+    this.#comparison = comparison === null ? null : structuredClone(comparison);
+    if (comparison === null) {
+      return;
+    }
+    const colour = new Color(comparison.colours.deleted);
+    this.#line = new LineBasicMaterial({ color: colour, depthTest: false, transparent: true });
+    this.#fill = new MeshBasicMaterial({
+      color: colour,
+      side: DoubleSide,
+      transparent: true,
+      opacity: DELETED_OPACITY,
+      depthWrite: false,
+    });
+    const changes = new Map(comparison.marks.map((mark) => [mark.entityId, mark.change]));
+    const objectOf = (entityId: string): Group => {
+      let object = this.group.children.find((child) => child.name === entityId);
+      if (object === undefined) {
+        object = new Group();
+        object.name = entityId;
+        this.group.add(object);
+      }
+      return object as Group;
+    };
+    const lineOf = (geometry: BufferGeometry) => {
+      const segments = new LineSegments(geometry, this.#line!);
+      segments.renderOrder = COMPARISON_ORDER;
+      return segments;
+    };
+    const outlined = new Set(comparison.baseOutlines.map(({ entityId }) => entityId));
+    for (const outline of comparison.baseOutlines) {
+      if (changes.get(outline.entityId) === undefined) {
+        continue;
+      }
+      const geometry = new BufferGeometry().setFromPoints(
+        edges(outline.points).flatMap((segment) => segment.map(([x, y]) => new Vector3(x, y, 0))),
+      );
+      objectOf(outline.entityId).add(lineOf(geometry));
+    }
+    for (const mesh of comparison.baseMeshes) {
+      const change = changes.get(mesh.entityId);
+      if (change === undefined) {
+        continue;
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+      const object = objectOf(mesh.entityId);
+      // Only what was deleted is filled; the old state of a changed one leaves its new one seen.
+      if (change === "deleted") {
+        const fill = new Mesh(geometry, this.#fill);
+        fill.renderOrder = COMPARISON_ORDER;
+        object.add(fill);
+      }
+      if (!outlined.has(mesh.entityId)) {
+        object.add(lineOf(new EdgesGeometry(geometry)));
+      }
+    }
+    this.group.updateMatrixWorld();
+  }
+
+  /** What it draws, as plain data; `null` without a comparison. */
+  content(): ViewportComparisonContent | null {
+    const comparison = this.#comparison;
+    return comparison === null
+      ? null
+      : {
+          marks: comparison.marks.map((mark) => ({ ...mark })),
+          fromBase: this.group.children.map((object) => object.name),
+          baseColour: comparison.colours.deleted,
+        };
+  }
+
+  /** Removes what it draws. */
+  clear(): void {
+    for (const object of this.group.children) {
+      for (const part of object.children) {
+        if (part instanceof Mesh || part instanceof LineSegments) {
+          part.geometry.dispose();
+        }
+      }
+    }
+    this.group.clear();
+    this.#line?.dispose();
+    this.#fill?.dispose();
+    this.#line = null;
+    this.#fill = null;
+  }
+
+  /** Frees the resources of three.js. */
+  dispose(): void {
+    this.clear();
+  }
+}

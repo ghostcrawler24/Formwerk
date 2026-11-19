@@ -59,6 +59,7 @@ mod calendar;
 mod changes;
 mod clipboard;
 mod comment_threads;
+mod compare;
 mod components;
 mod criteria;
 mod door_creation;
@@ -111,6 +112,7 @@ pub use changes::{
     WallTrim,
 };
 pub use comment_threads::{CommentEntry, CommentThread};
+pub use compare::{CompareMark, CompareMarkChange, CompareScene};
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;

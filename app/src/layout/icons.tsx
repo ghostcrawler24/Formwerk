@@ -143,6 +143,8 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   ),
   // A check mark in a circle (Prüfung).
   validation: <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 9l2.3 2.3L12.2 7" strokeLinejoin="round" />,
+  // A plus and a minus on either side of a stroke (Änderungen of the Compare Mode, #386).
+  changes: <path d="M3 5.5h5M5.5 3v5M10 12.5h5M13.5 3.5l-9 11" />,
   // A grid of swatches (Oberflächen-Katalog).
   "surface-catalog": <path d="M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z" />,
   // The Segmentarten of a Polywand (#272), which the arc methods of the infobox share (#273).

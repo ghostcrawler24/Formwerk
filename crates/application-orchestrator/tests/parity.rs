@@ -3996,3 +3996,36 @@ fn kommentar_anlegen() {
         ],
     );
 }
+
+#[test]
+fn vergleich_working_changes() {
+    check_parity(
+        "vergleich-working-changes",
+        "Compare Mode im Grundriss (#386): drei Wände, in der zweiten ein Fenster, Model Commit; \
+         die erste Wand 3 m hoch, die zweite mit ihrem Fenster gelöscht, eine neue Wand. Der \
+         Vergleich mit dem letzten Commit nennt die Änderungen und färbt die erste Wand \
+         geändert, die neue hinzugefügt, die zweite und ihr Fenster gelöscht (aus dem Commit \
+         gezeichnet, wie die alte erste Wand); nach Rückgängig ist die neue Wand fort.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call("compareScene", json!(["storey-ground"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call("compareScene", json!(["storey-ground"])),
+            call("undo", json!([])),
+            call("compareScene", json!(["storey-ground"])),
+            call("compareScene", json!(["storey-x"])),
+        ],
+    );
+}
