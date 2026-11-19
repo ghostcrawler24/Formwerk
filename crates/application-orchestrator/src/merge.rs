@@ -9,8 +9,8 @@
 use std::time::SystemTime;
 
 use project_kernel::{
-    ComponentKind, EntityKind, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart,
-    MergeSession, load_other_files, revert_merge_outcome, write_merge_outcome,
+    ComponentKind, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart, MergeSession,
+    load_other_files, revert_merge_outcome, write_merge_outcome,
 };
 use serde::{Deserialize, Serialize};
 
@@ -19,7 +19,7 @@ use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
-use crate::working_changes::cad_attribute_label;
+use crate::working_changes::{cad_attribute_label, record_without_host_label};
 use crate::{
     Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
     ProjectDiagnostic, ProjectState,
@@ -621,7 +621,7 @@ impl From<project_kernel::MergeFix> for MergeFix {
 /// What the UI calls an entry of a merge that is no 3D Object: „Geschoss“, a CAD Attribute
 /// like the Working Changes („Layer Wand“, „Stift 3 von Stiftset Standard“),
 /// „Projekteinstellungen“, a Project Record without host like the Working Changes
-/// („Kommentar“), „Datei“.
+/// („Kommentar“, „Notiz“), „Datei“.
 fn part_name(part: &MergePart) -> String {
     match part {
         MergePart::Storey => "Geschoss".to_string(),
@@ -633,13 +633,7 @@ fn part_name(part: &MergePart) -> String {
             }
         }
         MergePart::ProjectSettings => "Projekteinstellungen".to_string(),
-        MergePart::RecordWithoutHost {
-            kind: EntityKind::CommentThread,
-        } => "Kommentar".to_string(),
-        MergePart::RecordWithoutHost {
-            kind: EntityKind::Note,
-        } => "Notiz".to_string(),
-        MergePart::RecordWithoutHost { kind } => kind.label().to_string(),
+        MergePart::RecordWithoutHost { kind } => record_without_host_label(*kind).to_string(),
         MergePart::File => "Datei".to_string(),
     }
 }

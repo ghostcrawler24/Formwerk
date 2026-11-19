@@ -211,10 +211,14 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 cad_attribute_name(kind, entry),
             ),
             EntityKind::Project => (ChangedEntityKind::Project, "Projekt".to_string()),
-            EntityKind::CommentThread => {
-                (ChangedEntityKind::CommentThread, "Kommentar".to_string())
-            }
-            EntityKind::Note => (ChangedEntityKind::Note, "Notiz".to_string()),
+            EntityKind::CommentThread => (
+                ChangedEntityKind::CommentThread,
+                record_without_host_label(EntityKind::CommentThread).to_string(),
+            ),
+            EntityKind::Note => (
+                ChangedEntityKind::Note,
+                record_without_host_label(EntityKind::Note).to_string(),
+            ),
         };
         let validation = match entry.validation_status() {
             ValidationStatus::Invalid => ChangeValidation::Error,
@@ -257,6 +261,16 @@ fn cad_attribute_name(kind: CadAttributeKind, entry: &project_kernel::ChangeEntr
     match entry.pen() {
         Some(pen) => format!("Stift {pen} von {label} {name}"),
         None => format!("{label} {name}"),
+    }
+}
+
+/// What the UI calls a Project Record without host of `kind` (#383, #384), in the Working
+/// Changes and in the list of a merge: „Kommentar“, „Notiz“; another kind by its label.
+pub(crate) fn record_without_host_label(kind: EntityKind) -> &'static str {
+    match kind {
+        EntityKind::CommentThread => "Kommentar",
+        EntityKind::Note => "Notiz",
+        other => other.label(),
     }
 }
 
