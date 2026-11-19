@@ -70,6 +70,7 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * working environment chose.
  */
 export function ThreeDView({
+  label = THREE_D_TITLE,
   scene,
   lastFloorPlan,
   displayMode,
@@ -85,6 +86,8 @@ export function ThreeDView({
   compare,
   branches,
 }: {
+  /** The name of the drawing, by default that of the tab 3D. */
+  label?: string;
   scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
   displayMode: ModelDisplayMode;
@@ -157,7 +160,7 @@ export function ThreeDView({
       </ViewHead>
       <div className="three-d-body">
         <ModelViewportView
-          label={THREE_D_TITLE}
+          label={label}
           scene={shown}
           highlighted={selection.ids}
           proposed={proposal}

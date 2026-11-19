@@ -70,7 +70,7 @@ test("the action „3D“ opens the tab 3D, which shows the walls of every Store
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
 
   const view = await screen.findByRole("img", { name: "3D" });
-  expect(selectedTab()).toBe("3D");
+  expect(selectedTab()).toBe("3D · main");
   const content = modelViewportContent(view);
   expect(content?.projection).toBe("perspective");
   expect(content?.objectIds).toEqual(["wall-001", "wall-002"]);
@@ -84,17 +84,17 @@ test("F3 switches to 3D and F2 back to the floor plan shown last; Tab switches n
   await openMusterhaus();
 
   fireEvent.keyDown(document.body, { key: "Tab" });
-  expect(selectedTab()).toBe("Grundriss Erdgeschoss");
+  expect(selectedTab()).toBe("Grundriss Erdgeschoss · main");
   fireEvent.keyDown(document.body, { key: "F3" });
   await screen.findByRole("img", { name: "3D" });
-  expect(selectedTab()).toBe("3D");
+  expect(selectedTab()).toBe("3D · main");
 
   fireEvent.keyDown(document.body, { key: "Tab" });
-  expect(selectedTab()).toBe("3D");
+  expect(selectedTab()).toBe("3D · main");
   fireEvent.keyDown(document.body, { key: "F2" });
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   fireEvent.keyDown(document.body, { key: "F3" });
   await screen.findByRole("img", { name: "3D" });
@@ -107,11 +107,11 @@ test("F3 in 3D and F2 in the floor plan leave the tab as it is and do nothing el
   await openMusterhaus();
 
   expect(fireEvent.keyDown(document.body, { key: "F2" })).toBe(false);
-  expect(selectedTab()).toBe("Grundriss Erdgeschoss");
+  expect(selectedTab()).toBe("Grundriss Erdgeschoss · main");
   fireEvent.keyDown(document.body, { key: "F3" });
   await screen.findByRole("img", { name: "3D" });
   expect(fireEvent.keyDown(document.body, { key: "F3" })).toBe(false);
-  expect(selectedTab()).toBe("3D");
+  expect(selectedTab()).toBe("3D · main");
 });
 
 test("the action „3D“ names F3 as its key (#159)", async () => {
@@ -214,39 +214,39 @@ test("the tab 3D closes with its × like any tab; the action „3D“ opens it a
   await openThreeD();
   fireEvent.click(screen.getByRole("radio", { name: "Voll gerendert" }));
 
-  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "3D · main schließen" }));
 
-  expect(screen.queryByRole("tab", { name: "3D" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "3D · main" })).toBeNull();
   expect(screen.queryByRole("img", { name: "3D" })).toBeNull();
   // 3D is the last tab, so the one to its left becomes active.
-  expect(selectedTab()).toBe("Grundriss Obergeschoss");
+  expect(selectedTab()).toBe("Grundriss Obergeschoss · main");
 
   const view = await openThreeD();
 
-  expect(selectedTab()).toBe("3D");
+  expect(selectedTab()).toBe("3D · main");
   expect(modelViewportContent(view)?.displayMode).toBe("rendered");
 });
 
 test("with the tab 3D closed, F3 in the floor plan opens it again", async () => {
   await openMusterhaus();
-  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "3D · main schließen" }));
 
   fireEvent.keyDown(document.body, { key: "F3" });
 
   await screen.findByRole("img", { name: "3D" });
-  expect(selectedTab()).toBe("3D");
+  expect(selectedTab()).toBe("3D · main");
 });
 
 test("F2 in 3D opens the floor plan shown last again, also when its tab was closed", async () => {
   await openMusterhaus();
   await openThreeD();
-  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
-  expect(screen.queryByRole("tab", { name: "Grundriss Erdgeschoss" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss · main schließen" }));
+  expect(screen.queryByRole("tab", { name: "Grundriss Erdgeschoss · main" })).toBeNull();
 
   fireEvent.keyDown(document.body, { key: "F2" });
 
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  expect(selectedTab()).toBe("Grundriss Erdgeschoss");
+  expect(selectedTab()).toBe("Grundriss Erdgeschoss · main");
 });
 
 test("a wall on a Layer with „3D als Drahtmodell“ shows in 3D only its edges, simply shaded and fully rendered; the floor plan stays as it is (#172)", async () => {

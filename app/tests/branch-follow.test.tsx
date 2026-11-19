@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
+import { clientPoint } from "./planSupport";
 import {
   branchMenu,
   branchOption,
@@ -70,6 +71,14 @@ function tab(name: string): HTMLElement {
   return screen.getByRole("tab", { name });
 }
 
+/**
+ * The tab of the view fixed on a branch named `name`, the last of that name: while its branch is
+ * the current one, the floor plan of the current branch has the same title.
+ */
+function fixedTab(name: string): HTMLElement {
+  return screen.getAllByRole("tab", { name }).at(-1) as HTMLElement;
+}
+
 /** A Model Commit „Weiter“ from the topbar. */
 async function commitFromTopbar(): Promise<void> {
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Model Commit" }));
@@ -100,23 +109,24 @@ test("a view fixed on a branch shows it after the switch, the floor plan of the 
   // The floor plan of the current branch follows the switch and is the one shown, to edit.
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
-  // The view on variante stays, without the button to switch to the branch it is on.
-  fireEvent.click(tab(VIEW));
+  // The view on variante stays; on its branch, now the current one, it is like the floor plan:
+  // no band, the tools work.
+  fireEvent.click(fixedTab(VIEW));
   const stays = await screen.findByRole("img", { name: VIEW });
   await waitFor(() => expect(viewportContent(stays)?.objectIds).toEqual(["wall-001"]));
-  const band = screen.getByRole("note");
-  expect(band).toHaveTextContent("Nur lesbar: variante");
-  expect(within(band).queryByRole("button")).toBeNull();
-  // Back on main, the view on variante still shows variante, the floor plan shows main.
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(await findToolButton("Wand")).toBeEnabled();
+  // Back on main, the view on variante shows variante only to look at, the floor plan main.
   await switchToBranch("main");
   await expectCurrentBranch("main");
   await waitFor(() => expect(within(screen.getByRole("note")).getByRole("button", { name: "Zu variante wechseln" })).toBeEnabled());
-  fireEvent.click(tab("Grundriss Erdgeschoss"));
+  expect(screen.getByRole("note")).toHaveTextContent("Nur lesbar: variante");
+  fireEvent.click(tab("Grundriss Erdgeschoss · main"));
   const main = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await waitFor(() => expect(viewportContent(main)?.objectIds).toEqual(["wall-001", "wall-002"]));
 });
 
-test("a view on a branch loads anew when the branch gets a new commit", async () => {
+test("a view fixed on the current branch shows its Working Changes, and its new commit after a switch away", async () => {
   const backend = musterhausBackend();
   const scene = vi.spyOn(backend, "branchScene");
   await twoBranches(backend);
@@ -125,17 +135,25 @@ test("a view on a branch loads anew when the branch gets a new commit", async ()
   await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
   fireEvent.click(screen.getByRole("button", { name: "Zu variante wechseln" }));
   await expectCurrentBranch("variante");
-  fireEvent.click(tab(VIEW));
+  fireEvent.click(fixedTab(VIEW));
   const shown = await screen.findByRole("img", { name: VIEW });
-  expect((await backend.deleteObjects(["wall-001"])).status).toBe("ok");
-  // Not committed yet: the view shows the last commit.
-  expect(viewportContent(shown)?.objectIds).toEqual(["wall-001"]);
+
+  // Not committed: the view on the current branch shows the change at once, as the floor plan.
+  fireEvent.click(shown, clientPoint(shown, { x: 2, y: 0 }, viewportContent(shown)?.centre));
+  await waitFor(() => expect(viewportContent(shown)?.highlightedIds).toEqual(["wall-001"]));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(() => expect(viewportContent(shown)?.objectIds).toEqual([]));
+  await commitFromTopbar();
   scene.mockClear();
 
-  await commitFromTopbar();
+  await switchToBranch("main");
 
+  await expectCurrentBranch("main");
+  fireEvent.click(tab(VIEW));
+  const looked = await screen.findByRole("img", { name: VIEW });
   await waitFor(() => expect(scene).toHaveBeenCalledWith("variante", "storey-ground"));
-  await waitFor(() => expect(viewportContent(shown)?.objectIds).toEqual([]));
+  expect(screen.getByRole("note")).toHaveTextContent("Nur lesbar: variante");
+  await waitFor(() => expect(viewportContent(looked)?.objectIds).toEqual([]));
 });
 
 test("the view of a deleted branch goes back to the current branch with a note", async () => {
@@ -151,7 +169,7 @@ test("the view of a deleted branch goes back to the current branch with a note",
 
   await waitFor(() => expect(screen.queryByRole("tab", { name: VIEW })).toBeNull());
   expect(await screen.findByText(/Der Branch „variante“ wurde gelöscht/)).toBeInTheDocument();
-  expect(tab("Grundriss Erdgeschoss")).toHaveAttribute("aria-selected", "true");
+  expect(tab("Grundriss Erdgeschoss · main")).toHaveAttribute("aria-selected", "true");
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
 });
@@ -180,14 +198,14 @@ test("„View auf Branch öffnen“ in the 3D view shows the 3D view of the bran
   await waitFor(() =>
     expect(modelViewportContent(main)?.objectIds).toEqual(["wall-001", "wall-002"]),
   );
-  // A new commit of variante gives its new state.
+  // On variante, now the current branch, it shows the state of the project like the 3D view,
+  // no longer only to look at.
   await switchToBranch("variante");
   await expectCurrentBranch("variante");
-  expect((await backend.deleteObjects(["wall-001"])).status).toBe("ok");
-  fireEvent.click(tab(VIEW_3D));
+  fireEvent.click(fixedTab(VIEW_3D));
   const again = await screen.findByRole("img", { name: VIEW_3D });
-  await commitFromTopbar();
-  await waitFor(() => expect(modelViewportContent(again)?.objectIds).toEqual([]));
+  await waitFor(() => expect(modelViewportContent(again)?.objectIds).toEqual(["wall-001"]));
+  expect(screen.queryByRole("note")).toBeNull();
 });
 
 test("a view only to look at shows the comments of its branch in the panel Kommentare", async () => {
@@ -208,7 +226,7 @@ test("a view only to look at shows the comments of its branch in the panel Komme
   expect(within(thread).queryByRole("textbox", { name: "Antwort" })).toBeNull();
   expect(within(thread).queryByRole("button", { name: "Erledigt" })).toBeNull();
   // Back in the floor plan of main, the panel shows main again.
-  fireEvent.click(tab("Grundriss Erdgeschoss"));
+  fireEvent.click(tab("Grundriss Erdgeschoss · main"));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(await within(await commentsPanel()).findByText("Keine Kommentare.")).toBeInTheDocument();
 });

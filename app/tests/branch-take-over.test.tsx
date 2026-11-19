@@ -152,7 +152,7 @@ test("Strg+C in the view copies from variante, Strg+V pastes only in the view of
   fireEvent.keyDown(document.body, { key: "v", ctrlKey: true });
   expect(paste).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   fireEvent.keyDown(document.body, { key: "v", ctrlKey: true });
 

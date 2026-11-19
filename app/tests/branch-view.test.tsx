@@ -110,11 +110,11 @@ test("„View auf Branch öffnen“ shows the floor plan of the branch in a tab 
   expect(scene).toHaveBeenCalledWith("variante", "storey-ground");
   expect(accentOf(VIEW)).not.toBe("");
   expect(accentOf(VIEW)).not.toBeNull();
-  expect(accentOf("Grundriss Erdgeschoss")).toBeNull();
+  expect(accentOf(VIEW)).not.toBe(accentOf("Grundriss Erdgeschoss · main"));
   // No checkout: main stays the current branch and its floor plan shows both walls.
   expect(switchBranch).not.toHaveBeenCalled();
   await expectCurrentBranch("main");
-  fireEvent.click(tab("Grundriss Erdgeschoss"));
+  fireEvent.click(tab("Grundriss Erdgeschoss · main"));
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
 });
@@ -141,6 +141,41 @@ test("each branch keeps the colour of its first view for the session, another br
   await findView();
   expect(screen.getAllByRole("tab", { name: VIEW })).toHaveLength(1);
   expect(accentOf(VIEW)).toBe(variante);
+});
+
+test("every tab names the branch it shows, with its colour; a view can be fixed on the current branch too", async () => {
+  const backend = musterhausBackend();
+  await twoBranches(backend);
+  // The floor plan and 3D show the current branch.
+  await waitFor(() => expect(accentOf("Grundriss Erdgeschoss · main")).not.toBeNull());
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "3D" }));
+  await screen.findByRole("img", { name: "3D" });
+  expect(accentOf("3D · main")).toBe(accentOf("Grundriss Erdgeschoss · main"));
+  fireEvent.click(tab("Grundriss Erdgeschoss · main"));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+
+  await branchMenu("main", "View auf Branch öffnen");
+
+  // Fixed on main, the current branch: a tab of its own, like the floor plan of main.
+  const fixed = screen.getAllByRole("tab", { name: "Grundriss Erdgeschoss · main" });
+  expect(fixed).toHaveLength(2);
+  expect(fixed[1]).toHaveAttribute("aria-selected", "true");
+  const view = await screen.findByRole("img", { name: "Grundriss Erdgeschoss · main" });
+  await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001", "wall-002"]));
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(toolButton("Wand")).toBeEnabled();
+
+  // After a switch the floor plan names the new current branch, the fixed view stays on main,
+  // now only to look at.
+  await switchToBranch("variante");
+  await expectCurrentBranch("variante");
+  await waitFor(() => expect(tab("Grundriss Erdgeschoss · variante")).toBeInTheDocument());
+  expect(accentOf("Grundriss Erdgeschoss · variante")).not.toBe(
+    accentOf("Grundriss Erdgeschoss · main"),
+  );
+  fireEvent.click(tab("Grundriss Erdgeschoss · main"));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss · main" });
+  expect(await screen.findByRole("note")).toHaveTextContent("Nur lesbar: main");
 });
 
 test("the view on another branch is read only: the band names it, the tools are greyed out but Auswahl and Messen", async () => {
@@ -203,9 +238,11 @@ test("„Zu variante wechseln“ switches like the list of branches and shows th
 
   await expectCurrentBranch("variante");
   expect(switchBranch).toHaveBeenCalledWith("variante", null);
-  // The view stays on its branch (#393); the floor plan of the current branch is shown.
-  expect(tab(VIEW)).toBeInTheDocument();
-  expect(tab("Grundriss Erdgeschoss")).toHaveAttribute("aria-selected", "true");
+  // The view stays on its branch (#393); the floor plan of the current branch, now named
+  // like it, is shown.
+  const [floorPlanTab, viewTab] = screen.getAllByRole("tab", { name: VIEW });
+  expect(viewTab).toBeInTheDocument();
+  expect(floorPlanTab).toHaveAttribute("aria-selected", "true");
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
   expect(toolButton("Wand")).toBeEnabled();

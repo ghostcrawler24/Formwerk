@@ -46,7 +46,7 @@ test("the tab of the ground storey is titled „Grundriss Erdgeschoss“ and its
   );
 
   expect(
-    await screen.findByRole("tab", { name: "Grundriss Erdgeschoss", selected: true }),
+    await screen.findByRole("tab", { name: "Grundriss Erdgeschoss · main", selected: true }),
   ).toBeInTheDocument();
   const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
@@ -87,7 +87,7 @@ function threeStoreysBackend(upper: MockWall[] = []): MockBackendClient {
 
 /** Shows the tab `title` and returns its plan. */
 async function showPlan(title: string): Promise<HTMLElement> {
-  fireEvent.click(await screen.findByRole("tab", { name: title }));
+  fireEvent.click(await screen.findByRole("tab", { name: `${title} · main` }));
   return screen.getByRole("img", { name: title });
 }
 
@@ -214,7 +214,7 @@ test("the status bar shows the zoom of the plan in percent of the paper size at 
   expect(verticalSpacings(grid?.major ?? [])).toEqual(new Set([1]));
 
   // Closing the tab gives the field back: no zoom and no paper scale in the status bar.
-  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss · main schließen" }));
   expect(within(status).queryByLabelText("Zoom")).toBeNull();
   expect(within(status).queryByRole("combobox", { name: "Maßstab" })).toBeNull();
 });

@@ -126,7 +126,7 @@ test("the infobox field „Methode“ is the only place to choose the method: it
   fireEvent.keyDown(document.body, { key: "Escape" });
   fireEvent.keyDown(document.body, { key: "q" });
   expect(queryMethodGroup()).toBeNull();
-  fireEvent.click(await screen.findByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   fireEvent.click(await findToolButton("Wand"));
   await expectMethod("Rechteck");
 });

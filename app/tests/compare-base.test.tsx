@@ -198,7 +198,7 @@ test("„Mit aktuellem Stand vergleichen“ in the history compares the floor pl
   fireEvent.click(await screen.findByRole("menuitem", { name: "Mit aktuellem Stand vergleichen" }));
 
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
-  expect(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" })).toHaveAttribute(
+  expect(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" })).toHaveAttribute(
     "aria-selected",
     "true",
   );

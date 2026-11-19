@@ -189,7 +189,7 @@ function click(dialog: HTMLElement, name: string): void {
 function tabs(): string[] {
   return centerTabs()
     .map((tab) => tab.textContent ?? "")
-    .filter((title) => title !== "3D");
+    .filter((title) => title !== "3D · main");
 }
 
 test("the popup lists the Storeys with the highest on top and elevations in metres with three decimals; the top row is marked, a click marks another", async () => {
@@ -307,9 +307,9 @@ test("OK hands the list from bottom to top to changeStoreys; accepted, the popup
     { id: "storey-001", name: "Obergeschoss", elevation: 6, height: 3 },
   ]);
   expect(tabs()).toEqual([
-    "Grundriss Erdgeschoss",
-    "Grundriss Neues Geschoss",
-    "Grundriss Obergeschoss",
+    "Grundriss Erdgeschoss · main",
+    "Grundriss Neues Geschoss · main",
+    "Grundriss Obergeschoss · main",
   ]);
 });
 
@@ -320,16 +320,16 @@ test("after OK the tab that was shown stays shown, also with a new Storey below 
 
   click(dialog, "OK");
 
-  await waitFor(() => expect(tabs()).toEqual(["Grundriss Neues Geschoss", "Grundriss Erdgeschoss"]));
+  await waitFor(() => expect(tabs()).toEqual(["Grundriss Neues Geschoss · main", "Grundriss Erdgeschoss · main"]));
   expect(selectedCenterTab()).toHaveTextContent("Grundriss Erdgeschoss");
   expect(screen.getByRole("img", { name: "Grundriss Erdgeschoss" })).toBeInTheDocument();
 });
 
 test("with all tabs closed, a new Storey brings its tab open and active; the closed ones stay closed", async () => {
   await openMusterhaus(backendWith(musterhaus({ upper: true })));
-  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
-  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss schließen" }));
-  fireEvent.click(screen.getByRole("button", { name: "3D schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss · main schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss · main schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "3D · main schließen" }));
   expect(screen.getByText("Keine View geöffnet.")).toBeInTheDocument();
   const dialog = openStoreysAgain();
   click(dialog, "Darüber einfügen");
@@ -338,7 +338,7 @@ test("with all tabs closed, a new Storey brings its tab open and active; the clo
 
   // 3D stays closed as well: the only tab is the new floor plan.
   await waitFor(() =>
-    expect(centerTabs().map((tab) => tab.textContent)).toEqual(["Grundriss Neues Geschoss"]),
+    expect(centerTabs().map((tab) => tab.textContent)).toEqual(["Grundriss Neues Geschoss · main"]),
   );
   expect(selectedCenterTab()).toHaveTextContent("Grundriss Neues Geschoss");
 });
@@ -365,7 +365,7 @@ test("a blocked result keeps the popup open with the message and its list", asyn
     ["Neues Geschoss", "3.000", "3.000"],
     ["Erdgeschoss", "0.000", "3.000"],
   ]);
-  expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss · main"]);
 });
 
 test("„Abbrechen“ and Escape close the popup without a change", async () => {
@@ -385,7 +385,7 @@ test("„Abbrechen“ and Escape close the popup without a change", async () => 
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(changeStoreys).not.toHaveBeenCalled();
-  expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss · main"]);
 });
 
 test("renaming a Storey and typing a new elevation send them with changeStoreys, the elevation rounded to millimetres", async () => {
@@ -408,7 +408,7 @@ test("renaming a Storey and typing a new elevation send them with changeStoreys,
     { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3.246 },
     { id: "storey-001", name: "Dachgeschoss", elevation: 3.246, height: 3 },
   ]);
-  expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Dachgeschoss"]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss · main", "Grundriss Dachgeschoss · main"]);
 });
 
 test("the name of a new row has the focus and is selected, so typing renames it at once", async () => {
@@ -571,7 +571,7 @@ test("OK after „Löschen“ sends the list without the row; accepted, the Stor
   const backend = backendWith(musterhaus({ upper: true }));
   const changeStoreys = vi.spyOn(backend, "changeStoreys");
   const dialog = await openStoreys(backend);
-  expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss"]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss · main", "Grundriss Obergeschoss · main"]);
 
   click(dialog, "Löschen");
   click(dialog, "OK");
@@ -580,19 +580,19 @@ test("OK after „Löschen“ sends the list without the row; accepted, the Stor
   expect(changeStoreys).toHaveBeenCalledExactlyOnceWith([
     { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
   ]);
-  expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss · main"]);
 });
 
 test("the tab of a deleted Storey that was closed does not come back", async () => {
   await openMusterhaus(backendWith(musterhaus({ upper: true })));
-  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Obergeschoss · main schließen" }));
   const dialog = openStoreysAgain();
 
   click(dialog, "Löschen");
   click(dialog, "OK");
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(tabs()).toEqual(["Grundriss Erdgeschoss"]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss · main"]);
   expect(selectedCenterTab()).toHaveTextContent("Grundriss Erdgeschoss");
 });
 
@@ -621,7 +621,7 @@ test("deleting a Storey with a wall on it is blocked: the popup stays open with 
   );
   expect(screen.getByRole("dialog", { name: "Geschosse" })).toBe(dialog);
   expect(rows(dialog)).toEqual([["Erdgeschoss", "0.000", "3.000"]]);
-  expect(tabs()).toEqual(["Grundriss Erdgeschoss", "Grundriss Obergeschoss"]);
+  expect(tabs()).toEqual(["Grundriss Erdgeschoss · main", "Grundriss Obergeschoss · main"]);
   const state = await backend.projectState();
   expect(state.status === "ok" && state.data.storeys.map((storey) => storey.id)).toEqual([
     "storey-ground",

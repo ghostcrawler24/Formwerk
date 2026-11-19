@@ -98,6 +98,7 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * cannot be hit.
  */
 export function FloorPlan({
+  label,
   storey,
   storeys,
   scene,
@@ -124,6 +125,8 @@ export function FloorPlan({
   seenBranches,
   onOverlaidChange,
 }: {
+  /** The name of the drawing; left out, the title of the floor plan of `storey`. */
+  label?: string;
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
   scene: StoreyScene;
@@ -304,7 +307,7 @@ export function FloorPlan({
         }}
       >
         <ViewportView
-          label={floorPlanTitle(storey)}
+          label={label ?? floorPlanTitle(storey)}
           scene={scene}
           underlay={sceneBelow}
           overlays={overlays}

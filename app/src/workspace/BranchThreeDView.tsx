@@ -10,7 +10,7 @@ import {
   type ViewportPointerStyle,
 } from "../viewport";
 import { ReadOnlyBand } from "./BranchFloorPlan";
-import { currentBranch, useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
+import { useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
 import { branchThreeDTitle } from "./BranchViews";
 import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
@@ -27,8 +27,9 @@ import "./BranchFloorPlan.css";
  * every `reload` and with every Model Commit. As the floor plan on a branch (see
  * `BranchFloorPlan`) it has the band „Nur lesbar: <branch>“ with the button „Zu <branch>
  * wechseln“ in its head (once switched, the 3D view of the current branch is shown), stays on
- * its branch and is dropped by the workspace once the branch is deleted, with the 3D view of
- * the current branch shown instead. A click selects like in the 3D view (Shift adds or takes
+ * its branch (shown as the 3D view of the current branch while its branch is current) and is
+ * dropped by the workspace once the branch is deleted, with the 3D view of the current branch
+ * shown instead. A click selects like in the 3D view (Shift adds or takes
  * out), shown highlighted and in the hint text; nothing changes the project, there is no
  * settings dialog and no Edit Action. Its selection is its own.
  *
@@ -58,7 +59,6 @@ export function BranchThreeDView({
   const backend = useBackend();
   const contract = useLayoutContract();
   const loadAgain = useBranchReload(reload);
-  const isCurrent = currentBranch(branches) === branch;
   useReturnWhenDeleted(branch, THREE_D_VIEW);
   const [loaded, setLoaded] = useState<AllStoreysScene | null>(null);
   // Why the core gives no 3D view, e.g. a branch deleted meanwhile.
@@ -94,7 +94,6 @@ export function BranchThreeDView({
       <ViewHead>
         <ReadOnlyBand
           branch={branch}
-          current={isCurrent}
           onSwitch={() =>
             requestBranchSwitch(branch, () => {
               if (loaded !== null) {

@@ -166,6 +166,6 @@ test("the overlays belong to the view and stay while another tab is shown; a vie
   expect(await offered()).toEqual(["main"]);
   expect(viewportContent(branchView)?.overlays).toEqual([]);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   await waitFor(async () => expect(viewportContent(await plan())?.overlays).toHaveLength(1));
 });

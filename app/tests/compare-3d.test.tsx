@@ -210,7 +210,7 @@ test("the Compare Mode of the 3D view is its own: the floor plan stays as it is"
   fireEvent.click(compareSwitch(view));
   await waitFor(() => expect(modelViewportContent(view)?.comparison).not.toBeNull());
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
 
   const shown = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(viewportContent(shown)?.comparison ?? null).toBeNull();

@@ -124,9 +124,9 @@ function useBranches(project: ProjectState) {
  * core refuses (Working Changes, nothing to merge, …) shows its message here instead. And
  * „Löschen“ (greyed out for the current branch and for `main`) deletes a branch; if it has
  * commits that stand in no other branch, the dialog {@link DELETE_BRANCH_DIALOG} asks first.
- * Before both, „View auf Branch öffnen“ (#385, greyed out for the current branch and a branch
- * without a commit) hands the branch to `onOpenView`, which registers a view on it and answers
- * with the ID of its tab, `null` without one; the tab is shown once it is there. A switch asked
+ * Before both, „View auf Branch öffnen“ (#385, greyed out for a branch without a commit) hands
+ * the branch to `onOpenView`, which registers a view fixed on it, the current one too, and
+ * answers with the ID of its tab, `null` without one; the tab is shown once it is there. A switch asked
  * for from elsewhere ({@link requestBranchSwitch}) takes the same way as one from the list.
  */
 export function GitBranches({
@@ -361,7 +361,7 @@ export function GitBranches({
             {
               id: "view",
               label: "View auf Branch öffnen",
-              disabled: menu.branch.current || menu.branch.commitId === null,
+              disabled: menu.branch.commitId === null,
               run: () => {
                 setOpen(false);
                 setOpenedView(onOpenView(menu.branch.name));

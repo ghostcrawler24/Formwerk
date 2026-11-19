@@ -47,7 +47,7 @@ function musterhausBackend(): MockBackendClient {
 async function openPlan(backend: MockBackendClient, tab = "Grundriss Erdgeschoss") {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
-  fireEvent.click(await screen.findByRole("tab", { name: tab }));
+  fireEvent.click(await screen.findByRole("tab", { name: `${tab} · main` }));
   const plan = screen.getByRole("img", { name: tab });
   await wallTool();
   return plan;

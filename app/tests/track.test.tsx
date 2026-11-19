@@ -311,7 +311,7 @@ test("switching the tab to 3D and back clears the kept points", async () => {
   vi.useRealTimers();
   fireEvent.click(topbar().getByRole("button", { name: "3D" }));
   await screen.findByRole("img", { name: "3D" });
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   const again = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   fireEvent.click(await findToolButton("Wand"));
   move(again, { x: 5, y: 0.1 });

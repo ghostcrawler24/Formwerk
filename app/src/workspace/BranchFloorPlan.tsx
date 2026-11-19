@@ -52,9 +52,9 @@ import "./BranchFloorPlan.css";
  * Model Commit (#393). The head of the view ({@link ViewHead}) holds the band „Nur lesbar:
  * <branch>“ with the button „Zu <branch> wechseln“, the switch of the list of branches with
  * its question about Working Changes (see {@link requestBranchSwitch}); once the switch took
- * place, the floor plan of the Storey on the now current branch is shown, and the view stays
- * on its branch, without the button (#393). Once the branch is deleted, the floor plan is shown
- * instead (the workspace drops the view).
+ * place, the floor plan of the Storey on the now current branch is shown, and the workspace
+ * shows the view on its branch as that floor plan while the branch is current (Story 22). Once
+ * the branch is deleted, the floor plan is shown instead (the workspace drops the view).
  *
  * The band also holds „Auswahl in <aktueller Branch> übernehmen“ (#389): the selection goes
  * to `takeOverFromBranch`, a change of the current branch like any other, whose answer goes to
@@ -104,7 +104,6 @@ export function BranchFloorPlan({
   const contract = useLayoutContract();
   const loadAgain = useBranchReload(reload);
   const target = currentBranch(branches);
-  const isCurrent = target === branch;
   useReturnWhenDeleted(branch, floorPlanId(storey.id));
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
   // Why the core gives no floor plan, e.g. a branch deleted meanwhile.
@@ -177,7 +176,6 @@ export function BranchFloorPlan({
       <ViewHead>
         <ReadOnlyBand
           branch={branch}
-          current={isCurrent}
           onSwitch={switchToBranch}
           takeOver={{ label: takeOverLabel, disabled: !selected, run: takeOver }}
         />
@@ -240,33 +238,24 @@ export function BranchFloorPlan({
 /**
  * The band of a view on a branch: „Nur lesbar: <branch>“, the button „Zu <branch> wechseln“
  * (`onSwitch`) and the button „Auswahl in <aktueller Branch> übernehmen“ (`takeOver`, greyed
- * out without a selection, #389). On the current branch (`current`, #393) the band says so,
- * with what the view leaves out, and has neither button (`takeOver` is optional then: the 3D
- * view has none).
+ * out without a selection, #389; the 3D view has none).
  */
 export function ReadOnlyBand({
   branch,
-  current,
   onSwitch,
   takeOver,
 }: {
   branch: string;
-  current: boolean;
   onSwitch: () => void;
   takeOver?: { label: string; disabled: boolean; run: () => void };
 }) {
   return (
     <div className="read-only-band" role="note">
-      <span className="read-only-band-text">
-        Nur lesbar: {branch}
-        {current && " (aktueller Branch, Stand des letzten Commits)"}
-      </span>
-      {!current && (
-        <button type="button" className="btn" onClick={onSwitch}>
-          Zu {branch} wechseln
-        </button>
-      )}
-      {!current && takeOver !== undefined && (
+      <span className="read-only-band-text">Nur lesbar: {branch}</span>
+      <button type="button" className="btn" onClick={onSwitch}>
+        Zu {branch} wechseln
+      </button>
+      {takeOver !== undefined && (
         <button type="button" className="btn" disabled={takeOver.disabled} onClick={takeOver.run}>
           {takeOver.label}
         </button>
