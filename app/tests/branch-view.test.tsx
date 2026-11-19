@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { viewportContent } from "../src/viewport";
 import {
   branchMenu,
@@ -12,7 +13,7 @@ import {
   switchToBranch,
 } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton, showOtherPanels, toolButton } from "./shellButtons";
+import { findToolButton, showAiTab, showOtherPanels, toolButton } from "./shellButtons";
 
 // Eine View auf einen anderen Model Branch (#385): „View auf Branch öffnen“ im Kontextmenü eines
 // Branch öffnet den Grundriss desselben Geschosses als eigenen Tab „Grundriss Erdgeschoss ·
@@ -240,6 +241,102 @@ test("*Suchen & Auswählen* selects in the view on another branch what it shows"
 
   await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["wall-001"]));
   expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");
+});
+
+/**
+ * Musterhaus with a window and a slab: wall-001 from (0, 0) to (6, 0) with window-001 at 1 m,
+ * 1.2 m wide, and slab-001 from (10, 0) to (14, 3), 0.25 m thick.
+ */
+function windowAndSlabBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
+  ]);
+  const outline: [number, number][] = [
+    [10, 0],
+    [14, 0],
+    [14, 3],
+    [10, 3],
+  ];
+  project.scenes = [
+    {
+      ...scene,
+      openings: [
+        {
+          entityId: "window-001",
+          hostId: "wall-001",
+          kind: "window",
+          centerDistance: 1,
+          width: 1.2,
+          bottom: 0.9,
+          top: 2.15,
+          ends: [
+            [0.4, 0],
+            [1.6, 0],
+          ],
+          exteriorSide: "left",
+          warning: false,
+          locked: false,
+          aiAccess: "free",
+        },
+      ],
+      slabs: [
+        {
+          entityId: "slab-001",
+          outline: outline.map((point) => ({ point, bulge: 0 })),
+          thickness: 0.25,
+          top: 0,
+        },
+      ],
+      meshes: [...scene.meshes, mockSlabMesh("slab-001", outline, 0, 0.25)],
+    },
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/** Selects `id` in the panel *Bauteile*, in the view shown. */
+async function selectInPanel(id: string): Promise<void> {
+  await showAiTab();
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+  fireEvent.click(await within(region).findByRole("button", { name: id }));
+}
+
+test("the infobox shows the values of a selected window or slab on the branch, only to look at", async () => {
+  const backend = windowAndSlabBackend();
+  const values = vi.spyOn(backend, "branchObjectParameters");
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  await createBranch("variante");
+  await expectCurrentBranch("variante");
+  const width = [{ key: "width", value: 1.5 }];
+  expect((await backend.changeObjectParameters(["window-001"], width)).status).toBe("ok");
+  const thickness = [{ key: "thickness", value: 0.3 }];
+  expect((await backend.changeObjectParameters(["slab-001"], thickness)).status).toBe("ok");
+  expect((await backend.modelCommit("Breiter, dicker", "")).status).toBe("ok");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+  await branchMenu("variante", "View auf Branch öffnen");
+  await findView();
+
+  await selectInPanel("window-001");
+
+  const shown = await within(infobox()).findByRole("textbox", { name: "Breite" });
+  // On variante window-001 is 1.5 m wide, on main 1.2 m.
+  await waitFor(() => expect(shown).toHaveValue("1.50"));
+  expect(shown).toHaveAttribute("readonly");
+  expect(values).toHaveBeenCalledWith("variante", ["window-001"]);
+
+  await selectInPanel("slab-001");
+
+  const slab = await within(infobox()).findByRole("textbox", { name: "Dicke" });
+  await waitFor(() => expect(slab).toHaveValue("0.30"));
+  expect(slab).toHaveAttribute("readonly");
 });
 
 test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable, beside the view that stays", async () => {

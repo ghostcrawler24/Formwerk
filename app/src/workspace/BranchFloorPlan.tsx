@@ -6,7 +6,6 @@ import type {
   ObjectParameter,
   ParameterDefinition,
   ProjectStorey,
-  SceneWall,
   StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -42,7 +41,9 @@ import { floorPlanId } from "./StoreySwitcher";
 import { TOOLS } from "./ToolRegistry";
 import { useUnits } from "./Units";
 import { ViewHead } from "./ViewHead";
+import { slabFields } from "./SlabInfobox";
 import { infoboxLengthFormat, wallFields } from "./WallInfobox";
+import { windowFields } from "./WindowInfobox";
 // The bar „Alles zeigen“ over the top right corner, as in every floor plan.
 import "./FloorPlan.css";
 import "./BranchFloorPlan.css";
@@ -68,8 +69,9 @@ import "./BranchFloorPlan.css";
  *
  * Of the tools only „Auswahl“ (a click or a rectangle) and „Messen“ work, with their keys Q and
  * M; the others stand greyed out in the toolbar and their keys do nothing, nor do Entf and the
- * Edit Actions but „Kopieren“. With exactly one wall selected, the infobox shows its values on
- * the branch (`branchObjectParameters`), every field read only. „Alles zeigen“ and Pos1 show
+ * Edit Actions but „Kopieren“. With exactly one component selected, the infobox shows its values
+ * on the branch (`branchObjectParameters`), every field read only (see
+ * {@link useBranchInfobox}); it has no settings dialog. „Alles zeigen“ and Pos1 show
  * the whole plan. While it is shown, its selection is the one `selectionTargets` hands to the
  * panels (#385, Story 11/12/24): *Suchen & Auswählen* selects there what the plan of the branch
  * shows, and a row of the panel *Änderungen* selects its component there and moves the plan to
@@ -156,7 +158,7 @@ export function BranchFloorPlan({
       }
     },
   );
-  useBranchWallInfobox({ branch, selection: tools.selection, walls: scene.walls });
+  useBranchInfobox({ branch, selection: tools.selection, scene });
   const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
@@ -405,43 +407,49 @@ function useReadOnlyTools({ scene, aids }: { scene: StoreyScene; aids: InputAids
 
 /**
  * The infobox of a view on the branch `branch` (#385) while the calling component is mounted:
- * with exactly one wall of `walls` selected, the fields of the infobox of a wall (see
- * {@link wallFields}) with its values on the branch, loaded anew for every new scene, each read
- * only with the note „Nur lesbar: <branch>“; otherwise nothing.
+ * with exactly one component of `scene` selected, a wall, a slab, a window or a door, the fields
+ * of the infobox of its kind (see {@link wallFields}, {@link slabFields}, {@link windowFields})
+ * with its values on the branch, loaded anew for every new scene, each read only with the note
+ * „Nur lesbar: <branch>“; otherwise nothing. The parameter list of the kind and the options of
+ * its choices are those of the open project, without previews: the core has none of a branch.
  */
-function useBranchWallInfobox({
+function useBranchInfobox({
   branch,
   selection,
-  walls,
+  scene,
 }: {
   branch: string;
   selection: Selection;
-  walls: readonly SceneWall[];
+  scene: StoreyScene;
 }): void {
   const backend = useBackend();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
-  const wall = walls.find((candidate) => candidate.entityId === selectedId);
-  const wallId = wall?.entityId ?? null;
+  const wall = scene.walls.find((candidate) => candidate.entityId === selectedId);
+  const slab = scene.slabs?.find((candidate) => candidate.entityId === selectedId);
+  const opening = scene.openings?.find((candidate) => candidate.entityId === selectedId);
+  const kind =
+    wall !== undefined ? "wall" : slab !== undefined ? "slab" : (opening?.kind ?? null);
+  const entityId = kind === null ? null : selectedId;
   const [loaded, setLoaded] = useState<{
-    readonly wallId: string;
+    readonly entityId: string;
     readonly parameters: readonly ParameterDefinition[];
     readonly values: readonly ObjectParameter[];
   } | null>(null);
   useEffect(() => {
-    if (wallId === null) {
+    if (entityId === null || kind === null) {
       return;
     }
     let current = true;
     void Promise.all([
-      backend.parameterList("wall"),
-      backend.branchObjectParameters(branch, [wallId]),
+      backend.parameterList(kind),
+      backend.branchObjectParameters(branch, [entityId]),
     ]).then(([parameters, values]) => {
       if (current) {
         setLoaded(
           parameters.status === "ok" && values.status === "ok"
-            ? { wallId, parameters: parameters.data, values: values.data }
+            ? { entityId, parameters: parameters.data, values: values.data }
             : null,
         );
       }
@@ -449,30 +457,34 @@ function useBranchWallInfobox({
     return () => {
       current = false;
     };
-  }, [backend, branch, wallId, walls]);
+  }, [backend, branch, entityId, kind, scene]);
   const note = `Nur lesbar: ${branch}`;
+  const shown = loaded !== null && loaded.entityId === entityId ? loaded : null;
   const fields =
-    wall === undefined || loaded === null || loaded.wallId !== wall.entityId
+    shown === null
       ? []
-      : wallFields(
-          {
-            thickness: wall.thickness,
-            height: wall.height,
-            parameters: loaded.parameters,
-            values: loaded.values,
-            attributes: null,
-          },
-          format,
-          { parameter: () => undefined, referenceSide: () => undefined },
-        ).map((field) => readOnly(field, note));
-  useInfobox(fields);
+      : wall !== undefined
+        ? wallFields(
+            { thickness: wall.thickness, height: wall.height, ...shown, attributes: null },
+            format,
+            { parameter: () => undefined, referenceSide: () => undefined },
+          )
+        : slab !== undefined
+          ? slabFields({ ...shown, thickness: slab.thickness, top: slab.top, attributes: null }, format, {
+              parameter: () => undefined,
+            })
+          : windowFields(shown.parameters, shown.values, format, () => undefined);
+  useInfobox(fields.map((field) => readOnly(field, note)));
 }
 
-/** `field` only to look at, with `note` as why; a choice without previews and symbols. */
+/**
+ * `field` only to look at, with `note` as why; a choice without previews and symbols, a value
+ * without „In Typ übernehmen“ and „Auf Typ zurücksetzen“.
+ */
 function readOnly(field: InfoboxField, note: string): InfoboxField {
   switch (field.kind) {
     case "length":
-      return { ...field, readOnly: true, note };
+      return { ...field, readOnly: true, note, override: undefined };
     case "cycle":
       return { ...field, readOnly: true };
     case "choice":
@@ -480,6 +492,7 @@ function readOnly(field: InfoboxField, note: string): InfoboxField {
         ...field,
         readOnly: true,
         note,
+        override: undefined,
         options: field.options.map(({ value, label }) => ({ value, label })),
       };
   }
