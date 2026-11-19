@@ -64,6 +64,9 @@ const VARIANT_COMMIT = "Wand 3,20 m, Fenster verschoben";
 const MAIN_COMMIT = "Wand 3,00 m";
 const MERGE_COMMIT = `Merge ${VARIANT} in ${MAIN}`;
 
+/** The refusal of the core for a Model Commit without a title (review of 19.11.2026). */
+const NO_TITLE = "Ein Model Commit braucht einen Titel.";
+
 /** The first entry of the list of the branch button (#376). */
 const NEW_BRANCH = "Neuer Branch…";
 
@@ -113,6 +116,9 @@ const ROW_MIDDLE = "15";
 const TARGET_VIEW = `${MAIN} (Ziel)`;
 const INCOMING_VIEW = `${VARIANT} (hereinkommend)`;
 const RESULT_VIEW = "Ergebnis";
+
+/** The Storey of the floor plan the demo draws in, the only one of a new project. */
+const SHOWN_STOREY = "Erdgeschoss";
 
 let temporary = "";
 let projectFolder = "";
@@ -182,11 +188,12 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
     expectNear(centreOfWindow(), DRAWN_CENTRE);
     expect(wallHeight()).toBeCloseTo(DRAWN_HEIGHT, 9);
 
-    // Without a title „Commit“ is greyed out and says why.
-    const commit = gitPanel().$("button.git-commit-button");
-    expect(await commit.isEnabled()).toBe(false);
-    expect(await commit.getAttribute("title")).toBe("Ein Model Commit braucht einen Titel.");
+    // Without a title the core makes no Model Commit and says why under „Commit“.
+    await gitPanel().$("button.git-commit-button").click();
+    await gitPanel().$(`p[role="alert"]=${NO_TITLE}`).waitForDisplayed();
+    expect(git("rev-list", "--all", "--count").trim()).toBe("0");
     await modelCommit(FIRST_COMMIT, FIRST_DESCRIPTION);
+    expect(await gitPanel().$('p[role="alert"]').isExisting()).toBe(false);
     expect(git("log", "--format=%s").trimEnd().split("\n")).toEqual([FIRST_COMMIT]);
     expect(git("log", "-1", "--format=%b")).toContain(FIRST_DESCRIPTION);
   });
@@ -274,15 +281,18 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
     expect(await mergePlan(`Grundriss ${RESULT_VIEW}`).isExisting()).toBe(false);
   });
 
-  await step(`the choice „Ansicht“ of the view ${INCOMING_VIEW} shows it in 3D and back as a floor plan; the other view stays`, async () => {
+  await step(`the choice „Ansicht“ of the view ${INCOMING_VIEW} starts on the Storey of the floor plan shown last, shows it in 3D and back as a floor plan; the other view stays`, async () => {
     const choice = mergeView(INCOMING_VIEW).$("select.merge-plan-view");
+    // Every view starts on the Storey of the floor plan shown last.
+    const shownStorey = await choice.getValue();
+    expect(await choice.$(`option[value="${shownStorey}"]`).getText()).toBe(SHOWN_STOREY);
+    expect(await mergeView(TARGET_VIEW).$("select.merge-plan-view").getValue()).toBe(shownStorey);
     await choice.selectByVisibleText("3D");
     await mergePlan(`3D ${INCOMING_VIEW}`).waitForDisplayed();
     expect(await mergePlan(`Grundriss ${INCOMING_VIEW}`).isExisting()).toBe(false);
     expect(await mergePlan(`Grundriss ${TARGET_VIEW}`).isDisplayed()).toBe(true);
 
-    // The first choice is the floor plan of the (only) Storey.
-    await choice.selectByIndex(0);
+    await choice.selectByAttribute("value", shownStorey);
     await mergePlan(`Grundriss ${INCOMING_VIEW}`).waitForDisplayed();
     expect(await mergePlan(`3D ${INCOMING_VIEW}`).isExisting()).toBe(false);
   });
