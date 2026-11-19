@@ -21,7 +21,7 @@ use support::{
 fn the_view_on_another_branch_shows_its_last_commit_without_a_checkout() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
     let files = project_files(folder.path());
 
     let scene = orchestrator
@@ -65,7 +65,7 @@ fn the_view_on_another_branch_shows_its_last_commit_without_a_checkout() {
 fn the_view_on_the_current_branch_shows_its_last_commit_without_the_working_changes() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
 
     let scene = orchestrator.branch_scene("main", "storey-ground").unwrap();
 
@@ -78,7 +78,7 @@ fn overlaid_branches_each_give_the_scene_of_their_own_commit_again_and_again() {
     // state of the project: the kept states of the branches must not mix them up.
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
     let files = project_files(folder.path());
 
     for _ in 0..3 {
@@ -133,7 +133,7 @@ fn a_view_needs_a_branch_with_a_commit_and_a_storey_of_its_state() {
 fn the_3d_view_of_a_branch_shows_its_last_commit_and_a_new_commit_gives_the_new_state() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
     let files = project_files(folder.path());
 
     let before = orchestrator.branch_model_scene("variante").unwrap();
@@ -171,7 +171,7 @@ fn the_3d_view_of_a_branch_shows_its_last_commit_and_a_new_commit_gives_the_new_
 fn the_comments_of_a_branch_are_those_of_its_last_commit() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
     orchestrator.model_commit("Dritte Wand", "").unwrap();
     orchestrator.switch_branch("variante", None).unwrap();
     orchestrator
@@ -202,7 +202,10 @@ fn the_comments_of_a_branch_are_those_of_its_last_commit() {
 /// (4, 3), both 2.8 m high, in its first Model Commit on main; the branch variante from there,
 /// with wall-001 3 m high and without wall-002, committed; back on main, wall-003 from (0, 6) to
 /// (4, 6) as a Working Change.
-fn two_branches(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orchestrator {
+fn variante_higher_without_wall_002(
+    user_data: &UserDataFolder,
+    folder: &ProjectFixture,
+) -> Orchestrator {
     hide_machine_git_configuration();
     let mut orchestrator = support::orchestrator_with(FakeEngine::new(), user_data);
     orchestrator.create_project(folder.path()).unwrap();

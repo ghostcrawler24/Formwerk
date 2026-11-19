@@ -27,7 +27,8 @@ use support::{
 fn a_merge_without_a_contradiction_ends_in_a_merge_commit_with_both_branches_as_parents() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, on_main, on_variante) = two_branches(&user_data, &folder);
+    let (mut orchestrator, on_main, on_variante) =
+        variante_thicker_main_higher(&user_data, &folder);
 
     let state = orchestrator.merge_start("variante").unwrap();
 
@@ -126,7 +127,7 @@ fn a_merge_without_a_contradiction_ends_in_a_merge_commit_with_both_branches_as_
 fn a_change_taken_back_in_step_one_leaves_the_common_state_of_that_wall_in_the_project() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    let (mut orchestrator, _, _) = variante_thicker_main_higher(&user_data, &folder);
     orchestrator.merge_start("variante").unwrap();
 
     // The height of main is taken back; the thickness of variante is taken.
@@ -157,7 +158,7 @@ fn a_change_taken_back_in_step_one_leaves_the_common_state_of_that_wall_in_the_p
 fn working_changes_block_the_start_of_a_merge() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    let (mut orchestrator, _, _) = variante_thicker_main_higher(&user_data, &folder);
     set_wall_parameter(&mut orchestrator, "height", 3.5);
 
     let error = orchestrator.merge_start("variante").unwrap_err();
@@ -175,7 +176,7 @@ fn working_changes_block_the_start_of_a_merge() {
 fn the_log_of_a_lapsed_ai_change_set_blocks_no_merge_and_comes_into_its_commit() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    let (mut orchestrator, _, _) = variante_thicker_main_higher(&user_data, &folder);
     let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
     orchestrator.add_ai_provider(
         "fake",
@@ -253,7 +254,7 @@ fn a_branch_without_a_commit_that_the_current_one_lacks_has_nothing_to_merge() {
 fn aborting_a_merge_leaves_the_project_folder_and_the_repository_as_they_were() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, on_main, _) = two_branches(&user_data, &folder);
+    let (mut orchestrator, on_main, _) = variante_thicker_main_higher(&user_data, &folder);
     let before = project_files(folder.path());
     orchestrator.merge_start("variante").unwrap();
     orchestrator.merge_keep_all().unwrap();
@@ -274,7 +275,7 @@ fn aborting_a_merge_leaves_the_project_folder_and_the_repository_as_they_were() 
 fn while_a_merge_runs_switching_and_a_second_merge_are_blocked_and_closing_aborts_it() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    let (mut orchestrator, _, _) = variante_thicker_main_higher(&user_data, &folder);
     orchestrator.merge_start("variante").unwrap();
 
     assert_eq!(
@@ -308,7 +309,7 @@ fn while_a_merge_runs_switching_and_a_second_merge_are_blocked_and_closing_abort
 fn a_change_in_the_current_branch_aborts_the_merge_with_a_notice() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    let (mut orchestrator, _, _) = variante_thicker_main_higher(&user_data, &folder);
     orchestrator.merge_start("variante").unwrap();
     orchestrator.merge_keep_all().unwrap();
 
@@ -350,7 +351,7 @@ fn a_change_in_the_current_branch_aborts_the_merge_with_a_notice() {
 fn finishing_a_merge_lets_an_open_ai_change_set_lapse_with_merge_abgeschlossen() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, _, _) = two_branches(&user_data, &folder);
+    let (mut orchestrator, _, _) = variante_thicker_main_higher(&user_data, &folder);
     let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
     orchestrator.add_ai_provider(
         "fake",
@@ -710,7 +711,7 @@ fn propose_wall_on(storey: &str) -> String {
 /// The project of [`committed_project_with_a_wall`] with the branch `variante`, where wall-001
 /// is 0.3 m thick, and `main`, where it is 3 m high, each committed; `main` is current. With
 /// the IDs of the last commits of `main` and `variante`.
-fn two_branches(
+fn variante_thicker_main_higher(
     user_data: &UserDataFolder,
     folder: &ProjectFixture,
 ) -> (Orchestrator, String, String) {

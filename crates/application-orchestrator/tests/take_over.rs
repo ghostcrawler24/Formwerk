@@ -23,7 +23,7 @@ fn taking_over_from_a_branch_is_one_undo_step_with_the_same_wall_replaced_and_a_
 {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
     let before = project_files(folder.path());
 
     let result = orchestrator
@@ -85,7 +85,7 @@ fn taking_over_from_a_branch_is_one_undo_step_with_the_same_wall_replaced_and_a_
 fn a_window_without_its_wall_is_not_taken_over() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
     let before = project_files(folder.path());
 
     let error = orchestrator
@@ -110,7 +110,7 @@ fn a_window_without_its_wall_is_not_taken_over() {
 fn copying_in_the_view_on_a_branch_and_pasting_gives_a_copy_with_a_new_id() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
     let before = project_files(folder.path());
 
     orchestrator
@@ -139,7 +139,10 @@ fn copying_in_the_view_on_a_branch_and_pasting_gives_a_copy_with_a_new_id() {
 /// (4, 3), both 2.8 m high, in its first Model Commit on main; the branch variante from there,
 /// with wall-001 3 m high and a new wall-003 from (0, 6) to (4, 6) with a window, committed;
 /// back on main, another wall-003 from (0, 9) to (4, 9), committed.
-fn two_branches(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orchestrator {
+fn variante_with_a_new_wall_and_window(
+    user_data: &UserDataFolder,
+    folder: &ProjectFixture,
+) -> Orchestrator {
     hide_machine_git_configuration();
     let mut orchestrator = support::orchestrator_with(FakeEngine::new(), user_data);
     orchestrator.create_project(folder.path()).unwrap();

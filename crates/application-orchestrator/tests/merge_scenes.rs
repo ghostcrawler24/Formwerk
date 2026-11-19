@@ -22,7 +22,7 @@ use support::{
 fn the_scenes_of_a_merge_mark_each_component_against_the_common_state_and_follow_the_answers() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_deletes_main_adds(&user_data, &folder);
     orchestrator.merge_start("variante").unwrap();
 
     let scenes = orchestrator.merge_scene("storey-ground").unwrap();
@@ -84,7 +84,7 @@ fn the_scenes_of_a_merge_mark_each_component_against_the_common_state_and_follow
 fn not_taken_a_deletion_of_the_incoming_branch_stands_as_in_the_common_state() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_deletes_main_adds(&user_data, &folder);
     orchestrator.merge_start("variante").unwrap();
     orchestrator.merge_keep_all().unwrap();
 
@@ -110,7 +110,7 @@ fn the_3d_scene_of_each_side_marks_each_component_against_the_common_state_and_f
 {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_deletes_main_adds(&user_data, &folder);
     orchestrator.merge_start("variante").unwrap();
     let side =
         |orchestrator: &mut Orchestrator, side| orchestrator.merge_model_scene(side).unwrap();
@@ -175,7 +175,7 @@ fn the_3d_scene_of_each_side_marks_each_component_against_the_common_state_and_f
 fn the_scenes_of_a_merge_need_a_running_merge_and_a_storey_of_the_target() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = two_branches(&user_data, &folder);
+    let mut orchestrator = variante_deletes_main_adds(&user_data, &folder);
 
     assert_eq!(
         orchestrator
@@ -205,7 +205,7 @@ fn the_scenes_of_a_merge_need_a_running_merge_and_a_storey_of_the_target() {
 /// (4, 3), both 2.8 m high, in its first Model Commit; then the branch `variante`, which deletes
 /// wall-002, and `main`, which makes wall-001 3 m high and adds wall-003 from (0, 6) to (4, 6),
 /// each committed; `main` is current.
-fn two_branches(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orchestrator {
+fn variante_deletes_main_adds(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orchestrator {
     hide_machine_git_configuration();
     let mut orchestrator = support::orchestrator_with(FakeEngine::new(), user_data);
     orchestrator.create_project(folder.path()).unwrap();
