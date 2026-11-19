@@ -115,20 +115,12 @@ export function Workspace({
       setLineWeights((weights) => new Map(weights).set(storeyId, lineWeight)),
     [],
   );
-  // The paper scale of each floor plan by Storey ID while its tab is open, kept here while it
+  // The paper scale of each floor plan by the ID of its tab while it is open, kept here while it
   // is not shown; not in the project (#193). Without an entry, 1:100; closing the tab drops it.
   const [paperScales, setPaperScales] = useState<ReadonlyMap<string, number>>(() => new Map());
   const setPaperScale = useCallback(
-    (storeyId: string, paperScale: number | null) =>
-      setPaperScales((current) => {
-        const next = new Map(current);
-        if (paperScale === null) {
-          next.delete(storeyId);
-        } else {
-          next.set(storeyId, paperScale);
-        }
-        return next;
-      }),
+    (viewId: string, paperScale: number) =>
+      setPaperScales((current) => new Map(current).set(viewId, paperScale)),
     [],
   );
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
@@ -179,18 +171,17 @@ export function Workspace({
       current = false;
     };
   }, [backend, project, merging]);
-  // The floor plans in the Compare Mode by Storey ID (#386), each switched for its tab and
-  // the session, not in the project, and the views on other branches by the ID of their tab
-  // (#394); their comparisons, anew after every change.
-  const [comparing, setComparing] = useState<ReadonlySet<string>>(() => new Set());
-  const setCompare = useCallback(
-    (storeyId: string, on: boolean) =>
-      setComparing((current) => {
+  // The views in the Compare Mode (#386, #390, #394) by the ID of their tab, each switched for
+  // its tab and the session, not in the project; their comparisons, anew after every change.
+  const [comparing, setComparingViews] = useState<ReadonlySet<string>>(() => new Set());
+  const setComparing = useCallback(
+    (viewId: string, on: boolean) =>
+      setComparingViews((current) => {
         const next = new Set(current);
         if (on) {
-          next.add(storeyId);
+          next.add(viewId);
         } else {
-          next.delete(storeyId);
+          next.delete(viewId);
         }
         return next;
       }),
@@ -237,17 +228,6 @@ export function Workspace({
     },
     [compareSettingsOf],
   );
-  const forgetCompareSettings = useCallback((viewId: string) => {
-    const without = <T,>(map: ReadonlyMap<string, T>) => {
-      const next = new Map(map);
-      next.delete(viewId);
-      return next;
-    };
-    setCompareBases(without);
-    setChangedOverlays(without);
-  }, []);
-  // The 3D view in the Compare Mode likewise (#390).
-  const [comparingThreeD, setComparingThreeD] = useState(false);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
   // The kind of the view shown last, for „View auf Branch öffnen“ (#393), and the branch of the
@@ -291,6 +271,17 @@ export function Workspace({
   // branches in the order they first appeared in one, for their colours. Both for the session.
   const [branchViews, setBranchViews] = useState<readonly BranchView[]>([]);
   const [seenBranches, setSeenBranches] = useState<readonly string[]>([]);
+  // A branch that appears in a view for the first time gets the next colour.
+  const seeBranches = useCallback(
+    (branches: readonly string[]) =>
+      setSeenBranches((seen) => {
+        const added = branches.filter(
+          (branch, index) => !seen.includes(branch) && branches.indexOf(branch) === index,
+        );
+        return added.length === 0 ? seen : [...seen, ...added];
+      }),
+    [],
+  );
   // The 3D views on branches (#393), by branch.
   const [branchThreeDs, setBranchThreeDs] = useState<readonly string[]>([]);
   const openBranchView = useCallback(
@@ -298,7 +289,7 @@ export function Workspace({
       // A view of the kind shown last: the 3D view on the branch when 3D is shown.
       if (shownKind === "3d") {
         setBranchThreeDs((open) => (open.includes(branch) ? open : [...open, branch]));
-        setSeenBranches((seen) => (seen.includes(branch) ? seen : [...seen, branch]));
+        seeBranches([branch]);
         return branchThreeDId(branch);
       }
       const storeyId = viewStorey(project.storeys, lastStoreyId);
@@ -309,88 +300,88 @@ export function Workspace({
       setBranchViews((views) =>
         views.some((open) => branchViewId(open) === branchViewId(view)) ? views : [...views, view],
       );
-      setSeenBranches((seen) => (seen.includes(branch) ? seen : [...seen, branch]));
+      seeBranches([branch]);
       return branchViewId(view);
     },
-    [project.storeys, lastStoreyId, shownKind],
+    [project.storeys, lastStoreyId, shownKind, seeBranches],
   );
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
   // kept here while the tab is not shown; not in the project. Closing the tab drops them.
   const [overlaid, setOverlaid] = useState<ReadonlyMap<string, readonly string[]>>(() => new Map());
-  const setOverlaidOf = useCallback((viewId: string, branches: readonly string[] | null) => {
-    setOverlaid((all) => {
-      const next = new Map(all);
-      if (branches === null || branches.length === 0) {
-        next.delete(viewId);
-      } else {
-        next.set(viewId, branches);
+  const setOverlaidOf = useCallback(
+    (viewId: string, branches: readonly string[]) => {
+      setOverlaid((all) => new Map(all).set(viewId, branches));
+      seeBranches(branches);
+    },
+    [seeBranches],
+  );
+  // Closing the tab of a view drops all that is kept for it: its paper scale, its Compare Mode
+  // and what its head chose for it, its overlaid branches, and a view on a branch itself.
+  const closeView = useCallback((viewId: string) => {
+    const without = <T,>(map: ReadonlyMap<string, T>): ReadonlyMap<string, T> => {
+      if (!map.has(viewId)) {
+        return map;
       }
+      const next = new Map(map);
+      next.delete(viewId);
+      return next;
+    };
+    setBranchViews((views) =>
+      views.some((view) => branchViewId(view) === viewId)
+        ? views.filter((view) => branchViewId(view) !== viewId)
+        : views,
+    );
+    setBranchThreeDs((open) =>
+      open.some((branch) => branchThreeDId(branch) === viewId)
+        ? open.filter((branch) => branchThreeDId(branch) !== viewId)
+        : open,
+    );
+    setComparingViews((current) => {
+      if (!current.has(viewId)) {
+        return current;
+      }
+      const next = new Set(current);
+      next.delete(viewId);
       return next;
     });
-    setSeenBranches((seen) => {
-      const added = (branches ?? []).filter((branch) => !seen.includes(branch));
-      return added.length === 0 ? seen : [...seen, ...added];
-    });
+    setCompareBases(without);
+    setChangedOverlays(without);
+    setOverlaid(without);
+    setPaperScales(without);
   }, []);
-  // Closing a view on a branch drops its overlays and ends its Compare Mode (#394).
-  const closeBranchView = useCallback(
-    (view: BranchView) => {
-      setBranchViews((views) => views.filter((open) => branchViewId(open) !== branchViewId(view)));
-      setOverlaidOf(branchViewId(view), null);
-      setCompare(branchViewId(view), false);
-      forgetCompareSettings(branchViewId(view));
-    },
-    [setOverlaidOf, setCompare, forgetCompareSettings],
-  );
-  const closeBranchThreeD = useCallback(
-    (branch: string) => {
-      setBranchThreeDs((open) => open.filter((name) => name !== branch));
-      setCompare(branchThreeDId(branch), false);
-      forgetCompareSettings(branchThreeDId(branch));
-    },
-    [setCompare, forgetCompareSettings],
-  );
   // The comparisons the floor plans in the Compare Mode ask for, with the base each chose: of a
   // Storey with the state now, of a view on another branch with that branch (#394).
   const compareRequests = useMemo(
     (): CompareRequest[] =>
-      [...comparing].flatMap((key): CompareRequest[] => {
-        const view = branchViews.find((open) => branchViewId(open) === key);
-        if (view !== undefined) {
-          return [
-            {
-              key,
-              storeyId: view.storeyId,
-              base: compareBases.get(key) ?? LAST_COMMIT,
-              branch: view.branch,
-            },
-          ];
-        }
-        return project.storeys.some((storey) => storey.id === key)
-          ? [{ key, storeyId: key, base: compareBases.get(floorPlanId(key)) ?? LAST_COMMIT, branch: null }]
-          : [];
-      }),
+      [
+        ...project.storeys.map((storey) => ({
+          key: floorPlanId(storey.id),
+          storeyId: storey.id,
+          branch: null,
+        })),
+        ...branchViews.map((view) => ({
+          key: branchViewId(view),
+          storeyId: view.storeyId,
+          branch: view.branch,
+        })),
+      ]
+        .filter(({ key }) => comparing.has(key))
+        .map((request) => ({ ...request, base: compareBases.get(request.key) ?? LAST_COMMIT })),
     [comparing, branchViews, compareBases, project.storeys],
   );
   const comparisons = useComparisons(project, compareRequests);
   // Those of the 3D view and of the 3D views on branches (#393), by the ID of their tab.
   const modelRequests = useMemo(
-    (): ModelCompareRequest[] => [
-      ...(comparingThreeD
-        ? [{ key: THREE_D_VIEW, base: compareBases.get(THREE_D_VIEW) ?? LAST_COMMIT, branch: null }]
-        : []),
-      ...branchThreeDs
-        .filter((branch) => comparing.has(branchThreeDId(branch)))
-        .map((branch) => ({
-          key: branchThreeDId(branch),
-          base: compareBases.get(branchThreeDId(branch)) ?? LAST_COMMIT,
-          branch,
-        })),
-    ],
-    [comparingThreeD, branchThreeDs, comparing, compareBases],
+    (): ModelCompareRequest[] =>
+      [
+        { key: THREE_D_VIEW, branch: null },
+        ...branchThreeDs.map((branch) => ({ key: branchThreeDId(branch), branch })),
+      ]
+        .filter(({ key }) => comparing.has(key))
+        .map((request) => ({ ...request, base: compareBases.get(request.key) ?? LAST_COMMIT })),
+    [branchThreeDs, comparing, compareBases],
   );
   const modelComparisons = useModelComparisons(project, modelRequests);
-  const modelComparison = modelComparisons.get(THREE_D_VIEW) ?? null;
   // „Mit aktuellem Stand vergleichen“ in the history (#394): the floor plan shown last (else
   // that of the Erdgeschoss) compares with the commit; answers with the ID of its tab.
   const compareWithCommit = useCallback(
@@ -401,26 +392,29 @@ export function Workspace({
       }
       const viewId = floorPlanId(storeyId);
       setCompareBases((bases) => new Map(bases).set(viewId, { kind: "commit", id: commitId }));
-      setCompare(storeyId, true);
+      setComparing(viewId, true);
       return viewId;
     },
-    [project.storeys, lastStoreyId, setCompare],
+    [project.storeys, lastStoreyId, setComparing],
   );
   // The views on a branch that is deleted go back to the current branch, with a note (#393);
   // the one shown opens the view of the current branch itself.
   useEffect(
     () =>
       onBranchDeleted((name) => {
-        if (!branchViews.some((view) => view.branch === name) && !branchThreeDs.includes(name)) {
+        const gone = [
+          ...branchViews.filter((view) => view.branch === name).map(branchViewId),
+          ...branchThreeDs.filter((branch) => branch === name).map(branchThreeDId),
+        ];
+        if (gone.length === 0) {
           return;
         }
-        branchViews.filter((view) => view.branch === name).forEach(closeBranchView);
-        closeBranchThreeD(name);
+        gone.forEach(closeView);
         showToast(
           `Der Branch „${name}“ wurde gelöscht. Die View zeigt wieder den aktuellen Branch.`,
         );
       }),
-    [branchViews, branchThreeDs, closeBranchView, closeBranchThreeD, showToast],
+    [branchViews, branchThreeDs, closeView, showToast],
   );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
@@ -494,22 +488,17 @@ export function Workspace({
         branchThreeDs,
         seenBranches,
         openBranchView,
-        closeBranchView,
-        closeBranchThreeD,
+        closeView,
         comparing,
-        setCompare,
+        setComparing,
         comparisons,
         shownThread,
         showThread,
-        comparingThreeD,
-        setComparingThreeD,
-        modelComparison,
         modelComparisons,
         overlaid,
         setOverlaidOf,
         compareSettingsOf,
         setCompareSettings,
-        forgetCompareSettings,
         compareWithCommit,
       }),
     [
@@ -544,21 +533,17 @@ export function Workspace({
       branchThreeDs,
       seenBranches,
       openBranchView,
-      closeBranchView,
-      closeBranchThreeD,
+      closeView,
       comparing,
-      setCompare,
+      setComparing,
       comparisons,
       shownThread,
       showThread,
-      comparingThreeD,
-      modelComparison,
       modelComparisons,
       overlaid,
       setOverlaidOf,
       compareSettingsOf,
       setCompareSettings,
-      forgetCompareSettings,
       compareWithCommit,
     ],
   );
@@ -597,25 +582,23 @@ export function Workspace({
  * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
  * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
  * it is drawn with through `choosePenSet` (#185). `paperScales` is the paper scale of each
- * floor plan by Storey ID, which it changes with `setPaperScale` and which closing its tab
- * drops (`null`, #193). `merge` is the merge that runs (#363), with its list in the tab
+ * floor plan by the ID of its tab, which it changes with `setPaperScale` (#193). `merge` is
+ * the merge that runs (#363), with its list in the tab
  * „Merge“ of the left panel and its views in the tab „Merge“ in the middle while it runs (#377),
  * which share `mergeSelection`; `setMerge` takes its state after every answer, `null` once it
  * is finished or aborted; `abortMerge` aborts it in the core too. `branchViews` are the views on
  * other Model Branches (#385), each a tab after the floor plans with the colour of its branch
  * from `seenBranches`, and `branchThreeDs` the branches with a 3D view (#393); the panel Git
- * opens a view of the kind shown last with `openBranchView`, and closing its tab drops it
- * (`closeBranchView`, `closeBranchThreeD`); the view stays after a switch to its branch.
+ * opens a view of the kind shown last with `openBranchView`; the view stays after a switch to
+ * its branch. Closing the tab of any view hands its ID to `closeView`, which drops all that is
+ * kept for it (paper scale, Compare Mode, overlays, a view on a branch itself).
  * `viewShown` hears which view is shown, and `shownBranch` is the branch of the view only to
  * look at that is shown (`null` otherwise), whose comments the panel „Kommentare“ lists.
- * `comparing` are the floor
- * plans in the Compare Mode by Storey ID (#386), which each switches with `setCompare`, and
- * `comparisons` their comparisons; `comparingThreeD` is the same for the tab 3D (#390), switched
- * with `setComparingThreeD`, `modelComparison` its comparison; while one view is in the Compare
- * Mode, the panel „Änderungen“ is there. A view on another branch is in `comparing` by the ID
- * of its tab, its comparison in `comparisons` likewise (#394). `compareSettingsOf` gives what
- * a view, by the ID of its tab, chose in its head (base, „Geändert violett“), which it changes
- * with `setCompareSettings`; closing its tab forgets it (`forgetCompareSettings`).
+ * `comparing` are the views in the Compare Mode by the ID of their tab (#386, #390, #394), which
+ * each switches with `setComparing`; `comparisons` are the comparisons of the floor plans and
+ * `modelComparisons` those of the 3D views, likewise by the ID of their tab; while one view is
+ * in the Compare Mode, the panel „Änderungen“ is there. `compareSettingsOf` gives what a view
+ * chose in its head (base, „Geändert violett“), which it changes with `setCompareSettings`.
  * `compareWithCommit` puts a floor plan into the Compare Mode against a commit of the history.
  */
 function workspaceRegistrations({
@@ -653,22 +636,17 @@ function workspaceRegistrations({
   branchThreeDs,
   seenBranches,
   openBranchView,
-  closeBranchView,
-  closeBranchThreeD,
+  closeView,
   comparing,
-  setCompare,
+  setComparing,
   comparisons,
   shownThread,
   showThread,
-  comparingThreeD,
-  setComparingThreeD,
-  modelComparison,
   modelComparisons,
   overlaid,
   setOverlaidOf,
   compareSettingsOf,
   setCompareSettings,
-  forgetCompareSettings,
   compareWithCommit,
 }: {
   project: ProjectState;
@@ -696,7 +674,7 @@ function workspaceRegistrations({
   renovationFilter: RenovationFilter;
   chooseRenovationFilter: (filter: RenovationFilter) => void;
   paperScales: ReadonlyMap<string, number>;
-  setPaperScale: (storeyId: string, paperScale: number | null) => void;
+  setPaperScale: (viewId: string, paperScale: number) => void;
   componentListPlacement: ComponentListPlacement;
   merge: MergeState | null;
   mergeSelection: MergeSelection;
@@ -706,24 +684,19 @@ function workspaceRegistrations({
   branchThreeDs: readonly string[];
   seenBranches: readonly string[];
   openBranchView: (branch: string) => string | null;
-  closeBranchView: (view: BranchView) => void;
-  closeBranchThreeD: (branch: string) => void;
+  closeView: (viewId: string) => void;
   comparing: ReadonlySet<string>;
-  setCompare: (storeyId: string, on: boolean) => void;
+  setComparing: (viewId: string, on: boolean) => void;
   comparisons: ReadonlyMap<string, CompareScene & Compared>;
   /** The thread the panel Kommentare shows (#388); `showThread` sets it. */
   shownThread: { threadId: string; signal: number } | null;
   showThread: (threadId: string) => void;
-  comparingThreeD: boolean;
-  setComparingThreeD: (on: boolean) => void;
-  modelComparison: (CompareModelScene & Compared) | null;
-  /** The comparisons of the 3D views on branches by the ID of their tab (#394). */
+  /** The comparisons of the 3D views by the ID of their tab (#390, #394). */
   modelComparisons: ReadonlyMap<string, CompareModelScene & Compared>;
   overlaid: ReadonlyMap<string, readonly string[]>;
-  setOverlaidOf: (viewId: string, branches: readonly string[] | null) => void;
+  setOverlaidOf: (viewId: string, branches: readonly string[]) => void;
   compareSettingsOf: (viewId: string) => CompareSettings;
   setCompareSettings: (viewId: string, settings: CompareSettings) => void;
-  forgetCompareSettings: (viewId: string) => void;
   compareWithCommit: (commitId: string) => string | null;
 }): Registration[] {
   return [
@@ -756,12 +729,7 @@ function workspaceRegistrations({
         place: "center",
         // Closing the tab drops its paper scale and ends its Compare Mode (#386) and its
         // overlaid branches (#392).
-        onClose: () => {
-          setPaperScale(storey.id, null);
-          setCompare(storey.id, false);
-          setOverlaidOf(floorPlanId(storey.id), null);
-          forgetCompareSettings(floorPlanId(storey.id));
-        },
+        onClose: () => closeView(floorPlanId(storey.id)),
         component: (
           <FloorPlanTab id={floorPlanId(storey.id)} onShown={viewSwitch.floorPlanShown}>
             <FloorPlan
@@ -783,11 +751,11 @@ function workspaceRegistrations({
               onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
               renovationFilter={renovationFilter}
               onRenovationFilterChange={chooseRenovationFilter}
-              paperScale={paperScales.get(storey.id) ?? DEFAULT_PAPER_SCALE}
-              onPaperScaleChange={(paperScale) => setPaperScale(storey.id, paperScale)}
-              comparing={comparing.has(storey.id)}
-              comparison={comparisons.get(storey.id) ?? null}
-              onCompareChange={(on) => setCompare(storey.id, on)}
+              paperScale={paperScales.get(floorPlanId(storey.id)) ?? DEFAULT_PAPER_SCALE}
+              onPaperScaleChange={(paperScale) => setPaperScale(floorPlanId(storey.id), paperScale)}
+              comparing={comparing.has(floorPlanId(storey.id))}
+              comparison={comparisons.get(floorPlanId(storey.id)) ?? null}
+              onCompareChange={(on) => setComparing(floorPlanId(storey.id), on)}
               project={project}
               onShowThread={showThread}
               overlaid={overlaid.get(floorPlanId(storey.id)) ?? NO_BRANCHES}
@@ -813,7 +781,7 @@ function workspaceRegistrations({
               title: branchViewTitle(storey, view.branch),
               place: "center",
               accent: branchColour(seenBranches, view.branch),
-              onClose: () => closeBranchView(view),
+              onClose: () => closeView(branchViewId(view)),
               component: (
                 <ShownView kind="floor-plan" branch={view.branch} onShown={viewShown}>
                   <BranchFloorPlan
@@ -827,7 +795,7 @@ function workspaceRegistrations({
                     onOverlaidChange={(branches) => setOverlaidOf(branchViewId(view), branches)}
                     comparing={comparing.has(branchViewId(view))}
                     comparison={comparisons.get(branchViewId(view)) ?? null}
-                    onCompareChange={(on) => setCompare(branchViewId(view), on)}
+                    onCompareChange={(on) => setComparing(branchViewId(view), on)}
                     compareSettings={compareSettingsOf(branchViewId(view))}
                     onCompareSettingsChange={(settings) =>
                       setCompareSettings(branchViewId(view), settings)
@@ -845,7 +813,7 @@ function workspaceRegistrations({
         title: branchThreeDTitle(branch),
         place: "center",
         accent: branchColour(seenBranches, branch),
-        onClose: () => closeBranchThreeD(branch),
+        onClose: () => closeView(branchThreeDId(branch)),
         component: (
           <ShownView kind="3d" branch={branch} onShown={viewShown}>
             <BranchThreeDView
@@ -855,7 +823,7 @@ function workspaceRegistrations({
               compareColors={inputAids.environment.compareColors}
               comparing={comparing.has(branchThreeDId(branch))}
               comparison={modelComparisons.get(branchThreeDId(branch)) ?? null}
-              onCompareChange={(on) => setCompare(branchThreeDId(branch), on)}
+              onCompareChange={(on) => setComparing(branchThreeDId(branch), on)}
               compareSettings={compareSettingsOf(branchThreeDId(branch))}
               onCompareSettingsChange={(settings) =>
                 setCompareSettings(branchThreeDId(branch), settings)
@@ -890,10 +858,7 @@ function workspaceRegistrations({
       title: THREE_D_TITLE,
       place: "center",
       // Closing the tab ends its Compare Mode (#390), as that of a floor plan.
-      onClose: () => {
-        setComparingThreeD(false);
-        forgetCompareSettings(THREE_D_VIEW);
-      },
+      onClose: () => closeView(THREE_D_VIEW),
       component: (
         <ShownView kind="3d" branch={null} onShown={viewShown}>
           <ThreeDView
@@ -909,9 +874,9 @@ function workspaceRegistrations({
             marked={markedInThreeD}
             onRemoveMarquee={removeThreeDMarquee}
             compareColors={inputAids.environment.compareColors}
-            comparing={comparingThreeD}
-            comparison={modelComparison}
-            onCompareChange={setComparingThreeD}
+            comparing={comparing.has(THREE_D_VIEW)}
+            comparison={modelComparisons.get(THREE_D_VIEW) ?? null}
+            onCompareChange={(on) => setComparing(THREE_D_VIEW, on)}
             compareSettings={compareSettingsOf(THREE_D_VIEW)}
             onCompareSettingsChange={(settings) => setCompareSettings(THREE_D_VIEW, settings)}
           />
@@ -919,7 +884,7 @@ function workspaceRegistrations({
       ),
     },
     // The panel „Änderungen“ while a floor plan is in the Compare Mode (#386).
-    ...(comparing.size === 0 && !comparingThreeD
+    ...(comparing.size === 0
       ? []
       : [
           {
@@ -930,7 +895,9 @@ function workspaceRegistrations({
             component: (
               <ChangesPanel
                 comparisons={comparisons}
-                model={modelComparison ?? modelComparisons.values().next().value ?? null}
+                model={
+                  modelComparisons.get(THREE_D_VIEW) ?? modelComparisons.values().next().value ?? null
+                }
                 targets={selectionTargets}
               />
             ),
