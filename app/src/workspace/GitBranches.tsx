@@ -1,4 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 import type {
   MergeState,
@@ -8,6 +16,8 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialog, useDialogFor, useLayoutContract } from "../layout/contract";
+import { Icon } from "../layout/icons";
+import { useDismiss } from "../layout/useDismiss";
 import { ContextMenu } from "./ContextMenu";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 
@@ -22,6 +32,19 @@ export const DELETE_BRANCH_DIALOG = "delete-branch";
 
 /** The branch that is never deleted, as in the core. */
 const MAIN_BRANCH = "main";
+
+/** The text of the first entry of the list of branches (#376). */
+const NEW_BRANCH = "Neuer Branch…";
+
+const listOpeners = new Set<() => void>();
+
+/**
+ * Folds out the list of the branch button in the panel Git (#376), e.g. from the branch in the
+ * status bar; the panel must be shown for it to be seen.
+ */
+export function openBranchList(): void {
+  listOpeners.forEach((open) => open());
+}
 
 /** What a list of branches shows: nothing yet, the core's message, or the branches. */
 type Loaded =
@@ -58,24 +81,25 @@ function useBranches(project: ProjectState) {
 }
 
 /**
- * The part „Branches“ of the panel „Git“ (#360): the Model Branches of the project by name,
- * the current one marked (`aria-current`). „Neuer Branch…“ opens the dialog
- * {@link NEW_BRANCH_DIALOG}, which creates one from the current state; it becomes the current
- * one. The context menu of a branch offers „Wechseln“ (greyed out for the current one): the
- * core loads the project from the other branch, which `onChanged` hands to the workspace, so
- * the plans, 3D and every panel show it. Working Changes do not block it for good (#361): the
- * dialog {@link SWITCH_CHANGES_DIALOG} asks what to do with them, „Erst committen…“ (the dialog
- * „Model Commit“, then the switch), „Verwerfen und wechseln“ (after one more question) or
- * „Abbrechen“. When the core does not switch for another reason, its message stands in the
- * part until the next try. „Löschen“ (greyed out for the current branch and for `main`) deletes
- * a branch; if it has commits that stand in no other branch, the dialog
- * {@link DELETE_BRANCH_DIALOG} asks first.
+ * The branch button at the top of the panel „Git“ (#360, #376): „⎇ <aktueller Branch> ▾“; a
+ * click on it (or {@link openBranchList}) folds out a compact list of the Model Branches like
+ * the Quick Pick of VS Code ({@link BranchList}): first „Neuer Branch…“, which opens the dialog
+ * {@link NEW_BRANCH_DIALOG} that creates one from the current state (it becomes the current
+ * one), then the branches by name, the current one marked (`aria-current`). A click on another
+ * branch switches to it: the core loads the project from that branch, which `onChanged` hands
+ * to the workspace, so the plans, 3D and every panel show it. Working Changes do not block it
+ * for good (#361): the dialog {@link SWITCH_CHANGES_DIALOG} asks what to do with them, „Erst
+ * committen…“ (the dialog „Model Commit“, then the switch), „Verwerfen und wechseln“ (after one
+ * more question) or „Abbrechen“. When the core does not switch for another reason, its message
+ * stands under the button until the next try.
  *
- * „In <aktuell> mergen“ (#363, greyed out for the current branch) starts the merge of the
- * branch into the current one: its state goes to `onMergeStarted`, which registers its list in
- * the tab „Merge“ of the left panel and its views in the tab „Merge“ in the middle (#377), and
- * these show themselves. A merge the core refuses (Working Changes, nothing to merge, …) shows
- * its message here instead.
+ * The context menu of a branch in the list offers „In <aktuell> mergen“ (#363, greyed out for
+ * the current branch), which starts the merge of the branch into the current one: its state
+ * goes to `onMergeStarted`, which registers its list in the tab „Merge“ of the left panel and
+ * its views in the tab „Merge“ in the middle (#377), and these show themselves; a merge the
+ * core refuses (Working Changes, nothing to merge, …) shows its message here instead. And
+ * „Löschen“ (greyed out for the current branch and for `main`) deletes a branch; if it has
+ * commits that stand in no other branch, the dialog {@link DELETE_BRANCH_DIALOG} asks first.
  */
 export function GitBranches({
   project,
@@ -204,42 +228,68 @@ export function GitBranches({
   const current =
     loaded.kind === "loaded" ? loaded.branches.find((branch) => branch.current) : undefined;
 
+  // The list folded out under the button.
+  const [open, setOpen] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const unfold = () => setOpen(true);
+    listOpeners.add(unfold);
+    return () => void listOpeners.delete(unfold);
+  }, []);
+  const fold = useCallback(() => setOpen(false), []);
+  // A pointer beside the button and the list folds it in; the context menu of a branch stands
+  // in it, so it counts as part of it.
+  useDismiss(open, bar, fold, { escape: false });
+
+  function choose(branch: ModelBranch | null) {
+    setOpen(false);
+    if (branch === null) {
+      contract.openDialog(NEW_BRANCH_DIALOG);
+    } else if (branch.current) {
+      button.current?.focus();
+    } else {
+      void switchTo(branch.name);
+    }
+  }
+
   return (
-    <>
+    <div ref={bar} className="git-branch-bar">
       {loaded.kind === "failed" ? <p className="git-message">{loaded.message}</p> : null}
       {loaded.kind === "loaded" ? (
-        <ul className="git-branches" aria-label="Branches">
-          {loaded.branches.map((branch) => (
-            <li key={branch.name}>
-              <button
-                type="button"
-                className="git-branch"
-                aria-current={branch.current ? "true" : undefined}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setMenu({ x: event.clientX, y: event.clientY, branch });
-                }}
-              >
-                {branch.name}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <button
+          ref={button}
+          type="button"
+          className="git-branch-button"
+          aria-label={`Aktueller Branch: ${current?.name ?? "keiner"}`}
+          title="Branch wechseln oder anlegen"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((shown) => !shown)}
+        >
+          <Icon name="git" size={14} />
+          <span className="git-branch-name">{current?.name ?? "kein Branch"}</span>
+          <span className="git-branch-chevron" aria-hidden="true">
+            ▾
+          </span>
+        </button>
+      ) : null}
+      {open && loaded.kind === "loaded" ? (
+        <BranchList
+          branches={loaded.branches}
+          onChoose={choose}
+          onMenu={(x, y, branch) => setMenu({ x, y, branch })}
+          onFold={() => {
+            setOpen(false);
+            button.current?.focus();
+          }}
+        />
       ) : null}
       {refusal === null ? null : (
         <p className="git-message git-refusal" role="alert">
           {refusal}
         </p>
       )}
-      <div className="git-actions">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => contract.openDialog(NEW_BRANCH_DIALOG)}
-        >
-          Neuer Branch…
-        </button>
-      </div>
       {menu === null ? null : (
         <ContextMenu
           x={menu.x}
@@ -247,28 +297,135 @@ export function GitBranches({
           label={`Branch ${menu.branch.name}`}
           items={[
             {
-              id: "switch",
-              label: "Wechseln",
-              disabled: menu.branch.current,
-              run: () => void switchTo(menu.branch.name),
-            },
-            {
               id: "merge",
               label: `In ${current?.name ?? "den aktuellen Branch"} mergen`,
               disabled: menu.branch.current,
-              run: () => void mergeIntoCurrent(menu.branch.name),
+              run: () => {
+                setOpen(false);
+                void mergeIntoCurrent(menu.branch.name);
+              },
             },
             {
               id: "delete",
               label: "Löschen",
               disabled: menu.branch.current || menu.branch.name === MAIN_BRANCH,
-              run: () => void tryDelete(menu.branch.name),
+              run: () => {
+                setOpen(false);
+                void tryDelete(menu.branch.name);
+              },
             },
           ]}
           onClose={() => setMenu(null)}
         />
       )}
-    </>
+    </div>
+  );
+}
+
+/**
+ * The list of the branch button (#376), like the Quick Pick of VS Code: „Neuer Branch…“, then
+ * `branches`, the current one marked. It takes the focus, on the current branch at first; the
+ * arrow keys, Home and End move through it, Enter or Space or a click choose (`onChoose`,
+ * `null` for „Neuer Branch…“), Escape folds it in (`onFold`), and the context menu of a branch
+ * (right click, the menu key or Shift+F10) goes to `onMenu` with the point to open it at.
+ * Every key stays in the list, so no shortcut of a view acts on it.
+ */
+function BranchList({
+  branches,
+  onChoose,
+  onMenu,
+  onFold,
+}: {
+  branches: readonly ModelBranch[];
+  onChoose: (branch: ModelBranch | null) => void;
+  onMenu: (x: number, y: number, branch: ModelBranch) => void;
+  onFold: () => void;
+}) {
+  const listId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const entries: readonly (ModelBranch | null)[] = [null, ...branches];
+  // The entry the keyboard is on: the current branch at first, „Neuer Branch…“ without one.
+  const [active, setActive] = useState(() => branches.findIndex((branch) => branch.current) + 1);
+  const optionId = (index: number) => `${listId}-${index}`;
+
+  useEffect(() => {
+    list.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    // jsdom has no scrolling.
+    document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [listId, active]);
+
+  /** The context menu of the entry `index` below it, if it is a branch. */
+  function menuAt(index: number) {
+    const branch = entries[index];
+    const option = document.getElementById(optionId(index));
+    if (branch !== null && branch !== undefined && option !== null) {
+      const place = option.getBoundingClientRect();
+      onMenu(place.left, place.bottom, branch);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    event.stopPropagation();
+    const last = entries.length - 1;
+    const moves: Readonly<Record<string, number>> = {
+      ArrowDown: Math.min(active + 1, last),
+      ArrowUp: Math.max(active - 1, 0),
+      Home: 0,
+      End: last,
+    };
+    if (event.key in moves) {
+      setActive(moves[event.key]);
+    } else if (event.key === "Enter" || event.key === " ") {
+      const entry = entries[active];
+      if (entry !== undefined) {
+        onChoose(entry);
+      }
+    } else if (event.key === "Escape") {
+      onFold();
+    } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      menuAt(active);
+    } else {
+      // Tab moves the focus on as ever.
+      return;
+    }
+    event.preventDefault();
+  }
+
+  return (
+    <ul
+      ref={list}
+      className="git-branch-list"
+      role="listbox"
+      aria-label="Branches"
+      tabIndex={-1}
+      aria-activedescendant={optionId(active)}
+      onKeyDown={onKeyDown}
+    >
+      {entries.map((branch, index) => (
+        <li
+          key={branch?.name ?? ""}
+          id={optionId(index)}
+          role="option"
+          aria-selected={index === active}
+          aria-current={branch?.current === true ? "true" : undefined}
+          className={index === active ? "git-branch-option active" : "git-branch-option"}
+          onPointerMove={() => setActive(index)}
+          onClick={() => onChoose(branch)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            if (branch !== null) {
+              setActive(index);
+              onMenu(event.clientX, event.clientY, branch);
+            }
+          }}
+        >
+          {branch === null ? NEW_BRANCH : branch.name}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -505,8 +662,9 @@ export function NewBranchDialog({
 
 /**
  * The current branch in the status bar (#360): a button with its name that shows the panel
- * „Git“ (`panel`). It loads anew with every new `project`; without a current branch (a
- * repository on no branch) or before the answer it shows nothing.
+ * „Git“ (`panel`) with the list of its branch button folded out (#376), the same list. It
+ * loads anew with every new `project`; without a current branch (a repository on no branch) or
+ * before the answer it shows nothing.
  */
 export function CurrentBranchButton({ project, panel }: { project: ProjectState; panel: string }) {
   const contract = useLayoutContract();
@@ -521,8 +679,12 @@ export function CurrentBranchButton({ project, panel }: { project: ProjectState;
       type="button"
       className="statusbar-branch"
       aria-label={`Branch ${current.name}`}
-      title="Panel Git zeigen"
-      onClick={() => contract.showPanel(panel)}
+      title="Branch wechseln oder anlegen"
+      onClick={() => {
+        contract.showPanel(panel);
+        // Once the panel has put the focus on its first button, the list takes it.
+        setTimeout(openBranchList);
+      }}
     >
       {current.name}
     </button>

@@ -7,6 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { viewportContent } from "../src/viewport";
 import { HISTORY_PAGE_SIZE } from "../src/workspace/GitHistory";
 import { clientPoint, type Metres } from "./planSupport";
+import { expectCurrentBranch, listedBranches } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Der Verlauf (#362): der Teil „Verlauf“ im Panel Git zeigt eine Zeile je Commit mit Titel,
@@ -241,19 +242,8 @@ test("„Branch hier anlegen“ creates a branch at that commit, and it becomes 
     expect(within(historyPart()).getByRole("button", { name: "Erste Wand" }).closest("li"))
       .toHaveTextContent(/frueher/),
   );
-  const branches = within(screen.getByRole("region", { name: "Git" })).getByRole("list", {
-    name: "Branches",
-  });
-  await waitFor(() =>
-    expect(
-      within(branches)
-        .getAllByRole("button")
-        .map((button) =>
-          button.getAttribute("aria-current") === "true"
-            ? `${button.textContent} (aktuell)`
-            : (button.textContent ?? ""),
-        ),
-    ).toEqual(["frueher (aktuell)", "main", "variante"]),
+  await waitFor(async () =>
+    expect(await listedBranches()).toEqual(["frueher (aktuell)", "main", "variante"]),
   );
 });
 
@@ -285,15 +275,7 @@ test("Working Changes before „Branch hier anlegen“ are asked about as before
     ["frueher", "b", null],
     ["frueher", "b", { kind: "discard" }],
   ]);
-  const branches = within(screen.getByRole("region", { name: "Git" })).getByRole("list", {
-    name: "Branches",
-  });
-  await waitFor(() =>
-    expect(within(branches).getByRole("button", { name: "frueher" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    ),
-  );
+  await expectCurrentBranch("frueher");
 });
 
 test("an invalid name keeps the dialog „Branch hier anlegen“ open with the core's message", async () => {

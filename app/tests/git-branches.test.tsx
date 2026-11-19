@@ -6,14 +6,27 @@ import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
+import {
+  branchOption,
+  createBranch,
+  findBranchButton,
+  gitPanel,
+  listedBranches,
+  NEW_BRANCH,
+  openBranchList,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton, showLeftPanels } from "./shellButtons";
 
-// Model Branches (#360): der Teil „Branches“ im Panel Git listet die Branches, der aktuelle ist
-// markiert; „Neuer Branch…“ legt einen ab dem aktuellen Stand an (mit der Meldung des Kerns bei
-// einem ungültigen Namen), das Kontextmenü „Wechseln“ wechselt und lädt den Arbeitsbereich neu.
-// Der aktuelle Branch steht in der Statusleiste als Knopf, der das Panel Git zeigt.
-// Mit Working Changes fragt „Wechseln“ (#361): erst committen, verwerfen (mit Nachfrage) oder
-// abbrechen; „Löschen“ im Kontextmenü fragt nur bei Commits, die sonst nirgends stehen.
+// Model Branches (#360, #376): oben im Panel Git ein Knopf mit dem aktuellen Branch; ein Klick
+// klappt eine kompakte Liste aus wie der Quick Pick von VS Code: oben „Neuer Branch…“, darunter
+// die Branches, der aktuelle markiert. „Neuer Branch…“ legt einen ab dem aktuellen Stand an (mit
+// der Meldung des Kerns bei einem ungültigen Namen), ein Klick auf einen Branch wechselt und lädt
+// den Arbeitsbereich neu; Pfeiltasten, Enter und Escape tun dasselbe mit der Tastatur. Der
+// aktuelle Branch steht in der Statusleiste als Knopf, der dieselbe Liste im Panel Git öffnet.
+// Mit Working Changes fragt das Wechseln (#361): erst committen, verwerfen (mit Nachfrage) oder
+// abbrechen; „Löschen“ im Kontextmenü eines Branches fragt nur bei Commits, die sonst nirgends
+// stehen.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -58,56 +71,100 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
-/** The part „Branches“ of the panel Git. */
-function branchesPart(): HTMLElement {
-  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
-    name: "Branches",
-  });
-}
-
-/** The names of the branches as listed, the current one with „ (aktuell)“. */
-async function listedBranches(): Promise<string[]> {
-  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
-  return within(list)
-    .getAllByRole("button")
-    .map((button) =>
-      button.getAttribute("aria-current") === "true"
-        ? `${button.textContent} (aktuell)`
-        : (button.textContent ?? ""),
-    );
-}
-
 /** The button of the current branch in the status bar. */
 function statusbarBranch(): HTMLElement {
   return within(screen.getByRole("contentinfo")).getByRole("button", { name: /^Branch / });
 }
 
-/** „Neuer Branch…“ with `name`; returns the dialog. */
-async function createBranch(name: string): Promise<HTMLElement> {
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
-  const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
-    target: { value: name },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
-  return dialog;
-}
+/** „Wechseln“ to the branch `name`: a click on it in the list of the branch button (#376). */
+const switchTo = switchToBranch;
 
-/** „Wechseln“ in the context menu of the branch `name`. */
-async function switchTo(name: string): Promise<void> {
-  const list = within(branchesPart()).getByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(within(list).getByRole("button", { name }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Wechseln" }));
-}
-
-test("the part Branches lists the branches with the current one marked, and the status bar names it", async () => {
+test("the branch button names the current branch and folds out „Neuer Branch…“ and the branches, the current one marked; the part Branches is gone", async () => {
   await openPlan(musterhausBackend());
 
-  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)"]));
+  const button = await findBranchButton();
+  expect(button).toHaveAccessibleName("Aktueller Branch: main");
+  expect(button).toHaveTextContent("main");
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  expect(within(gitPanel()).queryByRole("listbox")).toBeNull();
+  expect(within(gitPanel()).queryByRole("region", { name: "Branches" })).toBeNull();
   await waitFor(() => expect(statusbarBranch()).toHaveTextContent("main"));
-  expect(
-    within(screen.getByRole("region", { name: "Git" })).getByRole("button", { name: "Branches" }),
-  ).toHaveAttribute("aria-expanded", "true");
+
+  const list = await openBranchList();
+
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    NEW_BRANCH,
+    "main",
+  ]);
+  expect(await listedBranches()).toEqual(["main (aktuell)"]);
+
+  fireEvent.click(button);
+  expect(within(gitPanel()).queryByRole("listbox")).toBeNull();
+});
+
+test("the keys move through the list: Enter switches to the branch the arrows are on, Escape folds it in", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await createBranch("variante");
+  await waitFor(async () =>
+    expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]),
+  );
+  // On variante: wall-002 deleted and committed.
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  expect((await backend.modelCommit("Ohne Wand", "")).status).toBe("ok");
+  const switchBranch = vi.spyOn(backend, "switchBranch");
+
+  let list = await openBranchList();
+  expect(list).toHaveFocus();
+  // On the current branch at first.
+  expect(list).toHaveAttribute(
+    "aria-activedescendant",
+    within(list).getByRole("option", { name: "variante" }).id,
+  );
+  fireEvent.keyDown(list, { key: "Escape" });
+  expect(within(gitPanel()).queryByRole("listbox")).toBeNull();
+  expect(switchBranch).not.toHaveBeenCalled();
+  expect(await findBranchButton()).toHaveFocus();
+
+  list = await openBranchList();
+  fireEvent.keyDown(list, { key: "ArrowUp" });
+  expect(list).toHaveAttribute(
+    "aria-activedescendant",
+    within(list).getByRole("option", { name: "main" }).id,
+  );
+  fireEvent.keyDown(list, { key: "Enter" });
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
+  );
+  expect(switchBranch).toHaveBeenCalledExactlyOnceWith("main", null);
+  expect(within(gitPanel()).queryByRole("listbox")).toBeNull();
+  await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]));
+
+  // Enter on „Neuer Branch…“ opens its dialog.
+  list = await openBranchList();
+  fireEvent.keyDown(list, { key: "Home" });
+  fireEvent.keyDown(list, { key: "Enter" });
+  expect(await screen.findByRole("dialog", { name: "Neuer Branch" })).toBeInTheDocument();
+});
+
+test("the context menu of a branch in the list offers „In <aktuell> mergen“ and „Löschen“", async () => {
+  await openPlan(musterhausBackend());
+  await createBranch("variante");
+  await waitFor(async () =>
+    expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]),
+  );
+
+  fireEvent.contextMenu(await branchOption("main"));
+
+  const menu = await screen.findByRole("menu", { name: "Branch main" });
+  expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "In variante mergen",
+    "Löschen",
+  ]);
 });
 
 test("„Neuer Branch…“ creates a branch from the current state, which becomes the current one", async () => {
@@ -130,7 +187,7 @@ test("an invalid name keeps the dialog open with the core's message, and „Anle
   await openPlan(musterhausBackend());
   await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)"]));
 
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const empty = await screen.findByRole("dialog", { name: "Neuer Branch" });
   expect(within(empty).getByRole("button", { name: "Anlegen" })).toBeDisabled();
   fireEvent.click(within(empty).getByRole("button", { name: "Abbrechen" }));
@@ -288,10 +345,9 @@ test("„Verwerfen und wechseln“ asks once more, then drops the changes and sw
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]);
 });
 
-/** Opens the context menu of the branch `name`; returns its item „Löschen“. */
+/** Opens the context menu of the branch `name` in the list; returns its item „Löschen“. */
 async function openDeleteItem(name: string): Promise<HTMLElement> {
-  const list = within(branchesPart()).getByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(within(list).getByRole("button", { name }));
+  fireEvent.contextMenu(await branchOption(name));
   return await screen.findByRole("menuitem", { name: "Löschen" });
 }
 
@@ -359,7 +415,7 @@ test("a branch with commits that stand nowhere else is deleted only after the qu
   expect(deleteBranch).toHaveBeenCalledExactlyOnceWith("variante");
 });
 
-test("the branch in the status bar shows the panel Git", async () => {
+test("the branch in the status bar shows the panel Git with the list of the branch button folded out", async () => {
   await openPlan(musterhausBackend());
   await showLeftPanels();
   expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
@@ -368,6 +424,13 @@ test("the branch in the status bar shows the panel Git", async () => {
   fireEvent.click(statusbarBranch());
 
   expect(screen.getByRole("region", { name: "Git" })).toBeVisible();
+  const list = await within(gitPanel()).findByRole("listbox", { name: "Branches" });
+  expect(await findBranchButton()).toHaveAttribute("aria-expanded", "true");
+  await waitFor(() => expect(list).toHaveFocus());
+  expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    NEW_BRANCH,
+    "main",
+  ]);
 });
 
 test("the mock lets an open AI Change Set lapse only once the switch is made, as the core does", async () => {

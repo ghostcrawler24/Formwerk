@@ -6,6 +6,14 @@ import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
+import {
+  branchMenu,
+  expectCurrentBranch,
+  gitPanel,
+  NEW_BRANCH,
+  openBranchList,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Merge ohne Widerspruch (#363): das Kontextmenü „In main mergen“ im Teil „Branches“ öffnet
@@ -56,20 +64,6 @@ function findPlan(): Promise<HTMLElement> {
   return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
 }
 
-/** The part „Branches“ of the panel Git. */
-function branchesPart(): HTMLElement {
-  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
-    name: "Branches",
-  });
-}
-
-/** The entry `name` of the context menu of the branch `branch`. */
-async function branchMenu(branch: string, name: string): Promise<void> {
-  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(await within(list).findByRole("button", { name: branch }));
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
-}
-
 /** Deletes the wall at `at` in `plan` and waits until only `left` remain. */
 async function deleteWall(plan: HTMLElement, at: Metres, left: string[]): Promise<void> {
   fireEvent.click(plan, clientPoint(plan, at, CENTRE));
@@ -86,7 +80,7 @@ async function twoBranches(backend: MockBackendClient): Promise<void> {
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   let plan = await findPlan();
   await findToolButton("Wand");
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
@@ -95,7 +89,7 @@ async function twoBranches(backend: MockBackendClient): Promise<void> {
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   await deleteWall(plan, ON_WALL_002, ["wall-001"]);
   expect((await backend.modelCommit("Ohne wall-002", "")).status).toBe("ok");
-  await branchMenu("main", "Wechseln");
+  await switchToBranch("main");
   plan = await findPlan();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
   await deleteWall(plan, ON_WALL_001, ["wall-002"]);
@@ -274,7 +268,7 @@ test("a merge the core refuses shows its message in the part Branches and opens 
 
   await branchMenu("variante", "In main mergen");
 
-  expect(await within(branchesPart()).findByRole("alert")).toHaveTextContent(
+  expect(await within(gitPanel()).findByRole("alert")).toHaveTextContent(
     "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.",
   );
   expect(screen.queryByRole("tab", { name: TAB })).toBeNull();
@@ -289,7 +283,7 @@ async function twoHeights(backend: MockBackendClient): Promise<void> {
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findPlan();
   await findToolButton("Wand");
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
@@ -302,13 +296,8 @@ async function twoHeights(backend: MockBackendClient): Promise<void> {
     ).toBe("ok");
   await height(3.2);
   expect((await backend.modelCommit("Höher", "")).status).toBe("ok");
-  await branchMenu("main", "Wechseln");
-  await waitFor(() =>
-    expect(within(branchesPart()).getByRole("button", { name: "main" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    ),
-  );
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
   await height(3.0);
   expect((await backend.modelCommit("Weniger hoch", "")).status).toBe("ok");
 }
@@ -363,7 +352,7 @@ test("the tab Merge shows the axis of a moved wall in metres with two decimals, 
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findPlan();
   await findToolButton("Wand");
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
@@ -372,13 +361,8 @@ test("the tab Merge shows the axis of a moved wall in metres with two decimals, 
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect((await backend.moveObjects(["wall-001"], [0.3, -0.4])).status).toBe("ok");
   expect((await backend.modelCommit("Verschoben", "")).status).toBe("ok");
-  await branchMenu("main", "Wechseln");
-  await waitFor(() =>
-    expect(within(branchesPart()).getByRole("button", { name: "main" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    ),
-  );
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
   expect(
     (await backend.changeObjectParameters(["wall-002"], [{ key: "height", value: 3 }])).status,
   ).toBe("ok");

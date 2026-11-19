@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState, WorkingChanges } from "../src/backend/BackendClient";
@@ -13,8 +13,15 @@ import { findToolButton } from "./shellButtons";
 // dem Prüfzeichen und dem Buchstaben N/G/L (#374, wie Source Control in VS Code), die Parameter
 // vorher → nachher erst aufgeklappt; ein Klick wählt das Bauteil aus, und nach jeder Änderung,
 // Rückgängig und Wiederholen lädt die Liste neu. Darüber das Commit-Formular.
+// Seit #376 wie Source Control in VS Code: oben der Branch-Knopf, dann Changes, ein Trenner und
+// der Verlauf mit seiner Kopfzeile (Aktualisieren, Neuer Branch); der Trenner stellt die Höhe
+// des Verlaufs, und die bleibt über einen Neustart.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+
+beforeEach(() => {
+  localStorage.clear();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -131,11 +138,15 @@ test("the panel Git stands at the left in its tab „Git“, chosen first, and t
   expect(tabs.map((tab) => tab.textContent)).toEqual(["Git", "Panels"]);
   expect(within(left).getByRole("tab", { name: "Git" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("region", { name: "Git" })).toBeVisible();
+  // One head per section, as in VS Code: no head „Working Changes“ above „Changes“ (#376).
   expect(
-    within(screen.getByRole("region", { name: "Git" })).getByRole("button", {
+    within(screen.getByRole("region", { name: "Git" })).getByRole("button", { name: "Verlauf" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  expect(
+    within(screen.getByRole("region", { name: "Git" })).queryByRole("button", {
       name: "Working Changes",
     }),
-  ).toHaveAttribute("aria-expanded", "true");
+  ).toBeNull();
 
   fireEvent.click(within(left).getByRole("tab", { name: "Panels" }));
   expect(screen.getByRole("region", { name: "Ebenen" })).toBeVisible();
@@ -499,4 +510,90 @@ test("while the project has an error the button stays disabled, and the reason i
   expect(commit).toHaveAttribute("title", "Kein Model Commit möglich: Das Projekt hat 1 Fehler.");
   fireEvent.submit(title.closest("form") as HTMLFormElement);
   expect(modelCommit).not.toHaveBeenCalled();
+});
+
+/** The section „Verlauf“ of the panel Git (#376). */
+function historySection(): HTMLElement {
+  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
+    name: "Verlauf",
+  });
+}
+
+test("the head „Verlauf“ folds the history in and out like „Changes“, and the separator goes with it", async () => {
+  await openPlan(musterhausBackend());
+  const panel = screen.getByRole("region", { name: "Git" });
+  const head = within(historySection()).getByRole("button", { name: "Verlauf" });
+  const list = await within(historySection()).findByRole("list", { name: "Verlauf" });
+  expect(head).toHaveClass("git-section-head");
+  expect(within(panel).getByRole("separator", { name: "Höhe des Verlaufs" })).toBeVisible();
+
+  fireEvent.click(head);
+
+  expect(head).toHaveAttribute("aria-expanded", "false");
+  expect(list).not.toBeVisible();
+  expect(within(panel).queryByRole("separator", { name: "Höhe des Verlaufs" })).toBeNull();
+
+  fireEvent.click(head);
+  expect(list).toBeVisible();
+});
+
+test("„Aktualisieren“ in the head of the history loads the Working Changes, the branches and the history anew", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await within(historySection()).findByRole("list", { name: "Verlauf" });
+  await within(screen.getByRole("region", { name: "Git" })).findByRole("button", {
+    name: /^Aktueller Branch: /,
+  });
+  const workingChanges = vi.spyOn(backend, "workingChanges");
+  const branches = vi.spyOn(backend, "branches");
+  const history = vi.spyOn(backend, "history");
+
+  fireEvent.click(within(historySection()).getByRole("button", { name: "Aktualisieren" }));
+
+  await waitFor(() => {
+    expect(history).toHaveBeenCalled();
+    expect(branches).toHaveBeenCalled();
+    expect(workingChanges).toHaveBeenCalled();
+  });
+  // The Working Changes of the part above, not only those the history asks for itself.
+  await waitFor(() => expect(workingChanges.mock.calls.length).toBeGreaterThanOrEqual(2));
+});
+
+test("„Neuer Branch…“ in the head of the history opens the dialog „Neuer Branch“", async () => {
+  await openPlan(musterhausBackend());
+
+  fireEvent.click(within(historySection()).getByRole("button", { name: "Neuer Branch…" }));
+
+  expect(await screen.findByRole("dialog", { name: "Neuer Branch" })).toBeInTheDocument();
+});
+
+test("dragging the separator makes the history higher or lower, and the height stays after a restart", async () => {
+  await openPlan(musterhausBackend());
+  const separator = within(screen.getByRole("region", { name: "Git" })).getByRole("separator", {
+    name: "Höhe des Verlaufs",
+  });
+  const before = Number(separator.getAttribute("aria-valuenow"));
+  expect(before).toBeGreaterThan(0);
+
+  // Up by 50 px: the history below it grows by as much.
+  fireEvent.pointerDown(separator, { clientY: 300, pointerId: 1, button: 0 });
+  fireEvent.pointerMove(document, { clientY: 250, pointerId: 1 });
+  fireEvent.pointerUp(document, { clientY: 250, pointerId: 1 });
+
+  expect(separator).toHaveAttribute("aria-valuenow", String(before + 50));
+  const body = historySection().querySelector<HTMLElement>(".git-section-body");
+  expect(body?.style.height).toBe(`${before + 50}px`);
+
+  // Down with the keyboard, 10 px a step.
+  fireEvent.keyDown(separator, { key: "ArrowDown" });
+  expect(separator).toHaveAttribute("aria-valuenow", String(before + 40));
+
+  cleanup();
+  await openPlan(musterhausBackend());
+
+  expect(
+    within(screen.getByRole("region", { name: "Git" })).getByRole("separator", {
+      name: "Höhe des Verlaufs",
+    }),
+  ).toHaveAttribute("aria-valuenow", String(before + 40));
 });

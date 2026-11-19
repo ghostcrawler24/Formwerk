@@ -4,6 +4,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import {
+  branchMenu,
+  expectCurrentBranch,
+  NEW_BRANCH,
+  openBranchList,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Ergebnis prüfen und nachbessern (#369): ein Fenster, das main ans Wandende schiebt, während
@@ -30,20 +37,6 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-/** The part „Branches“ of the panel Git. */
-function branchesPart(): HTMLElement {
-  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
-    name: "Branches",
-  });
-}
-
-/** The entry `name` of the context menu of the branch `branch`. */
-async function branchMenu(branch: string, name: string): Promise<void> {
-  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(await within(list).findByRole("button", { name: branch }));
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
-}
-
 /**
  * Musterhaus with the 1.2 m wide window-001 at 2 m in wall-001, committed; on `variante` the
  * wall ends at (3.5, 0), on `main` the window moves to 3.2 m, each committed. Then „In main
@@ -65,7 +58,7 @@ async function resultWithAWindowBeyondItsWall(backend: MockBackendClient): Promi
     }),
   );
   await accepted(backend.modelCommit("Fenster", ""));
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
@@ -82,12 +75,8 @@ async function resultWithAWindowBeyondItsWall(backend: MockBackendClient): Promi
     }),
   );
   await accepted(backend.modelCommit("Kürzer", ""));
-  await branchMenu("main", "Wechseln");
-  await waitFor(() =>
-    expect(within(branchesPart()).getByRole("button", { name: "main" })).toHaveAttribute(
-      "aria-current",
-    ),
-  );
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
   await accepted(backend.moveOpenings([{ entityId: "window-001", centerDistance: 3.2 }]));
   await accepted(backend.modelCommit("Fenster ans Ende", ""));
 

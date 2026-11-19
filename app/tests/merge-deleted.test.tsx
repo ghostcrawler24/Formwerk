@@ -4,6 +4,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import {
+  branchMenu,
+  expectCurrentBranch,
+  NEW_BRANCH,
+  openBranchList,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Gelöscht gegen geändert (#366): löscht main eine Wand, in der variante ein Fenster verschoben
@@ -36,20 +43,6 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** The part „Branches“ of the panel Git. */
-function branchesPart(): HTMLElement {
-  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
-    name: "Branches",
-  });
-}
-
-/** The entry `name` of the context menu of the branch `branch`. */
-async function branchMenu(branch: string, name: string): Promise<void> {
-  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(await within(list).findByRole("button", { name: branch }));
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
-}
-
 /** „Fenster anlegen“ in wall-001, 1 m wide, with its centre at `distance`. */
 async function addWindow(backend: MockBackendClient, distance: number): Promise<void> {
   const result = await backend.createWindow({
@@ -73,7 +66,7 @@ async function deletedAgainstChanged(backend: MockBackendClient): Promise<void> 
   await findToolButton("Wand");
   await addWindow(backend, 1.5);
   expect((await backend.modelCommit("Fenster", "")).status).toBe("ok");
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
@@ -85,13 +78,8 @@ async function deletedAgainstChanged(backend: MockBackendClient): Promise<void> 
   ).toBe("ok");
   await addWindow(backend, 3.0);
   expect((await backend.modelCommit("Fenster verschoben, zweites Fenster", "")).status).toBe("ok");
-  await branchMenu("main", "Wechseln");
-  await waitFor(() =>
-    expect(within(branchesPart()).getByRole("button", { name: "main" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    ),
-  );
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
   expect((await backend.deleteObjects(["wall-001"])).status).toBe("ok");
   expect((await backend.modelCommit("Wand gelöscht", "")).status).toBe("ok");
 }

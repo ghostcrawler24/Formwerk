@@ -4,6 +4,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { MergeEntry, MergeState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import {
+  branchMenu,
+  NEW_BRANCH,
+  openBranchList,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Merge von CAD-Attributen, Einstellungen und übrigen Dateien (#370): Ihre Zeilen stehen in den
@@ -26,26 +32,12 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
-/** The part „Branches“ of the panel Git. */
-function branchesPart(): HTMLElement {
-  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
-    name: "Branches",
-  });
-}
-
-/** The entry `name` of the context menu of the branch `branch`. */
-async function branchMenu(branch: string, name: string): Promise<void> {
-  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(await within(list).findByRole("button", { name: branch }));
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
-}
-
 /** Musterhaus opened with the branch `variante` beside `main`, which is current. */
 async function withVariante(backend: MockBackendClient): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findToolButton("Wand");
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
@@ -53,7 +45,7 @@ async function withVariante(backend: MockBackendClient): Promise<void> {
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   await screen.findByRole("button", { name: "Branch variante" });
-  await branchMenu("main", "Wechseln");
+  await switchToBranch("main");
   await screen.findByRole("button", { name: "Branch main" });
 }
 

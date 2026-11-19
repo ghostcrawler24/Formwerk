@@ -6,6 +6,12 @@ import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
+import {
+  branchMenu,
+  NEW_BRANCH,
+  openBranchList,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Drei Grundrisse im Tab Merge (#368): Ziel und hereinkommend, je gegen den gemeinsamen Stand
@@ -63,20 +69,6 @@ function findPlan(): Promise<HTMLElement> {
   return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
 }
 
-/** The part „Branches“ of the panel Git. */
-function branchesPart(): HTMLElement {
-  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
-    name: "Branches",
-  });
-}
-
-/** The entry `name` of the context menu of the branch `branch`. */
-async function branchMenu(branch: string, name: string): Promise<void> {
-  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(await within(list).findByRole("button", { name: branch }));
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
-}
-
 /** A click on `at` in `plan`, at the view it shows now. */
 function clickAt(plan: HTMLElement, at: Metres): void {
   fireEvent.click(plan, clientPoint(plan, at, viewportContent(plan)?.centre));
@@ -99,7 +91,7 @@ async function mergeOfTwoBranches(backend: MockBackendClient): Promise<HTMLEleme
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   let plan = await findPlan();
   await findToolButton("Wand");
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
@@ -108,7 +100,7 @@ async function mergeOfTwoBranches(backend: MockBackendClient): Promise<HTMLEleme
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   await deleteWall(plan, ON_WALL_002, ["wall-001"]);
   expect((await backend.modelCommit("Ohne wall-002", "")).status).toBe("ok");
-  await branchMenu("main", "Wechseln");
+  await switchToBranch("main");
   plan = await findPlan();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
   await deleteWall(plan, ON_WALL_001, ["wall-002"]);

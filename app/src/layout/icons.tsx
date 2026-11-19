@@ -369,4 +369,16 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M6 8.5v7M2.5 12h7M12 3v7M8.5 6.5h7" />
     </>
   ),
+  // The head of the history in the panel Git (#376), in the manner of the Codicons of VS Code.
+  // Aktualisieren: a circling arrow, open at the top right, its head there.
+  refresh: <path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" strokeLinejoin="round" />,
+  // Neuer Branch: a branch parting from its line, a plus beside it.
+  "new-branch": (
+    <>
+      <circle cx="5" cy="4" r="1.6" />
+      <circle cx="5" cy="14" r="1.6" />
+      <circle cx="11" cy="8" r="1.6" />
+      <path d="M5 5.6v6.8M11 9.6c0 2-2.6 2.8-5.6 3.6M14.5 2v4M12.5 4h4" />
+    </>
+  ),
 };

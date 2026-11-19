@@ -4,6 +4,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { MergeEntry, ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import {
+  branchMenu,
+  expectCurrentBranch,
+  NEW_BRANCH,
+  openBranchList,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Merge, gleiche neue ID umnummerieren (#367): die Zeile eines umnummerierten Bauteils in
@@ -26,20 +33,6 @@ function musterhaus(): ProjectState {
     ]),
   ];
   return project;
-}
-
-/** The part „Branches“ of the panel Git. */
-function branchesPart(): HTMLElement {
-  return within(screen.getByRole("region", { name: "Git" })).getByRole("region", {
-    name: "Branches",
-  });
-}
-
-/** The entry `name` of the context menu of the branch `branch`. */
-async function branchMenu(branch: string, name: string): Promise<void> {
-  const list = await within(branchesPart()).findByRole("list", { name: "Branches" });
-  fireEvent.contextMenu(await within(list).findByRole("button", { name: branch }));
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
 
 function entry(partial: Partial<MergeEntry> & Pick<MergeEntry, "key" | "entityId">): MergeEntry {
@@ -80,21 +73,16 @@ test("the row of a renumbered wall in step 2 names the ID it had in the incoming
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findToolButton("Wand");
-  fireEvent.click(within(branchesPart()).getByRole("button", { name: "Neuer Branch…" }));
+  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  await branchMenu("main", "Wechseln");
+  await switchToBranch("main");
 
-  await waitFor(() =>
-    expect(within(branchesPart()).getByRole("button", { name: "main" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    ),
-  );
+  await expectCurrentBranch("main");
   await branchMenu("variante", "In main mergen");
 
   await waitFor(() =>

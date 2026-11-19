@@ -1,33 +1,100 @@
-/* Panel „Git“ (#357): its parts one below the other, each under a head that folds it like
-   the heads of the side panels (mono type, dim, upper case). An entry of the Working Changes
-   (#374) is one line like in Source Control of VS Code: arrow, title in the text colour, at
-   the right the check (errors in --danger, warnings in --warning, valid dim) and the letter
-   N, G or L; the parameters unfold below it in mono type. */
-.git-part + .git-part {
+/* Panel „Git“ (#357, #376) like Source Control of VS Code: the branch button at the top, the
+   Working Changes below it, which scroll, and at the bottom the history in a height of its
+   own, under a separator that sets it. The heads of the sections fold them like the heads of
+   the side panels (mono type, dim, upper case). An entry of the Working Changes (#374) is one
+   line: arrow, title in the text colour, at the right the check (errors in --danger, warnings
+   in --warning, valid dim) and the letter N, G or L; the parameters unfold below it in mono
+   type. */
+.git-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.git-changes-part {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The separator (#376): a thin line with room around it to take hold of. */
+.git-separator {
+  flex: none;
+  height: 5px;
+  margin: -2px 0;
+  position: relative;
+  z-index: 1;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.git-separator::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  background: var(--line);
+}
+
+.git-separator:hover::after,
+.git-separator:focus-visible::after {
+  inset: 1px 0;
+  background: var(--accent);
+}
+
+.git-separator:focus-visible {
+  outline: none;
+}
+
+.git-history-part {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: calc(100% - 120px);
+  min-height: 0;
+}
+
+/* Folded in, the history leaves its line at the bottom. */
+.git-changes-part + .git-history-part {
   border-top: 1px solid var(--line);
 }
 
-.git-part-head {
-  display: block;
-  width: 100%;
-  padding: 6px 12px;
+.git-section-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* A head with its icons at the right, as VS Code shows them on a section. */
+.git-section-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding-right: 6px;
+}
+
+.git-section-head {
+  flex: 1;
+}
+
+.git-section-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   border: 0;
+  border-radius: var(--radius-s);
   background: none;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-align: left;
-  text-transform: uppercase;
   color: var(--dim);
   cursor: pointer;
 }
 
-.git-part-head::before {
-  content: "▾ ";
-}
-
-.git-part-head[aria-expanded="false"]::before {
-  content: "▸ ";
+.git-section-action:hover,
+.git-section-action:focus-visible {
+  background: var(--line);
+  color: var(--text);
 }
 
 .git-message {
@@ -70,8 +137,9 @@
   padding: 0;
 }
 
-/* The head „Changes“ with its number, which folds the rows. */
-.git-changes-head {
+/* The heads „Changes“ (with its number) and „Verlauf“, which fold their sections. */
+.git-changes-head,
+.git-section-head {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -88,11 +156,13 @@
   cursor: pointer;
 }
 
-.git-changes-head::before {
+.git-changes-head::before,
+.git-section-head::before {
   content: "▾";
 }
 
-.git-changes-head[aria-expanded="false"]::before {
+.git-changes-head[aria-expanded="false"]::before,
+.git-section-head[aria-expanded="false"]::before {
   content: "▸";
 }
 
@@ -216,40 +286,91 @@
   overflow-wrap: anywhere;
 }
 
-/* The Model Branches (#360): one row per branch, the current one in the text colour and
-   marked, the others dim; „Neuer Branch…“ below them. */
-.git-branches {
+/* The branch button (#376): „⎇ main ▾“ at the top of the panel, its list below it over the
+   Working Changes, like the Quick Pick of VS Code: one slim line per entry, the one of the
+   keyboard or the pointer in --line, the current branch with a dot. */
+.git-branch-bar {
+  position: relative;
+  flex: none;
+  padding: 6px 12px 2px;
+}
+
+.git-branch-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.git-branch-button:hover,
+.git-branch-button:focus-visible,
+.git-branch-button[aria-expanded="true"] {
+  border-color: var(--line);
+  background: var(--bg);
+}
+
+.git-branch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-branch-chevron {
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.git-branch-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 8px;
+  left: 8px;
+  z-index: 10;
+  max-height: 240px;
   margin: 0;
-  padding: 0;
+  padding: 3px 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  box-shadow: 0 6px 20px var(--shadow);
   list-style: none;
   font-size: 12px;
 }
 
-.git-branch {
-  display: block;
-  width: 100%;
-  padding: 4px 12px;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: var(--dim);
-  cursor: context-menu;
+.git-branch-list:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 
-.git-branch[aria-current="true"] {
+.git-branch-option {
+  padding: 3px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text);
+  cursor: pointer;
 }
 
-.git-branch[aria-current="true"]::after {
+.git-branch-option.active {
+  background: var(--line);
+}
+
+.git-branch-option[aria-current="true"]::after {
   content: " ●";
   color: var(--accent);
 }
 
-.git-branch:hover,
-.git-branch:focus-visible {
-  color: var(--accent);
+.git-branch-bar .git-message {
+  padding: 4px 0 0;
 }
 
 .git-refusal {
