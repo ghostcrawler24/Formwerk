@@ -76,7 +76,7 @@ import {
   shapeOf,
   type PreviewContext,
 } from "./PreviewDrawers";
-import { MarkShapes, type ViewportMarks } from "./Marks";
+import { MarkShapes, markColours, type ViewportMarks } from "./Marks";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
   PreviewShape,
@@ -345,12 +345,7 @@ export class Viewport {
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
-    this.#marks = new MarkShapes({
-      created: colour("--ok", "#34c759").getStyle(),
-      updated: colour("--warning", "#b7791f").getStyle(),
-      deleted: colour("--danger", "#ff3b30").getStyle(),
-      confirmed: colour("--dim", "#86868b").getStyle(),
-    });
+    this.#marks = new MarkShapes(markColours(host));
     this.#scene.add(
       this.#gridShapes,
       this.#underlay,

@@ -54,6 +54,23 @@ export interface MarkColours {
   readonly confirmed: string;
 }
 
+/**
+ * The colours of the marks from the variables of the app at `host`: created `--ok` (green),
+ * updated `--warning` (yellow), deleted `--danger` (red), confirmed `--dim` (grey); the floor
+ * plan and the 3D view of a merge colour the same.
+ */
+export function markColours(host: Element): MarkColours {
+  const style = getComputedStyle(host);
+  const colour = (variable: string, fallback: string) =>
+    style.getPropertyValue(variable).trim() || fallback;
+  return {
+    created: colour("--ok", "#34c759"),
+    updated: colour("--warning", "#b7791f"),
+    deleted: colour("--danger", "#ff3b30"),
+    confirmed: colour("--dim", "#86868b"),
+  };
+}
+
 /** Draws over the scene, never hit by a click or a highlight. */
 const MARK_ORDER = 2;
 

@@ -95,6 +95,17 @@ pub(crate) struct MergeMeshes {
     result: MeshCache,
 }
 
+impl MergeMeshes {
+    /// The cache of the state `side`.
+    fn side(&mut self, side: MergeSide) -> &mut MeshCache {
+        match side {
+            MergeSide::Target => &mut self.target,
+            MergeSide::Incoming => &mut self.incoming,
+            MergeSide::Result => &mut self.result,
+        }
+    }
+}
+
 impl Orchestrator {
     /// The floor plans of the Storey `storey_id` in the merge that runs: target and incoming
     /// branch after the answers so far, the result once both steps are done. Drawn with the
@@ -119,15 +130,15 @@ impl Orchestrator {
         };
         let meshes = &mut self.merge_meshes;
         let common = builder.scene(&mut meshes.common, &common, storey_id);
-        let side = |cache: &mut MeshCache, side: MergeSide| {
-            preview(session, side)
-                .map(|(snapshot, marks)| builder.side(cache, &snapshot, &common, storey_id, marks))
+        let mut side = |side: MergeSide| {
+            preview(session, side).map(|(snapshot, marks)| {
+                builder.side(meshes.side(side), &snapshot, &common, storey_id, marks)
+            })
         };
         Ok(MergeScenes {
-            target: side(&mut meshes.target, MergeSide::Target).expect("the target has a preview"),
-            incoming: side(&mut meshes.incoming, MergeSide::Incoming)
-                .expect("the incoming branch has a preview"),
-            result: side(&mut meshes.result, MergeSide::Result),
+            target: side(MergeSide::Target).expect("the target has a preview"),
+            incoming: side(MergeSide::Incoming).expect("the incoming branch has a preview"),
+            result: side(MergeSide::Result),
         })
     }
 
@@ -143,7 +154,8 @@ impl Orchestrator {
             .merge
             .as_ref()
             .ok_or_else(|| error("Es läuft kein Merge."))?;
-        let Some((snapshot, marks)) = preview(session, side.into()) else {
+        let side = MergeSide::from(side);
+        let Some((snapshot, marks)) = preview(session, side) else {
             return Ok(None);
         };
         let builder = SceneBuilder {
@@ -154,12 +166,7 @@ impl Orchestrator {
         let common = builder
             .scenes(&mut meshes.common, &session.common_state())
             .all_storeys;
-        let cache = match side {
-            MergeSceneSide::Target => &mut meshes.target,
-            MergeSceneSide::Incoming => &mut meshes.incoming,
-            MergeSceneSide::Result => &mut meshes.result,
-        };
-        let scene = builder.scenes(cache, &snapshot).all_storeys;
+        let scene = builder.scenes(meshes.side(side), &snapshot).all_storeys;
         let shown = |id: &str| {
             scene.meshes.iter().any(|mesh| mesh.entity_id == id)
                 || common.meshes.iter().any(|mesh| mesh.entity_id == id)

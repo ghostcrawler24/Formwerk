@@ -62,7 +62,12 @@ import {
   builtinTextureName,
   builtinTexturePixels,
 } from "./BuiltinTextures";
-import type { ViewportMark, ViewportMarkChange, ViewportMarks } from "./Marks";
+import {
+  markColours,
+  type ViewportMark,
+  type ViewportMarkChange,
+  type ViewportMarks,
+} from "./Marks";
 import { createRenderer } from "./Viewport";
 import {
   ProposedShapes,
@@ -428,24 +433,24 @@ export class ModelViewport {
       colour("--dim", "#86868b").getStyle(),
     );
     this.#scene.add(this.#proposed.group);
-    // The colours of the marks of the floor plan of a merge (#368), see `Viewport`.
-    const marked = (variable: string, fallback: string) =>
-      new MeshLambertMaterial({ color: colour(variable, fallback) });
-    const deleted = (variable: string, fallback: string) =>
+    // The colours of the marks of the floor plan of a merge (#368).
+    const marks = markColours(host);
+    const marked = (colour: string) => new MeshLambertMaterial({ color: new Color(colour) });
+    const deleted = (colour: string) =>
       new MeshLambertMaterial({
-        color: colour(variable, fallback),
+        color: new Color(colour),
         transparent: true,
         opacity: 0.3,
         depthWrite: false,
       });
     this.#markMaterials = {
-      created: marked("--ok", "#34c759"),
-      updated: marked("--warning", "#b7791f"),
-      confirmed: marked("--dim", "#86868b"),
+      created: marked(marks.created),
+      updated: marked(marks.updated),
+      confirmed: marked(marks.confirmed),
     };
     this.#deletedMaterials = {
-      deleted: deleted("--danger", "#ff3b30"),
-      confirmed: deleted("--dim", "#86868b"),
+      deleted: deleted(marks.deleted),
+      confirmed: deleted(marks.confirmed),
     };
     this.#scene.add(this.#deleted);
     this.#applyLights();
