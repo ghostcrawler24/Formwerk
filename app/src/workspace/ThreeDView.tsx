@@ -16,6 +16,7 @@ import { CHANGES_PANEL } from "./ChangesPanel";
 import { CompareChoice } from "./CompareChoice";
 import { compareCaption, type Compared, type CompareSettings } from "./CompareMode";
 import { CompareSwitch } from "./CompareSwitch";
+import { NotesSwitch } from "./NotesPanel";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -191,6 +192,7 @@ export function ThreeDView({
             reload={comparison}
           />
         </CompareSwitch>
+        {comparing && <NotesSwitch />}
       </ViewHead>
       <div className="three-d-body">
         <ModelViewportView

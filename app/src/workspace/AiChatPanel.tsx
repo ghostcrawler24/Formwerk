@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AiChatSummary, AiMode, AiSetEntry, ProjectState } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
@@ -23,13 +23,18 @@ import { formatCost, formatTokens } from "./AiUsage";
 import {
   isKnownReference,
   parseReferences,
-  suggestReferences,
   useReferenceIndex,
   type ReferenceIndex,
-  type Suggestion,
 } from "./AiReferences";
 import { DeleteConfirm } from "./DeleteConfirm";
-import { ReferenceText, UNKNOWN_REFERENCE, referenceClass, uniqueReferences } from "./References";
+import {
+  ReferenceSuggestions,
+  ReferenceText,
+  UNKNOWN_REFERENCE,
+  referenceClass,
+  uniqueReferences,
+  useReferenceField,
+} from "./References";
 import {
   useCurrentSelectionTarget,
   type SelectionTarget,
@@ -125,45 +130,8 @@ export function AiChatPanel({
     seen.current.quiet = true;
   };
   const [text, setText] = useState("");
-  // The cursor in the text, the suggestion in the list, and whether Escape closed the list.
-  const [caret, setCaret] = useState(0);
-  const [active, setActive] = useState(0);
-  const [closed, setClosed] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  // Where the cursor goes once the text a pick or *Auswahl übernehmen* changed is shown.
-  const nextCaret = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (nextCaret.current !== null && field.current !== null) {
-      field.current.setSelectionRange(nextCaret.current, nextCaret.current);
-      nextCaret.current = null;
-    }
-  });
-
-  const at = Math.min(caret, text.length);
-  const search = closed ? null : /(?:^|\s)@([^\s@]*)$/.exec(text.slice(0, at));
-  const suggestions = search === null ? [] : suggestReferences(search[1], index);
-  const open = search !== null && suggestions.length > 0;
-  const current = Math.min(active, suggestions.length - 1);
-
-  function change(value: string, cursor: number) {
-    setText(value);
-    setCaret(cursor);
-    setActive(0);
-    setClosed(false);
-  }
-
-  /** Puts `inserted` into the text from `from` to the cursor, and the cursor after it. */
-  function insert(from: number, inserted: string) {
-    nextCaret.current = from + inserted.length;
-    change(text.slice(0, from) + inserted + text.slice(at), nextCaret.current);
-    field.current?.focus();
-  }
-
-  function pick(suggestion: Suggestion) {
-    if (search !== null) {
-      insert(at - search[1].length - 1, `${suggestion.token} `);
-    }
-  }
+  const list = useReferenceField(index, text, setText);
+  const { at, change, insert } = list;
 
   function takeSelection() {
     const ids = [...(target?.ids ?? [])].sort();
@@ -260,66 +228,22 @@ export function AiChatPanel({
           Abbrechen
         </button>
       ) : null}
-      {open ? (
-        <ul
-          className="ai-chat-suggestions"
-          role="listbox"
-          id="ai-chat-suggestions"
-          aria-label="Vorschläge für Referenzen"
-        >
-          {suggestions.map((suggestion, position) => (
-            <li
-              key={suggestion.token}
-              role="option"
-              id={`ai-chat-suggestion-${position}`}
-              aria-selected={position === current}
-              className="ai-chat-suggestion"
-              // The field keeps the focus, and with it the cursor.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => pick(suggestion)}
-            >
-              <span className="ai-chat-suggestion-token">{suggestion.token}</span>
-              <span className="ai-chat-suggestion-detail">{suggestion.detail}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ReferenceSuggestions id="ai-chat-suggestions" list={list} />
       <textarea
-        ref={field}
+        ref={list.field}
         className="field-input ai-chat-input"
         aria-label="Nachricht an die KI"
-        aria-autocomplete="list"
-        aria-controls={open ? "ai-chat-suggestions" : undefined}
-        aria-activedescendant={open ? `ai-chat-suggestion-${current}` : undefined}
+        {...list.aria("ai-chat-suggestions")}
         placeholder="Frage zum Projekt, @ für Referenzen"
         rows={3}
         value={text}
         onChange={(event) =>
           change(event.target.value, event.target.selectionStart ?? event.target.value.length)
         }
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onSelect={(event) => list.onSelect(event.currentTarget.selectionStart)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) {
+          if (event.nativeEvent.isComposing || list.onKeyDown(event)) {
             return;
-          }
-          if (open) {
-            const key = event.key;
-            if (key === "ArrowDown" || key === "ArrowUp") {
-              event.preventDefault();
-              const step = key === "ArrowDown" ? 1 : suggestions.length - 1;
-              setActive((current + step) % suggestions.length);
-              return;
-            }
-            if ((key === "Enter" && !event.shiftKey) || key === "Tab") {
-              event.preventDefault();
-              pick(suggestions[current]);
-              return;
-            }
-            if (key === "Escape") {
-              event.preventDefault();
-              setClosed(true);
-              return;
-            }
           }
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();

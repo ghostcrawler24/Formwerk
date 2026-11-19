@@ -60,3 +60,12 @@
   font-size: 11px;
   color: var(--dim);
 }
+
+/* The text of the note with its `#` references as buttons (#396). */
+.note-editor-references {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -76,46 +76,6 @@
   background: var(--on-accent);
 }
 
-.ai-chat-suggestions {
-  max-height: 160px;
-  margin: 0;
-  padding: 2px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--panel);
-  list-style: none;
-}
-
-.ai-chat-suggestion {
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-  padding: 2px 6px;
-  border-radius: var(--radius-m);
-  cursor: pointer;
-}
-
-.ai-chat-suggestion[aria-selected="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.ai-chat-suggestion-token {
-  font-family: var(--mono);
-}
-
-.ai-chat-suggestion-detail {
-  overflow: hidden;
-  color: var(--dim);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-chat-suggestion[aria-selected="true"] .ai-chat-suggestion-detail {
-  color: inherit;
-}
-
 /* Zusammenfassung des AI Change Sets (#222): je Eintrag Titel, Change Entries, Warnungen. */
 .ai-chat-from-changeSet {
   align-self: stretch;

@@ -1000,7 +1000,7 @@ function workspaceRegistrations({
       title: NOTES_TITLE,
       place: "right",
       icon: "notes",
-      component: <NotesPanel project={project} handleChange={handleChange} />,
+      component: <NotesPanel project={project} targets={selectionTargets} handleChange={handleChange} />,
     },
     {
       id: GIT_PANEL,

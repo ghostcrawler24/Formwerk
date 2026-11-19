@@ -2,8 +2,16 @@ import { useEffect, useState } from "react";
 
 import type { Note, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { usePanelToggle } from "../layout/PanelSwitches";
 import { SymbolButton } from "../layout/SymbolButton";
+import { parseReferences, useReferenceIndex, type ReferenceIndex } from "./AiReferences";
 import { createdIds, type ChangeHandler } from "./Changes";
+import { ReferenceSuggestions, ReferenceText, useReferenceField } from "./References";
+import {
+  useCurrentSelectionTarget,
+  type SelectionTarget,
+  type SelectionTargets,
+} from "./SelectionTarget";
 import "./NotesPanel.css";
 
 /** The id of the panel „Notizblock“ (#384) with the layout contract. */
@@ -13,20 +21,45 @@ export const NOTES_PANEL = "notes";
 export const NOTES_TITLE = "Notizblock";
 
 /**
+ * The button *Notizblock* in the head of a view in the Compare Mode (#396): pressed while the
+ * panel is shown, a click shows or hides it, like its switch in the title bar.
+ */
+export function NotesSwitch() {
+  const { shown, toggle } = usePanelToggle(NOTES_PANEL);
+  return (
+    <button
+      type="button"
+      className="btn"
+      aria-pressed={shown}
+      title="Notizblock ein- und ausblenden"
+      onClick={toggle}
+    >
+      {NOTES_TITLE}
+    </button>
+  );
+}
+
+/**
  * The panel „Notizblock“ (#384): the notes of the project as a list and an editor for the
  * title and the text of the one chosen. It loads the notes anew with every new `project`,
  * e.g. after „Notiz anlegen“ or Rückgängig. The editor keeps what is typed in the field and
  * saves it when the field is left, so one change of a note is one Undo Step, not one per
- * letter. „Neue Notiz“ creates a note and chooses it, „Löschen“ removes the chosen one.
+ * letter. „Neue Notiz“ creates a note and chooses it, „Löschen“ removes the chosen one. A
+ * `#` reference in the text (#396) is a button that selects its component in the view shown
+ * (`targets`), and `@` in the field of the text opens the list of the components.
  */
 export function NotesPanel({
   project,
+  targets,
   handleChange,
 }: {
   project: ProjectState;
+  targets: SelectionTargets;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
+  const index = useReferenceIndex(project);
+  const target = useCurrentSelectionTarget(targets);
   // `null` until loaded; a failed load shows nothing.
   const [notes, setNotes] = useState<readonly Note[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -96,7 +129,7 @@ export function NotesPanel({
           ))}
         </ul>
       )}
-      {note === null ? null : <NoteEditor note={note} handleChange={handleChange} />}
+      {note === null ? null : <NoteEditor note={note} index={index} target={target} handleChange={handleChange} />}
     </div>
   );
 }
@@ -105,12 +138,24 @@ export function NotesPanel({
  * The editor of `note`: a field for the title and one for the text, each saved when it is
  * left and only if it differs from the note; the answer of the core goes to `handleChange`.
  * The fields follow the note when it changes from outside, e.g. with Rückgängig; when the
- * core refuses a change (an empty title), they show the note again.
+ * core refuses a change (an empty title), they show the note again. Below the text field the
+ * references in it are shown as buttons that select their component in `target`.
  */
-function NoteEditor({ note, handleChange }: { note: Note; handleChange: ChangeHandler }) {
+function NoteEditor({
+  note,
+  index,
+  target,
+  handleChange,
+}: {
+  note: Note;
+  index: ReferenceIndex;
+  target: SelectionTarget | null;
+  handleChange: ChangeHandler;
+}) {
   const backend = useBackend();
   const [title, setTitle] = useState(note.title);
   const [text, setText] = useState(note.text);
+  const list = useReferenceField(index, text, setText);
   // Each field follows its stored value, not the other one: leaving the title for the text
   // must not take the text being typed away.
   useEffect(() => setTitle(note.title), [note.id, note.title]);
@@ -141,13 +186,29 @@ function NoteEditor({ note, handleChange }: { note: Note; handleChange: ChangeHa
       <label className="field">
         <span className="field-label">Text</span>
         <textarea
+          ref={list.field}
           className="field-input"
           rows={8}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          placeholder="@ für Verweise auf Bauteile"
+          {...list.aria("note-suggestions")}
+          onChange={(event) =>
+            list.change(
+              event.target.value,
+              event.target.selectionStart ?? event.target.value.length,
+            )
+          }
+          onSelect={(event) => list.onSelect(event.currentTarget.selectionStart)}
+          onKeyDown={(event) => void list.onKeyDown(event)}
           onBlur={() => void save()}
         />
       </label>
+      <ReferenceSuggestions id="note-suggestions" list={list} />
+      {parseReferences(text).length === 0 ? null : (
+        <p className="note-editor-references" aria-label="Verweise im Text">
+          <ReferenceText text={text} index={index} target={target} />
+        </p>
+      )}
       <p className="note-editor-meta">
         {note.author} · <time dateTime={note.created}>{shownTime(note.created)}</time>
       </p>

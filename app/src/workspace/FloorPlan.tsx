@@ -38,6 +38,7 @@ import { branchColour } from "./BranchViews";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { CompareSwitch } from "./CompareSwitch";
+import { NotesSwitch } from "./NotesPanel";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
@@ -336,6 +337,7 @@ export function FloorPlan({
           colourOf={(branch) => branchColour(seenBranches, branch)}
           onChange={onOverlaidChange}
         />
+        {comparing && <NotesSwitch />}
       </ViewHead>
       {/* A right click reaches this before the viewport, which reports it without its place on
           the screen. */}
