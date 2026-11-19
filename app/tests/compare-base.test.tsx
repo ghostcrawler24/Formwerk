@@ -73,7 +73,7 @@ async function twoBranches(backend: MockBackendClient): Promise<HTMLElement> {
 
 /** The group „Vergleich“ in the head of the view whose drawing is `view`. */
 function headOf(view: HTMLElement): HTMLElement {
-  const container = view.closest(".floor-plan, .branch-floor-plan, .three-d-view") as HTMLElement;
+  const container = view.closest(".floor-plan, .branch-floor-plan, .three-d-view, .branch-three-d-view") as HTMLElement;
   return within(container).getByRole("group", { name: "Vergleich" });
 }
 

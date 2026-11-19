@@ -1,0 +1,11 @@
+/* The band „Nur lesbar: <branch>“ of a view on another branch (#385), with its buttons. */
+.read-only-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.read-only-band-text {
+  color: var(--warning);
+  font-weight: 600;
+}

@@ -624,15 +624,17 @@ export function Workspace({
  * opens a view of the kind shown last with `openBranchView`, on the current branch too; the view
  * stays on its branch after a switch, only to look at while its branch is not `current` and
  * like the view of the current branch while it is (Story 22). Every other view shows `current`
- * and names it in the title of its tab, with its colour (Story 18). Closing the tab of any view hands its ID to `closeView`, which drops all that is
- * kept for it (paper scale, Compare Mode, overlays, a view on a branch itself).
+ * and names it in the title of its tab, with its colour (Story 18). Closing the tab of any view
+ * hands its ID to `closeView`, which drops all that is kept for it (paper scale, Compare Mode,
+ * overlays, a view on a branch itself).
  * `viewShown` hears which view is shown, and `shownBranch` is the branch of the view only to
  * look at that is shown (`null` otherwise), whose comments the panel „Kommentare“ lists.
  * `comparing` are the views in the Compare Mode by the ID of their tab (#386, #390, #394), which
  * each switches with `setComparing`; `comparisons` are the comparisons of the floor plans and
  * `modelComparisons` those of the 3D views, likewise by the ID of their tab; while one view is
- * in the Compare Mode, the panel „Änderungen“ is there with `shownComparison`. `compareSettingsOf` gives what a view
- * chose in its head (base, „Geändert violett“), which it changes with `setCompareSettings`.
+ * in the Compare Mode, the panel „Änderungen“ is there with `shownComparison`.
+ * `compareSettingsOf` gives what a view chose in its head (base, „Geändert violett“), which it
+ * changes with `setCompareSettings`.
  * `compareWithCommit` puts a floor plan into the Compare Mode against a commit of the history.
  */
 function workspaceRegistrations({
@@ -1027,7 +1029,9 @@ function workspaceRegistrations({
       title: NOTES_TITLE,
       place: "right",
       icon: "notes",
-      component: <NotesPanel project={project} targets={selectionTargets} handleChange={handleChange} />,
+      component: (
+        <NotesPanel project={project} targets={selectionTargets} handleChange={handleChange} />
+      ),
     },
     {
       id: GIT_PANEL,

@@ -32,6 +32,7 @@ import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import type { PointerField } from "./PointerField";
 import { PointerInput } from "./PointerInput";
+import { ReadOnlyBand } from "./ReadOnlyBand";
 import { usePointerState } from "./PointerState";
 import { SELECTION_METHOD, useSelection, type Selection } from "./Selection";
 import { SELECTION_TOOL } from "./SelectionTool";
@@ -265,35 +266,6 @@ export function BranchFloorPlan({
   );
 }
 
-/**
- * The band of a view on a branch: „Nur lesbar: <branch>“, the button „Zu <branch> wechseln“
- * (`onSwitch`) and the button „Auswahl in <aktueller Branch> übernehmen“ (`takeOver`, greyed
- * out without a selection, #389; the 3D view has none).
- */
-export function ReadOnlyBand({
-  branch,
-  onSwitch,
-  takeOver,
-}: {
-  branch: string;
-  onSwitch: () => void;
-  takeOver?: { label: string; disabled: boolean; run: () => void };
-}) {
-  return (
-    <div className="read-only-band" role="note">
-      <span className="read-only-band-text">Nur lesbar: {branch}</span>
-      <button type="button" className="btn" onClick={onSwitch}>
-        Zu {branch} wechseln
-      </button>
-      {takeOver !== undefined && (
-        <button type="button" className="btn" disabled={takeOver.disabled} onClick={takeOver.run}>
-          {takeOver.label}
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** The tools that change nothing, which a view on another branch keeps working. */
 const LOOKING_TOOLS: ReadonlySet<string> = new Set([SELECTION_TOOL.id, MEASURE_TOOL.id]);
 
@@ -471,9 +443,11 @@ function useBranchInfobox({
             { parameter: () => undefined, referenceSide: () => undefined },
           )
         : slab !== undefined
-          ? slabFields({ ...shown, thickness: slab.thickness, top: slab.top, attributes: null }, format, {
-              parameter: () => undefined,
-            })
+          ? slabFields(
+              { ...shown, thickness: slab.thickness, top: slab.top, attributes: null },
+              format,
+              { parameter: () => undefined },
+            )
           : windowFields(shown.parameters, shown.values, format, () => undefined);
   useInfobox(fields.map((field) => readOnly(field, note)));
 }

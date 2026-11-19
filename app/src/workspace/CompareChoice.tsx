@@ -10,8 +10,8 @@ import { HISTORY_PAGE_SIZE } from "./GitHistory";
  * What the head of a view in the Compare Mode chooses beside the switch *Vergleich* (#394): the
  * base, „Basis“, of „Letzter Commit“ (the standard), those of `branches` with a commit under
  * „Branch…“ and the first {@link HISTORY_PAGE_SIZE} commits of the history under „Commit…“; and
- * the switch „Geändert violett“ (a symbol with its tooltip), pressed while a changed component shows only its new state in
- * violet instead of old and new overlaid. Both go to `onChange`. The commits load anew with
+ * the switch „Geändert violett“ (a symbol with its tooltip), pressed while a changed component
+ * shows only its new state in violet instead of old and new overlaid. Both go to `onChange`. The commits load anew with
  * every `reload` (a new state of the project) while it is there.
  */
 export function CompareChoice({
@@ -35,7 +35,7 @@ export function CompareChoice({
   return (
     <>
       <select
-        className="field-input compare-base"
+        className="field-input"
         aria-label="Basis"
         title="Basis: womit der Vergleich vergleicht"
         value={chosen}

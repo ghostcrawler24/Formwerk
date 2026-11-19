@@ -12,18 +12,6 @@
   min-height: 0;
 }
 
-/* The band „Nur lesbar: <branch>“ with the button to switch to the branch. */
-.read-only-band {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.read-only-band-text {
-  color: var(--warning);
-  font-weight: 600;
-}
-
 /* Why the core gives no floor plan, over its top left corner. */
 .branch-floor-plan-refusal {
   position: absolute;

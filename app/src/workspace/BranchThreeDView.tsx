@@ -9,18 +9,17 @@ import {
   type ViewportCompareColours,
   type ViewportPointerStyle,
 } from "../viewport";
-import { ReadOnlyBand } from "./BranchFloorPlan";
 import { currentOnly } from "./BranchFloorPlan";
 import { useBranchReload, useReturnWhenDeleted } from "./BranchFollow";
 import { branchThreeDTitle } from "./BranchViews";
 import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { requestBranchSwitch } from "./GitBranches";
+import { ReadOnlyBand } from "./ReadOnlyBand";
 import { useSelection } from "./Selection";
 import { THREE_D_VIEW } from "./ThreeDView";
 import { ViewHead } from "./ViewHead";
-// The view fills the tab below its head, as in a view on a branch.
-import "./BranchFloorPlan.css";
+import "./BranchThreeDView.css";
 
 /**
  * The 3D view on the Model Branch `branch` (#393), only to look at: the core draws it from the
@@ -91,7 +90,7 @@ export function BranchThreeDView({
   const viewportComparison = useViewportComparison(compare, compareColors);
 
   return (
-    <div className="branch-floor-plan">
+    <div className="branch-three-d-view">
       <ViewHead>
         <ReadOnlyBand
           branch={branch}
@@ -105,7 +104,7 @@ export function BranchThreeDView({
         />
         <CompareHead compare={compare} branches={currentOnly(branches)} />
       </ViewHead>
-      <div className="branch-floor-plan-view">
+      <div className="branch-three-d-view-body">
         <ModelViewportView
           label={branchThreeDTitle(branch)}
           scene={scene}
@@ -115,7 +114,7 @@ export function BranchThreeDView({
           onPick={(entityId, { shift }) => selection.click(entityId, shift)}
         />
         {refusal === null ? null : (
-          <p className="branch-floor-plan-refusal" role="alert">
+          <p className="branch-three-d-view-refusal" role="alert">
             {refusal}
           </p>
         )}
