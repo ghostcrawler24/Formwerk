@@ -19,6 +19,8 @@ import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { BranchFloorPlan } from "./BranchFloorPlan";
 import {
   branchColour,
+  branchThreeDId,
+  branchThreeDTitle,
   branchViewId,
   branchViewTitle,
   viewStorey,
@@ -38,7 +40,8 @@ import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSel
 import { COMMENTS_PANEL, COMMENTS_TITLE, CommentsPanel } from "./CommentsPanel";
 import { NOTES_PANEL, NOTES_TITLE, NotesPanel } from "./NotesPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
-import { CurrentBranchButton } from "./GitBranches";
+import { BranchThreeDView } from "./BranchThreeDView";
+import { CurrentBranchButton, onBranchDeleted } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
 import { MERGE_PANEL, MERGE_PANEL_TAB, MergePanel } from "./MergePanel";
 import { useMergeSelection, type MergeSelection } from "./MergeSelection";
@@ -56,6 +59,7 @@ import {
   SURFACE_CATALOG_TITLE,
   SurfaceCatalogPanel,
 } from "./SurfaceCatalogPanel";
+import { ShownView, type ShownHandler, type ViewKind } from "./ShownView";
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
 import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
@@ -197,8 +201,24 @@ export function Workspace({
   const modelComparison = useModelComparison(project, comparingThreeD);
   // The tab of the floor plan shown last, for F2 in 3D and its Markierungsbereich there.
   const [lastFloorPlan, setLastFloorPlan] = useState<string | null>(null);
+  // The kind of the view shown last, for „View auf Branch öffnen“ (#393), and the branch of the
+  // view shown when it is one only to look at, for the panel „Kommentare“.
+  const [shownKind, setShownKind] = useState<ViewKind>("floor-plan");
+  const [shownBranch, setShownBranch] = useState<string | null>(null);
+  const viewShown = useCallback<ShownHandler>((kind, branch) => {
+    if (kind !== null) {
+      setShownKind(kind);
+    }
+    setShownBranch(branch);
+  }, []);
   const viewSwitch = useMemo(
-    (): ViewSwitch => ({ floorPlanShown: setLastFloorPlan, lastFloorPlan: () => lastFloorPlan }),
+    (): ViewSwitch => ({
+      floorPlanShown: (id) => {
+        setLastFloorPlan(id);
+        setShownKind("floor-plan");
+      },
+      lastFloorPlan: () => lastFloorPlan,
+    }),
     [lastFloorPlan],
   );
   // The Storey of that floor plan and what touches its Markierungsbereich, which 3D shows:
@@ -222,8 +242,16 @@ export function Workspace({
   // branches in the order they first appeared in one, for their colours. Both for the session.
   const [branchViews, setBranchViews] = useState<readonly BranchView[]>([]);
   const [seenBranches, setSeenBranches] = useState<readonly string[]>([]);
+  // The 3D views on branches (#393), by branch.
+  const [branchThreeDs, setBranchThreeDs] = useState<readonly string[]>([]);
   const openBranchView = useCallback(
     (branch: string): string | null => {
+      // A view of the kind shown last: the 3D view on the branch when 3D is shown.
+      if (shownKind === "3d") {
+        setBranchThreeDs((open) => (open.includes(branch) ? open : [...open, branch]));
+        setSeenBranches((seen) => (seen.includes(branch) ? seen : [...seen, branch]));
+        return branchThreeDId(branch);
+      }
       const storeyId = viewStorey(project.storeys, lastStoreyId);
       if (storeyId === null) {
         return null;
@@ -235,7 +263,7 @@ export function Workspace({
       setSeenBranches((seen) => (seen.includes(branch) ? seen : [...seen, branch]));
       return branchViewId(view);
     },
-    [project.storeys, lastStoreyId],
+    [project.storeys, lastStoreyId, shownKind],
   );
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
   // kept here while the tab is not shown; not in the project. Closing the tab drops them.
@@ -261,6 +289,26 @@ export function Workspace({
       setOverlaidOf(branchViewId(view), null);
     },
     [setOverlaidOf],
+  );
+  const closeBranchThreeD = useCallback(
+    (branch: string) => setBranchThreeDs((open) => open.filter((name) => name !== branch)),
+    [],
+  );
+  // The views on a branch that is deleted go back to the current branch, with a note (#393);
+  // the one shown opens the view of the current branch itself.
+  useEffect(
+    () =>
+      onBranchDeleted((name) => {
+        if (!branchViews.some((view) => view.branch === name) && !branchThreeDs.includes(name)) {
+          return;
+        }
+        setBranchViews((views) => views.filter((view) => view.branch !== name));
+        closeBranchThreeD(name);
+        showToast(
+          `Der Branch „${name}“ wurde gelöscht. Die View zeigt wieder den aktuellen Branch.`,
+        );
+      }),
+    [branchViews, branchThreeDs, closeBranchThreeD, showToast],
   );
   const closeProject = useCallback(async () => {
     await backend.closeProject();
@@ -304,6 +352,8 @@ export function Workspace({
         cancelInputSignal,
         cancelInput,
         viewSwitch,
+        viewShown,
+        shownBranch,
         threeDMode,
         setThreeDMode,
         lineWeights,
@@ -329,9 +379,11 @@ export function Workspace({
         setMerge,
         abortMerge,
         branchViews,
+        branchThreeDs,
         seenBranches,
         openBranchView,
         closeBranchView,
+        closeBranchThreeD,
         comparing,
         setCompare,
         comparisons,
@@ -352,6 +404,8 @@ export function Workspace({
       cancelInputSignal,
       cancelInput,
       viewSwitch,
+      viewShown,
+      shownBranch,
       threeDMode,
       lineWeights,
       setLineWeight,
@@ -370,9 +424,11 @@ export function Workspace({
       mergeSelection,
       abortMerge,
       branchViews,
+      branchThreeDs,
       seenBranches,
       openBranchView,
       closeBranchView,
+      closeBranchThreeD,
       comparing,
       setCompare,
       comparisons,
@@ -425,8 +481,12 @@ export function Workspace({
  * which share `mergeSelection`; `setMerge` takes its state after every answer, `null` once it
  * is finished or aborted; `abortMerge` aborts it in the core too. `branchViews` are the views on
  * other Model Branches (#385), each a tab after the floor plans with the colour of its branch
- * from `seenBranches`; the panel Git opens one with `openBranchView`, and closing its tab or
- * switching to its branch drops it (`closeBranchView`). `comparing` are the floor
+ * from `seenBranches`, and `branchThreeDs` the branches with a 3D view (#393); the panel Git
+ * opens a view of the kind shown last with `openBranchView`, and closing its tab drops it
+ * (`closeBranchView`, `closeBranchThreeD`); the view stays after a switch to its branch.
+ * `viewShown` hears which view is shown, and `shownBranch` is the branch of the view only to
+ * look at that is shown (`null` otherwise), whose comments the panel „Kommentare“ lists.
+ * `comparing` are the floor
  * plans in the Compare Mode by Storey ID (#386), which each switches with `setCompare`, and
  * `comparisons` their comparisons; `comparingThreeD` is the same for the tab 3D (#390), switched
  * with `setComparingThreeD`, `modelComparison` its comparison; while one view is in the Compare
@@ -441,6 +501,8 @@ function workspaceRegistrations({
   cancelInputSignal,
   cancelInput,
   viewSwitch,
+  viewShown,
+  shownBranch,
   threeDMode,
   setThreeDMode,
   lineWeights,
@@ -462,9 +524,11 @@ function workspaceRegistrations({
   setMerge,
   abortMerge,
   branchViews,
+  branchThreeDs,
   seenBranches,
   openBranchView,
   closeBranchView,
+  closeBranchThreeD,
   comparing,
   setCompare,
   comparisons,
@@ -484,6 +548,8 @@ function workspaceRegistrations({
   cancelInputSignal: number;
   cancelInput: () => void;
   viewSwitch: ViewSwitch;
+  viewShown: ShownHandler;
+  shownBranch: string | null;
   threeDMode: ModelDisplayMode;
   setThreeDMode: (mode: ModelDisplayMode) => void;
   lineWeights: ReadonlyMap<string, ViewportLineWeight>;
@@ -506,9 +572,11 @@ function workspaceRegistrations({
   setMerge: (merge: MergeState | null) => void;
   abortMerge: () => void;
   branchViews: readonly BranchView[];
+  branchThreeDs: readonly string[];
   seenBranches: readonly string[];
   openBranchView: (branch: string) => string | null;
   closeBranchView: (view: BranchView) => void;
+  closeBranchThreeD: (branch: string) => void;
   comparing: ReadonlySet<string>;
   setCompare: (storeyId: string, on: boolean) => void;
   comparisons: ReadonlyMap<string, CompareScene>;
@@ -605,21 +673,41 @@ function workspaceRegistrations({
               accent: branchColour(seenBranches, view.branch),
               onClose: () => closeBranchView(view),
               component: (
-                <BranchFloorPlan
-                  storey={storey}
-                  branch={view.branch}
-                  aids={inputAids}
-                  reload={project}
-                  handleChange={handleChange}
-                  onSwitched={() => closeBranchView(view)}
-                  overlaid={overlaid.get(branchViewId(view)) ?? NO_BRANCHES}
-                  seenBranches={seenBranches}
-                  onOverlaidChange={(branches) => setOverlaidOf(branchViewId(view), branches)}
-                />
+                <ShownView kind="floor-plan" branch={view.branch} onShown={viewShown}>
+                  <BranchFloorPlan
+                    storey={storey}
+                    branch={view.branch}
+                    aids={inputAids}
+                    reload={project}
+                    handleChange={handleChange}
+                    overlaid={overlaid.get(branchViewId(view)) ?? NO_BRANCHES}
+                    seenBranches={seenBranches}
+                    onOverlaidChange={(branches) => setOverlaidOf(branchViewId(view), branches)}
+                  />
+                </ShownView>
               ),
             },
           ];
     }),
+    // The 3D views on branches (#393), each a tab of its own until it is closed.
+    ...branchThreeDs.map(
+      (branch): Registration => ({
+        id: branchThreeDId(branch),
+        title: branchThreeDTitle(branch),
+        place: "center",
+        accent: branchColour(seenBranches, branch),
+        onClose: () => closeBranchThreeD(branch),
+        component: (
+          <ShownView kind="3d" branch={branch} onShown={viewShown}>
+            <BranchThreeDView
+              branch={branch}
+              reload={project}
+              pointerStyle={inputAids.environment.pointer.style}
+            />
+          </ShownView>
+        ),
+      }),
+    ),
     // The tab „Merge“ with the views while a merge runs (#363); closing it with its × aborts
     // the merge.
     ...(merge === null
@@ -647,23 +735,25 @@ function workspaceRegistrations({
       // Closing the tab ends its Compare Mode (#390), as that of a floor plan.
       onClose: () => setComparingThreeD(false),
       component: (
-        <ThreeDView
-          scene={project.allStoreysScene}
-          lastFloorPlan={viewSwitch.lastFloorPlan}
-          displayMode={threeDMode}
-          onDisplayModeChange={setThreeDMode}
-          pointerStyle={inputAids.environment.pointer.style}
-          onChanged={onChanged}
-          handleChange={handleChange}
-          pasteStoreyId={lastStoreyId ?? project.storeys[0]?.id ?? null}
-          selectionTargets={selectionTargets}
-          marked={markedInThreeD}
-          onRemoveMarquee={removeThreeDMarquee}
-          compareColors={inputAids.environment.compareColors}
-          comparing={comparingThreeD}
-          comparison={modelComparison}
-          onCompareChange={setComparingThreeD}
-        />
+        <ShownView kind="3d" branch={null} onShown={viewShown}>
+          <ThreeDView
+            scene={project.allStoreysScene}
+            lastFloorPlan={viewSwitch.lastFloorPlan}
+            displayMode={threeDMode}
+            onDisplayModeChange={setThreeDMode}
+            pointerStyle={inputAids.environment.pointer.style}
+            onChanged={onChanged}
+            handleChange={handleChange}
+            pasteStoreyId={lastStoreyId ?? project.storeys[0]?.id ?? null}
+            selectionTargets={selectionTargets}
+            marked={markedInThreeD}
+            onRemoveMarquee={removeThreeDMarquee}
+            compareColors={inputAids.environment.compareColors}
+            comparing={comparingThreeD}
+            comparison={modelComparison}
+            onCompareChange={setComparingThreeD}
+          />
+        </ShownView>
       ),
     },
     // The panel „Änderungen“ while a floor plan is in the Compare Mode (#386).
@@ -738,6 +828,7 @@ function workspaceRegistrations({
           targets={selectionTargets}
           handleChange={handleChange}
           shown={shownThread}
+          branch={shownBranch}
         />
       ),
     },

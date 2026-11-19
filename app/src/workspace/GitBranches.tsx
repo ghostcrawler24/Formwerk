@@ -59,6 +59,17 @@ export function requestBranchSwitch(name: string, onSwitched: () => void): void 
   switchRequests.forEach((request) => request(name, onSwitched));
 }
 
+const deletionListeners = new Set<(name: string) => void>();
+
+/**
+ * Calls `listener` with the name of every branch deleted from the list (#393), until the
+ * returned function takes it back: the views on it go back to the current branch.
+ */
+export function onBranchDeleted(listener: (name: string) => void): () => void {
+  deletionListeners.add(listener);
+  return () => void deletionListeners.delete(listener);
+}
+
 /** What a list of branches shows: nothing yet, the core's message, or the branches. */
 type Loaded =
   | { readonly kind: "loading" }
@@ -231,6 +242,7 @@ export function GitBranches({
     const result = await backend.deleteBranch(name);
     if (result.status === "ok") {
       set(result.data);
+      deletionListeners.forEach((listener) => listener(name));
     } else {
       setRefusal(result.error.message);
     }

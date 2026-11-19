@@ -686,6 +686,33 @@ async branchScene(branch: string, storeyId: string) : Promise<Result<StoreyScene
 }
 },
 /**
+ * The 3D view of the Model Branch `branch` (#393): all Storeys of the state of its last
+ * commit, without a checkout and without its Working Changes, as `allStoreysScene` of a
+ * project state holds them; a new commit of the branch gives its new state. Errors as
+ * with `branchScene`.
+ */
+async branchModelScene(branch: string) : Promise<Result<AllStoreysScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_model_scene", { branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Comment Threads of the Model Branch `branch` (#393), as `commentThreads` lists them
+ * for the state of its last commit: what the panel *Kommentare* shows next to a view only
+ * to look at. Errors as with `branchScene`.
+ */
+async branchCommentThreads(branch: string) : Promise<Result<CommentThread[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_comment_threads", { branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The values of the components `entity_ids` on the Model Branch `branch` (#385), merged
  * like `objectParameters`, from the state of its last commit: what the infobox of a view
  * on that branch shows, only to look at. Errors as with `branchScene`, and for an ID its

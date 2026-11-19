@@ -182,6 +182,29 @@ fn play(
             .map(|scene| scene_view(&serde_json::to_value(scene).expect("a scene is JSON")))
             .map_err(ErrorMessage::from);
     }
+    // The 3D view of a view on a Model Branch (#393) answers by the components it shows, the
+    // Comment Threads of a branch as `commentThreads` does.
+    if method == "branchModelScene" {
+        return orchestrator
+            .branch_model_scene(&arg::<String>(args, 0))
+            .map(|scene| {
+                let mut ids: Vec<&str> = scene
+                    .meshes
+                    .iter()
+                    .map(|mesh| mesh.entity_id.as_str())
+                    .collect();
+                ids.sort_unstable();
+                ids.dedup();
+                json!({ "components": ids })
+            })
+            .map_err(ErrorMessage::from);
+    }
+    if method == "branchCommentThreads" {
+        return orchestrator
+            .branch_comment_threads(&arg::<String>(args, 0))
+            .map(|threads| comment_threads_view(&threads))
+            .map_err(ErrorMessage::from);
+    }
     if method == "switchBranch" {
         return orchestrator
             .switch_branch(&arg::<String>(args, 0), arg(args, 1))

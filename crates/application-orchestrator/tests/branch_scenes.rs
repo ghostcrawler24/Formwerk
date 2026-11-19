@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use application_orchestrator::{
-    ObjectParameter, Orchestrator, ParameterSetting, ParameterValue, StoreyScene,
+    AllStoreysScene, ObjectParameter, Orchestrator, ParameterSetting, ParameterValue, StoreyScene,
 };
 
 mod support;
@@ -129,6 +129,75 @@ fn a_view_needs_a_branch_with_a_commit_and_a_storey_of_its_state() {
     );
 }
 
+#[test]
+fn the_3d_view_of_a_branch_shows_its_last_commit_and_a_new_commit_gives_the_new_state() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = two_branches(&user_data, &folder);
+    let files = project_files(folder.path());
+
+    let before = orchestrator.branch_model_scene("variante").unwrap();
+
+    // variante deleted wall-002; wall-003 is a Working Change of main, not in its last commit.
+    assert_eq!(shown(&before), ["wall-001"]);
+    assert_eq!(
+        shown(&orchestrator.branch_model_scene("main").unwrap()),
+        ["wall-001", "wall-002"]
+    );
+    assert_eq!(project_files(folder.path()), files);
+
+    // A new commit on variante gives its new state at the next call.
+    orchestrator.model_commit("Dritte Wand", "").unwrap();
+    orchestrator.switch_branch("variante", None).unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 9.0], [4.0, 9.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Eine Wand mehr", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+
+    assert_eq!(
+        shown(&orchestrator.branch_model_scene("variante").unwrap()),
+        ["wall-001", "wall-003"]
+    );
+    assert_eq!(
+        error(orchestrator.branch_model_scene("skizze")),
+        "Einen Branch „skizze“ gibt es nicht."
+    );
+}
+
+#[test]
+fn the_comments_of_a_branch_are_those_of_its_last_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = two_branches(&user_data, &folder);
+    orchestrator.model_commit("Dritte Wand", "").unwrap();
+    orchestrator.switch_branch("variante", None).unwrap();
+    orchestrator
+        .create_comment(&["wall-001".to_string()], "Höhe prüfen")
+        .unwrap();
+    orchestrator.model_commit("Kommentar", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    // A thread of main that is not committed yet is not one of main.
+    orchestrator
+        .create_comment(&["wall-002".to_string()], "Nur in der Arbeitskopie")
+        .unwrap();
+
+    let on_variante = orchestrator.branch_comment_threads("variante").unwrap();
+    let on_main = orchestrator.branch_comment_threads("main").unwrap();
+
+    assert_eq!(on_variante.len(), 1);
+    assert_eq!(on_variante[0].object_refs, ["wall-001"]);
+    assert_eq!(on_variante[0].entries[0].text, "Höhe prüfen");
+    assert!(on_main.is_empty());
+    assert_eq!(orchestrator.comment_threads().unwrap().len(), 1);
+    assert_eq!(
+        error(orchestrator.branch_comment_threads("skizze")),
+        "Einen Branch „skizze“ gibt es nicht."
+    );
+}
+
 /// A new project with the walls wall-001 from (0, 0) to (4, 0) and wall-002 from (0, 3) to
 /// (4, 3), both 2.8 m high, in its first Model Commit on main; the branch variante from there,
 /// with wall-001 3 m high and without wall-002, committed; back on main, wall-003 from (0, 6) to
@@ -208,4 +277,15 @@ fn number(values: &[ObjectParameter], key: &str) -> Option<f64> {
         Some(ParameterValue::Number(number)) => Some(number),
         _ => None,
     }
+}
+
+/// The IDs of the components the 3D view shows, in its order.
+fn shown(scene: &AllStoreysScene) -> Vec<&str> {
+    let mut ids: Vec<&str> = scene
+        .meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    ids.dedup();
+    ids
 }

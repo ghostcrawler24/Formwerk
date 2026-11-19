@@ -3908,6 +3908,35 @@ fn take_over_from_branch() {
 }
 
 #[test]
+fn branch_3d_and_comments() {
+    check_parity(
+        "branch-3d-kommentare",
+        "3D-Ansicht und Kommentare eines Branch (#393): zwei Wände, Model Commit; in variante          wall-002 gelöscht und ein Kommentar an wall-001, committet; zurück auf main ein          Kommentar an wall-002 als Working Change. Die 3D-View auf variante zeigt den Stand          ihres letzten Commits (ohne wall-002), die Kommentare von variante den einen Thread          des Commits, die von main keinen (der Thread der Arbeitskopie gehört noch nicht dazu).          Ein unbekannter Branch ist ein Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("createComment", json!([["wall-001"], "Höhe prüfen"])),
+            call("modelCommit", json!(["Ohne wall-002, mit Kommentar", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "createComment",
+                json!([["wall-002"], "Nur in der Arbeitskopie"]),
+            ),
+            call("branchModelScene", json!(["variante"])),
+            call("branchModelScene", json!(["main"])),
+            call("branchCommentThreads", json!(["variante"])),
+            call("branchCommentThreads", json!(["main"])),
+            call("commentThreads", json!([])),
+            call("branchModelScene", json!(["skizze"])),
+            call("branchCommentThreads", json!(["skizze"])),
+        ],
+    );
+}
+
+#[test]
 fn merge_3d() {
     check_parity(
         "merge-3d",

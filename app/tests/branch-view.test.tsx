@@ -191,7 +191,7 @@ test("the infobox shows the values of the selected wall on the branch, only to l
   expect(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" })).toBeDisabled();
 });
 
-test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable", async () => {
+test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable, beside the view that stays", async () => {
   const backend = musterhausBackend();
   const switchBranch = vi.spyOn(backend, "switchBranch");
   await twoBranches(backend);
@@ -203,7 +203,8 @@ test("„Zu variante wechseln“ switches like the list of branches and shows th
 
   await expectCurrentBranch("variante");
   expect(switchBranch).toHaveBeenCalledWith("variante", null);
-  await waitFor(() => expect(screen.queryByRole("tab", { name: VIEW })).toBeNull());
+  // The view stays on its branch (#393); the floor plan of the current branch is shown.
+  expect(tab(VIEW)).toBeInTheDocument();
   expect(tab("Grundriss Erdgeschoss")).toHaveAttribute("aria-selected", "true");
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));

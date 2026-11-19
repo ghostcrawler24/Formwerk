@@ -6,6 +6,7 @@ import type {
   AiDecision,
   AiKeyCheck,
   AiLockAnswer,
+  AllStoreysScene,
   AiOpenSet,
   AiOrder,
   AiOrderAttachments,
@@ -883,6 +884,22 @@ export class MockBackendClient implements BackendClient {
       }
       this.#commitCount += 1;
       return state;
+    });
+  }
+
+  /** The 3D view of a Model Branch (#393), see {@link MockProject.branchModelScene}. */
+  branchModelScene(branch: string): Promise<Result<AllStoreysScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.branchModelScene(branch)));
+  }
+
+  /**
+   * The Comment Threads of a Model Branch (#393): those of the state of its last commit (see
+   * {@link MockProject.branchState}).
+   */
+  branchCommentThreads(branch: string): Promise<Result<CommentThread[], ErrorMessage>> {
+    return this.#query((project) => {
+      const state = project.branchState(branch);
+      return typeof state === "string" ? failure(state) : [...commentThreads(state)];
     });
   }
 

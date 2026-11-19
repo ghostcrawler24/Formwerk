@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
@@ -451,6 +452,19 @@ backend_commands! {
     /// yet, and for a Storey its state lacks.
     fn branch_scene(branch: String, storey_id: String) -> Result<StoreyScene, ErrorMessage>
         => branch_scene(&branch, &storey_id);
+
+    /// The 3D view of the Model Branch `branch` (#393): all Storeys of the state of its last
+    /// commit, without a checkout and without its Working Changes, as `allStoreysScene` of a
+    /// project state holds them; a new commit of the branch gives its new state. Errors as
+    /// with `branchScene`.
+    fn branch_model_scene(branch: String) -> Result<AllStoreysScene, ErrorMessage>
+        => branch_model_scene(&branch);
+
+    /// The Comment Threads of the Model Branch `branch` (#393), as `commentThreads` lists them
+    /// for the state of its last commit: what the panel *Kommentare* shows next to a view only
+    /// to look at. Errors as with `branchScene`.
+    fn branch_comment_threads(branch: String) -> Result<Vec<CommentThread>, ErrorMessage>
+        => branch_comment_threads(&branch);
 
     /// The values of the components `entity_ids` on the Model Branch `branch` (#385), merged
     /// like `objectParameters`, from the state of its last commit: what the infobox of a view

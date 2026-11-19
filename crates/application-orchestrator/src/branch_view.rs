@@ -10,7 +10,9 @@ use version_control::VersionControlError;
 use crate::model_commit::version_control_error;
 use crate::parameters::object_parameters_of;
 use crate::projects::kernel_error;
-use crate::{ObjectParameter, Orchestrator, OrchestratorError, StoreyScene};
+use crate::{
+    AllStoreysScene, CommentThread, ObjectParameter, Orchestrator, OrchestratorError, StoreyScene,
+};
 
 impl Orchestrator {
     /// The floor plan of the Storey `storey_id` on the Model Branch `branch` of the open
@@ -61,6 +63,35 @@ impl Orchestrator {
             .map_err(|error| kernel_error(snapshot.root(), error))?;
         self.clipboard = Some(clipboard);
         Ok(())
+    }
+
+    /// The 3D view of the Model Branch `branch` of the open project (#393): all Storeys of the
+    /// state of its last commit, as [`Orchestrator::commit_model_scene`] draws them, without a
+    /// checkout. A new commit of the branch gives its new state at the next call. Errors as
+    /// with [`Orchestrator::branch_scene`].
+    pub fn branch_model_scene(
+        &mut self,
+        branch: &str,
+    ) -> Result<AllStoreysScene, OrchestratorError> {
+        let commit_id = self.branch_commit(branch)?;
+        self.commit_model_scene(&commit_id)
+    }
+
+    /// The Comment Threads of the Model Branch `branch` of the open project (#393), by ID, as
+    /// [`Orchestrator::comment_threads`] lists them for the state of its last commit: what the
+    /// panel *Kommentare* shows next to a view only to look at. Errors as with
+    /// [`Orchestrator::branch_scene`].
+    pub fn branch_comment_threads(
+        &mut self,
+        branch: &str,
+    ) -> Result<Vec<CommentThread>, OrchestratorError> {
+        let commit_id = self.branch_commit(branch)?;
+        let snapshot = self.commit_snapshot(&commit_id)?;
+        Ok(snapshot
+            .comment_threads()
+            .iter()
+            .map(CommentThread::from)
+            .collect())
     }
 
     /// The ID of the last commit of the Model Branch `branch`.

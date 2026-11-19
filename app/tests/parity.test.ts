@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import type {
+  AllStoreysScene,
   ChangeResult,
   CommentThread,
   CompareModelScene,
@@ -90,8 +91,10 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
         ? null
         : call === "notes"
           ? notesView(data as Note[])
-          : call === "commentThreads"
+          : call === "commentThreads" || call === "branchCommentThreads"
           ? commentThreadsView(data as CommentThread[])
+          : call === "branchModelScene"
+            ? branchModelSceneView(data as AllStoreysScene)
           : call === "branches" || call === "createBranch" || call === "deleteBranch"
             ? branchesView(data as ModelBranch[])
             : call === "history"
@@ -339,6 +342,11 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
         components: ids(scene.scene.meshes),
         deleted: ids(scene.deletedMeshes),
       };
+}
+
+/** The 3D view on a branch (#393) as the Golden Files hold it: the components it shows, by ID, sorted. */
+function branchModelSceneView({ meshes }: AllStoreysScene): unknown {
+  return { components: [...new Set(meshes.map(({ entityId }) => entityId))].sort() };
 }
 
 /**

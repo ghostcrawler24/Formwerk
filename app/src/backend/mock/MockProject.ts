@@ -6,6 +6,7 @@
  */
 
 import type {
+  AllStoreysScene,
   CadAttributeKind,
   ChangeEntry,
   ChangeResult,
@@ -800,6 +801,23 @@ export class MockProject {
       "Aus Branch übernehmen",
       "Die Bauteile wurden nicht übernommen",
     );
+  }
+
+  /**
+   * The 3D view of the branch `name` (#393), like `Orchestrator::branch_model_scene`: all
+   * Storeys of the state of its last commit, drawn with the Umbau-Filter of the session; the
+   * core's message as for {@link branchState}.
+   */
+  branchModelScene(name: string): AllStoreysScene | string {
+    const state = this.branchState(name);
+    if (typeof state === "string") {
+      return state;
+    }
+    return derivedState(state, this.#planPenSets, this.#renovationFilter, {
+      undo: null,
+      undoSteps: [],
+      redo: null,
+    }).allStoreysScene;
   }
 
   /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */

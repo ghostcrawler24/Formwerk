@@ -16,6 +16,7 @@ import {
   type ViewportDrag,
   type ViewportPointer,
 } from "../viewport";
+import { useBranchReload, useCurrentBranch, useReturnWhenDeleted } from "./BranchFollow";
 import { branchColour, branchViewTitle } from "./BranchViews";
 import type { ChangeHandler } from "./Changes";
 import { useBranchClipboardActions } from "./Clipboard";
@@ -43,11 +44,13 @@ import "./BranchFloorPlan.css";
  * The floor plan of the Storey `storey` on the Model Branch `branch` (#385), a view on a branch
  * other than the current one, only to look at: the core draws it from the state of the last
  * commit of the branch, without a checkout (`branchScene`), anew with every `reload` (a new
- * state of the project, e.g. another Pen Set or Umbau-Filter of the session). The head of the
- * view ({@link ViewHead}) holds the band „Nur lesbar: <branch>“ with the button „Zu <branch>
- * wechseln“, the switch of the list of branches with its question about Working Changes (see
- * {@link requestBranchSwitch}); once the switch took place, the floor plan of the Storey on the
- * now current branch is shown and `onSwitched` called.
+ * state of the project, e.g. another Pen Set or Umbau-Filter of the session) and with every
+ * Model Commit (#393). The head of the view ({@link ViewHead}) holds the band „Nur lesbar:
+ * <branch>“ with the button „Zu <branch> wechseln“, the switch of the list of branches with
+ * its question about Working Changes (see {@link requestBranchSwitch}); once the switch took
+ * place, the floor plan of the Storey on the now current branch is shown, and the view stays
+ * on its branch, without the button (#393). Once the branch is deleted, the floor plan is shown
+ * instead (the workspace drops the view).
  *
  * The band also holds „Auswahl in <aktueller Branch> übernehmen“ (#389): the selection goes
  * to `takeOverFromBranch`, a change of the current branch like any other, whose answer goes to
@@ -68,7 +71,6 @@ export function BranchFloorPlan({
   aids,
   reload,
   handleChange,
-  onSwitched,
   overlaid,
   seenBranches,
   onOverlaidChange,
@@ -78,7 +80,6 @@ export function BranchFloorPlan({
   aids: InputAids;
   reload: unknown;
   handleChange: ChangeHandler;
-  onSwitched: () => void;
   /** The branches the view overlays, the colours' order and the change, as in {@link FloorPlan}. */
   overlaid: readonly string[];
   seenBranches: readonly string[];
@@ -86,6 +87,10 @@ export function BranchFloorPlan({
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
+  const loadAgain = useBranchReload(reload);
+  const target = useCurrentBranch(loadAgain);
+  const isCurrent = target === branch;
+  useReturnWhenDeleted(branch, floorPlanId(storey.id));
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
   // Why the core gives no floor plan, e.g. a branch deleted meanwhile.
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -105,7 +110,7 @@ export function BranchFloorPlan({
     return () => {
       current = false;
     };
-  }, [backend, branch, storey.id, reload]);
+  }, [backend, branch, storey.id, loadAgain]);
   const empty = useMemo(() => emptyScene(storey.id), [storey.id]);
   const scene = loaded ?? empty;
 
@@ -123,10 +128,8 @@ export function BranchFloorPlan({
       if (loaded !== null) {
         contract.openTab(floorPlanId(storey.id));
       }
-      onSwitched();
     });
 
-  const target = useCurrentBranch(reload);
   const busy = useRef(false);
   const selected = tools.selection.ids.size > 0;
   const takeOver = () => {
@@ -157,6 +160,7 @@ export function BranchFloorPlan({
       <ViewHead>
         <ReadOnlyBand
           branch={branch}
+          current={isCurrent}
           onSwitch={switchToBranch}
           takeOver={{ label: takeOverLabel, disabled: !selected, run: takeOver }}
         />
@@ -215,55 +219,41 @@ export function BranchFloorPlan({
 }
 
 /**
- * The band of a view on another branch: „Nur lesbar: <branch>“, the button „Zu <branch>
- * wechseln“ (`onSwitch`) and the button „Auswahl in <aktueller Branch> übernehmen“ (`takeOver`,
- * greyed out without a selection, #389).
+ * The band of a view on a branch: „Nur lesbar: <branch>“, the button „Zu <branch> wechseln“
+ * (`onSwitch`) and the button „Auswahl in <aktueller Branch> übernehmen“ (`takeOver`, greyed
+ * out without a selection, #389). On the current branch (`current`, #393) the band says so,
+ * with what the view leaves out, and has neither button (`takeOver` is optional then: the 3D
+ * view has none).
  */
-function ReadOnlyBand({
+export function ReadOnlyBand({
   branch,
+  current,
   onSwitch,
   takeOver,
 }: {
   branch: string;
+  current: boolean;
   onSwitch: () => void;
-  takeOver: { label: string; disabled: boolean; run: () => void };
+  takeOver?: { label: string; disabled: boolean; run: () => void };
 }) {
   return (
     <div className="read-only-band" role="note">
-      <span className="read-only-band-text">Nur lesbar: {branch}</span>
-      <button type="button" className="btn" onClick={onSwitch}>
-        Zu {branch} wechseln
-      </button>
-      <button type="button" className="btn" disabled={takeOver.disabled} onClick={takeOver.run}>
-        {takeOver.label}
-      </button>
+      <span className="read-only-band-text">
+        Nur lesbar: {branch}
+        {current && " (aktueller Branch, Stand des letzten Commits)"}
+      </span>
+      {!current && (
+        <button type="button" className="btn" onClick={onSwitch}>
+          Zu {branch} wechseln
+        </button>
+      )}
+      {!current && takeOver !== undefined && (
+        <button type="button" className="btn" disabled={takeOver.disabled} onClick={takeOver.run}>
+          {takeOver.label}
+        </button>
+      )}
     </div>
   );
-}
-
-/**
- * The name of the current Model Branch, loaded anew with every `reload` (a new state of the
- * project, e.g. after a switch); `null` until the core answered or without one.
- */
-function useCurrentBranch(reload: unknown): string | null {
-  const backend = useBackend();
-  const [current, setCurrent] = useState<string | null>(null);
-  useEffect(() => {
-    let mounted = true;
-    void backend.branches().then((result) => {
-      if (mounted) {
-        setCurrent(
-          result.status === "ok"
-            ? (result.data.find((branch) => branch.current)?.name ?? null)
-            : null,
-        );
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [backend, reload]);
-  return current;
 }
 
 /** The tools that change nothing, which a view on another branch keeps working. */

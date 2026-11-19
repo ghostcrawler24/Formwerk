@@ -1,11 +1,13 @@
 import type { ProjectStorey } from "../backend/BackendClient";
 import { floorPlanTitle } from "./FloorPlan";
 import { floorPlanId } from "./StoreySwitcher";
+import { THREE_D_TITLE, THREE_D_VIEW } from "./ThreeDView";
 
 /**
- * A view on a Model Branch other than the current one (#385): the floor plan of the Storey
- * `storeyId` on the branch `branch`, only to look at, in a tab of its own. It lives for the
- * session, until its tab is closed.
+ * A view on a Model Branch (#385): the floor plan of the Storey `storeyId` on the branch
+ * `branch`, only to look at, in a tab of its own. It lives for the session, until its tab is
+ * closed or its branch deleted (#393); it shows its branch after a switch as well. The floor
+ * plan of the current branch is a view of its own, which follows the switches.
  */
 export interface BranchView {
   readonly storeyId: string;
@@ -24,6 +26,19 @@ export function branchViewId(view: BranchView): string {
 /** Title of the floor plan of `storey` on the branch `branch`, e.g. „Grundriss Erdgeschoss · variante“. */
 export function branchViewTitle(storey: ProjectStorey, branch: string): string {
   return `${floorPlanTitle(storey)} · ${branch}`;
+}
+
+/**
+ * The ID of the tab of the 3D view on the branch `branch` (#393), beside the 3D view of the
+ * current branch (`3d`): `3d:<branch>`.
+ */
+export function branchThreeDId(branch: string): string {
+  return `${THREE_D_VIEW}:${branch}`;
+}
+
+/** Title of the 3D view on the branch `branch`, e.g. „3D · variante“. */
+export function branchThreeDTitle(branch: string): string {
+  return `${THREE_D_TITLE} · ${branch}`;
 }
 
 /**

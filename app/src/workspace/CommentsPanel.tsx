@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from "rea
 import type { CommentThread, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useReferenceIndex, type ReferenceIndex } from "./AiReferences";
+import { useBranchReload } from "./BranchFollow";
 import type { ChangeHandler } from "./Changes";
 import { ReferenceText } from "./References";
 import {
@@ -39,13 +40,17 @@ export const COMPONENT_DELETED = "Bauteil gelöscht";
  * thread stays. The list can be filtered to open, done or all threads and to those at the
  * selection of the view shown. It loads the threads anew with every new `project`, e.g. after
  * „Kommentar anlegen“ or Rückgängig. A click on a thread selects its components in the view
- * shown and moves the view to the first.
+ * shown and moves the view to the first. With a `branch` (#393) it lists the Comment Threads of
+ * that Model Branch instead, those of its last commit (`branchCommentThreads`), anew with every
+ * Model Commit: the panel beside a view only to look at, for the branch it shows. Those are
+ * only to look at, without the field „Antwort“ and the buttons *Erledigt* / *Wieder öffnen*.
  */
 export function CommentsPanel({
   project,
   targets,
   handleChange,
   shown = null,
+  branch = null,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
@@ -55,6 +60,8 @@ export function CommentsPanel({
    * (`aria-current`) and scrolls to it; each new `signal` shows it again.
    */
   shown?: { readonly threadId: string; readonly signal: number } | null;
+  /** The branch whose comments the panel lists; `null` for the current one, with its changes. */
+  branch?: string | null;
 }) {
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
@@ -64,9 +71,11 @@ export function CommentsPanel({
   const [filter, setFilter] = useState<Filter>("all");
   const [onlySelection, setOnlySelection] = useState(false);
 
+  const loadAgain = useBranchReload(project);
   useEffect(() => {
     let current = true;
-    void backend.commentThreads().then((result) => {
+    const load = branch === null ? backend.commentThreads() : backend.branchCommentThreads(branch);
+    void load.then((result) => {
       if (current && result.status === "ok") {
         setThreads(result.data);
       }
@@ -74,7 +83,7 @@ export function CommentsPanel({
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend, branch, loadAgain]);
 
   const show = (thread: CommentThread) => {
     target?.select(thread.objectRefs, "replace");
@@ -135,6 +144,7 @@ export function CommentsPanel({
               index={index}
               target={target}
               handleChange={handleChange}
+              readOnly={branch !== null}
               onShow={() => show(thread)}
               shown={thread.id === shown?.threadId ? shownThread : null}
             />
@@ -151,6 +161,7 @@ function ThreadItem({
   index,
   target,
   handleChange,
+  readOnly,
   onShow,
   shown,
 }: {
@@ -158,6 +169,8 @@ function ThreadItem({
   index: ReferenceIndex;
   target: SelectionTarget | null;
   handleChange: ChangeHandler;
+  /** A thread of another branch (#393): to look at, nothing to change. */
+  readOnly: boolean;
   onShow: () => void;
   /** Set for the thread the panel is to show (#388): marked, and the ref the panel scrolls to. */
   shown: RefObject<HTMLLIElement | null> | null;
@@ -167,7 +180,9 @@ function ThreadItem({
   // While the core writes a change of this thread.
   const [busy, setBusy] = useState(false);
   // Only once the index is loaded can a component be called gone.
+  // The index is that of the project, not of another branch.
   const gone = (id: string) =>
+    !readOnly &&
     index.parameters !== null && !index.components.some((entry) => entry.id === id);
 
   async function change(make: () => ReturnType<typeof backend.replyToComment>, clear: boolean) {
@@ -222,6 +237,7 @@ function ThreadItem({
           </p>
         </article>
       ))}
+      {readOnly ? null : (
       <form className="comment-reply" onSubmit={answer}>
         <input
           type="text"
@@ -244,6 +260,7 @@ function ThreadItem({
           {thread.resolved ? "Wieder öffnen" : "Erledigt"}
         </button>
       </form>
+      )}
     </li>
   );
 }
