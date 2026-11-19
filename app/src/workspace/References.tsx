@@ -79,7 +79,8 @@ export function ReferenceText({
 /**
  * The `@` list of a text field (#228, #396): after `@` and a word the field offers the
  * components (Storeys, parameters) of `index` that match, and a pick puts `#id ` in place of
- * what was typed. The text itself is the caller's (`text`, `setText`): the chat with the AI
+ * what was typed; with `componentsOnly` only the components, as the Notizblock wants it
+ * (Story 55). The text itself is the caller's (`text`, `setText`): the chat with the AI
  * keeps it in its state, the Notizblock in the editor of a note. Give the field `field`,
  * `onChange`, `onSelect`, `onKeyDown` (it returns whether the list took the key) and
  * `aria`, and show `<ReferenceSuggestions>` with the hook's result beside it.
@@ -88,6 +89,7 @@ export function useReferenceField(
   index: ReferenceIndex,
   text: string,
   setText: (text: string) => void,
+  { componentsOnly = false }: { componentsOnly?: boolean } = {},
 ) {
   // The cursor in the text, the suggestion in the list, and whether Escape closed the list.
   const [caret, setCaret] = useState(0);
@@ -105,7 +107,13 @@ export function useReferenceField(
 
   const at = Math.min(caret, text.length);
   const search = closed ? null : /(?:^|\s)@([^\s@]*)$/.exec(text.slice(0, at));
-  const suggestions = search === null ? [] : suggestReferences(search[1], index);
+  const suggestions =
+    search === null
+      ? []
+      : suggestReferences(
+          search[1],
+          componentsOnly ? { ...index, storeys: [], parameters: null } : index,
+        );
   const open = search !== null && suggestions.length > 0;
   const current = Math.min(active, suggestions.length - 1);
 

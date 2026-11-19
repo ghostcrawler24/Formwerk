@@ -155,7 +155,8 @@ function NoteEditor({
   const backend = useBackend();
   const [title, setTitle] = useState(note.title);
   const [text, setText] = useState(note.text);
-  const list = useReferenceField(index, text, setText);
+  // Only the components after `@` (Story 55), unlike the chat with the AI.
+  const list = useReferenceField(index, text, setText, { componentsOnly: true });
   // Each field follows its stored value, not the other one: leaving the title for the text
   // must not take the text being typed away.
   useEffect(() => setTitle(note.title), [note.id, note.title]);

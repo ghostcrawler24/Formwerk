@@ -69,14 +69,25 @@ test("@ in the text of a note opens the list of the components and a pick puts i
 
   const list = within(panel).getByRole("listbox", { name: "Vorschläge für Referenzen" });
   const options = within(list).getAllByRole("option");
-  // The components first, then their parameters.
-  expect(options.slice(0, 2).map((option) => option.textContent)).toEqual([
+  // Only the components (Story 55): no parameters, unlike the chat with the AI.
+  expect(options.map((option) => option.textContent)).toEqual([
     expect.stringContaining("#wall-001"),
     expect.stringContaining("#wall-002"),
   ]);
   fireEvent.click(options[1]);
 
   expect(field.value).toBe("Prüfen: #wall-002 ");
+  expect(within(panel).queryByRole("listbox")).toBeNull();
+});
+
+test("@ in the text of a note offers no Storey and no parameter", async () => {
+  const { panel } = await openNote();
+  const field = textField(panel);
+
+  fireEvent.change(field, { target: { value: "@storey", selectionStart: 7 } });
+  expect(within(panel).queryByRole("listbox")).toBeNull();
+
+  fireEvent.change(field, { target: { value: "@height", selectionStart: 7 } });
   expect(within(panel).queryByRole("listbox")).toBeNull();
 });
 
