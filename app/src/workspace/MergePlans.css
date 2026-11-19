@@ -1,0 +1,94 @@
+/* The views of the tab „Merge“ (#368), each with the choice of its view (#379) and its name
+   in its top left corner and the button Vollbild/Splitscreen in its top right one. In step 1 and 2 target and incoming share the width; then the result
+   takes two thirds on the left, target and incoming stand one above the other beside it; in
+   full screen one view takes all (#378). They fill the tab, whose list stands in the left
+   panel (#377). */
+.merge-plans {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 12px;
+}
+
+/* Takes the focus only so that Escape reaches it (#378), without a frame. */
+.merge-plans:focus {
+  outline: none;
+}
+
+.merge-plans-row {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-height: 240px;
+}
+
+.merge-plans-row--split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.merge-plans-row--result {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+/* The result, the first view, over the full height. */
+.merge-plans-row--result > .merge-plan:first-child {
+  grid-row: 1 / span 2;
+}
+
+.merge-plans-row--full {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.merge-plan {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+}
+
+/* Over the view: the choice and the name on the left, the button on the right; only the
+   choice and the button take clicks. */
+.merge-plan-head {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  left: 6px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.merge-plan-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.merge-plan-view {
+  width: auto;
+  padding: 1px 4px;
+  font-size: 11px;
+  pointer-events: auto;
+}
+
+.merge-plan-caption {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.merge-plan-full {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  pointer-events: auto;
+}

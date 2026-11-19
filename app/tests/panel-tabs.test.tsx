@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import { findToolButton } from "./shellButtons";
+import { findToolButton, showLeftPanels } from "./shellButtons";
 
 /*
  * Panels ein- und ausblendbar, KI als eigener Tab rechts (#235): jedes Panel links und
@@ -42,6 +42,8 @@ function rightTab(name: string): HTMLElement {
 test("every panel has a switch in the title bar that hides and shows it", async () => {
   await openProject();
   fireEvent.click(rightTab("Panels"));
+  // The Ebenen stand in the tab „Panels“ of the left side, behind „Git“ (#357).
+  await showLeftPanels();
 
   for (const name of ["Ebenen", "Prüfung", "Suchen & Auswählen", "Oberflächen-Katalog"]) {
     expect(panel(name), `${name} shown`).toBeInTheDocument();

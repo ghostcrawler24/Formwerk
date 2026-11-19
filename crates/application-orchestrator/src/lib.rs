@@ -19,7 +19,9 @@
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
 //! `cad_attributes.rs` (the CAD Attributes and „Attribute ändern“, on the same path),
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
-//! `model_commit.rs` (the Model Commit) and `criteria.rs` („nach Kriterien auswählen“,
+//! `model_commit.rs` (the Model Commit), `working_changes.rs` (the Working Changes),
+//! `branches.rs` (the Model Branches: creating, switching), `merge.rs` (the merge of a Model
+//! Branch into the current one; its floor plans in `merge_scene.rs`) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
@@ -37,7 +39,9 @@
 use std::path::PathBuf;
 
 use geometry::GeometryEngine;
-use project_kernel::{Clipboard, ProjectSnapshot, ValidationReport, validate_project};
+use project_kernel::{
+    Clipboard, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
+};
 use version_control::VersionControl;
 
 use crate::history::History;
@@ -47,6 +51,7 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod branches;
 mod cad_attributes;
 mod calendar;
 mod changes;
@@ -56,6 +61,8 @@ mod criteria;
 mod door_creation;
 mod error;
 mod history;
+mod merge;
+mod merge_scene;
 mod model_commit;
 mod opening_fit;
 mod opening_flip;
@@ -63,6 +70,7 @@ mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
 mod opening_type_values;
+mod parameter_names;
 mod parameters;
 mod plan_pen_sets;
 mod project_settings;
@@ -86,9 +94,11 @@ mod wall_curve;
 mod wall_offset;
 mod window_creation;
 mod wire;
+mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
+pub use branches::{HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
 };
@@ -100,6 +110,13 @@ pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
+pub use merge::{
+    MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
+    MergeResult, MergeResultEntry, MergeResultOperation, MergeState, ParameterConflict,
+};
+pub use merge_scene::{
+    MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide, MergeScenes,
+};
 pub use model_commit::ModelCommit;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
@@ -141,6 +158,10 @@ pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
 pub use window_creation::{NewWindow, OpeningAnchor, WallSide};
+pub use working_changes::{
+    ChangeValidation, ChangedEntityKind, ParameterChange, ParameterState, WorkingChange,
+    WorkingChanges,
+};
 
 /// The Application Orchestrator with at most one open project.
 ///
@@ -168,6 +189,11 @@ pub struct Orchestrator {
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
     /// reason as the Undo Steps.
     clipboard: Option<Clipboard>,
+    /// The merge of a Model Branch into the current one that runs, at most one (#363,
+    /// `merge.rs`); closing the project aborts it.
+    merge: Option<MergeSession>,
+    /// The display meshes of the floor plans of the merge (#368, `merge_scene.rs`).
+    merge_meshes: merge_scene::MergeMeshes,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -201,6 +227,8 @@ impl Orchestrator {
             renovation_filter: RenovationFilter::default(),
             ai: ai::AiState::default(),
             clipboard: None,
+            merge: None,
+            merge_meshes: Default::default(),
         }
     }
 

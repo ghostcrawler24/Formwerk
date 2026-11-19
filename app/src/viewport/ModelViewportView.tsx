@@ -1,6 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { ModelViewport, type ModelDisplayMode, type ModelScene } from "./ModelViewport";
+import type { ViewportMarks } from "./Marks";
+import {
+  ModelViewport,
+  type ModelCamera,
+  type ModelDisplayMode,
+  type ModelScene,
+} from "./ModelViewport";
 import type { ViewportProposal } from "./Proposed";
 import type { ViewportPointerStyle } from "./ViewportTypes";
 import "./Viewport.css";
@@ -24,6 +30,19 @@ export interface ModelViewportViewProps {
   proposed?: ViewportProposal | null;
   /** See {@link ModelViewport.setPointerStyle}; without it, the crosshair. */
   pointerStyle?: ViewportPointerStyle;
+  /**
+   * The marks of a state of a merge (#379, see {@link ModelViewport.setMarks}); without them,
+   * none.
+   */
+  marks?: ViewportMarks | null;
+  /**
+   * The camera to show, e.g. that of a coupled view (#379, see {@link
+   * ModelViewport.setCamera}); each new value moves the camera there, and mounted with one
+   * the view does not show all. Without it, the camera is the viewport's own.
+   */
+  camera?: ModelCamera | null;
+  /** See {@link ModelViewportOptions.onCamera}. */
+  onCamera?: (camera: ModelCamera) => void;
 }
 
 /** For {@link ModelViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -45,14 +64,17 @@ export function ModelViewportView({
   onOpen,
   proposed = null,
   pointerStyle = "crosshair",
+  marks = null,
+  camera = null,
+  onCamera,
 }: ModelViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<ModelViewport | null>(null);
   const showAll = useRef(false);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onOpen });
+  const handlers = useRef({ onPick, onOpen, onCamera });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onOpen };
+    handlers.current = { onPick, onOpen, onCamera };
   });
 
   useLayoutEffect(() => {
@@ -63,6 +85,7 @@ export function ModelViewportView({
     const created = new ModelViewport(element, {
       onPick: (entityId, modifiers) => handlers.current.onPick?.(entityId, modifiers),
       onOpen: (entityId) => handlers.current.onOpen?.(entityId),
+      onCamera: (moved) => handlers.current.onCamera?.(moved),
     });
     viewport.current = created;
     showAll.current = true;
@@ -76,8 +99,12 @@ export function ModelViewportView({
     viewport.current?.setScene(scene);
     if (showAll.current) {
       showAll.current = false;
-      viewport.current?.showAll();
+      // A coupled view (#379) shows what `camera` says instead, see below.
+      if (camera === null) {
+        viewport.current?.showAll();
+      }
     }
+    // Only the first scene shows all, not a new camera.
   }, [scene]);
 
   useLayoutEffect(() => {
@@ -95,6 +122,16 @@ export function ModelViewportView({
   useLayoutEffect(() => {
     viewport.current?.setPointerStyle(pointerStyle);
   }, [pointerStyle]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setMarks(marks);
+  }, [marks]);
+
+  useLayoutEffect(() => {
+    if (camera !== null) {
+      viewport.current?.setCamera(camera);
+    }
+  }, [camera]);
 
   return <div ref={host} className="viewport" role="img" aria-label={label} />;
 }

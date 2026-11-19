@@ -116,8 +116,8 @@ pub struct SceneOpening {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub swing_side: Option<WallSide>,
-    /// Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
-    /// its wall (ADR 0014).
+    /// Whether the kernel's check gives it a Validation Warning or the Validation Error that
+    /// it reaches beyond its wall (`openingDoesNotFit`, ADR 0016): what the plan marks.
     pub warning: bool,
     /// Whether its Layer is locked (#171).
     pub locked: bool,

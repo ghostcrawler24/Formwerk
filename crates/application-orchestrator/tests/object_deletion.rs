@@ -41,11 +41,11 @@ fn deleting_a_wall_and_rueckgaengig_bring_it_back_into_the_scene_of_its_storey()
 }
 
 #[test]
-fn a_blocked_deletion_gives_its_message_and_is_no_undo_step() {
+fn deleting_in_a_project_with_an_error_is_allowed_since_only_a_new_error_blocks() {
+    // Since #352 a project with an error can be mended by deleting.
     let user_data = UserDataFolder::new();
     let project = ProjectFixture::new();
-    // A second wall without height: the project state after any deletion but its own is
-    // invalid.
+    // A second wall without height: the project state is invalid with or without wall-001.
     project.write(
         "objects/wall-002/object.json",
         include_str!("../../../fixtures/minimal-valid-project/objects/wall-001/object.json")
@@ -57,18 +57,9 @@ fn a_blocked_deletion_gives_its_message_and_is_no_undo_step() {
 
     let result = orchestrator.delete_objects(&ids(&["wall-001"])).unwrap();
 
-    assert_eq!(result.status, ChangeStatus::Blocked);
-    assert_eq!(
-        result.message.as_deref(),
-        Some("Die Bauteile wurden nicht gelöscht: wall wall-002 must declare parameters.height.")
-    );
-    assert_eq!(history(&result.state), (None, None));
-    assert!(
-        project
-            .path()
-            .join("objects/wall-001/object.json")
-            .is_file()
-    );
+    assert_eq!(result.status, ChangeStatus::Accepted);
+    assert_eq!(history(&result.state), (Some("Löschen"), None));
+    assert!(!project.path().join("objects/wall-001").exists());
 }
 
 #[test]

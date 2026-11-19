@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -28,39 +28,39 @@ async function openCommitDialog(): Promise<HTMLElement> {
   return screen.getByRole("dialog", { name: "Model Commit" });
 }
 
-test("a message and „Commit“ make a Model Commit with the message; the dialog closes with a confirmation", async () => {
+test("a title and „Commit“ make a Model Commit with the title; the dialog closes with a confirmation", async () => {
   const backend = musterhausBackend();
   const modelCommit = vi.spyOn(backend, "modelCommit");
   render(<App backend={backend} />);
   const dialog = await openCommitDialog();
 
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Nachricht" }), {
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
     target: { value: "Erste Wand" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Commit" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Model Commit „Erste Wand“ erstellt.");
-  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand");
+  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand", "");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("without a message there is no Model Commit, also not with only spaces", async () => {
+test("without a title the core makes no Model Commit, also not with only spaces; the dialog shows why", async () => {
   const backend = musterhausBackend();
-  const modelCommit = vi.spyOn(backend, "modelCommit");
   render(<App backend={backend} />);
   const dialog = await openCommitDialog();
-  const field = within(dialog).getByRole<HTMLInputElement>("textbox", { name: "Nachricht" });
-  const commit = within(dialog).getByRole("button", { name: "Commit" });
+  const field = within(dialog).getByRole<HTMLInputElement>("textbox", { name: "Titel" });
 
   for (const message of ["", "   "]) {
     fireEvent.change(field, { target: { value: message } });
-    expect(commit).toBeDisabled();
     // As Enter in the field does.
     fireEvent.submit(field.form as HTMLFormElement);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Ein Model Commit braucht einen Titel.",
+    );
   }
 
-  expect(modelCommit).not.toHaveBeenCalled();
-  expect(screen.getByRole("dialog", { name: "Model Commit" })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Model Commit" })).toBe(dialog);
+  expect(await backend.history(0, 10)).toEqual({ status: "ok", data: [] });
 });
 
 const invalidMusterhaus = {
@@ -98,15 +98,15 @@ test.each<[string, MockBackendState, string]>([
   render(<App backend={backend} />);
   const dialog = await openCommitDialog();
 
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Nachricht" }), {
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
     target: { value: "Erste Wand" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Commit" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
-  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand");
+  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand", "");
   expect(screen.getByRole("dialog", { name: "Model Commit" })).toBe(dialog);
-  expect(within(dialog).getByRole("textbox", { name: "Nachricht" })).toHaveValue("Erste Wand");
+  expect(within(dialog).getByRole("textbox", { name: "Titel" })).toHaveValue("Erste Wand");
   expect(within(dialog).getByRole("button", { name: "Commit" })).toBeEnabled();
 });
 
@@ -115,7 +115,7 @@ test("„Abbrechen“ closes the dialog without a Model Commit", async () => {
   const modelCommit = vi.spyOn(backend, "modelCommit");
   render(<App backend={backend} />);
   const dialog = await openCommitDialog();
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Nachricht" }), {
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
     target: { value: "Erste Wand" },
   });
 
@@ -124,4 +124,57 @@ test("„Abbrechen“ closes the dialog without a Model Commit", async () => {
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(modelCommit).not.toHaveBeenCalled();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("the description goes with the title to the Model Commit", async () => {
+  const backend = musterhausBackend();
+  const modelCommit = vi.spyOn(backend, "modelCommit");
+  render(<App backend={backend} />);
+  const dialog = await openCommitDialog();
+  const commit = within(dialog).getByRole("button", { name: "Commit" });
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Beschreibung" }), {
+    target: { value: "Vier Meter lang.\nNoch ohne Fenster." },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
+    target: { value: "Erste Wand" },
+  });
+  fireEvent.click(commit);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Model Commit „Erste Wand“ erstellt.");
+  expect(modelCommit).toHaveBeenCalledExactlyOnceWith(
+    "Erste Wand",
+    "Vier Meter lang.\nNoch ohne Fenster.",
+  );
+});
+
+test("„Commit“ in the part Working Changes of the panel Git commits from its fields, the topbar dialog stays; the Working Changes load anew", async () => {
+  const backend = musterhausBackend();
+  const workingChanges = vi.spyOn(backend, "workingChanges");
+  const modelCommit = vi.spyOn(backend, "modelCommit");
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const panel = await screen.findByRole("region", { name: "Git" });
+  await within(panel).findByRole("list", { name: "Working Changes" });
+  const loaded = workingChanges.mock.calls.length;
+
+  fireEvent.change(within(panel).getByRole("textbox", { name: "Titel" }), {
+    target: { value: "Erste Wand" },
+  });
+  fireEvent.change(within(panel).getByRole("textbox", { name: "Beschreibung" }), {
+    target: { value: "Vier Meter lang." },
+  });
+  fireEvent.click(within(panel).getByRole("button", { name: "Commit" }));
+
+  expect(await within(panel).findByRole("status")).toHaveTextContent(
+    "Model Commit „Erste Wand“ erstellt.",
+  );
+  expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand", "Vier Meter lang.");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(workingChanges.mock.calls.length).toBeGreaterThan(loaded));
+
+  // The dialog of the topbar is still there.
+  const topbar = await screen.findByRole("banner");
+  fireEvent.click(await within(topbar).findByRole("button", { name: "Model Commit" }));
+  expect(screen.getByRole("dialog", { name: "Model Commit" })).toBeInTheDocument();
 });

@@ -39,10 +39,10 @@ impl Orchestrator {
     /// „Tür anlegen“; its wall is built again with its hole.
     ///
     /// A Layer the project lacks falls back to the first Layer instead of blocking the door;
-    /// [`ChangeResult::notice`] says so. A door reaching beyond its wall goes through with a
-    /// Validation Warning.
+    /// [`ChangeResult::notice`] says so.
     ///
-    /// A door the kernel blocks, e.g. one over another opening of the wall, is a result with
+    /// A door the kernel blocks, e.g. one over another opening of the wall or one reaching
+    /// beyond it (a Validation Error, ADR 0016), is a result with
     /// [`crate::ChangeStatus::Blocked`] and the message „Die Tür wurde nicht angelegt: …“. An
     /// error means there is no open project, the host is no wall, a parameter is unknown or
     /// of the wrong kind, or the kernel could not read or write the project folder.
@@ -58,7 +58,7 @@ impl Orchestrator {
             parameters: parameters.into_iter().map(Into::into).collect(),
         });
         let mut result = self.apply(&change)?;
-        result.notice = notice;
+        result.add_notice(notice);
         Ok(result)
     }
 }

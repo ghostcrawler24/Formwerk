@@ -4,7 +4,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use project_kernel::{
-    ChangeEntry, ValidationSeverity, load_project, summarize_project_change, validate_project_path,
+    ChangeEntry, ParameterState, ValidationSeverity, load_project, summarize_project_change,
+    validate_project_path,
 };
 
 fn main() -> ExitCode {
@@ -140,6 +141,14 @@ fn print_change_entry(entry: &ChangeEntry) {
             warning.message()
         );
     }
+    for change in entry.parameter_changes() {
+        println!(
+            "  parameter: {}: {} -> {}",
+            change.path(),
+            parameter_state_label(change.before()),
+            parameter_state_label(change.after())
+        );
+    }
     println!(
         "  records: {} -> {}",
         record_path_label(entry.record_paths().before()),
@@ -151,6 +160,14 @@ fn validation_status_label(entry: &ChangeEntry) -> &'static str {
     match entry.validation_status() {
         project_kernel::ValidationStatus::Valid => "valid",
         project_kernel::ValidationStatus::Invalid => "invalid",
+    }
+}
+
+/// A parameter value as compact JSON, `<missing>` for a field that is not there.
+fn parameter_state_label(state: &ParameterState) -> String {
+    match state {
+        ParameterState::Missing => "<missing>".to_string(),
+        ParameterState::Set(value) => value.to_string(),
     }
 }
 

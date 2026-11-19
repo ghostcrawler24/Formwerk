@@ -132,7 +132,7 @@ test("a window beyond the end of its wall has a row in the panel „Prüfung“ 
   const backend = musterhausBackend([opening("window-001", 5.8)]);
   const fit = vi.spyOn(backend, "fitOpenings");
   await openPlan(backend);
-  expect(levels()).toEqual([["Warnung", "window-001"]]);
+  expect(levels()).toEqual([["Fehler", "window-001"]]);
 
   fireEvent.click(within(rowOf("window-001")).getByRole("button", { name: "In Wand einpassen" }));
 
@@ -233,14 +233,14 @@ test("a door whose clear width is below the minimum is a hint of its own level, 
   expect(levels()).toEqual([]);
 });
 
-test("one switch of the working environment hides every hint, and the warnings stay", async () => {
+test("one switch of the working environment hides every hint, and the errors stay", async () => {
   const backend = musterhausBackend([
     opening("window-001", 5.8),
     opening("door-001", 2, { kind: "door", width: 0.9, bottom: 0, top: 2.1 }),
   ]);
   await openPlan(backend);
   expect(levels()).toEqual([
-    ["Warnung", "window-001"],
+    ["Fehler", "window-001"],
     ["Hinweis", "door-001"],
   ]);
 
@@ -253,6 +253,6 @@ test("one switch of the working environment hides every hint, and the warnings s
   expect(within(dialog).getByRole("checkbox", { name: "Hinweis bei schmaler Tür" })).toBeDisabled();
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
-  await waitFor(() => expect(counters()).toBe("0 Fehler · 1 Warnung"));
-  expect(levels()).toEqual([["Warnung", "window-001"]]);
+  await waitFor(() => expect(counters()).toBe("1 Fehler · 0 Warnungen"));
+  expect(levels()).toEqual([["Fehler", "window-001"]]);
 });

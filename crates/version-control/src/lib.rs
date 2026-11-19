@@ -27,12 +27,204 @@ pub trait VersionControl {
     /// every such file is a change.
     fn has_working_changes(&self, project_folder: &Path) -> Result<bool, VersionControlError>;
 
+    /// The files of the Working Changes (see [`VersionControl::has_working_changes`]),
+    /// sorted by path; empty without Working Changes.
+    fn changed_files(&self, project_folder: &Path)
+    -> Result<Vec<ChangedFile>, VersionControlError>;
+
     /// Records everything in the project folder that `.gitignore` does not exclude, also
     /// deleted files, as a new commit after the last one of the current branch, with
     /// `message` word for word. The author comes from the configuration of version control
     /// (for Git `user.name` and `user.email`); if it is missing, nothing is recorded and the
     /// error names the missing settings. Returns the ID of the new commit.
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError>;
+
+    /// ID of the last commit of the current branch, as [`VersionControl::commit`] returns
+    /// it; `None` before the first commit.
+    fn head_commit(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;
+
+    /// Writes every file of the commit `commit_id` into `target_folder`, created if it is
+    /// missing, without a checkout: the project folder, its index and the current branch stay
+    /// as they are. A commit never changes, so callers write it once, e.g. to
+    /// `.cache/commits/<id>/`, and load it from there with the Project Kernel.
+    fn write_commit_to(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        target_folder: &Path,
+    ) -> Result<(), VersionControlError>;
+
+    /// Name of the current branch, also before its first commit; `None` if the project
+    /// folder is on no branch (for Git a detached `HEAD`, made by hand).
+    fn current_branch(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;
+
+    /// Every branch of the project folder, sorted by name. The current branch before its
+    /// first commit is listed too, without a commit.
+    fn branches(&self, project_folder: &Path) -> Result<Vec<BranchInfo>, VersionControlError>;
+
+    /// Creates the branch `name` at the commit `start_commit`, or at the last commit of the
+    /// current branch. The current branch and the project folder stay as they are. The name
+    /// is checked by the rules of version control; an invalid or existing one is an error
+    /// with a message for the UI. Before the first commit there is nothing to start from.
+    fn create_branch(
+        &self,
+        project_folder: &Path,
+        name: &str,
+        start_commit: Option<&str>,
+    ) -> Result<(), VersionControlError>;
+
+    /// Makes `name` the current branch and writes the state of its last commit into the
+    /// project folder; files that `.gitignore` excludes stay as they are. Working Changes
+    /// block it, unless the branch is on the same commit as the current one: then the folder
+    /// stays as it is and the Working Changes come along (as with a new branch). New files
+    /// ([`ChangedFile::new`]) do not block it: they stay in the folder and come along, as
+    /// with `git switch`, unless the other branch has a file of the same path. Whether they
+    /// may come along is for the caller to decide.
+    fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError>;
+
+    /// The commits of every branch, in topological order (a commit comes before its
+    /// parents, newer ones first), one page: `limit` commits after the first `offset` ones.
+    /// Empty before the first commit and after the last page. Title, description and
+    /// warnings come from the message (see [`parse_commit_message`]).
+    fn history(
+        &self,
+        project_folder: &Path,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<CommitInfo>, VersionControlError>;
+
+    /// Puts the project folder back to the last commit of the current branch: changed and
+    /// deleted files are written as the commit has them, files that are new since then are
+    /// removed. Files that `.gitignore` excludes, like `.cache/`, are never touched. The
+    /// branch and its commits stay as they are. Before the first commit there is nothing to
+    /// go back to, so the folder stays as it is.
+    fn discard_working_changes(&self, project_folder: &Path) -> Result<(), VersionControlError>;
+
+    /// Deletes the branch `name`; its commits stay in the repository, but no branch holds
+    /// them any more unless another one does. The current branch is not deleted
+    /// ([`VersionControlError::BranchIsCurrent`]).
+    fn delete_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError>;
+
+    /// How many commits of the branch `name` stand in no other branch: the ones that are lost
+    /// with it if it is deleted.
+    fn unmerged_commits(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<usize, VersionControlError>;
+
+    /// The common state of the commits `left` and `right` (for Git the merge base): the
+    /// newest commit both come from, a commit itself if the other one comes from it; `None`
+    /// if their histories have no commit in common.
+    fn merge_base(
+        &self,
+        project_folder: &Path,
+        left: &str,
+        right: &str,
+    ) -> Result<Option<String>, VersionControlError>;
+
+    /// Records the project folder as [`VersionControl::commit`] does, but as a merge commit
+    /// with two parents: the last commit of the current branch and `other_parent`, the last
+    /// commit of the branch merged into it, which stays as it is. Returns the ID of the new
+    /// commit.
+    fn merge_commit(
+        &self,
+        project_folder: &Path,
+        message: &str,
+        other_parent: &str,
+    ) -> Result<String, VersionControlError>;
+}
+
+/// One commit in [`VersionControl::history`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitInfo {
+    /// ID of the commit, as [`VersionControl::commit`] returns it.
+    pub id: String,
+    /// IDs of its parents: none for the first commit, two for a merge commit.
+    pub parents: Vec<String>,
+    /// First line of the message.
+    pub title: String,
+    /// The text between the title and the section `Warnungen:`, without the empty lines
+    /// around it; empty if there is none.
+    pub description: String,
+    /// One entry per line of the section `Warnungen:`, without its leading `- `.
+    pub warnings: Vec<String>,
+    /// Name of the author.
+    pub author: String,
+    /// When the commit was made, in seconds since 1 January 1970 (UTC).
+    pub time: i64,
+    /// Names of the branches that point at this commit, sorted.
+    pub branches: Vec<String>,
+}
+
+/// The parts of a commit message in the form of a Model Commit: the title, an empty line, the
+/// description (if there is one), an empty line, `Warnungen:` and one line `- <warning>` per
+/// warning (if there are any).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitMessage {
+    /// First line.
+    pub title: String,
+    /// Between the title and `Warnungen:`, trimmed; empty if there is none.
+    pub description: String,
+    /// The lines after `Warnungen:`, each without its leading `- `.
+    pub warnings: Vec<String>,
+}
+
+/// Reads the parts of a commit message, also of one that Git wrote without this form: it then
+/// has a title, and everything after it is the description.
+pub fn parse_commit_message(message: &str) -> CommitMessage {
+    let lines = message.lines().collect::<Vec<_>>();
+    let title = lines.first().map_or("", |line| line.trim()).to_string();
+    // The section starts at a line `Warnungen:` after an empty line.
+    let warnings_at =
+        (2..lines.len()).find(|&at| lines[at] == "Warnungen:" && lines[at - 1].is_empty());
+    let description_end = warnings_at.unwrap_or(lines.len());
+    let description = lines
+        .get(1..description_end)
+        .unwrap_or_default()
+        .join(
+            "
+",
+        )
+        .trim()
+        .to_string();
+    let warnings = warnings_at
+        .map(|at| {
+            lines[at + 1..]
+                .iter()
+                .map(|line| line.trim())
+                .filter(|line| !line.is_empty())
+                .map(|line| line.strip_prefix("- ").unwrap_or(line).to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    CommitMessage {
+        title,
+        description,
+        warnings,
+    }
+}
+
+/// One branch in [`VersionControl::branches`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchInfo {
+    /// Name of the branch, e.g. `main` or `variante`.
+    pub name: String,
+    /// ID of its last commit; `None` for the current branch before its first commit.
+    pub commit_id: Option<String>,
+    /// Whether it is the current branch.
+    pub is_current: bool,
+}
+
+/// One file in [`VersionControl::changed_files`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedFile {
+    /// Path relative to the project folder, with `/` between folders, e.g.
+    /// `provenance/ai/2026-11-18T101200Z.json`.
+    pub path: String,
+    /// Whether the last commit does not have it: added since then, not changed or deleted.
+    /// Before the first commit, every file is new.
+    pub new: bool,
 }
 
 /// What [`VersionControl::ensure_repository`] found or did.
@@ -74,6 +266,49 @@ pub enum VersionControlError {
         /// What went wrong, as the implementation reports it.
         message: String,
     },
+    /// The state of a commit could not be read or written to a folder.
+    CommitState {
+        /// ID of the commit.
+        commit_id: String,
+        /// What went wrong, as the implementation reports it.
+        message: String,
+    },
+    /// The name is no valid name of a branch; nothing was created.
+    BranchName {
+        /// The name as given.
+        name: String,
+        /// Which rule it breaks, a sentence for the UI.
+        reason: String,
+    },
+    /// A branch of that name exists already; nothing was created.
+    BranchExists {
+        /// The name as given.
+        name: String,
+    },
+    /// No branch of that name exists.
+    BranchMissing {
+        /// The name as given.
+        name: String,
+    },
+    /// Before the first commit there is no state a new branch could start from.
+    NoCommitYet,
+    /// Working Changes block the switch to `branch`; nothing was changed.
+    WorkingChangesBlockSwitch {
+        /// The branch that was to become the current one.
+        branch: String,
+    },
+    /// The current branch is not deleted; nothing was changed.
+    BranchIsCurrent {
+        /// The name as given.
+        name: String,
+    },
+    /// A branch could not be read, created or switched to.
+    Branch {
+        /// The project folder.
+        folder: PathBuf,
+        /// What went wrong, as the implementation reports it.
+        message: String,
+    },
 }
 
 impl fmt::Display for VersionControlError {
@@ -97,6 +332,36 @@ impl fmt::Display for VersionControlError {
             Self::Commit { folder, message } => write!(
                 formatter,
                 "Der Commit in „{}“ ist fehlgeschlagen: {message}",
+                folder.display()
+            ),
+            Self::CommitState { commit_id, message } => write!(
+                formatter,
+                "Der Stand des Commits {commit_id} ließ sich nicht lesen: {message}"
+            ),
+            Self::BranchName { name, reason } => write!(
+                formatter,
+                "„{name}“ ist kein gültiger Name für einen Branch: {reason}"
+            ),
+            Self::BranchExists { name } => {
+                write!(formatter, "Einen Branch „{name}“ gibt es schon.")
+            }
+            Self::BranchMissing { name } => {
+                write!(formatter, "Einen Branch „{name}“ gibt es nicht.")
+            }
+            Self::NoCommitYet => {
+                formatter.write_str("Ein neuer Branch braucht einen ersten Model Commit.")
+            }
+            Self::WorkingChangesBlockSwitch { branch } => write!(
+                formatter,
+                "Der Branch „{branch}“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+            ),
+            Self::BranchIsCurrent { name } => write!(
+                formatter,
+                "Der Branch „{name}“ ist der aktuelle und lässt sich nicht löschen."
+            ),
+            Self::Branch { folder, message } => write!(
+                formatter,
+                "Der Branch in „{}“ ließ sich nicht lesen oder ändern: {message}",
                 folder.display()
             ),
         }

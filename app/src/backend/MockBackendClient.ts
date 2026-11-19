@@ -54,6 +54,16 @@ import type {
   WallCurve,
   WallSplit,
   WallTrim,
+  WorkingChanges,
+  HistoryCommit,
+  ModelBranch,
+  SwitchChoice,
+  MergeAnswer,
+  MergeFix,
+  MergeModelScene,
+  MergeSceneSide,
+  MergeScenes,
+  MergeState,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
 import { mockComponentList } from "./MockComponents";
@@ -84,6 +94,7 @@ import {
   type MockIdCounters,
   type MockProjectState,
 } from "./mock/MockProject";
+import { branchMissing } from "./mock/Branches";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -99,6 +110,7 @@ import {
   wallsOnLayers,
   type MockWallParameters,
 } from "./mock/WallParameters";
+import { commitBlocked } from "./mock/WorkingChanges";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -692,40 +704,211 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
-  modelCommit(message: string): Promise<Result<ModelCommit, ErrorMessage>> {
+  modelCommit(title: string, description: string): Promise<Result<ModelCommit, ErrorMessage>> {
     return this.#query((project) => {
-      const contents = this.#folders.get(project.folder);
-      const workingChanges =
-        contents !== undefined && "project" in contents && contents.workingChanges;
-      const { project: state } = project.state;
-      if (message.trim() === "") {
-        return failure("Ein Model Commit braucht eine Nachricht.");
-      }
-      // Like the core, which checks the folder again: the diagnostics of the folder count.
-      const errorCount = state.diagnostics.filter(
-        (diagnostic) => diagnostic.severity === "error",
-      ).length;
-      if (errorCount > 0) {
-        return failure(`Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.`);
-      }
-      if (workingChanges !== true) {
-        return failure("Keine Änderungen");
-      }
-      const missing = this.#missingAuthorSettings;
-      if (missing.length > 0) {
-        const verb = missing.length === 1 ? "fehlt" : "fehlen";
-        return failure(
-          `Für den Autor des Model Commits ${verb} in der Git-Konfiguration ${missing.join(" und ")}.`,
-        );
-      }
-      this.#folders.set(project.folder, {
-        project: state,
-        workingChanges: false,
-        components: project.components === undefined ? undefined : [...project.components],
-      });
-      this.#commitCount += 1;
-      return { commitId: this.#commitCount.toString(16).padStart(40, "0") };
+      const made = this.#commit(project, title, description);
+      return typeof made === "string" ? failure(made) : made;
     });
+  }
+
+  /**
+   * A Model Commit of the state of `project` with the checks of the core: the commit, or the
+   * core's message for why there is none.
+   */
+  #commit(project: MockProject, title: string, description: string): ModelCommit | string {
+    const contents = this.#folders.get(project.folder);
+    const workingChanges =
+      contents !== undefined && "project" in contents && contents.workingChanges;
+    const { project: state } = project.state;
+    if (title.trim() === "") {
+      return "Ein Model Commit braucht einen Titel.";
+    }
+    const blocked = commitBlocked(state);
+    if (blocked !== null) {
+      return blocked;
+    }
+    if (workingChanges !== true) {
+      return "Keine Änderungen";
+    }
+    const missing = this.#missingAuthorSettings;
+    if (missing.length > 0) {
+      const verb = missing.length === 1 ? "fehlt" : "fehlen";
+      return `Für den Autor des Model Commits ${verb} in der Git-Konfiguration ${missing.join(" und ")}.`;
+    }
+    this.#folders.set(project.folder, {
+      project: state,
+      workingChanges: false,
+      components: project.components === undefined ? undefined : [...project.components],
+    });
+    this.#commitCount += 1;
+    const commitId = this.#commitCount.toString(16).padStart(40, "0");
+    project.committed(commitId, title, description);
+    return { commitId };
+  }
+
+  /** The Working Changes since the last Model Commit (#357), see `mock/WorkingChanges.ts`. */
+  workingChanges(): Promise<Result<WorkingChanges, ErrorMessage>> {
+    return this.#query((project) => project.workingChanges());
+  }
+
+  /** The Model Branches of the open project (#360), see {@link MockProject.branches}. */
+  branches(): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => project.branches());
+  }
+
+  /** „Neuer Branch“ (#360), see {@link MockProject.createBranch}. */
+  createBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.createBranch(name);
+      return typeof branches === "string" ? failure(branches) : branches;
+    });
+  }
+
+  /**
+   * „Branch hier anlegen“ (#362), see {@link MockProject.createBranchAt}: like the core, the
+   * new branch becomes the current one as with {@link switchBranch}, with its rules for
+   * Working Changes and `choice`; it does not stay if the switch does not take place.
+   */
+  createBranchAt(
+    name: string,
+    commitId: string,
+    choice: SwitchChoice | null = null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.createBranchAt(name, commitId);
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      const state = this.#switch(project, name, choice);
+      if (state instanceof Failure) {
+        project.deleteBranch(name);
+      }
+      return state;
+    });
+  }
+
+  /** The history of the open project (#362), see {@link MockProject.history}. */
+  history(offset: number, limit: number): Promise<Result<HistoryCommit[], ErrorMessage>> {
+    return this.#query((project) => project.history(offset, limit));
+  }
+
+  /**
+   * „Wechseln“ (#360), see {@link MockProject.switchBranch}: like the core, an open AI Change
+   * Set lapses once the switch is made (a refused one keeps it) and the Zwischenablage stays.
+   * With Working Changes, `choice` (#361) commits them first (a failing commit cancels the
+   * switch) or discards them.
+   */
+  switchBranch(
+    name: string,
+    choice: SwitchChoice | null = null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => this.#switch(project, name, choice));
+  }
+
+  /** {@link switchBranch} in `project`. */
+  #switch(project: MockProject, name: string, choice: SwitchChoice | null): ProjectState | Failure {
+    const current = project.branches().find((branch) => branch.current)?.name;
+    const other = current !== name && project.branches().some((branch) => branch.name === name);
+    if (other && choice !== null && project.hasWorkingChanges()) {
+      if (choice.kind === "discard") {
+        project.discardWorkingChanges();
+      } else {
+        const made = this.#commit(project, choice.title, choice.description);
+        if (typeof made === "string") {
+          return failure(made);
+        }
+      }
+    }
+    const state = project.switchBranch(name);
+    if (typeof state === "string") {
+      return failure(state);
+    }
+    if (other) {
+      this.#ai.discardSet();
+    }
+    return state;
+  }
+
+  /** „Löschen“ of a branch (#361), see {@link MockProject.deleteBranch}. */
+  deleteBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.deleteBranch(name);
+      return typeof branches === "string" ? failure(branches) : branches;
+    });
+  }
+
+  /** How many commits of a branch stand in no other one (#361), see {@link MockProject.unmergedCommits}. */
+  unmergedCommits(name: string): Promise<Result<number, ErrorMessage>> {
+    return this.#query((project) => {
+      const count = project.unmergedCommits(name);
+      return count === null ? failure(branchMissing(name)) : count;
+    });
+  }
+
+  /** „In <aktuell> mergen“ (#363), see {@link MockProject.mergeStart}. */
+  mergeStart(source: string): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeStart(source)));
+  }
+
+  /** The merge that runs (#363), see {@link MockProject.mergeState}. */
+  mergeState(): Promise<Result<MergeState | null, ErrorMessage>> {
+    return this.#query((project) => project.mergeState());
+  }
+
+  /** Answers an entry of the merge (#363), see {@link MockProject.mergeAnswer}. */
+  mergeAnswer(key: string, answer: MergeAnswer): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeAnswer(key, answer)));
+  }
+
+  /** „Alle behalten“ (#363). */
+  mergeKeepAll(): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeKeepAll()));
+  }
+
+  /** „Alle ohne Widerspruch übernehmen“ (#363). */
+  mergeTakeAllWithoutConflict(): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeTakeAllWithoutConflict()));
+  }
+
+  /** Repairs a component in the result of the merge (#369), see {@link MockProject.mergeFix}. */
+  mergeFix(entityId: string, fix: MergeFix): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeFix(entityId, fix)));
+  }
+
+  /**
+   * „Merge abschließen“ (#363), see {@link MockProject.mergeFinish}: like the core, an open AI
+   * Change Set lapses.
+   */
+  mergeFinish(): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const merge = project.mergeState();
+      if (merge?.result?.canFinish === true) {
+        this.#ai.discardSet();
+      }
+      const commitId = (this.#commitCount + 1).toString(16).padStart(40, "0");
+      const state = project.mergeFinish(commitId);
+      if (typeof state === "string") {
+        return failure(state);
+      }
+      this.#commitCount += 1;
+      return state;
+    });
+  }
+
+  /** The floor plans of a Storey in the merge (#368), see {@link MockProject.mergeScene}. */
+  mergeScene(storeyId: string): Promise<Result<MergeScenes, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeScene(storeyId)));
+  }
+
+  /** The 3D view of a side of the merge (#379), see {@link MockProject.mergeModelScene}. */
+  mergeModelScene(side: MergeSceneSide): Promise<Result<MergeModelScene | null, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.mergeModelScene(side)));
+  }
+
+  /** „Abbrechen“ (#363): forgets the merge. */
+  mergeAbort(): Promise<void> {
+    this.#project?.mergeAbort();
+    return Promise.resolve();
   }
 
   /** „Geschosse ändern“, see {@link changeStoreys}. */
@@ -1347,6 +1530,11 @@ export class MockBackendClient implements BackendClient {
 /** The core's error `message`, as a query of {@link MockBackendClient} answers it. */
 class Failure {
   constructor(readonly message: string) {}
+}
+
+/** `answer`, or a failure with the core's message `answer`. */
+function orFailure<T>(answer: T | string): T | Failure {
+  return typeof answer === "string" ? failure(answer) : answer;
 }
 
 function failure(message: string): Failure {

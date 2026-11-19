@@ -14,8 +14,8 @@ import { findToolButton } from "./shellButtons";
 
 // „Öffnung verschieben“ (#337): ein ausgewähltes Fenster über die Pet Palette entlang seiner
 // Wand ziehen oder den Abstand tippen; mehrere gemeinsam, jedes entlang seiner Wand. Nur der
-// Abstand der Mitte ändert sich; ragt es heraus, trägt es die Warnung, eine Überschneidung
-// lehnt der Kern ab.
+// Abstand der Mitte ändert sich; ragt es aus der Wand oder überschneidet es eine andere
+// Öffnung, lehnt der Kern es ab (#352).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -191,7 +191,7 @@ test("typing a distance sets the new centre that far along the wall from the ref
   ]);
 });
 
-test("a window moved beyond the end of its wall stays and carries the warning", async () => {
+test("a window moved beyond the end of its wall is blocked and stays where it is (#352)", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   click(plan, ON_WINDOW_002);
@@ -204,6 +204,6 @@ test("a window moved beyond the end of its wall stays and carries the warning", 
     state.status === "ok"
       ? state.data.scenes[0].openings?.find(({ entityId }) => entityId === "window-002")
       : undefined;
-  expect(moved?.centerDistance).toBe(5.8);
-  expect(moved?.warning).toBe(true);
+  expect(moved?.centerDistance).toBe(4);
+  expect(moved?.warning).toBe(false);
 });

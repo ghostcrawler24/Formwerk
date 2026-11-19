@@ -55,7 +55,7 @@ fn after_a_model_commit_and_reopening_from_the_recent_projects_the_wall_is_in_th
     set_test_author(folder.path());
     let change = orchestrator.create_wall(&ground_storey_wall()).unwrap();
     assert_eq!(change.status, ChangeStatus::Accepted);
-    orchestrator.model_commit("Erste Wand").unwrap();
+    orchestrator.model_commit("Erste Wand", "").unwrap();
     orchestrator.close_project();
 
     let recent_projects = orchestrator.recent_projects();

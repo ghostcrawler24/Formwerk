@@ -139,6 +139,10 @@ pub(crate) enum Lapse {
     NewOrder,
     /// The project was closed, or another one opened or created.
     ProjectClosed,
+    /// The user switched to another Model Branch (#360).
+    BranchSwitched,
+    /// The user finished a merge into the current Model Branch (#363).
+    MergeFinished,
 }
 
 impl Lapse {
@@ -147,6 +151,8 @@ impl Lapse {
         match self {
             Self::NewOrder => "neuer Auftrag",
             Self::ProjectClosed => "Projekt geschlossen",
+            Self::BranchSwitched => "Branch gewechselt",
+            Self::MergeFinished => "Merge abgeschlossen",
         }
     }
 }
@@ -362,7 +368,14 @@ impl Orchestrator {
     /// lapses into the Provenance Log of the project it belongs to, and a running order ends
     /// without a change ([`super::run_ai_order`] compares [`super::AiState::project`]).
     pub(crate) fn leave_ai_project(&mut self) {
-        self.discard_ai_set(Lapse::ProjectClosed);
+        self.leave_ai_state(Lapse::ProjectClosed);
+    }
+
+    /// The project folder is about to show another state of the project, for `lapse`: the
+    /// open AI Change Set lapses into the Provenance Log, and a running order ends without a
+    /// change, as when the project is closed.
+    pub(crate) fn leave_ai_state(&mut self, lapse: Lapse) {
+        self.discard_ai_set(lapse);
         self.ai.project += 1;
         // Told in the next project, it would be about the wrong one.
         self.ai.log_failure = None;

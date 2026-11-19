@@ -6,6 +6,7 @@
 
 import type { PlanWall, WallEnd } from "../plan/WallPlan";
 import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
+import type { ViewportMark } from "./Marks";
 import type { ViewportProposedComponent } from "./Proposed";
 import type { SnapKind } from "./SnapSymbols";
 
@@ -637,6 +638,17 @@ export interface ViewportOptions {
    * every change, e.g. by zooming; moving the view keeps it.
    */
   readonly onScale?: (pixelsPerMetre: number) => void;
+  /**
+   * The view moved or zoomed (#368), e.g. by the wheel or the middle button, after every
+   * change; not when {@link Viewport.setView} set it. E.g. to couple other views to it.
+   */
+  readonly onView?: (view: ViewportCamera) => void;
+}
+
+/** What a view shows: the project point in its middle and the scale, in px per metre. */
+export interface ViewportCamera {
+  readonly centre: ProjectPoint;
+  readonly pixelsPerMetre: number;
 }
 
 /**
@@ -681,6 +693,11 @@ export interface ViewportContent {
    * without one.
    */
   readonly proposed: readonly ViewportProposedComponent[];
+  /**
+   * The marks of the floor plan of a merge (#368, see {@link Viewport.setMarks}), in their
+   * order; `[]` without any.
+   */
+  readonly marks: readonly ViewportMark[];
   /**
    * The reference lines with their handles, one per highlighted wall of the scene that has
    * a display mesh, in the order of its walls.

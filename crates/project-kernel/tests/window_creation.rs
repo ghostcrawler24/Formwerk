@@ -149,15 +149,15 @@ fn creating_a_window_writes_one_file_in_the_folder_of_its_wall_with_a_new_id() {
 #[test]
 fn the_anchor_point_left_centre_or_right_gives_the_centre_of_the_window() {
     for (anchor, centre) in [
-        (OpeningAnchor::Left, 1.6),
-        (OpeningAnchor::Center, 1.0),
-        (OpeningAnchor::Right, 0.4),
+        (OpeningAnchor::Left, 2.6),
+        (OpeningAnchor::Center, 2.0),
+        (OpeningAnchor::Right, 1.4),
     ] {
         let fixture = two_walls();
 
         let outcome = apply_change(
             fixture.path(),
-            &create_window("wall-001", 1.0, anchor, presets()),
+            &create_window("wall-001", 2.0, anchor, presets()),
         )
         .unwrap();
 
@@ -344,21 +344,17 @@ fn the_typed_opening_parameters_give_the_place_of_the_window_in_its_wall() {
 }
 
 #[test]
-fn a_window_that_reaches_beyond_its_wall_keeps_its_parameters_with_its_warning() {
+fn a_window_that_reaches_beyond_its_wall_is_blocked() {
     let fixture = two_walls();
     let outcome = apply_change(
         fixture.path(),
         &create_window("wall-001", 3.8, OpeningAnchor::Center, presets()),
     )
     .unwrap();
-    assert_eq!(outcome.status(), ChangeStatus::Accepted, "only a warning");
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
     let snapshot = load_project(fixture.path()).unwrap();
 
-    let openings = derive_opening_parameters(&snapshot);
-
-    assert_eq!(openings.len(), 1);
-    assert!(openings[0].has_warning());
-    assert_eq!(openings[0].ends(), [[3.2, 0.0], [4.4, 0.0]]);
+    assert!(derive_opening_parameters(&snapshot).is_empty());
 }
 
 #[test]

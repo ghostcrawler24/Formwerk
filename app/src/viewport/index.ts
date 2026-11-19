@@ -15,6 +15,7 @@ export { EDGE_PIXELS, HOTSPOT_PIXELS, REFERENCE_LINE_PIXELS } from "./HitTest";
 export type * from "./ViewportTypes";
 export { DEFAULT_PAPER_SCALE, GRID_MIN_PIXELS, hatchSegments } from "./PlanGeometry";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
+export { type ViewportMark, type ViewportMarkChange, type ViewportMarks } from "./Marks";
 export {
   type ViewportProposal,
   type ViewportProposed,
@@ -25,6 +26,7 @@ export {
   MODEL_DEFAULT_COLOR,
   ModelViewport,
   modelViewportContent,
+  type ModelCamera,
   type ModelDisplayMode,
   type ModelEmission,
   type ModelFaceGroup,

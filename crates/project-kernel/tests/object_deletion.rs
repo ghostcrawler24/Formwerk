@@ -307,18 +307,17 @@ fn a_folder_with_another_file_in_it_stays_with_that_file() {
 }
 
 #[test]
-fn deleting_into_a_project_state_with_a_validation_error_is_blocked_and_changes_no_file() {
+fn deleting_in_a_project_with_a_validation_error_is_allowed_since_only_a_new_error_blocks() {
+    // Since #352 a project with an error can be mended by deleting (see `ChangeDescription`).
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/wall-002/object.json",
         minimal_wall(2).replace("\"height\": 2.8,", ""),
     );
-    let before = fixture.files();
 
     let outcome = apply_change(fixture.path(), &delete(&["wall-001"])).unwrap();
 
-    assert_eq!(outcome.status(), ChangeStatus::Blocked);
-    assert_eq!(outcome.report().status(), ValidationStatus::Invalid);
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
     assert_eq!(
         diagnostic_tuples(outcome.report()),
         [(
@@ -328,9 +327,7 @@ fn deleting_into_a_project_state_with_a_validation_error_is_blocked_and_changes_
             "wall wall-002 must declare parameters.height",
         )]
     );
-    assert!(outcome.changed_records().is_empty());
-    assert!(outcome.undo().is_none());
-    assert_eq!(fixture.files(), before);
+    assert!(outcome.undo().is_some());
 }
 
 #[test]

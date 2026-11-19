@@ -1,11 +1,10 @@
 //! „In Wand einpassen“ (#347): a window or door that reaches beyond its wall (the Validation
-//! Warning `openingDoesNotFit`) is brought into it. Its centre is shifted into the range where
+//! Error `openingDoesNotFit`, ADR 0016) is brought into it. Its centre is shifted into the range where
 //! the opening lies within the length of the wall, and its height above the floor into the
 //! range within the height of the wall (at the fixed edge of its anchor and measured from its
 //! reference, `height.rs`); only an opening wider or taller than the wall is
 //! shrunk, to the wall, round its middle. Its anchor and everything else stay. An overlap with
-//! another opening afterwards blocks the change (ADR 0014), the validation of the project
-//! says so.
+//! another opening afterwards blocks the change, the validation of the project says so.
 
 use serde_json::Value;
 

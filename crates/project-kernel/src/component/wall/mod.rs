@@ -32,6 +32,10 @@ impl ComponentModule for Wall {
         ComponentKind::Wall
     }
 
+    fn id_prefix(&self) -> &'static str {
+        "wall"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Wand steht auf einem Base Storey des Projekts (references.baseStorey), und ihre Achse liegt auf dessen Höhe plus baseOffset.",

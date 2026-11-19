@@ -159,7 +159,7 @@ fn git_sees_the_move_of_the_file_as_a_rename() {
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let folder = project(&mut orchestrator);
     set_test_author(folder.path());
-    orchestrator.model_commit("Erster Stand").unwrap();
+    orchestrator.model_commit("Erster Stand", "").unwrap();
 
     assert_accepted(
         &orchestrator

@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
+import type { ViewportMarks } from "./Marks";
 import type { ViewportProposal } from "./Proposed";
 import { Viewport } from "./Viewport";
 import type {
   PreviewShape,
   ProjectPoint,
+  ViewportCamera,
   ViewportDrag,
   ViewportGrid,
   ViewportHotspot,
@@ -80,6 +82,18 @@ export interface ViewportViewProps {
    * it, none.
    */
   proposed?: ViewportProposal | null;
+  /**
+   * The marks of the floor plan of a merge (#368, see {@link Viewport.setMarks}); without
+   * it, none.
+   */
+  marks?: ViewportMarks | null;
+  /**
+   * The view to show, e.g. that of a coupled view (#368, see {@link Viewport.setView}); each
+   * new value moves the view there. Without it, the view is the viewport's own.
+   */
+  view?: ViewportCamera | null;
+  /** See {@link ViewportOptions.onView}. */
+  onView?: (view: ViewportCamera) => void;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -119,6 +133,9 @@ export function ViewportView({
   showAllSignal = 0,
   centreOn = null,
   proposed = null,
+  marks = null,
+  view = null,
+  onView,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
@@ -133,9 +150,19 @@ export function ViewportView({
     onHover,
     onDrag,
     onScale,
+    onView,
   });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onDoublePick, onContextPick, onPointer, onHover, onDrag, onScale };
+    handlers.current = {
+      onPick,
+      onDoublePick,
+      onContextPick,
+      onPointer,
+      onHover,
+      onDrag,
+      onScale,
+      onView,
+    };
   });
 
   useLayoutEffect(() => {
@@ -153,6 +180,7 @@ export function ViewportView({
       onHover: (entityIds) => handlers.current.onHover?.(entityIds),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
       onScale: (pixelsPerMetre) => handlers.current.onScale?.(pixelsPerMetre),
+      onView: (shown) => handlers.current.onView?.(shown),
     });
     viewport.current = created;
     showAll.current = true;
@@ -192,8 +220,12 @@ export function ViewportView({
     viewport.current?.setScene(scene);
     if (showAll.current) {
       showAll.current = false;
-      viewport.current?.showAll();
+      // A coupled view (#368) shows what `view` says instead, see below.
+      if (view === null) {
+        viewport.current?.showAll();
+      }
     }
+    // Only the first scene shows all, not a new view.
   }, [scene]);
 
   useLayoutEffect(() => {
@@ -224,6 +256,16 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setProposed(proposed);
   }, [proposed]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setMarks(marks);
+  }, [marks]);
+
+  useLayoutEffect(() => {
+    if (view !== null) {
+      viewport.current?.setView(view);
+    }
+  }, [view]);
 
   return <div ref={host} className="viewport" role="img" aria-label={label} />;
 }

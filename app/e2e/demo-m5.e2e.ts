@@ -4,9 +4,8 @@
  * in it with the tool „Decke“ again, a „Teilungslinie“ across it and in each of its two slope
  * areas a „Gefälle“ of 2 % towards it → a wall with two windows and a door between them, both
  * windows given the type F01 of the standard set in the infobox → the end of the wall pulled
- * back until the second window juts out of it: the change goes through („Ecke verschieben“),
- * the window has its warning in the panel „Prüfung“ and the warning sign in the floor plan,
- * and „In Wand einpassen“ in its row shifts it back into the wall → a Model Commit, then the
+ * back until the second window would jut out of it: the change is blocked (a window that does
+ * not fit its wall is a Validation Error, #352) and nothing changes → a Model Commit, then the
  * frame depth of F01 changed in the editor „Attribute › Fenstertypen“: both windows have the
  * new depth, and `git status` shows the file of the window types and nothing else.
  *
@@ -26,7 +25,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { chooseFromMenu, chooseRightTab, commandButton, methodButton, snapButton, titleBar } from "./shellButtons";
+import { chooseFromMenu, commandButton, methodButton, snapButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import {
   WAIT_TIMEOUT_MS,
@@ -87,7 +86,6 @@ const WINDOWS = [
 const DOOR = { id: "door-001", at: px(1, -2), quadrant: px(0.8, -2.6) };
 const ON_WALL = px(2, -2.08);
 const NEW_END = px(3.2, -2);
-const SHORTER_LENGTH = 5.2;
 const WINDOW_WIDTH = 1;
 
 // Part C: the window type F01 of the standard set of a new project (#346).
@@ -259,44 +257,22 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     }
   });
 
-  await step("the end of the wall pulled back from 6 to 5.2 m: the change goes through, the second window juts out and has a warning in „Prüfung“ and a warning sign in the plan", async () => {
+  await step("the end of the wall pulled back from 6 to 5.2 m: the second window would jut out of it, so the change is blocked (#352), the wall, the windows and the Undo Step stay and nothing is reported", async () => {
     const plan = await floorPlan();
     await selectAt(plan, ON_WALL, WALL_ID);
     await plan.click(WALL.end);
     await expectHint("Neues Ende klicken, Escape bricht ab.");
     await plan.click(NEW_END);
-    await expectHistory({ undo: "Ecke verschieben", redo: null });
-    // The start stays; the new end snaps onto the axis rather than the grid, within a pixel
-    // of the click.
-    const [start, end] = axisOf(WALL_ID);
-    expect(start).toEqual([-2, -2]);
-    expect(end![1]).toBeCloseTo(-2, 9);
-    expectNear(end![0], -2 + SHORTER_LENGTH);
-    // The window stays where it was, its right edge 0.3 m beyond the new end.
-    expectNear(centreOf(WINDOWS[1].id), 5);
-
-    await expectCounters("0 Fehler · 1 Warnung");
-    await chooseRightTab(browser(), "Panels");
-    const row = validationRow(WINDOWS[1].id);
-    await row.waitForDisplayed();
-    expect(await row.$("td.validation-level").getText()).toBe("Warnung");
-    expect(await validationIds()).toEqual([WINDOWS[1].id]);
-    const sign = warningSign(WINDOWS[1].id);
-    await sign.waitForDisplayed();
-    expect(await sign.getText()).toBe("\u26A0");
-    expect(await browser().$$(".viewport-warning-sign").length, "warning signs in the plan").toBe(1);
-  });
-
-  await step("„In Wand einpassen“ in the row of the window shifts it back into the wall: the row and the warning sign go, the Undo Step „In Wand einpassen“", async () => {
-    await validationRow(WINDOWS[1].id).$("button=In Wand einpassen").click();
-    await expectHistory({ undo: "In Wand einpassen", redo: null });
-    await expectCounters("0 Fehler · 0 Warnungen");
-    expect(await validationIds()).toEqual([]);
-    await warningSign(WINDOWS[1].id).waitForExist({ reverse: true });
-    // Its right edge at the new end of the wall.
-    const [[startX], [endX]] = axisOf(WALL_ID);
-    expect(centreOf(WINDOWS[1].id)).toBeCloseTo(endX! - startX! - WINDOW_WIDTH / 2, 6);
+    // The window would reach 0.3 m beyond the new end: a Validation Error, which blocks the
+    // change like any other. Nothing changes, and no Undo Step is made.
+    await expectHistory({ undo: "Einstellungen ändern", redo: null });
+    expect(axisOf(WALL_ID)).toEqual([
+      [-2, -2],
+      [4, -2],
+    ]);
     expectNear(centreOf(WINDOWS[0].id), 1.5);
+    expectNear(centreOf(WINDOWS[1].id), 5);
+    await expectCounters("0 Fehler · 0 Warnungen");
   });
 
   await step("„Model Commit“ records the project: `git status` shows nothing to commit", async () => {
@@ -421,23 +397,6 @@ async function expectCounters(text: string): Promise<void> {
   await expect
     .poll(() => browser().$(".statusbar-counters").getText(), { timeout: WAIT_TIMEOUT_MS })
     .toBe(text);
-}
-
-/** The row of the panel „Prüfung“ that names `entityId`. */
-function validationRow(entityId: string): ChainablePromiseElement {
-  return browser().$(
-    `//table[contains(@class, "validation-table")]/tbody/tr[td[contains(@class, "validation-id")] = "${entityId}"]`,
-  );
-}
-
-/** The IDs the rows of the panel „Prüfung“ name, empty when it has none. */
-async function validationIds(): Promise<string[]> {
-  return browser().$$(".validation-table tbody td.validation-id").map((cell) => cell.getText());
-}
-
-/** The warning sign of the opening `entityId` in the floor plan, its text the tooltip. */
-function warningSign(entityId: string): ChainablePromiseElement {
-  return browser().$(`.viewport-warning-sign[title="${entityId} passt nicht in die Wand"]`);
 }
 
 /**

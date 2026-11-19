@@ -9,6 +9,7 @@ import {
   mockStoreyScene,
   type MockAttributeEntry,
 } from "../src/backend/MockBackendClient";
+import { showLeftPanels } from "./shellButtons";
 
 /**
  * Ebenen-Panel mit Ordnern (#174) at Seam C: the panel „Ebenen“ registers on the left
@@ -61,6 +62,8 @@ function musterhausBackend(layers: MockAttributeEntry[] = LAYERS): MockBackendCl
 async function openPanel(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  // The Ebenen stand in the tab „Panels“ of the left side, behind „Git“ (#357).
+  await showLeftPanels();
   const left = await screen.findByRole("complementary", { name: "Linkes Panel" });
   const tree = await within(left).findByRole("tree", { name: "Layer" });
   await within(tree).findByRole("treeitem", { name: "Wand" });

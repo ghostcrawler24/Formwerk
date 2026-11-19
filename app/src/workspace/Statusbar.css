@@ -69,3 +69,19 @@
 .statusbar-counters {
   flex: none;
 }
+
+/* The current Model Branch (#360): a button without a frame that shows the panel Git. */
+.statusbar-branch {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.statusbar-branch:hover,
+.statusbar-branch:focus-visible {
+  color: var(--accent);
+}

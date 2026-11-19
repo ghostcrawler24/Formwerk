@@ -209,7 +209,8 @@ impl ProjectChange {
                 "Löschen",
                 "Die Bauteile wurden nicht gelöscht",
                 move |snapshot| delete_objects(snapshot, ids),
-            ),
+            )
+            .blocked_by_new_errors(),
             Self::ChangeObjectParameters {
                 entity_ids,
                 settings,
@@ -401,7 +402,8 @@ impl ProjectChange {
                 "Öffnung verschieben",
                 "Die Öffnung wurde nicht verschoben",
                 move |snapshot| move_openings(snapshot, moves),
-            ),
+            )
+            .blocked_by_new_errors(),
             Self::MultiplyOpening(multiply) => ChangeDescription::new(
                 "Öffnung multiplizieren",
                 "Die Öffnung wurde nicht multipliziert",
@@ -411,7 +413,8 @@ impl ProjectChange {
                 "Öffnung in andere Wand verschieben",
                 "Die Öffnung wurde nicht in die andere Wand verschoben",
                 move |snapshot| rehost_opening(snapshot, rehost),
-            ),
+            )
+            .blocked_by_new_errors(),
             Self::CreateDoor(door) => ChangeDescription::new(
                 "Tür anlegen",
                 "Die Tür wurde nicht angelegt",
@@ -421,7 +424,8 @@ impl ProjectChange {
                 "In Wand einpassen",
                 "Die Öffnung wurde nicht in die Wand eingepasst",
                 move |snapshot| fit_openings(snapshot, ids),
-            ),
+            )
+            .blocked_by_new_errors(),
             Self::FlipOpenings(flip) => match flip.flip {
                 OpeningFlipKind::Hinge => ChangeDescription::new(
                     "Links/rechts spiegeln",

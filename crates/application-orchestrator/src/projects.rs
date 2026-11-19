@@ -60,12 +60,13 @@ impl Orchestrator {
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
     /// walls, its Undo Steps, the Zwischenablage and the choices of the session (Pen Sets,
-    /// Umbau-Filter); its open AI Change Set lapses, and a running order ends without a
-    /// change.
+    /// Umbau-Filter); its open AI Change Set lapses, a running order ends without a change,
+    /// and a running merge is aborted.
     pub fn close_project(&mut self) {
         // While the project is still open: an open AI Change Set lapses into its log.
         self.leave_ai_project();
         self.open_project = None;
+        self.merge = None;
         self.mesh_cache.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
@@ -97,6 +98,7 @@ impl Orchestrator {
         agent_guide_failure: Option<String>,
     ) -> ProjectState {
         self.leave_ai_project();
+        self.merge = None;
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
@@ -107,6 +109,23 @@ impl Orchestrator {
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
         state
+    }
+
+    /// Loads the open project again after version control wrote another state of it into
+    /// the project folder (a switch of Model Branch, later the end of a merge), as opening
+    /// it does: validated by the kernel, with its scenes and without Undo Steps. Unlike
+    /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter)
+    /// stay, and nothing is written: neither the Agent-Doku nor missing CAD Attributes. The
+    /// caller lets the open AI Change Set lapse first, with its own reason
+    /// ([`Orchestrator::leave_ai_state`]).
+    pub(crate) fn reload_after_checkout(&mut self) -> Result<ProjectState, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        let snapshot =
+            project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
+        self.history.clear();
+        let project = self.load(snapshot);
+        self.open_project = Some(project);
+        self.project_state()
     }
 }
 

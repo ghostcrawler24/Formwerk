@@ -11,7 +11,7 @@
 //! connected there, the connections of the old end go over to the end of the last part, in
 //! the partners as well, a wall end on the body goes to the part it lies on, and windows and
 //! doors go into the part in which their centre lies, with their distance from where it
-//! begins. An opening that no longer fits into its part gets a Validation Warning (ADR 0014).
+//! begins. An opening that no longer fits into its part is a Validation Error that blocks it (ADR 0016).
 
 use std::collections::BTreeSet;
 

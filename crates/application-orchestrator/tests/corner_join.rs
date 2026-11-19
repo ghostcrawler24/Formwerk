@@ -3,8 +3,7 @@
 //! Step „Schnittpunkt“ and reloads the scenes.
 
 use application_orchestrator::{
-    ChangeStatus, DiagnosticSeverity, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd,
-    WallEndRef,
+    ChangeStatus, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
@@ -74,7 +73,7 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
 }
 
 #[test]
-fn a_join_after_which_a_window_no_longer_fits_goes_through_and_the_state_carries_the_warning() {
+fn a_join_after_which_a_window_no_longer_fits_is_blocked_and_the_message_names_the_window() {
     let user_data = UserDataFolder::new();
     // wall-001 from (0, 0) to (4, 0) with a window from 1.5 to 2.5 m along it; wall-002
     // crosses it at x = 2.2, so the window no longer fits (#330).
@@ -101,36 +100,15 @@ fn a_join_after_which_a_window_no_longer_fits_goes_through_and_the_state_carries
         .join_corners(&ids(&["wall-001", "wall-002"]))
         .unwrap();
 
-    assert_eq!(
-        joined.status,
-        ChangeStatus::Accepted,
-        "{:?}",
-        joined.message
+    assert_eq!(joined.status, ChangeStatus::Blocked, "{:?}", joined.message);
+    let message = joined.message.unwrap_or_default();
+    assert!(message.contains("window-001"), "{message}");
+    assert!(
+        message.contains("extends beyond host wall length 2.2"),
+        "{message}"
     );
-    assert_eq!(joined.state.undo.as_deref(), Some("Schnittpunkt"));
-    let warnings = joined
-        .state
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Warning)
-        // The door of 0.9 m of the fixture is narrow (#347), which is no subject here.
-        .filter(|diagnostic| diagnostic.code.as_deref() != Some("narrowDoor"))
-        .map(|diagnostic| {
-            (
-                diagnostic.entity_id.as_deref(),
-                diagnostic.message.as_str(),
-                diagnostic.code.as_deref(),
-            )
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(
-        warnings,
-        [(
-            Some("window-001"),
-            "window opening window-001 extends beyond host wall length 2.2",
-            Some("openingDoesNotFit")
-        )]
-    );
+    // Nothing was changed: the state keeps the wall at its length.
+    assert_eq!(joined.state.undo, None);
 }
 
 /// The display mesh of `entity_id` in the scenes of `state`.

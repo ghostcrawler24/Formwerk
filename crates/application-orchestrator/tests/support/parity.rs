@@ -17,11 +17,14 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use application_orchestrator::{ChangeResult, ErrorMessage, Orchestrator, ProjectState};
+use application_orchestrator::{
+    ChangeResult, ErrorMessage, HistoryCommit, MergeModelScene, MergeScene, MergeScenes,
+    MergeState, ModelBranch, Orchestrator, ProjectState,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use super::{ProjectFixture, UserDataFolder, orchestrator};
+use super::{ProjectFixture, UserDataFolder, orchestrator, set_test_author};
 
 /// The environment variable that writes the Golden Files anew instead of checking them.
 pub const UPDATE_PARITY: &str = "FORMWERK_UPDATE_PARITY";
@@ -45,6 +48,11 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
             .map(|state| state_view(&state))
             .map_err(ErrorMessage::from),
     );
+    // For a file with a Model Commit (#357): the author in the project's own configuration,
+    // which comes before that of the machine.
+    if start["status"] == "ok" {
+        set_test_author(project.path());
+    }
     let steps: Vec<Value> = calls
         .iter()
         .map(|(method, args)| {
@@ -95,6 +103,59 @@ fn play(
             .map(|()| Value::Null)
             .map_err(ErrorMessage::from);
     }
+    // A Model Commit answers with the ID of the commit, which differs from run to run, so
+    // only whether it was made counts (#357).
+    if method == "modelCommit" {
+        return orchestrator
+            .model_commit(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            .map(|_| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
+    // The Working Changes (#357) answer as they are.
+    if method == "workingChanges" {
+        return orchestrator
+            .working_changes()
+            .map(|changes| serde_json::to_value(changes).expect("Working Changes are JSON"))
+            .map_err(ErrorMessage::from);
+    }
+    // The Model Branches (#360) answer without the IDs of their commits, which differ from
+    // run to run; switching answers with the state of the project on the other branch.
+    if method == "branches" || method == "createBranch" || method == "deleteBranch" {
+        let branches = match method {
+            "branches" => orchestrator.branches(),
+            "createBranch" => orchestrator.create_branch(&arg::<String>(args, 0)),
+            _ => orchestrator.delete_branch(&arg::<String>(args, 0)),
+        };
+        return branches
+            .map(|branches| branches_view(&branches))
+            .map_err(ErrorMessage::from);
+    }
+    // The history (#362) answers without IDs and times, which differ from run to run; the
+    // parents count as their number.
+    if method == "history" {
+        return orchestrator
+            .history(arg::<u32>(args, 0), arg::<u32>(args, 1))
+            .map(|commits| history_view(&commits))
+            .map_err(ErrorMessage::from);
+    }
+    if method == "switchBranch" {
+        return orchestrator
+            .switch_branch(&arg::<String>(args, 0), arg(args, 1))
+            .map(|state| state_view(&state))
+            .map_err(ErrorMessage::from);
+    }
+    // The commits of a branch that stand in no other one (#361) answer as a number.
+    if method == "unmergedCommits" {
+        return orchestrator
+            .unmerged_commits(&arg::<String>(args, 0))
+            .map(Value::from)
+            .map_err(ErrorMessage::from);
+    }
+    // The merge (#363) answers with its state as it is (it holds no ID of a commit),
+    // finishing it with the state of the project, aborting it with nothing.
+    if let Some(merge) = play_merge(orchestrator, method, args) {
+        return merge;
+    }
     let result = match method {
         "createWall" => orchestrator.create_wall(&arg(args, 0)),
         "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
@@ -139,6 +200,128 @@ fn play(
     result
         .map(|result| change_view(&result))
         .map_err(ErrorMessage::from)
+}
+
+/// Plays a call of the merge (#363); `None` for another method.
+fn play_merge(
+    orchestrator: &mut Orchestrator,
+    method: &str,
+    args: &[Value],
+) -> Option<Result<Value, ErrorMessage>> {
+    let merge_view = |state: MergeState| serde_json::to_value(state).expect("a merge is JSON");
+    let answer = match method {
+        "mergeStart" => orchestrator
+            .merge_start(&arg::<String>(args, 0))
+            .map(merge_view),
+        "mergeState" => orchestrator
+            .merge_state()
+            .map(|state| state.map_or(Value::Null, merge_view)),
+        "mergeAnswer" => orchestrator
+            .merge_answer(&arg::<String>(args, 0), arg(args, 1))
+            .map(merge_view),
+        "mergeKeepAll" => orchestrator.merge_keep_all().map(merge_view),
+        "mergeTakeAllWithoutConflict" => orchestrator
+            .merge_take_all_without_conflict()
+            .map(merge_view),
+        "mergeFix" => orchestrator
+            .merge_fix(&arg::<String>(args, 0), arg(args, 1))
+            .map(merge_view),
+        "mergeFinish" => orchestrator.merge_finish().map(|state| state_view(&state)),
+        "mergeAbort" => {
+            orchestrator.merge_abort();
+            Ok(Value::Null)
+        }
+        "mergeScene" => orchestrator
+            .merge_scene(&arg::<String>(args, 0))
+            .map(|scenes| merge_scenes_view(&scenes)),
+        "mergeModelScene" => orchestrator
+            .merge_model_scene(arg(args, 0))
+            .map(|scene| scene.as_ref().map_or(Value::Null, merge_model_scene_view)),
+        _ => return None,
+    };
+    Some(answer.map_err(ErrorMessage::from))
+}
+
+/// The floor plans of a merge (#368) as the mock answers them: the marks of each state and
+/// which components it draws (walls and openings by ID, what it deleted from the common state
+/// by ID, #354), not their meshes.
+fn merge_scenes_view(scenes: &MergeScenes) -> Value {
+    json!({
+        "target": merge_scene_view(&scenes.target),
+        "incoming": merge_scene_view(&scenes.incoming),
+        "result": scenes.result.as_ref().map(merge_scene_view),
+    })
+}
+
+fn merge_scene_view(scene: &MergeScene) -> Value {
+    let mut deleted: Vec<&str> = scene
+        .deleted_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    deleted.sort_unstable();
+    deleted.dedup();
+    json!({
+        "marks": scene.marks,
+        "walls": scene.scene.walls.iter().map(|wall| &wall.entity_id).collect::<Vec<_>>(),
+        "openings": scene
+            .scene
+            .openings
+            .iter()
+            .flatten()
+            .map(|opening| &opening.entity_id)
+            .collect::<Vec<_>>(),
+        "deleted": deleted,
+    })
+}
+
+/// The 3D view of a side of a merge (#379) as the mock answers it: its marks and which
+/// components it shows and draws from the common state, each by ID and sorted, not their meshes.
+fn merge_model_scene_view(scene: &MergeModelScene) -> Value {
+    let ids = |meshes: &[application_orchestrator::SceneMesh]| {
+        let mut ids: Vec<&str> = meshes.iter().map(|mesh| mesh.entity_id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter().map(str::to_string).collect::<Vec<_>>()
+    };
+    json!({
+        "marks": scene.marks,
+        "components": ids(&scene.scene.meshes),
+        "deleted": ids(&scene.deleted_meshes),
+    })
+}
+
+/// The Model Branches as the mock answers them: name, whether the branch has a commit (not
+/// its ID) and whether it is the current one.
+fn branches_view(branches: &[ModelBranch]) -> Value {
+    branches
+        .iter()
+        .map(|branch| {
+            json!({
+                "name": branch.name,
+                "hasCommit": branch.commit_id.is_some(),
+                "current": branch.current,
+            })
+        })
+        .collect()
+}
+
+/// The history as the mock answers it: per commit the title, description, warnings, author,
+/// the number of its parents and the names of the branches at it.
+fn history_view(commits: &[HistoryCommit]) -> Value {
+    commits
+        .iter()
+        .map(|commit| {
+            json!({
+                "title": commit.title,
+                "description": commit.description,
+                "warnings": commit.warnings,
+                "author": commit.author,
+                "parents": commit.parents.len(),
+                "branches": commit.branches,
+            })
+        })
+        .collect()
 }
 
 /// The argument `index` of a call; a missing one is `null`, e.g. an optional step name.

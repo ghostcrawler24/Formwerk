@@ -31,6 +31,7 @@ mod id_counters;
 mod intersection_group;
 mod layer_lock;
 mod line_types;
+mod merge;
 mod moving;
 mod numerical_interpretation;
 mod object_parameters;
@@ -48,6 +49,7 @@ pub mod plane;
 pub mod polygon;
 mod project_settings;
 mod provenance;
+mod record_diff;
 mod record_replacement;
 mod reference_side_switch;
 mod representation;
@@ -129,6 +131,13 @@ pub use derived_outputs::{
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
+pub use merge::{
+    MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
+    MergeLog, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
+    MergeResultOperation, MergeSession, MergeSide, MergeState, ParameterConflict, Renumbering,
+    read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
+};
+pub use merge::{MergePart, OtherFiles};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
@@ -155,7 +164,9 @@ pub use provenance::{
     InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
     ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
+pub use record_diff::{ParameterChange, ParameterState};
 pub use record_replacement::RecordReplacement;
+pub use representation::load_other_files;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,
     ProjectIndexEntry, ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot,

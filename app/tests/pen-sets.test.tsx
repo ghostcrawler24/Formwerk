@@ -148,7 +148,7 @@ test("the pen set chosen at the floor plan draws it with its pens, for the sessi
   );
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Stifte" })).toBeNull());
-  expect(await backend.modelCommit("Stiftset Entwurf")).toMatchObject({ status: "ok" });
+  expect(await backend.modelCommit("Stiftset Entwurf", "")).toMatchObject({ status: "ok" });
   expect(
     within(penSetChoice())
       .getAllByRole("option")
@@ -161,7 +161,7 @@ test("the pen set chosen at the floor plan draws it with its pens, for the sessi
   await waitFor(() => expect(penSetChoice()).toHaveValue("pen-set-002"));
   expect(linePens(plan)).toEqual(standard.map(() => ({ color: "#1d4ed8", width: 0.05 })));
   // Only for the session: neither a Working Change nor a step of Rückgängig.
-  expect(await backend.modelCommit("Stiftset gewählt")).toEqual({
+  expect(await backend.modelCommit("Stiftset gewählt", "")).toEqual({
     status: "error",
     error: { message: "Keine Änderungen" },
   });

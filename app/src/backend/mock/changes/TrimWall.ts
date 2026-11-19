@@ -22,7 +22,7 @@ import { rebuiltMesh } from "../Scene";
  * no longer lies on the trimmed wall dissolves. The kernel's invalid changes are errors
  * with its text. Windows and doors keep their place in plan: at a trimmed start their centre
  * shrinks with it, beyond a middle piece they go into the second wall (see
- * `withShiftedOpenings`, `withOpeningsInParts`); one that no longer fits gets the warning.
+ * `withShiftedOpenings`, `withOpeningsInParts`); one that no longer fits blocks the change.
  */
 export function trimWall({ wallId, point }: WallTrim): MockChange {
   return (state, numbers) => {

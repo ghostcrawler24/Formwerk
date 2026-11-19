@@ -62,6 +62,7 @@ mod tools;
 mod usage;
 
 pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
+pub(crate) use approval::Lapse;
 pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
 pub use attachments::{AiFile, AiOrderAttachments};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};

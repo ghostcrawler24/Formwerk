@@ -1,0 +1,6 @@
+/* The tab „Merge“ in the middle (#363, #377): only the views of the merge, filling the tab. */
+.merge-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}

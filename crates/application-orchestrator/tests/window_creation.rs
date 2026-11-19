@@ -104,7 +104,7 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
 }
 
 #[test]
-fn a_window_that_reaches_beyond_its_wall_goes_through_with_its_warning_in_the_scene() {
+fn a_window_that_reaches_beyond_its_wall_is_blocked_with_the_kernels_text() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
@@ -118,9 +118,15 @@ fn a_window_that_reaches_beyond_its_wall_goes_through_with_its_warning_in_the_sc
 
     assert_eq!(
         result.status,
-        application_orchestrator::ChangeStatus::Accepted
+        application_orchestrator::ChangeStatus::Blocked
     );
-    assert!(openings(&result.state)[0].warning);
+    assert_eq!(
+        result.message.as_deref(),
+        Some(
+            "Das Fenster wurde nicht angelegt: window opening window-001 extends beyond host wall length 4."
+        )
+    );
+    assert!(openings(&result.state).is_empty());
 }
 
 #[test]

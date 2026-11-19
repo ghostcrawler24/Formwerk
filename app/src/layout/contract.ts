@@ -295,7 +295,11 @@ export type ActionIcon =
   | "ai-chat"
   | "history"
   | "panel"
+  // A view to full screen and back to the splitscreen (Merge, #378).
+  | "full-screen"
+  | "split-screen"
   | "layers"
+  | "git"
   | "validation"
   | "surface-catalog"
   | "straight"
@@ -354,7 +358,10 @@ export type ActionIcon =
   // The values of a type at the field and „Als Typ speichern“ (#345).
   | "take-into-type"
   | "reset-to-type"
-  | "save-as-type";
+  | "save-as-type"
+  // The head of the history in the panel Git (#376): Aktualisieren and Neuer Branch.
+  | "refresh"
+  | "new-branch";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

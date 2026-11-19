@@ -19,15 +19,20 @@ pub struct ModelCommit {
 }
 
 impl Orchestrator {
-    /// Makes a Model Commit of the open project with the user's `message`, trimmed: it
-    /// records everything in the project folder that `.gitignore` does not exclude, with the
-    /// author from the Git configuration. Nothing is committed if the message is empty, the
+    /// Makes a Model Commit of the open project with the user's `title` and `description`,
+    /// both trimmed; the description may be empty: it records everything in the project folder that `.gitignore` does not exclude, with the
+    /// author from the Git configuration. Nothing is committed if the title is empty, the
     /// project has Validation Errors, nothing changed since the last Model Commit („Keine
     /// Änderungen“) or the author is missing; the error says which.
-    pub fn model_commit(&self, message: &str) -> Result<ModelCommit, OrchestratorError> {
+    pub fn model_commit(
+        &self,
+        title: &str,
+        description: &str,
+    ) -> Result<ModelCommit, OrchestratorError> {
         let project = self.current_project()?;
-        let message = message.trim();
-        if message.is_empty() {
+        let title = title.trim();
+        let description = description.trim();
+        if title.is_empty() {
             return Err(OrchestratorError::EmptyCommitMessage);
         }
         let folder = project.snapshot.root();
@@ -35,9 +40,8 @@ impl Orchestrator {
         // project was opened, so the kernel checks the folder again: no state with a
         // Validation Error may reach the history.
         let report = validate_project_path(folder).map_err(|error| kernel_error(folder, error))?;
-        let error_count = report.diagnostics_of(ValidationSeverity::Error).count();
-        if error_count > 0 {
-            return Err(OrchestratorError::CommitBlocked { error_count });
+        if let Some(blocked) = commit_blocked(&report) {
+            return Err(blocked);
         }
         if !self
             .version_control
@@ -48,32 +52,61 @@ impl Orchestrator {
         }
         let commit_id = self
             .version_control
-            .commit(folder, &commit_message(message, &report))
+            .commit(folder, &commit_message(title, description, &report))
             .map_err(version_control_error)?;
         Ok(ModelCommit { commit_id })
     }
 }
 
-/// The text of the commit: the user's message as the first line. With Validation Warnings,
-/// an empty line and the section `Warnungen:` follow, one line per warning with the ID of
-/// its Project Entity, if the kernel knows it, and the kernel's message. Every line ends
-/// with a line break, as with `git commit`.
-fn commit_message(message: &str, report: &ValidationReport) -> String {
+/// The text of the commit: the title as the first line. With a description, an empty line
+/// and the description follow. With Validation Warnings, an empty line and the section
+/// `Warnungen:` follow, one line per warning with the ID of its Project Entity, if the kernel
+/// knows it, and the kernel's message. The text ends with a line break, as with `git commit`.
+fn commit_message(title: &str, description: &str, report: &ValidationReport) -> String {
     let warnings = report
         .diagnostics_of(ValidationSeverity::Warning)
         .map(|warning| match warning.project_entity_id() {
-            Some(entity_id) => format!("- {entity_id}: {}\n", warning.message()),
-            None => format!("- {}\n", warning.message()),
+            Some(entity_id) => format!(
+                "- {entity_id}: {}
+",
+                warning.message()
+            ),
+            None => format!(
+                "- {}
+",
+                warning.message()
+            ),
         })
         .collect::<String>();
-    if warnings.is_empty() {
-        format!("{message}\n")
-    } else {
-        format!("{message}\n\nWarnungen:\n{warnings}")
+    let mut message = format!(
+        "{title}
+"
+    );
+    if !description.is_empty() {
+        message.push_str(&format!(
+            "
+{description}
+"
+        ));
     }
+    if !warnings.is_empty() {
+        message.push_str(&format!(
+            "
+Warnungen:
+{warnings}"
+        ));
+    }
+    message
 }
 
-fn version_control_error(error: VersionControlError) -> OrchestratorError {
+/// Why the project with the Validation Report `report` cannot be committed: its Validation
+/// Errors; `None` if it has none.
+pub(crate) fn commit_blocked(report: &ValidationReport) -> Option<OrchestratorError> {
+    let error_count = report.diagnostics_of(ValidationSeverity::Error).count();
+    (error_count > 0).then_some(OrchestratorError::CommitBlocked { error_count })
+}
+
+pub(crate) fn version_control_error(error: VersionControlError) -> OrchestratorError {
     match error {
         VersionControlError::AuthorMissing { missing_settings } => {
             OrchestratorError::CommitAuthorMissing { missing_settings }

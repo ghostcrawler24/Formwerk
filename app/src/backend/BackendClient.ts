@@ -84,6 +84,36 @@ export type {
 
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { RenovationFilter } from "./bindings";
+export type { HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
+export type {
+  MergeAnswer,
+  MergeAppliedFix,
+  MergeEntry,
+  MergeEntryKind,
+  MergeEntryStatus,
+  MergeFix,
+  MergeResult,
+  MergeResultEntry,
+  MergeResultOperation,
+  MergeState,
+  ParameterConflict,
+} from "./bindings";
+export type {
+  MergeMark,
+  MergeMarkChange,
+  MergeModelScene,
+  MergeScene,
+  MergeSceneSide,
+  MergeScenes,
+} from "./bindings";
+export type {
+  ChangedEntityKind,
+  ChangeValidation,
+  ParameterChange,
+  ParameterState,
+  WorkingChange,
+  WorkingChanges,
+} from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiFile, AiOrderAttachments } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";

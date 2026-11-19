@@ -77,7 +77,7 @@ fn a_new_project_has_the_guide_and_a_schema_per_kind_and_a_second_opening_change
     assert_eq!(state.diagnostics, []);
 
     set_test_author(folder.path());
-    orchestrator.model_commit("Erster Stand").unwrap();
+    orchestrator.model_commit("Erster Stand", "").unwrap();
     let before = folder_contents(folder.path());
     orchestrator.close_project();
 

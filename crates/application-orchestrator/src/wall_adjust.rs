@@ -41,10 +41,10 @@ impl Orchestrator {
         let change = ProjectChange::AdjustWalls(adjust);
         let mut result = self.apply(&change)?;
         if !parallel.is_empty() {
-            result.notice = Some(format!(
+            result.add_notice(Some(format!(
                 "Parallel zur Ziel-Wand und daher nicht angepasst: {}.",
                 parallel.join(", ")
-            ));
+            )));
         }
         Ok(result)
     }

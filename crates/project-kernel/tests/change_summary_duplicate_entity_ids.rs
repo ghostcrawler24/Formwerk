@@ -8,20 +8,23 @@ use project_kernel::{
 mod project_fixture;
 use project_fixture::ProjectFixture;
 
-const FIRST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"First duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
-const CHANGED_FIRST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"Changed first duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
-const LAST_DUPLICATE: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Last duplicate","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[10,0,0],[14,0,0]]},"parameters":{"height":3,"thickness":0.3}}"#;
-const CREATED_OBJECT: &str = r#"{"id":"created-001","recordSchemaVersion":1,"type":"column","role":"block","name":"Created object","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#;
-const WINNING_VIEW: &str = r#"{"id":"duplicate-001","recordSchemaVersion":1,"type":"view","viewType":"plan","name":"Winning view","dependencies":{"objectRefs":["wall-001"]},"display":{"style":"hiddenLine"}}"#;
+const FIRST_DUPLICATE: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"First duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
+const CHANGED_FIRST_DUPLICATE: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"Changed first duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
+const LAST_DUPLICATE: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"Last duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
+const CREATED_OBJECT: &str = r#"{"id":"column-created-001","recordSchemaVersion":1,"type":"column","role":"block","name":"Created object","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#;
+const WINNING_VIEW: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"view","viewType":"plan","name":"Winning view","dependencies":{"objectRefs":["wall-001"]},"display":{"style":"hiddenLine"}}"#;
 
 #[test]
 fn changing_a_non_winning_duplicate_produces_no_change_entry() {
     let before_fixture = ProjectFixture::new();
-    before_fixture.write("objects/a/duplicate-001.json", FIRST_DUPLICATE);
-    before_fixture.write("objects/z/duplicate-001.json", LAST_DUPLICATE);
+    before_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    before_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     let after_fixture = ProjectFixture::new();
-    after_fixture.write("objects/a/duplicate-001.json", CHANGED_FIRST_DUPLICATE);
-    after_fixture.write("objects/z/duplicate-001.json", LAST_DUPLICATE);
+    after_fixture.write(
+        "objects/a/window-duplicate-001.json",
+        CHANGED_FIRST_DUPLICATE,
+    );
+    after_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
 
     let before = load_project(before_fixture.path()).expect("before Project Snapshot should load");
     let after = load_project(after_fixture.path()).expect("after Project Snapshot should load");
@@ -30,7 +33,7 @@ fn changing_a_non_winning_duplicate_produces_no_change_entry() {
         snapshot
             .objects()
             .iter()
-            .filter(|object| object.id() == "duplicate-001")
+            .filter(|object| object.id() == "window-duplicate-001")
             .map(|object| {
                 (
                     object.name().map(str::to_string),
@@ -44,11 +47,11 @@ fn changing_a_non_winning_duplicate_produces_no_change_entry() {
         [
             (
                 Some("First duplicate".to_string()),
-                Path::new("objects/a/duplicate-001.json").to_path_buf()
+                Path::new("objects/a/window-duplicate-001.json").to_path_buf()
             ),
             (
                 Some("Last duplicate".to_string()),
-                Path::new("objects/z/duplicate-001.json").to_path_buf()
+                Path::new("objects/z/window-duplicate-001.json").to_path_buf()
             ),
         ]
     );
@@ -57,11 +60,11 @@ fn changing_a_non_winning_duplicate_produces_no_change_entry() {
         [
             (
                 Some("Changed first duplicate".to_string()),
-                Path::new("objects/a/duplicate-001.json").to_path_buf()
+                Path::new("objects/a/window-duplicate-001.json").to_path_buf()
             ),
             (
                 Some("Last duplicate".to_string()),
-                Path::new("objects/z/duplicate-001.json").to_path_buf()
+                Path::new("objects/z/window-duplicate-001.json").to_path_buf()
             ),
         ]
     );
@@ -77,11 +80,11 @@ fn changing_a_non_winning_duplicate_produces_no_change_entry() {
 #[test]
 fn removing_the_indexed_winner_updates_to_the_remaining_duplicate() {
     let before_fixture = ProjectFixture::new();
-    before_fixture.write("objects/a/duplicate-001.json", FIRST_DUPLICATE);
-    before_fixture.write("objects/z/duplicate-001.json", LAST_DUPLICATE);
+    before_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    before_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     let after_fixture = ProjectFixture::new();
-    after_fixture.write("objects/a/duplicate-001.json", FIRST_DUPLICATE);
-    after_fixture.write("objects/created-001/object.json", CREATED_OBJECT);
+    after_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    after_fixture.write("objects/column-created-001/object.json", CREATED_OBJECT);
 
     let before = load_project(before_fixture.path()).expect("before Project Snapshot should load");
     let after = load_project(after_fixture.path()).expect("after Project Snapshot should load");
@@ -92,45 +95,45 @@ fn removing_the_indexed_winner_updates_to_the_remaining_duplicate() {
     let duplicate = &summary.entries()[0];
     assert_eq!(duplicate.operation(), ChangeOperation::Updated);
     assert_eq!(duplicate.entity_kind(), EntityKind::Object3d);
-    assert_eq!(duplicate.entity_id(), "duplicate-001");
+    assert_eq!(duplicate.entity_id(), "window-duplicate-001");
     assert_eq!(
         duplicate.record_paths().before(),
-        Some(Path::new("objects/z/duplicate-001.json"))
+        Some(Path::new("objects/z/window-duplicate-001.json"))
     );
     assert_eq!(
         duplicate.record_paths().after(),
-        Some(Path::new("objects/a/duplicate-001.json"))
+        Some(Path::new("objects/a/window-duplicate-001.json"))
     );
     assert_eq!(duplicate.validation_status(), ValidationStatus::Valid);
     assert!(duplicate.warning_references().is_empty());
     assert_eq!(
         duplicate.summary(),
-        "Updated 3D Object duplicate-001 hosted by wall-001"
+        "Updated 3D Object window-duplicate-001 hosted by wall-001"
     );
 
     let created = &summary.entries()[1];
     assert_eq!(created.operation(), ChangeOperation::Created);
     assert_eq!(created.entity_kind(), EntityKind::Object3d);
-    assert_eq!(created.entity_id(), "created-001");
+    assert_eq!(created.entity_id(), "column-created-001");
     assert_eq!(created.record_paths().before(), None);
     assert_eq!(
         created.record_paths().after(),
-        Some(Path::new("objects/created-001/object.json"))
+        Some(Path::new("objects/column-created-001/object.json"))
     );
     assert_eq!(created.validation_status(), ValidationStatus::Valid);
     assert!(created.warning_references().is_empty());
-    assert_eq!(created.summary(), "Created 3D Object created-001");
+    assert_eq!(created.summary(), "Created 3D Object column-created-001");
 }
 
 #[test]
 fn a_cross_kind_duplicate_winner_transition_uses_the_after_snapshot_winner() {
     let before_fixture = ProjectFixture::new();
-    before_fixture.write("objects/a/duplicate-001.json", FIRST_DUPLICATE);
-    before_fixture.write("objects/z/duplicate-001.json", LAST_DUPLICATE);
+    before_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    before_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     let after_fixture = ProjectFixture::new();
-    after_fixture.write("objects/a/duplicate-001.json", FIRST_DUPLICATE);
-    after_fixture.write("objects/z/duplicate-001.json", LAST_DUPLICATE);
-    after_fixture.write("views/duplicate-001/view.json", WINNING_VIEW);
+    after_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    after_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
+    after_fixture.write("views/window-duplicate-001/view.json", WINNING_VIEW);
 
     let before = load_project(before_fixture.path()).expect("before Project Snapshot should load");
     let after = load_project(after_fixture.path()).expect("after Project Snapshot should load");
@@ -141,16 +144,16 @@ fn a_cross_kind_duplicate_winner_transition_uses_the_after_snapshot_winner() {
     let duplicate = &summary.entries()[0];
     assert_eq!(duplicate.operation(), ChangeOperation::Updated);
     assert_eq!(duplicate.entity_kind(), EntityKind::View);
-    assert_eq!(duplicate.entity_id(), "duplicate-001");
+    assert_eq!(duplicate.entity_id(), "window-duplicate-001");
     assert_eq!(
         duplicate.record_paths().before(),
-        Some(Path::new("objects/z/duplicate-001.json"))
+        Some(Path::new("objects/z/window-duplicate-001.json"))
     );
     assert_eq!(
         duplicate.record_paths().after(),
-        Some(Path::new("views/duplicate-001/view.json"))
+        Some(Path::new("views/window-duplicate-001/view.json"))
     );
     assert_eq!(duplicate.validation_status(), ValidationStatus::Invalid);
     assert!(duplicate.warning_references().is_empty());
-    assert_eq!(duplicate.summary(), "Updated View duplicate-001");
+    assert_eq!(duplicate.summary(), "Updated View window-duplicate-001");
 }

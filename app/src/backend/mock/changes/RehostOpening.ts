@@ -16,9 +16,8 @@ function runOppositely(a: SceneWall, b: SceneWall): boolean {
  * `hostRef` at the centre `centerDistance` (rounded to 1e-9 m), keeping ID and values. A wall
  * running the other way swaps the side of the window, so that outside stays outside. An ID
  * that is no window or door, a host that is no wall and a centre that is not finite are the
- * kernel's errors; the same host and centre is no change. A locked Layer and an overlap with
- * an opening of the new wall block the change in the kernel's wording; reaching beyond the
- * new wall only gives the warning (`withOpenings`).
+ * kernel's errors; the same host and centre is no change. A locked Layer, an overlap with an
+ * opening of the new wall and reaching beyond it block the change in the kernel's wording.
  */
 export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningRehost): MockChange {
   return (state) => {

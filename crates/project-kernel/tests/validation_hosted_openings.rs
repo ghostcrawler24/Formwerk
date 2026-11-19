@@ -316,7 +316,7 @@ fn opening_record(
 }
 
 #[test]
-fn an_opening_that_does_not_fit_into_its_wall_is_valid_with_a_warning() {
+fn an_opening_that_does_not_fit_into_its_wall_is_a_validation_error() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/wall-001/window-too-long.json",
@@ -329,18 +329,18 @@ fn an_opening_that_does_not_fit_into_its_wall_is_valid_with_a_warning() {
 
     let report = validate(&fixture);
 
-    assert_eq!(report.status(), ValidationStatus::Valid);
+    assert_eq!(report.status(), ValidationStatus::Invalid);
     assert_eq!(
         diagnostic_tuples(&report),
         [
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/door-too-high.json")),
                 Some("door-too-high"),
                 "door opening door-too-high extends beyond host wall height 2.8",
             ),
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-too-long.json")),
                 Some("window-too-long"),
                 "window opening window-too-long extends beyond host wall length 4",

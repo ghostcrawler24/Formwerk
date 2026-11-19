@@ -3,16 +3,22 @@
 //! user's machine needs no Git installation (ADR 0003). No type of `git2` leaves this
 //! crate; errors pass on as text in [`VersionControlError`].
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
+use git2::build::CheckoutBuilder;
 use git2::{
-    ErrorCode, IndexAddOption, Repository, RepositoryInitOptions, RepositoryOpenFlags, Signature,
-    StatusOptions,
+    Branch, BranchType, Commit, ErrorCode, IndexAddOption, ObjectType, Oid, Repository,
+    RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, Status, StatusOptions,
+    TreeWalkMode, TreeWalkResult,
 };
-use version_control::{RepositorySetup, VersionControl, VersionControlError};
+use version_control::{
+    BranchInfo, ChangedFile, CommitInfo, RepositorySetup, VersionControl, VersionControlError,
+    parse_commit_message,
+};
 
 /// Default branch of a new repository, as on GitHub (M9).
 const DEFAULT_BRANCH: &str = "main";
@@ -24,6 +30,9 @@ const CACHE_PATTERN: &str = ".cache/";
 /// Settings of the Git configuration that name the author of a commit.
 const USER_NAME: &str = "user.name";
 const USER_EMAIL: &str = "user.email";
+
+/// Prefix of the reference of a local branch.
+const BRANCH_REFERENCE: &str = "refs/heads/";
 
 /// Version control of a project folder as a local Git repository.
 #[derive(Debug, Default, Clone, Copy)]
@@ -59,6 +68,13 @@ impl VersionControl for GitVersionControl {
     }
 
     fn has_working_changes(&self, project_folder: &Path) -> Result<bool, VersionControlError> {
+        Ok(!self.changed_files(project_folder)?.is_empty())
+    }
+
+    fn changed_files(
+        &self,
+        project_folder: &Path,
+    ) -> Result<Vec<ChangedFile>, VersionControlError> {
         let repository = open_repository(project_folder)?;
         let mut options = StatusOptions::new();
         options
@@ -72,35 +88,499 @@ impl VersionControl for GitVersionControl {
                 message: error.message().to_string(),
             }
         })?;
-        Ok(!statuses.is_empty())
+        let mut files: Vec<ChangedFile> = statuses
+            .iter()
+            .map(|entry| ChangedFile {
+                path: String::from_utf8_lossy(entry.path_bytes()).into_owned(),
+                new: entry
+                    .status()
+                    .intersects(Status::WT_NEW | Status::INDEX_NEW),
+            })
+            .collect();
+        files.sort_by(|left, right| left.path.cmp(&right.path));
+        Ok(files)
     }
 
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError> {
-        let failed = commit_failed(project_folder);
+        commit_folder(project_folder, message, None)
+    }
+
+    fn head_commit(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
         let repository = open_repository(project_folder)?;
-        // The author first: without one, even the index stays as it is.
-        let author = author(&repository, project_folder)?;
-        let mut index = repository.index().map_err(failed)?;
-        // No pathspec: every path. Like `git add --all`, this also drops deleted files and
-        // skips what `.gitignore` excludes.
-        index
-            .add_all(std::iter::empty::<&str>(), IndexAddOption::DEFAULT, None)
-            .map_err(failed)?;
-        index.write().map_err(failed)?;
-        let tree = repository
-            .find_tree(index.write_tree().map_err(failed)?)
-            .map_err(failed)?;
-        let parent = match repository.head() {
-            Ok(head) => Some(head.peel_to_commit().map_err(failed)?),
-            // The first commit: HEAD names a branch without commits.
-            Err(error) if error.code() == ErrorCode::UnbornBranch => None,
-            Err(error) => return Err(failed(error)),
+        let error = |error: git2::Error| VersionControlError::Repository {
+            folder: project_folder.to_path_buf(),
+            message: error.message().to_string(),
         };
-        let parents = parent.iter().collect::<Vec<_>>();
-        let id = repository
-            .commit(Some("HEAD"), &author, &author, message, &tree, &parents)
+        match repository.head() {
+            Ok(head) => Ok(Some(head.peel_to_commit().map_err(error)?.id().to_string())),
+            // Before the first commit, HEAD names a branch without commits.
+            Err(head_error) if head_error.code() == ErrorCode::UnbornBranch => Ok(None),
+            Err(head_error) => Err(error(head_error)),
+        }
+    }
+
+    fn write_commit_to(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        target_folder: &Path,
+    ) -> Result<(), VersionControlError> {
+        let failed = |message: String| VersionControlError::CommitState {
+            commit_id: commit_id.to_string(),
+            message,
+        };
+        let git_failed = |error: git2::Error| failed(error.message().to_string());
+        let repository = open_repository(project_folder)?;
+        let tree = repository
+            .find_commit(Oid::from_str(commit_id).map_err(git_failed)?)
+            .and_then(|commit| commit.tree())
+            .map_err(git_failed)?;
+        fs::create_dir_all(target_folder).map_err(|error| failed(error.to_string()))?;
+        // Every blob of the tree, below the folders it lies in; the walk gives each entry with
+        // the path of its parent folder, joined with `/` and ending in one.
+        let mut written = Ok(());
+        tree.walk(TreeWalkMode::PreOrder, |parent, entry| {
+            if entry.kind() != Some(ObjectType::Blob) {
+                return TreeWalkResult::Ok;
+            }
+            let path = target_folder
+                .join(parent)
+                .join(String::from_utf8_lossy(entry.name_bytes()).as_ref());
+            written = entry
+                .to_object(&repository)
+                .and_then(|object| object.peel_to_blob())
+                .map_err(git_failed)
+                .and_then(|blob| {
+                    path.parent()
+                        .map_or(Ok(()), fs::create_dir_all)
+                        .and_then(|()| fs::write(&path, blob.content()))
+                        .map_err(|error| failed(error.to_string()))
+                });
+            if written.is_ok() {
+                TreeWalkResult::Ok
+            } else {
+                TreeWalkResult::Abort
+            }
+        })
+        .or_else(|error| match &written {
+            // The walk stopped at a file that could not be written; that error says why.
+            Err(_) => Ok(()),
+            Ok(()) => Err(git_failed(error)),
+        })?;
+        written
+    }
+
+    fn current_branch(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        current_branch(&repository).map_err(branch_failed(project_folder))
+    }
+
+    fn branches(&self, project_folder: &Path) -> Result<Vec<BranchInfo>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let mut branches = Vec::new();
+        for entry in repository
+            .branches(Some(BranchType::Local))
+            .map_err(failed)?
+        {
+            let (branch, _) = entry.map_err(failed)?;
+            branches.push(BranchInfo {
+                name: branch_name(&branch).map_err(failed)?,
+                commit_id: Some(
+                    branch
+                        .get()
+                        .peel_to_commit()
+                        .map_err(failed)?
+                        .id()
+                        .to_string(),
+                ),
+                is_current: branch.is_head(),
+            });
+        }
+        // Before its first commit, the current branch has no reference yet.
+        if let Some(current) = current_branch(&repository).map_err(failed)?
+            && !branches.iter().any(|branch| branch.name == current)
+        {
+            branches.push(BranchInfo {
+                name: current,
+                commit_id: None,
+                is_current: true,
+            });
+        }
+        branches.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(branches)
+    }
+
+    fn create_branch(
+        &self,
+        project_folder: &Path,
+        name: &str,
+        start_commit: Option<&str>,
+    ) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        check_branch_name(name).map_err(|reason| VersionControlError::BranchName {
+            name: name.to_string(),
+            reason: reason.to_string(),
+        })?;
+        let repository = open_repository(project_folder)?;
+        if find_branch(&repository, name).map_err(failed)?.is_some() {
+            return Err(VersionControlError::BranchExists {
+                name: name.to_string(),
+            });
+        }
+        let start = match start_commit {
+            Some(commit_id) => repository
+                .find_commit(Oid::from_str(commit_id).map_err(failed)?)
+                .map_err(failed)?,
+            None => head_commit(&repository)
+                .map_err(failed)?
+                .ok_or(VersionControlError::NoCommitYet)?,
+        };
+        repository.branch(name, &start, false).map_err(failed)?;
+        Ok(())
+    }
+
+    fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Err(VersionControlError::BranchMissing {
+                name: name.to_string(),
+            });
+        };
+        if branch.is_head() {
+            return Ok(());
+        }
+        let target = branch.get().peel_to_commit().map_err(failed)?;
+        let current = head_commit(&repository).map_err(failed)?;
+        if current.as_ref().map(Commit::id) != Some(target.id()) {
+            // A changed or deleted file of the last commit blocks, and so does a new file
+            // the other branch has as well; other new files come along.
+            let target_tree = target.tree().map_err(failed)?;
+            if self
+                .changed_files(project_folder)?
+                .iter()
+                .any(|file| !file.new || target_tree.get_path(Path::new(&file.path)).is_ok())
+            {
+                return Err(VersionControlError::WorkingChangesBlockSwitch {
+                    branch: name.to_string(),
+                });
+            }
+            // Safe: it only replaces and removes files of the last commit; new files and
+            // ignored files like `.cache/` stay. Without filters, every file is
+            // written word for word as the commit has it (as `write_commit_to` does), also
+            // where the machine's Git configuration converts line ends.
+            repository
+                .checkout_tree(
+                    target.as_object(),
+                    Some(CheckoutBuilder::new().safe().disable_filters(true)),
+                )
+                .map_err(failed)?;
+        }
+        repository
+            .set_head(&format!("{BRANCH_REFERENCE}{name}"))
+            .map_err(failed)
+    }
+
+    fn history(
+        &self,
+        project_folder: &Path,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<CommitInfo>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        // The names of the branches at their commits.
+        let mut branch_names: HashMap<Oid, Vec<String>> = HashMap::new();
+        for entry in repository
+            .branches(Some(BranchType::Local))
+            .map_err(failed)?
+        {
+            let (branch, _) = entry.map_err(failed)?;
+            branch_names
+                .entry(branch.get().peel_to_commit().map_err(failed)?.id())
+                .or_default()
+                .push(branch_name(&branch).map_err(failed)?);
+        }
+        let mut walk = repository.revwalk().map_err(failed)?;
+        walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)
             .map_err(failed)?;
-        Ok(id.to_string())
+        for oid in branch_names.keys() {
+            walk.push(*oid).map_err(failed)?;
+        }
+        let mut commits = Vec::new();
+        for oid in walk.skip(offset).take(limit) {
+            let commit = repository
+                .find_commit(oid.map_err(failed)?)
+                .map_err(failed)?;
+            let message = parse_commit_message(&String::from_utf8_lossy(commit.message_bytes()));
+            let mut branches = branch_names.remove(&commit.id()).unwrap_or_default();
+            branches.sort();
+            commits.push(CommitInfo {
+                id: commit.id().to_string(),
+                parents: commit.parent_ids().map(|id| id.to_string()).collect(),
+                title: message.title,
+                description: message.description,
+                warnings: message.warnings,
+                author: String::from_utf8_lossy(commit.author().name_bytes()).into_owned(),
+                time: commit.time().seconds(),
+                branches,
+            });
+        }
+        Ok(commits)
+    }
+
+    fn discard_working_changes(&self, project_folder: &Path) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(head) = head_commit(&repository).map_err(failed)? else {
+            return Ok(());
+        };
+        // Like `git reset --hard` plus `git clean -d`: tracked files are written as the commit
+        // has them (without filters, as a switch does), untracked ones are removed. Ignored
+        // files, `.cache/` among them, are neither: `remove_ignored` stays off.
+        repository
+            .checkout_tree(
+                head.as_object(),
+                Some(
+                    CheckoutBuilder::new()
+                        .force()
+                        .remove_untracked(true)
+                        .disable_filters(true),
+                ),
+            )
+            .map_err(failed)
+    }
+
+    fn delete_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(mut branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Err(VersionControlError::BranchMissing {
+                name: name.to_string(),
+            });
+        };
+        if branch.is_head() {
+            return Err(VersionControlError::BranchIsCurrent {
+                name: name.to_string(),
+            });
+        }
+        branch.delete().map_err(failed)
+    }
+
+    fn unmerged_commits(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<usize, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Err(VersionControlError::BranchMissing {
+                name: name.to_string(),
+            });
+        };
+        let mut walk = repository.revwalk().map_err(failed)?;
+        walk.push(branch.get().peel_to_commit().map_err(failed)?.id())
+            .map_err(failed)?;
+        // What the other branches reach does not count; `hide` takes their ancestors out too.
+        for entry in repository
+            .branches(Some(BranchType::Local))
+            .map_err(failed)?
+        {
+            let (other, _) = entry.map_err(failed)?;
+            if branch_name(&other).map_err(failed)? != name {
+                walk.hide(other.get().peel_to_commit().map_err(failed)?.id())
+                    .map_err(failed)?;
+            }
+        }
+        Ok(walk.count())
+    }
+
+    fn merge_base(
+        &self,
+        project_folder: &Path,
+        left: &str,
+        right: &str,
+    ) -> Result<Option<String>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let left = Oid::from_str(left).map_err(failed)?;
+        let right = Oid::from_str(right).map_err(failed)?;
+        match repository.merge_base(left, right) {
+            Ok(base) => Ok(Some(base.to_string())),
+            Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+            Err(error) => Err(failed(error)),
+        }
+    }
+
+    fn merge_commit(
+        &self,
+        project_folder: &Path,
+        message: &str,
+        other_parent: &str,
+    ) -> Result<String, VersionControlError> {
+        commit_folder(project_folder, message, Some(other_parent))
+    }
+}
+
+/// Records everything in the project folder that `.gitignore` does not exclude as a new
+/// commit after the last one of the current branch, with `other_parent` as its second
+/// parent for a merge commit.
+fn commit_folder(
+    project_folder: &Path,
+    message: &str,
+    other_parent: Option<&str>,
+) -> Result<String, VersionControlError> {
+    let failed = commit_failed(project_folder);
+    let repository = open_repository(project_folder)?;
+    // The author first: without one, even the index stays as it is.
+    let author = author(&repository, project_folder)?;
+    let other_parent = other_parent
+        .map(|id| {
+            Oid::from_str(id)
+                .and_then(|id| repository.find_commit(id))
+                .map_err(failed)
+        })
+        .transpose()?;
+    let mut index = repository.index().map_err(failed)?;
+    // No pathspec: every path. Like `git add --all`, this also drops deleted files and
+    // skips what `.gitignore` excludes.
+    index
+        .add_all(std::iter::empty::<&str>(), IndexAddOption::DEFAULT, None)
+        .map_err(failed)?;
+    index.write().map_err(failed)?;
+    let tree = repository
+        .find_tree(index.write_tree().map_err(failed)?)
+        .map_err(failed)?;
+    let parent = match repository.head() {
+        Ok(head) => Some(head.peel_to_commit().map_err(failed)?),
+        // The first commit: HEAD names a branch without commits.
+        Err(error) if error.code() == ErrorCode::UnbornBranch => None,
+        Err(error) => return Err(failed(error)),
+    };
+    let parents = parent.iter().chain(&other_parent).collect::<Vec<_>>();
+    let id = repository
+        .commit(Some("HEAD"), &author, &author, message, &tree, &parents)
+        .map_err(failed)?;
+    Ok(id.to_string())
+}
+
+/// The last commit of the current branch; `None` before its first commit.
+fn head_commit(repository: &Repository) -> Result<Option<Commit<'_>>, git2::Error> {
+    match repository.head() {
+        Ok(head) => head.peel_to_commit().map(Some),
+        Err(error) if error.code() == ErrorCode::UnbornBranch => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Name of the branch `HEAD` names, also before its first commit; `None` on a detached
+/// `HEAD`.
+fn current_branch(repository: &Repository) -> Result<Option<String>, git2::Error> {
+    let head = repository.find_reference("HEAD")?;
+    Ok(head
+        .symbolic_target()
+        .and_then(|target| target.strip_prefix(BRANCH_REFERENCE))
+        .map(str::to_string))
+}
+
+/// The local branch `name`, if there is one.
+fn find_branch<'repository>(
+    repository: &'repository Repository,
+    name: &str,
+) -> Result<Option<Branch<'repository>>, git2::Error> {
+    match repository.find_branch(name, BranchType::Local) {
+        Ok(branch) => Ok(Some(branch)),
+        Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The name of a local branch as text.
+fn branch_name(branch: &Branch<'_>) -> Result<String, git2::Error> {
+    Ok(String::from_utf8_lossy(branch.name_bytes()?).into_owned())
+}
+
+/// Checks `name` by the rules of Git for the name of a branch (`git check-ref-format
+/// --branch`) and says which one it breaks, as a sentence for the UI.
+fn check_branch_name(name: &str) -> Result<(), &'static str> {
+    if name.is_empty() {
+        return Err("Der Name ist leer.");
+    }
+    if name.ends_with(char::is_whitespace) {
+        return Err("Der Name darf nicht mit einem Leerzeichen enden.");
+    }
+    if name.starts_with(char::is_whitespace) {
+        return Err("Der Name darf nicht mit einem Leerzeichen beginnen.");
+    }
+    if name.contains(char::is_whitespace) {
+        return Err("Der Name darf keine Leerzeichen enthalten.");
+    }
+    if name.contains("..") {
+        return Err("Der Name darf nicht „..“ enthalten.");
+    }
+    // The characters Git never allows in the name of a reference.
+    if let Some(character) = name
+        .chars()
+        .find(|character| "~^:?*[\\".contains(*character))
+    {
+        return Err(match character {
+            '~' => "Der Name darf das Zeichen „~“ nicht enthalten.",
+            '^' => "Der Name darf das Zeichen „^“ nicht enthalten.",
+            ':' => "Der Name darf das Zeichen „:“ nicht enthalten.",
+            '?' => "Der Name darf das Zeichen „?“ nicht enthalten.",
+            '*' => "Der Name darf das Zeichen „*“ nicht enthalten.",
+            '[' => "Der Name darf das Zeichen „[“ nicht enthalten.",
+            _ => "Der Name darf das Zeichen „\\“ nicht enthalten.",
+        });
+    }
+    if name.contains(char::is_control) {
+        return Err("Der Name darf keine Steuerzeichen enthalten.");
+    }
+    if name.starts_with('-') {
+        return Err("Der Name darf nicht mit „-“ beginnen.");
+    }
+    if name.ends_with('.') {
+        return Err("Der Name darf nicht mit „.“ enden.");
+    }
+    if name.ends_with('/') {
+        return Err("Der Name darf nicht mit „/“ enden.");
+    }
+    if name.starts_with('/') {
+        return Err("Der Name darf nicht mit „/“ beginnen.");
+    }
+    if name.contains("//") {
+        return Err("Der Name darf nicht „//“ enthalten.");
+    }
+    if name.split('/').any(|part| part.starts_with('.')) {
+        return Err("Kein Teil des Namens darf mit „.“ beginnen.");
+    }
+    if name.split('/').any(|part| part.ends_with(".lock")) {
+        return Err("Kein Teil des Namens darf mit „.lock“ enden.");
+    }
+    if name.contains("@{") {
+        return Err("Der Name darf nicht „@{“ enthalten.");
+    }
+    if name == "@" {
+        return Err("Der Name darf nicht nur „@“ sein.");
+    }
+    if name == "HEAD" {
+        return Err("„HEAD“ ist als Name eines Branch nicht erlaubt.");
+    }
+    // Every rule of libgit2 that the ones above do not name.
+    if !Branch::name_is_valid(name).unwrap_or(false) {
+        return Err("Git lässt diesen Namen nicht zu.");
+    }
+    Ok(())
+}
+
+/// Turns an error of libgit2 while reading or changing a branch in `project_folder` into its
+/// neutral form.
+fn branch_failed(project_folder: &Path) -> impl Fn(git2::Error) -> VersionControlError + Copy {
+    move |error| VersionControlError::Branch {
+        folder: project_folder.to_path_buf(),
+        message: error.message().to_string(),
     }
 }
 

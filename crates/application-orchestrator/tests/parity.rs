@@ -481,8 +481,8 @@ fn tuer_aufschlag() {
 fn ecke_verschieben_mit_fenster() {
     check_parity(
         "ecke-verschieben-mit-fenster",
-        "„Ecke verschieben“ mit Fenster (#330, ADR 0014): die Wand wird über ihre Ecke gekürzt, \
-         bis das Fenster herausragt; die Änderung geht mit einer Warnung am Fenster durch.",
+        "„Ecke verschieben“ mit Fenster (#330, ADR 0016): die Wand würde über ihre Ecke gekürzt, \
+         bis das Fenster herausragt; die Änderung ist blockiert (Fehler am Fenster).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call(
@@ -502,10 +502,10 @@ fn ecke_verschieben_mit_fenster() {
 fn stutzen_mit_fenster() {
     check_parity(
         "stutzen-mit-fenster",
-        "„Stutzen“ mit Fenstern (#302, ADR 0014): am Anfang gestutzt bleiben die Fenster an \
-         ihrer Stelle im Grundriss, eines ragt danach heraus; am Ende gestutzt ragt eines \
-         heraus; ein Mittelstück gibt die Fenster dahinter an die neue Wand, je eines ragt \
-         heraus. Die Änderungen gehen mit Warnungen durch, dann Rückgängig.",
+        "„Stutzen“ mit Fenstern (#302, ADR 0016): am Anfang gestutzt blieben die Fenster an \
+         ihrer Stelle im Grundriss, eines ragte danach heraus; am Ende gestutzt ragte eines \
+         heraus; ein Mittelstück gäbe die Fenster dahinter an die neue Wand, je eines ragte \
+         heraus. Die Änderungen sind blockiert (Fehler an den Fenstern), dann Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call("createWall", json!([wall([1.0, -1.0], [1.0, 1.0])])),
@@ -556,9 +556,9 @@ fn stutzen_mit_fenster() {
 fn teilen_mit_fenster() {
     check_parity(
         "teilen-mit-fenster",
-        "„Wand teilen“ mit Fenstern (#302, ADR 0014): das Fenster vor dem Teilungspunkt bleibt \
-         und ragt aus der kürzeren Wand heraus, das dahinter geht in die neue Wand; die \
-         Änderung geht mit einer Warnung durch, dann Rückgängig.",
+        "„Wand teilen“ mit Fenstern (#302, ADR 0016): das Fenster vor dem Teilungspunkt bliebe \
+         und ragte aus der kürzeren Wand heraus, das dahinter ginge in die neue Wand; die \
+         Änderung ist blockiert (Fehler am Fenster), dann Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call(
@@ -582,9 +582,9 @@ fn teilen_mit_fenster() {
 fn anpassen_mit_fenster() {
     check_parity(
         "anpassen-mit-fenster",
-        "„Anpassen“ mit Fenstern (#302, ADR 0014): der Anfang einer zu kurzen Wand geht bis an \
-         die Ziel-Wand, ihr Fenster bleibt an seiner Stelle; der Anfang einer zu langen Wand \
-         wird gekürzt, ihr Fenster bleibt an seiner Stelle und ragt heraus (Warnung).",
+        "„Anpassen“ mit Fenstern (#302, ADR 0016): der Anfang einer zu kurzen Wand ginge bis an \
+         die Ziel-Wand, ihr Fenster bliebe an seiner Stelle; der Anfang einer zu langen Wand \
+         würde gekürzt, ihr Fenster ragte heraus: die Änderung ist blockiert (Fehler).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [0.0, 4.0])])),
             call("createWall", json!([wall([1.0, 1.0], [4.0, 1.0])])),
@@ -610,9 +610,9 @@ fn anpassen_mit_fenster() {
 fn versetzen_mit_fenster() {
     check_parity(
         "versetzen-mit-fenster",
-        "„Versetzen“ mit Fenster (#302, ADR 0014): die verknüpfte Wand wird an der Ecke kürzer, \
-         ihr Fenster behält den Abstand zum Anfang und ragt heraus; die Änderung geht mit einer \
-         Warnung durch, dann Rückgängig.",
+        "„Versetzen“ mit Fenster (#302, ADR 0016): die verknüpfte Wand würde an der Ecke kürzer, \
+         ihr Fenster behielte den Abstand zum Anfang und ragte heraus; die Änderung ist \
+         blockiert (Fehler am Fenster), dann Rückgängig.",
         &[
             call(
                 "createWalls",
@@ -689,8 +689,8 @@ fn oeffnung_verschieben_blockiert_mit_warnung() {
     check_parity(
         "oeffnung-verschieben-blockiert-mit-warnung",
         "„Öffnung verschieben“, blockiert (#337, #302): ein Fenster über das Wandende hinaus und \
-         eines auf ein anderes; der Bericht trägt die Warnung des Zustands nach der Änderung \
-         neben dem Fehler, dann eines nur über das Wandende hinaus (Warnung) und zurück.",
+         eines auf ein anderes; der Bericht trägt beide Fehler, dann eines nur über das \
+         Wandende hinaus (blockiert, ADR 0016) und zurück.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -733,8 +733,8 @@ fn oeffnung_verschieben() {
     check_parity(
         "oeffnung-verschieben",
         "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, \
-         eines auf das andere (blockiert), eines über das Wandende hinaus (Warnung), \
-         dieselbe Mitte (kein Schritt), Rückgängig.",
+         eines auf das andere (blockiert), eines über das Wandende hinaus (blockiert, \
+         ADR 0016), dieselbe Mitte (kein Schritt), Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -816,8 +816,8 @@ fn oeffnung_multiplizieren() {
     check_parity(
         "oeffnung-multiplizieren",
         "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie \
-         über das Wandende hinaus (Warnung), eine Kopie auf das Fenster (blockiert), kein \
-         Fenster / keine Kopie (Fehler), Rückgängig.",
+         über das Wandende hinaus (blockiert, ADR 0016), eine Kopie auf das Fenster \
+         (blockiert), kein Fenster / keine Kopie (Fehler), Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call(
@@ -855,7 +855,7 @@ fn oeffnung_andere_wand() {
         "oeffnung-andere-wand",
         "„In andere Wand verschieben“ (#338): ein Fenster in eine Wand gleicher Richtung, eines \
          in eine Wand in Gegenrichtung (die Seite im Raum bleibt), eines auf ein anderes \
-         (blockiert), eines über das Wandende hinaus (Warnung), Rückgängig.",
+         (blockiert), eines über das Wandende hinaus (blockiert, ADR 0016), Rückgängig.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
             call("createWall", json!([wall([0.0, 3.0], [6.0, 3.0])])),
@@ -1114,8 +1114,8 @@ fn fenster_hoehe_bezug_mit_versatz() {
         "fenster-hoehe-bezug-mit-versatz",
         "Höhe des Fensters mit Bezug (#334, #302) in einer Wand mit Versatz 0,5 m: die \
          Brüstung 0,90 m ab Projektnull und ab Geschoss liegt 0,40 m über der Wandunterkante, \
-         ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragt das Fenster unten \
-         heraus (Warnung).",
+         ab Wandunterkante wieder 0,90 m; ab Projektnull auf 0,30 m ragte das Fenster unten \
+         heraus (blockiert, ADR 0016).",
         &[
             call("createWall", json!([raised])),
             call(
@@ -3445,6 +3445,503 @@ fn als_typ_speichern() {
                 json!([{ "entityId": "window-001", "name": "Kopie" }]),
             ),
             call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn working_changes() {
+    check_parity(
+        "working-changes",
+        "Working Changes (#357): eine Wand, Model Commit (ohne Titel abgelehnt), die Höhe auf \
+         3 m; die Working Changes nennen die Wand mit dem Parameter vorher und nachher, nach \
+         Rückgängig keine mehr.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["  ", "Vier Meter lang."])),
+            call("modelCommit", json!(["Erste Wand", "Vier Meter lang."])),
+            call("workingChanges", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn working_changes_lage_und_anschluesse() {
+    check_parity(
+        "working-changes-lage-und-anschluesse",
+        "Working Changes mit Lage und Anschlüssen (#375): zwei verknüpfte Wände und eine dritte, \
+         Model Commit; die dritte verschoben, eine Wand schließt das Ende der zweiten an das der \
+         dritten an, eine weitere stößt an die Körper der ersten und der dritten. Die \
+         Working Changes nennen Achse und Anschlüsse mit Bezeichnung und Art.",
+        &[
+            call(
+                "createWalls",
+                json!([
+                    [wall([0.0, 0.0], [4.0, 0.0]), wall([4.0, 0.0], [4.0, 3.0])],
+                    "open"
+                ]),
+            ),
+            call("createWall", json!([wall([0.0, 5.0], [4.0, 5.0])])),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call("moveObjects", json!([["wall-003"], [0.0, -1.0]])),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([4.0, 3.0], [4.0, 4.0]),
+                    json!({
+                        "start": [{ "wallId": "wall-002", "end": "end" }],
+                        "end": [{ "wallId": "wall-003", "end": "end" }],
+                    }),
+                )]),
+            ),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([2.0, 4.0], [2.0, 0.0]),
+                    json!({
+                        "start": [],
+                        "end": [],
+                        "startOnBody": ["wall-003"],
+                        "endOnBody": ["wall-001"],
+                    }),
+                )]),
+            ),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn branch_anlegen_wechseln() {
+    check_parity(
+        "branch-anlegen-wechseln",
+        "Model Branches (#360): vor dem ersten Commit nur main; eine Wand, Model Commit, Branch \
+         variante mit ungültigem und gültigem Namen, dort eine zweite Wand committet; eine \
+         Änderung sperrt den Wechsel, nach Rückgängig zeigt main eine Wand ohne Undo Steps, \
+         variante wieder beide.",
+        &[
+            call("branches", json!([])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["neue variante"])),
+            call("createBranch", json!(["main"])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand", ""])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("switchBranch", json!(["main"])),
+            call("undo", json!([])),
+            call("switchBranch", json!(["main"])),
+            call("branches", json!([])),
+            call("workingChanges", json!([])),
+            call("switchBranch", json!(["variante"])),
+        ],
+    );
+}
+
+#[test]
+fn verlauf() {
+    check_parity(
+        "verlauf",
+        "Verlauf (#362): vor dem ersten Commit leer; eine Wand mit Titel und Beschreibung, Branch \r
+         variante mit einer zweiten Wand, dann der Verlauf als ganze Liste und seitenweise.",
+        &[
+            call("history", json!([0, 10])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", "Außenwand Süd."])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand", ""])),
+            call("history", json!([0, 10])),
+            call("history", json!([0, 1])),
+            call("history", json!([1, 1])),
+            call("history", json!([2, 1])),
+        ],
+    );
+}
+
+#[test]
+fn branch_loeschen_und_wechseln_mit_working_changes() {
+    check_parity(
+        "branch-loeschen-wechseln-mit-changes",
+        "Wechseln mit Working Changes und Branch löschen (#361): Wand, Commit, Branch variante          mit zweiter Wand im Commit; zurück auf main mit einer Höhenänderung, die den Wechsel          sperrt; verwerfen wechselt und lässt main unverändert; ein Wechsel mit Commit hält die          Änderung auf variante fest; main und der aktuelle Branch lassen sich nicht löschen,          variante hat einen Commit, der sonst nirgends steht, und wird gelöscht.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("switchBranch", json!(["variante"])),
+            call("switchBranch", json!(["variante", { "kind": "discard" }])),
+            call("workingChanges", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call(
+                "switchBranch",
+                json!(["main", { "kind": "commit", "title": "Höher", "description": "" }]),
+            ),
+            call("workingChanges", json!([])),
+            call("switchBranch", json!(["main", { "kind": "discard" }])),
+            call("deleteBranch", json!(["main"])),
+            call("unmergedCommits", json!(["variante"])),
+            call("unmergedCommits", json!(["main"])),
+            call("switchBranch", json!(["variante"])),
+            call("deleteBranch", json!(["variante"])),
+            call("switchBranch", json!(["main"])),
+            call("deleteBranch", json!(["variante"])),
+            call("branches", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_ohne_widerspruch() {
+    check_parity(
+        "merge-ohne-widerspruch",
+        "Merge ohne Widerspruch (#363): eine Wand, Model Commit; in variante 0.3 m dick, in main          3 m hoch, je committet. main in main mergen gibt es nicht; der Merge von variante zeigt          die Höhe in Schritt 1 und die Dicke in Schritt 2, „Alle ohne Widerspruch übernehmen“          wartet auf Schritt 1, nach „Alle behalten“ ergibt es die Wand mit beiden; der Abschluss          lädt sie ohne Undo Steps, danach läuft kein Merge und es gibt keine Working Changes.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "thickness", "value": 0.3 }]]),
+            ),
+            call("modelCommit", json!(["Dicker", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("modelCommit", json!(["Höher", ""])),
+            call("mergeStart", json!(["main"])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("mergeState", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_schritt_1() {
+    check_parity(
+        "merge-schritt-1",
+        "Merge Schritt 1 (#364): wie bei „Merge ohne Widerspruch“, aber die Höhe von main wird in Schritt 1 zurückgenommen (der Eintrag ist danach entschieden, die Wand steht im Ergebnis wie im gemeinsamen Stand, nur mit der Dicke von variante), dann wieder behalten (die Antwort ist änderbar), schließlich zurückgenommen und abgeschlossen. Eine Antwort auf einen Eintrag, den es nicht gibt, wird abgewiesen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "thickness", "value": 0.3 }]]),
+            ),
+            call("modelCommit", json!(["Dicker", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("modelCommit", json!(["Höher", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["chg:wall-001", "keep"])),
+            call("mergeAnswer", json!(["chg:wall-999", "revert"])),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["chg:wall-001", "take"])),
+            call("mergeFinish", json!([])),
+            call("mergeState", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_mit_widerspruch() {
+    check_parity(
+        "merge-mit-widerspruch",
+        "Merge mit Widerspruch (#365): eine Wand, Model Commit; in variante 3.2 m hoch und \
+         0.3 m dick, in main 3 m hoch, je committet. Nach „Alle behalten“ zeigt Schritt 2 die \
+         Höhe als Widerspruch; „Alle ohne Widerspruch übernehmen“ lässt ihn offen, die Wand als \
+         Ganzes übernehmen geht nicht, und es gibt noch kein Ergebnis. „Wie Ziel“, dann „wie \
+         hereinkommend“ an der Höhe ergibt die Wand mit Höhe und Dicke aus variante; „zurücknehmen“ \
+         in Schritt 1 lässt den Widerspruch verschwinden, nur noch „übernehmen“; wieder \
+         „behalten“ und „wie hereinkommend“, dann der Abschluss.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.2 }, { "key": "thickness", "value": 0.3 }]]),
+            ),
+            call("modelCommit", json!(["Höher und dicker", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("modelCommit", json!(["Höher", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeAnswer", json!(["chg:wall-001", "take"])),
+            call(
+                "mergeAnswer",
+                json!(["chg:wall-001|parameters.height", "target"]),
+            ),
+            call(
+                "mergeAnswer",
+                json!(["chg:wall-001|parameters.height", "incoming"]),
+            ),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["chg:wall-001", "keep"])),
+            call(
+                "mergeAnswer",
+                json!(["chg:wall-001|parameters.height", "incoming"]),
+            ),
+            call("mergeFinish", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_geloescht_gegen_geaendert() {
+    check_parity(
+        "merge-geloescht-gegen-geaendert",
+        "Merge gelöscht gegen geändert (#366): eine Wand mit Fenster, Model Commit; variante \
+         schiebt das Fenster und setzt ein zweites dazu, main löscht die Wand, je committet. \
+         Nach „Alle behalten“ fragt Schritt 2 einmal an der Wand (nicht pro Fenster), \
+         „Alle ohne Widerspruch übernehmen“ lässt die Frage offen; „gelöscht lassen“ ergibt \
+         ein Ergebnis ohne Wand, „wiederherstellen“ die Wand mit beiden Fenstern wie in \
+         variante, dann der Abschluss. Die Grundrisse zeigen die Frage offen, nach „gelöscht \
+         lassen“ und nach „wiederherstellen“ (#354).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Wand mit Fenster", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 3.0 }]]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.8, "center", "left")]),
+            ),
+            call(
+                "modelCommit",
+                json!(["Fenster verschoben, zweites Fenster", ""]),
+            ),
+            call("switchBranch", json!(["main"])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("modelCommit", json!(["Wand gelöscht", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeScene", json!(["storey-ground"])),
+            call("mergeAnswer", json!(["res:wall-001", "skip"])),
+            call("mergeScene", json!(["storey-ground"])),
+            call("mergeAnswer", json!(["res:wall-001", "take"])),
+            call("mergeScene", json!(["storey-ground"])),
+            call("mergeFinish", json!([])),
+            call("mergeState", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_abgebrochen_durch_aenderung() {
+    check_parity(
+        "merge-abgebrochen-durch-aenderung",
+        "Eine Änderung im aktuellen Branch bricht den Merge ab, mit Hinweis (#354): eine Wand, \
+         Model Commit; variante 0.3 m dick, main 3 m hoch, je committet. Während des Merge ist \
+         eine Höhe 0 blockiert und der Merge läuft weiter; 3.2 m geht durch, der Hinweis nennt \
+         den Abbruch, und es läuft kein Merge mehr.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "thickness", "value": 0.3 }]]),
+            ),
+            call("modelCommit", json!(["Dicker", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("modelCommit", json!(["Höher", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 0.0 }]]),
+            ),
+            call("mergeState", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.2 }]]),
+            ),
+            call("mergeState", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_grundrisse() {
+    check_parity(
+        "merge-grundrisse",
+        "Grundrisse des Merge (#368): zwei Wände, Model Commit; in variante wall-002 gelöscht, in          main wall-001 3 m hoch und wall-003 neu, je committet. Die Färbung pro Bauteil gegen          den gemeinsamen Stand: vor jeder Antwort, nach „zurücknehmen“ der Höhe (wie im          gemeinsamen Stand, ohne Farbe) und „behalten“ von wall-003 (grau), nach „Alle ohne          Widerspruch übernehmen“ mit dem Ergebnis. Ein unbekannter Storey ist ein Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("modelCommit", json!(["Ohne wall-002", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Höher, wall-003", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeScene", json!(["storey-ground"])),
+            call("mergeScene", json!(["storey-x"])),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["new:wall-003", "keep"])),
+            call("mergeScene", json!(["storey-ground"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeScene", json!(["storey-ground"])),
+        ],
+    );
+}
+
+#[test]
+fn merge_3d() {
+    check_parity(
+        "merge-3d",
+        "3D-Ansicht des Merge (#379): zwei Wände, Model Commit; in variante wall-002 gelöscht, in \
+         main wall-001 3 m hoch und wall-003 neu, je committet. Ohne Merge ein Fehler. Die \
+         Färbung pro Bauteil gegen den gemeinsamen Stand in der 3D-Szene jeder Seite: vor jeder \
+         Antwort (das Ergebnis noch keins), nach „zurücknehmen“ der Höhe und „behalten“ von \
+         wall-003 (grau), nach „Alle ohne Widerspruch übernehmen“ mit dem Ergebnis.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("modelCommit", json!(["Ohne wall-002", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Höher, wall-003", ""])),
+            call("mergeModelScene", json!(["target"])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeModelScene", json!(["target"])),
+            call("mergeModelScene", json!(["incoming"])),
+            call("mergeModelScene", json!(["result"])),
+            call("mergeAnswer", json!(["chg:wall-001", "revert"])),
+            call("mergeAnswer", json!(["new:wall-003", "keep"])),
+            call("mergeModelScene", json!(["target"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeModelScene", json!(["incoming"])),
+            call("mergeModelScene", json!(["result"])),
+        ],
+    );
+}
+
+#[test]
+fn merge_ergebnis_nachbessern() {
+    check_parity(
+        "merge-ergebnis-nachbessern",
+        "Ergebnis prüfen und nachbessern (#369): eine 4 m lange Wand mit einem Fenster bei 2 m,          Model Commit; in variante endet die Wand bei 3 m, in main sitzt das Fenster bei 3.2 m,          je committet. Im Ergebnis des Merge ragt das Fenster heraus: ein Fehler, der den          Abschluss sperrt; die Wand hat keinen Fehler zum Nachbessern. „Einpassen“ behebt ihn,          dann geht der Abschluss.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Wand mit Fenster", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "moveCorner",
+                json!([{ "corner": { "wallId": "wall-001", "end": "end" }, "target": [3.0, 0.0] }]),
+            ),
+            call("modelCommit", json!(["Kürzer", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "window-001", "centerDistance": 3.2 }]]),
+            ),
+            call("modelCommit", json!(["Fenster ans Ende", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("mergeFix", json!(["wall-001", { "kind": "omit" }])),
+            call("mergeFix", json!(["window-001", { "kind": "fit" }])),
+            call("mergeFinish", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_umnummerieren() {
+    check_parity(
+        "merge-umnummerieren",
+        "Merge mit gleicher neuer ID (#367): eine Wand, Model Commit; in variante eine zweite Wand mit Fenster, in main eine andere zweite Wand, je committet, beide heißen wall-002. Der Merge von variante nummeriert die hereinkommende Wand ohne Frage auf wall-003 um (Schritt 2 nennt den alten Namen), ihr Fenster kommt nach ihr; nach dem Abschluss stehen beide Wände im Projekt, und eine neue Wand zählt danach weiter (wall-004).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Nordwand mit Fenster", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Gartenwand", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("workingChanges", json!([])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
         ],
     );
 }

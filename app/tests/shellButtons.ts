@@ -134,6 +134,16 @@ export async function showOtherPanels(): Promise<void> {
   fireEvent.click(await within(right).findByRole("tab", { name: "Panels" }));
 }
 
+/**
+ * Chooses the tab „Panels“ of the left side (#357), which holds the panels other than the
+ * panel Git, like „Ebenen“; the tab „Git“ is the first one, so shown first. Waits for the
+ * side to come.
+ */
+export async function showLeftPanels(): Promise<void> {
+  const left = await screen.findByRole("complementary", { name: "Linkes Panel" });
+  fireEvent.click(await within(left).findByRole("tab", { name: "Panels" }));
+}
+
 /** Chooses the tab „KI“ of the right side (#235), with the KI-Chat and the Bauteil-Liste. */
 export async function showAiTab(): Promise<void> {
   const right = await screen.findByRole("complementary", { name: "Rechtes Panel" });

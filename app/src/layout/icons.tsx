@@ -126,8 +126,21 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   ),
   // A window with a bar at its side (a panel without a symbol of its own).
   panel: <path d="M2.5 3.5h13v11h-13zM7 3.5v11" strokeLinejoin="round" />,
+  // Four corners pointing outwards (Vollbild, #378).
+  "full-screen": <path d="M2.5 6.5v-4h4M11.5 2.5h4v4M15.5 11.5v4h-4M6.5 15.5h-4v-4" />,
+  // A window split in two halves (Splitscreen, #378).
+  "split-screen": <path d="M2.5 3.5h13v11h-13zM9 3.5v11" strokeLinejoin="round" />,
   // Three sheets stacked (Ebenen).
   layers: <path d="M9 3l6.5 3.5L9 10 2.5 6.5zM2.5 9.5L9 13l6.5-3.5M2.5 12L9 15.5l6.5-3.5" strokeLinejoin="round" />,
+  // Two branches that part and meet again, with a commit on each (panel Git, #357).
+  git: (
+    <>
+      <circle cx="5" cy="4" r="1.6" />
+      <circle cx="5" cy="14" r="1.6" />
+      <circle cx="13" cy="7" r="1.6" />
+      <path d="M5 5.6v6.8M13 8.6c0 2.6-3 3.4-6.6 4.6" />
+    </>
+  ),
   // A check mark in a circle (Prüfung).
   validation: <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 9l2.3 2.3L12.2 7" strokeLinejoin="round" />,
   // A grid of swatches (Oberflächen-Katalog).
@@ -354,6 +367,18 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     <>
       <rect x="2.5" y="8.5" width="7" height="7" rx="0.5" />
       <path d="M6 8.5v7M2.5 12h7M12 3v7M8.5 6.5h7" />
+    </>
+  ),
+  // The head of the history in the panel Git (#376), in the manner of the Codicons of VS Code.
+  // Aktualisieren: a circling arrow, open at the top right, its head there.
+  refresh: <path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" strokeLinejoin="round" />,
+  // Neuer Branch: a branch parting from its line, a plus beside it.
+  "new-branch": (
+    <>
+      <circle cx="5" cy="4" r="1.6" />
+      <circle cx="5" cy="14" r="1.6" />
+      <circle cx="11" cy="8" r="1.6" />
+      <path d="M5 5.6v6.8M11 9.6c0 2-2.6 2.8-5.6 3.6M14.5 2v4M12.5 4h4" />
     </>
   ),
 };

@@ -361,15 +361,249 @@ async joinCorners(wallIds: string[]) : Promise<Result<ChangeResult, ErrorMessage
 }
 },
 /**
- * Makes a Model Commit of the open project with the user's `message`: it records
- * everything in the project folder that `.gitignore` does not exclude, with the author
- * from the Git configuration. Nothing is committed if the message is empty, the project
+ * Makes a Model Commit of the open project with the user's `title` and `description`
+ * (may be empty): it records everything in the project folder that `.gitignore` does
+ * not exclude, with the author from the Git configuration. Nothing is committed if the title is empty, the project
  * has Validation Errors, nothing changed since the last Model Commit („Keine Änderungen“)
  * or the author is missing; the message says which.
  */
-async modelCommit(message: string) : Promise<Result<ModelCommit, ErrorMessage>> {
+async modelCommit(title: string, description: string) : Promise<Result<ModelCommit, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("model_commit", { message }) };
+    return { status: "ok", data: await TAURI_INVOKE("model_commit", { title, description }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Working Changes of the open project (#357): what changed in the project folder
+ * since the last commit of the current branch, also by hand, as the Change Summary of the
+ * Project Kernel, one entry per component (Storey, CAD Attribute …) with its changed
+ * parameters before and after (a missing field is a state of its own, not `null`), its
+ * host, the subblocks deleted with it and the kernel's check. Before the first commit
+ * everything is created. It changes nothing. An error without an open project or if the
+ * folder or the last commit could not be read.
+ */
+async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("working_changes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Model Branches of the open project (#360), sorted by name, the current one marked;
+ * before the first Model Commit only `main` without a commit.
+ */
+async branches() : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branches") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
+ * branch and makes it the current one; the Working Changes and Undo Steps come along.
+ * Answers with the Model Branches after it. Nothing is created if the name breaks a rule
+ * of Git or exists already (the message says which), or before the first Model Commit.
+ */
+async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_branch", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
+ * history and makes it the current one, loading the project from that commit as
+ * `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
+ * created if the name breaks a rule of Git or exists already (the message says which), and
+ * nothing stays created if the switch does not take place.
+ */
+async createBranchAt(name: string, commitId: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, commitId, choice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The history of the open project (#362): the Model Commits of every branch in
+ * topological order, newer ones first, with parents, title, description, Validation
+ * Warnings, author, time (seconds since 1970) and the names of the branches at them.
+ * `limit` commits after the first `offset` ones; empty after the last page. It changes
+ * nothing.
+ */
+async history(offset: number, limit: number) : Promise<Result<HistoryCommit[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("history", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Wechseln“ (#360): makes `name` the current branch and loads the project again from
+ * its last commit, as opening does: the Undo Steps are empty, an open AI Change Set
+ * lapses with „Branch gewechselt“, the Zwischenablage stays. Working Changes block it
+ * (the message says so) unless `choice` says what to do with them (#361): `commit` makes
+ * a Model Commit first (a failing one cancels the switch), `discard` puts the folder back
+ * to the last commit, new files included, but not `.cache/`. Answers with the state of
+ * the project on the other branch.
+ */
+async switchBranch(name: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("switch_branch", { name, choice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Löschen“ (#361): deletes the branch `name`, never the current one or `main` (the
+ * message says so). Answers with the Model Branches after it.
+ */
+async deleteBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_branch", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * How many commits of the branch `name` stand in no other branch (#361): the ones that
+ * are lost if it is deleted, for the question before.
+ */
+async unmergedCommits(name: string) : Promise<Result<number, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unmerged_commits", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
+ * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
+ * already, a branch without a commit the current one lacks („nichts zu mergen“) and two
+ * branches without a common state refuse it; nothing is written until the finish.
+ */
+async mergeStart(source: string) : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_start", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The merge that runs (#363), `null` without one.
+ */
+async mergeState() : Promise<Result<MergeState | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_state") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Answers the entry `key` of the merge (#363): `keep` or `revert` in step 1, `take` or
+ * `skip` in step 2, which waits for step 1. A changed step 1 measures step 2 anew.
+ */
+async mergeAnswer(key: string, answer: MergeAnswer) : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_answer", { key, answer }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Alle behalten“ (#363): every open entry of step 1 is kept.
+ */
+async mergeKeepAll() : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_keep_all") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Alle ohne Widerspruch übernehmen“ (#363): every open entry of step 2 without a
+ * contradiction is taken, once step 1 is done.
+ */
+async mergeTakeAllWithoutConflict() : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_take_all_without_conflict") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Einpassen“, „Verschieben…“ or „Weglassen“ in the result of the merge (#369): repairs
+ * the component `entity_id` with its Validation Error and answers with the merge.
+ */
+async mergeFix(entityId: string, fix: MergeFix) : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_fix", { entityId, fix }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Merge abschließen“ (#363): writes the result, makes the merge commit „Merge <Quelle>
+ * in <Ziel>“ with both branches as parents and loads the project again, as switching does
+ * (the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“).
+ * Refused while a step is open, the result has a Validation Error, the folder has Working
+ * Changes or the current branch moved; nothing is written then.
+ */
+async mergeFinish() : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_finish") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Abbrechen“ (#363): forgets the merge that runs; nothing was written.
+ */
+async mergeAbort() : Promise<void> {
+    await TAURI_INVOKE("merge_abort");
+},
+/**
+ * The floor plans of the Storey `storey_id` in the merge that runs (#368): target and
+ * incoming branch after the answers so far, the result once both steps are done, each
+ * with the mark of every component against the common state. Without a merge or with an
+ * unknown Storey an error.
+ */
+async mergeScene(storeyId: string) : Promise<Result<MergeScenes, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_scene", { storeyId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The 3D view of the side `side` of the merge that runs (#379): all Storeys of its state
+ * after the answers so far, with the same marks as its floor plans; `null` for the result
+ * while a step is open. Without a merge an error.
+ */
+async mergeModelScene(side: MergeSceneSide) : Promise<Result<MergeModelScene | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_model_scene", { side }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -687,8 +921,8 @@ async createSlabFromWalls(wand: SlabFromWalls) : Promise<Result<ChangeResult, Er
  * `right`), with the parameters `window.parameters` of its Main Node, e.g. the
  * Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
  * lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
- * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`; one reaching beyond the
- * wall only has a warning. One over another opening of the wall is `blocked`, nothing is
+ * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One reaching beyond the
+ * wall or over another opening of it is `blocked` (ADR 0016), nothing is
  * written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
  * there is no open project, the host is no wall, a parameter is unknown or of the wrong
  * kind, or the project folder could not be read or written.
@@ -704,9 +938,9 @@ async createWindow(window: NewWindow) : Promise<Result<ChangeResult, ErrorMessag
 /**
  * „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
  * walls (`centerDistance`, metres from the start of the axis), in one change; only the
- * centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“; one
- * reaching beyond its wall only has a warning. An overlap with another opening is
- * `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht
+ * centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“. An
+ * opening reaching beyond its wall or overlapping another one is `blocked` (ADR 0016),
+ * unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
  * verschoben: …“. An ID that is no window or door, a centre that is not finite and no
  * move at all are an error with the kernel's text.
  */
@@ -723,8 +957,8 @@ async moveOpenings(moves: OpeningMove[]) : Promise<Result<ChangeResult, ErrorMes
  * `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
  * from the original to the first copy; negative towards the start of the axis). Each copy
  * gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
- * Step „Öffnung multiplizieren“, a copy reaching beyond its wall only has a warning. A copy
- * that overlaps another opening is `blocked`, nothing is written, and `message` reads „Die
+ * Step „Öffnung multiplizieren“. A copy reaching beyond its wall or overlapping another
+ * opening is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
  * Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
  * and a distance that is not finite are an error with the kernel's text.
  */
@@ -741,8 +975,8 @@ async multiplyOpening(multiplyOpening: MultiplyOpening) : Promise<Result<ChangeR
  * `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
  * axis); it keeps ID and values, its file goes into the folder of the new wall, and a
  * wall running the other way swaps the sides so that outside stays outside. Accepted, it
- * is the Undo Step „Öffnung in andere Wand verschieben“; one reaching beyond the wall
- * only has a warning. An overlap with another opening is `blocked`, nothing is written,
+ * is the Undo Step „Öffnung in andere Wand verschieben“. One reaching beyond the wall or
+ * overlapping another opening is `blocked` (ADR 0016), nothing is written,
  * and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
  * that is no window or door, a host that is no wall and a centre that is not finite are an
  * error with the kernel's text.
@@ -779,8 +1013,8 @@ async flipOpenings(flip: OpeningFlip) : Promise<Result<ChangeResult, ErrorMessag
  * parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
  * the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
  * `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
- * `objects/<wall>/<door>.json`; one reaching beyond the wall only has a warning. One over
- * another opening of the wall is `blocked`, nothing is written, and `message` reads „Die
+ * `objects/<wall>/<door>.json`. One reaching beyond the wall or over another opening of
+ * it is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
  * Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
  * wall, a parameter is unknown or of the wrong kind, or the project folder could not be
  * read or written.
@@ -2177,6 +2411,15 @@ export type ChangeStatus =
  */
 "blocked"
 /**
+ * The kernel's check of a [`WorkingChange`]: valid, valid with a Validation Warning, or
+ * with a Validation Error.
+ */
+export type ChangeValidation = "valid" | "warning" | "error"
+/**
+ * The kind of Project Entity of a [`WorkingChange`].
+ */
+export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "view" | "annotationObject" | "viewOverride" | "cadAttribute"
+/**
  * One component in the list of „Bauteile“.
  */
 export type ComponentEntry = { 
@@ -2324,6 +2567,42 @@ export type HatchScale =
  * Metres in the model: the pattern has its true size.
  */
 "model"
+/**
+ * One Model Commit in the history of the open project.
+ */
+export type HistoryCommit = { 
+/**
+ * ID of the commit, as [`Orchestrator::model_commit`] returns it.
+ */
+id: string; 
+/**
+ * IDs of its parents: none for the first commit, two for a merge commit.
+ */
+parents: string[]; 
+/**
+ * Title of the Model Commit.
+ */
+title: string; 
+/**
+ * Its description; empty if it has none.
+ */
+description: string; 
+/**
+ * The Validation Warnings the commit was made with, one entry each.
+ */
+warnings: string[]; 
+/**
+ * Name of the author.
+ */
+author: string; 
+/**
+ * When it was made, in seconds since 1 January 1970 (UTC).
+ */
+time: number; 
+/**
+ * Names of the branches that point at this commit, sorted.
+ */
+branches: string[] }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 /**
  * The unit of lengths: metres, centimetres or millimetres.
@@ -2380,6 +2659,271 @@ export type LineTypeScale =
  * Metres in the model: the dashes have their true length.
  */
 "model"
+/**
+ * An answer to an entry: keep or revert in step 1, take or skip in step 2; to a
+ * contradiction of step 2 per parameter „wie Ziel“ (`target`) or „wie hereinkommend“
+ * (`incoming`).
+ */
+export type MergeAnswer = "keep" | "revert" | "take" | "skip" | "target" | "incoming"
+/**
+ * A repair the result of a merge applies.
+ */
+export type MergeAppliedFix = { entityId: string; fix: MergeFix }
+/**
+ * An entry of step 1 or step 2: one component a branch created, changed or deleted.
+ */
+export type MergeEntry = { 
+/**
+ * Key of the entry for `mergeAnswer`, e.g. `chg:wall-001`.
+ */
+key: string; kind: MergeEntryKind; 
+/**
+ * ID of the component, for a deletion the topmost one deleted.
+ */
+entityId: string; 
+/**
+ * What the UI calls it, e.g. „Wand“, „Fenster“.
+ */
+name: string; 
+/**
+ * ID of the host of a subblock.
+ */
+hostId: string | null; 
+/**
+ * The components the entry shows: the component, for a deletion with its subblocks, for
+ * `restore` everything restoring brings back.
+ */
+shown: string[]; 
+/**
+ * The parameters the branch changed since the common state.
+ */
+parameters: ParameterChange[]; 
+/**
+ * The parameters both branches changed to different values (step 2).
+ */
+conflicts: ParameterConflict[]; 
+/**
+ * A deletion against a change (step 2): the components in it the other branch changed or
+ * added; answered `take` („löschen“, „wiederherstellen“) or `skip` („behalten“,
+ * „gelöscht lassen“).
+ */
+against: string[]; 
+/**
+ * The ID the component had on the incoming branch if the merge renumbered it, for
+ * „hieß in variante wall-003“ (step 2); left out for most.
+ */
+renamedFrom?: string | null; status: MergeEntryStatus }
+/**
+ * What a branch did to the component of a [`MergeEntry`].
+ */
+export type MergeEntryKind = "created" | "updated" | "deleted" | 
+/**
+ * Deleted by the target, changed or added to inside by the source: „wiederherstellen“
+ * (`take`) or „gelöscht lassen“ (`skip`).
+ */
+"restore"
+/**
+ * Where a [`MergeEntry`] stands.
+ */
+export type MergeEntryStatus = 
+/**
+ * Waiting for an answer.
+ */
+{ status: "open" } | { status: "decided"; answer: MergeAnswer } | 
+/**
+ * Comes up only after the entry of its host `blocker` is decided.
+ */
+{ status: "locked"; blocker: string } | 
+/**
+ * Drops out with its host `host`.
+ */
+{ status: "dropped"; host: string }
+/**
+ * A repair of a component with a Validation Error in the result of a merge (#369).
+ */
+export type MergeFix = 
+/**
+ * „Einpassen“: the window or door is fitted into its wall.
+ */
+{ kind: "fit" } | 
+/**
+ * „Verschieben…“: the centre of the window or door moves to `centerDistance` along its
+ * wall („Abstand entlang der Wand“, in metres).
+ */
+{ kind: "move"; centerDistance: number } | 
+/**
+ * „Weglassen“: the component drops out of the result with its subblocks.
+ */
+{ kind: "omit" }
+/**
+ * How a component of a [`MergeScene`] or [`MergeModelScene`] differs from the common state.
+ */
+export type MergeMark = { entityId: string; change: MergeMarkChange; 
+/**
+ * Whether an answer kept or took the change; never in the result.
+ */
+confirmed: boolean }
+/**
+ * What a state did to a component since the common state.
+ */
+export type MergeMarkChange = "created" | "updated" | "deleted"
+/**
+ * The 3D view of one state of a merge (#379): all Storeys, marked like its floor plans.
+ */
+export type MergeModelScene = { 
+/**
+ * All Storeys as the state has them, without what it deleted.
+ */
+scene: AllStoreysScene; 
+/**
+ * The display meshes of what the state deleted, as in the common state.
+ */
+deletedMeshes: SceneMesh[]; 
+/**
+ * Every component that differs from the common state, by ID.
+ */
+marks: MergeMark[] }
+/**
+ * The result of a merge against the common state, with the kernel's check.
+ */
+export type MergeResult = { 
+/**
+ * Every component a branch changed, by ID.
+ */
+entries: MergeResultEntry[]; 
+/**
+ * The Validation Errors and Warnings of the result.
+ */
+report: ProjectDiagnostic[]; 
+/**
+ * Whether „Merge abschließen“ may run: the result has no Validation Error.
+ */
+canFinish: boolean; 
+/**
+ * The repairs applied to the result, in the order given (#369).
+ */
+fixes: MergeAppliedFix[]; 
+/**
+ * The subblocks with a Validation Error in the result, which `mergeFix` repairs.
+ */
+fixable: string[] }
+/**
+ * A component in the result of a merge against the common state.
+ */
+export type MergeResultEntry = { entityId: string; 
+/**
+ * What the UI calls it, e.g. „Wand“.
+ */
+name: string; operation: MergeResultOperation; 
+/**
+ * The parameters of an updated component against the common state.
+ */
+parameters: ParameterChange[] }
+/**
+ * What the result makes of a component against the common state.
+ */
+export type MergeResultOperation = "created" | "updated" | "deleted" | 
+/**
+ * Changed by a branch, but in the end as in the common state.
+ */
+"unchanged"
+/**
+ * The floor plan of a Storey in one state of a merge.
+ */
+export type MergeScene = { 
+/**
+ * The Storey as the state has it, without what it deleted.
+ */
+scene: StoreyScene; 
+/**
+ * The display meshes of what the state deleted, as in the common state.
+ */
+deletedMeshes: SceneMesh[]; 
+/**
+ * The outlines in the floor plan of what the state deleted, as in the common state.
+ */
+deletedOutlines: SceneOutline[]; 
+/**
+ * Every component of the Storey that differs from the common state, by ID.
+ */
+marks: MergeMark[] }
+/**
+ * Which state of a merge a view shows (#379).
+ */
+export type MergeSceneSide = 
+/**
+ * The current branch after the answers of step 1.
+ */
+"target" | 
+/**
+ * The branch merged after the answers of step 2.
+ */
+"incoming" | 
+/**
+ * The result, once both steps are done.
+ */
+"result"
+/**
+ * The floor plans of a Storey in the tab *Merge*.
+ */
+export type MergeScenes = { 
+/**
+ * The current branch after the answers of step 1.
+ */
+target: MergeScene; 
+/**
+ * The branch merged after the answers of step 2.
+ */
+incoming: MergeScene; 
+/**
+ * The result, once both steps are done.
+ */
+result: MergeScene | null }
+/**
+ * What the tab *Merge* shows: both steps and, once they are done, the result.
+ */
+export type MergeState = { 
+/**
+ * The branch merged, e.g. `variante`.
+ */
+source: string; 
+/**
+ * The branch merged into, the current one, e.g. `main`.
+ */
+target: string; 
+/**
+ * Step 1: the changes of the target since the common state, hosts before subblocks.
+ */
+step1: MergeEntry[]; 
+/**
+ * Step 2: the changes of the source since the common state, measured against the target
+ * after step 1.
+ */
+step2: MergeEntry[]; step1Done: boolean; step2Done: boolean; 
+/**
+ * The result, once both steps are done.
+ */
+result: MergeResult | null; 
+/**
+ * What the last answer or repair dropped, e.g. a repair whose error is gone (#369).
+ */
+notes: string[] }
+/**
+ * One Model Branch of the open project.
+ */
+export type ModelBranch = { 
+/**
+ * Name of the branch, e.g. `main` or `variante`.
+ */
+name: string; 
+/**
+ * ID of its last commit; `None` for `main` before the first Model Commit.
+ */
+commitId: string | null; 
+/**
+ * Whether it is the current branch, the one the project folder shows.
+ */
+current: boolean }
 /**
  * A Model Commit that was made.
  */
@@ -2756,10 +3300,46 @@ export type ParameterBound = { value: number;
  */
 inclusive: boolean }
 /**
+ * One changed parameter: its path below the record, joined with `.` (e.g.
+ * `parameters.height`), with its value before and after.
+ */
+export type ParameterChange = { path: string; 
+/**
+ * The label of its field in the kernel's parameter list, e.g. „Höhe“ (#354); left out for
+ * a path that is no field, e.g. the axis of a wall.
+ */
+label?: string | null; 
+/**
+ * The kind of that field, e.g. `length`, for showing its values; left out with the label.
+ */
+kind?: ParameterKind | null; before: ParameterState; after: ParameterState }
+/**
  * When a field applies: while the parameter `key` has one of `values` (`null` for none),
  * or with `negated` while it has none of them.
  */
 export type ParameterCondition = { key: string; values: (ParameterValue | null)[]; negated: boolean }
+/**
+ * A parameter both branches changed to different values: a contradiction, answered under
+ * the key `<entry key>|<path>`.
+ */
+export type ParameterConflict = { 
+/**
+ * Path of the parameter, empty for the whole record.
+ */
+path: string; 
+/**
+ * The label of its field in the kernel's parameter list, e.g. „Höhe“ (#354); left out for
+ * a path that is no field.
+ */
+label?: string | null; 
+/**
+ * The kind of that field, e.g. `length`; left out with the label.
+ */
+kind?: ParameterKind | null; base: ParameterState; target: ParameterState; incoming: ParameterState; 
+/**
+ * `target` or `incoming`, once answered.
+ */
+answer: MergeAnswer | null }
 /**
  * One parameter of a Main Node, from which the UI builds its field.
  */
@@ -2848,9 +3428,12 @@ export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | 
  * and off, a free text, a colour `#rrggbb`, a table of rows with a value per column,
  * the value of a criterion of a Criteria Set (a number or a text, by its field; none for
  * no entry), or the number of a pen from 1 to 255 (#186), which the UI shows with the
- * colour and width of the pen.
+ * colour and width of the pen. The last four are no fields of a list but the fields of a
+ * record a changed parameter of the Working Changes and the merge can be (#375): the axis
+ * `[[x, y, z], …]` and the outline `[{ point, bulge }, …]` in metres, the connections of
+ * one end of a wall `[{ wallRef, end }, …]` and all of them by end.
  */
-export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue" | "pen"
+export type ParameterKind = "length" | "angle" | "number" | "integer" | "choice" | "cadAttribute" | "storey" | "switch" | "text" | "color" | "table" | "criterionValue" | "pen" | "axis" | "outline" | "connection" | "connections"
 /**
  * Something to choose: the value stored and its label.
  */
@@ -2859,6 +3442,11 @@ export type ParameterOption = { value: string; label: string }
  * A parameter to set, with its new value; `null` for none, e.g. no Building Material.
  */
 export type ParameterSetting = { key: string; value: ParameterValue | null }
+/**
+ * A parameter on one side of a change: missing from the record (the value of the type,
+ * ADR 0015) is a state of its own, not the same as `null`.
+ */
+export type ParameterState = { state: "missing" } | { state: "set"; value: JsonValue }
 /**
  * The value of a parameter: a number (lengths in metres, angles in degrees), a text
  * (choices, IDs and colours), a switch, or the rows of a table, each with a setting per
@@ -3331,8 +3919,8 @@ hingeSide?: WallSide | null;
  */
 swingSide?: WallSide | null; 
 /**
- * Whether the kernel's check gives it a Validation Warning, e.g. that it reaches beyond
- * its wall (ADR 0014).
+ * Whether the kernel's check gives it a Validation Warning or the Validation Error that
+ * it reaches beyond its wall (`openingDoesNotFit`, ADR 0016): what the plan marks.
  */
 warning: boolean; 
 /**
@@ -3826,6 +4414,21 @@ export type SuppliedCadAttribute = { name: string;
  */
 values: ObjectParameter[] }
 /**
+ * What „Wechseln“ does with Working Changes (#361), chosen in the dialog „Du hast Änderungen,
+ * die nicht committet sind“ (the third way, „Abbrechen“, is no call).
+ */
+export type SwitchChoice = 
+/**
+ * „Erst committen“: makes a Model Commit with this title and description on the branch
+ * the changes were made on, then switches.
+ */
+{ kind: "commit"; title: string; description: string } | 
+/**
+ * „Verwerfen und wechseln“: puts the project folder back to the last commit, new files
+ * included, then switches.
+ */
+{ kind: "discard" }
+/**
  * A table with fixed rows, shown as a grid of fields, one per row: no row is added,
  * removed or moved. Each field shows the value of its row's column `label`, which does not
  * change either, on the colour of its column `color`, with its column `title` as the
@@ -4021,6 +4624,51 @@ wallId: string;
  * The point clicked on the wall, `[x, y]` in plan: the part around it is cut off.
  */
 point: [number, number] }
+/**
+ * One Change Entry of the Working Changes: a component (or Storey, CAD Attribute …) that
+ * was created, updated or deleted since the last commit.
+ */
+export type WorkingChange = { 
+/**
+ * ID of the Project Entity, e.g. `wall-001`.
+ */
+entityId: string; 
+/**
+ * What kind of Project Entity it is; only a 3D Object can be selected in a View.
+ */
+entityKind: ChangedEntityKind; 
+/**
+ * What the UI calls it, e.g. „Wand“, „Fenster“, „Geschoss“.
+ */
+name: string; operation: ChangeOperation; 
+/**
+ * ID of the host of a subblock, e.g. `wall-001` for a window in it.
+ */
+hostId: string | null; 
+/**
+ * IDs of the subblocks deleted with a deleted host („Wand wall-003 mit window-004
+ * gelöscht“).
+ */
+deletedSubblocks: string[]; 
+/**
+ * The changed parameters of an updated entity; empty for a created or deleted one.
+ */
+parameters: ParameterChange[]; 
+/**
+ * The kernel's check of the entity after the change, of a deleted one before it.
+ */
+validation: ChangeValidation }
+/**
+ * The Working Changes of the open project, in the kernel's order (updated, then created,
+ * then deleted, each by record path).
+ */
+export type WorkingChanges = { entries: WorkingChange[]; 
+/**
+ * Why no Model Commit can be made of the project as it is, e.g. „Kein Model Commit
+ * möglich: Das Projekt hat 1 Fehler.“, the message of the commit refused; left out while
+ * one can.
+ */
+commitBlocked?: string | null }
 
 /** tauri-specta globals **/
 

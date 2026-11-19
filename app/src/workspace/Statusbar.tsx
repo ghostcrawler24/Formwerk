@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { useStatus, useStatusChoices } from "../layout/contract";
 import "./Statusbar.css";
@@ -15,9 +15,10 @@ const VALUE_SEPARATOR = " · ";
  * placeholders of the template, „x — · y —“ and „Bereit.“, no scale, no measurement, and
  * for the counters `counters`, the Validation
  * Errors and Warnings of the open project. Each value of a measurement is a button that
- * copies its number to the clipboard (see {@link copyValue}).
+ * copies its number to the clipboard (see {@link copyValue}). At the end stands `branch`, the
+ * current Model Branch (#360), if given.
  */
-export function Statusbar({ counters }: { counters: string }) {
+export function Statusbar({ counters, branch }: { counters: string; branch?: ReactNode }) {
   const status = useStatus();
   const choices = useStatusChoices();
   return (
@@ -66,6 +67,7 @@ export function Statusbar({ counters }: { counters: string }) {
       )}
       <span className="statusbar-hint">{status.hint ?? "Bereit."}</span>
       <span className="statusbar-counters">{status.counters ?? counters}</span>
+      {branch}
     </div>
   );
 }

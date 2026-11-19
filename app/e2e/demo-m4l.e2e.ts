@@ -40,6 +40,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import {
+  chooseLeftTab,
   chooseRightTab,
   measureReference,
   snapButton,
@@ -151,6 +152,8 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     const left = panelToggle("Linkes Panel");
     const leftPanel = browser().$("aside.shell-left");
     expect(await left.getAttribute("aria-pressed")).toBe("true");
+    // Since #357 the Ebenen stand in the tab „Panels“, behind the tab „Git“.
+    await chooseLeftTab(browser(), "Panels");
     expect(await leftPanel.$("h2=Ebenen").isDisplayed()).toBe(true);
     await left.click();
     await leftPanel.waitForDisplayed({ reverse: true });

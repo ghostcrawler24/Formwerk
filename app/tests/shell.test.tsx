@@ -12,7 +12,13 @@ import {
   type Registration,
 } from "../src/layout/contract";
 import { Shell } from "../src/layout/Shell";
-import { chooseFromMenu, findToolButton, showOtherPanels, toolButton } from "./shellButtons";
+import {
+  chooseFromMenu,
+  findToolButton,
+  showLeftPanels,
+  showOtherPanels,
+  toolButton,
+} from "./shellButtons";
 
 function musterhausBackend(): MockBackendClient {
   return new MockBackendClient({
@@ -61,6 +67,8 @@ test("the left panel of the open project holds the panel „Ebenen“ (#174), so
   const topbar = await screen.findByRole("banner");
 
   const left = await screen.findByRole("complementary", { name: "Linkes Panel" });
+  // Behind the tab „Git“, which comes first (#357).
+  await showLeftPanels();
   expect(within(left).getByRole("heading", { name: "Ebenen" })).toBeInTheDocument();
   expect(within(topbar).getByRole("button", { name: "Linkes Panel" })).toHaveAttribute(
     "aria-pressed",

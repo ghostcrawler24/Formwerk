@@ -65,7 +65,8 @@ impl Orchestrator {
             chain: chain.into(),
         };
         let mut result = self.apply(&change)?;
-        result.notice = self.new_walls_notice(&result, notice)?;
+        let notice = self.new_walls_notice(&result, notice)?;
+        result.add_notice(notice);
         Ok(result)
     }
 

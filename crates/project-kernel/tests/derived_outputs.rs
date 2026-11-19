@@ -83,7 +83,7 @@ fn derives_representative_bounds_for_generic_primitive_fixture_objects() {
     let primitive = outputs
         .bounding_geometry()
         .iter()
-        .find(|geometry| geometry.entity_id() == "primitive-box-001")
+        .find(|geometry| geometry.entity_id() == "generic-box-001")
         .expect("primitive box bounds should be derived from fixture parameters");
 
     assert_eq!(primitive.object_type(), "genericObject");
@@ -93,7 +93,7 @@ fn derives_representative_bounds_for_generic_primitive_fixture_objects() {
     let quantities = outputs
         .quantity_summaries()
         .iter()
-        .find(|summary| summary.entity_id() == "primitive-box-001")
+        .find(|summary| summary.entity_id() == "generic-box-001")
         .expect("primitive box quantity summary should be derived");
     assert_eq!(quantities.quantity("volume"), Some(1.0));
 }

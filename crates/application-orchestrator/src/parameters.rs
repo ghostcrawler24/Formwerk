@@ -113,7 +113,10 @@ pub enum ParameterGroup {
 /// and off, a free text, a colour `#rrggbb`, a table of rows with a value per column,
 /// the value of a criterion of a Criteria Set (a number or a text, by its field; none for
 /// no entry), or the number of a pen from 1 to 255 (#186), which the UI shows with the
-/// colour and width of the pen.
+/// colour and width of the pen. The last four are no fields of a list but the fields of a
+/// record a changed parameter of the Working Changes and the merge can be (#375): the axis
+/// `[[x, y, z], …]` and the outline `[{ point, bulge }, …]` in metres, the connections of
+/// one end of a wall `[{ wallRef, end }, …]` and all of them by end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterKind {
@@ -130,6 +133,10 @@ pub enum ParameterKind {
     Table,
     CriterionValue,
     Pen,
+    Axis,
+    Outline,
+    Connection,
+    Connections,
 }
 
 /// Kind of a CAD Attribute, one per file under `cad/`.
@@ -432,7 +439,7 @@ impl Orchestrator {
             "Spritze",
             "Die Voreinstellung wurde nicht übertragen",
         )?;
-        result.notice = notice;
+        result.add_notice(notice);
         Ok(result)
     }
 }

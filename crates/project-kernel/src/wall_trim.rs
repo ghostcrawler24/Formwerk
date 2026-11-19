@@ -15,8 +15,8 @@
 //! is connected to it as a T; one that lies on an end of it is connected to that end as a
 //! corner (L). T joints of other walls whose end no longer lies on the reference line
 //! dissolve. Windows and doors keep their place in plan: when the start moves, their distance
-//! from it shrinks by as much. One in the part cut off no longer fits, which gets it a Validation
-//! Warning (ADR 0014).
+//! from it shrinks by as much. One in the part cut off no longer fits, a Validation Error that
+//! blocks the change (ADR 0016).
 
 use serde_json::Value;
 

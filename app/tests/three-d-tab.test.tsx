@@ -59,7 +59,7 @@ async function openMusterhaus(backend = musterhausBackend()): Promise<void> {
 
 /** The selected tab of the middle. */
 function selectedTab(): string | null {
-  return screen
+  return within(document.querySelector<HTMLElement>(".shell-tabs")!)
     .getAllByRole("tab")
     .find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent ?? null;
 }

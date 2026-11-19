@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+
+import type {
+  HistoryCommit,
+  ModelBranch,
+  ProjectState,
+  SwitchChoice,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { useDialogFor } from "../layout/contract";
+import { ContextMenu } from "./ContextMenu";
+import { NewBranchDialog, SwitchChangesDialog } from "./GitBranches";
+import { historyLanes, type HistoryRow } from "./HistoryLanes";
+import { onModelCommitted, useOpenModelCommit } from "./ModelCommitDialog";
+
+/** The id of the dialog „Branch hier anlegen“ with the layout contract. */
+export const NEW_BRANCH_AT_DIALOG = "new-branch-at";
+
+/** The id of the dialog that asks about Working Changes before „Branch hier anlegen“. */
+export const NEW_BRANCH_AT_CHANGES_DIALOG = "new-branch-at-with-changes";
+
+/** How many commits the history loads at once; more load while the list is scrolled. */
+export const HISTORY_PAGE_SIZE = 50;
+
+/** The width of a lane, the height of a row (at least) and the radius of a node in the graph, in px. */
+const LANE_WIDTH = 12;
+const ROW_HEIGHT = 30;
+const NODE_RADIUS = 3;
+
+/** The classes that colour the lanes one after the other (`GitPanel.css`). */
+const LANE_COLOURS = 6;
+
+/** What the part shows: nothing yet, the core's message, or the commits loaded so far. */
+type Loaded =
+  | { readonly kind: "loading" }
+  | { readonly kind: "failed"; readonly message: string }
+  | {
+      readonly kind: "loaded";
+      readonly commits: readonly HistoryCommit[];
+      /** Whether the last page is loaded. */
+      readonly complete: boolean;
+      /** The current branch, and whether the project has Working Changes. */
+      readonly current: string | null;
+      readonly workingChanges: boolean;
+    };
+
+/**
+ * The part „Verlauf“ of the panel „Git“ (#362): the history as a graph with a lane per
+ * branch, a fork where a branch starts and a line from each parent into a merge commit (the
+ * lanes come from {@link historyLanes}), one row per commit with its title, author and time;
+ * a click unfolds the description and the Validation Warnings of the commit. The names of the
+ * branches stand at their commits. The Working Changes stand as a mark above the newest
+ * commit of the current branch. The context menu of a commit offers „Branch hier anlegen“,
+ * which opens the dialog {@link NEW_BRANCH_AT_DIALOG}; the new branch becomes the current one,
+ * like „Neuer Branch“ (#354), and the core loads the project from that commit, which
+ * `onChanged` hands to the workspace. Working Changes do not block it for good: as before
+ * „Wechseln“ (#361), the dialog {@link NEW_BRANCH_AT_CHANGES_DIALOG} asks what to do with them.
+ *
+ * The first {@link HISTORY_PAGE_SIZE} commits load with every new `project` (so after every
+ * change, switch and new branch) and after every Model Commit; further pages load when the
+ * end of the list comes into view, or with „Weitere Commits laden“.
+ */
+export function GitHistory({
+  project,
+  onChanged,
+}: {
+  project: ProjectState;
+  onChanged: (state: ProjectState) => void;
+}) {
+  const backend = useBackend();
+  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  // Counts the Model Commits made, which load the history anew: a commit changes no project state.
+  const [commits, setCommits] = useState(0);
+  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const [menu, setMenu] = useState<{ x: number; y: number; commit: HistoryCommit } | null>(null);
+  // Whether a page is on its way, so the end of the list does not ask twice.
+  const loading = useRef(false);
+
+  useEffect(() => {
+    // Only the answer for the newest state counts.
+    let current = true;
+    loading.current = true;
+    void Promise.all([
+      backend.history(0, HISTORY_PAGE_SIZE),
+      backend.branches(),
+      backend.workingChanges(),
+    ]).then(([history, branches, changes]) => {
+      loading.current = false;
+      if (!current) {
+        return;
+      }
+      if (history.status !== "ok") {
+        setLoaded({ kind: "failed", message: history.error.message });
+        return;
+      }
+      setLoaded({
+        kind: "loaded",
+        commits: history.data,
+        complete: history.data.length < HISTORY_PAGE_SIZE,
+        current: currentBranch(branches.status === "ok" ? branches.data : []),
+        workingChanges: changes.status === "ok" && changes.data.entries.length > 0,
+      });
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project, commits]);
+
+  const loadMore = useCallback(async () => {
+    if (loading.current || loaded.kind !== "loaded" || loaded.complete) {
+      return;
+    }
+    loading.current = true;
+    const result = await backend.history(loaded.commits.length, HISTORY_PAGE_SIZE);
+    loading.current = false;
+    if (result.status === "ok") {
+      const page = result.data;
+      setLoaded((now) =>
+        now.kind === "loaded" && now.commits.length === loaded.commits.length
+          ? {
+              ...now,
+              commits: [...now.commits, ...page],
+              complete: page.length < HISTORY_PAGE_SIZE,
+            }
+          : now,
+      );
+    }
+  }, [backend, loaded]);
+
+  const openModelCommit = useOpenModelCommit();
+
+  /**
+   * „Branch hier anlegen“ of `name` at the commit `commitId`, with `choice` for Working
+   * Changes; `null` is the answer „nothing yet“: if Working Changes block it, the dialog asks.
+   * Returns the core's message if it did not take place for another reason, `null` otherwise.
+   */
+  async function tryCreateAt(
+    name: string,
+    commitId: string,
+    choice: SwitchChoice | null,
+  ): Promise<string | null> {
+    const result = await backend.createBranchAt(name, commitId, choice);
+    if (result.status === "ok") {
+      onChanged(result.data);
+      return null;
+    }
+    if (choice === null) {
+      // The core's message is the same for every reason; Working Changes are asked for.
+      const changes = await backend.workingChanges();
+      if (changes.status === "ok" && changes.data.entries.length > 0) {
+        askAboutChanges({ name, commitId });
+        return null;
+      }
+    }
+    return result.error.message;
+  }
+
+  const openBranchAt = useDialogFor<HistoryCommit>({
+    id: NEW_BRANCH_AT_DIALOG,
+    title: "Branch hier anlegen",
+    // Before the dialog is opened for a commit, there is none yet.
+    component: (commit: HistoryCommit | undefined) => (
+      <NewBranchDialog
+        dialog={NEW_BRANCH_AT_DIALOG}
+        createAt={(name) =>
+          commit === undefined ? Promise.resolve(null) : tryCreateAt(name, commit.id, null)
+        }
+      />
+    ),
+  });
+  const askAboutChanges = useDialogFor<{ name: string; commitId: string } | undefined>({
+    id: NEW_BRANCH_AT_CHANGES_DIALOG,
+    title: "Du hast Änderungen, die nicht committet sind",
+    component: (target) =>
+      target === undefined ? (
+        <></>
+      ) : (
+        <SwitchChangesDialog
+          dialog={NEW_BRANCH_AT_CHANGES_DIALOG}
+          branch={target.name}
+          onCommit={() =>
+            openModelCommit(() => void tryCreateAt(target.name, target.commitId, null))
+          }
+          onDiscard={() => tryCreateAt(target.name, target.commitId, { kind: "discard" })}
+        />
+      ),
+  });
+
+  if (loaded.kind === "loading") {
+    return null;
+  }
+  if (loaded.kind === "failed") {
+    return <p className="git-message">{loaded.message}</p>;
+  }
+  if (loaded.commits.length === 0) {
+    return <p className="git-message">Noch kein Model Commit.</p>;
+  }
+  const { rows, laneCount } = historyLanes(loaded.commits);
+  // The graph stands at the left of the row, over its whole height; the text makes room for it.
+  const graphWidth = { "--graph-width": `${LANE_WIDTH * laneCount}px` } as CSSProperties;
+  const toggle = (id: string) =>
+    setUnfolded((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      return next;
+    });
+  // The newest commit of the current branch carries the mark of the Working Changes.
+  const head =
+    loaded.workingChanges && loaded.current !== null
+      ? loaded.commits.findIndex((commit) => commit.branches.includes(loaded.current ?? ""))
+      : -1;
+
+  return (
+    <>
+      <ol className="git-history" aria-label="Verlauf">
+        {loaded.commits.map((commit, index) => {
+          const row = rows[index];
+          if (row === undefined) {
+            return null;
+          }
+          const open = unfolded.has(commit.id);
+          return (
+            <li key={commit.id} className="git-commit-item">
+              {index === head ? (
+                <div className="git-commit-row git-working-changes-mark" style={graphWidth}>
+                  <LaneGraph row={row} laneCount={laneCount} mark />
+                  <span className="git-commit-text">Working Changes</span>
+                </div>
+              ) : null}
+              <div
+                className="git-commit-row"
+                style={graphWidth}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setMenu({ x: event.clientX, y: event.clientY, commit });
+                }}
+              >
+                <LaneGraph row={row} laneCount={laneCount} />
+                <div className="git-commit-text">
+                  <button
+                    type="button"
+                    className="git-commit-head"
+                    aria-expanded={open}
+                    onClick={() => toggle(commit.id)}
+                  >
+                    {commit.title}
+                  </button>
+                  {commit.branches.map((name) => (
+                    <span key={name} className="git-branch-tag">
+                      {name}
+                    </span>
+                  ))}
+                  <span className="git-commit-meta">
+                    {`${commit.author}, ${formatTime(commit.time)}`}
+                  </span>
+                  {open ? (
+                    <div className="git-commit-details">
+                      {commit.description === "" ? null : <p>{commit.description}</p>}
+                      {commit.warnings.length === 0 ? null : (
+                        <ul aria-label="Warnungen">
+                          {commit.warnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {commit.description === "" && commit.warnings.length === 0 ? (
+                        <p className="git-message">Keine Beschreibung.</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {loaded.complete ? null : <MoreCommits onMore={() => void loadMore()} />}
+      {menu === null ? null : (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={`Commit ${menu.commit.title}`}
+          items={[
+            {
+              id: "branch-here",
+              label: "Branch hier anlegen",
+              run: () => openBranchAt(menu.commit),
+            },
+          ]}
+          onClose={() => setMenu(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * The button „Weitere Commits laden“ at the end of the list; it also asks for the next page
+ * as soon as it comes into view, where the browser can tell (`IntersectionObserver`).
+ */
+function MoreCommits({ onMore }: { onMore: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const latest = useRef(onMore);
+  latest.current = onMore;
+  useEffect(() => {
+    const element = button.current;
+    if (element === null || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        latest.current();
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
+  return (
+    <div className="git-actions">
+      <button ref={button} type="button" className="btn" onClick={onMore}>
+        Weitere Commits laden
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The lanes of one row as an SVG: the lines that pass, those that join the node from above,
+ * the node, and the lines to the parents below. The SVG fills the whole row, which is taller
+ * when a commit is unfolded: lines that go on below end at the bottom edge (`100%`), so the
+ * lines of the rows join into one line from node to node. A line that changes lane is a curve
+ * within the first {@link ROW_HEIGHT} px (at the node it leaves, or ends in), then runs
+ * straight. With `mark` the row stands above a commit and shows the Working Changes: an open
+ * node in the lane of the commit, with a dashed line down to it, and the other lanes pass
+ * through.
+ */
+function LaneGraph({
+  row,
+  laneCount,
+  mark = false,
+}: {
+  row: HistoryRow;
+  laneCount: number;
+  mark?: boolean;
+}) {
+  const x = (lane: number) => LANE_WIDTH * lane + LANE_WIDTH / 2;
+  const middle = ROW_HEIGHT / 2;
+  const colour = (lane: number) => `git-lane git-lane-${lane % LANE_COLOURS}`;
+  /** A straight line in `lane` from `fromY` to `toY`, `null` for the bottom edge of the row. */
+  const line = (lane: number, fromY: number, toY: number | null, key = "") => (
+    <line
+      key={`${key}${fromY}-${lane}`}
+      className={colour(lane)}
+      x1={x(lane)}
+      y1={fromY}
+      x2={x(lane)}
+      y2={toY ?? "100%"}
+    />
+  );
+  /** A curve between two lanes that starts and ends upright, `lane` gives it its colour. */
+  const curve = (key: string, lane: number, fromX: number, fromY: number, toX: number, toY: number) => {
+    const bend = (toY - fromY) * 0.6;
+    return (
+      <path
+        key={key}
+        className={colour(lane)}
+        d={`M ${fromX} ${fromY} C ${fromX} ${fromY + bend} ${toX} ${toY - bend} ${toX} ${toY}`}
+      />
+    );
+  };
+  const straight = (lane: number) => line(lane, 0, null);
+  return (
+    <svg className="git-graph" width={LANE_WIDTH * laneCount} aria-hidden="true">
+      {row.passing.map(straight)}
+      {mark ? (
+        <>
+          {row.incoming ? straight(row.lane) : null}
+          {row.joining.map(straight)}
+          <line
+            className={`git-lane git-lane-dashed git-lane-${row.lane % LANE_COLOURS}`}
+            x1={x(row.lane)}
+            y1={middle}
+            x2={x(row.lane)}
+            y2="100%"
+          />
+          <circle
+            className={`git-node git-node-open git-lane-${row.lane % LANE_COLOURS}`}
+            cx={x(row.lane)}
+            cy={middle}
+            r={NODE_RADIUS}
+          />
+        </>
+      ) : (
+        <>
+          {row.incoming ? line(row.lane, 0, middle) : null}
+          {row.joining.map((lane) =>
+            curve(`join-${lane}`, lane, x(lane), 0, x(row.lane), middle),
+          )}
+          {row.outgoing.map((lane) =>
+            lane === row.lane
+              ? line(lane, middle, null, "out-")
+              : [
+                  curve(`fork-${lane}`, lane, x(row.lane), middle, x(lane), ROW_HEIGHT),
+                  line(lane, ROW_HEIGHT, null, "on-"),
+                ],
+          )}
+          <circle
+            className={`git-node git-lane-${row.lane % LANE_COLOURS}`}
+            cx={x(row.lane)}
+            cy={middle}
+            r={NODE_RADIUS}
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** The current branch of `branches`, if there is one. */
+function currentBranch(branches: readonly ModelBranch[]): string | null {
+  return branches.find((branch) => branch.current)?.name ?? null;
+}
+
+/** The time of a commit, `seconds` since 1970, as the user's locale writes date and time. */
+function formatTime(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleString("de-DE", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}

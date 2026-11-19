@@ -1,0 +1,319 @@
+//! Model Branches of the open project (#360): the list of branches, creating one from the
+//! current state and switching to another one. Version control checks the name and writes
+//! the state of the other branch into the project folder; the orchestrator then loads the
+//! project again (see [`Orchestrator::reload_after_checkout`]).
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use version_control::{BranchInfo, ChangedFile, CommitInfo, VersionControlError};
+
+use crate::ai::Lapse;
+use crate::model_commit::version_control_error;
+use crate::{Orchestrator, OrchestratorError, ProjectState};
+
+/// Folder of the Provenance Logs in the project folder.
+const PROVENANCE_FOLDER: &str = "provenance/";
+
+/// One Model Commit in the history of the open project.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryCommit {
+    /// ID of the commit, as [`Orchestrator::model_commit`] returns it.
+    pub id: String,
+    /// IDs of its parents: none for the first commit, two for a merge commit.
+    pub parents: Vec<String>,
+    /// Title of the Model Commit.
+    pub title: String,
+    /// Its description; empty if it has none.
+    pub description: String,
+    /// The Validation Warnings the commit was made with, one entry each.
+    pub warnings: Vec<String>,
+    /// Name of the author.
+    pub author: String,
+    /// When it was made, in seconds since 1 January 1970 (UTC).
+    pub time: f64,
+    /// Names of the branches that point at this commit, sorted.
+    pub branches: Vec<String>,
+}
+/// The branch of a new project, which is never deleted.
+const DEFAULT_BRANCH: &str = "main";
+
+/// One Model Branch of the open project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelBranch {
+    /// Name of the branch, e.g. `main` or `variante`.
+    pub name: String,
+    /// ID of its last commit; `None` for `main` before the first Model Commit.
+    pub commit_id: Option<String>,
+    /// Whether it is the current branch, the one the project folder shows.
+    pub current: bool,
+}
+
+/// What „Wechseln“ does with Working Changes (#361), chosen in the dialog „Du hast Änderungen,
+/// die nicht committet sind“ (the third way, „Abbrechen“, is no call).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SwitchChoice {
+    /// „Erst committen“: makes a Model Commit with this title and description on the branch
+    /// the changes were made on, then switches.
+    Commit {
+        /// Title of the Model Commit.
+        title: String,
+        /// Description of the Model Commit; may be empty.
+        description: String,
+    },
+    /// „Verwerfen und wechseln“: puts the project folder back to the last commit, new files
+    /// included, then switches.
+    Discard,
+}
+
+impl Orchestrator {
+    /// The Model Branches of the open project, sorted by name, the current one marked.
+    pub fn branches(&self) -> Result<Vec<ModelBranch>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        Ok(self
+            .version_control
+            .branches(folder)
+            .map_err(version_control_error)?
+            .into_iter()
+            .map(ModelBranch::from)
+            .collect())
+    }
+
+    /// „Neuer Branch“: creates the branch `name` at the last commit of the current branch
+    /// and makes it the current one. The project folder stays as it is, so the Working
+    /// Changes and the Undo Steps come along. Returns the Model Branches after it. Nothing
+    /// is created if the name breaks a rule of Git or a branch of that name exists (the
+    /// error says which), or before the first Model Commit.
+    pub fn create_branch(&mut self, name: &str) -> Result<Vec<ModelBranch>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        self.refuse_switch_while_merging()?;
+        self.version_control
+            .create_branch(folder, name, None)
+            .map_err(version_control_error)?;
+        self.version_control
+            .switch_branch(folder, name)
+            .map_err(version_control_error)?;
+        self.branches()
+    }
+
+    /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commit_id` of
+    /// the history and makes it the current one, like „Neuer Branch“ (#354): the project loads
+    /// from that commit as with [`Orchestrator::switch_branch`], whose rules for Working
+    /// Changes and `choice` apply (#361). Nothing is created if the name breaks a rule of Git
+    /// or exists already (the error says which), and nothing stays created if the switch does
+    /// not take place.
+    pub fn create_branch_at(
+        &mut self,
+        name: &str,
+        commit_id: &str,
+        choice: Option<SwitchChoice>,
+    ) -> Result<ProjectState, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        self.refuse_switch_while_merging()?;
+        self.version_control
+            .create_branch(&folder, name, Some(commit_id))
+            .map_err(version_control_error)?;
+        self.switch_branch(name, choice).inspect_err(|_| {
+            let _ = self.version_control.delete_branch(&folder, name);
+        })
+    }
+
+    /// The history of the open project: the Model Commits of every branch in topological
+    /// order (a commit before its parents, newer ones first), `limit` of them after the first
+    /// `offset`. Empty before the first Model Commit and after the last page. It changes
+    /// nothing.
+    pub fn history(
+        &self,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<HistoryCommit>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        Ok(self
+            .version_control
+            .history(folder, offset as usize, limit as usize)
+            .map_err(version_control_error)?
+            .into_iter()
+            .map(HistoryCommit::from)
+            .collect())
+    }
+
+    /// „Wechseln“: makes `name` the current branch and loads the project again from the
+    /// state of its last commit, as opening it does: the Undo Steps are empty, an open AI
+    /// Change Set lapses with „Branch gewechselt“, and the Zwischenablage and the choices of
+    /// the session stay.
+    ///
+    /// Working Changes block it, unless `choice` says what to do with them (#361): `Commit`
+    /// makes a Model Commit first, with the checks of every Model Commit; if it fails, its
+    /// error is the answer and nothing is switched. `Discard` puts the folder back to the
+    /// last commit first. Without Working Changes, `choice` does nothing.
+    ///
+    /// The AI Change Set lapses only once the switch is made (Story 23: as on closing the
+    /// project): a refused switch keeps it open (Story 20, „Abbrechen“), and its Provenance
+    /// Log neither blocks the switch nor goes into the commit of `Commit` or away with
+    /// `Discard`. Like after closing, the log stays in the project folder, a Working Change
+    /// that comes along into the other branch. There, as every new file under `provenance/`,
+    /// it blocks no further switch (Story 74): it comes along until a Model Commit takes it.
+    /// Beside other Working Changes it is one of them. Switching to the current branch
+    /// changes nothing.
+    pub fn switch_branch(
+        &mut self,
+        name: &str,
+        choice: Option<SwitchChoice>,
+    ) -> Result<ProjectState, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        self.refuse_switch_while_merging()?;
+        let branches = self
+            .version_control
+            .branches(&folder)
+            .map_err(version_control_error)?;
+        match branches.iter().find(|branch| branch.name == name) {
+            None => {
+                return Err(version_control_error(VersionControlError::BranchMissing {
+                    name: name.to_string(),
+                }));
+            }
+            Some(branch) if branch.is_current => return self.project_state(),
+            Some(_) => {}
+        }
+        let changed = self
+            .version_control
+            .changed_files(&folder)
+            .map_err(version_control_error)?;
+        if !changed.is_empty() {
+            match choice {
+                None if changed.iter().all(comes_along) => {}
+                None => {
+                    return Err(version_control_error(
+                        VersionControlError::WorkingChangesBlockSwitch {
+                            branch: name.to_string(),
+                        },
+                    ));
+                }
+                Some(SwitchChoice::Commit { title, description }) => {
+                    self.model_commit(&title, &description)?;
+                }
+                Some(SwitchChoice::Discard) => self.discard_working_changes(&folder, &changed)?,
+            }
+        }
+        self.version_control
+            .switch_branch(&folder, name)
+            .map_err(version_control_error)?;
+        self.leave_ai_state(Lapse::BranchSwitched);
+        self.reload_after_checkout()
+    }
+
+    /// „Löschen“ of a branch (#361): deletes the branch `name`, which is neither the current
+    /// one nor `main`. Its commits are lost unless another branch holds them
+    /// ([`Orchestrator::unmerged_commits`] counts them, for the question before). Returns the
+    /// Model Branches after it.
+    pub fn delete_branch(&mut self, name: &str) -> Result<Vec<ModelBranch>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        if name == DEFAULT_BRANCH {
+            return Err(OrchestratorError::VersionControl {
+                message: format!("Der Branch „{name}“ lässt sich nicht löschen."),
+            });
+        }
+        self.version_control
+            .delete_branch(folder, name)
+            .map_err(version_control_error)?;
+        self.branches()
+    }
+
+    /// How many commits of the branch `name` stand in no other branch: the ones that are
+    /// lost with it if it is deleted (#361). `0` for a branch merged elsewhere.
+    pub fn unmerged_commits(&self, name: &str) -> Result<u32, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root();
+        self.version_control
+            .unmerged_commits(folder, name)
+            .map(|count| u32::try_from(count).unwrap_or(u32::MAX))
+            .map_err(version_control_error)
+    }
+}
+
+impl Orchestrator {
+    /// Whether the project folder has Working Changes beyond the new Provenance Logs
+    /// ([`comes_along`]): those a merge refuses to start or finish with.
+    pub(crate) fn has_blocking_working_changes(
+        &self,
+        folder: &Path,
+    ) -> Result<bool, OrchestratorError> {
+        let changed = self
+            .version_control
+            .changed_files(folder)
+            .map_err(version_control_error)?;
+        Ok(!changed.iter().all(comes_along))
+    }
+
+    /// Puts the project folder back to the last commit, but leaves the new files under
+    /// `provenance/` where they are (Story 74), the same ones [`comes_along`] names. The
+    /// version control removes every new file, so they are read first and written back.
+    pub(crate) fn discard_working_changes(
+        &self,
+        folder: &Path,
+        changed: &[ChangedFile],
+    ) -> Result<(), OrchestratorError> {
+        let kept = changed
+            .iter()
+            .filter(|file| comes_along(file))
+            .map(|file| {
+                let path = folder.join(&file.path);
+                std::fs::read(&path).map(|bytes| (path, bytes))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| keep_error(folder, &error))?;
+        self.version_control
+            .discard_working_changes(folder)
+            .map_err(version_control_error)?;
+        for (path, bytes) in kept {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| keep_error(folder, &error))?;
+            }
+            std::fs::write(&path, bytes).map_err(|error| keep_error(folder, &error))?;
+        }
+        Ok(())
+    }
+}
+
+fn keep_error(folder: &Path, error: &std::io::Error) -> OrchestratorError {
+    OrchestratorError::ProjectFile {
+        message: format!(
+            "Die Provenance-Dateien in {} ließen sich nicht erhalten: {error}",
+            folder.display()
+        ),
+    }
+}
+
+/// Whether `file` is no Working Change that blocks a switch or a merge: a new Provenance
+/// Log, e.g. of an AI Change Set that lapsed on an earlier switch. It stays in the folder
+/// until a Model Commit (or the merge commit) takes it, and „Verwerfen“ leaves it alone.
+pub(crate) fn comes_along(file: &ChangedFile) -> bool {
+    file.new && file.path.starts_with(PROVENANCE_FOLDER)
+}
+
+impl From<BranchInfo> for ModelBranch {
+    fn from(branch: BranchInfo) -> Self {
+        Self {
+            name: branch.name,
+            commit_id: branch.commit_id,
+            current: branch.is_current,
+        }
+    }
+}
+
+impl From<CommitInfo> for HistoryCommit {
+    fn from(commit: CommitInfo) -> Self {
+        Self {
+            id: commit.id,
+            parents: commit.parents,
+            title: commit.title,
+            description: commit.description,
+            warnings: commit.warnings,
+            author: commit.author,
+            time: commit.time as f64,
+            branches: commit.branches,
+        }
+    }
+}

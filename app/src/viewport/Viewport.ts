@@ -76,10 +76,12 @@ import {
   shapeOf,
   type PreviewContext,
 } from "./PreviewDrawers";
+import { MarkShapes, markColours, type ViewportMarks } from "./Marks";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
   PreviewShape,
   ProjectPoint,
+  ViewportCamera,
   ViewportContent,
   ViewportGrid,
   ViewportGridLine,
@@ -215,6 +217,8 @@ export class Viewport {
   readonly #underlayLineMaterial: LineBasicMaterial;
   /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
   readonly #proposed: ProposedShapes;
+  /** The marks of the floor plan of a merge (#368), see {@link setMarks}. */
+  readonly #marks: MarkShapes;
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -228,6 +232,8 @@ export class Viewport {
   #pixelsPerMetre = DEFAULT_PIXELS_PER_METRE;
   /** The scale last reported to {@link ViewportOptions.onScale}. */
   #reportedScale: number | null = null;
+  /** The view last reported to {@link ViewportOptions.onView} or set by {@link setView}. */
+  #reportedView: ViewportCamera | null = null;
   #width = 0;
   #height = 0;
   /** {@link showAll} waits for the element to get a size. */
@@ -339,11 +345,13 @@ export class Viewport {
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
+    this.#marks = new MarkShapes(markColours(host));
     this.#scene.add(
       this.#gridShapes,
       this.#underlay,
       this.#objects,
       this.#proposed.group,
+      this.#marks.group,
       this.#referenceShapes,
       this.#previewShapes,
     );
@@ -352,6 +360,9 @@ export class Viewport {
     this.#resizeObserver =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
     this.#resizeObserver?.observe(host);
+    // The view it starts with is no change: a viewport mounted later, e.g. the result of a
+    // merge or a view back from full screen (#378), must not move the views coupled to it.
+    this.#reportedView = this.#view();
     this.#resize();
     this.#reportScale();
     live.set(host, this);
@@ -485,6 +496,29 @@ export class Viewport {
   }
 
   /**
+   * Shows `marks`, those of the floor plan of a merge (#368), over the scene instead of the
+   * previous ones; `null`: none. Created components green, updated ones yellow, deleted ones
+   * red and dashed, each grey once confirmed; a click never finds them, and a new scene keeps
+   * them.
+   */
+  setMarks(marks: ViewportMarks | null): void {
+    this.#marks.set(marks);
+    this.#requestRender();
+  }
+
+  /**
+   * Moves and zooms the view to `view`, e.g. that of a coupled view (#368); it is not
+   * reported to {@link ViewportOptions.onView}.
+   */
+  setView(view: ViewportCamera): void {
+    this.#showAllPending = false;
+    this.#centre = { x: view.centre.x, y: view.centre.y };
+    this.#pixelsPerMetre = clampScale(view.pixelsPerMetre);
+    this.#reportedView = this.#view();
+    this.#updateCamera();
+  }
+
+  /**
    * Shows `shapes` as the preview, over the scene, instead of the previous one; `[]`: none.
    * Outlines follow later scenes.
    */
@@ -599,6 +633,7 @@ export class Viewport {
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
       proposed: this.#proposed.content(),
+      marks: this.#marks.content(),
       referenceLines: this.#referenceLines(),
       slabHandles: this.#slabHandles(),
       plan: this.#planContent,
@@ -654,6 +689,7 @@ export class Viewport {
     this.#underlayFillMaterial.dispose();
     this.#underlayLineMaterial.dispose();
     this.#proposed.dispose();
+    this.#marks.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -1024,7 +1060,28 @@ export class Viewport {
     }
     this.#pointer.draw();
     this.#reportScale();
+    this.#reportView();
     this.#requestRender();
+  }
+
+  /** What the view shows now. */
+  #view(): ViewportCamera {
+    return { centre: { ...this.#centre }, pixelsPerMetre: this.#pixelsPerMetre };
+  }
+
+  /** Reports the view to {@link ViewportOptions.onView} if it changed since last time. */
+  #reportView(): void {
+    const before = this.#reportedView;
+    if (
+      before !== null &&
+      before.pixelsPerMetre === this.#pixelsPerMetre &&
+      before.centre.x === this.#centre.x &&
+      before.centre.y === this.#centre.y
+    ) {
+      return;
+    }
+    this.#reportedView = this.#view();
+    this.#options.onView?.(this.#view());
   }
 
   /** Reports the scale to {@link ViewportOptions.onScale} if it changed since last time. */

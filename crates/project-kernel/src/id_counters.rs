@@ -152,7 +152,7 @@ pub(crate) fn id_prefix(id: &str) -> Option<&str> {
     numbered_id(id).map(|(prefix, _)| prefix)
 }
 
-fn numbered_id(id: &str) -> Option<(&str, u64)> {
+pub(crate) fn numbered_id(id: &str) -> Option<(&str, u64)> {
     let (prefix, digits) = id.rsplit_once('-')?;
     if prefix.is_empty() || digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;

@@ -135,6 +135,17 @@ pub struct ChangeResult {
     pub entries: Vec<ChangeEntry>,
 }
 
+impl ChangeResult {
+    /// Puts `notice` of the command before the notice the result has, e.g. that the change
+    /// aborted a merge.
+    pub(crate) fn add_notice(&mut self, notice: Option<String>) {
+        self.notice = match (notice, self.notice.take()) {
+            (Some(own), Some(other)) => Some(format!("{own} {other}")),
+            (own, other) => own.or(other),
+        };
+    }
+}
+
 /// A Project Entity that a change created, updated or deleted (Change Entry), e.g. one wall
 /// of „Verschieben“.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -194,7 +205,8 @@ impl Orchestrator {
         let (wall, notice) = wall.for_kernel(&self.current_project()?.snapshot);
         let change = ProjectChange::CreateWall(wall);
         let mut result = self.apply(&change)?;
-        result.notice = self.new_walls_notice(&result, notice)?;
+        let notice = self.new_walls_notice(&result, notice)?;
+        result.add_notice(notice);
         Ok(result)
     }
 
@@ -441,7 +453,8 @@ impl Orchestrator {
     }
 
     /// Reloads the project in `folder` after the change with `outcome` and gives its result;
-    /// the message of a blocked change starts with `not_done`.
+    /// the message of a blocked change starts with `not_done`. A change that changed a file
+    /// aborts a merge that runs, and its notice says so.
     fn reloaded(
         &mut self,
         folder: &Path,
@@ -453,6 +466,11 @@ impl Orchestrator {
             project_kernel::ChangeStatus::Accepted => ChangeStatus::Accepted,
             project_kernel::ChangeStatus::Blocked => ChangeStatus::Blocked,
         };
+        let notice = if status == ChangeStatus::Accepted && !outcome.changed_records().is_empty() {
+            self.abort_merge_after_change()
+        } else {
+            None
+        };
         Ok(ChangeResult {
             status,
             report: outcome
@@ -462,7 +480,7 @@ impl Orchestrator {
                 .map(ProjectDiagnostic::from)
                 .collect(),
             message: (status == ChangeStatus::Blocked).then(|| blocked_message(not_done, outcome)),
-            notice: None,
+            notice,
             state,
             entries: outcome.entries().iter().map(ChangeEntry::from).collect(),
         })

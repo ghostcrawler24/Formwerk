@@ -30,7 +30,10 @@ pub enum OrchestratorError {
     /// Version control failed. A project created before stays on disk, but is not open; a
     /// Model Commit was not made.
     VersionControl { message: String },
-    /// A Model Commit needs a message; an empty one or one of only spaces was given.
+    /// A file of the project folder the orchestrator handles itself, e.g. a Provenance Log
+    /// kept over „Verwerfen“, could not be read or written; `message` says which.
+    ProjectFile { message: String },
+    /// A Model Commit needs a title; an empty one or one of only spaces was given.
     EmptyCommitMessage,
     /// The project has Validation Errors, so no Model Commit was made.
     CommitBlocked {
@@ -60,6 +63,9 @@ pub enum OrchestratorError {
     /// An operation of the AI, e.g. on the accounts of the providers (#218), did not take
     /// place; `message` says why.
     Ai { message: String },
+    /// A merge of Model Branches (#363) did not start, take the answer or finish; `message`
+    /// says why. Nothing was written.
+    Merge { message: String },
 }
 
 impl fmt::Display for OrchestratorError {
@@ -88,11 +94,11 @@ impl fmt::Display for OrchestratorError {
                 missing_verb(missing_records)
             ),
             Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
-            Self::ProjectKernel { message } | Self::VersionControl { message } => {
-                formatter.write_str(message)
-            }
+            Self::ProjectKernel { message }
+            | Self::VersionControl { message }
+            | Self::ProjectFile { message } => formatter.write_str(message),
             Self::EmptyCommitMessage => {
-                formatter.write_str("Ein Model Commit braucht eine Nachricht.")
+                formatter.write_str("Ein Model Commit braucht einen Titel.")
             }
             Self::CommitBlocked { error_count } => write!(
                 formatter,
@@ -116,7 +122,7 @@ impl fmt::Display for OrchestratorError {
             ),
             Self::NoCopies => formatter.write_str("Multiplizieren braucht mindestens eine Kopie."),
             Self::EmptyClipboard => formatter.write_str("Die Zwischenablage ist leer."),
-            Self::Ai { message } => formatter.write_str(message),
+            Self::Ai { message } | Self::Merge { message } => formatter.write_str(message),
         }
     }
 }

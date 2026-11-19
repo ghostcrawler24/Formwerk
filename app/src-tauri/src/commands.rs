@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
     AiProviderInfo, AiUsage,
@@ -23,6 +24,10 @@ use application_orchestrator::{
     Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+};
+use application_orchestrator::{
+    HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
+    ModelBranch, SwitchChoice,
 };
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
@@ -292,12 +297,117 @@ backend_commands! {
     fn join_corners(wall_ids: Vec<String>) -> Result<ChangeResult, ErrorMessage>
         => join_corners(&wall_ids);
 
-    /// Makes a Model Commit of the open project with the user's `message`: it records
-    /// everything in the project folder that `.gitignore` does not exclude, with the author
-    /// from the Git configuration. Nothing is committed if the message is empty, the project
+    /// Makes a Model Commit of the open project with the user's `title` and `description`
+    /// (may be empty): it records everything in the project folder that `.gitignore` does
+    /// not exclude, with the author from the Git configuration. Nothing is committed if the title is empty, the project
     /// has Validation Errors, nothing changed since the last Model Commit („Keine Änderungen“)
     /// or the author is missing; the message says which.
-    fn model_commit(message: String) -> Result<ModelCommit, ErrorMessage> => model_commit(&message);
+    fn model_commit(title: String, description: String) -> Result<ModelCommit, ErrorMessage> => model_commit(&title, &description);
+
+    /// The Working Changes of the open project (#357): what changed in the project folder
+    /// since the last commit of the current branch, also by hand, as the Change Summary of the
+    /// Project Kernel, one entry per component (Storey, CAD Attribute …) with its changed
+    /// parameters before and after (a missing field is a state of its own, not `null`), its
+    /// host, the subblocks deleted with it and the kernel's check. Before the first commit
+    /// everything is created. It changes nothing. An error without an open project or if the
+    /// folder or the last commit could not be read.
+    fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
+
+    /// The Model Branches of the open project (#360), sorted by name, the current one marked;
+    /// before the first Model Commit only `main` without a commit.
+    fn branches() -> Result<Vec<ModelBranch>, ErrorMessage> => branches();
+
+    /// „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
+    /// branch and makes it the current one; the Working Changes and Undo Steps come along.
+    /// Answers with the Model Branches after it. Nothing is created if the name breaks a rule
+    /// of Git or exists already (the message says which), or before the first Model Commit.
+    fn create_branch(name: String) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => create_branch(&name);
+
+    /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
+    /// history and makes it the current one, loading the project from that commit as
+    /// `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
+    /// created if the name breaks a rule of Git or exists already (the message says which), and
+    /// nothing stays created if the switch does not take place.
+    fn create_branch_at(name: String, commit_id: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => create_branch_at(&name, &commit_id, choice);
+
+    /// The history of the open project (#362): the Model Commits of every branch in
+    /// topological order, newer ones first, with parents, title, description, Validation
+    /// Warnings, author, time (seconds since 1970) and the names of the branches at them.
+    /// `limit` commits after the first `offset` ones; empty after the last page. It changes
+    /// nothing.
+    fn history(offset: u32, limit: u32) -> Result<Vec<HistoryCommit>, ErrorMessage>
+        => history(offset, limit);
+
+    /// „Wechseln“ (#360): makes `name` the current branch and loads the project again from
+    /// its last commit, as opening does: the Undo Steps are empty, an open AI Change Set
+    /// lapses with „Branch gewechselt“, the Zwischenablage stays. Working Changes block it
+    /// (the message says so) unless `choice` says what to do with them (#361): `commit` makes
+    /// a Model Commit first (a failing one cancels the switch), `discard` puts the folder back
+    /// to the last commit, new files included, but not `.cache/`. Answers with the state of
+    /// the project on the other branch.
+    fn switch_branch(name: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => switch_branch(&name, choice);
+
+    /// „Löschen“ (#361): deletes the branch `name`, never the current one or `main` (the
+    /// message says so). Answers with the Model Branches after it.
+    fn delete_branch(name: String) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => delete_branch(&name);
+
+    /// How many commits of the branch `name` stand in no other branch (#361): the ones that
+    /// are lost if it is deleted, for the question before.
+    fn unmerged_commits(name: String) -> Result<u32, ErrorMessage> => unmerged_commits(&name);
+
+    /// „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
+    /// one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
+    /// already, a branch without a commit the current one lacks („nichts zu mergen“) and two
+    /// branches without a common state refuse it; nothing is written until the finish.
+    fn merge_start(source: String) -> Result<MergeState, ErrorMessage> => merge_start(&source);
+
+    /// The merge that runs (#363), `null` without one.
+    fn merge_state() -> Result<Option<MergeState>, ErrorMessage> => merge_state();
+
+    /// Answers the entry `key` of the merge (#363): `keep` or `revert` in step 1, `take` or
+    /// `skip` in step 2, which waits for step 1. A changed step 1 measures step 2 anew.
+    fn merge_answer(key: String, answer: MergeAnswer) -> Result<MergeState, ErrorMessage>
+        => merge_answer(&key, answer);
+
+    /// „Alle behalten“ (#363): every open entry of step 1 is kept.
+    fn merge_keep_all() -> Result<MergeState, ErrorMessage> => merge_keep_all();
+
+    /// „Alle ohne Widerspruch übernehmen“ (#363): every open entry of step 2 without a
+    /// contradiction is taken, once step 1 is done.
+    fn merge_take_all_without_conflict() -> Result<MergeState, ErrorMessage>
+        => merge_take_all_without_conflict();
+
+    /// „Einpassen“, „Verschieben…“ or „Weglassen“ in the result of the merge (#369): repairs
+    /// the component `entity_id` with its Validation Error and answers with the merge.
+    fn merge_fix(entity_id: String, fix: MergeFix) -> Result<MergeState, ErrorMessage>
+        => merge_fix(&entity_id, fix);
+
+    /// „Merge abschließen“ (#363): writes the result, makes the merge commit „Merge <Quelle>
+    /// in <Ziel>“ with both branches as parents and loads the project again, as switching does
+    /// (the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“).
+    /// Refused while a step is open, the result has a Validation Error, the folder has Working
+    /// Changes or the current branch moved; nothing is written then.
+    fn merge_finish() -> Result<ProjectState, ErrorMessage> => merge_finish();
+
+    /// „Abbrechen“ (#363): forgets the merge that runs; nothing was written.
+    fn merge_abort() => merge_abort();
+
+    /// The floor plans of the Storey `storey_id` in the merge that runs (#368): target and
+    /// incoming branch after the answers so far, the result once both steps are done, each
+    /// with the mark of every component against the common state. Without a merge or with an
+    /// unknown Storey an error.
+    fn merge_scene(storey_id: String) -> Result<MergeScenes, ErrorMessage>
+        => merge_scene(&storey_id);
+
+    /// The 3D view of the side `side` of the merge that runs (#379): all Storeys of its state
+    /// after the answers so far, with the same marks as its floor plans; `null` for the result
+    /// while a step is open. Without a merge an error.
+    fn merge_model_scene(side: MergeSceneSide) -> Result<Option<MergeModelScene>, ErrorMessage>
+        => merge_model_scene(side);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID
@@ -503,8 +613,8 @@ backend_commands! {
     /// `right`), with the parameters `window.parameters` of its Main Node, e.g. the
     /// Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
     /// lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
-    /// „Fenster anlegen“ and writes `objects/<wall>/<window>.json`; one reaching beyond the
-    /// wall only has a warning. One over another opening of the wall is `blocked`, nothing is
+    /// „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One reaching beyond the
+    /// wall or over another opening of it is `blocked` (ADR 0016), nothing is
     /// written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
     /// there is no open project, the host is no wall, a parameter is unknown or of the wrong
     /// kind, or the project folder could not be read or written.
@@ -513,9 +623,9 @@ backend_commands! {
 
     /// „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
     /// walls (`centerDistance`, metres from the start of the axis), in one change; only the
-    /// centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“; one
-    /// reaching beyond its wall only has a warning. An overlap with another opening is
-    /// `blocked`, nothing is written, and `message` reads „Die Öffnung wurde nicht
+    /// centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“. An
+    /// opening reaching beyond its wall or overlapping another one is `blocked` (ADR 0016),
+    /// unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
     /// verschoben: …“. An ID that is no window or door, a centre that is not finite and no
     /// move at all are an error with the kernel's text.
     fn move_openings(moves: Vec<OpeningMove>) -> Result<ChangeResult, ErrorMessage>
@@ -525,8 +635,8 @@ backend_commands! {
     /// `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
     /// from the original to the first copy; negative towards the start of the axis). Each copy
     /// gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
-    /// Step „Öffnung multiplizieren“, a copy reaching beyond its wall only has a warning. A copy
-    /// that overlaps another opening is `blocked`, nothing is written, and `message` reads „Die
+    /// Step „Öffnung multiplizieren“. A copy reaching beyond its wall or overlapping another
+    /// opening is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
     /// Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
     /// and a distance that is not finite are an error with the kernel's text.
     fn multiply_opening(multiply_opening: MultiplyOpening) -> Result<ChangeResult, ErrorMessage>
@@ -536,8 +646,8 @@ backend_commands! {
     /// `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
     /// axis); it keeps ID and values, its file goes into the folder of the new wall, and a
     /// wall running the other way swaps the sides so that outside stays outside. Accepted, it
-    /// is the Undo Step „Öffnung in andere Wand verschieben“; one reaching beyond the wall
-    /// only has a warning. An overlap with another opening is `blocked`, nothing is written,
+    /// is the Undo Step „Öffnung in andere Wand verschieben“. One reaching beyond the wall or
+    /// overlapping another opening is `blocked` (ADR 0016), nothing is written,
     /// and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
     /// that is no window or door, a host that is no wall and a centre that is not finite are an
     /// error with the kernel's text.
@@ -560,8 +670,8 @@ backend_commands! {
     /// parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
     /// the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
     /// `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
-    /// `objects/<wall>/<door>.json`; one reaching beyond the wall only has a warning. One over
-    /// another opening of the wall is `blocked`, nothing is written, and `message` reads „Die
+    /// `objects/<wall>/<door>.json`. One reaching beyond the wall or over another opening of
+    /// it is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
     /// Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
     /// wall, a parameter is unknown or of the wrong kind, or the project folder could not be
     /// read or written.

@@ -301,6 +301,13 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
     assert_eq!(
         diagnostic_tuples(&report),
         [
+            // The column is named `shared` on purpose, which is no `column-` ID (#356).
+            (
+                Error,
+                Some(Path::new("objects/shared/object.json")),
+                Some("shared"),
+                "3D Object id shared must begin with column- like every column"
+            ),
             (
                 Error,
                 Some(Path::new("storeys.json")),
@@ -468,13 +475,13 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
         diagnostic_tuples(&report),
         [
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall length 1"
             ),
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall height 1"
@@ -760,13 +767,13 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
         diagnostic_tuples(&report),
         [
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall length 1"
             ),
             (
-                ValidationSeverity::Warning,
+                ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
                 "window opening window-001 extends beyond host wall height 1"

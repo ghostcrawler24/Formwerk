@@ -3,6 +3,11 @@ import { expect, test } from "vitest";
 import type {
   ChangeResult,
   ErrorMessage,
+  HistoryCommit,
+  MergeModelScene,
+  MergeScene,
+  MergeScenes,
+  ModelBranch,
   ProjectState,
   Result,
   SceneOpening,
@@ -43,8 +48,14 @@ const GOLDEN_FILES = import.meta.glob<GoldenFile>("./parity/*.json", {
   import: "default",
 });
 
-/** A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`. */
-type Played = (...args: unknown[]) => Promise<Result<ChangeResult | null, ErrorMessage>>;
+/**
+ * A method of the mock the Golden Files call, with any arguments; „Kopieren“ answers `null`,
+ * `modelCommit` and `workingChanges` with their own data (#357), the Model Branches with
+ * theirs and `switchBranch` with a project state (#360); `deleteBranch` answers with the Model
+ * Branches, `unmergedCommits` with a number (#361), the merge with its state, finishing it with
+ * a project state (#363).
+ */
+type Played = (...args: unknown[]) => Promise<Result<unknown, ErrorMessage>>;
 
 /**
  * What `backend`, a mock without any project, answers to the calls of `golden` after creating
@@ -54,9 +65,39 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
   const start = answerView(await backend.createProject(`/parity/${golden.folder}`), stateView);
   const steps: GoldenStep[] = [];
   for (const { call, args } of golden.steps) {
-    const method = (backend as unknown as Record<string, Played>)[call].bind(backend);
-    // „Kopieren“ (#325) answers without a change.
-    const view = (data: ChangeResult | null) => (data === null ? null : changeView(data));
+    const called = (backend as unknown as Record<string, Played>)[call].bind(backend);
+    // Aborting a merge (#363) answers nothing, the core's command `null`.
+    const method: Played =
+      call === "mergeAbort"
+        ? async (...args) => {
+            await called(...args);
+            return { status: "ok", data: null };
+          }
+        : called;
+    // „Kopieren“ (#325) answers without a change; a Model Commit by whether it was made, as
+    // its ID differs, and the Working Changes as they are (#357); the Model Branches without
+    // the IDs of their commits, switching with the state of the project (#360); the merge as
+    // it is, finishing it with the state of the project (#363), its floor plans by their marks
+    // (#368), its 3D views likewise (#379).
+    const view = (data: unknown) =>
+      call === "modelCommit"
+        ? null
+        : call === "branches" || call === "createBranch" || call === "deleteBranch"
+          ? branchesView(data as ModelBranch[])
+          : call === "history"
+            ? historyView(data as HistoryCommit[])
+            : call === "switchBranch" || call === "mergeFinish"
+              ? stateView(data as ProjectState)
+              : call === "mergeScene"
+                ? mergeScenesView(data as MergeScenes)
+                : call === "mergeModelScene"
+                  ? mergeModelSceneView(data as MergeModelScene | null)
+                  : call === "workingChanges" ||
+                    call === "unmergedCommits" ||
+                    call.startsWith("merge") ||
+                    data === null
+                ? data
+                : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
@@ -222,6 +263,65 @@ function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unkno
   return result.status === "ok"
     ? { status: "ok", data: view(result.data) }
     : { status: "error", error: { message: result.error.message } };
+}
+
+/** The floor plans of a merge (#368) as the Golden Files hold them: the marks of each state. */
+function mergeScenesView({ target, incoming, result }: MergeScenes): unknown {
+  return {
+    target: mergeSceneView(target),
+    incoming: mergeSceneView(incoming),
+    result: result === null ? null : mergeSceneView(result),
+  };
+}
+
+/**
+ * A floor plan of a merge: its marks and which components it draws (walls and openings by ID,
+ * what it deleted from the common state by ID, #354), not their meshes.
+ */
+function mergeSceneView({ scene, deletedMeshes, marks }: MergeScene): unknown {
+  return {
+    marks,
+    walls: scene.walls.map(({ entityId }) => entityId),
+    openings: (scene.openings ?? []).map(({ entityId }) => entityId),
+    deleted: [...new Set(deletedMeshes.map(({ entityId }) => entityId))].sort(),
+  };
+}
+
+/**
+ * The 3D view of a side of a merge (#379) as the Golden Files hold it: its marks and which
+ * components it shows and draws from the common state, each by ID and sorted, not their meshes.
+ */
+function mergeModelSceneView(scene: MergeModelScene | null): unknown {
+  const ids = (meshes: readonly { entityId: string }[]) =>
+    [...new Set(meshes.map(({ entityId }) => entityId))].sort();
+  return scene === null
+    ? null
+    : {
+        marks: scene.marks,
+        components: ids(scene.scene.meshes),
+        deleted: ids(scene.deletedMeshes),
+      };
+}
+
+/** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */
+function branchesView(branches: ModelBranch[]): unknown {
+  return branches.map(({ name, commitId, current }) => ({
+    name,
+    hasCommit: commitId !== null,
+    current,
+  }));
+}
+
+/** The history as the Golden Files hold it: no IDs and times, the parents as their number. */
+function historyView(commits: HistoryCommit[]): unknown {
+  return commits.map(({ title, description, warnings, author, parents, branches }) => ({
+    title,
+    description,
+    warnings,
+    author,
+    parents: parents.length,
+    branches,
+  }));
 }
 
 /** What the mock must answer of a change like the core. */

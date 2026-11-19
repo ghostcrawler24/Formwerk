@@ -25,8 +25,8 @@ impl Orchestrator {
     /// shows as a rename. A wall running the other way swaps the sides, so that outside stays
     /// outside. One Undo Step; undoing brings the old path back.
     ///
-    /// An opening that reaches beyond its new wall is accepted with a Validation Warning; an
-    /// overlap with another opening is a result with [`crate::ChangeStatus::Blocked`] („Die
+    /// An opening that reaches beyond its new wall or overlaps another opening of it is a new
+    /// Validation Error (ADR 0016) and a result with [`crate::ChangeStatus::Blocked`] („Die
     /// Öffnung wurde nicht in die andere Wand verschoben: …“). An error means there is no open
     /// project, the ID names no window or door, the host no wall, the centre is not finite, or
     /// the kernel could not read or write the project folder.

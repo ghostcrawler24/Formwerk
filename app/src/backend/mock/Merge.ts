@@ -1,0 +1,1198 @@
+/*
+ * The merge of the mock (#363), like the merge model of the kernel (`project-kernel`,
+ * `merge/`, after the prototype `merge-kernel`, ADR 0016): the entries of step 1 (the changes
+ * of the target since the common state) and of step 2 (the changes of the incoming branch,
+ * measured against the target after step 1), the answers and the result. The mock has no
+ * Project Records, so it compares the record-like values of its states (see `mockRecords` in
+ * `WorkingChanges.ts`): a wall with its axis, height and thickness, an opening with the
+ * kernel's paths as near as the scene allows; other components compare as a whole. The result
+ * is a state of the mock: each component as the side its record comes from has it, a wall
+ * changed by both sides with the values of both. A deletion against a change (#366) is one
+ * question at the topmost deleted component; the mock has no joins to bring back.
+ * The repairs of the result (#369: fit, move, omit) apply to that state after each new
+ * derivation, like `outcome.rs`.
+ *
+ * A new component of the incoming branch whose ID the target created with another record gets
+ * the next number of its prefix at the start (#367), with its references and its folder: the
+ * mock renames it in the state of the incoming branch.
+ */
+
+import type {
+  JsonValue,
+  MergeAnswer,
+  MergeAppliedFix,
+  MergeEntry,
+  MergeEntryStatus,
+  MergeFix,
+  MergeMark,
+  MergeModelScene,
+  MergeResultEntry,
+  MergeScene,
+  MergeSceneSide,
+  MergeScenes,
+  MergeState,
+  ParameterConflict,
+  ParameterState,
+  SceneWall,
+  AllStoreysScene,
+  StoreyScene,
+} from "../bindings";
+import { roundCoordinate } from "../../plan/WallPlan";
+import { fittedOpening } from "./changes/FitOpenings";
+import type { MockProjectState } from "./MockProject";
+import { findOpening } from "./OpeningSettings";
+import { openingEnds } from "./Openings";
+import { derivedState, rebuiltMesh } from "./Scene";
+import {
+  mockRecords,
+  namedParameter,
+  parameterChanges,
+  sameJson,
+  type MockRecord,
+} from "./WorkingChanges";
+
+/** The three states of a merge: the common one, the target (current branch), the incoming. */
+export interface MockMergeSides {
+  readonly base: MockProjectState;
+  readonly target: MockProjectState;
+  readonly incoming: MockProjectState;
+}
+
+type Origin = keyof MockMergeSides;
+
+/** A 3D Object of a side, with the side whose state has it. */
+interface SideRecord {
+  readonly record: MockRecord;
+  readonly origin: Origin;
+}
+
+type Records = Map<string, SideRecord>;
+
+/** The state a view of a merge shows, with the marks of its components (#368, #379). */
+interface MarkedState {
+  readonly state: MockProjectState;
+  readonly marks: MergeMark[];
+}
+
+/** An entry before its status, with the hosts of its component. */
+interface RawEntry {
+  entry: MergeEntry;
+  ancestors: string[];
+  depth: number;
+}
+
+/** No Undo Steps, for a state that only gives its diagnostics. */
+const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
+
+/** The core's message for an answer of step 2 before step 1 is done. */
+export const STEP_ONE_FIRST = "Erst Schritt 1 abschließen.";
+
+/** Between the key of an entry and the path of a contradiction in the key of an answer (#365). */
+const PARAMETER = "|";
+
+/** The core's message while a step is open, for the finish and for a repair. */
+export const NOT_DONE =
+  "Der Merge lässt sich erst abschließen, wenn Schritt 1 und Schritt 2 fertig sind.";
+
+/** The result before its repairs: its state and the components with an error in it. */
+interface Unfixed {
+  readonly state: MockProjectState;
+  readonly ids: ReadonlySet<string>;
+  readonly errors: ReadonlySet<string>;
+}
+
+/** A component of the incoming branch the merge gave a new ID, like `Renumbering` (#367). */
+export interface MockRenumbering {
+  readonly from: string;
+  readonly to: string;
+  readonly branch: string;
+}
+
+/** The fields of the scene data of the mock that name a 3D Object. */
+const REFERENCE_KEYS: ReadonlySet<string> = new Set(["entityId", "entityIds", "hostId", "wallId"]);
+
+/** A merge of the incoming branch `source` into the current branch `target`. */
+export class MockMerge {
+  readonly #sides: MockMergeSides;
+  readonly #records: Record<Origin, Records>;
+  /** The answers, `t:<key>` for step 1, `i:<key>` for step 2. */
+  readonly #answers = new Map<string, MergeAnswer>();
+  /** The repairs of the result by component, in the order given (#369). */
+  #fixes: MergeAppliedFix[] = [];
+  /** What the last answer or repair dropped. */
+  #notes: string[] = [];
+  /** The new components of the incoming branch renumbered at the start (#367). */
+  readonly renumbered: readonly MockRenumbering[];
+
+  /**
+   * The merge of `sides`; `counters` are the highest numbers both branches gave out, by ID
+   * prefix, like their `id-counters.json`.
+   */
+  constructor(
+    readonly source: string,
+    readonly target: string,
+    readonly sourceCommit: string,
+    readonly targetCommit: string,
+    sides: MockMergeSides,
+    counters: ReadonlyMap<string, number> = new Map(),
+  ) {
+    const records = {
+      base: objects(sides.base, "base"),
+      target: objects(sides.target, "target"),
+      incoming: objects(sides.incoming, "incoming"),
+    };
+    const renamed = renumbering(records.base, records.target, records.incoming, counters);
+    this.renumbered = [...renamed].map(([from, to]) => ({ from, to, branch: source }));
+    this.#sides = { ...sides, incoming: renamedState(sides.incoming, renamed) };
+    this.#records = { ...records, incoming: objects(this.#sides.incoming, "incoming") };
+  }
+
+  /** Both steps and, once they are done, the result, like `MergeSession::state`. */
+  state(): MergeState {
+    const { state } = this.#derive();
+    return state;
+  }
+
+  /**
+   * Answers the entry `key`, a contradiction per parameter under `<key>|<path>` with `target` or
+   * `incoming` (#365); the core's message if it refuses, `null` otherwise.
+   */
+  answer(key: string, answer: MergeAnswer): string | null {
+    const state = this.state();
+    const stepOne = answer === "keep" || answer === "revert";
+    if (!stepOne && !state.step1Done) {
+      return STEP_ONE_FIRST;
+    }
+    const split = key.indexOf(PARAMETER);
+    const entryKey = split < 0 ? key : key.slice(0, split);
+    const path = split < 0 ? null : key.slice(split + 1);
+    const unknown = `Einen Eintrag „${key}“ gibt es in diesem Merge nicht.`;
+    const entry = (stepOne ? state.step1 : state.step2).find((candidate) => candidate.key === entryKey);
+    if (entry === undefined) {
+      return unknown;
+    }
+    if (entry.status.status === "locked" || entry.status.status === "dropped") {
+      const blocker = entry.status.status === "locked" ? entry.status.blocker : entry.status.host;
+      return `${entry.entityId} kommt erst nach ${blocker}.`;
+    }
+    const perParameter = answer === "target" || answer === "incoming";
+    if (path === null && !perParameter && entry.conflicts.length > 0) {
+      return `${entry.entityId} hat einen Widerspruch: pro Parameter „wie Ziel“ oder „wie hereinkommend“ wählen.`;
+    }
+    if (
+      (path === null) === perParameter ||
+      (path !== null && !entry.conflicts.some((conflict) => conflict.path === path))
+    ) {
+      return unknown;
+    }
+    this.#answers.set(`${stepOne ? "t:" : "i:"}${key}`, answer);
+    if (stepOne) {
+      this.#dropStaleStep2Answers();
+    }
+    this.#dropStaleFixes();
+    return null;
+  }
+
+  /** „Alle behalten“: every open entry of step 1 is kept. */
+  keepAll(): void {
+    for (const entry of this.state().step1) {
+      if (!decided(entry)) {
+        this.#answers.set(`t:${entry.key}`, "keep");
+      }
+    }
+    this.#dropStaleStep2Answers();
+    this.#dropStaleFixes();
+  }
+
+  /** „Alle ohne Widerspruch übernehmen“, once step 1 is done. */
+  takeAllWithoutConflict(): void {
+    const { state } = this.#derive();
+    if (!state.step1Done) {
+      return;
+    }
+    for (const entry of state.step2) {
+      if (!decided(entry) && entry.conflicts.length === 0 && entry.against.length === 0) {
+        this.#answers.set(`i:${entry.key}`, "take");
+      }
+    }
+    this.#dropStaleFixes();
+  }
+
+  /**
+   * „Einpassen“, „Verschieben…“ or „Weglassen“ of the component `entityId` with an error in
+   * the result, in place of an earlier repair of it, like `MergeSession::fix`; the core's
+   * message if it is refused, `null` otherwise.
+   */
+  fix(entityId: string, fix: MergeFix): string | null {
+    const { unfixed } = this.#derive();
+    if (unfixed === null) {
+      return NOT_DONE;
+    }
+    if (!unfixed.ids.has(entityId) || !unfixed.errors.has(entityId)) {
+      return `${entityId} hat im Ergebnis keinen Fehler.`;
+    }
+    const fixed = withFix(unfixed.state, entityId, fix);
+    if (typeof fixed === "string") {
+      return `${entityId} lässt sich so nicht nachbessern: ${fixed}`;
+    }
+    this.#fixes = [...this.#fixes.filter((other) => other.entityId !== entityId), { entityId, fix }];
+    this.#notes = [];
+    return null;
+  }
+
+  /** The state of the mock the result makes; `null` while a step is open. */
+  result(): MockProjectState | null {
+    const derived = this.#derive();
+    return derived.result;
+  }
+
+  /**
+   * The floor plans of the Storey `storeyId` (#368), like `Orchestrator::merge_scene`: the
+   * target with every entry of step 1 taken back or dropped as in the common state again, the
+   * incoming branch likewise with the entries of step 2 not taken or dropped (once step 1 is
+   * done), the result once both steps are done; each with the marks of its components against
+   * the common state, and what it deleted drawn from the common state. The core's message for
+   * an unknown Storey.
+   */
+  scenes(storeyId: string): MergeScenes | string {
+    if (!this.#sides.base.project.storeys.some(({ id }) => id === storeyId)) {
+      return `Einen Storey „${storeyId}“ gibt es nicht.`;
+    }
+    const common = sceneOf(this.#sides.base, storeyId);
+    const side = ({ state, marks }: MarkedState) =>
+      sideScene(sceneOf(state, storeyId), common, marks);
+    const result = this.#marked("result");
+    return {
+      target: side(this.#marked("target")!),
+      incoming: side(this.#marked("incoming")!),
+      result: result === null ? null : side(result),
+    };
+  }
+
+  /**
+   * The 3D view of the side `side` (#379), like `Orchestrator::merge_model_scene`: all
+   * Storeys of the state of {@link scenes} with the same marks, what it deleted drawn from
+   * the common state; `null` for the result while a step is open. The mock's 3D scene has the
+   * walls and openings of its floor plans, nothing else.
+   */
+  modelScene(side: MergeSceneSide): MergeModelScene | null {
+    const marked = this.#marked(side);
+    if (marked === null) {
+      return null;
+    }
+    const scene = modelSceneOf(marked.state);
+    const common = modelSceneOf(this.#sides.base);
+    const shown = new Set([...scene.meshes, ...common.meshes].map(({ entityId }) => entityId));
+    const marks = marked.marks.filter(({ entityId }) => shown.has(entityId));
+    const deleted = new Set(
+      marks.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId),
+    );
+    return {
+      scene,
+      deletedMeshes: common.meshes.filter(({ entityId }) => deleted.has(entityId)),
+      marks,
+    };
+  }
+
+  /**
+   * The state the views of the side `side` show, with the marks of its components against
+   * the common state: the target with every entry of step 1 taken back or dropped as in the
+   * common state again, the incoming branch likewise with the entries of step 2 not taken or
+   * dropped (once step 1 is done), the result once both steps are done; `null` before.
+   */
+  #marked(side: MergeSceneSide): MarkedState | null {
+    const { base, target, incoming } = this.#records;
+    const { state, result } = this.#derive();
+    const marked = (
+      shownState: MockProjectState,
+      records: Records,
+      items: readonly MergeEntry[],
+    ): MarkedState => {
+      const confirmed = new Set(
+        items
+          .filter(({ status }) => status.status === "decided" && ["keep", "take"].includes(status.answer))
+          .flatMap((entry) => entry.shown),
+      );
+      const marks = [...new Set([...base.keys(), ...records.keys()])]
+        .sort(order)
+        .flatMap((id): MergeMark[] => {
+          const old = base.get(id);
+          const now = records.get(id);
+          const change =
+            old === undefined ? "created" : now === undefined ? "deleted" : same(old, now) ? null : "updated";
+          return change === null ? [] : [{ entityId: id, change, confirmed: confirmed.has(id) }];
+        });
+      return { state: shownState, marks };
+    };
+    if (side === "target") {
+      const afterStep1 = targetAfterStep1(base, target, state.step1);
+      return marked(resultState(this.#sides, target, afterStep1), afterStep1, state.step1);
+    }
+    if (side === "incoming") {
+      const step2 = state.step1Done ? state.step2 : [];
+      const notTaken = notTakenAsIn(base, incoming, step2);
+      return marked(
+        resultState({ ...this.#sides, target: this.#sides.incoming }, incoming, notTaken),
+        notTaken,
+        step2,
+      );
+    }
+    return result === null || state.result === null
+      ? null
+      : {
+          state: result,
+          marks: state.result.entries.flatMap(({ entityId, operation }): MergeMark[] =>
+            operation === "unchanged" ? [] : [{ entityId, change: operation, confirmed: false }],
+          ),
+        };
+  }
+
+  /** Drops, with a note, the repairs whose component has no error or is gone; see `fix`. */
+  #dropStaleFixes(): void {
+    this.#notes = [];
+    const { unfixed } = this.#derive();
+    if (unfixed === null) {
+      return;
+    }
+    const notes: string[] = [];
+    this.#fixes = this.#fixes.filter(({ entityId: id, fix }) => {
+      const why = !unfixed.ids.has(id)
+        ? "fehlt im Ergebnis"
+        : !unfixed.errors.has(id)
+          ? "hat im Ergebnis keinen Fehler mehr"
+          : null;
+      if (why !== null) {
+        notes.push(`„${FIX_LABELS[fix.kind]}“ an ${id} entfällt: ${id} ${why}.`);
+      }
+      return why === null;
+    });
+    this.#notes = notes;
+  }
+
+  /** Drops the answers of step 2 whose entry or contradiction the changed step 1 took away. */
+  #dropStaleStep2Answers(): void {
+    const keys = new Set(
+      this.state().step2.flatMap((entry) => [
+        `i:${entry.key}`,
+        ...entry.conflicts.map((conflict) => `i:${entry.key}${PARAMETER}${conflict.path}`),
+      ]),
+    );
+    for (const key of [...this.#answers.keys()]) {
+      if (key.startsWith("i:") && !keys.has(key)) {
+        this.#answers.delete(key);
+      }
+    }
+  }
+
+  #derive(): {
+    state: MergeState;
+    result: MockProjectState | null;
+    unfixed: Unfixed | null;
+  } {
+    const { base, target, incoming } = this.#records;
+    const step1 = withStatus(sideEntries(base, target), this.#answers, "t:", removesInStep1);
+    const afterStep1 = targetAfterStep1(base, target, step1);
+    const entries = incomingEntries(base, afterStep1, incoming);
+    const step2 = withStatus(entries, this.#answers, "i:", removesInStep2).map((entry) => {
+      const renumbering = this.renumbered.find(({ to }) => to === entry.entityId);
+      return renumbering === undefined ? entry : { ...entry, renamedFrom: renumbering.from };
+    });
+    const step1Done = step1.every(decided);
+    const step2Done = step1Done && step2.every(decided);
+    let result: MockProjectState | null = null;
+    let view: MergeState["result"] = null;
+    let unfixed: Unfixed | null = null;
+    if (step2Done) {
+      const records = resultRecords(base, afterStep1, incoming, step2);
+      const unfixedState = resultState(this.#sides, target, records);
+      unfixed = {
+        state: unfixedState,
+        ids: new Set(mockRecords(unfixedState).keys()),
+        errors: errorsOf(unfixedState),
+      };
+      let fixedState: MockProjectState = unfixedState;
+      const fixes: MergeAppliedFix[] = [];
+      for (const applied of this.#fixes) {
+        const fixed: MockProjectState | string = unfixed.errors.has(applied.entityId)
+          ? withFix(fixedState, applied.entityId, applied.fix)
+          : "no error";
+        if (typeof fixed !== "string") {
+          fixedState = fixed;
+          fixes.push(applied);
+        }
+      }
+      result = fixedState;
+      // A repaired result compares by its own records, like the kernel's records of it.
+      const resultRecordsOf: Map<string, ResultRecord> =
+        fixes.length === 0 ? records : objects(fixedState, "target");
+      const shown = new Set([...step1, ...step2].flatMap((entry) => entry.shown));
+      // Checked like the kernel checks the project after a change.
+      const report = derivedState(fixedState, new Map(), "all", NO_HISTORY).diagnostics;
+      const errors = errorsOf(fixedState);
+      view = {
+        entries: [...shown].sort(order).flatMap((id) => resultEntry(id, base, resultRecordsOf)),
+        report,
+        canFinish: !report.some(({ severity }) => severity === "error"),
+        fixes,
+        fixable: [...errors]
+          .filter((id) => mockRecords(fixedState).get(id)?.hostId != null)
+          .sort(order),
+      };
+    }
+    return {
+      state: {
+        source: this.source,
+        target: this.target,
+        step1,
+        step2,
+        step1Done,
+        step2Done,
+        result: view,
+        notes: [...this.#notes],
+      },
+      result,
+      unfixed,
+    };
+  }
+}
+
+/** The scene of the Storey `storeyId` in `state`, as the mock draws it. */
+function sceneOf(state: MockProjectState, storeyId: string): StoreyScene {
+  return derivedState(state, new Map(), "all", NO_HISTORY).scenes.find(
+    (scene) => scene.storeyId === storeyId,
+  )!;
+}
+
+/** All Storeys of `state` for the 3D view (#379). */
+function modelSceneOf(state: MockProjectState): AllStoreysScene {
+  return derivedState(state, new Map(), "all", NO_HISTORY).allStoreysScene;
+}
+
+/** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */
+function sideScene(scene: StoreyScene, common: StoreyScene, marks: MergeMark[]): MergeScene {
+  const ids = (of: StoreyScene) => [
+    ...of.meshes.map(({ entityId }) => entityId),
+    ...of.walls.map(({ entityId }) => entityId),
+  ];
+  const onStorey = new Set([...ids(scene), ...ids(common)]);
+  const shown = marks.filter(({ entityId }) => onStorey.has(entityId));
+  const deleted = new Set(
+    shown.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId),
+  );
+  return {
+    scene,
+    deletedMeshes: common.meshes.filter(({ entityId }) => deleted.has(entityId)),
+    deletedOutlines: common.outlines.filter(({ entityId }) => deleted.has(entityId)),
+    marks: shown,
+  };
+}
+
+/**
+ * `side` with every component of an entry of step 2 not taken or dropped as in the common
+ * state `base` again, or gone if it is new.
+ */
+function notTakenAsIn(base: Records, side: Records, step2: readonly MergeEntry[]): Records {
+  const records = new Map(side);
+  for (const entry of step2) {
+    if (answerOf(entry) !== "skip" && entry.status.status !== "dropped") {
+      continue;
+    }
+    for (const id of entry.shown) {
+      const old = base.get(id);
+      if (old === undefined) {
+        records.delete(id);
+      } else {
+        records.set(id, old);
+      }
+    }
+  }
+  return records;
+}
+
+/** The names of the repairs in the core's notes. */
+const FIX_LABELS: Record<MergeFix["kind"], string> = {
+  fit: "Einpassen",
+  move: "Verschieben",
+  omit: "Weglassen",
+};
+
+/** The components with a Validation Error in `state`, as the kernel checks it. */
+function errorsOf(state: MockProjectState): Set<string> {
+  return new Set(
+    derivedState(state, new Map(), "all", NO_HISTORY)
+      .diagnostics.filter(({ severity }) => severity === "error")
+      .flatMap(({ entityId }) => (entityId === null ? [] : [entityId])),
+  );
+}
+
+/**
+ * `state` with `fix` of the component `entityId`, like `outcome.rs`: an opening fitted into
+ * its wall or moved along it without checking the change, or the component dropped with its
+ * subblocks. The kernel's message for a repair that does not apply.
+ */
+function withFix(state: MockProjectState, entityId: string, fix: MergeFix): MockProjectState | string {
+  if (fix.kind === "omit") {
+    const records = new Map(
+      [...mockRecords(state)].map(([id, record]) => [id, { record, origin: "target" as const }]),
+    );
+    const gone = new Set([entityId, ...descendants(entityId, records)]);
+    const parameters = new Map(state.parameters);
+    for (const id of gone) {
+      parameters.delete(id);
+    }
+    const scenes = state.project.scenes.map((scene) => ({
+      ...scene,
+      walls: scene.walls.filter((wall) => !gone.has(wall.entityId)),
+      meshes: scene.meshes.filter((mesh) => !gone.has(mesh.entityId)),
+      slabs: scene.slabs?.filter((slab) => !gone.has(slab.entityId)),
+      openings: scene.openings?.filter((opening) => !gone.has(opening.entityId)),
+    }));
+    const geometryHints = state.project.geometryHints.filter((hint) => !gone.has(hint.entityId));
+    return { ...state, project: { ...state.project, scenes, geometryHints }, parameters };
+  }
+  const found = findOpening(state, entityId);
+  if (found === null) {
+    return `invalid change: ${entityId} is no window or door of the project`;
+  }
+  const wall = found.scene.walls.find((candidate) => candidate.entityId === found.opening.hostId);
+  if (wall === undefined) {
+    return `invalid change: ${entityId} and its wall cannot be read to fit it into the wall`;
+  }
+  let opening = found.opening;
+  if (fix.kind === "fit") {
+    opening = fittedOpening(opening, wall);
+  } else {
+    if (!Number.isFinite(fix.centerDistance)) {
+      return `invalid change: the centre of ${entityId} must be finite, not ${fix.centerDistance}`;
+    }
+    const centre = roundCoordinate(fix.centerDistance);
+    opening = { ...opening, centerDistance: centre, ends: openingEnds(wall, centre, opening.width) };
+  }
+  const scenes = state.project.scenes.map((scene) =>
+    scene.openings === undefined || scene.openings === null
+      ? scene
+      : {
+          ...scene,
+          openings: scene.openings.map((other) => (other.entityId === entityId ? opening : other)),
+        },
+  );
+  return { ...state, project: { ...state.project, scenes } };
+}
+
+/** The 3D Objects of `state`, by ID. */
+function objects(state: MockProjectState, origin: Origin): Records {
+  const records: Records = new Map();
+  for (const [id, record] of mockRecords(state)) {
+    if (record.entityKind === "object3d") {
+      records.set(id, { record, origin });
+    }
+  }
+  return records;
+}
+
+function same(left: SideRecord | undefined, right: SideRecord | undefined): boolean {
+  if (left === undefined || right === undefined) {
+    return left === right;
+  }
+  return left.record.record !== null && right.record.record !== null
+    ? sameJson(left.record.record, right.record.record)
+    : left.record.text === right.record.text;
+}
+
+const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
+function decided(entry: MergeEntry): boolean {
+  return entry.status.status === "decided" || entry.status.status === "dropped";
+}
+
+/** The changes of `side` since `base`, one entry per component, hosts first, then by ID. */
+function sideEntries(base: Records, side: Records): RawEntry[] {
+  const deleted = [...base.keys()].filter((id) => !side.has(id));
+  const entries: MergeEntry[] = [];
+  const entry = (
+    key: string,
+    kind: MergeEntry["kind"],
+    id: string,
+    { record }: SideRecord,
+    shown: string[],
+    parameters: MergeEntry["parameters"],
+  ): MergeEntry => ({
+    key,
+    kind,
+    entityId: id,
+    name: record.name,
+    hostId: record.hostId,
+    shown,
+    parameters: parameters.map((parameter) => namedParameter(record, parameter)),
+    conflicts: [],
+    against: [],
+    status: { status: "open" },
+  });
+  for (const id of deleted) {
+    const record = base.get(id)!;
+    if (record.record.hostId !== null && deleted.includes(record.record.hostId)) {
+      continue;
+    }
+    const shown = [id, ...descendants(id, base).filter((other) => deleted.includes(other))];
+    entries.push(entry(`del:${id}`, "deleted", id, record, shown, []));
+  }
+  for (const [id, record] of [...side].sort(([left], [right]) => order(left, right))) {
+    const old = base.get(id);
+    if (old === undefined) {
+      entries.push(entry(`new:${id}`, "created", id, record, [id], []));
+    } else if (!same(old, record)) {
+      const parameters =
+        old.record.record !== null && record.record.record !== null
+          ? parameterChanges(old.record.record, record.record.record)
+          : [];
+      entries.push(entry(`chg:${id}`, "updated", id, record, [id], parameters));
+    }
+  }
+  const both: Records = new Map([...base, ...side]);
+  return entries
+    .map((entry) => ({
+      entry,
+      ancestors: [
+        ...new Set([...ancestors(entry.entityId, side), ...ancestors(entry.entityId, base)]),
+      ],
+      depth: ancestors(entry.entityId, both).length,
+    }))
+    .sort(
+      (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
+    );
+}
+
+/**
+ * The entries with their status: hosts decide first, a removed host takes its subblocks. An
+ * entry with contradictions has the answers per parameter and is taken once all are answered.
+ */
+function withStatus(
+  entries: RawEntry[],
+  answers: ReadonlyMap<string, MergeAnswer>,
+  prefix: string,
+  removes: (entry: MergeEntry) => boolean,
+): MergeEntry[] {
+  const out: MergeEntry[] = [];
+  for (const { entry, ancestors: hosts } of entries) {
+    const above = out.filter((other) => hosts.some((host) => other.shown.includes(host)));
+    const forcedBy = above.find((other) => decided(other) && removes(other));
+    const blocker = above.find((other) => !decided(other));
+    const conflicts = entry.conflicts.map((conflict) => ({
+      ...conflict,
+      answer: answers.get(`${prefix}${entry.key}${PARAMETER}${conflict.path}`) ?? null,
+    }));
+    const answer =
+      conflicts.length === 0
+        ? answers.get(`${prefix}${entry.key}`)
+        : conflicts.every((conflict) => conflict.answer !== null)
+          ? "take"
+          : undefined;
+    const status: MergeEntryStatus =
+      forcedBy !== undefined
+        ? { status: "dropped", host: forcedBy.entityId }
+        : blocker !== undefined
+          ? { status: "locked", blocker: blocker.entityId }
+          : answer === undefined
+            ? { status: "open" }
+            : { status: "decided", answer };
+    out.push({ ...entry, conflicts, status });
+  }
+  return out;
+}
+
+function answerOf(entry: MergeEntry): MergeAnswer | null {
+  return entry.status.status === "decided" ? entry.status.answer : null;
+}
+
+function removesInStep1(entry: MergeEntry): boolean {
+  return (
+    entry.status.status === "dropped" || (entry.kind === "created" && answerOf(entry) === "revert")
+  );
+}
+
+function removesInStep2(entry: MergeEntry): boolean {
+  return (
+    entry.status.status === "dropped" ||
+    ((entry.kind === "created" || entry.kind === "restore") && answerOf(entry) === "skip") ||
+    (entry.kind === "deleted" && answerOf(entry) === "take")
+  );
+}
+
+/** The target after step 1: what was taken back stands as in the common state again. */
+function targetAfterStep1(base: Records, target: Records, step1: MergeEntry[]): Records {
+  const records = new Map(target);
+  for (const entry of step1) {
+    if (answerOf(entry) !== "revert" && entry.status.status !== "dropped") {
+      continue;
+    }
+    for (const id of entry.shown) {
+      const old = base.get(id);
+      if (old === undefined) {
+        records.delete(id);
+      } else {
+        records.set(id, old);
+      }
+    }
+  }
+  return records;
+}
+
+/**
+ * The entries of step 2, measured against the target after step 1, with their contradictions;
+ * what the incoming branch changed or added in a component the target deleted is one entry
+ * `restore` at the topmost deleted component (#366).
+ */
+function incomingEntries(base: Records, target: Records, incoming: Records): RawEntry[] {
+  const entries: RawEntry[] = [];
+  const restores: RawEntry[] = [];
+  for (const raw of sideEntries(base, incoming)) {
+    const { entityId: id, kind, shown } = raw.entry;
+    const root = kind === "deleted" ? null : deletedInTarget(raw, base, target);
+    if (root !== null) {
+      let restore = restores.find(({ entry }) => entry.entityId === root);
+      if (restore === undefined) {
+        restore = restoreEntry(root, base, incoming);
+        restores.push(restore);
+      }
+      restore.entry = { ...restore.entry, against: [...restore.entry.against, ...shown] };
+      continue;
+    }
+    if (kind === "deleted") {
+      if (shown.every((other) => !target.has(other))) {
+        continue;
+      }
+      raw.entry = {
+        ...raw.entry,
+        against: [
+          ...shown.filter((other) => target.has(other) && !same(target.get(other), base.get(other))),
+          ...descendants(id, target).filter((other) => !base.has(other)),
+        ],
+      };
+    } else if (kind === "updated") {
+      const conflicts: ParameterConflict[] = [];
+      merged(base.get(id), target.get(id), incoming.get(id), conflicts);
+      const record = (incoming.get(id) ?? target.get(id))!.record;
+      raw.entry = {
+        ...raw.entry,
+        conflicts: conflicts.map((conflict) => namedParameter(record, conflict)),
+      };
+    }
+    // The same new ID on both sides with different records was renumbered at the start.
+    entries.push(raw);
+  }
+  return [...entries, ...restores].sort(
+    (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
+  );
+}
+
+/** The topmost component of `base` the target deleted that `raw` changed or added something in. */
+function deletedInTarget(raw: RawEntry, base: Records, target: Records): string | null {
+  const deleted = (id: string) => base.has(id) && !target.has(id);
+  let root =
+    [...raw.ancestors].reverse().find(deleted) ??
+    (raw.entry.kind === "updated" && deleted(raw.entry.entityId) ? raw.entry.entityId : null);
+  if (root === null) {
+    return null;
+  }
+  for (let host = base.get(root)!.record.hostId; host !== null && deleted(host); ) {
+    root = host;
+    host = base.get(root)!.record.hostId;
+  }
+  return root;
+}
+
+/** The entry „gelöscht lassen“ or „wiederherstellen“ of `root`, with what restoring brings back. */
+function restoreEntry(root: string, base: Records, incoming: Records): RawEntry {
+  const { record } = base.get(root)!;
+  const hosts = ancestors(root, base);
+  return {
+    entry: {
+      key: `res:${root}`,
+      kind: "restore",
+      entityId: root,
+      name: record.name,
+      hostId: record.hostId,
+      shown: [root, ...descendants(root, incoming).sort(order)].filter((id) => incoming.has(id)),
+      parameters: [],
+      conflicts: [],
+      against: [],
+      status: { status: "open" },
+    },
+    ancestors: hosts,
+    depth: hosts.length,
+  };
+}
+
+/** A record merged with a value of its own, beside the side it is built on. */
+interface ResultRecord extends SideRecord {
+  /** The record-like value of a wall both sides changed; left out, as `origin` has it. */
+  readonly merged?: JsonValue;
+  /** Whether a contradiction at a path of the record was answered „wie hereinkommend“. */
+  readonly takesIncoming?: (path: string) => boolean;
+}
+
+/** Whether the contradiction of `entry` at `path` was answered „wie hereinkommend“. */
+function takesIncoming(entry: MergeEntry): (path: string) => boolean {
+  return (path) =>
+    entry.conflicts.some((conflict) => conflict.path === path && conflict.answer === "incoming");
+}
+
+/** The paths of the record-like value of a wall by the field of its scene data (#365). */
+const WALL_RECORD_PATHS: Readonly<Record<string, string>> = {
+  axis: "placement.axis",
+  height: "parameters.height",
+  thickness: "parameters.thickness",
+};
+
+/**
+ * The records of the result: the target after step 1 with every entry of step 2 taken, a
+ * contradicting parameter as answered.
+ */
+function resultRecords(
+  base: Records,
+  target: Records,
+  incoming: Records,
+  step2: MergeEntry[],
+): Map<string, ResultRecord> {
+  const records = new Map<string, ResultRecord>(target);
+  for (const entry of step2) {
+    if (answerOf(entry) !== "take") {
+      continue;
+    }
+    const id = entry.entityId;
+    if (entry.kind === "created") {
+      // The same new ID with a different record „wie Ziel“ keeps the target's.
+      if (entry.conflicts.every((conflict) => conflict.answer === "incoming")) {
+        records.set(id, incoming.get(id)!);
+      }
+    } else if (entry.kind === "updated") {
+      const now = target.get(id);
+      const json = merged(base.get(id), now, incoming.get(id), [], takesIncoming(entry));
+      if (json === undefined) {
+        records.delete(id);
+      } else if (now !== undefined && now.record.record !== null && sameJson(json, now.record.record)) {
+        records.set(id, now);
+      } else if (incoming.get(id)!.record.record === null || sameJson(json, incoming.get(id)!.record.record!)) {
+        records.set(id, incoming.get(id)!);
+      } else {
+        records.set(id, { ...(now ?? incoming.get(id)!), merged: json, takesIncoming: takesIncoming(entry) });
+      }
+    } else if (entry.kind === "restore") {
+      // „Wiederherstellen wie hereinkommend“: everything in it as the incoming branch has it.
+      for (const restored of entry.shown) {
+        records.set(restored, incoming.get(restored)!);
+      }
+    } else {
+      for (const gone of [...entry.shown, ...descendants(id, records)]) {
+        records.delete(gone);
+      }
+    }
+  }
+  return records;
+}
+
+/** The entry of the component `id` in the result against the common state. */
+function resultEntry(
+  id: string,
+  base: Records,
+  records: Map<string, ResultRecord>,
+): MergeResultEntry[] {
+  const old = base.get(id);
+  const now = records.get(id);
+  if (old === undefined && now === undefined) {
+    return [];
+  }
+  const name = (now ?? old)!.record.name;
+  if (old === undefined) {
+    return [{ entityId: id, name, operation: "created", parameters: [] }];
+  }
+  if (now === undefined) {
+    return [{ entityId: id, name, operation: "deleted", parameters: [] }];
+  }
+  const after = now.merged ?? now.record.record;
+  if (old.record.record === null || after === null) {
+    return [
+      {
+        entityId: id,
+        name,
+        operation: old.record.text === now.record.text ? "unchanged" : "updated",
+        parameters: [],
+      },
+    ];
+  }
+  const parameters = parameterChanges(old.record.record, after).map((parameter) =>
+    namedParameter(now.record, parameter),
+  );
+  return [
+    { entityId: id, name, operation: parameters.length === 0 ? "unchanged" : "updated", parameters },
+  ];
+}
+
+/**
+ * The state of the mock with the 3D Objects of `records`: the target's state, each component
+ * that differs from the target taken from the state of its side, a wall both sides changed
+ * with the values of both (its scene data merged, its mesh rebuilt).
+ */
+function resultState(
+  sides: MockMergeSides,
+  target: Records,
+  records: Map<string, ResultRecord>,
+): MockProjectState {
+  const project = structuredClone(sides.target.project);
+  const parameters = new Map(sides.target.parameters);
+  const ids = [...new Set([...target.keys(), ...records.keys()])];
+  for (const id of ids) {
+    const now = records.get(id);
+    if (now !== undefined && now === target.get(id)) {
+      continue;
+    }
+    for (const scene of project.scenes) {
+      scene.walls = scene.walls.filter((wall) => wall.entityId !== id);
+      scene.meshes = scene.meshes.filter((mesh) => mesh.entityId !== id);
+      scene.slabs = scene.slabs?.filter((slab) => slab.entityId !== id);
+      scene.openings = scene.openings?.filter((opening) => opening.entityId !== id);
+    }
+    project.geometryHints = project.geometryHints.filter((hint) => hint.entityId !== id);
+    parameters.delete(id);
+    if (now === undefined) {
+      continue;
+    }
+    const from = sides[now.origin];
+    const values = from.parameters.get(id);
+    if (values !== undefined) {
+      parameters.set(id, values);
+    }
+    project.geometryHints.push(...from.project.geometryHints.filter((hint) => hint.entityId === id));
+    for (const source of from.project.scenes) {
+      const scene = project.scenes.find(({ storeyId }) => storeyId === source.storeyId);
+      if (scene === undefined) {
+        continue;
+      }
+      const walls = source.walls.filter((wall) => wall.entityId === id);
+      const meshes = source.meshes.filter((mesh) => mesh.entityId === id);
+      if (now.merged !== undefined) {
+        // Both sides changed the wall: its scene data merged like its record.
+        const wallOf = (side: MockProjectState) =>
+          side.project.scenes
+            .flatMap((candidate) => candidate.walls)
+            .find((wall) => wall.entityId === id);
+        const wall = mergedWall(
+          wallOf(sides.base),
+          wallOf(sides.target),
+          wallOf(sides.incoming),
+          (field) => now.takesIncoming?.(WALL_RECORD_PATHS[field] ?? field) ?? false,
+        );
+        if (wall !== undefined) {
+          scene.walls.push(wall);
+          scene.meshes.push(...meshes.map((mesh) => rebuiltMesh(mesh, wall, wall.height)));
+        }
+      } else {
+        scene.walls.push(...structuredClone(walls));
+        scene.meshes.push(...structuredClone(meshes));
+      }
+      scene.slabs?.push(...structuredClone((source.slabs ?? []).filter((slab) => slab.entityId === id)));
+      if ((source.openings ?? []).some((opening) => opening.entityId === id)) {
+        scene.openings = [
+          ...(scene.openings ?? []),
+          ...structuredClone((source.openings ?? []).filter((opening) => opening.entityId === id)),
+        ];
+      }
+    }
+  }
+  // In the order of their IDs, like the kernel's 3D Objects by record path.
+  for (const scene of project.scenes) {
+    scene.walls.sort((left, right) => order(left.entityId, right.entityId));
+    scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
+  }
+  return { ...sides.target, project, parameters };
+}
+
+/** The scene data of a wall both sides changed, field by field like its record. */
+function mergedWall(
+  base: SceneWall | undefined,
+  target: SceneWall | undefined,
+  incoming: SceneWall | undefined,
+  takesIncoming: (path: string) => boolean,
+): SceneWall | undefined {
+  const wall = merged3(
+    base as unknown as JsonValue,
+    target as unknown as JsonValue,
+    incoming as unknown as JsonValue,
+    [],
+    [],
+    takesIncoming,
+  );
+  return wall as unknown as SceneWall | undefined;
+}
+
+/** The record-like values of three sides merged, see {@link merged3}. */
+function merged(
+  base: SideRecord | undefined,
+  target: SideRecord | undefined,
+  incoming: SideRecord | undefined,
+  conflicts: ParameterConflict[],
+  takesIncoming: (path: string) => boolean = () => false,
+): JsonValue | undefined {
+  const value = (record: SideRecord | undefined) =>
+    record === undefined ? undefined : (record.record.record ?? record.record.text);
+  return merged3(value(base), value(target), value(incoming), [], conflicts, takesIncoming);
+}
+
+/**
+ * The three-way merge of the kernel (`three_way.rs`): where only one side changed a value, its
+ * value; objects key by key; where both changed it differently, a contradiction and the
+ * target's value, or the incoming one where `takesIncoming` its path. A missing value is not
+ * `null`.
+ */
+function merged3(
+  base: JsonValue | undefined,
+  target: JsonValue | undefined,
+  incoming: JsonValue | undefined,
+  path: string[],
+  conflicts: ParameterConflict[],
+  takesIncoming: (path: string) => boolean,
+): JsonValue | undefined {
+  const equal = (left: JsonValue | undefined, right: JsonValue | undefined) =>
+    left === undefined || right === undefined ? left === right : sameJson(left, right);
+  if (equal(target, incoming) || equal(incoming, base)) {
+    return target;
+  }
+  if (equal(target, base)) {
+    return incoming;
+  }
+  if (isObject(target) && isObject(incoming) && (base === undefined || isObject(base))) {
+    const old = (base ?? {}) as { [key: string]: JsonValue };
+    const keys = [
+      ...Object.keys(target),
+      ...Object.keys(incoming).filter((key) => !(key in target)),
+      ...Object.keys(old).filter((key) => !(key in target) && !(key in incoming)),
+    ];
+    const out: { [key: string]: JsonValue } = {};
+    for (const key of keys) {
+      const value = merged3(old[key], target[key], incoming[key], [...path, key], conflicts, takesIncoming);
+      if (value !== undefined) {
+        out[key] = value;
+      }
+    }
+    return out;
+  }
+  const key = path.join(".");
+  conflicts.push({
+    path: key,
+    base: stateOf(base),
+    target: stateOf(target),
+    incoming: stateOf(incoming),
+    answer: null,
+  });
+  return takesIncoming(key) ? incoming : target;
+}
+
+function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stateOf(value: JsonValue | undefined): ParameterState {
+  return value === undefined ? { state: "missing" } : { state: "set", value };
+}
+
+/**
+ * The new IDs of the incoming branch for its new components whose ID the target created with
+ * another record, by their old ID, like `renumber_incoming` of the kernel: hosts first, each the
+ * highest number of its prefix in `counters` and the IDs of the three states, or given out
+ * already, plus 1.
+ */
+function renumbering(
+  base: Records,
+  target: Records,
+  incoming: Records,
+  counters: ReadonlyMap<string, number>,
+): Map<string, string> {
+  const renamed = new Map<string, string>();
+  const given = new Map<string, number>();
+  const candidates = [...incoming.keys()]
+    .filter((id) => !base.has(id) && target.has(id))
+    .sort(
+      (left, right) =>
+        ancestors(left, incoming).length - ancestors(right, incoming).length || order(left, right),
+    );
+  for (const id of candidates) {
+    const mine = incoming.get(id)!;
+    const other = target.get(id)!;
+    const host = mine.record.hostId === null ? null : (renamed.get(mine.record.hostId) ?? mine.record.hostId);
+    if (same(other, mine) && other.record.hostId === host) {
+      continue;
+    }
+    const prefix = id.replace(/-\d+$/, "");
+    let highest = Math.max(counters.get(prefix) ?? 0, given.get(prefix) ?? 0);
+    for (const records of [base, target, incoming]) {
+      for (const other of records.keys()) {
+        const number = numberOf(other, prefix);
+        if (number !== null) {
+          highest = Math.max(highest, number);
+        }
+      }
+    }
+    given.set(prefix, highest + 1);
+    renamed.set(id, `${prefix}-${String(highest + 1).padStart(3, "0")}`);
+  }
+  return renamed;
+}
+
+/** The number of `id` if it is `<prefix>-<digits>`, `null` otherwise. */
+export function numberOf(id: string, prefix: string): number | null {
+  const digits = id.startsWith(`${prefix}-`) ? id.slice(prefix.length + 1) : "";
+  return /^\d+$/.test(digits) ? Number(digits) : null;
+}
+
+/** `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object. */
+function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
+  if (renamed.size === 0) {
+    return state;
+  }
+  const rename = (value: unknown, key: string): unknown => {
+    if (typeof value === "string") {
+      return REFERENCE_KEYS.has(key) ? (renamed.get(value) ?? value) : value;
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => rename(item, key));
+    }
+    if (typeof value === "object" && value !== null) {
+      return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, rename(item, field)]));
+    }
+    return value;
+  };
+  return {
+    ...state,
+    project: rename(state.project, "") as MockProjectState["project"],
+    parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
+    lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
+  };
+}
+
+/** The hosts of `id` in `records`, from its own up to the topmost. */
+function ancestors(id: string, records: Records): string[] {
+  const out: string[] = [];
+  let current = records.get(id)?.record.hostId ?? null;
+  while (current !== null && current !== id && !out.includes(current)) {
+    out.push(current);
+    current = records.get(current)?.record.hostId ?? null;
+  }
+  return out;
+}
+
+/** Every component in `records` whose host is `id` or one of these, at any depth. */
+function descendants(id: string, records: ReadonlyMap<string, SideRecord>): string[] {
+  const found: string[] = [];
+  let frontier = [id];
+  while (frontier.length > 0) {
+    const next: string[] = [];
+    for (const [other, { record }] of records) {
+      if (record.hostId !== null && frontier.includes(record.hostId) && other !== id && !found.includes(other)) {
+        found.push(other);
+        next.push(other);
+      }
+    }
+    frontier = next;
+  }
+  return found;
+}

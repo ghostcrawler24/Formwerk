@@ -125,7 +125,7 @@ test("Entf and Backspace delete nothing in an input field, in a dialog, with Ctr
 
   fireEvent.click(await action("Model Commit"));
   const dialog = screen.getByRole("dialog", { name: "Model Commit" });
-  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Nachricht" }), {
+  fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Titel" }), {
     key: "Backspace",
   });
   fireEvent.keyDown(within(dialog).getByRole("button", { name: "Abbrechen" }), { key: "Delete" });

@@ -13,7 +13,7 @@ import { findToolButton } from "./shellButtons";
 
 // „Öffnung multiplizieren“ (#339): ein ausgewähltes Fenster über die Pet Palette entlang seiner
 // Wand multiplizieren, mit Anzahl und Abstand je Kopie. Jede Kopie bekommt eine neue ID; ragt
-// eine heraus, trägt sie die Warnung, eine Überschneidung lehnt der Kern ab.
+// eine heraus oder überschneidet sie eine andere Öffnung, lehnt der Kern alles ab (#352).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -165,7 +165,7 @@ test("a number below 1 or a spacing of 0 is refused in the dialog and OK stays g
   expect(multiplyOpening).not.toHaveBeenCalled();
 });
 
-test("a copy onto the window is blocked with the kernel's message; a copy beyond the end of the wall carries the warning", async () => {
+test("a copy onto the window is blocked with the kernel's message; a copy beyond the end of the wall is blocked too", async () => {
   const backend = musterhausBackend();
   const multiplyOpening = vi.spyOn(backend, "multiplyOpening");
   const plan = await openPlan(backend);
@@ -184,13 +184,9 @@ test("a copy onto the window is blocked with the kernel's message; a copy beyond
   await openPalette(plan);
   await multiplyWith("1", "5");
 
-  await waitFor(async () =>
-    expect(await centres(backend)).toEqual({ "window-001": 1, "window-002": 6 }),
-  );
-  const state = await backend.projectState();
-  const copy =
-    state.status === "ok"
-      ? state.data.scenes[0].openings?.find(({ entityId }) => entityId === "window-002")
-      : undefined;
-  expect(copy?.warning).toBe(true);
+  await waitFor(() => expect(multiplyOpening).toHaveBeenCalledTimes(2));
+  const beyond = await multiplyOpening.mock.results[1].value;
+  expect(beyond.status === "ok" ? beyond.data.status : beyond.status).toBe("blocked");
+  expect(beyond.status === "ok" ? beyond.data.message : "").toContain("extends beyond host wall");
+  expect(await centres(backend)).toEqual({ "window-001": 1 });
 });

@@ -1,4 +1,5 @@
 import type { SceneOpening } from "../../BackendClient";
+import type { SceneWall } from "../../bindings";
 import { roundCoordinate, wallLength } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
@@ -29,26 +30,9 @@ export function fitOpenings(entityIds: string[]): MockChange {
         return invalid(`invalid change: ${entityId} and its wall cannot be read to fit it into the wall`);
       }
       const { opening } = found;
-      const [centre, width] = fittedInto(opening.centerDistance, opening.width, wallLength(wall));
-      const [middle, height] = fittedInto(
-        (opening.bottom + opening.top) / 2,
-        opening.top - opening.bottom,
-        wall.height,
-      );
-      const next: SceneOpening = {
-        ...opening,
-        centerDistance: roundCoordinate(centre),
-        width: roundCoordinate(width),
-        bottom: roundCoordinate(middle - height / 2),
-        top: roundCoordinate(middle + height / 2),
-      };
-      if (
-        next.centerDistance !== opening.centerDistance ||
-        next.width !== opening.width ||
-        next.bottom !== opening.bottom ||
-        next.top !== opening.top
-      ) {
-        fitted.set(entityId, { ...next, ends: openingEnds(wall, next.centerDistance, next.width) });
+      const next = fittedOpening(opening, wall);
+      if (next !== opening) {
+        fitted.set(entityId, next);
       }
     }
     if (fitted.size === 0) {
@@ -80,6 +64,36 @@ export function fitOpenings(entityIds: string[]): MockChange {
     }
     return changedTo({ ...state, project: { ...state.project, scenes } });
   };
+}
+
+/**
+ * `opening` fitted into `wall` (its centre into the length, its height above the floor into
+ * the height, shrunk only where it is larger), with its new ends; `opening` itself if it fits.
+ * The merge (#369) fits an opening of its result with it.
+ */
+export function fittedOpening(opening: SceneOpening, wall: SceneWall): SceneOpening {
+  const [centre, width] = fittedInto(opening.centerDistance, opening.width, wallLength(wall));
+  const [middle, height] = fittedInto(
+    (opening.bottom + opening.top) / 2,
+    opening.top - opening.bottom,
+    wall.height,
+  );
+  const next: SceneOpening = {
+    ...opening,
+    centerDistance: roundCoordinate(centre),
+    width: roundCoordinate(width),
+    bottom: roundCoordinate(middle - height / 2),
+    top: roundCoordinate(middle + height / 2),
+  };
+  if (
+    next.centerDistance === opening.centerDistance &&
+    next.width === opening.width &&
+    next.bottom === opening.bottom &&
+    next.top === opening.top
+  ) {
+    return opening;
+  }
+  return { ...next, ends: openingEnds(wall, next.centerDistance, next.width) };
 }
 
 /**

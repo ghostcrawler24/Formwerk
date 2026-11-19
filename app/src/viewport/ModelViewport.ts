@@ -18,6 +18,10 @@
  * drags and no project coordinates. Over it, it draws the pointer of the floor plan with
  * the same {@link PointerLayer} (#276), in px of the view, and the system's hand while a
  * button moves the camera.
+ *
+ * In the tab *Merge* (#379) it colours the components of a state of the merge by their marks
+ * (see {@link ModelViewport.setMarks}) and follows a camera shared with other views
+ * ({@link ModelViewport.setCamera}, {@link ModelViewportOptions.onCamera}).
  */
 
 import {
@@ -58,6 +62,12 @@ import {
   builtinTextureName,
   builtinTexturePixels,
 } from "./BuiltinTextures";
+import {
+  markColours,
+  type ViewportMark,
+  type ViewportMarkChange,
+  type ViewportMarks,
+} from "./Marks";
 import { createRenderer } from "./Viewport";
 import {
   ProposedShapes,
@@ -171,6 +181,21 @@ export interface ModelScene {
   readonly surfaces: readonly ModelSurface[];
 }
 
+/**
+ * Where the camera of the 3D view stands: the point it looks at, how far away and from which
+ * direction (#379), e.g. to share it between views.
+ */
+export interface ModelCamera {
+  /** The point the camera looks at, in project coordinates (metres). */
+  readonly target: readonly [number, number, number];
+  /** How far the camera stands from the target, in metres. */
+  readonly distance: number;
+  /** Angle around Z from the x axis, in radians. */
+  readonly azimuth: number;
+  /** Angle above the plan, in radians. */
+  readonly elevation: number;
+}
+
 export interface ModelViewportOptions {
   /** As {@link ViewportOptions.renderer}: `"none"` draws nothing, e.g. in jsdom. */
   readonly renderer?: "webgl" | "none";
@@ -181,6 +206,11 @@ export interface ModelViewportOptions {
   readonly onPick?: (entityId: string | null, modifiers: { readonly shift: boolean }) => void;
   /** A double click on the component `entityId`, e.g. to open its settings. */
   readonly onOpen?: (entityId: string) => void;
+  /**
+   * The camera moved: turned, moved or zoomed by the pointer, or by {@link
+   * ModelViewport.showAll}; not by {@link ModelViewport.setCamera} (#379).
+   */
+  readonly onCamera?: (camera: ModelCamera) => void;
 }
 
 /** What the 3D view shows, as plain data, for tests, which see neither WebGL nor the picture. */
@@ -200,6 +230,13 @@ export interface ModelViewportContent {
    * {@link ModelViewport.setProposed}), each once with what it proposes; `[]` without one.
    */
   readonly proposed: readonly ViewportProposedComponent[];
+  /**
+   * The marks of a state of a merge (#379, see {@link ModelViewport.setMarks}), in their
+   * order; `[]` without them.
+   */
+  readonly marks: readonly ViewportMark[];
+  /** The IDs of the deleted components it draws from the marks, each once, in their order. */
+  readonly deletedIds: readonly string[];
   /** Each shown mesh with the colour it is shaded in, in the order of the scene. */
   readonly layers: readonly {
     readonly entityId: string;
@@ -316,6 +353,16 @@ export class ModelViewport {
   /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
   readonly #proposed: ProposedShapes;
   #highlighted: ReadonlySet<string> = new Set();
+  /** The marks of a state of a merge (#379), see {@link setMarks}. */
+  #marks: ViewportMark[] = [];
+  /** The materials of the marks: created, updated, confirmed; deleted ones pale. */
+  readonly #markMaterials: Record<
+    Exclude<ViewportMarkChange, "deleted"> | "confirmed",
+    MeshLambertMaterial
+  >;
+  readonly #deletedMaterials: Record<"deleted" | "confirmed", MeshLambertMaterial>;
+  /** What the marks show deleted, from the common state; never hit by a click. */
+  readonly #deleted = new Group();
 
   /** The point the camera looks at and where it stands around it. */
   #target = new Vector3(0, 0, 0);
@@ -386,6 +433,26 @@ export class ModelViewport {
       colour("--dim", "#86868b").getStyle(),
     );
     this.#scene.add(this.#proposed.group);
+    // The colours of the marks of the floor plan of a merge (#368).
+    const marks = markColours(host);
+    const marked = (colour: string) => new MeshLambertMaterial({ color: new Color(colour) });
+    const deleted = (colour: string) =>
+      new MeshLambertMaterial({
+        color: new Color(colour),
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+      });
+    this.#markMaterials = {
+      created: marked(marks.created),
+      updated: marked(marks.updated),
+      confirmed: marked(marks.confirmed),
+    };
+    this.#deletedMaterials = {
+      deleted: deleted(marks.deleted),
+      confirmed: deleted(marks.confirmed),
+    };
+    this.#scene.add(this.#deleted);
     this.#applyLights();
 
     this.#listen();
@@ -490,6 +557,64 @@ export class ModelViewport {
   }
 
   /**
+   * Colours the components by `marks`, those of a state of a merge (#379), instead of the
+   * previous ones; `null`: none. As in its floor plan, created components are green, updated
+   * ones yellow and confirmed ones grey; the deleted ones, which the scene does not have,
+   * are drawn from the meshes of `marks`, red (grey once confirmed) and translucent, and
+   * cannot be clicked. A highlighted component keeps the highlight; a new scene keeps them.
+   */
+  setMarks(marks: ViewportMarks | null): void {
+    this.#marks = marks === null ? [] : marks.marks.map((mark) => ({ ...mark }));
+    this.#clearDeleted();
+    const deleted = new Map(
+      this.#marks.filter(({ change }) => change === "deleted").map((mark) => [mark.entityId, mark]),
+    );
+    for (const mesh of marks?.meshes ?? []) {
+      const mark = deleted.get(mesh.entityId);
+      if (mark === undefined) {
+        continue;
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+      const shape = new Mesh(
+        geometry,
+        this.#deletedMaterials[mark.confirmed ? "confirmed" : "deleted"],
+      );
+      shape.name = mesh.entityId;
+      this.#deleted.add(shape);
+    }
+    this.#deleted.updateMatrixWorld();
+    this.#applyMaterials();
+    this.#requestRender();
+  }
+
+  /** Where the camera stands now, see {@link setCamera}. */
+  camera(): ModelCamera {
+    return {
+      target: [this.#target.x, this.#target.y, this.#target.z],
+      distance: this.#distance,
+      azimuth: this.#azimuth,
+      elevation: this.#elevation,
+    };
+  }
+
+  /**
+   * Puts the camera at `camera`, e.g. that of a coupled view (#379); it is not reported to
+   * {@link ModelViewportOptions.onCamera}.
+   */
+  setCamera(camera: ModelCamera): void {
+    this.#showAllPending = false;
+    const [x, y, z] = camera.target;
+    this.#target = new Vector3(x, y, z);
+    this.#distance = clampDistance(camera.distance);
+    this.#azimuth = camera.azimuth;
+    this.#elevation = Math.min(MAX_ELEVATION, Math.max(-MAX_ELEVATION, camera.elevation));
+    this.#updateCamera();
+  }
+
+  /**
    * Turns the camera to the target in the middle of the scene and moves it so far away that
    * it sees the whole scene. An empty scene leaves the view as it is; before the element
    * has a size, it waits for one.
@@ -513,6 +638,7 @@ export class ModelViewport {
       radius / Math.sin(Math.min(vertical, horizontal)) / SHOW_ALL_FILL,
     );
     this.#updateCamera();
+    this.#reportCamera();
   }
 
   content(): ModelViewportContent {
@@ -527,6 +653,8 @@ export class ModelViewport {
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
       proposed: this.#proposed.content(),
+      marks: this.#marks.map((mark) => ({ ...mark })),
+      deletedIds: [...new Set(this.#deleted.children.map((shape) => shape.name))],
       layers: this.#fills.map(({ mesh, layerIndex, surface, edges, groups }) => ({
         entityId: mesh.parent?.name ?? "",
         layerIndex,
@@ -556,8 +684,15 @@ export class ModelViewport {
     this.#resizeObserver?.disconnect();
     cancelAnimationFrame(this.#frame);
     this.#clearObjects();
+    this.#clearDeleted();
     this.#highlightMaterial.dispose();
     this.#edgeMaterial.dispose();
+    for (const material of [
+      ...Object.values(this.#markMaterials),
+      ...Object.values(this.#deletedMaterials),
+    ]) {
+      material.dispose();
+    }
     this.#proposed.dispose();
     for (const texture of this.#textures.values()) {
       texture.dispose();
@@ -631,6 +766,7 @@ export class ModelViewport {
         } else {
           this.#pan(dx, dy);
         }
+        this.#reportCamera();
       },
       options,
     );
@@ -684,6 +820,7 @@ export class ModelViewport {
         this.#showAllPending = false;
         this.#distance = clampDistance(this.#distance * Math.exp(pixels * ZOOM_PER_WHEEL_PIXEL));
         this.#updateCamera();
+        this.#reportCamera();
       },
       { ...options, passive: false },
     );
@@ -748,6 +885,11 @@ export class ModelViewport {
     }
   }
 
+  /** Reports the camera to {@link ModelViewportOptions.onCamera}. */
+  #reportCamera(): void {
+    this.#options.onCamera?.(this.camera());
+  }
+
   /** Puts the camera at its place around the target, looking at it with Z up. */
   #updateCamera(): void {
     const camera = this.#camera;
@@ -779,19 +921,25 @@ export class ModelViewport {
 
   /**
    * Gives every mesh the material of its Surface in the display mode, a mesh with groups of
-   * faces one per group, or the highlight to the whole mesh, and shows the edges only when
-   * simply shaded; a wireframe shows only its edges, in both display modes.
+   * faces one per group, or the highlight to the whole mesh, or else the colour of its mark
+   * (#379), and shows the edges only when simply shaded; a wireframe shows only its edges, in
+   * both display modes.
    */
   #applyMaterials(): void {
     const rendered = this.#displayMode === "rendered";
     const materialOf = (surface: ResolvedSurface) =>
       rendered ? this.#pbrMaterial(surface) : this.#material(surface.color);
+    const marks = new Map(this.#marks.map((mark) => [mark.entityId, mark]));
     for (const { mesh, surface, edges, wireframe, groups } of this.#fills) {
-      mesh.material = this.#highlighted.has(mesh.parent?.name ?? "")
+      const id = mesh.parent?.name ?? "";
+      const mark = marks.get(id);
+      mesh.material = this.#highlighted.has(id)
         ? this.#highlightMaterial
-        : groups.length > 0
-          ? groups.map((group) => materialOf(group.surface))
-          : materialOf(surface);
+        : mark !== undefined && mark.change !== "deleted"
+          ? this.#markMaterials[mark.confirmed ? "confirmed" : mark.change]
+          : groups.length > 0
+            ? groups.map((group) => materialOf(group.surface))
+            : materialOf(surface);
       mesh.visible = !wireframe;
       edges.visible = wireframe || !rendered;
     }
@@ -904,6 +1052,16 @@ export class ModelViewport {
       this.#materials.set(color, material);
     }
     return material;
+  }
+
+  /** Removes the deleted components drawn from the marks. */
+  #clearDeleted(): void {
+    for (const shape of this.#deleted.children) {
+      if (shape instanceof Mesh) {
+        shape.geometry.dispose();
+      }
+    }
+    this.#deleted.clear();
   }
 
   #clearObjects(): void {

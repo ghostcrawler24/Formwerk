@@ -123,7 +123,7 @@ test("in an input field Strg+Z is the field's own and calls nothing", async () =
   fireEvent.click(await action("Model Commit"));
   const field = within(screen.getByRole("dialog", { name: "Model Commit" })).getByRole(
     "textbox",
-    { name: "Nachricht" },
+    { name: "Titel" },
   );
   fireEvent.keyDown(field, { key: "z", ctrlKey: true });
   fireEvent.keyDown(field, { key: "Z", ctrlKey: true, shiftKey: true });

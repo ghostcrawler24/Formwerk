@@ -68,8 +68,8 @@ pub(crate) fn side_setting(key: &str, side: &str) -> ParameterSetting {
 /// point, at a centre one or half its width before a right one, rounded to 1e-9 m. The
 /// Renovation Status (#319) is no field of the kind but of every kind. A host that is no wall
 /// of the project, an unknown key and a value of the wrong kind are invalid changes; an
-/// opening that overlaps another one of the wall is a Validation Error that blocks it, one that
-/// reaches beyond the wall only a warning (ADR 0014).
+/// opening that overlaps another one of the wall or reaches beyond it is a Validation Error
+/// that blocks it (ADR 0016).
 pub(crate) fn create_opening(
     snapshot: &ProjectSnapshot,
     opening: NewOpening<'_>,

@@ -240,15 +240,16 @@ fn setting_the_anchor_back_to_the_bottom_keeps_the_bottom_edge() {
 }
 
 #[test]
-fn an_opening_that_no_longer_fits_the_wall_carries_the_warning() {
+fn a_change_after_which_the_opening_no_longer_fits_the_wall_is_blocked() {
     // 2.2 m above the Storey is 1.7 m above the floor; plus 1.4 m is above the 2.8 m wall.
     let fixture = with_window(vec![
         text("heightReference", "storey"),
         number("sillHeight", 1.5),
     ]);
     assert!(!the_window(&fixture).has_warning());
-    accepted(&fixture, change(vec![number("sillHeight", 2.2)]));
-    assert!(the_window(&fixture).has_warning());
+    let outcome = apply_change(fixture.path(), &change(vec![number("sillHeight", 2.2)])).unwrap();
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert!(!the_window(&fixture).has_warning());
 }
 
 #[test]

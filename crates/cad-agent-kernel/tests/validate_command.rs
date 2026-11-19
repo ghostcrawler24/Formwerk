@@ -60,7 +60,7 @@ fn validate_command_reports_invalid_hosted_subblock_errors_deterministically() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "Validation failed.\nobjects/slab-001/door-slab-001.json: error: Project Entity door-slab-001: door subblock door-slab-001 requires a wall host, got slab host slab-001\nobjects/wall-001/window-missing-host.json: error: Project Entity window-missing-host: subblock window-missing-host references missing host Block wall-missing\nobjects/wall-001/window-outside-wall.json: warning: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall length 4\nobjects/wall-001/window-outside-wall.json: warning: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall height 2.8\n"
+        "Validation failed.\nobjects/slab-001/door-slab-001.json: error: Project Entity door-slab-001: door subblock door-slab-001 requires a wall host, got slab host slab-001\nobjects/wall-001/window-missing-host.json: error: Project Entity window-missing-host: subblock window-missing-host references missing host Block wall-missing\nobjects/wall-001/window-outside-wall.json: error: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall length 4\nobjects/wall-001/window-outside-wall.json: error: Project Entity window-outside-wall: window opening window-outside-wall extends beyond host wall height 2.8\n"
     );
 }
 
@@ -81,7 +81,7 @@ fn validate_command_reports_missing_asset_references_deterministically() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "Validation failed.\nobjects/chair-instance-001/object.json: error: Project Entity chair-instance-001: genericObject chair-instance-001 references missing Asset asset-missing\n"
+        "Validation failed.\nobjects/generic-chair-001/object.json: error: Project Entity generic-chair-001: genericObject generic-chair-001 references missing Asset asset-missing\n"
     );
 }
 
@@ -123,7 +123,7 @@ fn summarize_command_reports_deterministic_entity_changes() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "Change Summary\n- Updated 3D Object wall-001\n  status: valid\n  records: objects/wall-001/object.json -> objects/wall-001/object.json\n- Created 3D Object door-001 hosted by wall-001\n  status: valid\n  warning: objects/wall-001/door-001.json: door door-001 has a clear width of 0.78 m, below the minimum of 0.8 m\n  records: <none> -> objects/wall-001/door-001.json\n- Created 3D Object window-001 hosted by wall-001\n  status: valid\n  records: <none> -> objects/wall-001/window-001.json\n"
+        "Change Summary\n- Updated 3D Object wall-001\n  status: valid\n  parameter: name: \"Reference Wall\" -> \"Wall With Hosted Openings\"\n  records: objects/wall-001/object.json -> objects/wall-001/object.json\n- Created 3D Object door-001 hosted by wall-001\n  status: valid\n  warning: objects/wall-001/door-001.json: door door-001 has a clear width of 0.78 m, below the minimum of 0.8 m\n  records: <none> -> objects/wall-001/door-001.json\n- Created 3D Object window-001 hosted by wall-001\n  status: valid\n  records: <none> -> objects/wall-001/window-001.json\n"
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
