@@ -167,7 +167,7 @@ In **allen** Varianten:
 
 Nur in **`lesen`**:
 
-- `read_project_file` ([#285](https://github.com/ghostcrawler24/Formwerk/issues/285)): der Text von `project.json`, `storeys.json`, `objects/…`, `cad/…` aus dem Snapshot, `AGENTS.md` und `schema/…` so, wie Formwerk sie erzeugt.
+- `read_project_file` ([#285](https://github.com/ghostcrawler24/Formwerk/issues/285)): der Text von `project.json`, `storeys.json`, `objects/…`, `cad/…` aus dem Snapshot, `AGENTS.md` und `schema/…` so, wie Formwerk sie erzeugt (aus dem Programm; im Projektordner liegen sie seit [#403](https://github.com/ghostcrawler24/Formwerk/issues/403) nicht mehr).
 - `describe_type` ([#286](https://github.com/ghostcrawler24/Formwerk/issues/286)): Felder (mit Einheit, Grenzen, Standard), Regeln je Bauteilart, Befehle mit ihrem geprüften Beispiel ([#287](https://github.com/ghostcrawler24/Formwerk/issues/287)) und die Begriffe aus `GLOSSARY.md`.
 - Je ein Satz zu beiden Werkzeugen im Systemtext.
 

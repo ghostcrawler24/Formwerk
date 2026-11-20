@@ -1,15 +1,20 @@
-//! Agent-Doku (#288) at Seam B (ADR 0001): `AGENTS.md` and `schema/` in the project folder
-//! for agents outside Formwerk, made from the source of `describe_type`.
+//! Agent-Doku (#288, #403) at Seam B (ADR 0001): `AGENTS.md` and the JSON Schemas of
+//! `schema/` for agents, made from the source of `describe_type`. Formwerk writes them into
+//! no project folder (ADR 0017); the AI reads them from the program with
+//! `read_project_file`, and opening a project removes the ones an earlier Formwerk wrote.
 //!
-//! The golden file `fixtures/agent-guide/AGENTS.md` holds the text of a new project's
-//! `AGENTS.md`. After a change of what it says, raise `AGENT_GUIDE_VERSION` and write it
-//! anew (in the root folder of the repository) and check it in:
+//! The golden file `fixtures/agent-guide/AGENTS.md` holds the text of `AGENTS.md`. After a
+//! change of what it says, raise `AGENT_GUIDE_VERSION` and write it anew (in the root folder
+//! of the repository) and check it in:
 //!
 //! `FORMWERK_UPDATE_AGENT_GUIDE=1 cargo test -p application-orchestrator --test agent_guide`
 
 use std::fs;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
+use ai_provider::{AiMessage, ScriptedProvider};
+use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{AGENT_GUIDE_VERSION, DiagnosticSeverity};
 use git2::Repository;
 
@@ -24,6 +29,35 @@ const UPDATE_GUIDE: &str = "FORMWERK_UPDATE_AGENT_GUIDE";
 
 fn golden_path() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/agent-guide/AGENTS.md")
+}
+
+/// The text Formwerk makes for `path` (`AGENTS.md` or `schema/<name>`), as the AI reads it
+/// with `read_project_file` in a new project.
+fn generated(path: &str) -> String {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let script = format!(
+        r#"[{{ "toolCalls": [{{ "name": "read_project_file", "arguments": {{ "path": {path:?} }} }}] }}, {{ "text": "Gelesen." }}]"#
+    );
+    let provider = Arc::new(ScriptedProvider::from_json(&script).unwrap());
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let order = AiOrder {
+        text: "Lies die Datei.".to_string(),
+        mode: AiMode::Ask,
+        provider: None,
+        model: None,
+    };
+
+    let end = run_ai_order(&Mutex::new(orchestrator), &order, &AiCancel::new());
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    match provider.requests()[1].messages.last() {
+        Some(AiMessage::ToolResults { results }) => results[0].content.clone(),
+        other => panic!("the last message should hold tool results, is {other:?}"),
+    }
 }
 
 /// The files below `schema/` of the project, by name.
@@ -47,12 +81,8 @@ fn changed_paths(folder: &Path) -> Vec<String> {
         .collect()
 }
 
-fn read(folder: &Path, path: &str) -> String {
-    fs::read_to_string(folder.join(path)).unwrap()
-}
-
 #[test]
-fn a_new_project_has_the_guide_and_a_schema_per_kind_and_a_second_opening_changes_nothing() {
+fn a_new_project_has_neither_the_guide_nor_the_schemas_and_a_second_opening_changes_nothing() {
     hide_machine_git_configuration();
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
@@ -60,20 +90,8 @@ fn a_new_project_has_the_guide_and_a_schema_per_kind_and_a_second_opening_change
 
     let state = orchestrator.create_project(folder.path()).unwrap();
 
-    assert!(read(folder.path(), "AGENTS.md").contains("Erzeugt von Formwerk"));
-    let schemas = schema_files(folder.path());
-    assert!(schemas.contains(&"project.schema.json".to_string()));
-    assert!(schemas.contains(&"object.wall.schema.json".to_string()));
-    assert!(
-        schemas.iter().all(|name| name.ends_with(".schema.json")),
-        "{schemas:?}"
-    );
-    for name in &schemas {
-        let text = read(folder.path(), &format!("schema/{name}"));
-        serde_json::from_str::<serde_json::Value>(&text)
-            .unwrap_or_else(|error| panic!("{name} is no JSON: {error}"));
-    }
-    // Seam A: the files bring no diagnostic.
+    assert!(!folder.path().join("AGENTS.md").exists());
+    assert!(!folder.path().join("schema").exists());
     assert_eq!(state.diagnostics, []);
 
     set_test_author(folder.path());
@@ -88,84 +106,144 @@ fn a_new_project_has_the_guide_and_a_schema_per_kind_and_a_second_opening_change
     assert_eq!(changed_paths(folder.path()), Vec::<String>::new());
 }
 
+/// An earlier Formwerk wrote `AGENTS.md` and `schema/`, also schemas under names it no
+/// longer makes; opening removes them, files of others stay.
 #[test]
-fn a_project_without_a_guide_gets_it_when_it_opens() {
+fn opening_removes_the_guide_and_the_schemas_formwerk_wrote_and_keeps_other_files() {
     hide_machine_git_configuration();
     let user_data = UserDataFolder::new();
     let project = fixture_project("ai-tasks/project");
-    let mut orchestrator = orchestrator(&user_data);
-
-    let state = orchestrator.open_project(project.path()).unwrap();
-
-    assert!(read(project.path(), "AGENTS.md").contains("Erzeugt von Formwerk"));
-    assert!(schema_files(project.path()).contains(&"object.wall.schema.json".to_string()));
-    assert_eq!(state.diagnostics, []);
-}
-
-#[test]
-fn a_smaller_version_is_replaced_and_a_schema_that_is_no_longer_made_is_removed() {
-    hide_machine_git_configuration();
-    let user_data = UserDataFolder::new();
-    let project = fixture_project("ai-tasks/project");
-    project.write("AGENTS.md", b"<!-- Version der Agent-Doku: 0 -->\nalt\n");
-    project.write("schema/object.old.schema.json", b"{}");
-    let mut orchestrator = orchestrator(&user_data);
-
-    let state = orchestrator.open_project(project.path()).unwrap();
-
-    let guide = read(project.path(), "AGENTS.md");
-    assert!(guide.contains(&format!("Version der Agent-Doku: {AGENT_GUIDE_VERSION} ")));
-    assert!(!guide.contains("alt\n"));
-    assert!(!schema_files(project.path()).contains(&"object.old.schema.json".to_string()));
-    assert_eq!(state.diagnostics, []);
-}
-
-#[test]
-fn the_same_or_a_larger_version_stays_untouched() {
-    hide_machine_git_configuration();
-    let user_data = UserDataFolder::new();
-    let project = fixture_project("ai-tasks/project");
-    let larger = format!(
-        "<!-- Version der Agent-Doku: {} -->\nneuer\n",
-        AGENT_GUIDE_VERSION + 1
+    let guide = fs::read_to_string(golden_path()).unwrap();
+    project.write(
+        "AGENTS.md",
+        guide.replace(&format!(": {AGENT_GUIDE_VERSION} -->"), ": 1 -->"),
     );
-    project.write("AGENTS.md", larger.clone().into_bytes());
-    project.write("schema/object.future.schema.json", b"{}");
+    project.write(
+        "schema/object.wall.schema.json",
+        generated("schema/object.wall.schema.json"),
+    );
+    project.write(
+        "schema/object.old.schema.json",
+        "{\n  \"title\": \"Formwerk: object.json der Bauteilart old\"\n}\n",
+    );
+    project.write("schema/mine.schema.json", "{ \"title\": \"Meine Wand\" }\n");
+    project.write("schema/notizen.txt", "Formwerk: object.json\n");
+    let mut orchestrator = orchestrator(&user_data);
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    assert!(!project.path().join("AGENTS.md").exists());
+    assert_eq!(
+        schema_files(project.path()),
+        ["mine.schema.json", "notizen.txt"]
+    );
+    assert_eq!(state.diagnostics, []);
+}
+
+#[test]
+fn a_schema_folder_with_only_formwerks_schemas_goes_with_them() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let project = fixture_project("ai-tasks/project");
+    project.write(
+        "schema/project.schema.json",
+        generated("schema/project.schema.json"),
+    );
     let mut orchestrator = orchestrator(&user_data);
 
     orchestrator.open_project(project.path()).unwrap();
 
-    assert_eq!(read(project.path(), "AGENTS.md"), larger);
-    assert_eq!(schema_files(project.path()), ["object.future.schema.json"]);
+    assert!(!project.path().join("schema").exists());
 }
 
 #[test]
-fn a_guide_that_cannot_be_written_is_a_warning_and_the_project_opens() {
+fn a_guide_formwerk_did_not_write_stays() {
     hide_machine_git_configuration();
     let user_data = UserDataFolder::new();
     let project = fixture_project("ai-tasks/project");
-    // A file where the folder `schema/` belongs.
-    project.write("schema", b"keine Ordner");
+    let own = "# Mein Projekt\n\n<!-- Version der Agent-Doku: 1 -->\nVon Hand geschrieben.\n";
+    project.write("AGENTS.md", own);
+    let mut orchestrator = orchestrator(&user_data);
+
+    orchestrator.open_project(project.path()).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(project.path().join("AGENTS.md")).unwrap(),
+        own
+    );
+}
+
+#[test]
+fn a_schema_that_cannot_be_removed_is_a_warning_and_the_project_opens() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let project = fixture_project("ai-tasks/project");
+    project.write(
+        "schema/project.schema.json",
+        generated("schema/project.schema.json"),
+    );
+    let lock = RemovalLock::new(&project.path().join("schema/project.schema.json"));
     let mut orchestrator = orchestrator(&user_data);
 
     let state = orchestrator.open_project(project.path()).unwrap();
+    drop(lock);
 
     let [warning] = state.diagnostics.as_slice() else {
         panic!("one diagnostic expected: {:?}", state.diagnostics);
     };
     assert_eq!(warning.severity, DiagnosticSeverity::Warning);
     assert_eq!(warning.record_path.as_deref(), Some("AGENTS.md"));
-    assert!(warning.message.contains("schema"), "{}", warning.message);
+    assert!(
+        warning.message.contains("project.schema.json"),
+        "{}",
+        warning.message
+    );
+    assert_eq!(schema_files(project.path()), ["project.schema.json"]);
+}
+
+/// Keeps a file from being removed while it lives: on Windows an open handle that shares no
+/// deletion, elsewhere its folder without the right to write.
+struct RemovalLock {
+    #[cfg(windows)]
+    _file: fs::File,
+    #[cfg(not(windows))]
+    folder: std::path::PathBuf,
+}
+
+impl RemovalLock {
+    #[cfg(windows)]
+    fn new(file: &Path) -> Self {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(file)
+            .unwrap();
+        Self { _file: file }
+    }
+
+    #[cfg(not(windows))]
+    fn new(file: &Path) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = file.parent().unwrap().to_path_buf();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+        Self { folder }
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for RemovalLock {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.folder, fs::Permissions::from_mode(0o755));
+    }
 }
 
 #[test]
 fn the_schema_of_the_wall_has_each_field_where_the_record_has_it() {
-    let user_data = UserDataFolder::new();
-    let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = orchestrator(&user_data);
-    orchestrator.create_project(folder.path()).unwrap();
     let schema: serde_json::Value =
-        serde_json::from_str(&read(folder.path(), "schema/object.wall.schema.json")).unwrap();
+        serde_json::from_str(&generated("schema/object.wall.schema.json")).unwrap();
 
     let properties = &schema["properties"];
     let parameters = &properties["parameters"]["properties"];
@@ -204,11 +282,7 @@ fn the_schema_of_the_wall_has_each_field_where_the_record_has_it() {
 
 #[test]
 fn the_guide_equals_the_golden_file() {
-    let user_data = UserDataFolder::new();
-    let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = orchestrator(&user_data);
-    orchestrator.create_project(folder.path()).unwrap();
-    let guide = read(folder.path(), "AGENTS.md");
+    let guide = generated("AGENTS.md");
 
     if std::env::var_os(UPDATE_GUIDE).is_some() {
         fs::create_dir_all(golden_path().parent().unwrap()).unwrap();

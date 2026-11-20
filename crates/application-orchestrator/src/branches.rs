@@ -320,8 +320,9 @@ pub(crate) fn comes_along(file: &ChangedFile) -> bool {
 }
 
 /// Whether Formwerk writes `file` itself, not the user (#402): the Agent-Doku (`AGENTS.md`
-/// and `schema/`, anew on opening when its version rose) and the ID counters, which keep
-/// the number of a component or note deleted again. The Change Summary names none of them.
+/// and `schema/`), which an earlier Formwerk wrote and opening or loading after a checkout
+/// removes (#403), and the ID counters, which keep the number of a component or note
+/// deleted again. The Change Summary names none of them.
 fn written_by_formwerk(file: &ChangedFile) -> bool {
     file.path == GUIDE_FILE
         || file

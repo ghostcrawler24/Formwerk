@@ -11,12 +11,6 @@ use application_orchestrator::{
 mod support;
 use support::{ProjectFixture, UserDataFolder, orchestrator};
 
-/// The AGENTS.md and the schemas under `schema/` that opening writes (#288), which these
-/// tests on the completion of older projects do not look at.
-fn is_agent_guide(path: &str) -> bool {
-    path == "AGENTS.md" || path.starts_with("schema/")
-}
-
 #[test]
 fn creating_a_project_writes_its_records_sets_up_a_repository_on_main_and_remembers_it() {
     let user_data = UserDataFolder::new();
@@ -184,7 +178,6 @@ fn opening_a_project_from_m2_completes_cad_attributes_and_layers_as_working_chan
         .unwrap()
         .iter()
         .map(|entry| entry.path().unwrap().to_string())
-        .filter(|path| !is_agent_guide(path))
         .collect::<Vec<_>>();
     changed.sort();
     assert_eq!(
@@ -261,7 +254,6 @@ fn opening_a_project_from_m3_writes_the_layer_kinds_in_place_of_core_as_working_
         .unwrap()
         .iter()
         .map(|entry| entry.path().unwrap().to_string())
-        .filter(|path| !is_agent_guide(path))
         .collect::<Vec<_>>();
     assert_eq!(
         changed,
@@ -323,7 +315,6 @@ fn opening_a_project_from_m3_fills_its_pen_sets_up_to_255_pens_as_working_change
         .unwrap()
         .iter()
         .map(|entry| entry.path().unwrap().to_string())
-        .filter(|path| !is_agent_guide(path))
         .collect::<Vec<_>>();
     assert_eq!(
         changed,

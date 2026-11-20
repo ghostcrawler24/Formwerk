@@ -212,8 +212,9 @@ struct OpenProject {
     snapshot: ProjectSnapshot,
     report: ValidationReport,
     scenes: ProjectScenes,
-    /// Why the Agent-Doku (`AGENTS.md`, `schema/`) could not be written when the project
-    /// was created or opened (#288); the state shows it as a Warning.
+    /// Why the Agent-Doku (`AGENTS.md`, `schema/`) an earlier Formwerk wrote could not be
+    /// removed when the project was opened or loaded after a checkout (#403); the state
+    /// shows it as a Warning.
     agent_guide_failure: Option<String>,
 }
 

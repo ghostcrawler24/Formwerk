@@ -1,15 +1,16 @@
-//! Agent-Doku (#288): the `AGENTS.md` and the JSON Schemas in `schema/` of the project
-//! folder, for agents outside Formwerk (Claude Code, Codex …). They are made from the same
-//! source as the AI tool `describe_type` ([`crate::ai::docs`], [`crate::ai::examples`]), not
-//! from a second one.
+//! Agent-Doku (#288): the `AGENTS.md` and the JSON Schemas of `schema/` for agents (Claude
+//! Code, Codex …). They are made from the same source as the AI tool `describe_type`
+//! ([`crate::ai::docs`], [`crate::ai::examples`]), not from a second one, and the AI reads
+//! them from the program with `read_project_file` ([`generated_file`]).
 //!
-//! The Orchestrator writes them when it creates a project and when it opens one whose
-//! `AGENTS.md` is missing or names a smaller version than [`AGENT_GUIDE_VERSION`]; with the
-//! same or a larger version it touches nothing, so an app update makes no diff in Git. This
-//! is no Undo Step; the files show as Working Changes until the next Model Commit. Writing
-//! is best effort: if it fails, the project opens anyway and a Validation Warning names the
+//! Formwerk writes them into no project folder (#403, ADR 0017): they are part of the
+//! program, not of the user's project. Earlier versions wrote them on creating and opening a
+//! project; opening a project and loading it after a checkout remove what Formwerk wrote
+//! there ([`remove`]). This is no Undo Step; the removal shows as Working Changes until the
+//! next Model Commit, and alone it blocks neither a switch nor a merge (#402). Removing is
+//! best effort: if it fails, the project opens anyway and a Validation Warning names the
 //! reason (see [`crate::ProjectState::diagnostics`]). The Project Kernel ignores both when
-//! loading.
+//! loading, as older commits still hold them.
 //!
 //! Whoever changes what the files say raises [`AGENT_GUIDE_VERSION`] and writes the golden
 //! file `fixtures/agent-guide/AGENTS.md` anew; `tests/agent_guide.rs` asks for both.
@@ -27,61 +28,89 @@ use serde_json::{Map, Value, json};
 use crate::ai::docs::{self, NameGroup};
 use crate::ai::examples;
 
-/// The version of the Agent-Doku, a whole number. Raise it with every change of what
-/// `AGENTS.md` or `schema/` say; a project with a smaller version gets them anew when it
-/// opens.
+/// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
+/// with every change of what `AGENTS.md` or `schema/` say.
 pub const AGENT_GUIDE_VERSION: u32 = 4;
 
-/// The file in the project folder.
+/// The path of the guide below the project folder, as the AI reads it and earlier versions
+/// wrote it.
 pub(crate) const GUIDE_FILE: &str = "AGENTS.md";
 
-/// The folder of the JSON Schemas in the project folder, which the kernel skips when loading.
+/// The folder of the JSON Schemas below the project folder, which the kernel skips when
+/// loading.
 pub(crate) const SCHEMA_FOLDER: &str = AGENT_SCHEMA_FOLDER;
 
 /// The start of the line that names the version in the head of `AGENTS.md`.
 const VERSION_PREFIX: &str = "<!-- Version der Agent-Doku: ";
 
-/// Writes `AGENTS.md` and `schema/` into `folder`; the previous schema files that are no
-/// longer made are removed.
-pub(crate) fn write(folder: &Path) -> Result<(), String> {
-    let schemas = schemas();
+/// The start of every `AGENTS.md` Formwerk made, in every version.
+const GUIDE_HEAD: &str = "<!-- Erzeugt von Formwerk";
+
+/// The start of the `title` of every JSON Schema Formwerk made, in every version.
+const SCHEMA_TITLE_PREFIX: &str = "Formwerk: ";
+
+/// Removes from `folder` the Agent-Doku an earlier version of Formwerk wrote there, and only
+/// it (#403):
+///
+/// - `AGENTS.md` if it starts with the head Formwerk gave it in every version
+///   ([`GUIDE_HEAD`]); a guide of the user's own stays.
+/// - Each file right below `schema/` whose name ends in `.schema.json` and whose JSON has a
+///   `title` that starts with `Formwerk: `. Every schema Formwerk ever made has both, also
+///   one under a name it no longer makes (a Component Kind renamed or dropped), which a newer
+///   version would have removed as outdated; the name alone would also take a schema of the
+///   user's own, so the title decides. Other files stay.
+/// - `schema/` itself if it is empty after that.
+///
+/// The first file that cannot be removed ends it with the reason.
+pub(crate) fn remove(folder: &Path) -> Result<(), String> {
+    let guide = folder.join(GUIDE_FILE);
+    if fs::read_to_string(&guide).is_ok_and(|text| text.starts_with(GUIDE_HEAD)) {
+        fs::remove_file(&guide).map_err(|error| failure(&guide, error))?;
+    }
     let schema_folder = folder.join(SCHEMA_FOLDER);
-    fs::create_dir_all(&schema_folder).map_err(|error| failure(&schema_folder, error))?;
-    for entry in fs::read_dir(&schema_folder).map_err(|error| failure(&schema_folder, error))? {
+    let Ok(entries) = fs::read_dir(&schema_folder) else {
+        return Ok(());
+    };
+    for entry in entries {
         let path = entry
             .map_err(|error| failure(&schema_folder, error))?
             .path();
-        let current = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| schemas.iter().any(|(made, _)| made == name));
-        if path.is_file() && !current {
+        if made_by_formwerk(&path) {
             fs::remove_file(&path).map_err(|error| failure(&path, error))?;
         }
     }
-    for (name, text) in &schemas {
-        let path = schema_folder.join(name);
-        fs::write(&path, text).map_err(|error| failure(&path, error))?;
+    let empty = fs::read_dir(&schema_folder)
+        .map_err(|error| failure(&schema_folder, error))?
+        .next()
+        .is_none();
+    if empty {
+        fs::remove_dir(&schema_folder).map_err(|error| failure(&schema_folder, error))?;
     }
-    let guide = folder.join(GUIDE_FILE);
-    fs::write(&guide, guide_text()).map_err(|error| failure(&guide, error))
+    Ok(())
 }
 
-/// Writes them anew when `folder` has no `AGENTS.md` or one with a smaller version; with the
-/// same or a larger version nothing changes.
-pub(crate) fn write_if_older(folder: &Path) -> Result<(), String> {
-    match fs::read_to_string(folder.join(GUIDE_FILE)) {
-        Ok(text) if version_of(&text).is_some_and(|version| version >= AGENT_GUIDE_VERSION) => {
-            Ok(())
-        }
-        _ => write(folder),
-    }
+/// Whether the file `path` below `schema/` is a JSON Schema Formwerk made (see [`remove`]).
+fn made_by_formwerk(path: &Path) -> bool {
+    let named_so = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".schema.json"));
+    named_so
+        && path.is_file()
+        && fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .is_some_and(|schema| {
+                schema["title"]
+                    .as_str()
+                    .is_some_and(|title| title.starts_with(SCHEMA_TITLE_PREFIX))
+            })
 }
 
-/// The text Formwerk writes for the file `path` of the project folder (`AGENTS.md` or
-/// `schema/<name>`, with `/`), as [`write`] would write it now; `None` for any other path.
-/// The AI reads them so with `read_project_file` (#285): they are no Project Records, and a
-/// copy on the disk may be older or changed by hand.
+/// The text Formwerk makes for the file `path` below the project folder (`AGENTS.md` or
+/// `schema/<name>`, with `/`); `None` for any other path. The AI reads them so with
+/// `read_project_file` (#285): they are no Project Records, and a copy on the disk, from an
+/// earlier version, may be older or changed by hand.
 pub(crate) fn generated_file(path: &str) -> Option<String> {
     if path == GUIDE_FILE {
         return Some(guide_text());
@@ -93,20 +122,9 @@ pub(crate) fn generated_file(path: &str) -> Option<String> {
         .map(|(_, text)| text)
 }
 
-/// The version `text`, an `AGENTS.md`, names in its head, if it names one.
-fn version_of(text: &str) -> Option<u32> {
-    text.lines()
-        .find_map(|line| line.strip_prefix(VERSION_PREFIX))?
-        .trim_end()
-        .strip_suffix("-->")?
-        .trim()
-        .parse()
-        .ok()
-}
-
 fn failure(path: &Path, error: std::io::Error) -> String {
     format!(
-        "Agent-Doku: {} konnte nicht geschrieben werden: {error}",
+        "Agent-Doku: {} konnte nicht entfernt werden: {error}",
         path.display()
     )
 }

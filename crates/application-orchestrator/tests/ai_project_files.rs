@@ -242,8 +242,8 @@ fn the_guide_and_the_schema_are_given_as_formwerk_writes_them() {
         read("AGENTS.md"),
         read("schema\\object.wall.schema.json"),
     );
-    // A guide changed by hand with a larger version stays on the disk when the project
-    // opens; the AI still gets the one Formwerk makes.
+    // A guide of the user's own (without the head of Formwerk) stays on the disk when the
+    // project opens (#403); the AI still gets the one Formwerk makes.
     let (orchestrator, provider, project) = open_with(&user_data, &script, |project| {
         project.write(
             "AGENTS.md",
@@ -268,8 +268,7 @@ fn the_guide_and_the_schema_are_given_as_formwerk_writes_them() {
             text: "Datei AGENTS.md gelesen".to_string(),
         }
     );
-    // With the larger version Formwerk wrote no schema into the folder; the AI gets it all
-    // the same.
+    // Formwerk writes no schema into the folder (#403); the AI gets it all the same.
     assert!(!project.path().join("schema").exists());
     let schema: serde_json::Value = serde_json::from_str(&tool_results(&requests[2])[0]).unwrap();
     assert_eq!(schema["title"], "Formwerk: object.json der Bauteilart wall");

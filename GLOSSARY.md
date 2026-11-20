@@ -379,7 +379,7 @@ Ein Chat der KI mit dem Nutzer in einem Projekt, vom ersten Auftrag bis *Neuer C
 _Avoid_: Chat-Verlauf, Session
 
 **Agent Guide (Agent-Doku)**:
-Die `AGENTS.md` im Wurzelordner eines Projekts mit den JSON-Schemas unter `schema/`, für externe Agents wie Claude Code. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar), trägt eine Versionsnummer im Kopf und wird nur beim Anlegen des Projekts und bei einer kleineren Version neu geschrieben. Sie ist kein Project Record.
+Die `AGENTS.md` mit den JSON-Schemas unter `schema/`: wie ein Projekt aufgebaut ist und was in seinen Dateien stehen darf. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar) und trägt eine Versionsnummer im Kopf. Die KI in Formwerk liest sie mit `read_project_file` aus dem Programm; in den Projektordner schreibt Formwerk sie nicht, und was eine frühere Version dort geschrieben hat, entfernt Formwerk beim Öffnen und nach einem Branch-Wechsel. Sie ist kein Project Record.
 _Avoid_: README, Handbuch
 
 **AI Example (KI-Beispiel)**:

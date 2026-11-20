@@ -57,10 +57,6 @@ projekt/                                = Git-Repository
 ├── comments/comment-001.json           Comment Thread: Bauteile, Einträge (M8)      Gebaut
 ├── notes/note-001.json                 Notiz: Titel, Text, Autor (M8)               Gebaut
 ├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
-├── AGENTS.md                           Anleitung für externe Agents (erzeugt)       Gebaut
-├── schema/                             JSON-Schemas je Dateiart (erzeugt)           Gebaut
-│   ├── object.<bauteilart>.schema.json  eines je Bauteilart
-│   └── project.schema.json              für project.json
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
 
@@ -117,20 +113,21 @@ Wo die einzelnen Teile beschrieben sind:
 | `comments/` | [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare), Abschnitt [comments/](#comments) |
 | `notes/` | [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare), Abschnitt [notes/](#notes) |
 | `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
-| `AGENTS.md`, `schema/` | Abschnitt [AGENTS.md und schema/](#agentsmd-und-schema) |
+| `AGENTS.md`, `schema/` (nicht mehr im Projekt) | Abschnitt [AGENTS.md und schema/](#agentsmd-und-schema) |
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).
 
 ## AGENTS.md und schema/
 
-Seit M3.8 ([#288](https://github.com/ghostcrawler24/Formwerk/issues/288)) liegen im Wurzelordner jedes Projekts eine **`AGENTS.md`** und ein Ordner **`schema/`** für Agents ausserhalb von Formwerk (Claude Code, Codex …). Sie entstehen aus derselben Quelle wie das KI-Werkzeug `describe_type` (Parameterdefinitionen und Regeln der Bauteilarten, CAD-Attribute, Projekt-Einstellungen, Glossar, Beispiele je Befehl), nicht von Hand.
+Der **Agent Guide** besteht aus einer **`AGENTS.md`** und JSON-Schemas unter **`schema/`** ([#288](https://github.com/ghostcrawler24/Formwerk/issues/288), M3.8). Sie entstehen aus derselben Quelle wie das KI-Werkzeug `describe_type` (Parameterdefinitionen und Regeln der Bauteilarten, CAD-Attribute, Projekt-Einstellungen, Glossar, Beispiele je Befehl), nicht von Hand. **Seit [#403](https://github.com/ghostcrawler24/Formwerk/issues/403) liegen sie nicht mehr im Projektordner** ([ADR 0017](../../docs/adr/0017-agent-doku-nicht-im-projektordner.md)): Sie sind Teil der Software, nicht des Projekts. Die KI in Formwerk liest sie mit `read_project_file` aus dem Programm, unter denselben Pfaden (`AGENTS.md`, `schema/<Name>`).
 
 - **`AGENTS.md`:** Einleitung (was Formwerk ist, Aufbau des Ordners, die Regel „Änderungen müssen gültig bleiben, Formwerk prüft beim Öffnen“), je Bauteilart, Attributart und für `project.json`/`storeys.json` die Felder und Regeln, die Beispiele je Befehl (Eingabe und Dateien nachher) und die Begriffe. Der Kopf sagt „Erzeugt von Formwerk, nicht von Hand ändern“ und nennt die **Version der Agent-Doku** (`<!-- Version der Agent-Doku: 1 -->`).
 - **`schema/`:** JSON-Schemas (Draft-07) je Dateiart: `object.<bauteilart>.schema.json` (z. B. `object.wall.schema.json`) und `project.schema.json`.
 - **Version:** eine ganze Zahl, die Konstante `AGENT_GUIDE_VERSION` im Orchestrator. Wer ändert, was die Dateien sagen, erhöht sie und schreibt das Golden File `fixtures/agent-guide/AGENTS.md` neu (`FORMWERK_UPDATE_AGENT_GUIDE=1`); ein Test fällt sonst auf.
-- **Wann geschrieben:** beim Anlegen eines Projekts; beim Öffnen nur, wenn `AGENTS.md` fehlt oder eine kleinere Version nennt (dann werden beide neu geschrieben, Schema-Dateien, die es nicht mehr gibt, entfernt). Bei gleicher oder grösserer Version rührt Formwerk nichts an, damit ein App-Update keinen Diff in Git erzeugt.
-- **Kein Undo Step.** Die Dateien erscheinen als Working Change und gehen mit dem nächsten Model Commit ins Git, wie das Herkunftsprotokoll. Schreiben ist Best Effort: Scheitert es, öffnet das Projekt trotzdem, und eine Validation Warning zu `AGENTS.md` nennt den Grund.
-- **Der Project Kernel ignoriert beides beim Laden:** `AGENTS.md` ist keine JSON-Datei, und `schema/` im Wurzelordner zählt nicht zu den Project Records. Es gibt dazu keine Diagnose. Die KI-Werkzeuge sehen sie deshalb nicht im Snapshot.
+- **Nicht mehr geschrieben:** Bis #403 schrieb Formwerk beide beim Anlegen eines Projekts und beim Öffnen, wenn `AGENTS.md` fehlte oder eine kleinere Version nannte. Heute schreibt es sie weder beim Anlegen noch beim Öffnen.
+- **Bestehende Dateien werden entfernt:** Beim Öffnen und beim Neuladen nach einem Branch-Wechsel entfernt Formwerk, was eine frühere Version geschrieben hat, und nur das: `AGENTS.md`, wenn sie mit dem Kopf „Erzeugt von Formwerk“ beginnt; jede Datei direkt unter `schema/`, deren Name auf `.schema.json` endet und deren JSON einen `title` hat, der mit „Formwerk: “ beginnt (so hat Formwerk jede Schema-Datei in jeder Version geschrieben, auch unter Namen, die es heute nicht mehr erzeugt); `schema/`, wenn der Ordner danach leer ist. Eine eigene `AGENTS.md` des Nutzers und andere Dateien unter `schema/` bleiben.
+- **Kein Undo Step.** Die Löschung erscheint als Working Change und geht mit dem nächsten Model Commit ins Git; allein sperrt sie weder Wechsel noch Merge ([#402](https://github.com/ghostcrawler24/Formwerk/issues/402)). Ältere Commits enthalten die Dateien weiter, die Historie wird nicht umgeschrieben. Entfernen ist Best Effort: Scheitert es, öffnet das Projekt trotzdem, und eine Validation Warning zu `AGENTS.md` nennt den Grund.
+- **Der Project Kernel ignoriert beides beim Laden und im Merge:** `AGENTS.md` ist keine JSON-Datei, und `schema/` im Wurzelordner zählt nicht zu den Project Records. Es gibt dazu keine Diagnose.
 
 ## comments/
 
@@ -188,7 +185,7 @@ Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem 
 
 ## Nicht im Projektordner: Gespräche der KI
 
-Die Gespräche mit der KI ([Gesprächsarchiv](../software-architektur/ki-aenderungsablauf.md), #281) liegen im **Benutzerordner**, nie im Projekt und damit nie in Git: `ai/chats/<Projekt-ID aus project.json>/<Gesprächs-ID>.json` (Quelle) und daneben `<Gesprächs-ID>.md` (lesbare Fassung). Im Projektordner bleibt von der KI nur das Herkunftsprotokoll unter `provenance/ai/` und die erzeugte `AGENTS.md` mit `schema/`.
+Die Gespräche mit der KI ([Gesprächsarchiv](../software-architektur/ki-aenderungsablauf.md), #281) liegen im **Benutzerordner**, nie im Projekt und damit nie in Git: `ai/chats/<Projekt-ID aus project.json>/<Gesprächs-ID>.json` (Quelle) und daneben `<Gesprächs-ID>.md` (lesbare Fassung). Im Projektordner bleibt von der KI nur das Herkunftsprotokoll unter `provenance/ai/`.
 
 ## Regeln für `storeys.json`
 
