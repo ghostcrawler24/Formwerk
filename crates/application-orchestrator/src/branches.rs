@@ -8,12 +8,16 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use version_control::{BranchInfo, ChangedFile, CommitInfo, VersionControlError};
 
+use crate::agent_guide::{GUIDE_FILE, SCHEMA_FOLDER};
 use crate::ai::Lapse;
 use crate::model_commit::version_control_error;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 /// Folder of the Provenance Logs in the project folder.
 const PROVENANCE_FOLDER: &str = "provenance/";
+
+/// The record of the ID counters, which the Project Kernel writes with every new ID.
+const ID_COUNTERS_FILE: &str = "id-counters.json";
 
 /// One Model Commit in the history of the open project.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -178,10 +182,7 @@ impl Orchestrator {
             Some(branch) if branch.is_current => return self.project_state(),
             Some(_) => {}
         }
-        let changed = self
-            .version_control
-            .changed_files(&folder)
-            .map_err(version_control_error)?;
+        let changed = self.changed_files_beyond_formwerks_own(&folder)?;
         if !changed.is_empty() {
             match choice {
                 None if changed.iter().all(comes_along) => {}
@@ -235,16 +236,41 @@ impl Orchestrator {
 
 impl Orchestrator {
     /// Whether the project folder has Working Changes beyond the new Provenance Logs
-    /// ([`comes_along`]): those a merge refuses to start or finish with.
+    /// ([`comes_along`]): those a merge refuses to start or finish with. Files Formwerk
+    /// writes itself go back to the last commit first if nothing else changed
+    /// ([`Orchestrator::changed_files_beyond_formwerks_own`]).
     pub(crate) fn has_blocking_working_changes(
         &self,
         folder: &Path,
     ) -> Result<bool, OrchestratorError> {
+        let changed = self.changed_files_beyond_formwerks_own(folder)?;
+        Ok(!changed.iter().all(comes_along))
+    }
+
+    /// The changed files of the project folder (#402). If beside the new Provenance Logs
+    /// only files Formwerk writes itself changed ([`written_by_formwerk`]), they carry no
+    /// Working Change the panel shows: they go back to the last commit first, so that they
+    /// block neither a switch nor a merge. Beside a real Working Change they stay and go
+    /// with it into a Model Commit or away with „Verwerfen“.
+    fn changed_files_beyond_formwerks_own(
+        &self,
+        folder: &Path,
+    ) -> Result<Vec<ChangedFile>, OrchestratorError> {
         let changed = self
             .version_control
             .changed_files(folder)
             .map_err(version_control_error)?;
-        Ok(!changed.iter().all(comes_along))
+        let only_formwerks_own = changed.iter().any(written_by_formwerk)
+            && changed
+                .iter()
+                .all(|file| comes_along(file) || written_by_formwerk(file));
+        if !only_formwerks_own {
+            return Ok(changed);
+        }
+        self.discard_working_changes(folder, &changed)?;
+        self.version_control
+            .changed_files(folder)
+            .map_err(version_control_error)
     }
 
     /// Puts the project folder back to the last commit, but leaves the new files under
@@ -291,6 +317,18 @@ fn keep_error(folder: &Path, error: &std::io::Error) -> OrchestratorError {
 /// until a Model Commit (or the merge commit) takes it, and „Verwerfen“ leaves it alone.
 pub(crate) fn comes_along(file: &ChangedFile) -> bool {
     file.new && file.path.starts_with(PROVENANCE_FOLDER)
+}
+
+/// Whether Formwerk writes `file` itself, not the user (#402): the Agent-Doku (`AGENTS.md`
+/// and `schema/`, anew on opening when its version rose) and the ID counters, which keep
+/// the number of a component or note deleted again. The Change Summary names none of them.
+fn written_by_formwerk(file: &ChangedFile) -> bool {
+    file.path == GUIDE_FILE
+        || file
+            .path
+            .strip_prefix(SCHEMA_FOLDER)
+            .is_some_and(|rest| rest.starts_with('/'))
+        || file.path == ID_COUNTERS_FILE
 }
 
 impl From<BranchInfo> for ModelBranch {
