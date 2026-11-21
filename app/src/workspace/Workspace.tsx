@@ -73,7 +73,7 @@ import { ProjectActions } from "./ProjectActions";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
 import { Statusbar } from "./Statusbar";
-import { floorPlanId } from "./StoreySwitcher";
+import { floorPlanId, StoreySwitching } from "./StoreySwitcher";
 import {
   SURFACE_CATALOG_PANEL,
   SURFACE_CATALOG_TITLE,
@@ -874,6 +874,7 @@ function workspaceRegistrations({
             onCloseProject={closeProject}
             onOpened={onOpened}
           />
+          <StoreySwitching targets={selectionTargets} scenes={project.scenes} />
         </>
       ),
     },

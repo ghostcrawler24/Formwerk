@@ -68,7 +68,9 @@ export function ReferenceText({
 
 /**
  * A reference to the component `id`, written `text` (`#wall-001`), as a button that selects it
- * in `target` like {@link ReferenceText}; also for the issues of GitHub (#411).
+ * in `target` like {@link ReferenceText} and moves the view to it, on the floor plan of its
+ * Storey if it lies on another one (Story 42, {@link SelectionTarget.show}); also for the
+ * issues of GitHub (#411).
  */
 export function ReferenceLink({
   id,
@@ -84,7 +86,7 @@ export function ReferenceLink({
       type="button"
       className="ai-ref ai-ref-link"
       title="Im Modell auswählen"
-      onClick={() => target?.select([id], "replace")}
+      onClick={() => target?.show(id)}
     >
       {text}
     </button>

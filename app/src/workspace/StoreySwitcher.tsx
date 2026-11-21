@@ -1,5 +1,9 @@
-import type { ProjectStorey } from "../backend/BackendClient";
+import { useEffect } from "react";
+
+import type { ProjectStorey, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
+import { placeOf } from "./CommentBubbles";
+import type { SelectionTargets } from "./SelectionTarget";
 import "./StoreySwitcher.css";
 
 /** Id of the registration of the floor plan of the Storey `storeyId`, its tab. */
@@ -36,4 +40,30 @@ export function StoreySwitcher({
       ))}
     </nav>
   );
+}
+
+/**
+ * Lets `targets` show a component of another Storey than the floor plan shown on the floor
+ * plan of its Storey (Story 42, {@link SelectionTargets.show}): its Storey is the one whose
+ * scene of `scenes` has it, and its floor plan opens like a click in the {@link StoreySwitcher}.
+ * It shows nothing itself.
+ */
+export function StoreySwitching({
+  targets,
+  scenes,
+}: {
+  targets: SelectionTargets;
+  scenes: readonly StoreyScene[];
+}): null {
+  const { openTab } = useLayoutContract();
+  useEffect(
+    () =>
+      targets.switchStoreysWith({
+        storeyOf: (entityId) =>
+          scenes.find((scene) => placeOf(scene, entityId) !== null)?.storeyId ?? null,
+        showFloorPlan: (storeyId) => openTab(floorPlanId(storeyId)),
+      }),
+    [targets, scenes, openTab],
+  );
+  return null;
 }
