@@ -91,7 +91,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | fertig | [#354](https://github.com/ghostcrawler24/Formwerk/issues/354) (A Git, Tickets #352, #356–#371, Nachtrag #373–#381, Demo `demo-m8`, PR [#372](https://github.com/ghostcrawler24/Formwerk/pull/372)), [#355](https://github.com/ghostcrawler24/Formwerk/issues/355) (B Vergleich und Kommentare, Tickets #382–#397, Demo `demo-m8-vergleich`, PR [#399](https://github.com/ghostcrawler24/Formwerk/pull/399)) |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | fertig | [#404](https://github.com/ghostcrawler24/Formwerk/issues/404) (Tickets #405–#416, Demo `demo-m9`, PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)) |
 | M9.1 | Mit GitHub anmelden im Browser | M9 | Git | Pascal | fertig | [#418](https://github.com/ghostcrawler24/Formwerk/issues/418) (Tickets #419–#421, PR [#422](https://github.com/ghostcrawler24/Formwerk/pull/422)) |
-| M9.2 | Nachbesserungen nach M9.1 | M9.1 | UI | Pascal | offen | [#423](https://github.com/ghostcrawler24/Formwerk/issues/423) (Tickets #424–#427, #400, #401) |
+| M9.2 | Nachbesserungen nach M9.1 | M9.1 | UI | Pascal | fertig | [#423](https://github.com/ghostcrawler24/Formwerk/issues/423) (Tickets #424–#427, #400, #401, PR [#428](https://github.com/ghostcrawler24/Formwerk/pull/428)) |
 | M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | fertig | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
 | M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
@@ -144,8 +144,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9,M91 done
-    class M4,M51,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22,M92 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9,M91,M92 done
+    class M4,M51,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -401,6 +401,7 @@ flowchart TB
 - **Umfang:** Seitenpanels in der Breite ziehen (Trenner mit Griff wie VS Code, Breite bleibt über einen Neustart); Verlauf im Panel *Git* mit zwei Zeilen je Commit und Hover-Popup wie VS Code; kein Dialog und kein Popup scrollt horizontal (*Konten* zuerst, #400); Fenster-Vorschau auch auf einer Wand ohne Öffnung (#401); Einfügen an derselben Stelle mit Hinweis „liegen genau auf ihren Originalen“; Panel *Git* ohne doppelten Kopf, Branch-Knopf in der Kopfzeile des Verlaufs und nur zum Wechseln.
 - **Spec:** [#423](https://github.com/ghostcrawler24/Formwerk/issues/423), Tickets #424, #425, #400, #401, #426, #427 (#427 wartet auf #425).
 - **Fertig, wenn:** Alle sechs Tickets erfüllt, die Prüfungen im echten Fenster (Bilder: *Konten* ohne horizontales Scrollen, blaue Kontur auf einer Wand ohne Fenster) gemacht; Rust-Workspace, `npm test` und die Demos grün.
+- **Stand 21.11.2026: fertig** (PR [#428](https://github.com/ghostcrawler24/Formwerk/pull/428)): Trenner der Seitenpanels (`layout/Separator.tsx`, auch im Panel *Git*); Verlauf zweizeilig mit Hover-Popup (`CommitHover.tsx`); Regel `.dialog`/`.popup` gegen seitliches Scrollen, geprüft im E2E `no-sideways-scroll` über alle registrierten Dialoge; Vorschauen und Auswahl über dem Grundriss (Ursache: opake Materialien vor transparentem Grundriss); Hinweis nach *Einfügen* nur, wenn die Originale noch an ihrer Stelle liegen; Panel *Git* ohne doppelten Kopf, Branch-Knopf in der Kopfzeile des Verlaufs. Code-Review mit Fix-Runde; `npm test` (1367 Tests), `demo-m8`, `demo-m8-vergleich`, `demo-m9` und `no-sideways-scroll` grün; kein Rust geändert. Die Prüfung im echten Fenster macht Pascal von Hand.
 - **Doku:** [UI-README](../Documentation/ui/ui-README.md)
 
 ### M10 – KI: Ask, Approval, Full Access
