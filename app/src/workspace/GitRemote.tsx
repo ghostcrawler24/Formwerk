@@ -2,12 +2,12 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 
 import type { GithubRepository, ProjectRemote } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useGithubAccount } from "./GithubAccount";
+import { SIGN_IN_WITH_GITHUB, useGithubAccount } from "./GithubAccount";
 
 /**
  * The Remote of the project in the panel „Git“ (#405), under the branch button. Without one,
  * signed in at GitHub, the section „Mit GitHub verbinden“ (#410, see {@link GithubConnect});
- * signed out, „Bei GitHub anmelden“, which calls `onSignIn`. Below it, only in a debug build
+ * signed out, „Mit GitHub anmelden“, which calls `onSignIn`. Below it, only in a debug build
  * (`debugBuild` of the core, for the tests and the end-to-end test), the section „Mit Remote
  * verbinden“: the field „Adresse“ (a GitHub address or the path of a bare repository) and
  * „Verbinden“, which hands the address to `onConnect`; it is disabled while the field is
@@ -74,7 +74,7 @@ export function GitRemote({
       {account === undefined ? null : account === null ? (
         <div className="git-connect">
           <button type="button" className="git-connect-button" disabled={busy} onClick={onSignIn}>
-            Bei GitHub anmelden
+            {SIGN_IN_WITH_GITHUB}
           </button>
         </div>
       ) : (

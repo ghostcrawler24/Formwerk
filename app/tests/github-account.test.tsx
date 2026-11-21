@@ -15,7 +15,7 @@ import { findToolButton } from "./shellButtons";
  * Bestätigung im Browser kommt das Fenster in den Vordergrund, und in *Konten* steht
  * „Angemeldet als <login>“, *Abmelden* löscht den Zugang. Abgelehnt, abgelaufen oder ohne
  * Client-ID gibt es eine Meldung. Nimmt GitHub den Zugang bei Push, Fetch, Pull oder im Tab
- * *Issues* nicht mehr (401, Story 7), steht neben der Meldung *Bei GitHub anmelden*, das die
+ * *Issues* nicht mehr (401, Story 7), steht neben der Meldung *Mit GitHub anmelden*, das die
  * Anmeldung im Browser startet.
  */
 
@@ -179,7 +179,7 @@ async function connectOnGithub(backend: MockBackendClient): Promise<void> {
   await within(gitPanel()).findByText("octocat/musterhaus");
 }
 
-test("a token GitHub refuses on Push offers Bei GitHub anmelden beside the message", async () => {
+test("a token GitHub refuses on Push offers Mit GitHub anmelden beside the message", async () => {
   const backend = musterhausBackend({ signedIn: true, interval: 60 });
   await connectOnGithub(backend);
   backend.expireGithubToken();
@@ -189,7 +189,7 @@ test("a token GitHub refuses on Push offers Bei GitHub anmelden beside the messa
   expect(await within(gitPanel()).findByRole("alert")).toHaveTextContent(
     "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.",
   );
-  fireEvent.click(within(gitPanel()).getByRole("button", { name: "Bei GitHub anmelden" }));
+  fireEvent.click(within(gitPanel()).getByRole("button", { name: "Mit GitHub anmelden" }));
   const dialog = await screen.findByRole("dialog", { name: "Bei GitHub anmelden" });
   expect(within(dialog).getByRole("status")).toHaveTextContent(
     "Bestätige die Anmeldung im Browser.",
@@ -197,7 +197,7 @@ test("a token GitHub refuses on Push offers Bei GitHub anmelden beside the messa
   expect(backend.openedGithubPages()).toEqual([GITHUB_SIGN_IN_PAGE]);
 });
 
-test("a token GitHub refuses in the tab Issues offers Bei GitHub anmelden there as well", async () => {
+test("a token GitHub refuses in the tab Issues offers Mit GitHub anmelden there as well", async () => {
   const backend = musterhausBackend({
     signedIn: true,
     interval: 60,
@@ -214,6 +214,6 @@ test("a token GitHub refuses in the tab Issues offers Bei GitHub anmelden there 
   expect(await within(panel).findByRole("alert")).toHaveTextContent(
     "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.",
   );
-  fireEvent.click(within(panel).getByRole("button", { name: "Bei GitHub anmelden" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Mit GitHub anmelden" }));
   expect(await screen.findByRole("dialog", { name: "Bei GitHub anmelden" })).toBeInTheDocument();
 });

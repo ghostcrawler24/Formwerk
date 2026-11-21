@@ -11,7 +11,7 @@ import { findToolButton } from "./shellButtons";
  * Mit GitHub verbinden und aus der Liste klonen (#410): Angemeldet zeigt das Panel Git ohne
  * Remote den Abschnitt „Mit GitHub verbinden“: ein neues Repository unter dem Konto (Name =
  * Projektname, privat vorbelegt) oder ein bestehendes leeres aus der Liste. Ohne Anmeldung
- * steht dort „Bei GitHub anmelden“. Verbunden steht der Name des Repositorys als Link zur Seite
+ * steht dort „Mit GitHub anmelden“. Verbunden steht der Name des Repositorys als Link zur Seite
  * auf GitHub im Panel. „Von GitHub öffnen…“ listet die Repositorys des Kontos mit Suche. Das
  * Adressfeld „Mit Remote verbinden“ gibt es nur im Debug-Build (für Tests und den E2E-Test).
  */
@@ -65,10 +65,10 @@ async function pushRathausTo(backend: MockBackendClient, address: string): Promi
   await backend.closeProject();
 }
 
-test("ohne Anmeldung zeigt das Panel Bei GitHub anmelden statt Mit GitHub verbinden", async () => {
+test("ohne Anmeldung zeigt das Panel Mit GitHub anmelden statt Mit GitHub verbinden", async () => {
   await open(backendWith({ answers: ["confirmed"], interval: 0 }));
 
-  const signIn = await within(gitPanel()).findByRole("button", { name: "Bei GitHub anmelden" });
+  const signIn = await within(gitPanel()).findByRole("button", { name: "Mit GitHub anmelden" });
   expect(within(gitPanel()).queryByRole("region", { name: "Mit GitHub verbinden" })).toBeNull();
   fireEvent.click(signIn);
 
@@ -76,7 +76,7 @@ test("ohne Anmeldung zeigt das Panel Bei GitHub anmelden statt Mit GitHub verbin
     "Bestätige die Anmeldung im Browser.",
   );
   expect(await githubSection()).toBeInTheDocument();
-  expect(within(gitPanel()).queryByRole("button", { name: "Bei GitHub anmelden" })).toBeNull();
+  expect(within(gitPanel()).queryByRole("button", { name: "Mit GitHub anmelden" })).toBeNull();
 });
 
 test("ein neues Repository heißt wie das Projekt, ist privat, wird angelegt, verbunden und gepusht", async () => {
@@ -203,11 +203,11 @@ test("im Release-Build gibt es ohne Remote nur Mit GitHub verbinden, kein Adress
   expect(within(gitPanel()).queryByRole("textbox", { name: "Adresse" })).toBeNull();
 });
 
-test("im Release-Build zeigt das Panel abgemeldet nur Bei GitHub anmelden", async () => {
+test("im Release-Build zeigt das Panel abgemeldet nur Mit GitHub anmelden", async () => {
   await open(backendWith({}, false));
 
   expect(
-    await within(gitPanel()).findByRole("button", { name: "Bei GitHub anmelden" }),
+    await within(gitPanel()).findByRole("button", { name: "Mit GitHub anmelden" }),
   ).toBeInTheDocument();
   expect(within(gitPanel()).queryByRole("region", { name: "Mit Remote verbinden" })).toBeNull();
 });

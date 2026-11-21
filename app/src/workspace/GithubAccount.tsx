@@ -8,7 +8,7 @@ import type {
   Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useDialogFor, useOpenDialog } from "../layout/contract";
+import { useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
 import { useAppWindow } from "../window/AppWindow";
 import "./GithubAccount.css";
 
@@ -21,12 +21,29 @@ export const GITHUB_SIGN_IN_DIALOG = "github-sign-in";
 /** The core's message when GitHub no longer takes the token (HTTP 401, Story 7). */
 export const ACCESS_EXPIRED = "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.";
 
+/** The core's message when there is no token at all (#410). */
+export const NOT_SIGNED_IN = "Melde dich zuerst bei GitHub an.";
+
 /** Who hears of a sign-in or sign-out (#410), see {@link useGithubAccount}. */
 const accountListeners = new Set<() => void>();
 
 /** Tells the listeners of {@link useGithubAccount} that the account changed. */
 function announceGithubAccount(): void {
   accountListeners.forEach((listener) => listener());
+}
+
+/**
+ * Calls `onChange` after every sign-in or sign-out (#420), so that a place that needed GitHub
+ * shows its content anew; it does not call for the first state.
+ */
+export function useOnGithubAccountChange(onChange: () => void): void {
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  useEffect(() => {
+    const changed = () => latest.current();
+    accountListeners.add(changed);
+    return () => void accountListeners.delete(changed);
+  }, []);
 }
 
 /**
@@ -70,13 +87,15 @@ export const CONFIRM_IN_BROWSER = "Bestätige die Anmeldung im Browser.";
 export interface StartedSignIn {
   readonly signIn: GithubSignIn;
   readonly refusal: string | null;
+  /** Whether it started in the dialog „Konten“, which the dialog then goes back to (#420). */
+  readonly backToAccounts?: boolean;
 }
 
 /**
  * Starts the sign-in in the browser (#419): the core makes ready for the way back from GitHub
  * and gives GitHub's page, which goes to the browser. The core's message if it did not start.
  */
-async function startSignIn(backend: BackendClient): Promise<Result<StartedSignIn, ErrorMessage>> {
+export async function startGithubSignIn(backend: BackendClient): Promise<Result<StartedSignIn, ErrorMessage>> {
   const answer = await backend.startGithubSignIn();
   if (answer.status === "error") {
     return answer;
@@ -95,10 +114,18 @@ async function startSignIn(backend: BackendClient): Promise<Result<StartedSignIn
  * cancelled, `onDone` goes back.
  */
 export function useGithubSignInDialog(onDone: () => void): (started: StartedSignIn) => void {
+  const contract = useLayoutContract();
   return useDialogFor<StartedSignIn>({
     id: GITHUB_SIGN_IN_DIALOG,
     title: "Bei GitHub anmelden",
-    component: (started) => <GithubSignInDialog started={started} onDone={onDone} />,
+    component: (started) => (
+      <GithubSignInWait
+        started={started}
+        onDone={() =>
+          started?.backToAccounts === true ? onDone() : contract.closeDialog(GITHUB_SIGN_IN_DIALOG)
+        }
+      />
+    ),
   });
 }
 
@@ -111,7 +138,7 @@ export function useStartGithubSignIn(): () => Promise<string | null> {
   const backend = useBackend();
   const openSignIn = useOpenDialog<StartedSignIn>(GITHUB_SIGN_IN_DIALOG);
   return async () => {
-    const answer = await startSignIn(backend);
+    const answer = await startGithubSignIn(backend);
     if (answer.status === "error") {
       return answer.error.message;
     }
@@ -121,9 +148,9 @@ export function useStartGithubSignIn(): () => Promise<string | null> {
 }
 
 /**
- * „Bei GitHub anmelden“ beside a `refusal` of the core in the panel *Git* or the tab *Issues*
- * when GitHub no longer takes the token ({@link ACCESS_EXPIRED}, Story 7); for any other
- * refusal nothing. A click goes to `onSignIn`, which starts the sign-in.
+ * {@link SIGN_IN_WITH_GITHUB} beside a `refusal` of the core in the panel *Git* or the tab
+ * *Issues* when GitHub no longer takes the token ({@link ACCESS_EXPIRED}, Story 7) or there is
+ * none ({@link NOT_SIGNED_IN}); for any other refusal nothing. A click goes to `onSignIn`, which starts the sign-in.
  */
 export function SignInAgain({
   refusal,
@@ -134,9 +161,9 @@ export function SignInAgain({
   className: string;
   onSignIn: () => void;
 }) {
-  return refusal === ACCESS_EXPIRED ? (
+  return refusal === ACCESS_EXPIRED || refusal === NOT_SIGNED_IN ? (
     <button type="button" className={`btn ${className}`} onClick={onSignIn}>
-      Bei GitHub anmelden
+      {SIGN_IN_WITH_GITHUB}
     </button>
   ) : null;
 }
@@ -174,9 +201,9 @@ export function GithubAccountGroup({ onSignIn }: { onSignIn: (started: StartedSi
 
   async function signIn() {
     setRefusal(null);
-    const answer = await startSignIn(backend);
+    const answer = await startGithubSignIn(backend);
     if (answer.status === "ok") {
-      onSignIn(answer.data);
+      onSignIn({ ...answer.data, backToAccounts: true });
     } else {
       setRefusal(answer.error.message);
     }
@@ -226,14 +253,15 @@ export function GithubAccountGroup({ onSignIn }: { onSignIn: (started: StartedSi
 }
 
 /**
- * The dialog „Bei GitHub anmelden“ while the sign-in waits for the browser (#419):
+ * The wait for the browser (#419), in the dialog „Bei GitHub anmelden“ and, in „Von GitHub
+ * öffnen“ (#420), in the dialog itself:
  * {@link CONFIRM_IN_BROWSER}, „Browser erneut öffnen“ for a tab that was closed, and
  * „Abbrechen“. Meanwhile it asks the core after each interval whether the browser came back;
  * signed in, it brings the window to the front and goes back to „Konten“; refused or expired,
  * it shows why. Closed without „Abbrechen“, it only stops asking; a later confirmation then
  * keeps no token.
  */
-function GithubSignInDialog({ started, onDone }: { started?: StartedSignIn; onDone: () => void }) {
+export function GithubSignInWait({ started, onDone }: { started?: StartedSignIn; onDone: () => void }) {
   const backend = useBackend();
   const appWindow = useAppWindow();
   const [failure, setFailure] = useState<string | null>(null);
@@ -285,7 +313,7 @@ function GithubSignInDialog({ started, onDone }: { started?: StartedSignIn; onDo
     return null;
   }
   return (
-    <div className="dialog-form github-sign-in">
+    <div className="dialog-form github-sign-in" role="group" aria-label="Anmeldung bei GitHub">
       {failure === null ? (
         <p className="github-sign-in-state" role="status">
           {CONFIRM_IN_BROWSER}
