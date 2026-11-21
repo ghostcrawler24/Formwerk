@@ -120,7 +120,7 @@ pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,
 };
-pub use comment_threads::{CommentEntry, CommentThread};
+pub use comment_threads::{CommentEntry, CommentIssue, CommentThread};
 pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene, CompareScene};
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
@@ -133,6 +133,7 @@ pub use github::{
 };
 pub use issues::{
     ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, create_github_issue,
+    create_issue_from_comment,
     github_issue_comments, github_issues,
 };
 pub use merge::{

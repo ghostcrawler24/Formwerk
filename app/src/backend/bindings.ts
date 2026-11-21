@@ -842,6 +842,32 @@ async resolveComment(id: string, resolved: boolean) : Promise<Result<ChangeResul
 }
 },
 /**
+ * „Mit Issue verknüpfen“ (#414): the Comment Thread `id` points at the issue `number` of
+ * the list read from GitHub last (`githubIssues`); an earlier link is replaced. Undo Step
+ * „Mit Issue verknüpfen“, a Working Change of the thread. An error for an ID that is no
+ * Comment Thread and a number that is not in the list.
+ */
+async linkCommentToIssue(id: string, number: number) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("link_comment_to_issue", { id, number }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Verknüpfung lösen“ (#414): the Comment Thread `id` points at no issue any more; the
+ * issue on GitHub stays. Undo Step „Verknüpfung lösen“.
+ */
+async unlinkCommentFromIssue(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unlink_comment_from_issue", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The Notes of the open project (#384), by ID: each with title, text, author (of the Git
  * configuration) and creation time (RFC 3339 in UTC). An error without an open project.
  */
@@ -1815,6 +1841,20 @@ async githubIssueComments(number: number) : Promise<Result<GithubIssueComment[],
 async createGithubIssue(title: string, body: string) : Promise<Result<GithubIssue, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("create_github_issue", { title, body }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Als Issue anlegen* (#414): a new issue in the project's repository on GitHub from the
+ * Comment Thread `id` (title of its first entry, text with the entries and components), and
+ * the thread is linked to it: Undo Step „Mit Issue verknüpfen“. An error as for
+ * `createGithubIssue`.
+ */
+async createIssueFromComment(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_issue_from_comment", { id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2944,6 +2984,23 @@ key: string; author: string;
  */
 time: string; text: string }
 /**
+ * The issue a Comment Thread is linked to. The project keeps only its address; the title
+ * comes from the issues read from GitHub last.
+ */
+export type CommentIssue = { 
+/**
+ * Its number in the repository, `#12`: the end of the address.
+ */
+number: number; 
+/**
+ * Its page on GitHub.
+ */
+url: string; 
+/**
+ * Its title, if the list of issues read last has it; `null` before.
+ */
+title: string | null }
+/**
  * A Comment Thread of the open project: remarks attached to components.
  */
 export type CommentThread = { 
@@ -2960,6 +3017,10 @@ objectRefs: string[];
  * Whether it is marked as done („Erledigt“).
  */
 resolved: boolean; 
+/**
+ * The issue on GitHub it is linked to (#414); left out without a link.
+ */
+issue?: CommentIssue | null; 
 /**
  * Its entries by time, the first one first.
  */

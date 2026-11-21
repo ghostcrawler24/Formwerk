@@ -355,6 +355,10 @@ fn play(
         "resolveComment" => {
             orchestrator.resolve_comment(&arg::<String>(args, 0), arg::<bool>(args, 1))
         }
+        "linkCommentToIssue" => {
+            orchestrator.link_comment_to_issue(&arg::<String>(args, 0), arg::<u32>(args, 1))
+        }
+        "unlinkCommentFromIssue" => orchestrator.unlink_comment_from_issue(&arg::<String>(args, 0)),
         "createNote" => orchestrator.create_note(&arg::<String>(args, 0), &arg::<String>(args, 1)),
         "changeNote" => orchestrator.change_note(
             &arg::<String>(args, 0),
@@ -572,7 +576,7 @@ fn comment_threads_view(threads: &[CommentThread]) -> Value {
                 .map(|entry| (entry.text.as_str(), entry.author.as_str()))
                 .collect::<Vec<_>>();
             entries.sort();
-            json!({
+            let mut view = json!({
                 "id": thread.id,
                 "objectRefs": thread.object_refs,
                 "resolved": thread.resolved,
@@ -580,7 +584,12 @@ fn comment_threads_view(threads: &[CommentThread]) -> Value {
                     .into_iter()
                     .map(|(text, author)| json!({ "author": author, "text": text }))
                     .collect::<Vec<_>>(),
-            })
+            });
+            // Only a linked thread (#414) has the field.
+            if let Some(issue) = &thread.issue {
+                view["issue"] = json!({ "number": issue.number, "title": issue.title });
+            }
+            view
         })
         .collect()
 }

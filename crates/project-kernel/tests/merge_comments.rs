@@ -8,8 +8,8 @@
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    EntityKind, MergeInfo, MergeItem, MergeOutcome, MergePart, MergeResultOperation, MergeSession,
-    ParameterState, load_project,
+    EntityKind, MergeAnswer, MergeInfo, MergeItem, MergeOutcome, MergePart, MergeResultOperation,
+    MergeSession, ParameterState, load_project,
 };
 use serde_json::{Value, json};
 
@@ -244,4 +244,50 @@ fn path_text(path: &Path) -> String {
         .map(|component| component.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
         .join("/")
+}
+
+#[test]
+fn two_different_links_to_an_issue_contradict_in_the_one_field_issue() {
+    let mut session = start("kommentar-verschieden-verknuepft");
+    session.keep_all();
+
+    let state = session.state();
+    assert_eq!(
+        rows(state.step2()),
+        [(
+            "chg:comment-001".to_string(),
+            vec![(
+                "issue".to_string(),
+                ParameterState::Missing,
+                set(json!("https://github.com/anna/haus/issues/13")),
+            )]
+        )]
+    );
+    let conflicts = state.step2()[0].conflicts();
+    assert_eq!(
+        conflicts
+            .iter()
+            .map(|conflict| (conflict.path(), conflict.target(), conflict.incoming()))
+            .collect::<Vec<_>>(),
+        [(
+            "issue",
+            &set(json!("https://github.com/anna/haus/issues/12")),
+            &set(json!("https://github.com/anna/haus/issues/13")),
+        )],
+        "one contradiction for the whole link"
+    );
+    assert!(
+        session.state().result().is_none(),
+        "the contradiction is not decided yet"
+    );
+
+    session
+        .answer("chg:comment-001|issue", MergeAnswer::Incoming)
+        .expect("the contradiction exists");
+    assert!(session.state().result().is_some());
+    let outcome = session.finish("2026-11-19T10:30:00Z", "k3f9").unwrap();
+    assert_eq!(
+        written_json(&outcome, "comments/comment-001.json")["issue"],
+        "https://github.com/anna/haus/issues/13"
+    );
 }

@@ -135,6 +135,8 @@ import {
   AUTHOR_NAME_MISSING,
   commentThreads,
   createComment,
+  issueText,
+  linkCommentToIssue,
   replyToComment,
   resolveComment,
 } from "./mock/Comments";
@@ -1153,7 +1155,18 @@ export class MockBackendClient implements BackendClient {
 
   /** The Comment Threads of the open project (#383), see `mock/Comments.ts`. */
   commentThreads(): Promise<Result<CommentThread[], ErrorMessage>> {
-    return this.#query((project) => [...commentThreads(project.state)]);
+    return this.#query((project) =>
+      commentThreads(project.state).map((thread) => {
+        const issue = thread.issue ?? null;
+        const known =
+          issue === null
+            ? null
+            : this.#github.knownIssue(project.remote()?.address ?? null, issue.number);
+        return issue === null || known === null
+          ? thread
+          : { ...thread, issue: { ...issue, title: known.title } };
+      }),
+    );
   }
 
   /** The Notes of the open project (#384), see `mock/Notes.ts`. */
@@ -1223,6 +1236,64 @@ export class MockBackendClient implements BackendClient {
       resolveComment(id, resolved),
       resolved ? "Kommentar erledigen" : "Kommentar wieder öffnen",
       "Der Kommentar wurde nicht geändert",
+    );
+  }
+
+  /**
+   * „Mit Issue verknüpfen“ (#414), see {@link linkCommentToIssue}: the issue must be in the
+   * list read from GitHub last, as in the core.
+   */
+  linkCommentToIssue(id: string, number: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    const known =
+      this.#project === null
+        ? null
+        : this.#github.knownIssue(this.#project.remote()?.address ?? null, number);
+    if (this.#project !== null && known === null) {
+      return error(`Das Issue #${number} steht nicht in der Liste von GitHub. Lade die Liste neu.`);
+    }
+    return this.#apply(
+      linkCommentToIssue(id, known?.url ?? null),
+      "Mit Issue verknüpfen",
+      "Die Verknüpfung wurde nicht geändert",
+    );
+  }
+
+  /** „Verknüpfung lösen“ (#414), see {@link linkCommentToIssue}. */
+  unlinkCommentFromIssue(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      linkCommentToIssue(id, null),
+      "Verknüpfung lösen",
+      "Die Verknüpfung wurde nicht geändert",
+    );
+  }
+
+  /**
+   * *Als Issue anlegen* (#414): a new issue on GitHub of the thread `id` (see
+   * {@link issueText}) and the link to it, as the core does.
+   */
+  async createIssueFromComment(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    const project = this.#project;
+    if (project === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const thread = commentThreads(project.state).find((other) => other.id === id);
+    if (thread === undefined) {
+      return error(`${id} ist kein Kommentar des Projekts.`);
+    }
+    const { title, body } = issueText(thread);
+    const created = this.#github.createIssue(
+      project.remote()?.address ?? null,
+      title,
+      body,
+      componentIds(project),
+    );
+    if (created.status === "error") {
+      return created;
+    }
+    return this.#apply(
+      linkCommentToIssue(id, created.data.url),
+      "Mit Issue verknüpfen",
+      "Die Verknüpfung wurde nicht geändert",
     );
   }
 

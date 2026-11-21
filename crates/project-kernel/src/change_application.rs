@@ -354,6 +354,11 @@ pub enum ProjectChange {
     /// [`crate::CommentResolution`]); an ID that is no Comment Thread is an invalid change.
     /// Locks and blocking as [`ProjectChange::ReplyToComment`].
     ResolveComment(crate::CommentResolution),
+    /// „Mit Issue verknüpfen“ and „Verknüpfung lösen“ (#414): the field `issue` of a Comment
+    /// Thread (see [`crate::CommentIssueLink`]) is set, replaced or, without an issue,
+    /// removed; an ID that is no Comment Thread is an invalid change. Locks and blocking as
+    /// [`ProjectChange::ReplyToComment`].
+    LinkCommentToIssue(crate::CommentIssueLink),
     /// „Notiz anlegen“ (#384): a new Note `notes/<id>.json` (see [`crate::NewNote`]) with a
     /// new ID in [`ChangeOutcome::new_entity_ids`]; no other record changes but
     /// `id-counters.json`. A title of only spaces is an invalid change. Like a comment it

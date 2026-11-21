@@ -4333,3 +4333,23 @@ fn vergleich_3d() {
         ],
     );
 }
+
+#[test]
+fn kommentar_mit_issue_verknuepfen() {
+    check_parity(
+        "kommentar-issue",
+        "Comment Thread mit Issue verknüpfen (#414) ohne GitHub: ein Issue, das nicht in der Liste von GitHub steht, und ein fehlender Thread werden abgelehnt; Verknüpfung lösen an einem nicht verknüpften Thread ist ein Undo Step, an einem fehlenden Thread abgelehnt, Rückgängig nimmt es zurück.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createComment", json!([["wall-001"], "Höhe?"])),
+            call("linkCommentToIssue", json!(["comment-001", 12])),
+            call("linkCommentToIssue", json!(["comment-009", 12])),
+            call("unlinkCommentFromIssue", json!(["comment-009"])),
+            call("unlinkCommentFromIssue", json!(["wall-001"])),
+            call("unlinkCommentFromIssue", json!(["comment-001"])),
+            call("commentThreads", json!([])),
+            call("undo", json!([])),
+            call("commentThreads", json!([])),
+        ],
+    );
+}

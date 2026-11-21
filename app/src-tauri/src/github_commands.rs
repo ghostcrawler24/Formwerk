@@ -14,8 +14,8 @@ use std::sync::Mutex;
 use std::thread;
 
 use application_orchestrator::{
-    ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment, GithubRepository, GithubSignIn,
-    GithubSignInStatus, ModelBranch, Orchestrator, OrchestratorError,
+    ChangeResult, ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment, GithubRepository,
+    GithubSignIn, GithubSignInStatus, ModelBranch, Orchestrator, OrchestratorError,
 };
 use tauri::{AppHandle, Manager};
 
@@ -96,6 +96,22 @@ pub async fn create_github_issue(
 ) -> Result<GithubIssue, ErrorMessage> {
     off_the_lock(app, move |orchestrator| {
         application_orchestrator::create_github_issue(orchestrator, &title, &body)
+    })
+    .await
+}
+
+/// *Als Issue anlegen* (#414): a new issue in the project's repository on GitHub from the
+/// Comment Thread `id` (title of its first entry, text with the entries and components), and
+/// the thread is linked to it: Undo Step „Mit Issue verknüpfen“. An error as for
+/// `createGithubIssue`.
+#[tauri::command]
+#[specta::specta]
+pub async fn create_issue_from_comment(
+    app: AppHandle,
+    id: String,
+) -> Result<ChangeResult, ErrorMessage> {
+    off_the_lock(app, move |orchestrator| {
+        application_orchestrator::create_issue_from_comment(orchestrator, &id)
     })
     .await
 }

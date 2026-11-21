@@ -414,10 +414,12 @@ function branchesView(branches: ModelBranch[]): unknown {
  * their random short ID (#387), the order by time is a test of the kernel and the panel.
  */
 function commentThreadsView(threads: CommentThread[]): unknown {
-  return threads.map(({ id, objectRefs, resolved, entries }) => ({
+  return threads.map(({ id, objectRefs, resolved, issue, entries }) => ({
     id,
     objectRefs,
     resolved,
+    // Only a linked thread (#414) has the field.
+    ...(issue == null ? {} : { issue: { number: issue.number, title: issue.title } }),
     entries: entries
       .map(({ author, text }) => ({ author, text }))
       .sort((left, right) => (left.text < right.text ? -1 : left.text > right.text ? 1 : 0)),

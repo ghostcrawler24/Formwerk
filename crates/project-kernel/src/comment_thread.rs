@@ -12,6 +12,13 @@
 //! branches add merge key by key without a contradiction (ADR 0016); they are shown by
 //! `time`. `objectRefs` ends in `Refs`, so renumbering rewrites it. A reference to a component
 //! that is gone is no warning: the thread stays.
+//!
+//! A thread may point at an issue on GitHub (#414): the optional field `issue`, the address of
+//! the issue as one text, `"https://github.com/anna/haus/issues/12"`, so that two branches that
+//! link different issues contradict in this one field and nobody mixes the halves of two links.
+//! Number and title are not stored: the number is the end of the address, the title comes from
+//! GitHub. Its name must not end in `Ref` or `Refs`, or renumbering would take it for a
+//! component ID.
 
 use std::path::{Path, PathBuf};
 
@@ -47,6 +54,16 @@ pub struct CommentResolution {
     /// ID of the thread, e.g. `comment-001`.
     pub id: String,
     pub resolved: bool,
+}
+
+/// Input of „Mit Issue verknüpfen“ and „Verknüpfung lösen“ (#414): the thread `id` points at
+/// the issue `issue`, or at none (`None`) again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentIssueLink {
+    /// ID of the thread, e.g. `comment-001`.
+    pub id: String,
+    /// The address of the issue, e.g. `https://github.com/anna/haus/issues/12`.
+    pub issue: Option<String>,
 }
 
 /// A new entry of a Comment Thread. Author and time come from outside the kernel: the
@@ -87,6 +104,7 @@ pub struct CommentThread {
     record_path: PathBuf,
     object_refs: Vec<String>,
     resolved: bool,
+    issue: Option<String>,
     entries: Vec<CommentEntry>,
 }
 
@@ -108,6 +126,11 @@ impl CommentThread {
     /// Whether it is marked as done („Erledigt“); false without the field.
     pub fn resolved(&self) -> bool {
         self.resolved
+    }
+
+    /// The address of the issue it is linked to (#414); none without the field.
+    pub fn issue(&self) -> Option<&str> {
+        self.issue.as_deref()
     }
 
     /// Its entries by time, then by key.
@@ -175,6 +198,7 @@ pub(crate) fn parse_comment_threads(records: &[ProjectRecord]) -> Vec<CommentThr
                     .map(|refs| refs.filter_map(Value::as_str).map(str::to_string).collect())
                     .unwrap_or_default(),
                 resolved: json.get("resolved").and_then(Value::as_bool) == Some(true),
+                issue: string_field(json, "issue").map(str::to_string),
                 entries,
             })
         })
@@ -215,6 +239,9 @@ pub(crate) fn validate_comment_threads(
             error(format!(
                 "Comment Thread {id} resolved must be true or false"
             ));
+        }
+        if json.get("issue").is_some_and(|issue| !issue.is_string()) {
+            error(format!("Comment Thread {id} issue must be a text"));
         }
         match json.get("entries").and_then(Value::as_object) {
             None => error(format!(
@@ -328,6 +355,27 @@ pub(crate) fn resolve_comment(
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let (path, mut record) = thread_record(snapshot, &resolution.id)?;
     record["resolved"] = Value::Bool(resolution.resolved);
+    Ok(vec![ChangedRecord::new(
+        snapshot,
+        path,
+        Some(format_project_record(&record)),
+    )])
+}
+
+/// „Mit Issue verknüpfen“ and „Verknüpfung lösen“: the record of the thread with the field
+/// `issue` set or, without an issue, removed. An ID that is no Comment Thread is an invalid
+/// change.
+pub(crate) fn link_comment_to_issue(
+    snapshot: &ProjectSnapshot,
+    link: &CommentIssueLink,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let (path, mut record) = thread_record(snapshot, &link.id)?;
+    match &link.issue {
+        Some(issue) => record["issue"] = Value::from(issue.as_str()),
+        None => {
+            record.as_object_mut().map(|fields| fields.remove("issue"));
+        }
+    }
     Ok(vec![ChangedRecord::new(
         snapshot,
         path,

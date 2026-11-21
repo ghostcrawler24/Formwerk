@@ -4,9 +4,9 @@
 //! Summary and taken back with Rückgängig.
 
 use project_kernel::{
-    ChangeOperation, ChangeStatus, CommentReply, CommentResolution, EntityKind, NewComment,
-    NewCommentEntry, ProjectChange, ProjectKernelError, ValidationSeverity, apply_change,
-    load_project, validate_project,
+    ChangeOperation, ChangeStatus, CommentIssueLink, CommentReply, CommentResolution, EntityKind,
+    NewComment, NewCommentEntry, ProjectChange, ProjectKernelError, ValidationSeverity,
+    apply_change, load_project, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -472,4 +472,68 @@ fn a_thread_of_a_deleted_component_can_still_be_answered_and_resolved_without_a_
     let snapshot = load_project(fixture.path()).unwrap();
     assert_eq!(snapshot.comment_threads()[0].object_refs(), ["wall-001"]);
     assert_eq!(validate_project(&snapshot).diagnostics(), []);
+}
+
+/// „Mit Issue verknüpfen“ (#414): the thread `id` points at issue `number` of anna/haus, or
+/// at none.
+fn link(id: &str, number: Option<u32>) -> ProjectChange {
+    ProjectChange::LinkCommentToIssue(CommentIssueLink {
+        id: id.to_string(),
+        issue: number.map(|number| format!("https://github.com/anna/haus/issues/{number}")),
+    })
+}
+
+#[test]
+fn linking_a_thread_to_an_issue_sets_the_field_issue_and_unlinking_removes_it() {
+    let fixture = ProjectFixture::new();
+    apply_change(fixture.path(), &comment(&["wall-001"], "Höhe?")).unwrap();
+    let without = read(&fixture, "comments/comment-001.json");
+
+    let linked = apply_change(fixture.path(), &link("comment-001", Some(12))).unwrap();
+
+    assert_eq!(linked.status(), ChangeStatus::Accepted);
+    let record: serde_json::Value =
+        serde_json::from_str(&read(&fixture, "comments/comment-001.json")).unwrap();
+    assert_eq!(record["issue"], "https://github.com/anna/haus/issues/12");
+    let snapshot = load_project(fixture.path()).unwrap();
+    assert!(validate_project(&snapshot).is_success());
+    assert_eq!(
+        snapshot.comment_threads()[0].issue(),
+        Some("https://github.com/anna/haus/issues/12")
+    );
+
+    // Linking to another issue replaces the first one.
+    apply_change(fixture.path(), &link("comment-001", Some(13))).unwrap();
+    let snapshot = load_project(fixture.path()).unwrap();
+    assert_eq!(
+        snapshot.comment_threads()[0].issue(),
+        Some("https://github.com/anna/haus/issues/13")
+    );
+
+    let unlinked = apply_change(fixture.path(), &link("comment-001", None)).unwrap();
+    assert_eq!(unlinked.status(), ChangeStatus::Accepted);
+    assert_eq!(read(&fixture, "comments/comment-001.json"), without);
+    assert!(
+        load_project(fixture.path()).unwrap().comment_threads()[0]
+            .issue()
+            .is_none()
+    );
+}
+
+#[test]
+fn undo_takes_a_link_back_and_an_id_that_is_no_thread_is_refused() {
+    let fixture = ProjectFixture::new();
+    apply_change(fixture.path(), &comment(&["wall-001"], "Höhe?")).unwrap();
+    let without = read(&fixture, "comments/comment-001.json");
+
+    let linked = apply_change(fixture.path(), &link("comment-001", Some(12))).unwrap();
+    assert_ne!(read(&fixture, "comments/comment-001.json"), without);
+    apply_change(fixture.path(), linked.undo().unwrap()).unwrap();
+    assert_eq!(read(&fixture, "comments/comment-001.json"), without);
+
+    let refused = apply_change(fixture.path(), &link("wall-001", Some(12)));
+    assert!(matches!(
+        refused,
+        Err(ProjectKernelError::InvalidChange { .. })
+    ));
 }

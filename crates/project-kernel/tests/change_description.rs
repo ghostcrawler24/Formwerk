@@ -11,8 +11,8 @@ use project_kernel::{
     WallTrim, load_project,
 };
 use project_kernel::{
-    CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry, NewNote, NoteEdit,
-    OpeningTypeSave, OpeningTypeValue, TakeOver,
+    CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
+    NewNote, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -620,6 +620,24 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            ProjectChange::LinkCommentToIssue(CommentIssueLink {
+                id: "comment-001".to_string(),
+                issue: Some("https://github.com/anna/haus/issues/12".to_string()),
+            }),
+            "Mit Issue verknüpfen",
+            "Die Verknüpfung wurde nicht geändert",
+            true,
+        ),
+        (
+            ProjectChange::LinkCommentToIssue(CommentIssueLink {
+                id: "comment-001".to_string(),
+                issue: None,
+            }),
+            "Verknüpfung lösen",
+            "Die Verknüpfung wurde nicht geändert",
+            true,
+        ),
+        (
             ProjectChange::CreateNote(NewNote {
                 title: "Besprechung".to_string(),
                 text: "Brüstung klären".to_string(),
@@ -718,10 +736,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::ChangeNote(_) => 43,
         ProjectChange::DeleteNote(_) => 44,
         ProjectChange::TakeOverFromBranch(_) => 45,
+        ProjectChange::LinkCommentToIssue(_) => 46,
     }
 }
 
-const VARIANTS: usize = 46;
+const VARIANTS: usize = 47;
 
 #[test]
 fn every_variant_is_described() {

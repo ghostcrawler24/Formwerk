@@ -505,6 +505,18 @@ backend_commands! {
     fn resolve_comment(id: String, resolved: bool) -> Result<ChangeResult, ErrorMessage>
         => resolve_comment(&id, resolved);
 
+    /// „Mit Issue verknüpfen“ (#414): the Comment Thread `id` points at the issue `number` of
+    /// the list read from GitHub last (`githubIssues`); an earlier link is replaced. Undo Step
+    /// „Mit Issue verknüpfen“, a Working Change of the thread. An error for an ID that is no
+    /// Comment Thread and a number that is not in the list.
+    fn link_comment_to_issue(id: String, number: u32) -> Result<ChangeResult, ErrorMessage>
+        => link_comment_to_issue(&id, number);
+
+    /// „Verknüpfung lösen“ (#414): the Comment Thread `id` points at no issue any more; the
+    /// issue on GitHub stays. Undo Step „Verknüpfung lösen“.
+    fn unlink_comment_from_issue(id: String) -> Result<ChangeResult, ErrorMessage>
+        => unlink_comment_from_issue(&id);
+
     /// The Notes of the open project (#384), by ID: each with title, text, author (of the Git
     /// configuration) and creation time (RFC 3339 in UTC). An error without an open project.
     fn notes() -> Result<Vec<Note>, ErrorMessage> => notes();
@@ -1011,6 +1023,7 @@ backend_commands! {
     use github_commands::github_issues;
     use github_commands::github_issue_comments;
     use github_commands::create_github_issue;
+    use github_commands::create_issue_from_comment;
 
     /// The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
     /// entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)

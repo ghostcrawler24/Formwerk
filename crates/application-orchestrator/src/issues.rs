@@ -32,7 +32,7 @@ use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
 use serde::Serialize;
 
 use crate::github::read_token;
-use crate::{Orchestrator, OrchestratorError};
+use crate::{ChangeResult, CommentThread, Orchestrator, OrchestratorError};
 
 /// An issue of the project's repository on GitHub, as the tab *Issues* shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -99,6 +99,28 @@ pub(crate) struct KnownIssues {
 }
 
 impl Orchestrator {
+    /// The issue `number` of the list read last of the project's repository.
+    fn known_issue(&self, number: u32) -> Option<&HostIssue> {
+        let remote = self.remote().ok()??;
+        self.github
+            .issues
+            .as_ref()
+            .filter(|known| known.address == remote.address)?
+            .issues
+            .iter()
+            .find(|issue| issue.number == number)
+    }
+
+    /// The address of the issue `number` of the list read last (#414).
+    pub(crate) fn known_issue_url(&self, number: u32) -> Option<String> {
+        self.known_issue(number).map(|issue| issue.url.clone())
+    }
+
+    /// The title of the issue `number` of the list read last (#414).
+    pub(crate) fn known_issue_title(&self, number: u32) -> Option<String> {
+        self.known_issue(number).map(|issue| issue.title.clone())
+    }
+
     /// Whether the Remote of the open project lies on GitHub, the host of the account: only
     /// then has the project issues, and the tab *Issues*. `false` without a Remote or without
     /// a host.
@@ -267,6 +289,67 @@ pub fn create_github_issue(
     orchestrator.github.issues = Some(known);
     let model = Model::of(&orchestrator.current_project()?.snapshot);
     Ok(github_issue(&created, None, &model))
+}
+
+/// *Als Issue anlegen* (#414): opens a new issue in the project's repository on GitHub from
+/// the Comment Thread `id` and links the thread to it, one Undo Step „Mit Issue verknüpfen“.
+/// The title is the first line of the first entry (cut to 80 characters), the text the entries
+/// with their authors, below the components as `#<id>`. An error as for
+/// [`create_github_issue`]; if the link fails after GitHub has the issue, the issue stays.
+pub fn create_issue_from_comment(
+    orchestrator: &Mutex<Orchestrator>,
+    id: &str,
+) -> Result<ChangeResult, OrchestratorError> {
+    let (title, body) = {
+        let orchestrator = lock(orchestrator);
+        let threads = orchestrator.comment_threads()?;
+        let thread = threads
+            .iter()
+            .find(|thread| thread.id == id)
+            .ok_or_else(|| github_error(format!("{id} ist kein Kommentar des Projekts.")))?;
+        issue_text(thread)
+    };
+    let created = create_github_issue(orchestrator, &title, &body)?;
+    lock(orchestrator).link_comment(id, Some(created.url))
+}
+
+/// Title and text of the issue made from `thread`.
+fn issue_text(thread: &CommentThread) -> (String, String) {
+    const TITLE_LENGTH: usize = 80;
+    let first = thread
+        .entries
+        .first()
+        .and_then(|entry| entry.text.lines().find(|line| !line.trim().is_empty()))
+        .unwrap_or("")
+        .trim();
+    let title = if first.chars().count() > TITLE_LENGTH {
+        let cut: String = first.chars().take(TITLE_LENGTH - 1).collect();
+        format!("{}…", cut.trim_end())
+    } else {
+        first.to_string()
+    };
+    let mut body = thread
+        .entries
+        .iter()
+        .map(|entry| {
+            format!(
+                "**{}**, {}:\n{}\n\n",
+                entry.author,
+                entry.time.replace('T', " ").trim_end_matches('Z'),
+                entry.text
+            )
+        })
+        .collect::<String>();
+    body.push_str("Bauteile: ");
+    body.push_str(
+        &thread
+            .object_refs
+            .iter()
+            .map(|id| format!("#{id}"))
+            .collect::<Vec<_>>()
+            .join(", "),
+    );
+    (title, body)
 }
 
 /// What a call for issues takes from the orchestrator under the lock.

@@ -292,6 +292,21 @@ export class MockGithub {
     }));
   }
 
+  /**
+   * The issue `number` of the issues read last of the repository at `address`, for a Comment
+   * Thread linked to it (#414): its address and title; `null` if the list does not have it.
+   */
+  knownIssue(address: string | null, number: number): { url: string; title: string } | null {
+    const known = this.#known;
+    const issue =
+      known !== null && known.address === address
+        ? known.issues.find((other) => other.number === number)
+        : undefined;
+    return known === null || issue === undefined
+      ? null
+      : { url: `${known.address.replace(/\.git$/, "")}/issues/${number}`, title: issue.title };
+  }
+
   /** The comments of the issue `number` of the repository at `address`, kept with it. */
   issueComments(
     address: string | null,
