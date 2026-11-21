@@ -56,3 +56,13 @@ describe("stylesheets next to the component (#242)", () => {
     expect(picture).not.toMatch(/stopColor[^#\n]{0,6}#/);
   });
 });
+
+describe("the side panels have no border of their own (#424)", () => {
+  it("lets the separator draw the line between panel and middle", () => {
+    const css = readFileSync(path.join(SRC, "layout/Shell.css"), "utf8");
+    const rule = (name: string) =>
+      [...css.matchAll(new RegExp(`\.${name}\s*\{([^}]*)\}`, "g"))].map((m) => m[1]).join("");
+    expect(rule("shell-left")).not.toMatch(/border-(right|left)/);
+    expect(rule("shell-right")).not.toMatch(/border-(right|left)/);
+  });
+});

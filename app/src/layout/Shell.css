@@ -51,12 +51,14 @@
   display: none;
 }
 
-.shell-left {
-  border-right: 1px solid var(--line);
+/* The line between a side panel and the middle is the separator (#424), at the edge of the
+   middle, so the panels have no border of their own. */
+.separator--left {
+  left: -3px;
 }
 
-.shell-right {
-  border-left: 1px solid var(--line);
+.separator--right {
+  right: -3px;
 }
 
 /* The tabs of a side (#235), e.g. „Panels“ and „KI“ at the right: a strip above the panels of
@@ -142,6 +144,7 @@
 }
 
 .shell-center {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;

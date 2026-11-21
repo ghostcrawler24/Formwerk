@@ -18,8 +18,15 @@ import { ModalDialog } from "./ModalDialog";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { PanelSwitches, PanelVisibilityProvider, usePanelVisibility } from "./PanelSwitches";
 import { TitleBar } from "./TitleBar";
+import { Separator } from "./Separator";
+import { useStoredSize } from "./storedSize";
 import { Toolbar } from "./Toolbar";
 import "./Shell.css";
+
+/** The width of the side panels at first, their limits and what the middle keeps, in px (#424). */
+const LEFT_WIDTH = { initial: 240, min: 180, max: 480 };
+const RIGHT_WIDTH = { initial: 300, min: 220, max: 560 };
+const CENTER_MIN_WIDTH = 320;
 
 /**
  * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the
@@ -63,6 +70,11 @@ import "./Shell.css";
  * logo, the menus (`Menus`, the actions that name a menu), `title` (the name of the open
  * project) and the window buttons.
  *
+ * A separator at the edge of the middle sets the width of each visible side panel (#424, see
+ * `Separator`): between the left panel and the toolbar, between the view and the right panel.
+ * The widths (240 and 300 px at first, left 180 to 480, right 220 to 560) are kept over a
+ * restart (`useStoredSize`), and the middle keeps at least 320 px.
+ *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
  */
@@ -79,6 +91,9 @@ export function Shell({
   // The ids of the tabs closed with their ×, as long as they are registered.
   const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const panels = usePanelVisibility(byId);
+  const [leftWidth, setLeftWidth] = useStoredSize("left-panel", LEFT_WIDTH.initial);
+  const [rightWidth, setRightWidth] = useStoredSize("right-panel", RIGHT_WIDTH.initial);
+  const shellElement = useRef<HTMLDivElement>(null);
   const { show: showPanel, hide: hidePanel } = panels;
   // The dialogs the components register themselves (`useDialog`).
   const [dialogs] = useState(() => new DialogRegistry());
@@ -154,6 +169,14 @@ export function Shell({
   };
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
   const onDialogClosed = (id: string) => setOpenDialogId((open) => (open === id ? null : open));
+  // What a panel may take: its limit, and what the shell leaves besides the other panel and the
+  // middle; without a layout (no width yet) there is no such bound.
+  const widthMax = (limit: number, other: number) => () => {
+    const room = shellElement.current?.clientWidth ?? 0;
+    return room > 0 ? Math.min(limit, room - other - CENTER_MIN_WIDTH) : limit;
+  };
+  const leftMax = widthMax(LEFT_WIDTH.max, panels.sides.right ? rightWidth : 0);
+  const rightMax = widthMax(RIGHT_WIDTH.max, panels.sides.left ? leftWidth : 0);
   const shellClass = [
     "shell",
     panels.sides.left ? "" : "shell--no-left",
@@ -165,7 +188,16 @@ export function Shell({
   return (
     <LayoutContractProvider navigation={navigation} dialogs={dialogs}>
       <PanelVisibilityProvider value={panels}>
-        <div className={shellClass}>
+        <div
+          className={shellClass}
+          ref={shellElement}
+          style={
+            {
+              "--shell-left-width": `${leftWidth}px`,
+              "--shell-right-width": `${rightWidth}px`,
+            } as CSSProperties
+          }
+        >
           <header className="shell-topbar">
             <TitleBar title={title} menus={<Menus />} panels={<PanelSwitches />} />
             {at("topbar").map((registration) => (
@@ -183,6 +215,18 @@ export function Shell({
             focused={panels.focused}
           />
           <main className="shell-center">
+            {panels.sides.left ? (
+              <Separator
+                className="separator--left"
+                label="Breite des linken Panels"
+                size={leftWidth}
+                onSize={setLeftWidth}
+                min={LEFT_WIDTH.min}
+                max={leftMax}
+                grow="right"
+                reset={LEFT_WIDTH.initial}
+              />
+            ) : null}
             <Toolbar />
             <div className="shell-views">
               <Tabs
@@ -194,6 +238,18 @@ export function Shell({
                 onReopen={navigation.openTab}
               />
             </div>
+            {panels.sides.right ? (
+              <Separator
+                className="separator--right"
+                label="Breite des rechten Panels"
+                size={rightWidth}
+                onSize={setRightWidth}
+                min={RIGHT_WIDTH.min}
+                max={rightMax}
+                grow="left"
+                reset={RIGHT_WIDTH.initial}
+              />
+            ) : null}
           </main>
           <SidePanel
             className="shell-right"

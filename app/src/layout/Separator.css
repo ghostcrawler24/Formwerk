@@ -1,0 +1,90 @@
+/* The separator (#376, #424): a thin line with room around it to take hold of, and in its
+   middle a grip of two short strokes. The line and the grip turn to the accent colour on
+   hover, on keyboard focus and while dragging. */
+.separator {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  touch-action: none;
+  --separator-line: var(--line);
+  --separator-grip: var(--dim);
+}
+
+.separator:hover,
+.separator:focus-visible,
+.separator:active {
+  --separator-line: var(--accent);
+  --separator-grip: var(--accent);
+}
+
+.separator:focus-visible {
+  outline: none;
+}
+
+.separator::after {
+  content: "";
+  position: absolute;
+  background: var(--separator-line);
+}
+
+.separator-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.separator-grip > span {
+  background: var(--separator-grip);
+}
+
+/* A horizontal line (the history of the panel Git): 5 px of room, the line 1 px. */
+.separator--horizontal {
+  height: 5px;
+  margin: -2px 0;
+  cursor: row-resize;
+}
+
+.separator--horizontal::after {
+  inset: 2px 0;
+}
+
+.separator--horizontal:hover::after,
+.separator--horizontal:focus-visible::after {
+  inset: 1px 0;
+}
+
+.separator--horizontal .separator-grip {
+  flex-direction: column;
+}
+
+.separator--horizontal .separator-grip > span {
+  width: 14px;
+  height: 1px;
+}
+
+/* A vertical line (the side panels): 6 px of room, the line 1 px in the middle, over the
+   edge of the middle. */
+.separator--vertical {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.separator--vertical::after {
+  inset: 0 2px;
+}
+
+.separator--vertical:hover::after,
+.separator--vertical:focus-visible::after {
+  inset: 0 2px;
+}
+
+.separator--vertical .separator-grip > span {
+  width: 1px;
+  height: 14px;
+}

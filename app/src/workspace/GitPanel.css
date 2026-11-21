@@ -18,34 +18,6 @@
   overflow: auto;
 }
 
-/* The separator (#376): a thin line with room around it to take hold of. */
-.git-separator {
-  flex: none;
-  height: 5px;
-  margin: -2px 0;
-  position: relative;
-  z-index: 1;
-  cursor: row-resize;
-  touch-action: none;
-}
-
-.git-separator::after {
-  content: "";
-  position: absolute;
-  inset: 2px 0;
-  background: var(--line);
-}
-
-.git-separator:hover::after,
-.git-separator:focus-visible::after {
-  inset: 1px 0;
-  background: var(--accent);
-}
-
-.git-separator:focus-visible {
-  outline: none;
-}
-
 .git-history-part {
   display: flex;
   flex: none;
