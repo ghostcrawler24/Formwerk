@@ -5,6 +5,7 @@ import type {
   CompareModelScene,
   ModelBranch,
   ProjectState,
+  StoreyScene,
 } from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -79,6 +80,7 @@ export function ThreeDView({
   onChanged,
   handleChange,
   pasteStoreyId,
+  storeyScenes,
   selectionTargets,
   marked,
   onRemoveMarquee,
@@ -97,6 +99,8 @@ export function ThreeDView({
   handleChange: ChangeHandler;
   /** The Storey Einfügen puts the copies on; `null` without a Storey. */
   pasteStoreyId: string | null;
+  /** The scenes of the Storeys of the project, where Kopieren finds the originals (#426). */
+  storeyScenes: readonly StoreyScene[];
   selectionTargets: SelectionTargets;
   /** The IDs of the components in the Markierungsbereich; `null` without one: all. */
   marked: ReadonlySet<string> | null;
@@ -125,7 +129,13 @@ export function ThreeDView({
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = useObjectSettingsDialog(onChanged);
   // No tool to stop here before „Ausschneiden“ or „Einfügen“.
-  useClipboardActions({ storeyId: pasteStoreyId, selection, before: () => {}, handleChange });
+  useClipboardActions({
+    storeyId: pasteStoreyId,
+    scenes: storeyScenes,
+    selection,
+    before: () => {},
+    handleChange,
+  });
   useShortcuts({
     "Ctrl+T": () => {
       if (selection.ids.size > 0) {

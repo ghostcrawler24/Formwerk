@@ -458,3 +458,39 @@ test("in 3D, Einfügen on the Storey the components lie on says it as well", asy
     ),
   );
 });
+
+test("when the original was deleted after Kopieren, Einfügen says only how many were pasted", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  await copyThenWait();
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-003"]));
+
+  ctrl("v");
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+  await waitFor(() => expect(statusbar()).toHaveTextContent("1 Element eingefügt."));
+  expect(statusbar()).not.toHaveTextContent("Original");
+});
+
+test("when the original was moved after Kopieren, Einfügen says only how many were pasted", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  await copyThenWait();
+  // A click on the selected body starts „Verschieben“, the next one moves it 1 m down.
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: -1.04 }, PLAN_CENTRE));
+  await waitFor(async () =>
+    expect((await wallsByStorey(backend))["storey-ground"][0].axis[0][1]).toBeCloseTo(-1, 1),
+  );
+
+  ctrl("v");
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+  await waitFor(() => expect(statusbar()).toHaveTextContent("1 Element eingefügt."));
+  expect(statusbar()).not.toHaveTextContent("Original");
+});
