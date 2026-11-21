@@ -6,7 +6,8 @@
 //! stays in the orchestrator's memory, nothing of it in the project.
 //!
 //! At a component (#413) stand the issues that mention it, also under an ID a merge has
-//! renumbered since they were written: the Provenance file of the merge tells it.
+//! renumbered since they were written, if the open model lacks that ID: the Provenance file
+//! of the merge tells it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -234,33 +235,11 @@ fn an_issue_stands_at_each_component_its_text_or_a_comment_mentions_open_ones_fi
 }
 
 #[test]
-fn after_a_merge_that_renumbered_a_wall_an_older_issue_names_it_by_its_new_id() {
+fn an_id_the_model_still_has_names_that_component_even_after_a_merge_renumbered_it() {
     let user_data = UserDataFolder::new();
-    let older = HostIssue {
-        number: 20,
-        title: "#wall-003 zu dünn".to_string(),
-        body: String::new(),
-        created_at: "2000-01-01T00:00:00Z".to_string(),
-        ..wall_too_thin()
-    };
-    let newer = HostIssue {
-        number: 21,
-        title: "#wall-003 im Garten".to_string(),
-        body: String::new(),
-        created_at: "2999-01-01T00:00:00Z".to_string(),
-        ..wall_too_thin()
-    };
     let host = FakeRemoteHost::new()
-        .with_issues(REPOSITORY, [newer, older])
-        .with_comments(
-            REPOSITORY,
-            20,
-            [HostComment {
-                author: "baumeister".to_string(),
-                body: "Erledigt mit #wall-003.".to_string(),
-                created_at: "2999-01-02T00:00:00Z".to_string(),
-            }],
-        );
+        .with_issues(REPOSITORY, [garden_wall(), older_wall_issue()])
+        .with_comments(REPOSITORY, 20, [done_with_wall_003()]);
     let orchestrator = signed_in(&user_data, host);
     let folder = ProjectFixture::empty_folder("Musterhaus");
     project_with_a_wall(&orchestrator, &folder, REPOSITORY);
@@ -269,6 +248,7 @@ fn after_a_merge_that_renumbered_a_wall_an_older_issue_names_it_by_its_new_id() 
     let issues = github_issues(&orchestrator).unwrap();
     let comments = github_issue_comments(&orchestrator, 20).unwrap();
 
+    // The open model comes first: it has a wall-003, so every #wall-003 names it.
     assert_eq!(
         issues
             .iter()
@@ -276,15 +256,12 @@ fn after_a_merge_that_renumbered_a_wall_an_older_issue_names_it_by_its_new_id() 
             .collect::<Vec<_>>(),
         [
             &renamed("wall-003", "wall-003"),
-            &renamed("wall-003", "wall-004"),
+            &renamed("wall-003", "wall-003"),
         ]
     );
     assert_eq!(comments[0].body[1], renamed("wall-003", "wall-003"));
     let locked = orchestrator.lock().unwrap();
-    assert_eq!(
-        locked.component_issues("wall-004"),
-        Ok(vec![component_issue(20, "#wall-003 zu dünn", true)])
-    );
+    assert_eq!(locked.component_issues("wall-004"), Ok(Vec::new()));
     assert_eq!(
         locked.component_issues("wall-003"),
         Ok(vec![
@@ -292,6 +269,42 @@ fn after_a_merge_that_renumbered_a_wall_an_older_issue_names_it_by_its_new_id() 
             component_issue(20, "#wall-003 zu dünn", true),
         ])
     );
+}
+
+#[test]
+fn an_id_the_model_lacks_names_the_component_a_later_merge_renumbered() {
+    let user_data = UserDataFolder::new();
+    let host = FakeRemoteHost::new()
+        .with_issues(REPOSITORY, [garden_wall(), older_wall_issue()])
+        .with_comments(REPOSITORY, 20, [done_with_wall_003()]);
+    let orchestrator = signed_in(&user_data, host);
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    renumbering_merge(&orchestrator);
+    delete_wall_003(&orchestrator);
+
+    let issues = github_issues(&orchestrator).unwrap();
+    let comments = github_issue_comments(&orchestrator, 20).unwrap();
+
+    // Written before the merge, #wall-003 is the wall of `variante`, wall-004 since; written
+    // after it, there is none.
+    assert_eq!(
+        issues
+            .iter()
+            .map(|issue| &issue.title[0])
+            .collect::<Vec<_>>(),
+        [
+            &component("wall-003", false),
+            &renamed("wall-003", "wall-004"),
+        ]
+    );
+    assert_eq!(comments[0].body[1], component("wall-003", false));
+    let locked = orchestrator.lock().unwrap();
+    assert_eq!(
+        locked.component_issues("wall-004"),
+        Ok(vec![component_issue(20, "#wall-003 zu dünn", true)])
+    );
+    assert_eq!(locked.component_issues("wall-003"), Ok(Vec::new()));
 }
 
 #[test]
@@ -344,8 +357,9 @@ fn the_time_of_an_issue_counts_against_the_merge_whatever_its_notation() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     project_with_a_wall(&orchestrator, &folder, REPOSITORY);
     renumbering_merge(&orchestrator);
+    delete_wall_003(&orchestrator);
     // Half a second after the merge, with a fraction and an offset: as text before its time
-    // `…:SSZ`, as a time after it, so wall-003 is the wall of `main` still.
+    // `…:SSZ`, as a time after it, so the merge does not rename it to wall-004.
     let merged = merge_time(folder.path());
     let after = merged.replace('Z', ".5+00:00");
     let host = FakeRemoteHost::new().with_issues(
@@ -364,7 +378,7 @@ fn the_time_of_an_issue_counts_against_the_merge_whatever_its_notation() {
 
     let issues = github_issues(&orchestrator).unwrap();
 
-    assert_eq!(issues[0].title[0], renamed("wall-003", "wall-003"));
+    assert_eq!(issues[0].title[0], component("wall-003", false));
 }
 
 #[test]
@@ -446,6 +460,48 @@ fn renumbering_merge(orchestrator: &Mutex<Orchestrator>) {
         .unwrap();
     orchestrator.merge_take_all_without_conflict().unwrap();
     orchestrator.merge_finish().unwrap();
+}
+
+/// Deletes wall-003, the wall of `main` after [`renumbering_merge`], from the open model.
+fn delete_wall_003(orchestrator: &Mutex<Orchestrator>) {
+    assert_accepted(
+        &orchestrator
+            .lock()
+            .unwrap()
+            .delete_objects(&["wall-003".to_string()])
+            .unwrap(),
+    );
+}
+
+/// „#wall-003 zu dünn“, written long before [`renumbering_merge`].
+fn older_wall_issue() -> HostIssue {
+    HostIssue {
+        number: 20,
+        title: "#wall-003 zu dünn".to_string(),
+        body: String::new(),
+        created_at: "2000-01-01T00:00:00Z".to_string(),
+        ..wall_too_thin()
+    }
+}
+
+/// „#wall-003 im Garten“, written long after [`renumbering_merge`].
+fn garden_wall() -> HostIssue {
+    HostIssue {
+        number: 21,
+        title: "#wall-003 im Garten".to_string(),
+        body: String::new(),
+        created_at: "2999-01-01T00:00:00Z".to_string(),
+        ..wall_too_thin()
+    }
+}
+
+/// A comment of issue 20, written after [`renumbering_merge`].
+fn done_with_wall_003() -> HostComment {
+    HostComment {
+        author: "baumeister".to_string(),
+        body: "Erledigt mit #wall-003.".to_string(),
+        created_at: "2999-01-02T00:00:00Z".to_string(),
+    }
 }
 
 /// When the only merge of the project in `folder` finished, as its Provenance file under

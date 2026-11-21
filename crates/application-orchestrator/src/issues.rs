@@ -15,9 +15,10 @@
 //! `ComponentModule::id_prefix`) but the model has none: then it is „nicht im Modell“. Any
 //! other `#…` (`#storey-ground`) is plain text.
 //!
-//! An ID a merge renumbered after an issue or comment was written (#413) names the component
-//! under its new ID: the Provenance files of the merges (`provenance/merge/`) tell which, and
-//! the time each was written decides whether the merge came after it. A component shows the
+//! An ID the open model has names that component. One it lacks, which a merge renumbered
+//! after the issue or comment was written (#413), names the component under its new ID: the
+//! Provenance files of the merges (`provenance/merge/`) tell which, and the time each was
+//! written decides whether the merge came after it. A component shows the
 //! issues that name it so ([`Orchestrator::component_issues`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -432,9 +433,13 @@ impl Model {
     }
 
     /// The component of the open model the reference `#id`, written at `written_at`
-    /// (RFC 3339), names: `id` under the ID each merge since then gave it, one after the
-    /// other, on the branch it merged from ([`resolve_old_id`]); `None` if the model has none.
+    /// (RFC 3339), names: `id` itself while the open model has it; else `id` under the ID
+    /// each merge since then gave it, one after the other, on the branch it merged from
+    /// ([`resolve_old_id`]); `None` if the model has none.
     fn current(&self, id: &str, written_at: &str) -> Option<String> {
+        if self.components.contains(id) {
+            return Some(id.to_string());
+        }
         // Compared as points in time, whatever the notation (fractions of a second, an offset);
         // a time that cannot be read counts as before every merge.
         let written_at = rfc3339_instant(written_at);
