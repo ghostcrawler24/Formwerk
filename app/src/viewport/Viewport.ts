@@ -122,6 +122,12 @@ const UNDERLAY_LINE_OPACITY = 0.5;
 const UNDERLAY_ORDER = -0.5;
 /** The overlaid branches (#392) are drawn over the underlay, still before the scene. */
 const OVERLAY_ORDER = -0.4;
+/**
+ * Added to the render order of the tint and the lines of a highlighted component in the plan:
+ * they are drawn after every part of the others (0 to 0.75), also of an original its pasted
+ * copy lies exactly on (#426), and still before the preview (2).
+ */
+const HIGHLIGHTED_ORDER = 1;
 /** How opaque the lines of an overlaid branch are: thin lines like a tracing. */
 const OVERLAY_LINE_OPACITY = 0.85;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
@@ -1246,8 +1252,10 @@ export class Viewport {
         const role: PlanRole | undefined = part.userData.role;
         if (role === "pick" && part instanceof Mesh) {
           part.material = highlighted ? this.#highlightPickMaterial : this.#pickMaterial;
+          part.renderOrder = part.userData.order + (highlighted ? HIGHLIGHTED_ORDER : 0);
         } else if (role === "line" && part instanceof Mesh) {
           part.material = highlighted ? this.#highlightLineMaterial : part.userData.material;
+          part.renderOrder = part.userData.order + (highlighted ? HIGHLIGHTED_ORDER : 0);
         } else if (role !== undefined) {
           // Fills and hatch lines keep their pens.
         } else if (part instanceof Mesh) {
@@ -1690,8 +1698,9 @@ type PlanRole = "fill" | "pick" | "line" | "outline";
 /** `part` as a part of the floor plan in the role `role`, drawn in the order `order`. */
 function planPart<T extends Mesh | LineSegments>(part: T, role: PlanRole, order: number): T {
   part.userData.role = role;
-  // The material when not highlighted.
+  // The material and the render order when not highlighted.
   part.userData.material = part.material;
+  part.userData.order = order;
   part.renderOrder = order;
   return part;
 }

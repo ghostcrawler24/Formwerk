@@ -1096,6 +1096,30 @@ test("the preview and the reference lines are drawn after the fills and outlines
   }
 });
 
+test("the highlight of a copy lying exactly on its original is drawn after every part of the original, whichever comes first in the scene", () => {
+  const { viewport, host } = openViewport();
+  const original = { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } };
+  const copy = { ...original, entityId: "wall-004" };
+  for (const walls of [
+    [original, copy],
+    [copy, original],
+  ]) {
+    viewport.setScene(mockStoreyScene("storey-ground", walls));
+    viewport.setHighlighted(new Set(["wall-004"]));
+
+    const drawn = drawOrder(viewportScene(host)!);
+    const layers = drawn.map((object) => layerOf(object, ["wall-001", "wall-004"]));
+    // The highlight: tint and outline of the copy; its hatch keeps its pens.
+    const highlight = drawn.flatMap((object, index) =>
+      layers[index] === "wall-004" && object.userData.role !== "fill" ? [index] : [],
+    );
+    expect(highlight.length).toBeGreaterThan(0);
+    expect(Math.min(...highlight), walls[0].entityId).toBeGreaterThan(
+      layers.lastIndexOf("wall-001"),
+    );
+  }
+});
+
 test("every part of every kind of preview is drawn after the floor plan, its highlighted components included", () => {
   const { viewport, host } = openViewport();
   viewport.setScene(
