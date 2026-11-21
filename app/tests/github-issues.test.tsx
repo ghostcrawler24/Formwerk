@@ -13,7 +13,7 @@ import { findToolButton } from "./shellButtons";
 // mit den Issues des Repositorys, offen oder geschlossen, mit Nummer, Titel, Autor und Labels.
 // Aufgeklappt zeigt ein Issue Text und Kommentare und „Auf GitHub öffnen“. `#wall-001` ist ein
 // Link, der die Wand auswählt; ein Bauteil, das es im Modell nicht gibt, ist erkennbar und
-// sagt beim Klick, dass es fehlt; `#12` ist ein Issue, kein Bauteil.
+// sagt beim Klick, dass es fehlt; `#12` ist ein Issue, kein Bauteil, und springt zu ihm.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 const ADDRESS = "https://github.com/octocat/musterhaus.git";
@@ -145,9 +145,37 @@ test("ein Klick auf #wall-001 wählt die Wand aus, ein fehlendes Bauteil sagt be
     "Das Bauteil „wall-009“ gibt es im aktuellen Stand des Modells nicht.",
   );
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
-  const issue = within(issueItem(panel, 13)).getByText("#12");
-  expect(issue.tagName).not.toBe("BUTTON");
+  const issue = within(issueItem(panel, 13)).getByRole("button", { name: "#12" });
   expect(issue).not.toHaveClass("ai-ref-unknown");
+});
+
+test("ein Issue-Verweis springt zu diesem Issue, eine unbekannte Nummer bleibt Text", async () => {
+  const github: MockGithubState = {
+    ...GITHUB,
+    issues: {
+      [ADDRESS]: [
+        { number: 13, title: "Wand zu dünn", body: "Siehe #12, nicht #99." },
+        { number: 12, title: "Dach dämmen", open: false, author: "baumeister" },
+      ],
+    },
+  };
+  await open(musterhausBackend(github));
+  await connect(ADDRESS);
+  const panel = await issuesPanel();
+  fireEvent.click(within(panel).getByRole("button", { name: "Issue #13" }));
+
+  const unknown = await within(issueItem(panel, 13)).findByText("#99");
+  expect(unknown.tagName).not.toBe("BUTTON");
+  fireEvent.click(within(issueItem(panel, 13)).getByRole("button", { name: "#12" }));
+
+  expect(within(panel).getByRole("button", { name: "Geschlossen" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await within(panel).findByRole("button", { name: "Issue #12" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 });
 
 test("aufgeklappt zeigt ein Issue Text und Kommentare mit Links, und Auf GitHub öffnen öffnet seine Seite", async () => {

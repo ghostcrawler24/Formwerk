@@ -153,7 +153,7 @@
   text-decoration: underline;
 }
 
-/* `#12`: another issue, a plain mark without effect. */
+/* `#12`: another issue, a link to it when the list has it, else a plain mark. */
 .issue-ref {
   border-style: dashed;
 }

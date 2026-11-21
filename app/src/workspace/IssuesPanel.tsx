@@ -34,10 +34,10 @@ const NOT_IN_MODEL = "Nicht im Modell";
  * The core cuts every text into plain text and references: `#wall-001` is a link that selects
  * the wall in `targets` like the Notizblock and the chat with the AI ({@link ReferenceLink}),
  * one to a component the model does not have is marked and tells so through `onNotice` when
- * clicked, `#12` is another issue. The list comes from GitHub when the panel appears and on
- * „Neu laden“, a refusal of the core above it, with „Bei GitHub anmelden“ beside it when GitHub
- * no longer takes the token (Story 7); a new `project` (a change, another branch) cuts the
- * list the core keeps anew
+ * clicked, `#12` is another issue, a link that shows it when the list has it (Story 45). The
+ * list comes from GitHub when the panel appears and on „Neu laden“, a refusal of the core
+ * above it, with „Bei GitHub anmelden“ beside it when GitHub no longer takes the token
+ * (Story 7); a new `project` (a change, another branch) cuts the list the core keeps anew
  * against the model, without asking GitHub. „Neues Issue“ opens the dialog of #412 with the
  * selected components in its text; `created` counts the issues made with it (in the panel or
  * at a component), after each the list the core keeps is shown.
@@ -167,7 +167,13 @@ export function IssuesPanel({
 
   const listed = (issues ?? []).filter((issue) => issue.open === (shown === "open"));
   const text = (parts: readonly IssueTextPart[]) => (
-    <IssueText parts={parts} target={target} onNotice={onNotice} />
+    <IssueText
+      parts={parts}
+      target={target}
+      listed={issues ?? []}
+      onShowIssue={showIssue}
+      onNotice={onNotice}
+    />
   );
   return (
     <div className="issues-panel">
@@ -296,16 +302,21 @@ export function useRemoteOnGithub(project: ProjectState): boolean {
 
 /**
  * A text of an issue as the core cut it: a component of the model is a link like in the
- * Notizblock, one the model does not have a red mark that tells so when clicked, an issue a
- * plain mark.
+ * Notizblock, one the model does not have a red mark that tells so when clicked, an issue of
+ * the list `listed` a link that shows it with `onShowIssue` (Story 45), any other issue a plain
+ * mark.
  */
 function IssueText({
   parts,
   target,
+  listed,
+  onShowIssue,
   onNotice,
 }: {
   parts: readonly IssueTextPart[];
   target: SelectionTarget | null;
+  listed: readonly GithubIssue[];
+  onShowIssue: (number: number) => void;
   onNotice: (message: string) => void;
 }) {
   return parts.map((part, position) => {
@@ -313,7 +324,17 @@ function IssueText({
       case "text":
         return part.text;
       case "issue":
-        return (
+        return listed.some((issue) => issue.number === part.number) ? (
+          <button
+            key={position}
+            type="button"
+            className="ai-ref ai-ref-link issue-ref"
+            title={`Issue #${part.number} zeigen`}
+            onClick={() => onShowIssue(part.number)}
+          >
+            #{part.number}
+          </button>
+        ) : (
           <span key={position} className="ai-ref issue-ref" title={`Issue #${part.number}`}>
             #{part.number}
           </span>
