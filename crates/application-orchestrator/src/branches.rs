@@ -6,7 +6,9 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use version_control::{BranchInfo, ChangedFile, CommitInfo, VersionControlError};
+use version_control::{
+    BranchInfo, ChangedFile, CommitInfo, Upstream, VersionControl, VersionControlError,
+};
 
 use crate::agent_guide::{GUIDE_FILE, SCHEMA_FOLDER};
 use crate::ai::Lapse;
@@ -39,6 +41,13 @@ pub struct HistoryCommit {
     pub time: f64,
     /// Names of the branches that point at this commit, sorted.
     pub branches: Vec<String>,
+    /// Names of the remote-tracking branches that point at this commit, sorted, e.g.
+    /// `origin/main` (#405); the history draws them apart from the local ones. Left out while
+    /// there are none.
+    // `default` last: it makes the field optional for specta, which takes the test of
+    // `skip_serializing_if` as optional only for `Option::is_none`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub remote_branches: Vec<String>,
 }
 /// The branch of a new project, which is never deleted.
 const DEFAULT_BRANCH: &str = "main";
@@ -53,6 +62,23 @@ pub struct ModelBranch {
     pub commit_id: Option<String>,
     /// Whether it is the current branch, the one the project folder shows.
     pub current: bool,
+    /// Its counterpart in the Remote with ahead and behind (#405); `None` without one, e.g.
+    /// before the first Push, and then left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub upstream: Option<BranchUpstream>,
+}
+
+/// The Upstream of a Model Branch (#405), as of the last Fetch or Push.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchUpstream {
+    /// Name of the remote-tracking branch, e.g. `origin/main`.
+    pub name: String,
+    /// How many commits of the branch the Remote does not have: ↑ at the branch button.
+    pub ahead: u32,
+    /// How many commits of the Remote the branch does not have: ↓ at the branch button.
+    pub behind: u32,
 }
 
 /// What „Wechseln“ does with Working Changes (#361), chosen in the dialog „Du hast Änderungen,
@@ -74,16 +100,11 @@ pub enum SwitchChoice {
 }
 
 impl Orchestrator {
-    /// The Model Branches of the open project, sorted by name, the current one marked.
+    /// The Model Branches of the open project, sorted by name, the current one marked, each
+    /// with its Upstream (#405).
     pub fn branches(&self) -> Result<Vec<ModelBranch>, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root();
-        Ok(self
-            .version_control
-            .branches(folder)
-            .map_err(version_control_error)?
-            .into_iter()
-            .map(ModelBranch::from)
-            .collect())
+        model_branches(self.version_control.as_ref(), folder)
     }
 
     /// „Neuer Branch“: creates the branch `name` at the last commit of the current branch
@@ -332,12 +353,37 @@ fn written_by_formwerk(file: &ChangedFile) -> bool {
         || file.path == ID_COUNTERS_FILE
 }
 
-impl From<BranchInfo> for ModelBranch {
-    fn from(branch: BranchInfo) -> Self {
+/// The Model Branches of the repository in `folder`, each with its Upstream; also outside
+/// the lock, after a Push or Fetch (#405).
+pub(crate) fn model_branches(
+    version_control: &dyn VersionControl,
+    folder: &Path,
+) -> Result<Vec<ModelBranch>, OrchestratorError> {
+    version_control
+        .branches(folder)
+        .map_err(version_control_error)?
+        .into_iter()
+        .map(|branch| {
+            let upstream = version_control
+                .upstream(folder, &branch.name)
+                .map_err(version_control_error)?;
+            Ok(ModelBranch::from((branch, upstream)))
+        })
+        .collect()
+}
+
+impl From<(BranchInfo, Option<Upstream>)> for ModelBranch {
+    fn from((branch, upstream): (BranchInfo, Option<Upstream>)) -> Self {
+        let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
         Self {
             name: branch.name,
             commit_id: branch.commit_id,
             current: branch.is_current,
+            upstream: upstream.map(|upstream| BranchUpstream {
+                name: upstream.name,
+                ahead: count(upstream.ahead),
+                behind: count(upstream.behind),
+            }),
         }
     }
 }
@@ -353,6 +399,7 @@ impl From<CommitInfo> for HistoryCommit {
             author: commit.author,
             time: commit.time as f64,
             branches: commit.branches,
+            remote_branches: commit.remote_branches,
         }
     }
 }

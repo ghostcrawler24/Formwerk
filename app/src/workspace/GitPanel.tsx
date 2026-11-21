@@ -1,12 +1,27 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 
-import type { MergeState, ProjectState } from "../backend/BackendClient";
+import type {
+  ErrorMessage,
+  MergeState,
+  ModelBranch,
+  ProjectRemote,
+  ProjectState,
+  Result,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
 import { useStoredSize } from "../layout/storedSize";
 import { SymbolButton } from "../layout/SymbolButton";
 import { GitBranches, NEW_BRANCH_DIALOG } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
+import { GitRemote } from "./GitRemote";
 import { GitWorkingChanges } from "./GitWorkingChanges";
 import type { SelectionTargets } from "./SelectionTarget";
 import "./GitPanel.css";
@@ -31,6 +46,18 @@ const HISTORY_KEY_STEP = 10;
 /** What stays above the history at the least when the separator is dragged up, in px. */
 const ABOVE_HISTORY_MIN_HEIGHT = 160;
 
+/** The core's message for Push or Fetch without a Remote, the reason the icons are greyed out. */
+const NO_REMOTE = "Das Projekt ist mit keinem Remote verbunden.";
+
+/** A call to the Remote (#405) and the text of its progress. */
+const EXCHANGES = {
+  connect: "Verbinden läuft…",
+  fetch: "Fetch läuft…",
+  push: "Push läuft…",
+} as const;
+
+type Exchange = keyof typeof EXCHANGES;
+
 /**
  * The panel „Git“ (#357, #376) at the left, in its own tab, built like „Source Control“ of
  * VS Code: at the top the branch button ({@link GitBranches}, #360), then the Working Changes
@@ -40,6 +67,14 @@ const ABOVE_HISTORY_MIN_HEIGHT = 160;
  * Working Changes, the branches and the history anew, and „Neuer Branch…“. Dragging the
  * separator (or its arrow keys) makes the history higher or lower; the height stays over a
  * restart ({@link useStoredSize}).
+ *
+ * The Remote (#405) stands under the branch button ({@link GitRemote}): without one the
+ * section „Mit Remote verbinden“, with one its address. The head of the history has the
+ * icons „Fetch“ and „Push“ before „Aktualisieren“, greyed out with the reason without a
+ * Remote. Connecting, Fetch and Push go to the Remote outside the lock of the core, so the
+ * user goes on drawing; meanwhile both icons are greyed out, the one running turns, and a
+ * line says what runs. Afterwards every part loads anew (↑/↓ at the branch button,
+ * `origin/<Branch>` in the history); a refusal of the core stands under the head instead.
  *
  * `project` is the state of the open project; a new one after every change, Rückgängig and
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
@@ -68,6 +103,10 @@ export function GitPanel({
   const panel = useRef<HTMLDivElement>(null);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [height, setHeight] = useStoredSize("git-history", HISTORY_HEIGHT);
+  const remote = useRemote(project);
+  // The call to the Remote that runs, and why the last one was refused.
+  const [running, setRunning] = useState<Exchange | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   // A new state of the project makes every part load anew, as after a new branch.
   async function refresh() {
@@ -77,6 +116,29 @@ export function GitPanel({
     }
   }
 
+  /** Runs `call` to the Remote as `exchange`, unless one runs; then every part loads anew. */
+  async function exchange(
+    kind: Exchange,
+    call: () => Promise<Result<ModelBranch[], ErrorMessage>>,
+  ) {
+    if (running !== null) {
+      return;
+    }
+    setRunning(kind);
+    setRefusal(null);
+    const result = await call();
+    setRunning(null);
+    if (result.status === "ok") {
+      await refresh();
+    } else {
+      setRefusal(result.error.message);
+    }
+  }
+
+  // Why Fetch and Push cannot run now: without a Remote, or while a call runs.
+  const remoteImpossible =
+    running !== null ? EXCHANGES[running] : remote === null ? NO_REMOTE : null;
+
   return (
     <div ref={panel} className="git-panel">
       <GitBranches
@@ -84,6 +146,11 @@ export function GitPanel({
         onChanged={onChanged}
         onMergeStarted={onMergeStarted}
         onOpenView={onOpenView}
+      />
+      <GitRemote
+        remote={remote}
+        busy={running !== null}
+        onConnect={(address) => void exchange("connect", () => backend.connectRemote(address))}
       />
       <div className="git-changes-part">
         <GitWorkingChanges project={project} targets={targets} />
@@ -107,6 +174,22 @@ export function GitPanel({
             Verlauf
           </button>
           <SymbolButton
+            icon="fetch"
+            name="Fetch"
+            size={16}
+            className={`git-section-action${running === "fetch" ? " git-running" : ""}`}
+            impossible={remoteImpossible}
+            onClick={() => void exchange("fetch", () => backend.fetchRemote())}
+          />
+          <SymbolButton
+            icon="push"
+            name="Push"
+            size={16}
+            className={`git-section-action${running === "push" ? " git-running" : ""}`}
+            impossible={remoteImpossible}
+            onClick={() => void exchange("push", () => backend.pushRemote())}
+          />
+          <SymbolButton
             icon="refresh"
             name="Aktualisieren"
             size={16}
@@ -121,12 +204,44 @@ export function GitPanel({
             onClick={() => contract.openDialog(NEW_BRANCH_DIALOG)}
           />
         </div>
+        {running === null ? null : (
+          <p className="git-message git-progress" role="status">
+            {EXCHANGES[running]}
+          </p>
+        )}
+        {refusal === null ? null : (
+          <p className="git-message git-refusal" role="alert">
+            {refusal}
+          </p>
+        )}
         <div className="git-section-body" hidden={!historyOpen} style={{ height }}>
           <GitHistory project={project} onChanged={onChanged} onCompare={onCompare} />
         </div>
       </section>
     </div>
   );
+}
+
+/**
+ * The Remote of the open project (#405), loaded anew with every new `project`; `undefined`
+ * while it loads, `null` without one or if it cannot be read.
+ */
+function useRemote(project: ProjectState): ProjectRemote | null | undefined {
+  const backend = useBackend();
+  const [remote, setRemote] = useState<ProjectRemote | null | undefined>(undefined);
+  useEffect(() => {
+    // Only the answer for the newest state counts.
+    let current = true;
+    void backend.remote().then((result) => {
+      if (current) {
+        setRemote(result.status === "ok" ? result.data : null);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project]);
+  return remote;
 }
 
 /**

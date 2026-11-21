@@ -526,6 +526,59 @@ async unmergedCommits(name: string) : Promise<Result<number, ErrorMessage>> {
 }
 },
 /**
+ * The Remote of the open project (#405) with its `address`; `null` while it is connected
+ * with none.
+ */
+async remote() : Promise<Result<ProjectRemote | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Mit Remote verbinden“: makes the empty repository at `address` (a GitHub address or the
+ * path of a bare repository) the Remote `origin` of the open project and pushes the current
+ * branch there with its Upstream. Answers with the Model Branches after it. An error, and
+ * nothing set, for a repository that is not empty („Das Repository ist nicht leer. …“) or
+ * cannot be reached („Keine Verbindung zu GitHub“).
+ */
+async connectRemote(address: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("connect_remote", { address }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Fetch: fetches the commits of the Remote; the project, its branches and Working Changes
+ * stay. Answers with the Model Branches after it, each with its `upstream` (ahead, behind).
+ */
+async fetchRemote() : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fetch_remote") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Push: sends the Model Commits of the current branch to the Remote, never forced and
+ * without the Working Changes; the first Push creates the branch there. An error, and
+ * nothing sent, if the Remote has newer commits („Auf GitHub gibt es neuere Commits. Erst
+ * Pull, dann Push.“). Answers with the Model Branches after it.
+ */
+async pushRemote() : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("push_remote") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
  * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
  * already, a branch without a commit the current one lacks („nichts zu mergen“) and two
@@ -2494,6 +2547,22 @@ export type AngleUnit = "deg"
  */
 export type AreaUnit = "m2"
 /**
+ * The Upstream of a Model Branch (#405), as of the last Fetch or Push.
+ */
+export type BranchUpstream = { 
+/**
+ * Name of the remote-tracking branch, e.g. `origin/main`.
+ */
+name: string; 
+/**
+ * How many commits of the branch the Remote does not have: ↑ at the branch button.
+ */
+ahead: number; 
+/**
+ * How many commits of the Remote the branch does not have: ↓ at the branch button.
+ */
+behind: number }
+/**
  * One edit of „Attribute ändern“, as the UI sends it.
  */
 export type CadAttributeEdit = 
@@ -2957,7 +3026,13 @@ time: number;
 /**
  * Names of the branches that point at this commit, sorted.
  */
-branches: string[] }
+branches: string[]; 
+/**
+ * Names of the remote-tracking branches that point at this commit, sorted, e.g.
+ * `origin/main` (#405); the history draws them apart from the local ones. Left out while
+ * there are none.
+ */
+remoteBranches?: string[] }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 /**
  * The unit of lengths: metres, centimetres or millimetres.
@@ -3278,7 +3353,12 @@ commitId: string | null;
 /**
  * Whether it is the current branch, the one the project folder shows.
  */
-current: boolean }
+current: boolean; 
+/**
+ * Its counterpart in the Remote with ahead and behind (#405); `None` without one, e.g.
+ * before the first Push, and then left out.
+ */
+upstream?: BranchUpstream | null }
 /**
  * A Model Commit that was made.
  */
@@ -3857,6 +3937,14 @@ id: string;
  * Name of the Pen Set, e.g. „Standard“.
  */
 name: string }
+/**
+ * The Remote of the open project.
+ */
+export type ProjectRemote = { 
+/**
+ * Its address, e.g. of a repository on GitHub or the path of a bare repository.
+ */
+address: string }
 /**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).

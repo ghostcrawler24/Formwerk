@@ -383,6 +383,16 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M5 5.6v6.8M11 9.6c0 2-2.6 2.8-5.6 3.6M14.5 2v4M12.5 4h4" />
     </>
   ),
+  // Fetch (#405): the commits come down from the Remote, a dot above, without reaching the
+  // tray of the project (Pull will).
+  fetch: (
+    <>
+      <circle cx="9" cy="3" r="1.5" />
+      <path d="M9 6v9M5.5 11.5 9 15l3.5-3.5" strokeLinejoin="round" />
+    </>
+  ),
+  // Push (#405): an arrow up out of the tray of the project.
+  push: <path d="M9 12V2.5M5.5 6 9 2.5 12.5 6M3 11v4.5h12V11" strokeLinejoin="round" />,
   // Two speech bubbles, one answering the other (Kommentare, #383).
   comments: (
     <path

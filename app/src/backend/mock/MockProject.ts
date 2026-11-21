@@ -26,6 +26,7 @@ import type {
   MergeState,
   ModelBranch,
   ProjectDiagnostic,
+  ProjectRemote,
   ProjectState,
   RenovationFilter,
   Result,
@@ -51,6 +52,13 @@ import { noteRecordPath, notes } from "./Notes";
 import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
+import {
+  NO_REMOTE,
+  PUSH_NOT_FAST_FORWARD,
+  REMOTE_NAME,
+  REMOTE_NOT_EMPTY,
+  type MockRemote,
+} from "./Remote";
 import { derivedState } from "./Scene";
 import type { MockWallParameters } from "./WallParameters";
 import { workingChanges } from "./WorkingChanges";
@@ -236,7 +244,7 @@ const MOCK_START_TIME = 1_700_000_000;
 const MOCK_COMMIT_INTERVAL = 60;
 
 /** A Model Commit of the mock on a branch: its ID, the state it holds and its parents. */
-interface MockCommit {
+export interface MockCommit {
   readonly id: string;
   readonly state: MockProjectState;
   /** The IDs of the commits before it, two for a merge commit (#363). */
@@ -298,6 +306,15 @@ export class MockProject {
   #history: HistoryCommit[] = [];
   /** Every Model Commit by ID, for the common state of two branches (#363). */
   readonly #commits = new Map<string, MockCommit>();
+  /** The Remote (#405) with its address; `null` while the project is connected with none. */
+  #remote: { readonly address: string; readonly repository: MockRemote<MockCommit> } | null = null;
+  /**
+   * The remote-tracking branches (#405) by the name of the branch, each with the ID of the
+   * commit the Remote had at the last Push or Fetch.
+   */
+  readonly #tracking = new Map<string, string>();
+  /** The branches with an Upstream, set by their first Push (#405). */
+  readonly #upstreams = new Set<string>();
   /** The merge that runs (#363), at most one; it lives while the project is open. */
   #merge: MockMerge | null = null;
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
@@ -487,12 +504,20 @@ export class MockProject {
    * core's order is topological.
    */
   history(offset: number, limit: number): HistoryCommit[] {
-    return this.#history.slice(offset, offset + limit).map((commit) => ({
-      ...commit,
-      branches: this.branches()
-        .filter((branch) => branch.commitId === commit.id)
-        .map((branch) => branch.name),
-    }));
+    return this.#history.slice(offset, offset + limit).map((commit) => {
+      const remoteBranches = [...this.#tracking]
+        .filter(([, id]) => id === commit.id)
+        .map(([name]) => `${REMOTE_NAME}/${name}`)
+        .sort();
+      return {
+        ...commit,
+        branches: this.branches()
+          .filter((branch) => branch.commitId === commit.id)
+          .map((branch) => branch.name),
+        // As in the core, left out while there are none (#405).
+        ...(remoteBranches.length > 0 ? { remoteBranches } : {}),
+      };
+    });
   }
 
   /**
@@ -590,15 +615,112 @@ export class MockProject {
     return this.#state !== this.#committed;
   }
 
-  /** The Model Branches sorted by name, like the core (#360). */
+  /**
+   * The Model Branches sorted by name, like the core (#360), each with its Upstream, ahead
+   * and behind as of the last Push or Fetch (#405).
+   */
   branches(): ModelBranch[] {
     return [...this.#branches]
       .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([name, commit]) => ({
-        name,
-        commitId: commit?.id ?? null,
-        current: name === this.#currentBranch,
-      }));
+      .map(([name, commit]) => {
+        const tracked = this.#tracking.get(name);
+        const upstream =
+          commit === null || tracked === undefined || !this.#upstreams.has(name)
+            ? null
+            : {
+                name: `${REMOTE_NAME}/${name}`,
+                ahead: this.#onlyIn(commit.id, tracked),
+                behind: this.#onlyIn(tracked, commit.id),
+              };
+        return {
+          name,
+          commitId: commit?.id ?? null,
+          current: name === this.#currentBranch,
+          // As in the core, left out without one.
+          ...(upstream === null ? {} : { upstream }),
+        };
+      });
+  }
+
+  /** How many commits `tip` comes from (itself included) that `other` does not. */
+  #onlyIn(tip: string, other: string): number {
+    const reached = this.#ancestors(other);
+    return [...this.#ancestors(tip)].filter((id) => !reached.has(id)).length;
+  }
+
+  /** The Remote of the project (#405); `null` without one. */
+  remote(): ProjectRemote | null {
+    return this.#remote === null ? null : { address: this.#remote.address };
+  }
+
+  /**
+   * „Mit Remote verbinden“ (#405): `repository` at `address` becomes the Remote, and the
+   * current branch is pushed there if it has a commit; the core's message for a repository
+   * that is not empty, and nothing set.
+   */
+  connectRemote(address: string, repository: MockRemote<MockCommit>): ModelBranch[] | string {
+    if (repository.branches.size > 0) {
+      return REMOTE_NOT_EMPTY;
+    }
+    this.#remote = { address, repository };
+    return (this.#branches.get(this.#currentBranch) ?? null) === null
+      ? this.branches()
+      : this.push();
+  }
+
+  /**
+   * Push (#405): the commits of the current branch go to the Remote, which makes it its
+   * Upstream; the core's message without a Remote, and for a Remote with commits the branch
+   * does not have, which then stays as it is.
+   */
+  push(): ModelBranch[] | string {
+    if (this.#remote === null) {
+      return NO_REMOTE;
+    }
+    const name = this.#currentBranch;
+    const tip = this.#branches.get(name) ?? null;
+    if (tip === null) {
+      return branchMissing(name);
+    }
+    const { repository } = this.#remote;
+    const theirs = repository.branches.get(name);
+    const reached = this.#ancestors(tip.id);
+    if (theirs !== undefined && !reached.has(theirs)) {
+      return PUSH_NOT_FAST_FORWARD;
+    }
+    for (const id of reached) {
+      const commit = this.#commits.get(id);
+      const entry = this.#history.find((each) => each.id === id);
+      if (commit !== undefined && entry !== undefined && !repository.commits.has(id)) {
+        repository.commits.set(id, { commit, entry });
+      }
+    }
+    repository.branches.set(name, tip.id);
+    this.#tracking.set(name, tip.id);
+    this.#upstreams.add(name);
+    return this.branches();
+  }
+
+  /**
+   * Fetch (#405): the commits of the Remote the project does not know go into its history,
+   * the newest first, and the remote-tracking branches name the commits of the Remote; the
+   * branches and the state stay. The core's message without a Remote.
+   */
+  fetch(): ModelBranch[] | string {
+    if (this.#remote === null) {
+      return NO_REMOTE;
+    }
+    const { repository } = this.#remote;
+    const fetched = [...repository.commits.values()]
+      .filter(({ commit }) => !this.#commits.has(commit.id))
+      .sort((left, right) => right.entry.time - left.entry.time);
+    for (const { commit } of fetched) {
+      this.#commits.set(commit.id, commit);
+    }
+    this.#history.unshift(...fetched.map(({ entry }) => entry));
+    this.#tracking.clear();
+    repository.branches.forEach((id, name) => this.#tracking.set(name, id));
+    return this.branches();
   }
 
   /**

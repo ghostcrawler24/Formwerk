@@ -369,6 +369,9 @@ export type ActionIcon =
   // The head of the history in the panel Git (#376): Aktualisieren and Neuer Branch.
   | "refresh"
   | "new-branch"
+  // Fetch and Push in the same head (#405).
+  | "fetch"
+  | "push"
   // The panel *Kommentare* (#383).
   | "comments"
   // The panel *Notizblock* and its button *Neue Notiz* (#384).

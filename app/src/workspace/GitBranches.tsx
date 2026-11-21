@@ -128,6 +128,10 @@ function useBranches(project: ProjectState) {
  * the branch to `onOpenView`, which registers a view fixed on it, the current one too, and
  * answers with the ID of its tab, `null` without one; the tab is shown once it is there. A switch asked
  * for from elsewhere ({@link requestBranchSwitch}) takes the same way as one from the list.
+ *
+ * Beside the name, the button shows how far the current branch is ahead of its Upstream and
+ * behind it (#405, „↑2 ↓1“, as its description), as of the last Fetch or Push; nothing while
+ * both are 0 or it has no Upstream.
  */
 export function GitBranches({
   project,
@@ -288,6 +292,9 @@ export function GitBranches({
 
   const current =
     loaded.kind === "loaded" ? loaded.branches.find((branch) => branch.current) : undefined;
+  // How far the current branch is ahead of and behind its Upstream (#405), e.g. „↑2 ↓1“.
+  const sync = syncText(current);
+  const syncId = useId();
 
   // The list folded out under the button.
   const [open, setOpen] = useState(false);
@@ -324,6 +331,7 @@ export function GitBranches({
           type="button"
           className="git-branch-button"
           aria-label={`Aktueller Branch: ${current?.name ?? "keiner"}`}
+          aria-describedby={sync === "" ? undefined : syncId}
           title="Branch wechseln oder anlegen"
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -331,6 +339,11 @@ export function GitBranches({
         >
           <Icon name="git" size={14} />
           <span className="git-branch-name">{current?.name ?? "kein Branch"}</span>
+          {sync === "" ? null : (
+            <span id={syncId} className="git-branch-sync">
+              {sync}
+            </span>
+          )}
           <span className="git-branch-chevron" aria-hidden="true">
             ▾
           </span>
@@ -391,6 +404,20 @@ export function GitBranches({
       )}
     </div>
   );
+}
+
+/** „↑<ahead> ↓<behind>“ of `branch` against its Upstream, each only if it is not 0. */
+function syncText(branch: ModelBranch | undefined): string {
+  const upstream = branch?.upstream;
+  if (upstream === undefined || upstream === null) {
+    return "";
+  }
+  return [
+    upstream.ahead > 0 ? `↑${upstream.ahead}` : null,
+    upstream.behind > 0 ? `↓${upstream.behind}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
 }
 
 /**

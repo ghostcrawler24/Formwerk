@@ -64,6 +64,7 @@ import type {
   WorkingChanges,
   HistoryCommit,
   ModelBranch,
+  ProjectRemote,
   SwitchChoice,
   MergeAnswer,
   MergeFix,
@@ -98,11 +99,13 @@ import {
   noChange,
   refusedWith,
   type MockChange,
+  type MockCommit,
   type MockFolder,
   type MockIdCounters,
   type MockProjectState,
 } from "./mock/MockProject";
 import { branchMissing } from "./mock/Branches";
+import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -317,6 +320,10 @@ export class MockBackendClient implements BackendClient {
   #project: MockProject | null = null;
   /** How many Model Commits the mock made, for their IDs. */
   #commitCount = 0;
+  /** The repositories projects connect with (#405), by their address. */
+  readonly #remotes = new Map<string, MockRemote<MockCommit>>();
+  /** Whether every Remote is out of reach, as without network (#405); see {@link setOffline}. */
+  #offline = false;
   /** The IDs given out, like `id-counters.json`; they outlast closing the project. */
   readonly #counters: MockIdCounters = {
     walls: new Map(),
@@ -843,6 +850,79 @@ export class MockBackendClient implements BackendClient {
       const count = project.unmergedCommits(name);
       return count === null ? failure(branchMissing(name)) : count;
     });
+  }
+
+  /** The Remote of the open project (#405), see {@link MockProject.remote}. */
+  remote(): Promise<Result<ProjectRemote | null, ErrorMessage>> {
+    return this.#query((project) => project.remote());
+  }
+
+  /**
+   * „Mit Remote verbinden“ (#405), see {@link MockProject.connectRemote}: every address the mock
+   * does not know yet is an empty repository.
+   */
+  connectRemote(address: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      if (this.#offline) {
+        return failure(REMOTE_UNREACHABLE);
+      }
+      const repository = this.#remotes.get(address.trim()) ?? emptyRemote<MockCommit>();
+      const branches = project.connectRemote(address.trim(), repository);
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      this.#remotes.set(address.trim(), repository);
+      return branches;
+    });
+  }
+
+  /** Fetch (#405), see {@link MockProject.fetch}. */
+  fetchRemote(): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => orFailure(this.#offline ? REMOTE_UNREACHABLE : project.fetch()));
+  }
+
+  /** Push (#405), see {@link MockProject.push}. */
+  pushRemote(): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => orFailure(this.#offline ? REMOTE_UNREACHABLE : project.push()));
+  }
+
+  /**
+   * For tests (#405): with `offline`, every Remote is out of reach, as without network, and
+   * Push, Fetch and „Verbinden“ answer „Keine Verbindung zu GitHub“.
+   */
+  setOffline(offline: boolean): void {
+    this.#offline = offline;
+  }
+
+  /**
+   * For tests (#405): a second computer pushes a Model Commit `title` by `author` to the branch
+   * `branch` of the repository at `address`, with the state of the commit before it; a Fetch
+   * of a project connected with it brings it. Returns the ID of the commit.
+   */
+  commitOnRemote(address: string, branch: string, title: string, author: string): string {
+    const repository = this.#remotes.get(address);
+    const tip = repository?.branches.get(branch);
+    const before = tip === undefined ? undefined : repository?.commits.get(tip);
+    if (repository === undefined || before === undefined) {
+      throw new Error(`„${address}“ has no branch „${branch}“ in the mock.`);
+    }
+    this.#commitCount += 1;
+    const id = this.#commitCount.toString(16).padStart(40, "0");
+    repository.commits.set(id, {
+      commit: { ...before.commit, id, parents: [before.commit.id] },
+      entry: {
+        ...before.entry,
+        id,
+        parents: [before.commit.id],
+        title,
+        description: "",
+        warnings: [],
+        author,
+        time: before.entry.time + 60,
+      },
+    });
+    repository.branches.set(branch, id);
+    return id;
   }
 
   /** „In <aktuell> mergen“ (#363), see {@link MockProject.mergeStart}. */

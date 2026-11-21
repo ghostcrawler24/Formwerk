@@ -3577,6 +3577,33 @@ fn verlauf() {
 }
 
 #[test]
+fn remote_verbinden_push_fetch() {
+    check_parity(
+        "remote-verbinden-push-fetch",
+        "Remote (#405): ohne Remote kein Push; eine Wand committet, mit einem leeren Repository \
+         verbunden (Push von main mit Upstream); eine zweite Wand committet ist ↑1, Push und \
+         Fetch bringen ↑0 ↓0 und origin/main am neuen Commit; ein zweites Verbinden lehnt das \
+         nicht mehr leere Repository ab.",
+        &[
+            call("remote", json!([])),
+            call("pushRemote", json!([])),
+            call("fetchRemote", json!([])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("connectRemote", json!(["<remote>"])),
+            call("remote", json!([])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand", ""])),
+            call("branches", json!([])),
+            call("pushRemote", json!([])),
+            call("fetchRemote", json!([])),
+            call("history", json!([0, 10])),
+            call("connectRemote", json!(["<remote>"])),
+        ],
+    );
+}
+
+#[test]
 fn branch_loeschen_und_wechseln_mit_working_changes() {
     check_parity(
         "branch-loeschen-wechseln-mit-changes",

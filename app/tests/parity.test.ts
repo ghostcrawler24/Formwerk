@@ -85,7 +85,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // it is, finishing it with the state of the project (#363), its floor plans by their marks
     // (#368), its 3D views likewise (#379); the Comment Threads without the keys and times of
     // their entries (#383), in the merge too (#395); the floor plan of a view on a branch as a
-    // project state holds it (#385); the Compare Mode without the ID of its commit (#386).
+    // project state holds it (#385); the Compare Mode without the ID of its commit (#386); the
+    // calls to the Remote with the Model Branches, the Remote as it is (#405).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -95,7 +96,10 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
           ? commentThreadsView(data as CommentThread[])
           : call === "branchModelScene"
             ? branchModelSceneView(data as AllStoreysScene)
-          : call === "branches" || call === "createBranch" || call === "deleteBranch"
+          : call === "branches" ||
+              call === "createBranch" ||
+              call === "deleteBranch" ||
+              REMOTE_CALLS.includes(call)
             ? branchesView(data as ModelBranch[])
             : call === "history"
               ? historyView(data as HistoryCommit[])
@@ -115,6 +119,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                           ? withoutEntryKeys(data)
                           : call === "workingChanges" ||
                               call === "unmergedCommits" ||
+                              call === "remote" ||
                               data === null
                             ? data
                             : changeView(data as ChangeResult);
@@ -368,12 +373,19 @@ function compareSceneView({
   };
 }
 
-/** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */
+/** The calls to the Remote that answer with the Model Branches (#405). */
+const REMOTE_CALLS: readonly string[] = ["connectRemote", "fetchRemote", "pushRemote"];
+
+/**
+ * The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID,
+ * and its Upstream where there is one (#405).
+ */
 function branchesView(branches: ModelBranch[]): unknown {
-  return branches.map(({ name, commitId, current }) => ({
+  return branches.map(({ name, commitId, current, upstream }) => ({
     name,
     hasCommit: commitId !== null,
     current,
+    ...(upstream === undefined || upstream === null ? {} : { upstream }),
   }));
 }
 
@@ -400,14 +412,18 @@ function notesView(notes: Note[]): unknown {
 
 /** The history as the Golden Files hold it: no IDs and times, the parents as their number. */
 function historyView(commits: HistoryCommit[]): unknown {
-  return commits.map(({ title, description, warnings, author, parents, branches }) => ({
-    title,
-    description,
-    warnings,
-    author,
-    parents: parents.length,
-    branches,
-  }));
+  return commits.map(
+    ({ title, description, warnings, author, parents, branches, remoteBranches }) => ({
+      title,
+      description,
+      warnings,
+      author,
+      parents: parents.length,
+      branches,
+      // The remote-tracking branches (#405) where there are some.
+      ...(remoteBranches === undefined ? {} : { remoteBranches }),
+    }),
+  );
 }
 
 /** What the mock must answer of a change like the core. */

@@ -29,7 +29,8 @@
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
 //! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
-//! `clipboard.rs` the Zwischenablage and „Einfügen“.
+//! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
+//! project with Push and Fetch, which run outside the lock like an AI order (#405).
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -38,6 +39,7 @@
 //! TypeScript types of `BackendClient` from them, documentation included.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use geometry::GeometryEngine;
 use project_kernel::{
@@ -81,6 +83,7 @@ mod plan_pen_sets;
 mod project_settings;
 mod projects;
 mod recent_projects;
+mod remote;
 mod renovation_filter;
 mod scene;
 mod slab_creation;
@@ -105,7 +108,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
-pub use branches::{HistoryCommit, ModelBranch, SwitchChoice};
+pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
 };
@@ -142,6 +145,7 @@ pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
 pub use recent_projects::RecentProject;
+pub use remote::{ProjectRemote, connect_remote, fetch_remote, push_remote};
 pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
@@ -178,7 +182,8 @@ pub use working_changes::{
 /// It is `Send`, so the app can keep it behind a mutex.
 pub struct Orchestrator {
     geometry_engine: Box<dyn GeometryEngine + Send>,
-    version_control: Box<dyn VersionControl + Send>,
+    /// Shared, so that Push and Fetch use it outside the lock (#405, `remote.rs`).
+    version_control: Arc<dyn VersionControl + Send + Sync>,
     user_data_folder: PathBuf,
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
@@ -224,12 +229,12 @@ impl Orchestrator {
     /// created when it is first written to.
     pub fn new(
         geometry_engine: Box<dyn GeometryEngine + Send>,
-        version_control: Box<dyn VersionControl + Send>,
+        version_control: Box<dyn VersionControl + Send + Sync>,
         user_data_folder: impl Into<PathBuf>,
     ) -> Self {
         Self {
             geometry_engine,
-            version_control,
+            version_control: Arc::from(version_control),
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),

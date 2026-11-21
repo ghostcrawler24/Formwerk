@@ -84,7 +84,8 @@ export type {
 
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { RenovationFilter } from "./bindings";
-export type { HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
+export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
+export type { ProjectRemote } from "./bindings";
 export type {
   MergeAnswer,
   MergeAppliedFix,

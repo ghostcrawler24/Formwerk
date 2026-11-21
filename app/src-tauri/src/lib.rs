@@ -38,6 +38,7 @@ mod ai_commands;
 pub mod commands;
 mod folder_dialog;
 mod keyring_store;
+mod remote_commands;
 mod test_overrides;
 
 use keyring_store::KeyringStore;

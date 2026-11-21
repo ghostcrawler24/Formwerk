@@ -6,7 +6,8 @@
 //! Most commands only lock the orchestrator, call one of its operations and turn its error
 //! into an [`ErrorMessage`]; they come from the macro `backend_commands!`, one line each.
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
-//! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`].
+//! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
+//! „Mit Remote verbinden“, Fetch and Push in [`crate::remote_commands`].
 //! [`all`] lists every command, in the order of the bindings.
 
 use std::path::PathBuf;
@@ -31,12 +32,12 @@ use application_orchestrator::{
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{
     HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
-    ModelBranch, SwitchChoice,
+    ModelBranch, ProjectRemote, SwitchChoice,
 };
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
-use crate::{ai_commands, folder_dialog};
+use crate::{ai_commands, folder_dialog, remote_commands};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
@@ -384,6 +385,14 @@ backend_commands! {
     /// How many commits of the branch `name` stand in no other branch (#361): the ones that
     /// are lost if it is deleted, for the question before.
     fn unmerged_commits(name: String) -> Result<u32, ErrorMessage> => unmerged_commits(&name);
+
+    /// The Remote of the open project (#405) with its `address`; `null` while it is connected
+    /// with none.
+    fn remote() -> Result<Option<ProjectRemote>, ErrorMessage> => remote();
+
+    use remote_commands::connect_remote;
+    use remote_commands::fetch_remote;
+    use remote_commands::push_remote;
 
     /// „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
     /// one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
