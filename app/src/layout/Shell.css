@@ -4,18 +4,34 @@
   grid-column: 1 / -1;
   align-items: center;
   min-width: 0;
-  background: var(--panel);
 }
 
-/* The topbar wraps onto a further row when its parts do not fit side by side; each part
-   keeps its own width and the height of one row. The infobox is always its last row. */
+/* The topbar: the title bar, the row of the commands as a surface (#429) and the infobox, each
+   a row of its own; the free room around the surface is the gap. */
 .shell-topbar {
+  grid-row: 1;
   flex-wrap: wrap;
-  min-height: 44px;
-  border-bottom: 1px solid var(--line);
 }
 
-.shell-topbar > .shell-bar-item {
+/* The row of the commands wraps onto a further row when its parts do not fit side by side; each
+   part keeps its own width and the height of one row. Its lists fold out over the window, so
+   this surface does not cut off what reaches beyond it. Without commands it takes no space. */
+.shell-commandbar {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  margin: var(--shell-gap) var(--shell-gap) 0;
+  overflow: visible;
+}
+
+.shell-commandbar:empty {
+  display: none;
+}
+
+.shell-commandbar > .shell-bar-item {
   flex: 0 1 auto;
   height: 44px;
 }
@@ -26,7 +42,19 @@
 }
 
 .shell-statusbar {
+  grid-row: 4;
   border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* A surface of the shell (#429): the row of the commands, the side panels and the middle, apart
+   with a gap and rounded a little, like the groups of VS Code. Its content does not stick out at
+   the corners. */
+.shell-surface {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  overflow: hidden;
 }
 
 /* A component in a bar; several share its width. */
@@ -40,10 +68,17 @@
 
 .shell-side {
   display: flex;
+  grid-row: 2;
   flex-direction: column;
   min-height: 0;
-  background: var(--panel);
-  overflow: hidden;
+}
+
+.shell-left {
+  grid-column: left;
+}
+
+.shell-right {
+  grid-column: right;
 }
 
 /* Hidden, a side panel stays mounted but takes no space. */
@@ -51,14 +86,18 @@
   display: none;
 }
 
-/* The line between a side panel and the middle is the separator (#424), at the edge of the
-   middle, so the panels have no border of their own. */
+/* The separators of the side panels (#424) lie in the gap between panel and middle (#429). */
+.separator--left,
+.separator--right {
+  grid-row: 2;
+}
+
 .separator--left {
-  left: -3px;
+  grid-column: left-end / center-start;
 }
 
 .separator--right {
-  right: -3px;
+  grid-column: center-end / right-start;
 }
 
 /* The tabs of a side (#235), e.g. „Panels“ and „KI“ at the right: a strip above the panels of
@@ -146,6 +185,8 @@
 .shell-center {
   position: relative;
   display: flex;
+  grid-row: 2;
+  grid-column: center;
   min-width: 0;
   min-height: 0;
 }

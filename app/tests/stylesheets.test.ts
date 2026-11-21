@@ -60,13 +60,62 @@ describe("stylesheets next to the component (#242)", () => {
   });
 });
 
-describe("the side panels have no border of their own (#424)", () => {
-  it("lets the separator draw the line between panel and middle", () => {
-    const css = readFileSync(path.join(SRC, "layout/Shell.css"), "utf8");
-    const rule = (name: string) =>
-      [...css.matchAll(new RegExp(`\.${name}\s*\{([^}]*)\}`, "g"))].map((m) => m[1]).join("");
-    expect(rule("shell-left")).not.toMatch(/border-(right|left)/);
-    expect(rule("shell-right")).not.toMatch(/border-(right|left)/);
+describe("the surfaces of the shell lie apart with a gap, like VS Code (#429)", () => {
+  /** What the rules for exactly `selector` in `file` (under `src`) declare. */
+  function declared(file: string, selector: string): Record<string, string> {
+    const rules = rulesOf(readFileSync(path.join(SRC, file), "utf8"));
+    return Object.assign(
+      {},
+      ...rules.filter((rule) => rule.selectors.includes(selector)).map((rule) => rule.declarations),
+    );
+  }
+
+  /** The tracks of a `grid-template-columns`, without the names of its lines. */
+  function tracksOf(columns: string): string[] {
+    const tokens = columns.match(/\[[^\]]*\]|[\w-]+\((?:[^()]|\([^()]*\))*\)|[^\s[\]]+/g) ?? [];
+    return tokens.filter((token) => !token.startsWith("["));
+  }
+
+  it("gives each of the four surfaces its background, a border of the line colour and corners of --radius-l", () => {
+    const surface = declared("layout/Shell.css", ".shell-surface");
+    expect(surface.border).toBe("1px solid var(--line)");
+    expect(surface["border-radius"]).toBe("var(--radius-l)");
+    expect(surface.background).toBe("var(--panel)");
+    expect(surface.overflow).toBe("hidden");
+  });
+
+  it("lays a gap around every surface, never two side by side, in the background of the surfaces", () => {
+    const common = readFileSync(path.join(SRC, "styles.css"), "utf8");
+    expect(common).toMatch(/--shell-gap:\s*6px;/);
+    // No colour of its own (the user, 21.11.2026): the border and the corners set the surfaces apart.
+    expect(declared("styles.css", ".shell").background).toBe("var(--panel)");
+    for (const shell of [
+      ".shell",
+      ".shell.shell--no-left",
+      ".shell.shell--no-right",
+      ".shell.shell--no-left.shell--no-right",
+    ]) {
+      const tracks = tracksOf(declared("styles.css", shell)["grid-template-columns"] ?? "");
+      const gaps = tracks.map((track) => track === "var(--shell-gap)");
+      // gap, surface, gap, surface, …, gap: the surfaces at the odd places, the gaps between.
+      expect(gaps, shell).toEqual(tracks.map((_, index) => index % 2 === 0));
+      expect(tracks.length, shell).toBeGreaterThanOrEqual(3);
+    }
+    // The row of the commands keeps the gap to the window edge as well.
+    expect(declared("layout/Shell.css", ".shell-commandbar").margin).toMatch(/var\(--shell-gap\)/);
+  });
+
+  it("puts the separators of the side panels into the gap between panel and middle", () => {
+    expect(declared("layout/Shell.css", ".separator--left")["grid-column"]).toBe(
+      "left-end / center-start",
+    );
+    expect(declared("layout/Shell.css", ".separator--right")["grid-column"]).toBe(
+      "center-end / right-start",
+    );
+    const dot = declared("layout/Separator.css", ".separator-grip > span");
+    expect(dot.width).toBe("3px");
+    expect(dot.height).toBe("3px");
+    expect(dot["border-radius"]).toBe("50%");
   });
 });
 

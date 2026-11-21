@@ -18,8 +18,9 @@ const KEY_STEP = 10;
 
 /**
  * The separator that sets a size by dragging (#376, #424): the height of the history in the
- * panel Git, the width of the side panels in the shell. A thin line with room around it to take
- * hold of and, in its middle, a grip of two short strokes (like VS Code). `grow` says where
+ * panel Git, the width of the side panels in the shell, where it lies in the gap between panel
+ * and middle (#429). Room to take hold of and, in its middle, a grip of three dots (like VS
+ * Code: ⋮ for a vertical separator, ⋯ for a horizontal one). `grow` says where
  * dragging makes `size` bigger; a separator that grows `left` or `right` is a vertical line
  * (`aria-orientation`), one that grows `up` or `down` a horizontal one. The arrow keys do the
  * same in steps of 10 px, a double click sets `reset` (if given). `size` stays between `min` and
@@ -97,6 +98,7 @@ export function Separator({
       onDoubleClick={reset === undefined ? undefined : () => onSize(fitted(reset))}
     >
       <span className="separator-grip" aria-hidden="true">
+        <span />
         <span />
         <span />
       </span>

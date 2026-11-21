@@ -1,6 +1,6 @@
-/* The separator (#376, #424): a thin line with room around it to take hold of, and in its
-   middle a grip of two short strokes. The line and the grip turn to the accent colour on
-   hover, on keyboard focus and while dragging. */
+/* The separator (#376, #424, #429): room to take hold of and, in its middle, a grip of three
+   dots (⋮ standing, ⋯ lying). The grip turns to the accent colour on hover, on keyboard focus
+   and while dragging. */
 .separator {
   flex: none;
   position: relative;
@@ -21,12 +21,6 @@
   outline: none;
 }
 
-.separator::after {
-  content: "";
-  position: absolute;
-  background: var(--separator-line);
-}
-
 .separator-grip {
   position: absolute;
   top: 50%;
@@ -37,10 +31,14 @@
 }
 
 .separator-grip > span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
   background: var(--separator-grip);
 }
 
-/* A horizontal line (the history of the panel Git): 5 px of room, the line 1 px. */
+/* A horizontal separator inside a surface (the history of the panel Git): 5 px of room, a line
+   of 1 px through it and the dots side by side on it, with room of the panel around them. */
 .separator--horizontal {
   height: 5px;
   margin: -2px 0;
@@ -48,43 +46,26 @@
 }
 
 .separator--horizontal::after {
+  content: "";
+  position: absolute;
   inset: 2px 0;
-}
-
-.separator--horizontal:hover::after,
-.separator--horizontal:focus-visible::after {
-  inset: 1px 0;
+  background: var(--separator-line);
 }
 
 .separator--horizontal .separator-grip {
-  flex-direction: column;
+  z-index: 1;
+  padding: 0 3px;
+  background: var(--panel);
 }
 
-.separator--horizontal .separator-grip > span {
-  width: 14px;
-  height: 1px;
-}
-
-/* A vertical line (the side panels): 6 px of room, the line 1 px in the middle, over the
-   edge of the middle. */
+/* A vertical separator in the gap between two surfaces (the side panels): as wide as the gap,
+   without a line of its own (the edges of the surfaces are the lines), the dots one below the
+   other. */
 .separator--vertical {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 6px;
+  min-height: 0;
   cursor: col-resize;
 }
 
-.separator--vertical::after {
-  inset: 0 2px;
-}
-
-.separator--vertical:hover::after,
-.separator--vertical:focus-visible::after {
-  inset: 0 2px;
-}
-
-.separator--vertical .separator-grip > span {
-  width: 1px;
-  height: 14px;
+.separator--vertical .separator-grip {
+  flex-direction: column;
 }

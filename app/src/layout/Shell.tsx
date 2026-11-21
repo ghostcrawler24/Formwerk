@@ -70,10 +70,12 @@ const CENTER_MIN_WIDTH = 320;
  * logo, the menus (`Menus`, the actions that name a menu), `title` (the name of the open
  * project) and the window buttons.
  *
- * A separator at the edge of the middle sets the width of each visible side panel (#424, see
- * `Separator`): between the left panel and the toolbar, between the view and the right panel.
- * The widths (240 and 300 px at first, left 180 to 480, right 220 to 560) are kept over a
- * restart (`useStoredSize`), and the middle keeps at least 320 px.
+ * Like VS Code (#429), the row of the commands, the side panels and the middle are surfaces of
+ * their own (`shell-surface`), apart with a gap; the title bar, the infobox and the status bar
+ * are none. A separator in the gap beside the middle sets the width of each visible side panel
+ * (#424, see `Separator`): between the left panel and the toolbar, between the view and the
+ * right panel. The widths (240 and 300 px at first, left 180 to 480, right 220 to 560) are kept
+ * over a restart (`useStoredSize`), and the middle keeps at least 320 px.
  *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
@@ -200,10 +202,12 @@ export function Shell({
         >
           <header className="shell-topbar">
             <TitleBar title={title} menus={<Menus />} panels={<PanelSwitches />} />
-            {at("topbar").map((registration) => (
-              <BarItem key={registration.id} registration={registration} />
-            ))}
-            <Commands />
+            <div className="shell-commandbar shell-surface">
+              {at("topbar").map((registration) => (
+                <BarItem key={registration.id} registration={registration} />
+              ))}
+              <Commands />
+            </div>
             <Infobox />
           </header>
           <SidePanel
@@ -214,19 +218,19 @@ export function Shell({
             hiddenIds={panels.hidden}
             focused={panels.focused}
           />
-          <main className="shell-center">
-            {panels.sides.left ? (
-              <Separator
-                className="separator--left"
-                label="Breite des linken Panels"
-                size={leftWidth}
-                onSize={setLeftWidth}
-                min={LEFT_WIDTH.min}
-                max={leftMax}
-                grow="right"
-                reset={LEFT_WIDTH.initial}
-              />
-            ) : null}
+          {panels.sides.left ? (
+            <Separator
+              className="separator--left"
+              label="Breite des linken Panels"
+              size={leftWidth}
+              onSize={setLeftWidth}
+              min={LEFT_WIDTH.min}
+              max={leftMax}
+              grow="right"
+              reset={LEFT_WIDTH.initial}
+            />
+          ) : null}
+          <main className="shell-center shell-surface">
             <Toolbar />
             <div className="shell-views">
               <Tabs
@@ -238,19 +242,19 @@ export function Shell({
                 onReopen={navigation.openTab}
               />
             </div>
-            {panels.sides.right ? (
-              <Separator
-                className="separator--right"
-                label="Breite des rechten Panels"
-                size={rightWidth}
-                onSize={setRightWidth}
-                min={RIGHT_WIDTH.min}
-                max={rightMax}
-                grow="left"
-                reset={RIGHT_WIDTH.initial}
-              />
-            ) : null}
           </main>
+          {panels.sides.right ? (
+            <Separator
+              className="separator--right"
+              label="Breite des rechten Panels"
+              size={rightWidth}
+              onSize={setRightWidth}
+              min={RIGHT_WIDTH.min}
+              max={rightMax}
+              grow="left"
+              reset={RIGHT_WIDTH.initial}
+            />
+          ) : null}
           <SidePanel
             className="shell-right"
             label="Rechtes Panel"
@@ -366,7 +370,7 @@ function SidePanel({
     />
   );
   return (
-    <aside className={`shell-side ${className}`} aria-label={label} hidden={hidden}>
+    <aside className={`shell-side shell-surface ${className}`} aria-label={label} hidden={hidden}>
       {hasTabs ? (
         <>
           <div className="shell-side-tabs" role="tablist" aria-label={`${label}: Tabs`}>

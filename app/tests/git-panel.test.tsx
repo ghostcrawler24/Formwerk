@@ -554,6 +554,12 @@ test("the head „Verlauf“ folds the history in and out like „Changes“, an
   const list = await within(historySection()).findByRole("list", { name: "Verlauf" });
   expect(head).toHaveClass("git-section-head");
   expect(within(panel).getByRole("separator", { name: "Höhe des Verlaufs" })).toBeVisible();
+  // The same grip of three dots as the separators of the side panels (#429).
+  expect(
+    within(panel)
+      .getByRole("separator", { name: "Höhe des Verlaufs" })
+      .querySelectorAll(".separator-grip > span"),
+  ).toHaveLength(3);
 
   fireEvent.click(head);
 

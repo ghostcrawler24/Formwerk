@@ -58,4 +58,10 @@ describe("corner radii (#274)", () => {
     const dialog = common.match(/\n\.dialog\s*\{([^}]*)\}/);
     expect(dialog?.[1]).toMatch(/border-radius:\s*var\(--radius-xl\)/);
   });
+
+  it("rounds the surfaces of the shell, which lie apart with a gap, with --radius-l (#429)", () => {
+    const shell = read("layout/Shell.css");
+    const surface = shell.match(/\n\.shell-surface\s*\{([^}]*)\}/);
+    expect(surface?.[1]).toMatch(/border-radius:\s*var\(--radius-l\)/);
+  });
 });

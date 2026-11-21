@@ -142,10 +142,40 @@ test("the widths stay after a restart", () => {
   expect(right()).toHaveAttribute("aria-valuenow", "360");
 });
 
-test("the separator has the grip of two strokes, and the panels have no border of their own", () => {
-  renderWide();
+test("the shell has four surfaces, and each separator lies in the gap between two of them with a grip of three dots (#429)", () => {
+  const { container } = renderWide();
 
+  const surfaces = [...container.querySelectorAll<HTMLElement>(".shell-surface")];
+  expect(surfaces.map((surface) => surface.tagName.toLowerCase())).toEqual([
+    "div",
+    "aside",
+    "main",
+    "aside",
+  ]);
+  const [toolbar, leftPanel, middle, rightPanel] = surfaces;
+  // The row of the commands in the topbar; the title bar and the infobox are no surfaces.
+  expect(toolbar.closest(".shell-topbar")).not.toBeNull();
+  expect(toolbar).not.toContainElement(screen.getByRole("group", { name: "Titelleiste" }));
+  expect(leftPanel).toHaveAccessibleName("Linkes Panel");
+  expect(rightPanel).toHaveAccessibleName("Rechtes Panel");
   for (const separator of [left(), right()]) {
-    expect(separator.querySelectorAll(".separator-grip > span")).toHaveLength(2);
+    expect(separator.querySelectorAll(".separator-grip > span")).toHaveLength(3);
+    expect(separator.closest(".shell-surface")).toBeNull();
   }
+  expect(left().previousElementSibling).toBe(leftPanel);
+  expect(left().nextElementSibling).toBe(middle);
+  expect(right().previousElementSibling).toBe(middle);
+  expect(right().nextElementSibling).toBe(rightPanel);
+});
+
+test("a hidden side panel leaves no empty surface and no separator; the middle reaches the gap at the window edge (#429)", () => {
+  const { container } = renderWide();
+
+  fireEvent.click(screen.getByRole("button", { name: "Linkes Panel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Rechtes Panel" }));
+
+  expect(shell(container)).toHaveClass("shell--no-left", "shell--no-right");
+  const shown = [...container.querySelectorAll<HTMLElement>(".shell-surface:not([hidden])")];
+  expect(shown.map((surface) => surface.tagName.toLowerCase())).toEqual(["div", "main"]);
+  expect(screen.queryAllByRole("separator")).toEqual([]);
 });
