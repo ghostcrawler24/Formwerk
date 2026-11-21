@@ -1,0 +1,153 @@
+/* Panel „Issues“ (#411) beside „Git“: at the top „Offen“ / „Geschlossen“ and „Neu laden“, below
+   the issues one under the other like the entries of the panel Git: the number in mono type,
+   the title, below it author and labels dim; folded out, the text, the comments and „Auf GitHub
+   öffnen“. References are the marks of References.css. */
+.issues-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.issues-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+}
+
+.issues-states {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+
+.issues-state {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.issues-state[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: inherit;
+}
+
+.issues-message {
+  padding: 6px 12px 12px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.issues-refusal {
+  color: var(--danger);
+}
+
+.issues-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.issue {
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.issue-head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.issue-toggle {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.issue-toggle::before {
+  content: "›";
+  display: inline-block;
+  width: 10px;
+}
+
+.issue-toggle[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.issue-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 0 16px;
+  color: var(--dim);
+}
+
+.issue-label {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+
+.issue-details {
+  margin: 6px 0 0 16px;
+}
+
+.issue-body {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.issue-comments {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-comment {
+  padding: 4px 0 0 8px;
+  border-left: 2px solid var(--line);
+}
+
+.issue-comment .issue-author {
+  color: var(--dim);
+}
+
+.issue-github {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.issue-github:hover {
+  text-decoration: underline;
+}
+
+/* `#12`: another issue, a plain mark without effect. */
+.issue-ref {
+  border-style: dashed;
+}

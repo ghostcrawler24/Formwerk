@@ -4,7 +4,8 @@
 //! token is kept, the orchestrator decides.
 //!
 //! The repositories of the account (#410) come in pages, the next one named in the header
-//! `Link` of the answer; a new one is created empty under the account.
+//! `Link` of the answer; a new one is created empty under the account. The issues of a
+//! repository and their comments (#411) come in pages in the same way.
 //!
 //! The sign-in is GitHub's OAuth Device Flow: no local server and no client secret, only the
 //! public Client-ID of Formwerk's OAuth App ([`BUILD_CLIENT_ID`]).
@@ -13,8 +14,8 @@ use std::sync::Arc;
 
 use http_transport::{HttpRequest, HttpResponse, HttpTransport, Method, Transport, TransportError};
 use remote_host::{
-    AccessToken, DeviceCode, HostAccount, HostError, HostRepository, RemoteHost, RepositoryPage,
-    SignInPoll,
+    AccessToken, DeviceCode, HostAccount, HostComment, HostError, HostIssue, HostRepository,
+    RemoteHost, RepositoryPage, SignInPoll,
 };
 use serde_json::{Value, json};
 
@@ -37,6 +38,9 @@ const API_VERSION: &str = "2022-11-28";
 
 /// The user name Git signs in with at GitHub; the token is the password.
 const GIT_USER: &str = "x-access-token";
+
+/// The most items GitHub gives on one page of a list.
+const PER_PAGE: &str = "per_page=100";
 
 /// The host GitHub, over its API.
 pub struct GithubHost {
@@ -80,6 +84,31 @@ impl GithubHost {
         let response =
             checked(self.call_api(Method::Get, &format!("{API}{path}"), token, None)?)?;
         json_of(&response)
+    }
+
+    /// Gets the list at `path` from the REST API with `token`, all its pages one after the
+    /// other: the next one is named in the header `Link`. `what` names the list in the
+    /// message if it is none.
+    fn get_pages(
+        &self,
+        path: &str,
+        token: &AccessToken,
+        what: &str,
+    ) -> Result<Vec<Value>, HostError> {
+        let mut items = Vec::new();
+        let mut next = Some(format!("{API}{path}"));
+        while let Some(url) = next {
+            let response = checked(self.call_api(Method::Get, &url, token, None)?)?;
+            let Value::Array(page) = json_of(&response)? else {
+                return Err(HostError::Answer {
+                    message: format!("die Liste {what} fehlt"),
+                });
+            };
+            items.extend(page);
+            // The token goes nowhere but to the API.
+            next = next_page(&response).filter(|next| next.starts_with(API));
+        }
+        Ok(items)
     }
 
     /// Sends a request to `url` of the REST API with `token`; the answer, whatever its status.
@@ -183,20 +212,14 @@ impl RemoteHost for GithubHost {
     // The repositories (#410): GitHub gives them in pages, the next one named in the header
     // `Link`.
     fn repositories(&self, token: &AccessToken) -> Result<Vec<HostRepository>, HostError> {
-        let mut repositories = Vec::new();
-        let mut next = Some(format!("{API}/user/repos?per_page=100&sort=updated"));
-        while let Some(url) = next {
-            let response = checked(self.call_api(Method::Get, &url, token, None)?)?;
-            let page = json_of(&response)?;
-            for repository in page.as_array().ok_or_else(|| HostError::Answer {
-                message: "die Liste der Repositorys fehlt".to_string(),
-            })? {
-                repositories.push(repository_of(repository)?);
-            }
-            // The token goes nowhere but to the API.
-            next = next_page(&response).filter(|next| next.starts_with(API));
-        }
-        Ok(repositories)
+        self.get_pages(
+            &format!("/user/repos?{PER_PAGE}&sort=updated"),
+            token,
+            "der Repositorys",
+        )?
+        .iter()
+        .map(repository_of)
+        .collect()
     }
 
     fn create_repository(
@@ -229,6 +252,76 @@ impl RemoteHost for GithubHost {
             name: name.to_string(),
             url: format!("{GITHUB}/{name}"),
         })
+    }
+
+    fn issues(&self, token: &AccessToken, address: &str) -> Result<Vec<HostIssue>, HostError> {
+        let repository = repository_path(address)?;
+        self.get_pages(
+            &format!("/repos/{repository}/issues?state=all&{PER_PAGE}"),
+            token,
+            "der Issues",
+        )?
+        .iter()
+        // GitHub lists pull requests among the issues.
+        .filter(|item| item.get("pull_request").is_none())
+        .map(|item| {
+            Ok(HostIssue {
+                number: number(item)?,
+                title: text(item, "title")?,
+                body: optional_text(item, "body"),
+                open: text(item, "state")? == "open",
+                author: author(item)?,
+                labels: item
+                    .get("labels")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|label| label.get("name")?.as_str().map(str::to_string))
+                    .collect(),
+                url: text(item, "html_url")?,
+                created_at: text(item, "created_at")?,
+            })
+        })
+        .collect()
+    }
+
+    fn issue_comments(
+        &self,
+        token: &AccessToken,
+        address: &str,
+        number: u32,
+    ) -> Result<Vec<HostComment>, HostError> {
+        let repository = repository_path(address)?;
+        self.get_pages(
+            &format!("/repos/{repository}/issues/{number}/comments?{PER_PAGE}"),
+            token,
+            "der Kommentare",
+        )?
+        .iter()
+        .map(|item| {
+            Ok(HostComment {
+                author: author(item)?,
+                body: optional_text(item, "body"),
+                created_at: text(item, "created_at")?,
+            })
+        })
+        .collect()
+    }
+}
+
+/// `owner/name` of the repository at `address` on GitHub, e.g. of
+/// `https://github.com/octocat/musterhaus.git`; [`HostError::NotFound`] for an address
+/// elsewhere.
+fn repository_path(address: &str) -> Result<String, HostError> {
+    let path = address
+        .strip_prefix(GITHUB)
+        .and_then(|path| path.strip_prefix('/'))
+        .ok_or(HostError::NotFound)?
+        .trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    match path.split('/').collect::<Vec<_>>()[..] {
+        [owner, name] if !owner.is_empty() && !name.is_empty() => Ok(format!("{owner}/{name}")),
+        _ => Err(HostError::NotFound),
     }
 }
 
@@ -325,6 +418,29 @@ fn text(answer: &Value, name: &str) -> Result<String, HostError> {
         .and_then(Value::as_str)
         .map(str::to_string)
         .ok_or_else(|| missing(name))
+}
+
+/// The text field `name` of `answer`; empty if it is missing or `null`.
+fn optional_text(answer: &Value, name: &str) -> String {
+    answer
+        .get(name)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// The login of the author of an issue or a comment `answer`.
+fn author(answer: &Value) -> Result<String, HostError> {
+    text(answer.get("user").ok_or_else(|| missing("user"))?, "login")
+}
+
+/// The number of the issue `answer`.
+fn number(answer: &Value) -> Result<u32, HostError> {
+    answer
+        .get("number")
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or_else(|| missing("number"))
 }
 
 /// The field `name` of `answer` in seconds.

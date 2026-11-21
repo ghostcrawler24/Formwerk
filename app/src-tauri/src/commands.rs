@@ -16,6 +16,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
+use application_orchestrator::GithubIssue;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
@@ -991,6 +992,18 @@ backend_commands! {
     use github_commands::open_github_page;
     use github_commands::github_repositories;
     use github_commands::connect_new_github_repository;
+
+    /// Whether the Remote of the open project lies on GitHub (#411): only then has the project
+    /// issues, and the left side the tab *Issues*.
+    fn remote_on_github() -> Result<bool, ErrorMessage> => remote_on_github();
+
+    /// The issues of the project's repository on GitHub read last (`githubIssues`) with
+    /// the comments read since, cut anew into text and references against the open model,
+    /// without asking GitHub; none before.
+    fn known_github_issues() -> Result<Vec<GithubIssue>, ErrorMessage> => known_github_issues();
+
+    use github_commands::github_issues;
+    use github_commands::github_issue_comments;
 
     /// The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
     /// entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)

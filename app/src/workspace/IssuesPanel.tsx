@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from "react";
+
+import type { GithubIssue, IssueTextPart, ProjectState } from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import { SymbolButton } from "../layout/SymbolButton";
+import { ReferenceLink } from "./References";
+import {
+  useCurrentSelectionTarget,
+  type SelectionTarget,
+  type SelectionTargets,
+} from "./SelectionTarget";
+import "./IssuesPanel.css";
+
+/** The id of the panel „Issues“ in the layout contract. */
+export const ISSUES_PANEL = "issues";
+
+/** Title of the panel „Issues“, and the tab of the left side it stands in (#411). */
+export const ISSUES_TITLE = "Issues";
+export const ISSUES_TAB = "Issues";
+
+/** The tooltip of a reference to a component the model does not have. */
+const NOT_IN_MODEL = "Nicht im Modell";
+
+/**
+ * The panel „Issues“ (#411) in its own tab beside „Git“, while the Remote of the project lies
+ * on GitHub: the issues of the repository, open or closed („Offen“, „Geschlossen“), each with
+ * number, title, author and labels. An issue folds out to its text and its comments (read from
+ * GitHub the first time) and „Auf GitHub öffnen“; „Neu laden“ reads the list anew.
+ *
+ * The core cuts every text into plain text and references: `#wall-001` is a link that selects
+ * the wall in `targets` like the Notizblock and the chat with the AI ({@link ReferenceLink}),
+ * one to a component the model does not have is marked and tells so through `onNotice` when
+ * clicked, `#12` is another issue. The list comes from GitHub when the panel appears and on
+ * „Neu laden“; a new `project` (a change, another branch) cuts the list the core keeps anew
+ * against the model, without asking GitHub.
+ */
+export function IssuesPanel({
+  project,
+  targets,
+  onNotice,
+}: {
+  project: ProjectState;
+  targets: SelectionTargets;
+  onNotice: (message: string) => void;
+}) {
+  const backend = useBackend();
+  const target = useCurrentSelectionTarget(targets);
+  const [issues, setIssues] = useState<GithubIssue[] | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [shown, setShown] = useState<"open" | "closed">("open");
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  // The first state reads the list from GitHub, every later one the list the core keeps.
+  const loaded = useRef(false);
+
+  async function load() {
+    setLoading(true);
+    const result = await backend.githubIssues();
+    setLoading(false);
+    if (result.status === "ok") {
+      setIssues(result.data);
+      setRefusal(null);
+    } else {
+      setRefusal(result.error.message);
+    }
+  }
+
+  useEffect(() => {
+    if (!loaded.current) {
+      loaded.current = true;
+      void load();
+      return;
+    }
+    // Only the answer for the newest state counts.
+    let current = true;
+    void backend.knownGithubIssues().then((result) => {
+      if (current && result.status === "ok" && result.data.length > 0) {
+        setIssues(result.data);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project]);
+
+  /** Folds the issue `number` in or out; the first time out, its comments are read. */
+  async function toggle(issue: GithubIssue) {
+    const folded = expanded.has(issue.number);
+    setExpanded((numbers) => {
+      const next = new Set(numbers);
+      if (folded) {
+        next.delete(issue.number);
+      } else {
+        next.add(issue.number);
+      }
+      return next;
+    });
+    if (folded || issue.comments !== null) {
+      return;
+    }
+    const result = await backend.githubIssueComments(issue.number);
+    if (result.status === "ok") {
+      setIssues((all) =>
+        (all ?? []).map((other) =>
+          other.number === issue.number ? { ...other, comments: result.data } : other,
+        ),
+      );
+    } else {
+      setRefusal(result.error.message);
+    }
+  }
+
+  async function openOnGithub(issue: GithubIssue) {
+    const result = await backend.openGithubPage(issue.url);
+    if (result.status === "error") {
+      onNotice(result.error.message);
+    }
+  }
+
+  const listed = (issues ?? []).filter((issue) => issue.open === (shown === "open"));
+  const text = (parts: readonly IssueTextPart[]) => (
+    <IssueText parts={parts} target={target} onNotice={onNotice} />
+  );
+  return (
+    <div className="issues-panel">
+      <div className="issues-bar">
+        <div className="issues-states" role="group" aria-label="Zustand">
+          {(["open", "closed"] as const).map((state) => (
+            <button
+              key={state}
+              type="button"
+              className="issues-state"
+              aria-pressed={shown === state}
+              onClick={() => setShown(state)}
+            >
+              {state === "open" ? "Offen" : "Geschlossen"}
+            </button>
+          ))}
+        </div>
+        <SymbolButton
+          icon="refresh"
+          name="Neu laden"
+          size={16}
+          className="issues-action"
+          impossible={loading ? "Die Issues werden geladen…" : null}
+          onClick={() => void load()}
+        />
+      </div>
+      {refusal === null ? null : (
+        <p className="issues-message issues-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+      {issues === null ? (
+        loading ? (
+          <p className="issues-message" role="status">
+            Die Issues werden geladen…
+          </p>
+        ) : null
+      ) : (
+        <ul className="issues-list" aria-label="Issues">
+          {listed.map((issue) => {
+            const open = expanded.has(issue.number);
+            return (
+              <li key={issue.number} className="issue">
+                <div className="issue-head">
+                  <button
+                    type="button"
+                    className="issue-toggle"
+                    aria-expanded={open}
+                    aria-label={`Issue #${issue.number}`}
+                    onClick={() => void toggle(issue)}
+                  >
+                    #{issue.number}
+                  </button>
+                  <span className="issue-title">{text(issue.title)}</span>
+                </div>
+                <div className="issue-meta">
+                  <span className="issue-author">{issue.author}</span>
+                  {issue.labels.map((label) => (
+                    <span key={label} className="issue-label">
+                      {label}
+                    </span>
+                  ))}
+                </div>
+                {open ? (
+                  <div className="issue-details">
+                    {issue.body.length === 0 ? null : (
+                      <p className="issue-body">{text(issue.body)}</p>
+                    )}
+                    {issue.comments === null ? null : (
+                      <ul className="issue-comments" aria-label="Kommentare">
+                        {issue.comments.map((comment, position) => (
+                          <li key={position} className="issue-comment">
+                            <span className="issue-author">{comment.author}</span>
+                            <p className="issue-body">{text(comment.body)}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <button
+                      type="button"
+                      className="issue-github"
+                      onClick={() => void openOnGithub(issue)}
+                    >
+                      Auf GitHub öffnen
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Whether the Remote of the open project lies on GitHub (#411), loaded anew with every new
+ * `project` (as after „Mit Remote verbinden“); `false` while it loads or if it cannot be read.
+ */
+export function useRemoteOnGithub(project: ProjectState): boolean {
+  const backend = useBackend();
+  const [onGithub, setOnGithub] = useState(false);
+  useEffect(() => {
+    // Only the answer for the newest state counts.
+    let current = true;
+    void backend.remoteOnGithub().then((result) => {
+      if (current) {
+        setOnGithub(result.status === "ok" && result.data);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project]);
+  return onGithub;
+}
+
+/**
+ * A text of an issue as the core cut it: a component of the model is a link like in the
+ * Notizblock, one the model does not have a red mark that tells so when clicked, an issue a
+ * plain mark.
+ */
+function IssueText({
+  parts,
+  target,
+  onNotice,
+}: {
+  parts: readonly IssueTextPart[];
+  target: SelectionTarget | null;
+  onNotice: (message: string) => void;
+}) {
+  return parts.map((part, position) => {
+    switch (part.kind) {
+      case "text":
+        return part.text;
+      case "issue":
+        return (
+          <span key={position} className="ai-ref issue-ref" title={`Issue #${part.number}`}>
+            #{part.number}
+          </span>
+        );
+      case "component":
+        return part.current === null ? (
+          <button
+            key={position}
+            type="button"
+            className="ai-ref ai-ref-unknown"
+            title={NOT_IN_MODEL}
+            onClick={() =>
+              onNotice(`Das Bauteil „${part.id}“ gibt es im aktuellen Stand des Modells nicht.`)
+            }
+          >
+            #{part.id}
+          </button>
+        ) : (
+          <ReferenceLink key={position} id={part.current} text={`#${part.id}`} target={target} />
+        );
+    }
+  });
+}

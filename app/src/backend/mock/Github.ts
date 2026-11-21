@@ -1,9 +1,10 @@
 /**
  * The GitHub account of the mock (#409): signing in with the Device Flow, whose answers of
  * GitHub a test gives in order, the account, signing out and the pages opened in the browser,
- * with the messages of the core word for word (`github.rs` in the orchestrator, `HostError`
- * in `remote-host`). The repositories of the account (#410): listing them, creating one and
- * the page of a repository on GitHub.
+ * the repositories of the account (#410): listing them, creating one and the page of a
+ * repository on GitHub, and the issues of the repositories with their comments (#411), cut
+ * into text and references as the core does, with the messages of the core word for word
+ * (`github.rs` and `issues.rs` in the orchestrator, `HostError` in `remote-host`).
  */
 
 import type {
@@ -13,6 +14,9 @@ import type {
   GithubSignIn,
   GithubSignInStatus,
   RemotePage,
+  GithubIssue,
+  GithubIssueComment,
+  IssueTextPart,
   Result,
 } from "../BackendClient";
 
@@ -42,6 +46,14 @@ export const NOT_SIGNED_IN = "Melde dich zuerst bei GitHub an.";
 export function nameTaken(name: string): string {
   return `Ein Repository „${name}“ gibt es unter deinem Konto schon. Wähle einen anderen Namen.`;
 }
+/** The core's message for issues of a project whose Remote is not on GitHub. */
+export const NO_GITHUB_REPOSITORY = "Das Projekt ist mit keinem Repository auf GitHub verbunden.";
+
+/** The core's message for issues while signed out. */
+export const SIGN_IN_FOR_ISSUES = "Melde dich bei GitHub an, um die Issues zu sehen.";
+
+/** The core's message for a repository GitHub does not know (HTTP 404). */
+export const NOT_FOUND = "GitHub kennt das Gesuchte nicht.";
 
 /** How many seconds `slow_down` adds without an interval of GitHub, as in the core. */
 const SLOW_DOWN = 5;
@@ -66,6 +78,22 @@ export interface MockGithubState {
    * at `https://github.com/<name>.git`; whether one is empty is up to the Remotes of the mock.
    */
   repositories?: { name: string; private: boolean }[];
+  /** The issues of the repositories by their address (#411), newest first. */
+  issues?: Record<string, MockGithubIssue[]>;
+}
+
+/** An issue of a repository on GitHub in the mock (#411). */
+export interface MockGithubIssue {
+  readonly number: number;
+  readonly title: string;
+  /** Left out, empty. */
+  readonly body?: string;
+  /** Left out, open. */
+  readonly open?: boolean;
+  /** Left out, `octocat`. */
+  readonly author?: string;
+  readonly labels?: readonly string[];
+  readonly comments?: readonly { readonly author: string; readonly body: string }[];
 }
 
 /** The code GitHub hands out in the mock. */
@@ -89,6 +117,10 @@ export class MockGithub {
   readonly openedPages: string[] = [];
   /** The repositories of the account (#410), those created last. */
   readonly #repositories: GithubRepository[];
+  /** The issues by the address of their repository, as GitHub has them. */
+  readonly #issues: Map<string, MockGithubIssue[]>;
+  /** The issues read last, with the numbers of those whose comments were read since. */
+  #known: { address: string; issues: MockGithubIssue[]; comments: Set<number> } | null = null;
 
   constructor(state: MockGithubState | undefined) {
     this.#state = state;
@@ -98,6 +130,9 @@ export class MockGithub {
     this.#answers = [...(state?.answers ?? [])];
     this.#signedIn = state?.signedIn ?? false;
     this.#tokenExpired = state?.tokenExpired ?? false;
+    this.#issues = new Map(
+      Object.entries(state?.issues ?? {}).map(([address, issues]) => [address, [...issues]]),
+    );
   }
 
   account(): Result<GithubAccount | null, ErrorMessage> {
@@ -212,6 +247,86 @@ export class MockGithub {
     return this.#tokenExpired ? ACCESS_EXPIRED : null;
   }
 
+  /**
+   * Whether the Remote at `address` lies on GitHub, as the core asks the host: only with a
+   * host, and only an address of GitHub.
+   */
+  onGithub(address: string | null): boolean {
+    return this.#state !== undefined && address !== null && address.startsWith("https://github.com/");
+  }
+
+  /**
+   * *Neu laden* (#411): the issues of the repository at `address`, cut against the components
+   * `ids` of the model, kept as the ones read last without their comments.
+   */
+  issues(address: string | null, ids: ReadonlySet<string>): Result<GithubIssue[], ErrorMessage> {
+    const refusal = this.#issueRefusal(address);
+    if (refusal !== null) {
+      return { status: "error", error: { message: refusal } };
+    }
+    const issues = this.#issues.get(address ?? "");
+    if (address === null || issues === undefined) {
+      return { status: "error", error: { message: NOT_FOUND } };
+    }
+    this.#known = { address, issues: [...issues], comments: new Set() };
+    return { status: "ok", data: this.knownIssues(address, ids) };
+  }
+
+  /** The issues read last of the repository at `address`, cut anew against `ids`. */
+  knownIssues(address: string | null, ids: ReadonlySet<string>): GithubIssue[] {
+    const known = this.#known;
+    if (known === null || known.address !== address) {
+      return [];
+    }
+    return known.issues.map((issue) => ({
+      number: issue.number,
+      title: issueTextParts(issue.title, ids),
+      body: issueTextParts(issue.body ?? "", ids),
+      open: issue.open ?? true,
+      author: issue.author ?? "octocat",
+      labels: [...(issue.labels ?? [])],
+      url: `${known.address.replace(/\.git$/, "")}/issues/${issue.number}`,
+      comments: known.comments.has(issue.number) ? commentsOf(issue, ids) : null,
+    }));
+  }
+
+  /** The comments of the issue `number` of the repository at `address`, kept with it. */
+  issueComments(
+    address: string | null,
+    number: number,
+    ids: ReadonlySet<string>,
+  ): Result<GithubIssueComment[], ErrorMessage> {
+    const refusal = this.#issueRefusal(address);
+    if (refusal !== null) {
+      return { status: "error", error: { message: refusal } };
+    }
+    const issues = this.#issues.get(address ?? "");
+    if (issues === undefined) {
+      return { status: "error", error: { message: NOT_FOUND } };
+    }
+    const issue = issues.find((other) => other.number === number);
+    if (this.#known !== null && this.#known.address === address) {
+      this.#known.comments.add(number);
+    }
+    return { status: "ok", data: issue === undefined ? [] : commentsOf(issue, ids) };
+  }
+
+  /** For tests: someone opens `issue` in the repository at `address` on GitHub. */
+  openIssue(address: string, issue: MockGithubIssue): void {
+    this.#issues.set(address, [issue, ...(this.#issues.get(address) ?? [])]);
+  }
+
+  /** Why the issues of the repository at `address` cannot be read; `null` if they can. */
+  #issueRefusal(address: string | null): string | null {
+    if (!this.onGithub(address)) {
+      return NO_GITHUB_REPOSITORY;
+    }
+    if (!this.#signedIn) {
+      return SIGN_IN_FOR_ISSUES;
+    }
+    return this.#tokenExpired ? ACCESS_EXPIRED : null;
+  }
+
   #account(): GithubAccount {
     return { ...(this.#state?.account ?? { login: "octocat", name: "The Octocat" }) };
   }
@@ -225,4 +340,62 @@ function githubRepository(name: string, hidden: boolean): GithubRepository {
     page: `https://github.com/${name}`,
     private: hidden,
   };
+}
+
+function commentsOf(issue: MockGithubIssue, ids: ReadonlySet<string>): GithubIssueComment[] {
+  return (issue.comments ?? []).map((comment) => ({
+    author: comment.author,
+    body: issueTextParts(comment.body, ids),
+  }));
+}
+
+/** The prefixes of the IDs of the Component Kinds, as `ComponentModule::id_prefix` gives them. */
+const COMPONENT_PREFIXES = ["wall", "slab", "column", "beam", "window", "door", "generic"];
+
+/**
+ * A `#` that no letter or digit precedes and an ID (letters, digits, `-` and `_`, beginning
+ * with a letter or digit), as the core reads it (`issues.rs`); a `-` at its end is no part of
+ * it.
+ */
+const REFERENCE = /(?<![\p{L}\p{N}])#([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu;
+
+/**
+ * `text` cut into plain text and references like the core (`issues.rs`): `#12` is an issue,
+ * `#wall-001` a component, in the model (`ids`) or not („nicht im Modell“), any other `#…`
+ * plain text.
+ */
+export function issueTextParts(text: string, ids: ReadonlySet<string>): IssueTextPart[] {
+  const parts: IssueTextPart[] = [];
+  let at = 0;
+  for (const match of text.matchAll(REFERENCE)) {
+    const id = match[1].replace(/-+$/, "");
+    const reference = issueReference(id, ids);
+    if (reference === null) {
+      continue;
+    }
+    if (match.index > at) {
+      parts.push({ kind: "text", text: text.slice(at, match.index) });
+    }
+    parts.push(reference);
+    at = match.index + 1 + id.length;
+  }
+  if (at < text.length) {
+    parts.push({ kind: "text", text: text.slice(at) });
+  }
+  return parts;
+}
+
+/** The reference `#id`: an issue, a component or one of the form of a component; else `null`. */
+function issueReference(id: string, ids: ReadonlySet<string>): IssueTextPart | null {
+  if (/^[0-9]+$/.test(id)) {
+    const number = Number(id);
+    return number <= 0xffffffff ? { kind: "issue", number } : null;
+  }
+  const inModel = ids.has(id);
+  const separator = id.lastIndexOf("-");
+  const componentLike =
+    separator > 0 &&
+    /^[0-9]+$/.test(id.slice(separator + 1)) &&
+    COMPONENT_PREFIXES.includes(id.slice(0, separator));
+  return inModel || componentLike ? { kind: "component", id, current: inModel ? id : null } : null;
 }

@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 # Der Adapter für GitHub (#409): reine Übersetzung zwischen remote-host und der GitHub-API
-# (Device Flow, Konto) um den Transport aus http-transport, den einzigen HTTP-Client
+# (Device Flow, Konto, Issues) um den Transport aus http-transport, den einzigen HTTP-Client
 # (ADR 0008). Die Vertragstests (tests/contract.rs) geben ihm einen Fake-Transport mit
 # JSON-Fixtures, ohne Netz.
 [dependencies]

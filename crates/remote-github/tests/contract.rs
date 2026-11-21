@@ -8,6 +8,7 @@
 //! - The account of a token.
 //! - The repositories of the account, over all pages of the header `Link` (#410); creating
 //!   one, and a name the account has already.
+//! - The issues of a repository (pages, without pull requests) and the comments of one (#411).
 //! - HTTP 401, 403, 404, 422, 500 and no connection → the kind of failure.
 
 use std::collections::VecDeque;
@@ -18,8 +19,8 @@ use std::sync::{Arc, Mutex};
 use http_transport::{HttpReply, HttpRequest, HttpResponse, Method, Transport, TransportError};
 use remote_github::GithubHost;
 use remote_host::{
-    AccessToken, DeviceCode, HostAccount, HostError, HostRepository, RemoteHost, RepositoryPage,
-    SignInPoll,
+    AccessToken, DeviceCode, HostAccount, HostComment, HostError, HostIssue, HostRepository,
+    RemoteHost, RepositoryPage, SignInPoll,
 };
 use serde_json::{Value, json};
 
@@ -324,6 +325,113 @@ fn the_messages_of_the_kinds_of_failure_tell_the_user_what_to_do() {
         .to_string(),
         "Keine Verbindung zu GitHub"
     );
+}
+
+/// The address of the repository of the issue tests.
+const REPOSITORY: &str = "https://github.com/octocat/musterhaus.git";
+
+/// A page of a list with the fixture `name`, and the link to the next one if there is one.
+fn page(name: &str, next: Option<&str>) -> HttpResponse {
+    let mut response = reply(200, name);
+    if let Some(next) = next {
+        response.headers.push((
+            "Link".to_string(),
+            format!(
+                "<{next}>; rel=\"next\", \
+                 <https://api.github.com/repositories/1/issues?page=9>; rel=\"last\""
+            ),
+        ));
+    }
+    response
+}
+
+#[test]
+fn the_issues_are_read_page_by_page_open_and_closed_without_pull_requests() {
+    let next = "https://api.github.com/repositories/1/issues?state=all&per_page=100&page=2";
+    let (host, transport) = github([
+        Ok(page("issues_page_1.json", Some(next))),
+        Ok(page("issues_page_2.json", None)),
+    ]);
+
+    let issues = host.issues(&AccessToken::new("gho_test"), REPOSITORY);
+
+    assert_eq!(
+        issues,
+        Ok(vec![
+            HostIssue {
+                number: 13,
+                title: "#wall-001 zu dünn".to_string(),
+                body: "Die Wand #wall-001 trägt die Decke, siehe #12.".to_string(),
+                open: true,
+                author: "octocat".to_string(),
+                labels: vec!["Mangel".to_string(), "Statik".to_string()],
+                url: "https://github.com/octocat/musterhaus/issues/13".to_string(),
+                created_at: "2026-11-19T08:30:00Z".to_string(),
+            },
+            HostIssue {
+                number: 12,
+                title: "Dach dämmen".to_string(),
+                body: String::new(),
+                open: false,
+                author: "baumeister".to_string(),
+                labels: Vec::new(),
+                url: "https://github.com/octocat/musterhaus/issues/12".to_string(),
+                created_at: "2026-11-02T14:00:00Z".to_string(),
+            },
+        ])
+    );
+    let sent = transport.sent.lock().unwrap().clone();
+    assert_eq!(
+        sent.iter()
+            .map(|sent| sent.url.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "https://api.github.com/repos/octocat/musterhaus/issues?state=all&per_page=100",
+            next,
+        ]
+    );
+    assert!(sent.iter().all(|sent| sent.method == Method::Get
+        && sent.header("authorization") == Some("Bearer gho_test")));
+}
+
+#[test]
+fn the_comments_of_an_issue_are_read_oldest_first() {
+    let (host, transport) = github([Ok(page("issue_comments.json", None))]);
+
+    let comments = host.issue_comments(&AccessToken::new("gho_test"), REPOSITORY, 13);
+
+    assert_eq!(
+        comments,
+        Ok(vec![
+            HostComment {
+                author: "baumeister".to_string(),
+                body: "Besser 24 cm, wie #wall-002.".to_string(),
+                created_at: "2026-11-19T09:00:00Z".to_string(),
+            },
+            HostComment {
+                author: "octocat".to_string(),
+                body: "Einverstanden.".to_string(),
+                created_at: "2026-11-20T09:00:00Z".to_string(),
+            },
+        ])
+    );
+    assert_eq!(
+        only_request(&transport).url,
+        "https://api.github.com/repos/octocat/musterhaus/issues/13/comments?per_page=100"
+    );
+}
+
+#[test]
+fn a_repository_that_is_not_on_github_has_no_issues_there() {
+    let (host, transport) = github([]);
+
+    let issues = host.issues(
+        &AccessToken::new("gho_test"),
+        "https://gitlab.com/octocat/musterhaus.git",
+    );
+
+    assert_eq!(issues, Err(HostError::NotFound));
+    assert!(transport.sent.lock().unwrap().is_empty());
 }
 
 #[test]

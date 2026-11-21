@@ -69,6 +69,8 @@ pub(crate) struct GithubState {
     host: Option<Arc<dyn RemoteHost>>,
     sign_in: Option<PendingSignIn>,
     account: Option<GithubAccount>,
+    /// The issues read last, of the tab *Issues* (#411, `issues.rs`).
+    pub(crate) issues: Option<crate::issues::KnownIssues>,
     /// Counts every start of a sign-in and every sign-out, so that a call that asked GitHub
     /// meanwhile keeps nothing of what is no longer asked for.
     generation: u64,
@@ -336,7 +338,9 @@ impl Orchestrator {
 }
 
 /// The token in the keychain, if there is one.
-fn read_token(store: &dyn SecretStore) -> Result<Option<AccessToken>, OrchestratorError> {
+pub(crate) fn read_token(
+    store: &dyn SecretStore,
+) -> Result<Option<AccessToken>, OrchestratorError> {
     Ok(store
         .read(KEYCHAIN_ENTRY)
         .map_err(|error| keychain_error(&error.message))?

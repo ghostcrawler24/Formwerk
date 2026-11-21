@@ -55,6 +55,13 @@ import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { BranchThreeDView } from "./BranchThreeDView";
 import { CurrentBranchButton, onBranchDeleted } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
+import {
+  ISSUES_PANEL,
+  ISSUES_TAB,
+  ISSUES_TITLE,
+  IssuesPanel,
+  useRemoteOnGithub,
+} from "./IssuesPanel";
 import { MERGE_PANEL, MERGE_PANEL_TAB, MergePanel } from "./MergePanel";
 import { useMergeSelection, type MergeSelection } from "./MergeSelection";
 import { MERGE_TAB, MergeTab, mergeTabTitle } from "./MergeTab";
@@ -139,6 +146,8 @@ export function Workspace({
   const { set: setSessionSetting } = sessionSettings;
   // The selection of the view shown, for the panel „Suchen & Auswählen“.
   const selectionTargets = useSelectionTargets();
+  // Whether the Remote lies on GitHub: only then the tab „Issues“ (#411).
+  const remoteOnGithub = useRemoteOnGithub(project);
   // Whether the Bauteil-Liste stands below the KI-Chat instead of above it, for the session.
   const [componentsBelowChat, setComponentsBelowChat] = useState(false);
   const componentListPlacement = useMemo(
@@ -510,6 +519,7 @@ export function Workspace({
         paperScales,
         setPaperScale,
         componentListPlacement,
+        remoteOnGithub,
         merge,
         mergeSelection,
         setMerge,
@@ -560,6 +570,7 @@ export function Workspace({
       paperScales,
       setPaperScale,
       componentListPlacement,
+      remoteOnGithub,
       merge,
       mergeSelection,
       abortMerge,
@@ -641,6 +652,7 @@ export function Workspace({
  * `compareSettingsOf` gives what a view chose in its head (base, „Geändert violett“), which it
  * changes with `setCompareSettings`.
  * `compareWithCommit` puts a floor plan into the Compare Mode against a commit of the history.
+ * `remoteOnGithub` says whether the Remote lies on GitHub, with the tab „Issues“ (#411).
  */
 function workspaceRegistrations({
   project,
@@ -670,6 +682,7 @@ function workspaceRegistrations({
   paperScales,
   setPaperScale,
   componentListPlacement,
+  remoteOnGithub,
   merge,
   mergeSelection,
   setMerge,
@@ -723,6 +736,8 @@ function workspaceRegistrations({
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
   componentListPlacement: ComponentListPlacement;
+  /** Whether the Remote lies on GitHub: only then the tab „Issues“ (#411). */
+  remoteOnGithub: boolean;
   merge: MergeState | null;
   mergeSelection: MergeSelection;
   setMerge: (merge: MergeState | null) => void;
@@ -1059,6 +1074,21 @@ function workspaceRegistrations({
         />
       ),
     },
+    // The issues of the repository on GitHub in a tab „Issues“ beside „Git“ (#411).
+    ...(remoteOnGithub
+      ? [
+          {
+            id: ISSUES_PANEL,
+            title: ISSUES_TITLE,
+            place: "left",
+            icon: "git",
+            tab: ISSUES_TAB,
+            component: (
+              <IssuesPanel project={project} targets={selectionTargets} onNotice={showToast} />
+            ),
+          } satisfies Registration,
+        ]
+      : []),
     // The list of the merge in a tab „Merge“ of its own beside „Git“ while a merge runs (#377).
     ...(merge === null
       ? []

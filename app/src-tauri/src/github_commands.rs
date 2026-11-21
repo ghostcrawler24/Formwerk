@@ -3,8 +3,10 @@
 //! orchestrator's lock ([`github_account`], [`start_github_sign_in`],
 //! [`github_sign_in_status`], ADR 0008), as do listing the repositories of the account and
 //! connecting the project with a new one (#410, [`github_repositories`],
-//! [`connect_new_github_repository`]); opening a page of GitHub hands it to the browser of the
-//! operating system. Like [`crate::commands`], they hold no logic worth testing: that
+//! [`connect_new_github_repository`]) and reading the issues of the project's repository and
+//! their comments (#411, [`github_issues`], [`github_issue_comments`]); opening a page of
+//! GitHub hands it to the browser of the operating system. Like [`crate::commands`], they
+//! hold no logic worth testing: that
 //! lies at the orchestrator's seam (ADR 0001, Seam B).
 
 use std::process::Command;
@@ -12,8 +14,8 @@ use std::sync::Mutex;
 use std::thread;
 
 use application_orchestrator::{
-    ErrorMessage, GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus, ModelBranch,
-    Orchestrator, OrchestratorError,
+    ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment, GithubRepository, GithubSignIn,
+    GithubSignInStatus, ModelBranch, Orchestrator, OrchestratorError,
 };
 use tauri::{AppHandle, Manager};
 
@@ -53,6 +55,32 @@ pub async fn github_sign_in_status(app: AppHandle) -> GithubSignInStatus {
     .unwrap_or_else(|error| GithubSignInStatus::Failed {
         message: error.message,
     })
+}
+
+/// *Neu laden* in the tab *Issues* (#411): reads the issues of the project's repository on
+/// GitHub, open and closed, newest first, each with its `title` and `body` cut into text and
+/// references (`component` with the `current` ID in the model, `null` if it is not in it;
+/// `issue` with its `number`), and keeps them in memory, without their comments
+/// (`comments: null`). An error without a Remote on GitHub, signed out, or if GitHub cannot be
+/// reached.
+#[tauri::command]
+#[specta::specta]
+pub async fn github_issues(app: AppHandle) -> Result<Vec<GithubIssue>, ErrorMessage> {
+    off_the_lock(app, application_orchestrator::github_issues).await
+}
+
+/// Reads the comments of the issue `number`, oldest first, cut like its text, and keeps them
+/// with the issues in memory (#411).
+#[tauri::command]
+#[specta::specta]
+pub async fn github_issue_comments(
+    app: AppHandle,
+    number: u32,
+) -> Result<Vec<GithubIssueComment>, ErrorMessage> {
+    off_the_lock(app, move |orchestrator| {
+        application_orchestrator::github_issue_comments(orchestrator, number)
+    })
+    .await
 }
 
 /// Opens `address`, a page of GitHub (e.g. `https://github.com/login/device`), in the browser

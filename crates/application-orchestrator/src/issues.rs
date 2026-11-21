@@ -1,0 +1,342 @@
+//! The tab *Issues* (#411): the issues of the project's repository on GitHub with their
+//! comments, each text cut into plain text and references.
+//!
+//! The host talks over the network, so reading runs as free functions over the
+//! orchestrator's mutex, like Push and Fetch (ADR 0008): they lock it only to take the
+//! Remote, the host and the token, and to keep the answer. The list read last stays in
+//! memory, by the address of its repository, with the comments read since; nothing of it
+//! goes into the project. [`Orchestrator::known_github_issues`] cuts it anew against the
+//! open model without asking GitHub.
+//!
+//! A reference is written as in the Notizblock and the chat with the AI: `#`, where no letter
+//! or digit stands before it, and an ID. `#12`, digits only, is an issue of the repository;
+//! `#wall-001` a component when the open model has it, or when its ID has the form of a
+//! component (`<prefix>-<digits>` with the prefix of a Component Kind,
+//! `ComponentModule::id_prefix`) but the model has none: then it is „nicht im Modell“. Any
+//! other `#…` (`#storey-ground`) is plain text.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use project_kernel::{ComponentKind, ProjectSnapshot, component_module};
+use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
+use serde::Serialize;
+
+use crate::github::read_token;
+use crate::{Orchestrator, OrchestratorError};
+
+/// An issue of the project's repository on GitHub, as the tab *Issues* shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubIssue {
+    /// Its number in the repository, `#12`.
+    pub number: u32,
+    pub title: Vec<IssueTextPart>,
+    /// Its text; empty without one.
+    pub body: Vec<IssueTextPart>,
+    /// Whether it is open; else it is closed.
+    pub open: bool,
+    /// The login of the account that opened it.
+    pub author: String,
+    /// The names of its labels.
+    pub labels: Vec<String>,
+    /// Its page on GitHub, for „Auf GitHub öffnen“.
+    pub url: String,
+    /// Its comments, oldest first; `null` until they are read ([`github_issue_comments`]).
+    pub comments: Option<Vec<GithubIssueComment>>,
+}
+
+/// A comment of an issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubIssueComment {
+    /// The login of the account that wrote it.
+    pub author: String,
+    pub body: Vec<IssueTextPart>,
+}
+
+/// A part of the title, the text or a comment of an issue; together they give the text
+/// again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum IssueTextPart {
+    /// Plain text.
+    Text { text: String },
+    /// A reference to a component, `#<id>`: `current` is the ID of the component of the open
+    /// model it names, `null` if the model has none („nicht im Modell“).
+    Component { id: String, current: Option<String> },
+    /// A reference to another issue of the repository, `#<number>`.
+    Issue { number: u32 },
+}
+
+/// The issues read last, of the repository at `address`, with the comments read since by the
+/// number of their issue.
+pub(crate) struct KnownIssues {
+    address: String,
+    issues: Vec<HostIssue>,
+    comments: BTreeMap<u32, Vec<HostComment>>,
+}
+
+impl Orchestrator {
+    /// Whether the Remote of the open project lies on GitHub, the host of the account: only
+    /// then has the project issues, and the tab *Issues*. `false` without a Remote or without
+    /// a host.
+    pub fn remote_on_github(&self) -> Result<bool, OrchestratorError> {
+        let (host, _) = self.remote_host_and_store();
+        Ok(match (host, self.remote()?) {
+            (Some(host), Some(remote)) => host.git_user(&remote.address).is_some(),
+            _ => false,
+        })
+    }
+
+    /// The issues read last of the project's repository ([`github_issues`]) with the comments
+    /// read since, cut anew against the open model, without asking GitHub; none before.
+    pub fn known_github_issues(&self) -> Result<Vec<GithubIssue>, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let Some(remote) = self.remote()? else {
+            return Ok(Vec::new());
+        };
+        Ok(self
+            .github
+            .issues
+            .as_ref()
+            .filter(|known| known.address == remote.address)
+            .map(|known| {
+                let model = Model::of(snapshot);
+                known
+                    .issues
+                    .iter()
+                    .map(|issue| github_issue(issue, known.comments.get(&issue.number), &model))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+}
+
+/// *Neu laden*: reads the issues of the project's repository on GitHub, open and closed, and
+/// keeps them in memory in place of those read before, without their comments. An error
+/// without a Remote on GitHub, signed out, or if GitHub cannot be reached.
+pub fn github_issues(
+    orchestrator: &Mutex<Orchestrator>,
+) -> Result<Vec<GithubIssue>, OrchestratorError> {
+    let start = IssuesStart::take(orchestrator)?;
+    let issues = start
+        .host
+        .issues(&start.token, &start.address)
+        .map_err(|error| github_error(error.to_string()))?;
+    let mut orchestrator = lock(orchestrator);
+    orchestrator.github.issues = Some(KnownIssues {
+        address: start.address,
+        issues,
+        comments: BTreeMap::new(),
+    });
+    orchestrator.known_github_issues()
+}
+
+/// Reads the comments of the issue `number` of the project's repository on GitHub, oldest
+/// first, and keeps them with the issues in memory. An error as for [`github_issues`].
+pub fn github_issue_comments(
+    orchestrator: &Mutex<Orchestrator>,
+    number: u32,
+) -> Result<Vec<GithubIssueComment>, OrchestratorError> {
+    let start = IssuesStart::take(orchestrator)?;
+    let comments = start
+        .host
+        .issue_comments(&start.token, &start.address, number)
+        .map_err(|error| github_error(error.to_string()))?;
+    let mut orchestrator = lock(orchestrator);
+    let model = Model::of(&orchestrator.current_project()?.snapshot);
+    let parts = comments
+        .iter()
+        .map(|comment| github_comment(comment, &model))
+        .collect();
+    if let Some(known) = orchestrator
+        .github
+        .issues
+        .as_mut()
+        .filter(|known| known.address == start.address)
+    {
+        known.comments.insert(number, comments);
+    }
+    Ok(parts)
+}
+
+/// What a call for issues takes from the orchestrator under the lock.
+struct IssuesStart {
+    host: Arc<dyn RemoteHost>,
+    /// The address of the project's repository on GitHub.
+    address: String,
+    token: AccessToken,
+}
+
+impl IssuesStart {
+    fn take(orchestrator: &Mutex<Orchestrator>) -> Result<Self, OrchestratorError> {
+        let orchestrator = lock(orchestrator);
+        let (host, store) = orchestrator.remote_host_and_store();
+        let address = orchestrator
+            .remote()?
+            .map(|remote| remote.address)
+            .filter(|address| {
+                host.as_ref()
+                    .is_some_and(|host| host.git_user(address).is_some())
+            });
+        let (Some(host), Some(address)) = (host, address) else {
+            return Err(github_error(
+                "Das Projekt ist mit keinem Repository auf GitHub verbunden.".to_string(),
+            ));
+        };
+        let token = read_token(store.as_ref())?.ok_or_else(|| {
+            github_error("Melde dich bei GitHub an, um die Issues zu sehen.".to_string())
+        })?;
+        Ok(Self {
+            host,
+            address,
+            token,
+        })
+    }
+}
+
+/// What references in an issue can name in the open model.
+struct Model {
+    /// The IDs of its components.
+    components: BTreeSet<String>,
+}
+
+impl Model {
+    fn of(snapshot: &ProjectSnapshot) -> Self {
+        Self {
+            components: snapshot
+                .objects()
+                .iter()
+                .map(|object| object.id().to_string())
+                .collect(),
+        }
+    }
+
+    /// The component of the open model the reference `#id`, written at `_written_at`
+    /// (RFC 3339), names; `None` if the model has none. (An ID renumbered by a merge after
+    /// that time is to be found over the Provenance Log, #413.)
+    fn current(&self, id: &str, _written_at: &str) -> Option<String> {
+        self.components.contains(id).then(|| id.to_string())
+    }
+}
+
+fn github_issue(
+    issue: &HostIssue,
+    comments: Option<&Vec<HostComment>>,
+    model: &Model,
+) -> GithubIssue {
+    let written_at = issue.created_at.as_str();
+    GithubIssue {
+        number: issue.number,
+        title: parts(&issue.title, written_at, model),
+        body: parts(&issue.body, written_at, model),
+        open: issue.open,
+        author: issue.author.clone(),
+        labels: issue.labels.clone(),
+        url: issue.url.clone(),
+        comments: comments.map(|comments| {
+            comments
+                .iter()
+                .map(|comment| github_comment(comment, model))
+                .collect()
+        }),
+    }
+}
+
+fn github_comment(comment: &HostComment, model: &Model) -> GithubIssueComment {
+    GithubIssueComment {
+        author: comment.author.clone(),
+        body: parts(&comment.body, &comment.created_at, model),
+    }
+}
+
+/// `text`, written at `written_at`, cut into plain text and references (see the module).
+fn parts(text: &str, written_at: &str, model: &Model) -> Vec<IssueTextPart> {
+    let characters: Vec<char> = text.chars().collect();
+    let is_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let mut parts = Vec::new();
+    let mut plain = String::new();
+    let mut at = 0;
+    while at < characters.len() {
+        let after_word = at > 0 && characters[at - 1].is_alphanumeric();
+        if characters[at] != '#' || after_word {
+            plain.push(characters[at]);
+            at += 1;
+            continue;
+        }
+        // The ID: letters, digits, `-` and `_`, beginning with a letter or digit, not ending
+        // in `-`.
+        let start = at + 1;
+        let mut end = start;
+        while end < characters.len() && is_id(characters[end]) {
+            end += 1;
+        }
+        while end > start && characters[end - 1] == '-' {
+            end -= 1;
+        }
+        let id: String = characters[start..end].iter().collect();
+        let reference = if end == start || !characters[start].is_alphanumeric() {
+            None
+        } else {
+            reference(&id, written_at, model)
+        };
+        match reference {
+            Some(reference) => {
+                if !plain.is_empty() {
+                    parts.push(IssueTextPart::Text {
+                        text: mem::take(&mut plain),
+                    });
+                }
+                parts.push(reference);
+                at = end;
+            }
+            None => {
+                plain.push('#');
+                at += 1;
+            }
+        }
+    }
+    if !plain.is_empty() {
+        parts.push(IssueTextPart::Text { text: plain });
+    }
+    parts
+}
+
+/// The reference `#id`: an issue for digits, a component in the model or one of the form of a
+/// component; `None` for anything else.
+fn reference(id: &str, written_at: &str, model: &Model) -> Option<IssueTextPart> {
+    if id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return id
+            .parse()
+            .ok()
+            .map(|number| IssueTextPart::Issue { number });
+    }
+    let current = model.current(id, written_at);
+    (current.is_some() || is_component_id(id)).then(|| IssueTextPart::Component {
+        id: id.to_string(),
+        current,
+    })
+}
+
+/// Whether `id` has the form of the ID of a component: the prefix of a Component Kind, a
+/// hyphen and digits, e.g. `wall-001`.
+fn is_component_id(id: &str) -> bool {
+    id.rsplit_once('-').is_some_and(|(prefix, digits)| {
+        !digits.is_empty()
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+            && ComponentKind::KNOWN
+                .iter()
+                .filter_map(component_module)
+                .any(|module| module.id_prefix() == prefix)
+    })
+}
+
+fn github_error(message: String) -> OrchestratorError {
+    OrchestratorError::Github { message }
+}
+
+fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
+    orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
+}

@@ -4,8 +4,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::{
-    AccessToken, DeviceCode, HostAccount, HostError, HostRepository, RemoteHost, RepositoryPage,
-    SignInPoll,
+    AccessToken, DeviceCode, HostAccount, HostComment, HostError, HostIssue, HostRepository,
+    RemoteHost, RepositoryPage, SignInPoll,
 };
 
 /// A [`RemoteHost`] without network. The sign-in hands out the code `WDJB-MJHT` with an
@@ -14,6 +14,8 @@ use crate::{
 /// [`HostError::Unauthorized`]. Git signs in as `x-access-token` at the addresses it serves.
 /// The repositories are those given and those created, for every account; a new one lies at
 /// `https://github.com/<login>/<name>.git` unless a test gives another place.
+/// A repository has the issues and comments it is given; one without is
+/// [`HostError::NotFound`].
 pub struct FakeRemoteHost {
     state: Mutex<FakeState>,
 }
@@ -27,6 +29,9 @@ struct FakeState {
     polls: VecDeque<SignInPoll>,
     accounts: Vec<(String, HostAccount)>,
     address_prefix: Option<String>,
+    /// The issues by the address of their repository, and the comments by address and number.
+    issues: Vec<(String, Vec<HostIssue>)>,
+    comments: Vec<(String, u32, Vec<HostComment>)>,
     failure: Option<HostError>,
     on_poll: Option<Arc<PollHook>>,
     polled: usize,
@@ -48,6 +53,8 @@ impl FakeRemoteHost {
                 polls: VecDeque::new(),
                 accounts: Vec::new(),
                 address_prefix: None,
+                issues: Vec::new(),
+                comments: Vec::new(),
                 failure: None,
                 on_poll: None,
                 polled: 0,
@@ -73,6 +80,27 @@ impl FakeRemoteHost {
     /// of a local test server.
     pub fn serving(self, prefix: &str) -> Self {
         self.state().address_prefix = Some(prefix.to_string());
+        self
+    }
+
+    /// The repository at `address` has `issues` (#411).
+    pub fn with_issues(self, address: &str, issues: impl IntoIterator<Item = HostIssue>) -> Self {
+        self.state()
+            .issues
+            .push((address.to_string(), issues.into_iter().collect()));
+        self
+    }
+
+    /// The issue `number` of the repository at `address` has `comments`.
+    pub fn with_comments(
+        self,
+        address: &str,
+        number: u32,
+        comments: impl IntoIterator<Item = HostComment>,
+    ) -> Self {
+        self.state()
+            .comments
+            .push((address.to_string(), number, comments.into_iter().collect()));
         self
     }
 
@@ -112,6 +140,11 @@ impl FakeRemoteHost {
 
     fn failure(&self) -> Result<(), HostError> {
         self.state().failure.clone().map_or(Ok(()), Err)
+    }
+
+    /// The failure of a call with `token`: the given one, or an unknown token.
+    fn failure_with(&self, token: &AccessToken) -> Result<(), HostError> {
+        self.account(token).map(drop)
     }
 }
 
@@ -210,5 +243,34 @@ impl RemoteHost for FakeRemoteHost {
                 name: repository.name.clone(),
                 url: repository.page.clone(),
             })
+    }
+
+    fn issues(&self, token: &AccessToken, address: &str) -> Result<Vec<HostIssue>, HostError> {
+        self.failure_with(token)?;
+        self.state()
+            .issues
+            .iter()
+            .find(|(known, _)| known == address)
+            .map(|(_, issues)| issues.clone())
+            .ok_or(HostError::NotFound)
+    }
+
+    fn issue_comments(
+        &self,
+        token: &AccessToken,
+        address: &str,
+        number: u32,
+    ) -> Result<Vec<HostComment>, HostError> {
+        self.failure_with(token)?;
+        let state = self.state();
+        if !state.issues.iter().any(|(known, _)| known == address) {
+            return Err(HostError::NotFound);
+        }
+        Ok(state
+            .comments
+            .iter()
+            .find(|(known, other, _)| known == address && *other == number)
+            .map(|(_, _, comments)| comments.clone())
+            .unwrap_or_default())
     }
 }

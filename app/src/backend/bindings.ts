@@ -1741,6 +1741,59 @@ async connectNewGithubRepository(name: string, privateRepository: boolean) : Pro
 }
 },
 /**
+ * Whether the Remote of the open project lies on GitHub (#411): only then has the project
+ * issues, and the left side the tab *Issues*.
+ */
+async remoteOnGithub() : Promise<Result<boolean, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote_on_github") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The issues of the project's repository on GitHub read last (`githubIssues`) with
+ * the comments read since, cut anew into text and references against the open model,
+ * without asking GitHub; none before.
+ */
+async knownGithubIssues() : Promise<Result<GithubIssue[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("known_github_issues") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Neu laden* in the tab *Issues* (#411): reads the issues of the project's repository on
+ * GitHub, open and closed, newest first, each with its `title` and `body` cut into text and
+ * references (`component` with the `current` ID in the model, `null` if it is not in it;
+ * `issue` with its `number`), and keeps them in memory, without their comments
+ * (`comments: null`). An error without a Remote on GitHub, signed out, or if GitHub cannot be
+ * reached.
+ */
+async githubIssues() : Promise<Result<GithubIssue[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_issues") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Reads the comments of the issue `number`, oldest first, cut like its text, and keeps them
+ * with the issues in memory (#411).
+ */
+async githubIssueComments(number: number) : Promise<Result<GithubIssueComment[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_issue_comments", { number }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
  * entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)
  * and the `preview` of the open ones, the scenes after them with only the components they
@@ -3103,6 +3156,46 @@ login: string;
  */
 name: string | null }
 /**
+ * An issue of the project's repository on GitHub, as the tab *Issues* shows it.
+ */
+export type GithubIssue = { 
+/**
+ * Its number in the repository, `#12`.
+ */
+number: number; title: IssueTextPart[]; 
+/**
+ * Its text; empty without one.
+ */
+body: IssueTextPart[]; 
+/**
+ * Whether it is open; else it is closed.
+ */
+open: boolean; 
+/**
+ * The login of the account that opened it.
+ */
+author: string; 
+/**
+ * The names of its labels.
+ */
+labels: string[]; 
+/**
+ * Its page on GitHub, for „Auf GitHub öffnen“.
+ */
+url: string; 
+/**
+ * Its comments, oldest first; `null` until they are read ([`github_issue_comments`]).
+ */
+comments: GithubIssueComment[] | null }
+/**
+ * A comment of an issue.
+ */
+export type GithubIssueComment = { 
+/**
+ * The login of the account that wrote it.
+ */
+author: string; body: IssueTextPart[] }
+/**
  * A repository of the account at GitHub (#410), as „Mit GitHub verbinden“ and „Von GitHub
  * öffnen“ list it.
  */
@@ -3226,6 +3319,24 @@ branches: string[];
  * there are none.
  */
 remoteBranches?: string[] }
+/**
+ * A part of the title, the text or a comment of an issue; together they give the text
+ * again.
+ */
+export type IssueTextPart = 
+/**
+ * Plain text.
+ */
+{ kind: "text"; text: string } | 
+/**
+ * A reference to a component, `#<id>`: `current` is the ID of the component of the open
+ * model it names, `null` if the model has none („nicht im Modell“).
+ */
+{ kind: "component"; id: string; current: string | null } | 
+/**
+ * A reference to another issue of the repository, `#<number>`.
+ */
+{ kind: "issue"; number: number }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 /**
  * The unit of lengths: metres, centimetres or millimetres.

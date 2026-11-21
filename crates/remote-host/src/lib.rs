@@ -9,8 +9,9 @@
 //! The Git protocol itself (Push, Fetch) is not here: it runs in the version control, which
 //! gets the token of the account as the password of its Remote ([`RemoteHost::git_user`]).
 //!
-//! It starts with the account (sign-in with the Device Flow, #409) and the repositories of the
-//! account (#410); their issues (#411, #412) follow as further methods.
+//! It starts with the account (sign-in with the Device Flow, #409), the repositories of the
+//! account (#410) and the issues of a repository with their comments (#411); new issues (#412)
+//! follow as further methods.
 
 use std::fmt;
 
@@ -55,6 +56,17 @@ pub trait RemoteHost: Send + Sync {
     /// The page of the repository at the address `address` on the host (#410); `None` if the
     /// address does not lie at this host. Asks no network.
     fn repository_page(&self, address: &str) -> Option<RepositoryPage>;
+    /// The issues of the repository at `address`, open and closed, newest first; pull requests
+    /// are none (#411). [`HostError::NotFound`] for an address that does not lie at the host.
+    fn issues(&self, token: &AccessToken, address: &str) -> Result<Vec<HostIssue>, HostError>;
+
+    /// The comments of the issue `number` of the repository at `address`, oldest first.
+    fn issue_comments(
+        &self,
+        token: &AccessToken,
+        address: &str,
+        number: u32,
+    ) -> Result<Vec<HostComment>, HostError>;
 }
 
 /// The start of a sign-in with the Device Flow.
@@ -138,6 +150,36 @@ pub struct RepositoryPage {
     pub name: String,
     /// The address of the page, e.g. `https://github.com/octocat/musterhaus`.
     pub url: String,
+}
+
+/// An issue of a repository at the host (#411).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostIssue {
+    /// Its number in the repository, e.g. `12` for `#12`.
+    pub number: u32,
+    pub title: String,
+    /// Its text; empty without one.
+    pub body: String,
+    /// Whether it is open; else it is closed.
+    pub open: bool,
+    /// The login of the account that opened it.
+    pub author: String,
+    /// The names of its labels.
+    pub labels: Vec<String>,
+    /// Its page at the host.
+    pub url: String,
+    /// When it was opened, RFC 3339 in UTC, e.g. `2026-11-19T08:30:00Z`.
+    pub created_at: String,
+}
+
+/// A comment of an issue (#411).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostComment {
+    /// The login of the account that wrote it.
+    pub author: String,
+    pub body: String,
+    /// When it was written, RFC 3339 in UTC.
+    pub created_at: String,
 }
 
 /// Why a call to the host failed. `Display` is the message for the user, German like the UI.

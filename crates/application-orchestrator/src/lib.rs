@@ -31,7 +31,8 @@
 //! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
 //! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
 //! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
-//! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well.
+//! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
+//! `issues.rs` the issues of the project's repository there (#411).
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -69,6 +70,7 @@ mod door_creation;
 mod error;
 mod github;
 mod history;
+mod issues;
 mod merge;
 mod merge_scene;
 mod model_commit;
@@ -128,6 +130,9 @@ pub use github::{
     GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus,
     connect_new_github_repository, github_account, github_repositories, github_sign_in_status,
     start_github_sign_in,
+};
+pub use issues::{
+    GithubIssue, GithubIssueComment, IssueTextPart, github_issue_comments, github_issues,
 };
 pub use merge::{
     MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,

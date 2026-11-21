@@ -67,6 +67,8 @@ import type {
   ProjectRemote,
   PullOutcome,
   GithubAccount,
+  GithubIssue,
+  GithubIssueComment,
   GithubSignIn,
   GithubSignInStatus,
   GithubRepository,
@@ -111,7 +113,7 @@ import {
 } from "./mock/MockProject";
 import { branchMissing } from "./mock/Branches";
 import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
-import { MockGithub, type MockGithubState } from "./mock/Github";
+import { MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -1712,6 +1714,42 @@ export class MockBackendClient implements BackendClient {
     return [...this.#github.openedPages];
   }
 
+  /** The issues of the project's repository on GitHub (#411): see {@link MockGithub}. */
+  remoteOnGithub(): Promise<Result<boolean, ErrorMessage>> {
+    return this.#query((project) => this.#github.onGithub(project.remote()?.address ?? null));
+  }
+
+  knownGithubIssues(): Promise<Result<GithubIssue[], ErrorMessage>> {
+    return this.#query((project) =>
+      this.#github.knownIssues(project.remote()?.address ?? null, componentIds(project)),
+    );
+  }
+
+  githubIssues(): Promise<Result<GithubIssue[], ErrorMessage>> {
+    return this.#query((project) =>
+      answerOrFailure(
+        this.#github.issues(project.remote()?.address ?? null, componentIds(project)),
+      ),
+    );
+  }
+
+  githubIssueComments(number: number): Promise<Result<GithubIssueComment[], ErrorMessage>> {
+    return this.#query((project) =>
+      answerOrFailure(
+        this.#github.issueComments(
+          project.remote()?.address ?? null,
+          number,
+          componentIds(project),
+        ),
+      ),
+    );
+  }
+
+  /** For tests (#411): someone opens `issue` in the repository at `address` on GitHub. */
+  openGithubIssue(address: string, issue: MockGithubIssue): void {
+    this.#github.openIssue(address, issue);
+  }
+
   /** The open AI Change Set (#223): see {@link MockAi}. */
   aiOpenSet(): Promise<AiOpenSet | null> {
     return Promise.resolve(this.#ai.openSet());
@@ -1937,6 +1975,18 @@ function objectParameters(
 }
 
 /** `answer`, or a failure with the core's message `answer`. */
+/** The IDs of the components of `project`, which references in issues name (#411). */
+function componentIds({ state, components }: MockProject): Set<string> {
+  return new Set(
+    mockComponentList(state.project, components, state.lockedForAi).map(({ id }) => id),
+  );
+}
+
+/** The data of `answer`, or its message as a failure. */
+function answerOrFailure<T>(answer: Result<T, ErrorMessage>): T | Failure {
+  return answer.status === "ok" ? answer.data : failure(answer.error.message);
+}
+
 function orFailure<T>(answer: T | string): T | Failure {
   return typeof answer === "string" ? failure(answer) : answer;
 }
