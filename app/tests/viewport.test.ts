@@ -1,8 +1,24 @@
 import { fireEvent } from "@testing-library/react";
+import {
+  Group,
+  Line,
+  Mesh,
+  OrthographicCamera,
+  Points,
+  type Camera,
+  type Material,
+  type Object3D,
+  type Scene,
+} from "three";
+import {
+  WebGLRenderList,
+  type RenderItem,
+} from "three/src/renderers/webgl/WebGLRenderLists.js";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { mockSceneWall, mockStoreyScene, mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
+import { viewportScene } from "../src/viewport/Viewport";
 import { clientPoint } from "./planSupport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
@@ -997,4 +1013,85 @@ test("the grid follows the view, and zoomed out the minor lines vanish first, th
   content = viewportContent(host);
   expect(content?.pixelsPerMetre).toBeCloseTo(3.4, 1);
   expect(content?.grid).toEqual({ major: [], minor: [] });
+});
+
+/*
+ * Die Vorschau über dem Grundriss (#401): WebGL zeichnet erst alle opaken, dann alle
+ * transparenten Objekte, `renderOrder` sortiert nur innerhalb dieser Listen. Die
+ * Zeichenreihenfolge stammt hier aus der Render-Liste von three.js selbst.
+ */
+
+/** What WebGL draws for `scene`, in the order it draws it, as three.js sorts its render list. */
+function drawOrder(scene: Scene): Object3D[] {
+  const list = new WebGLRenderList(null as never) as unknown as {
+    readonly opaque: readonly RenderItem[];
+    readonly transmissive: readonly RenderItem[];
+    readonly transparent: readonly RenderItem[];
+    init(): void;
+    push(...item: [Object3D, unknown, Material, number, number, null, Camera]): void;
+    sort(): void;
+  };
+  const camera = new OrthographicCamera();
+  list.init();
+  // As `WebGLRenderer` projects the scene: a group sets the group order of what lies in it;
+  // all of the plan lies in the plane z = 0.
+  const project = (object: Object3D, groupOrder: number) => {
+    if (!object.visible) {
+      return;
+    }
+    const order = object instanceof Group ? object.renderOrder : groupOrder;
+    if (object instanceof Mesh || object instanceof Line || object instanceof Points) {
+      const material = object.material as Material;
+      if (material.visible) {
+        list.push(object, object.geometry, material, order, 0, null, camera);
+      }
+    }
+    for (const child of object.children) {
+      project(child, order);
+    }
+  };
+  project(scene, 0);
+  list.sort();
+  return [...list.opaque, ...list.transmissive, ...list.transparent].map(({ object }) => object);
+}
+
+/** The name of the group named `names` that `object` lies in; `null`: none. */
+function layerOf(object: Object3D, names: readonly string[]): string | null {
+  for (let parent: Object3D | null = object; parent !== null; parent = parent.parent) {
+    if (names.includes(parent.name)) {
+      return parent.name;
+    }
+  }
+  return null;
+}
+
+test("the preview and the reference lines are drawn after the fills and outlines of the floor plan, so a wall never covers them", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  );
+  viewport.setHighlighted(new Set(["wall-001"]));
+  // The window of 1 m across the wall, as the tool „Fenster“ shows it after its first click.
+  viewport.setPreview([
+    {
+      kind: "polygon",
+      points: [
+        { x: 1, y: -0.12 },
+        { x: 2, y: -0.12 },
+        { x: 2, y: 0.12 },
+        { x: 1, y: 0.12 },
+      ],
+    },
+  ]);
+
+  const layers = drawOrder(viewportScene(host)!).map((object) =>
+    layerOf(object, ["wall-001", "preview", "referenceLines"]),
+  );
+  const plan = layers.lastIndexOf("wall-001");
+  expect(plan).toBeGreaterThanOrEqual(0);
+  for (const layer of ["preview", "referenceLines"]) {
+    expect(layers.indexOf(layer), layer).toBeGreaterThan(plan);
+  }
 });

@@ -97,7 +97,11 @@ interface PreviewEntry<K extends PreviewShape["kind"]> {
   readonly screenBound: boolean;
 }
 
-/** `shape` drawn over the scene, wherever it lies, like the preview. */
+/**
+ * `shape` drawn over the scene, wherever it lies, like the preview. Its material must be
+ * transparent like the floor plan: WebGL draws opaque objects before all transparent ones,
+ * whatever their `renderOrder` (#401).
+ */
 export function overScene<T extends Line | Points>(shape: T): T {
   shape.frustumCulled = false;
   shape.renderOrder = 2;

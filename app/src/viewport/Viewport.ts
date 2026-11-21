@@ -144,6 +144,21 @@ export function viewportContent(element: Element): ViewportContent | undefined {
 }
 
 /**
+ * The three.js scene of the viewport in `element` (or `element` itself); `undefined` if there
+ * is no viewport in it. For tests of what WebGL draws over what, which `viewportContent`
+ * cannot tell: the preview lies in the group named `"preview"`, the reference lines in
+ * `"referenceLines"`, a component in the group named by its ID.
+ */
+export function viewportScene(element: Element): Scene | undefined {
+  for (const [host, viewport] of live) {
+    if (element.contains(host)) {
+      return viewport.scene;
+    }
+  }
+  return undefined;
+}
+
+/**
  * A viewport filling the element `host`: it puts a `<canvas>` into it and listens to the
  * pointer there. Before anyone moves the view, the project origin lies in the middle at
  * 50 px per metre. Throw it away with {@link dispose}.
@@ -297,8 +312,13 @@ export class Viewport {
       color: colour("--accent", "#0a84ff"),
       depthTest: false,
     });
+    // The preview, the reference lines and their handles are transparent, though fully
+    // opaque to the eye: WebGL draws all opaque objects first and the transparent ones after,
+    // `renderOrder` sorts only within each list. The floor plan is transparent, so in the
+    // opaque list the fill of a wall would cover them (#401).
     this.#previewMaterial = new LineBasicMaterial({
       color: colour("--accent", "#0a84ff"),
+      transparent: true,
       depthTest: false,
     });
     this.#areaMaterial = new MeshBasicMaterial({
@@ -311,6 +331,7 @@ export class Viewport {
     });
     this.#dashedPreviewMaterial = new LineDashedMaterial({
       color: colour("--accent", "#0a84ff"),
+      transparent: true,
       depthTest: false,
     });
     this.#guideMaterial = new LineBasicMaterial({
@@ -328,6 +349,7 @@ export class Viewport {
       color: colour("--accent", "#0a84ff"),
       size: HANDLE_PIXELS,
       sizeAttenuation: false,
+      transparent: true,
       depthTest: false,
     });
     // The grid in the colour of borders, its minor lines paler; it neither hides nor is hit.
@@ -361,6 +383,8 @@ export class Viewport {
       colour("--dim", "#86868b").getStyle(),
     );
     this.#marks = new MarkShapes(markColours(host));
+    this.#previewShapes.name = "preview";
+    this.#referenceShapes.name = "referenceLines";
     this.#scene.add(
       this.#gridShapes,
       this.#underlay,
@@ -712,6 +736,11 @@ export class Viewport {
   centerOn(point: ProjectPoint): void {
     this.#centre = { x: point.x, y: point.y };
     this.#updateCamera();
+  }
+
+  /** The three.js scene it draws, for tests; see {@link viewportScene}. */
+  get scene(): Scene {
+    return this.#scene;
   }
 
   /** What the viewport shows, as plain data. */
