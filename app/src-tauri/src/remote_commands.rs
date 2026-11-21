@@ -15,6 +15,17 @@ use application_orchestrator::{
 };
 use tauri::{AppHandle, Manager};
 
+use crate::Build;
+
+/// Whether this is a debug build (`cargo build`, the tests, the end-to-end test), not the app
+/// users get: only then does the panel „Git“ offer „Mit Remote verbinden“ with a free address
+/// (a bare repository for the tests); a release build connects only with GitHub.
+#[tauri::command]
+#[specta::specta]
+pub fn debug_build() -> bool {
+    Build::CURRENT == Build::Debug
+}
+
 /// „Mit Remote verbinden“: makes the empty repository at `address` (a GitHub address or the
 /// path of a bare repository) the Remote `origin` of the open project and pushes the current
 /// branch there with its Upstream. Answers with the Model Branches after it. An error, and

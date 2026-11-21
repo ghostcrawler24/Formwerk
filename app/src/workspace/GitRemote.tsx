@@ -5,12 +5,13 @@ import { useBackend } from "../backend/BackendContext";
 import { useGithubAccount } from "./GithubAccount";
 
 /**
- * The Remote of the project in the panel „Git“ (#405), under the branch button. Without one
- * the section „Mit Remote verbinden“: the field „Adresse“ (a GitHub address or the path of a
- * bare repository) and „Verbinden“, which hands the address to `onConnect`; it is disabled
- * while the field is empty or `busy`. Above it, signed in at GitHub, the section „Mit GitHub
- * verbinden“ (#410, see {@link GithubConnect}); signed out, „Bei GitHub anmelden“, which calls
- * `onSignIn`. With a Remote, its address, or the name of the repository as a link to its page
+ * The Remote of the project in the panel „Git“ (#405), under the branch button. Without one,
+ * signed in at GitHub, the section „Mit GitHub verbinden“ (#410, see {@link GithubConnect});
+ * signed out, „Bei GitHub anmelden“, which calls `onSignIn`. Below it, only in a debug build
+ * (`debugBuild` of the core, for the tests and the end-to-end test), the section „Mit Remote
+ * verbinden“: the field „Adresse“ (a GitHub address or the path of a bare repository) and
+ * „Verbinden“, which hands the address to `onConnect`; it is disabled while the field is
+ * empty or `busy`. The app users get, a release build, connects only with GitHub. With a Remote, its address, or the name of the repository as a link to its page
  * on GitHub (#410). `remote` is `undefined` while it loads, then nothing shows.
  */
 export function GitRemote({
@@ -30,6 +31,7 @@ export function GitRemote({
 }) {
   const backend = useBackend();
   const account = useGithubAccount();
+  const debugBuild = useDebugBuild();
   const [address, setAddress] = useState("");
   const fieldId = useId();
   const headId = useId();
@@ -83,34 +85,54 @@ export function GitRemote({
           onConnectNew={onConnectNew}
         />
       )}
-      <section className="git-connect" aria-labelledby={headId}>
-        <p id={headId} className="git-connect-head">
-          Mit Remote verbinden
-        </p>
-        <form className="git-connect-form" onSubmit={submit}>
-          <label className="git-connect-label" htmlFor={fieldId}>
-            Adresse
-          </label>
-          <input
-            id={fieldId}
-            className="git-connect-field"
-            type="text"
-            placeholder="https://github.com/…"
-            spellCheck={false}
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="git-connect-button"
-            disabled={address.trim() === "" || busy}
-          >
-            Verbinden
-          </button>
-        </form>
-      </section>
+      {debugBuild ? (
+        <section className="git-connect" aria-labelledby={headId}>
+          <p id={headId} className="git-connect-head">
+            Mit Remote verbinden
+          </p>
+          <form className="git-connect-form" onSubmit={submit}>
+            <label className="git-connect-label" htmlFor={fieldId}>
+              Adresse
+            </label>
+            <input
+              id={fieldId}
+              className="git-connect-field"
+              type="text"
+              placeholder="https://github.com/…"
+              spellCheck={false}
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+            />
+            <button
+              type="submit"
+              className="git-connect-button"
+              disabled={address.trim() === "" || busy}
+            >
+              Verbinden
+            </button>
+          </form>
+        </section>
+      ) : null}
     </>
   );
+}
+
+/** Whether the app is a debug build (#405), asked once; `false` until the core answered. */
+function useDebugBuild(): boolean {
+  const backend = useBackend();
+  const [debugBuild, setDebugBuild] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void backend.debugBuild().then((answer) => {
+      if (current) {
+        setDebugBuild(answer);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend]);
+  return debugBuild;
 }
 
 /**

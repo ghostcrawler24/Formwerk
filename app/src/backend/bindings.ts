@@ -610,6 +610,14 @@ async pullRemote(choice: SwitchChoice | null) : Promise<Result<PullOutcome, Erro
 }
 },
 /**
+ * Whether this is a debug build (`cargo build`, the tests, the end-to-end test), not the app
+ * users get: only then does the panel „Git“ offer „Mit Remote verbinden“ with a free address
+ * (a bare repository for the tests); a release build connects only with GitHub.
+ */
+async debugBuild() : Promise<boolean> {
+    return await TAURI_INVOKE("debug_build");
+},
+/**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
  * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
  * already, a branch without a commit the current one lacks („nichts zu mergen“) and two

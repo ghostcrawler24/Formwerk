@@ -254,6 +254,11 @@ export interface MockBackendState {
    * build without the Client-ID.
    */
   github?: MockGithubState;
+  /**
+   * Whether the app is a debug build (`debugBuild`): only then does the panel Git offer the
+   * address field „Mit Remote verbinden“; left out, a debug build, as in every test so far.
+   */
+  debugBuild?: boolean;
 }
 
 /** Longest list of recently used projects, as in the core. */
@@ -362,6 +367,8 @@ export class MockBackendClient implements BackendClient {
   readonly #ai: MockAi;
   /** The GitHub account of the mock (#409). */
   readonly #github: MockGithub;
+  /** Whether the mock answers as a debug build (see `MockBackendState.debugBuild`). */
+  readonly #debugBuild: boolean;
   /** The Zwischenablage of the open project (#325); `null` while empty. */
   #clipboard: MockClipboard | null = null;
 
@@ -376,6 +383,7 @@ export class MockBackendClient implements BackendClient {
     this.#startAttributes = { ...MOCK_ATTRIBUTES, ...state.attributes };
     this.#ai = new MockAi(state.ai);
     this.#github = new MockGithub(state.github);
+    this.#debugBuild = state.debugBuild ?? true;
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -1801,6 +1809,11 @@ export class MockBackendClient implements BackendClient {
       return created;
     }
     return this.connectRemote(created.data.address);
+  }
+
+  /** Whether the app is a debug build (#405): see `MockBackendState.debugBuild`. */
+  debugBuild(): Promise<boolean> {
+    return Promise.resolve(this.#debugBuild);
   }
 
   /** For tests (Story 7): GitHub no longer takes the token of the account. */

@@ -12,7 +12,8 @@ import { findToolButton } from "./shellButtons";
  * Remote den Abschnitt „Mit GitHub verbinden“: ein neues Repository unter dem Konto (Name =
  * Projektname, privat vorbelegt) oder ein bestehendes leeres aus der Liste. Ohne Anmeldung
  * steht dort „Bei GitHub anmelden“. Verbunden steht der Name des Repositorys als Link zur Seite
- * auf GitHub im Panel. „Von GitHub öffnen…“ listet die Repositorys des Kontos mit Suche.
+ * auf GitHub im Panel. „Von GitHub öffnen…“ listet die Repositorys des Kontos mit Suche. Das
+ * Adressfeld „Mit Remote verbinden“ gibt es nur im Debug-Build (für Tests und den E2E-Test).
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -23,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function backendWith(github: MockGithubState): MockBackendClient {
+function backendWith(github: MockGithubState, debugBuild = true): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   project.scenes = [
     mockStoreyScene("storey-ground", [
@@ -39,6 +40,7 @@ function backendWith(github: MockGithubState): MockBackendClient {
     },
     folderDialog: () => TARGET,
     github,
+    debugBuild,
   });
 }
 
@@ -191,4 +193,30 @@ test("Von GitHub öffnen… listet die Repositorys des Kontos, die Suche filtert
     expect(screen.queryByRole("dialog", { name: "Von GitHub öffnen" })).toBeNull(),
   );
   expect(await within(gitPanel()).findByRole("link", { name: "octocat/rathaus" })).toBeInTheDocument();
+});
+
+test("im Release-Build gibt es ohne Remote nur Mit GitHub verbinden, kein Adressfeld", async () => {
+  await open(backendWith({ signedIn: true }, false));
+
+  expect(await githubSection()).toBeInTheDocument();
+  expect(within(gitPanel()).queryByRole("region", { name: "Mit Remote verbinden" })).toBeNull();
+  expect(within(gitPanel()).queryByRole("textbox", { name: "Adresse" })).toBeNull();
+});
+
+test("im Release-Build zeigt das Panel abgemeldet nur Bei GitHub anmelden", async () => {
+  await open(backendWith({}, false));
+
+  expect(
+    await within(gitPanel()).findByRole("button", { name: "Bei GitHub anmelden" }),
+  ).toBeInTheDocument();
+  expect(within(gitPanel()).queryByRole("region", { name: "Mit Remote verbinden" })).toBeNull();
+});
+
+test("im Debug-Build steht unter Mit GitHub verbinden das Adressfeld Mit Remote verbinden", async () => {
+  await open(backendWith({ signedIn: true }));
+
+  expect(await githubSection()).toBeInTheDocument();
+  expect(
+    await within(gitPanel()).findByRole("region", { name: "Mit Remote verbinden" }),
+  ).toBeInTheDocument();
 });
