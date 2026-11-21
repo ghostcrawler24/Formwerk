@@ -30,7 +30,8 @@
 //! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
 //! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
-//! project with Push and Fetch, which run outside the lock like an AI order (#405).
+//! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
+//! #406).
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -145,7 +146,10 @@ pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
 pub use recent_projects::RecentProject;
-pub use remote::{ProjectRemote, clone_project, connect_remote, fetch_remote, push_remote};
+pub use remote::{
+    ProjectRemote, PullOutcome, clone_project, connect_remote, fetch_remote, pull_remote,
+    push_remote,
+};
 pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;

@@ -27,6 +27,7 @@ import type {
   ModelBranch,
   ProjectDiagnostic,
   ProjectRemote,
+  PullOutcome,
   ProjectState,
   RenovationFilter,
   Result,
@@ -54,6 +55,8 @@ import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import {
   NO_REMOTE,
+  noUpstream,
+  PULL_BLOCKED,
   PUSH_NOT_FAST_FORWARD,
   REMOTE_NAME,
   REMOTE_NOT_EMPTY,
@@ -771,6 +774,55 @@ export class MockProject {
   }
 
   /**
+   * Why a Pull (#406) cannot start, as the core checks before its Fetch: while a merge runs,
+   * without a Remote and for a branch without an Upstream; `null` if it can.
+   */
+  pullRefusal(): string | null {
+    if (this.#merge !== null) {
+      return "Es läuft schon ein Merge.";
+    }
+    if (this.#remote === null) {
+      return NO_REMOTE;
+    }
+    return this.#upstreams.has(this.#currentBranch) ? null : noUpstream(this.#currentBranch);
+  }
+
+  /**
+   * Pull (#406), like `pull_remote` of the core after {@link pullRefusal}: Working Changes
+   * block it; then a Fetch, and without new commits of the Upstream nothing to do, without
+   * commits of its own the fast-forward to them, as a switch of branch loads a commit, and
+   * otherwise the merge of `origin/<Branch>` into the branch.
+   */
+  pull(): PullOutcome | string {
+    const refusal = this.pullRefusal();
+    if (refusal !== null) {
+      return refusal;
+    }
+    if (this.#state !== this.#committed) {
+      return PULL_BLOCKED;
+    }
+    const branches = this.fetch();
+    if (typeof branches === "string") {
+      return branches;
+    }
+    const name = this.#currentBranch;
+    const upstream = branches.find((branch) => branch.name === name)?.upstream;
+    const theirs = this.#commits.get(this.#tracking.get(name) ?? "");
+    if (upstream === undefined || upstream === null || theirs === undefined) {
+      return noUpstream(name);
+    }
+    if (upstream.behind === 0) {
+      return { kind: "upToDate", branches };
+    }
+    if (upstream.ahead === 0) {
+      this.#checkOut(theirs);
+      return { kind: "fastForwarded", project: this.answer() };
+    }
+    const merge = this.#startMerge(upstream.name, theirs);
+    return typeof merge === "string" ? merge : { kind: "merging", merge };
+  }
+
+  /**
    * „Neuer Branch“: the branch `name` at the last commit of the current one becomes the
    * current one; the state, its Working Changes and the Undo Steps stay. The core's message
    * for an invalid or existing name or before the first commit.
@@ -827,6 +879,16 @@ export class MockProject {
       return branchMissing(name);
     }
     this.#currentBranch = name;
+    this.#checkOut(commit);
+    return this.answer();
+  }
+
+  /**
+   * `commit` becomes the last one of the current branch, and its state the state of the
+   * project, without Undo Steps, as after opening it.
+   */
+  #checkOut(commit: MockCommit): void {
+    this.#branches.set(this.#currentBranch, commit);
     this.#committed = commit.state;
     if (commit.numbers !== undefined) {
       this.#restoreNumbers(commit.numbers);
@@ -839,7 +901,6 @@ export class MockProject {
       workingChanges: false,
       components: this.components === undefined ? undefined : [...this.components],
     });
-    return this.answer();
   }
 
   /**
@@ -850,15 +911,22 @@ export class MockProject {
     if (this.#merge !== null) {
       return "Es läuft schon ein Merge.";
     }
-    const target = this.#currentBranch;
     if (this.#state !== this.#committed) {
       return "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
     }
     if (!this.#branches.has(source)) {
       return branchMissing(source);
     }
+    return this.#startMerge(source, this.#branches.get(source) ?? null);
+  }
+
+  /**
+   * The merge of `source` at the commit `incoming` into the current branch, after the checks
+   * of {@link mergeStart}; also for a Pull (#406), whose `source` is the Upstream.
+   */
+  #startMerge(source: string, incoming: MockCommit | null): MergeState | string {
+    const target = this.#currentBranch;
     const nothingToMerge = `Es gibt nichts zu mergen: „${source}“ hat keinen Commit, der nicht schon in „${target}“ ist.`;
-    const incoming = this.#branches.get(source) ?? null;
     const current = this.#branches.get(target) ?? null;
     if (incoming === null || current === null) {
       return nothingToMerge;
@@ -1091,7 +1159,10 @@ export class MockProject {
     });
     this.#record(
       { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },
-      `Merge ${merge.source} in ${merge.target}`,
+      // The merge of the Upstream is a Pull (#406).
+      merge.source === `${REMOTE_NAME}/${merge.target}` && this.#upstreams.has(merge.target)
+        ? `Pull von ${merge.source}`
+        : `Merge ${merge.source} in ${merge.target}`,
       "",
     );
     this.#undoSteps = [];

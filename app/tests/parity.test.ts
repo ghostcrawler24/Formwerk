@@ -14,6 +14,7 @@ import type {
   MergeScenes,
   ModelBranch,
   ProjectState,
+  PullOutcome,
   Result,
   SceneOpening,
   SceneSlab,
@@ -86,7 +87,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // (#368), its 3D views likewise (#379); the Comment Threads without the keys and times of
     // their entries (#383), in the merge too (#395); the floor plan of a view on a branch as a
     // project state holds it (#385); the Compare Mode without the ID of its commit (#386); the
-    // calls to the Remote with the Model Branches, the Remote as it is (#405).
+    // calls to the Remote with the Model Branches, the Remote as it is (#405), Pull with what
+    // it did in the view of its answer (#406).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
@@ -101,6 +103,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               call === "deleteBranch" ||
               REMOTE_CALLS.includes(call)
             ? branchesView(data as ModelBranch[])
+            : call === "pullRemote"
+              ? pullView(data as PullOutcome)
             : call === "history"
               ? historyView(data as HistoryCommit[])
               : call === "switchBranch" || call === "mergeFinish"
@@ -375,6 +379,21 @@ function compareSceneView({
 
 /** The calls to the Remote that answer with the Model Branches (#405). */
 const REMOTE_CALLS: readonly string[] = ["connectRemote", "fetchRemote", "pushRemote"];
+
+/**
+ * What a Pull did as the Golden Files hold it (#406): the Model Branches, the state of the
+ * project or the merge, each in its view.
+ */
+function pullView(pulled: PullOutcome): unknown {
+  switch (pulled.kind) {
+    case "upToDate":
+      return { kind: pulled.kind, branches: branchesView(pulled.branches) };
+    case "fastForwarded":
+      return { kind: pulled.kind, project: stateView(pulled.project) };
+    case "merging":
+      return { kind: pulled.kind, merge: withoutEntryKeys(pulled.merge) };
+  }
+}
 
 /**
  * The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID,

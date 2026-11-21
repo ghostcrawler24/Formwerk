@@ -1,9 +1,10 @@
-//! The Remote of the open project (#405): connecting it with an empty repository, Push and
-//! Fetch. Version control talks to the Remote; it may take seconds over a slow network, so
-//! these operations run as free functions over the orchestrator's mutex, like an AI order
-//! (ADR 0008): they lock it only to take the project folder and the version control, and
-//! talk to the Remote and read the branches after it outside the lock, so the user goes on
-//! drawing meanwhile. None of them changes the project folder or its Working Changes.
+//! The Remote of the open project (#405): connecting it with an empty repository, Push,
+//! Fetch and Pull (#406). Version control talks to the Remote; it may take seconds over a slow
+//! network, so these operations run as free functions over the orchestrator's mutex, like an
+//! AI order (ADR 0008): they lock it only to take the project folder and the version control,
+//! and talk to the Remote and read the branches after it outside the lock, so the user goes on
+//! drawing meanwhile. None of them changes the project folder or its Working Changes, except
+//! Pull, which takes the lock again to fast-forward or to start the merge.
 //! Cloning a project from a Remote (#407) goes the same way, into a folder that is no
 //! project yet.
 
@@ -13,9 +14,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde::Serialize;
 use version_control::{VersionControl, VersionControlError};
 
+use crate::ai::Lapse;
 use crate::branches::model_branches;
 use crate::model_commit::version_control_error;
-use crate::{ModelBranch, Orchestrator, OrchestratorError, ProjectState};
+use crate::{MergeState, ModelBranch, Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
 
 /// The Remote of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -163,6 +165,141 @@ fn remove_clone(folder: &Path, folder_existed: bool) {
     }
 }
 
+/// What a Pull did (#406).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PullOutcome {
+    /// The branch has every commit of its Upstream already; nothing changed. The Model
+    /// Branches after the Fetch.
+    UpToDate { branches: Vec<ModelBranch> },
+    /// The branch had no commit of its own: it moved forward to its Upstream, and the project
+    /// was loaded again from there as after a switch of branch.
+    FastForwarded { project: ProjectState },
+    /// Both the branch and its Upstream have commits of their own: the merge of the Upstream
+    /// into the branch runs, as one started from the branches.
+    Merging { merge: MergeState },
+}
+
+/// Pull: fetches the commits of the Remote and brings those of the Upstream into the current
+/// branch. Without new ones there is nothing to do; without commits of its own the branch
+/// fast-forwards, and the project loads again as after a switch of branch (the Undo Steps are
+/// empty, an open AI Change Set lapses with „Branch gewechselt“); otherwise the merge per
+/// component of the Upstream (e.g. `origin/main`) into the branch starts (ADR 0016), whose
+/// merge commit is „Pull von origin/main“.
+///
+/// Working Changes block it as they block a merge, unless `choice` says what to do with them
+/// first, as on a switch of branch: Model Commit or „Verwerfen“; the files Formwerk writes
+/// itself block nothing (#402). Without an Upstream the branch has nothing to pull from. The
+/// Fetch runs outside the lock; if the project or its branch changed meanwhile, or Working
+/// Changes came up, nothing is pulled.
+pub fn pull_remote(
+    orchestrator: &Mutex<Orchestrator>,
+    choice: Option<SwitchChoice>,
+) -> Result<PullOutcome, OrchestratorError> {
+    let (folder, version_control, branch) = {
+        let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
+        let folder = orchestrator
+            .current_project()?
+            .snapshot
+            .root()
+            .to_path_buf();
+        let version_control = Arc::clone(&orchestrator.version_control);
+        let branch = current_branch(version_control.as_ref(), &folder)?;
+        orchestrator.pullable(&folder, &branch)?;
+        if orchestrator.settle_working_changes(&folder, choice)? {
+            return Err(pull_blocked());
+        }
+        (folder, version_control, branch)
+    };
+    version_control
+        .fetch(&folder, None)
+        .map_err(version_control_error)?;
+    orchestrator
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .finish_pull(&folder, &branch)
+}
+
+impl Orchestrator {
+    /// Refuses a Pull of `branch` while a merge runs, without a Remote or an Upstream.
+    fn pullable(&self, folder: &Path, branch: &str) -> Result<(), OrchestratorError> {
+        if self.merge.is_some() {
+            return Err(OrchestratorError::Merge {
+                message: "Es läuft schon ein Merge.".to_string(),
+            });
+        }
+        let vc = &self.version_control;
+        if vc
+            .remote_address(folder)
+            .map_err(version_control_error)?
+            .is_none()
+        {
+            return Err(version_control_error(VersionControlError::NoRemote));
+        }
+        match vc.upstream(folder, branch).map_err(version_control_error)? {
+            Some(_) => Ok(()),
+            None => Err(no_upstream(branch)),
+        }
+    }
+
+    /// After the Fetch of a Pull of `branch` in `folder`, under the lock again: nothing to do,
+    /// fast-forward or start the merge of the Upstream.
+    fn finish_pull(
+        &mut self,
+        folder: &Path,
+        branch: &str,
+    ) -> Result<PullOutcome, OrchestratorError> {
+        let vc = Arc::clone(&self.version_control);
+        if self.current_project()?.snapshot.root() != folder
+            || vc
+                .current_branch(folder)
+                .map_err(version_control_error)?
+                .as_deref()
+                != Some(branch)
+        {
+            return Err(OrchestratorError::VersionControl {
+                message: "Der Pull wurde nicht abgeschlossen: Projekt oder Branch haben sich währenddessen geändert.".to_string(),
+            });
+        }
+        // A merge may have started meanwhile.
+        self.pullable(folder, branch)?;
+        let upstream = vc
+            .upstream(folder, branch)
+            .map_err(version_control_error)?
+            .ok_or_else(|| no_upstream(branch))?;
+        if upstream.behind == 0 {
+            return Ok(PullOutcome::UpToDate {
+                branches: model_branches(vc.as_ref(), folder)?,
+            });
+        }
+        if self.has_blocking_working_changes(folder)? {
+            return Err(pull_blocked());
+        }
+        let upstream_commit = vc
+            .upstream_commit(folder, branch)
+            .map_err(version_control_error)?
+            .ok_or_else(|| no_upstream(branch))?;
+        if upstream.ahead == 0 {
+            vc.fast_forward(folder, &upstream_commit)
+                .map_err(version_control_error)?;
+            self.leave_ai_state(Lapse::BranchSwitched);
+            return Ok(PullOutcome::FastForwarded {
+                project: self.reload_after_checkout()?,
+            });
+        }
+        let head = vc.head_commit(folder).map_err(version_control_error)?;
+        Ok(PullOutcome::Merging {
+            merge: self.start_merge(
+                folder,
+                &upstream.name,
+                Some(upstream_commit),
+                branch.to_string(),
+                head,
+            )?,
+        })
+    }
+}
+
 /// The folder of the open project and the version control, taken under the lock.
 fn remote_start(
     orchestrator: &Mutex<Orchestrator>,
@@ -181,13 +318,36 @@ fn push_current_branch(
     version_control: &dyn VersionControl,
     folder: &Path,
 ) -> Result<(), OrchestratorError> {
-    let branch = version_control
+    let branch = current_branch(version_control, folder)?;
+    version_control
+        .push(folder, &branch, None)
+        .map_err(version_control_error)
+}
+
+/// The current branch of the project folder `folder`.
+fn current_branch(
+    version_control: &dyn VersionControl,
+    folder: &Path,
+) -> Result<String, OrchestratorError> {
+    version_control
         .current_branch(folder)
         .map_err(version_control_error)?
         .ok_or_else(|| OrchestratorError::VersionControl {
             message: "Das Projekt ist auf keinem Branch.".to_string(),
-        })?;
-    version_control
-        .push(folder, &branch, None)
-        .map_err(version_control_error)
+        })
+}
+
+fn no_upstream(branch: &str) -> OrchestratorError {
+    version_control_error(VersionControlError::NoUpstream {
+        branch: branch.to_string(),
+    })
+}
+
+/// Working Changes block a Pull as they block a merge.
+fn pull_blocked() -> OrchestratorError {
+    OrchestratorError::Merge {
+        message:
+            "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen."
+                .to_string(),
+    }
 }

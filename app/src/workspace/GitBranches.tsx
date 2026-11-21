@@ -538,6 +538,13 @@ function BranchList({
   );
 }
 
+/** What {@link SwitchChangesDialog} asks, what it warns of and what its button „Verwerfen …“ says. */
+export interface ChangesQuestion {
+  readonly question: string;
+  readonly warning: string;
+  readonly discard: string;
+}
+
 /**
  * The dialog {@link SWITCH_CHANGES_DIALOG} before a switch to `branch` that Working Changes
  * block (#361): „Erst committen…“ (`onCommit`: the dialog gives way to „Model Commit“, which
@@ -545,18 +552,24 @@ function BranchList({
  * „Abbrechen“. The second question has „Verwerfen“ (`onDiscard` switches and drops the
  * changes; it answers with the core's message if that did not work, which stays in the
  * dialog) and „Zurück“. Registered under another id `dialog`, it asks the same before „Branch
- * hier anlegen“ (#354).
+ * hier anlegen“ (#354), with other `texts` before a Pull (#406).
  */
 export function SwitchChangesDialog({
   branch,
   onCommit,
   onDiscard,
   dialog = SWITCH_CHANGES_DIALOG,
+  texts = {
+    question: `Zu „${branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.`,
+    warning: `Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich verwerfen und zu „${branch}“ wechseln?`,
+    discard: "Verwerfen und wechseln",
+  },
 }: {
   branch: string;
   onCommit: () => void;
   onDiscard: () => Promise<string | null>;
   dialog?: string;
+  texts?: ChangesQuestion;
 }) {
   const contract = useLayoutContract();
   const [confirming, setConfirming] = useState(false);
@@ -580,16 +593,7 @@ export function SwitchChangesDialog({
 
   return (
     <div className="dialog-ask">
-      {confirming ? (
-        <p>
-          Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich
-          verwerfen und zu „{branch}“ wechseln?
-        </p>
-      ) : (
-        <p>
-          Zu „{branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.
-        </p>
-      )}
+      <p>{confirming ? texts.warning : texts.question}</p>
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
           {refusal}
@@ -616,7 +620,7 @@ export function SwitchChangesDialog({
               Erst committen…
             </button>
             <button type="button" className="btn" onClick={() => setConfirming(true)}>
-              Verwerfen und wechseln
+              {texts.discard}
             </button>
             <button
               type="button"

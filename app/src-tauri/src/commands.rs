@@ -7,7 +7,7 @@
 //! into an [`ErrorMessage`]; they come from the macro `backend_commands!`, one line each.
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
-//! „Mit Remote verbinden“, Fetch and Push in [`crate::remote_commands`].
+//! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`].
 //! [`all`] lists every command, in the order of the bindings.
 
 use std::path::PathBuf;
@@ -394,6 +394,7 @@ backend_commands! {
     use remote_commands::fetch_remote;
     use remote_commands::push_remote;
     use remote_commands::clone_project;
+    use remote_commands::pull_remote;
 
     /// „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
     /// one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs

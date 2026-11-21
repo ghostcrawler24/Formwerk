@@ -594,6 +594,22 @@ async cloneProject(address: string, folder: string) : Promise<Result<ProjectStat
 }
 },
 /**
+ * Pull (#406): fetches the commits of the Remote and brings those of the Upstream into the
+ * current branch: `upToDate` without new ones, `fastForwarded` with the project loaded anew
+ * as after a switch of branch (no commits of its own), otherwise `merging` with the merge of
+ * the Upstream (e.g. `origin/main`) into the branch, which finishes with the merge commit
+ * „Pull von origin/main“. Working Changes block it as they block a merge, unless `choice`
+ * says what to do with them first, as on a switch of branch.
+ */
+async pullRemote(choice: SwitchChoice | null) : Promise<Result<PullOutcome, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("pull_remote", { choice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
  * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
  * already, a branch without a commit the current one lacks („nichts zu mergen“) and two
@@ -4061,6 +4077,25 @@ height: number }
  * decimals. Stored is always m, m², m³ and degrees.
  */
 export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
+/**
+ * What a Pull did (#406).
+ */
+export type PullOutcome = 
+/**
+ * The branch has every commit of its Upstream already; nothing changed. The Model
+ * Branches after the Fetch.
+ */
+{ kind: "upToDate"; branches: ModelBranch[] } | 
+/**
+ * The branch had no commit of its own: it moved forward to its Upstream, and the project
+ * was loaded again from there as after a switch of branch.
+ */
+{ kind: "fastForwarded"; project: ProjectState } | 
+/**
+ * Both the branch and its Upstream have commits of their own: the merge of the Upstream
+ * into the branch runs, as one started from the branches.
+ */
+{ kind: "merging"; merge: MergeState }
 /**
  * A recently used project.
  */

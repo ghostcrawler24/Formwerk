@@ -7,18 +7,21 @@
 //! repository.
 
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use ai_provider::ScriptedProvider;
+use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
-    BranchUpstream, ModelBranch, Orchestrator, ProjectRemote, connect_remote, fetch_remote,
-    push_remote,
+    BranchUpstream, MergeAnswer, ModelBranch, Orchestrator, ParameterSetting, ProjectRemote,
+    PullOutcome, SwitchChoice, connect_remote, fetch_remote, pull_remote, push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
+use project_kernel::{ProvenanceDecision, load_project};
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    set_test_author, wall_from,
+    ProjectFixture, UserDataFolder, assert_accepted, folder_contents,
+    hide_machine_git_configuration, set_test_author, wall_from, walls_on,
 };
 
 #[test]
@@ -229,20 +232,300 @@ fn connecting_before_the_first_model_commit_sets_origin_and_pushes_nothing() {
     assert_eq!(remote_commit(&remote, "main"), None);
 }
 
+#[test]
+fn pull_without_own_commits_fast_forwards_and_loads_the_new_state_as_after_a_switch() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    let theirs = commit_on_a_second_computer(&user_data, &remote);
+    let storey = orchestrator
+        .lock()
+        .unwrap()
+        .project_state()
+        .unwrap()
+        .storeys[0]
+        .id
+        .clone();
+    assert!(
+        !orchestrator
+            .lock()
+            .unwrap()
+            .project_state()
+            .unwrap()
+            .undo_steps
+            .is_empty()
+    );
+
+    let pulled = pull_remote(&orchestrator, None).unwrap();
+
+    let PullOutcome::FastForwarded { project } = pulled else {
+        panic!("no fast-forward: {pulled:?}");
+    };
+    assert_eq!(walls_on(&project, &storey), ["wall-001", "wall-002"]);
+    assert_eq!(project.undo_steps, Vec::<String>::new());
+    let orchestrator = orchestrator.lock().unwrap();
+    assert_eq!(orchestrator.project_state().unwrap(), project);
+    assert_eq!(
+        orchestrator.branches().unwrap(),
+        [branch_with_upstream("main", &theirs, "origin/main", 0, 0)]
+    );
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+    let history = orchestrator.history(0, 10).unwrap();
+    assert_eq!(history.len(), 2, "no merge commit");
+    assert_eq!(history[0].id, theirs);
+    assert_eq!(history[0].branches, ["main"]);
+}
+
+/// Both computers changed the height of wall-001 (ADR 0016): Pull starts the merge per
+/// component with `origin/main` as the incoming state; its finish makes the merge commit
+/// „Pull von origin/main“ with its Provenance file, which Push sends next.
+#[test]
+fn pull_with_commits_on_both_sides_merges_the_upstream_into_the_branch_up_to_the_merge_commit() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    let theirs = on_a_second_computer(&user_data, &remote, "Wand von Max höher", |max| {
+        set_wall_height(max, 3.2);
+    });
+    set_wall_height(&orchestrator, 3.0);
+    orchestrator
+        .lock()
+        .unwrap()
+        .model_commit("Wand höher", "")
+        .unwrap();
+    let mine = head(&orchestrator);
+
+    let pulled = pull_remote(&orchestrator, None).unwrap();
+
+    let PullOutcome::Merging { merge } = pulled else {
+        panic!("no merge: {pulled:?}");
+    };
+    assert_eq!(
+        (merge.source.as_str(), merge.target.as_str()),
+        ("origin/main", "main")
+    );
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    orchestrator
+        .merge_answer("chg:wall-001|parameters.height", MergeAnswer::Incoming)
+        .unwrap();
+    let state = orchestrator.merge_finish().unwrap();
+
+    assert_eq!(state.scenes[0].walls[0].height, 3.2);
+    let repository = Repository::open(folder.path()).unwrap();
+    let merge_commit = repository.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(
+        merge_commit.message(),
+        Some("Pull von origin/main\n\n- wall-001 parameters.height: wie origin/main\n")
+    );
+    assert_eq!(
+        merge_commit
+            .parent_ids()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>(),
+        [mine, theirs]
+    );
+    let provenance: Vec<_> = folder_contents(folder.path())
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("provenance/merge/"))
+        .collect();
+    assert_eq!(provenance.len(), 1, "one Provenance file of the merge");
+    let provenance: serde_json::Value = serde_json::from_slice(&provenance[0].1).unwrap();
+    assert_eq!(provenance["source"], "origin/main");
+    assert_eq!(
+        orchestrator.branches().unwrap()[0].upstream,
+        Some(upstream("origin/main", 2, 0)),
+        "the own commit and the merge commit wait for Push"
+    );
+}
+
+/// An open AI Change Set lapses on a fast-forward as on a switch of branch.
+#[test]
+fn an_open_ai_change_set_lapses_on_a_fast_forward_with_branch_gewechselt() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    commit_on_a_second_computer(&user_data, &remote);
+    let orchestrator = with_an_open_ai_change_set(orchestrator);
+
+    let pulled = pull_remote(&orchestrator, None).unwrap();
+
+    assert!(
+        matches!(pulled, PullOutcome::FastForwarded { .. }),
+        "{pulled:?}"
+    );
+    assert!(orchestrator.lock().unwrap().ai_open_set().is_none());
+    let project = load_project(folder.path()).unwrap();
+    let [log] = project.provenance_logs() else {
+        panic!("one Provenance Log: {:?}", project.provenance_logs());
+    };
+    let entry = &log.entries()[0].result.entries[0];
+    assert_eq!(entry.decision, ProvenanceDecision::Rejected);
+    assert_eq!(
+        entry.message.as_deref(),
+        Some("verfallen: Branch gewechselt")
+    );
+}
+
+/// Working Changes block a Pull as they block a merge; with „Verwerfen“ it goes on.
+#[test]
+fn working_changes_block_a_pull_until_they_are_discarded() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    let mine = head(&orchestrator);
+    let theirs = commit_on_a_second_computer(&user_data, &remote);
+    add_wall(&orchestrator, [0.0, 4.0], [4.0, 4.0]);
+
+    let refused = pull_remote(&orchestrator, None).unwrap_err();
+
+    assert_eq!(
+        refused.to_string(),
+        "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen."
+    );
+    assert_eq!(head(&orchestrator), mine);
+    assert_eq!(
+        orchestrator
+            .lock()
+            .unwrap()
+            .working_changes()
+            .unwrap()
+            .entries
+            .len(),
+        1
+    );
+
+    let pulled = pull_remote(&orchestrator, Some(SwitchChoice::Discard)).unwrap();
+
+    assert!(
+        matches!(pulled, PullOutcome::FastForwarded { .. }),
+        "{pulled:?}"
+    );
+    assert_eq!(head(&orchestrator), theirs);
+    assert!(
+        orchestrator
+            .lock()
+            .unwrap()
+            .working_changes()
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+}
+
+/// #402: alone, the files Formwerk writes itself block no Pull either.
+#[test]
+fn files_formwerk_writes_itself_alone_block_no_pull() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    let theirs = commit_on_a_second_computer(&user_data, &remote);
+    std::fs::write(
+        folder.path().join("AGENTS.md"),
+        "<!-- Erzeugt von Formwerk, nicht von Hand ändern. -->\n",
+    )
+    .unwrap();
+
+    let pulled = pull_remote(&orchestrator, None).unwrap();
+
+    assert!(
+        matches!(pulled, PullOutcome::FastForwarded { .. }),
+        "{pulled:?}"
+    );
+    assert_eq!(head(&orchestrator), theirs);
+}
+
+#[test]
+fn pull_without_new_commits_has_nothing_to_do() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    let commit = head(&orchestrator);
+    let state = orchestrator.lock().unwrap().project_state().unwrap();
+
+    let pulled = pull_remote(&orchestrator, None).unwrap();
+
+    assert_eq!(
+        pulled,
+        PullOutcome::UpToDate {
+            branches: vec![branch_with_upstream("main", &commit, "origin/main", 0, 0)]
+        }
+    );
+    assert_eq!(orchestrator.lock().unwrap().project_state().unwrap(), state);
+}
+
+#[test]
+fn a_branch_without_upstream_or_a_project_without_remote_has_nothing_to_pull_from() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+
+    assert_eq!(
+        pull_remote(&orchestrator, None).unwrap_err().to_string(),
+        "Das Projekt ist mit keinem Remote verbunden."
+    );
+
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    orchestrator
+        .lock()
+        .unwrap()
+        .create_branch("variante")
+        .unwrap();
+
+    assert_eq!(
+        pull_remote(&orchestrator, None).unwrap_err().to_string(),
+        "Den Branch „variante“ gibt es auf GitHub noch nicht: Erst Push, dann Pull."
+    );
+}
+
 /// A second computer: clones `remote` into a new folder, opens it, adds a wall, makes a Model
 /// Commit and pushes it. Returns the ID of that commit.
 fn commit_on_a_second_computer(user_data: &UserDataFolder, remote: &ProjectFixture) -> String {
+    on_a_second_computer(user_data, remote, "Wand von Max", |max| {
+        add_wall(max, [10.0, 0.0], [14.0, 0.0]);
+    })
+}
+
+/// A second computer: clones `remote` into a new folder, opens it, makes `change`, a Model
+/// Commit `title` and pushes it. Returns the ID of that commit.
+fn on_a_second_computer(
+    user_data: &UserDataFolder,
+    remote: &ProjectFixture,
+    title: &str,
+    change: impl FnOnce(&Mutex<Orchestrator>),
+) -> String {
     let folder = ProjectFixture::empty_folder("Zweiter Rechner");
     Repository::clone(&address(remote), folder.path()).unwrap();
     set_test_author(folder.path());
     let mut orchestrator = support::orchestrator(user_data);
     orchestrator.open_project(folder.path()).unwrap();
     let orchestrator = Mutex::new(orchestrator);
-    add_wall(&orchestrator, [10.0, 0.0], [14.0, 0.0]);
+    change(&orchestrator);
     orchestrator
         .lock()
         .unwrap()
-        .model_commit("Wand von Max", "")
+        .model_commit(title, "")
         .unwrap();
     push_remote(&orchestrator).unwrap();
     head(&orchestrator)
@@ -272,6 +555,65 @@ fn add_wall(orchestrator: &Mutex<Orchestrator>, start: [f64; 2], end: [f64; 2]) 
             .lock()
             .unwrap()
             .create_wall(&wall_from(start, end))
+            .unwrap(),
+    );
+}
+
+/// The orchestrator with an open AI Change Set of a fake AI that proposes a wall from (0, 6)
+/// to (4, 6) on the first Storey.
+fn with_an_open_ai_change_set(orchestrator: Mutex<Orchestrator>) -> Mutex<Orchestrator> {
+    let storey = orchestrator
+        .lock()
+        .unwrap()
+        .project_state()
+        .unwrap()
+        .storeys[0]
+        .id
+        .clone();
+    let propose_wall = format!(
+        r#"{{ "name": "propose_change", "arguments": {{ "change": {{
+            "type": "createWall", "baseStorey": "{storey}",
+            "start": [0, 6], "end": [4, 6],
+            "parameters": [
+                {{ "key": "height", "value": 2.8 }},
+                {{ "key": "thickness", "value": 0.24 }}
+            ]
+        }} }} }}"#
+    );
+    orchestrator.lock().unwrap().add_ai_provider(
+        "fake",
+        "Fake",
+        Arc::new(
+            ScriptedProvider::from_json(&format!(
+                r#"[ {{ "toolCalls": [{propose_wall}] }}, {{ "text": "Fertig." }} ]"#
+            ))
+            .unwrap(),
+        ),
+    );
+    let end = run_ai_order(
+        &orchestrator,
+        &AiOrder {
+            text: "Lege eine Wand an".to_string(),
+            mode: AiMode::Approval,
+            provider: None,
+            model: Some("modell-x".to_string()),
+        },
+        &AiCancel::new(),
+    );
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    assert!(orchestrator.lock().unwrap().ai_open_set().is_some());
+    orchestrator
+}
+
+fn set_wall_height(orchestrator: &Mutex<Orchestrator>, height: f64) {
+    assert_accepted(
+        &orchestrator
+            .lock()
+            .unwrap()
+            .change_object_parameters(
+                &["wall-001".to_string()],
+                &[ParameterSetting::number("height", height)],
+            )
             .unwrap(),
     );
 }

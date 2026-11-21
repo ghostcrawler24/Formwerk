@@ -1,7 +1,7 @@
 //! Commands of the Remote (#405) with logic of their own, written by hand: „Mit Remote
-//! verbinden“, Fetch, Push and „Von GitHub öffnen“ (#407) talk to the Remote outside the
+//! verbinden“, Fetch, Push, Pull (#406) and „Von GitHub öffnen“ (#407) talk to the Remote outside the
 //! orchestrator's lock ([`connect_remote`], [`fetch_remote`], [`push_remote`],
-//! [`clone_project`], ADR 0008), on a thread of their own, so the other commands go on
+//! [`pull_remote`], [`clone_project`], ADR 0008), on a thread of their own, so the other commands go on
 //! meanwhile. Like [`crate::commands`], they hold no logic worth testing: that lies at the
 //! orchestrator's seam (ADR 0001, Seam B).
 
@@ -9,7 +9,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use application_orchestrator::{
-    ErrorMessage, ModelBranch, Orchestrator, OrchestratorError, ProjectState,
+    ErrorMessage, ModelBranch, Orchestrator, OrchestratorError, ProjectState, PullOutcome,
+    SwitchChoice,
 };
 use tauri::{AppHandle, Manager};
 
@@ -62,6 +63,24 @@ pub async fn clone_project(
 ) -> Result<ProjectState, ErrorMessage> {
     off_the_lock(app, move |orchestrator| {
         application_orchestrator::clone_project(orchestrator, &address, &folder)
+    })
+    .await
+}
+
+/// Pull (#406): fetches the commits of the Remote and brings those of the Upstream into the
+/// current branch: `upToDate` without new ones, `fastForwarded` with the project loaded anew
+/// as after a switch of branch (no commits of its own), otherwise `merging` with the merge of
+/// the Upstream (e.g. `origin/main`) into the branch, which finishes with the merge commit
+/// „Pull von origin/main“. Working Changes block it as they block a merge, unless `choice`
+/// says what to do with them first, as on a switch of branch.
+#[tauri::command]
+#[specta::specta]
+pub async fn pull_remote(
+    app: AppHandle,
+    choice: Option<SwitchChoice>,
+) -> Result<PullOutcome, ErrorMessage> {
+    off_the_lock(app, move |orchestrator| {
+        application_orchestrator::pull_remote(orchestrator, choice)
     })
     .await
 }

@@ -665,6 +665,75 @@ impl VersionControl for GitVersionControl {
             behind,
         }))
     }
+
+    fn upstream_commit(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<Option<String>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Ok(None);
+        };
+        match branch.upstream() {
+            Ok(upstream) => Ok(Some(
+                upstream
+                    .get()
+                    .peel_to_commit()
+                    .map_err(failed)?
+                    .id()
+                    .to_string(),
+            )),
+            Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+            Err(error) => Err(failed(error)),
+        }
+    }
+
+    fn fast_forward(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+    ) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let target = Oid::from_str(commit_id)
+            .and_then(|id| repository.find_commit(id))
+            .map_err(failed)?;
+        let current = head_commit(&repository).map_err(failed)?;
+        let refused = |message: &str| VersionControlError::Branch {
+            folder: project_folder.to_path_buf(),
+            message: message.to_string(),
+        };
+        let Some(current) = current else {
+            return Err(refused("Der Branch hat noch keinen Commit."));
+        };
+        if current.id() == target.id() {
+            return Ok(());
+        }
+        if !repository
+            .graph_descendant_of(target.id(), current.id())
+            .map_err(failed)?
+        {
+            return Err(refused(&format!(
+                "Der Commit {commit_id} folgt nicht auf den letzten Commit des Branch."
+            )));
+        }
+        // Safe, as on a switch: a changed file the commit changes too stops it before
+        // anything is written; new files and `.cache/` stay.
+        repository
+            .checkout_tree(
+                target.as_object(),
+                Some(CheckoutBuilder::new().safe().disable_filters(true)),
+            )
+            .map_err(failed)?;
+        // `head()` resolves to the current branch, which moves forward.
+        repository
+            .head()
+            .and_then(|mut head| head.set_target(target.id(), "fast-forward"))
+            .map(drop)
+            .map_err(failed)
+    }
 }
 
 /// Makes the local branch `name` from the remote-tracking branch `origin/<name>` with that as

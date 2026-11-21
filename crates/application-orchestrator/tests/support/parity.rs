@@ -24,7 +24,7 @@ use std::sync::Mutex;
 use application_orchestrator::{
     ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
     MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator,
-    ProjectState, connect_remote, fetch_remote, push_remote,
+    ProjectState, PullOutcome, connect_remote, fetch_remote, pull_remote, push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
 use serde::de::DeserializeOwned;
@@ -126,6 +126,27 @@ fn play_remote(
         }
         "fetchRemote" => fetch_remote(orchestrator),
         "pushRemote" => push_remote(orchestrator),
+        // Pull (#406) answers with what it did: the Model Branches, the state of the project
+        // or the merge, each in its view.
+        "pullRemote" => {
+            return Some(
+                pull_remote(orchestrator, arg(args, 0))
+                    .map(|pulled| match pulled {
+                        PullOutcome::UpToDate { branches } => {
+                            json!({ "kind": "upToDate", "branches": branches_view(&branches) })
+                        }
+                        PullOutcome::FastForwarded { project } => {
+                            json!({ "kind": "fastForwarded", "project": state_view(&project) })
+                        }
+                        PullOutcome::Merging { merge } => {
+                            let mut merge = serde_json::to_value(merge).expect("a merge is JSON");
+                            without_entry_keys(&mut merge);
+                            json!({ "kind": "merging", "merge": merge })
+                        }
+                    })
+                    .map_err(ErrorMessage::from),
+            );
+        }
         "remote" => {
             return Some(
                 orchestrator

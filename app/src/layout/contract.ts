@@ -372,6 +372,8 @@ export type ActionIcon =
   // Fetch and Push in the same head (#405).
   | "fetch"
   | "push"
+  // Pull in the same head (#406).
+  | "pull"
   // The panel *Kommentare* (#383).
   | "comments"
   // The panel *Notizblock* and its button *Neue Notiz* (#384).

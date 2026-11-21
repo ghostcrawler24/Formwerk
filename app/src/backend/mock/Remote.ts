@@ -20,6 +20,15 @@ export const PUSH_NOT_FAST_FORWARD = "Auf GitHub gibt es neuere Commits. Erst Pu
 export const REMOTE_NOT_EMPTY =
   "Das Repository ist nicht leer. Wähle ein leeres oder lege ein neues an.";
 
+/** The core's message for Pull of a branch without an Upstream (#406). */
+export function noUpstream(branch: string): string {
+  return `Den Branch „${branch}“ gibt es auf GitHub noch nicht: Erst Push, dann Pull.`;
+}
+
+/** The core's message when Working Changes block a Pull (#406). */
+export const PULL_BLOCKED =
+  "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
+
 /** The name of the Remote, as in the core. */
 export const REMOTE_NAME = "origin";
 

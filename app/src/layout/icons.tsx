@@ -393,6 +393,8 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   ),
   // Push (#405): an arrow up out of the tray of the project.
   push: <path d="M9 12V2.5M5.5 6 9 2.5 12.5 6M3 11v4.5h12V11" strokeLinejoin="round" />,
+  // Pull (#406): an arrow down into the tray of the project.
+  pull: <path d="M9 2.5V12M5.5 8.5 9 12l3.5-3.5M3 11v4.5h12V11" strokeLinejoin="round" />,
   // Two speech bubbles, one answering the other (Kommentare, #383).
   comments: (
     <path

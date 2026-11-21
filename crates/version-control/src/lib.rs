@@ -211,6 +211,26 @@ pub trait VersionControl {
         project_folder: &Path,
         name: &str,
     ) -> Result<Option<Upstream>, VersionControlError>;
+
+    /// ID of the last commit of the Upstream of the local branch `name` (#406), e.g. of
+    /// `origin/main`, as of the last Fetch or Push; `None` if the branch has no Upstream.
+    fn upstream_commit(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<Option<String>, VersionControlError>;
+
+    /// Moves the current branch forward to the commit `commit_id`, which comes after its last
+    /// one (for Git a fast-forward, e.g. to its Upstream on Pull, #406), and writes the state
+    /// of that commit into the project folder as [`VersionControl::switch_branch`] does: files
+    /// that `.gitignore` excludes and new files stay. A changed file the commit changes too
+    /// blocks it; nothing is changed then. A commit that does not come after the last one is
+    /// refused.
+    fn fast_forward(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+    ) -> Result<(), VersionControlError>;
 }
 
 /// What a Remote is accessed with (#405), handed to each call and kept by none: for GitHub
@@ -436,6 +456,11 @@ pub enum VersionControlError {
     },
     /// A project is connected only with an empty repository; nothing was set.
     RemoteNotEmpty,
+    /// The branch has no Upstream to pull from (#406): it was never pushed.
+    NoUpstream {
+        /// The branch, e.g. `main`.
+        branch: String,
+    },
     /// Sending to or fetching from the Remote failed for another reason.
     Remote {
         /// What went wrong, as the implementation reports it.
@@ -506,6 +531,10 @@ impl fmt::Display for VersionControlError {
             }
             Self::RemoteNotEmpty => formatter.write_str(
                 "Das Repository ist nicht leer. Wähle ein leeres oder lege ein neues an.",
+            ),
+            Self::NoUpstream { branch } => write!(
+                formatter,
+                "Den Branch „{branch}“ gibt es auf GitHub noch nicht: Erst Push, dann Pull."
             ),
             Self::Remote { message } => {
                 write!(

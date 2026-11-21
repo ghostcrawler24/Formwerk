@@ -285,6 +285,29 @@ impl Orchestrator {
         Ok(!changed.iter().all(comes_along))
     }
 
+    /// Before a Pull (#406): what to do with the Working Changes that would block it, as on a
+    /// switch ([`Orchestrator::switch_branch`]): `Commit` makes a Model Commit first, `Discard`
+    /// puts the folder back to the last commit (new Provenance Logs stay). Returns whether
+    /// Working Changes still block, which they do without `choice`.
+    pub(crate) fn settle_working_changes(
+        &self,
+        folder: &Path,
+        choice: Option<SwitchChoice>,
+    ) -> Result<bool, OrchestratorError> {
+        let changed = self.changed_files_beyond_formwerks_own(folder)?;
+        if changed.iter().all(comes_along) {
+            return Ok(false);
+        }
+        match choice {
+            None => return Ok(true),
+            Some(SwitchChoice::Commit { title, description }) => {
+                self.model_commit(&title, &description)?;
+            }
+            Some(SwitchChoice::Discard) => self.discard_working_changes(folder, &changed)?,
+        }
+        Ok(false)
+    }
+
     /// The changed files of the project folder (#402). If beside the new Provenance Logs
     /// only files Formwerk writes itself changed ([`written_by_formwerk`]), they carry no
     /// Working Change the panel shows: they go back to the last commit first, so that they

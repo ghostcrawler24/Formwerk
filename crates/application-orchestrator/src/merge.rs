@@ -241,17 +241,32 @@ impl Orchestrator {
                 name: source.to_string(),
             })
         })?;
+        let target_commit = commit_of(&target).flatten();
+        self.start_merge(&folder, source, source_commit, target, target_commit)
+    }
+
+    /// Starts the merge of `source` at the commit `source_commit` into the current branch
+    /// `target` at `target_commit`, after the checks of [`Orchestrator::merge_start`]: also
+    /// for a Pull (#406), whose `source` is the Upstream, e.g. `origin/main`.
+    pub(crate) fn start_merge(
+        &mut self,
+        folder: &std::path::Path,
+        source: &str,
+        source_commit: Option<String>,
+        target: String,
+        target_commit: Option<String>,
+    ) -> Result<MergeState, OrchestratorError> {
+        let vc = &self.version_control;
         let nothing_to_merge = || {
             merge_error(&format!(
                 "Es gibt nichts zu mergen: „{source}“ hat keinen Commit, der nicht schon in „{target}“ ist."
             ))
         };
-        let (Some(source_commit), Some(Some(target_commit))) = (source_commit, commit_of(&target))
-        else {
+        let (Some(source_commit), Some(target_commit)) = (source_commit, target_commit) else {
             return Err(nothing_to_merge());
         };
         let base_commit = vc
-            .merge_base(&folder, &target_commit, &source_commit)
+            .merge_base(folder, &target_commit, &source_commit)
             .map_err(version_control_error)?
             .ok_or_else(|| {
                 merge_error(&format!(
@@ -261,17 +276,17 @@ impl Orchestrator {
         if base_commit == source_commit {
             return Err(nothing_to_merge());
         }
-        let base = self.commit_state(&folder, &base_commit)?;
-        let incoming = self.commit_state(&folder, &source_commit)?;
+        let base = self.commit_state(folder, &base_commit)?;
+        let incoming = self.commit_state(folder, &source_commit)?;
         let target_state =
-            project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
+            project_kernel::load_project(folder).map_err(|error| kernel_error(folder, error))?;
         // The files that are no Project Records go per file (#370).
         let other_files = |root: &std::path::Path| {
             load_other_files(root).map_err(|error| kernel_error(root, error))
         };
         let files = [
             other_files(base.root())?,
-            other_files(&folder)?,
+            other_files(folder)?,
             other_files(incoming.root())?,
         ];
         self.merge = Some(
@@ -338,7 +353,8 @@ impl Orchestrator {
     }
 
     /// „Merge abschließen“: writes the result into the project folder, makes the merge commit
-    /// „Merge <Quelle> in <Ziel>“ with both branches as parents and loads the project again:
+    /// „Merge <Quelle> in <Ziel>“ (for the Upstream of a Pull „Pull von <Upstream>“, #406)
+    /// with both branches as parents and loads the project again:
     /// the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“ (its
     /// Provenance Log comes into the merge commit). Nothing is written while a step is open,
     /// the result has a Validation Error, the project folder has Working Changes or the
@@ -370,13 +386,21 @@ impl Orchestrator {
                 info.target
             )));
         }
+        // The merge of the Upstream is a Pull (#406): „Pull von origin/main“.
+        let pulled = vc
+            .upstream(&folder, &info.target)
+            .map_err(version_control_error)?
+            .is_some_and(|upstream| upstream.name == info.source);
+        let message = match outcome.commit_message().split_once('\n') {
+            Some((_, rest)) if pulled => format!("Pull von {}\n{rest}", info.source),
+            _ => outcome.commit_message().to_string(),
+        };
         self.leave_ai_state(Lapse::MergeFinished);
         write_merge_outcome(&folder, &outcome).map_err(|error| kernel_error(&folder, error))?;
-        if let Err(error) = self.version_control.merge_commit(
-            &folder,
-            outcome.commit_message(),
-            &info.source_commit,
-        ) {
+        if let Err(error) =
+            self.version_control
+                .merge_commit(&folder, &message, &info.source_commit)
+        {
             let _ = revert_merge_outcome(&folder, &outcome);
             return Err(version_control_error(error));
         }

@@ -3604,6 +3604,29 @@ fn remote_verbinden_push_fetch() {
 }
 
 #[test]
+fn remote_pull_gesperrt_und_nichts_zu_tun() {
+    check_parity(
+        "remote-pull",
+        "Pull (#406): ohne Remote nichts zu holen; eine Wand committet und verbunden, Pull hat \
+         nichts zu tun; eine zweite Wand als Working Change sperrt den Pull, Verwerfen gibt ihn \
+         frei; ein neuer Branch ohne Upstream hat nichts zu holen.",
+        &[
+            call("pullRemote", json!([null])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("connectRemote", json!(["<remote>"])),
+            call("pullRemote", json!([null])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("pullRemote", json!([null])),
+            call("pullRemote", json!([{ "kind": "discard" }])),
+            call("workingChanges", json!([])),
+            call("createBranch", json!(["variante"])),
+            call("pullRemote", json!([null])),
+        ],
+    );
+}
+
+#[test]
 fn branch_loeschen_und_wechseln_mit_working_changes() {
     check_parity(
         "branch-loeschen-wechseln-mit-changes",

@@ -14,15 +14,17 @@ import type {
   ProjectRemote,
   ProjectState,
   Result,
+  SwitchChoice,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useLayoutContract } from "../layout/contract";
+import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { useStoredSize } from "../layout/storedSize";
 import { SymbolButton } from "../layout/SymbolButton";
-import { GitBranches, NEW_BRANCH_DIALOG } from "./GitBranches";
+import { GitBranches, NEW_BRANCH_DIALOG, SwitchChangesDialog } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
 import { GitRemote } from "./GitRemote";
 import { GitWorkingChanges } from "./GitWorkingChanges";
+import { useOpenModelCommit } from "./ModelCommitDialog";
 import type { SelectionTargets } from "./SelectionTarget";
 import "./GitPanel.css";
 
@@ -49,10 +51,19 @@ const ABOVE_HISTORY_MIN_HEIGHT = 160;
 /** The core's message for Push or Fetch without a Remote, the reason the icons are greyed out. */
 const NO_REMOTE = "Das Projekt ist mit keinem Remote verbunden.";
 
+/** The core's message for Pull of `branch` without an Upstream (#406), the reason it is greyed out. */
+function noUpstream(branch: string): string {
+  return `Den Branch „${branch}“ gibt es auf GitHub noch nicht: Erst Push, dann Pull.`;
+}
+
+/** The dialog before a Pull that Working Changes block (#406). */
+export const PULL_CHANGES_DIALOG = "pull-with-changes";
+
 /** A call to the Remote (#405) and the text of its progress. */
 const EXCHANGES = {
   connect: "Verbinden läuft…",
   fetch: "Fetch läuft…",
+  pull: "Pull läuft…",
   push: "Push läuft…",
 } as const;
 
@@ -75,6 +86,13 @@ type Exchange = keyof typeof EXCHANGES;
  * user goes on drawing; meanwhile both icons are greyed out, the one running turns, and a
  * line says what runs. Afterwards every part loads anew (↑/↓ at the branch button,
  * `origin/<Branch>` in the history); a refusal of the core stands under the head instead.
+ *
+ * Between them, „Pull“ (#406) brings the commits of the Upstream into the current branch:
+ * without commits of its own the branch fast-forwards, and the new state goes to `onChanged`
+ * as after a switch; otherwise the merge of `origin/<Branch>` starts and goes to
+ * `onMergeStarted`. Working Changes block it as they block a merge: the dialog
+ * {@link PULL_CHANGES_DIALOG} asks „Erst committen…“ or „Verwerfen und pullen“. Without a
+ * Remote or an Upstream of the current branch it is greyed out with the reason.
  *
  * `project` is the state of the open project; a new one after every change, Rückgängig and
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
@@ -104,6 +122,7 @@ export function GitPanel({
   const [historyOpen, setHistoryOpen] = useState(true);
   const [height, setHeight] = useStoredSize("git-history", HISTORY_HEIGHT);
   const remote = useRemote(project);
+  const current = useCurrentBranch(project);
   // The call to the Remote that runs, and why the last one was refused.
   const [running, setRunning] = useState<Exchange | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -135,9 +154,74 @@ export function GitPanel({
     }
   }
 
+  const openModelCommit = useOpenModelCommit();
+  // The name of the Upstream the dialog names; before the first opening there is none.
+  const askAboutChanges = useDialogFor<string | undefined>({
+    id: PULL_CHANGES_DIALOG,
+    title: "Du hast Änderungen, die nicht committet sind",
+    component: (upstream) =>
+      upstream === undefined ? (
+        <></>
+      ) : (
+        <SwitchChangesDialog
+          dialog={PULL_CHANGES_DIALOG}
+          branch={upstream}
+          texts={{
+            question: `Pull von „${upstream}“? Die Änderungen im Projekt lassen sich committen oder verwerfen.`,
+            warning:
+              "Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich verwerfen und pullen?",
+            discard: "Verwerfen und pullen",
+          }}
+          onCommit={() => openModelCommit(() => void pull(null))}
+          onDiscard={() => pull({ kind: "discard" })}
+        />
+      ),
+  });
+
+  /**
+   * Pull (#406), with `choice` for Working Changes; `null` is the answer „nothing yet“: if
+   * Working Changes block it, the dialog asks. Returns the core's message if it did not take
+   * place for another reason with a `choice` (the dialog shows it), `null` otherwise.
+   */
+  async function pull(choice: SwitchChoice | null): Promise<string | null> {
+    setRunning("pull");
+    setRefusal(null);
+    const result = await backend.pullRemote(choice);
+    setRunning(null);
+    if (result.status === "ok") {
+      const pulled = result.data;
+      if (pulled.kind === "fastForwarded") {
+        onChanged(pulled.project);
+      } else {
+        if (pulled.kind === "merging") {
+          onMergeStarted(pulled.merge);
+        }
+        await refresh();
+      }
+      return null;
+    }
+    if (choice !== null) {
+      return result.error.message;
+    }
+    // The core's message is the same for every reason; Working Changes are asked for.
+    const changes = await backend.workingChanges();
+    if (changes.status === "ok" && changes.data.entries.length > 0) {
+      askAboutChanges(current?.upstream?.name ?? "origin");
+    } else {
+      setRefusal(result.error.message);
+    }
+    return null;
+  }
+
   // Why Fetch and Push cannot run now: without a Remote, or while a call runs.
   const remoteImpossible =
     running !== null ? EXCHANGES[running] : remote === null ? NO_REMOTE : null;
+  // Pull also not without an Upstream of the current branch.
+  const pullImpossible =
+    remoteImpossible ??
+    (current !== null && current !== undefined && current.upstream === undefined
+      ? noUpstream(current.name)
+      : null);
 
   return (
     <div ref={panel} className="git-panel">
@@ -180,6 +264,14 @@ export function GitPanel({
             className={`git-section-action${running === "fetch" ? " git-running" : ""}`}
             impossible={remoteImpossible}
             onClick={() => void exchange("fetch", () => backend.fetchRemote())}
+          />
+          <SymbolButton
+            icon="pull"
+            name="Pull"
+            size={16}
+            className={`git-section-action${running === "pull" ? " git-running" : ""}`}
+            impossible={pullImpossible}
+            onClick={() => void pull(null)}
           />
           <SymbolButton
             icon="push"
@@ -242,6 +334,30 @@ function useRemote(project: ProjectState): ProjectRemote | null | undefined {
     };
   }, [backend, project]);
   return remote;
+}
+
+/**
+ * The current Model Branch (#406), loaded anew with every new `project`, for the Upstream Pull
+ * needs; `undefined` while it loads, `null` if it cannot be read.
+ */
+function useCurrentBranch(project: ProjectState): ModelBranch | null | undefined {
+  const backend = useBackend();
+  const [current, setCurrent] = useState<ModelBranch | null | undefined>(undefined);
+  useEffect(() => {
+    // Only the answer for the newest state counts.
+    let latest = true;
+    void backend.branches().then((result) => {
+      if (latest) {
+        setCurrent(
+          result.status === "ok" ? (result.data.find((branch) => branch.current) ?? null) : null,
+        );
+      }
+    });
+    return () => {
+      latest = false;
+    };
+  }, [backend, project]);
+  return current;
 }
 
 /**

@@ -65,6 +65,7 @@ import type {
   HistoryCommit,
   ModelBranch,
   ProjectRemote,
+  PullOutcome,
   SwitchChoice,
   MergeAnswer,
   MergeFix,
@@ -919,6 +920,41 @@ export class MockBackendClient implements BackendClient {
   /** Push (#405), see {@link MockProject.push}. */
   pushRemote(): Promise<Result<ModelBranch[], ErrorMessage>> {
     return this.#query((project) => orFailure(this.#offline ? REMOTE_UNREACHABLE : project.push()));
+  }
+
+  /**
+   * Pull (#406), see {@link MockProject.pull}: like the core, `choice` commits or discards the
+   * Working Changes first, as on a switch of branch, and an open AI Change Set lapses on a
+   * fast-forward.
+   */
+  pullRemote(choice: SwitchChoice | null = null): Promise<Result<PullOutcome, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.pullRefusal();
+      if (refusal !== null) {
+        return failure(refusal);
+      }
+      if (choice !== null && project.hasWorkingChanges()) {
+        if (choice.kind === "discard") {
+          project.discardWorkingChanges();
+        } else {
+          const made = this.#commit(project, choice.title, choice.description);
+          if (typeof made === "string") {
+            return failure(made);
+          }
+        }
+      }
+      if (this.#offline && !project.hasWorkingChanges()) {
+        return failure(REMOTE_UNREACHABLE);
+      }
+      const pulled = project.pull();
+      if (typeof pulled === "string") {
+        return failure(pulled);
+      }
+      if (pulled.kind === "fastForwarded") {
+        this.#ai.discardSet();
+      }
+      return pulled;
+    });
   }
 
   /**
