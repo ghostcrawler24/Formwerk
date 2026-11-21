@@ -272,6 +272,13 @@ export class Viewport {
   #reportedView: ViewportCamera | null = null;
   #width = 0;
   #height = 0;
+  /**
+   * The project point of the last click that was not the second of a double click, for the
+   * second one (`detail` 2) and the double click after it; `null` before the first click.
+   */
+  #firstClick: ProjectPoint | null = null;
+  /** Whether the last click was the second of a double click, see {@link #firstClick}. */
+  #secondClick = false;
   /** {@link showAll} waits for the element to get a size. */
   #showAllPending = false;
   /** The pointer the view draws itself, on its layer over the canvas. */
@@ -898,15 +905,25 @@ export class Viewport {
       });
     host.addEventListener("pointerup", release, options);
     host.addEventListener("pointercancel", release, options);
+    // The second click of a double click is at the same place on the screen as the first, but
+    // the view may have moved between them, e.g. as the infobox comes with the selection of the
+    // first (#430): it and the double click take the point of the first, which the user aimed at.
     host.addEventListener(
       "click",
-      (event) =>
+      (event) => {
+        const point = this.#toProject(event);
+        const second = event.detail === 2 && this.#firstClick !== null;
+        this.#secondClick = second;
+        if (!second) {
+          this.#firstClick = point;
+        }
         this.#follow(event, {
           kind: "click",
           button: event.button,
-          point: this.#toProject(event),
+          point: second ? this.#firstClick : point,
           ...keys(event),
-        }),
+        });
+      },
       options,
     );
     host.addEventListener(
@@ -919,12 +936,11 @@ export class Viewport {
     );
     host.addEventListener(
       "dblclick",
-      (event) =>
-        this.#follow(event, {
-          kind: "doubleClick",
-          button: event.button,
-          point: this.#toProject(event),
-        }),
+      (event) => {
+        const point = this.#secondClick ? this.#firstClick : this.#toProject(event);
+        this.#secondClick = false;
+        this.#follow(event, { kind: "doubleClick", button: event.button, point });
+      },
       options,
     );
     host.addEventListener(

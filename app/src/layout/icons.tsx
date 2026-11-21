@@ -431,4 +431,18 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   "open-external": (
     <path d="M8 3.5H3.5v11h11V10M10.5 3h4.5v4.5M15 3 8.5 9.5" strokeLinejoin="round" />
   ),
+  // The Auswahlmethode (#430), like the rectangle of „Auswahl“ in the plan: dashed across a
+  // component that sticks out of it (berührt), solid around one inside it (vollständig enthalten).
+  "selection-touched": (
+    <>
+      <rect x="2.5" y="2.5" width="10" height="10" strokeDasharray="2.2 1.6" />
+      <rect x="9.5" y="9.5" width="6" height="6" />
+    </>
+  ),
+  "selection-contained": (
+    <>
+      <rect x="2.5" y="2.5" width="13" height="13" />
+      <rect x="6.5" y="6.5" width="5" height="5" />
+    </>
+  ),
 };

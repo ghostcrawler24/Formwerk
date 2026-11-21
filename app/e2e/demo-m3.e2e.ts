@@ -126,16 +126,16 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
     await floorPlan().waitForDisplayed();
   });
 
-  await step("the topbar of the window of 1280 × 800 px: the commands and the panel toggles in one row, the empty infobox below", async () => {
+  await step("the topbar of the window of 1280 × 800 px: the commands and the panel toggles in one row, no infobox below while it has no fields (#430)", async () => {
     await expectTopbarInOneRow();
   });
 
-  await step("a double click on „Wand“ opens the Werkzeug-Voreinstellungen, the toolbar and the plan staying where they are while the infobox fills; the Assembly „Außenwand verputzt“ and the Reference Side „Schicht“ with layer boundary 2, OK", async () => {
+  await step("a double click on „Wand“ opens the Werkzeug-Voreinstellungen, also though the toolbar moves down as the infobox comes with its first click (#430); the Assembly „Außenwand verputzt“ and the Reference Side „Schicht“ with layer boundary 2, OK", async () => {
     const before = await layout();
     await toolButton(browser(), "Wand").doubleClick();
     const dialog = await openDialog("Werkzeug-Voreinstellungen");
     await infoboxField("Höhe").waitForExist();
-    expect(await layout()).toEqual(before);
+    expectMovedDownTogether(before, await layout());
     await choose(dialog, "Dicke oder Aufbau", "assembly");
     await chooseText(dialog, "Aufbau", ASSEMBLY_NAME);
     await choose(dialog, "Bezugsseite", "layer");
@@ -181,13 +181,14 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
   await step("the settings dialog of the first wall, opened with a double click on it, gives it layer boundary 1: its axis moves across, the body stays, the L corner stays and the second wall follows along its axis", async () => {
     const plan = await floorPlan();
     // On the body 0.1 m right of the axis, beside its reference line (±3 px). Not selected
-    // before: the first click selects it and fills the infobox, the plan stays put.
+    // before: the first click selects it and brings the infobox, the view moves down; the second
+    // click and the double click take the point of the first (#430).
     await infoboxField("Höhe").waitForExist({ reverse: true });
     const before = await layout();
     await doubleClick(plan, { x: -50, y: 5 });
     const dialog = await openDialog("Einstellungen");
     await infoboxField("Höhe").waitForExist();
-    expect(await layout()).toEqual(before);
+    expectMovedDownTogether(before, await layout());
     const boundary = dialog.$('input[aria-label="Schichtgrenze"]');
     expect(await boundary.getValue()).toBe(PRESET_BOUNDARY);
     expect(await dialog.$('select[aria-label="Bezugsseite"]').getValue()).toBe("layer");
@@ -314,9 +315,24 @@ async function layout(): Promise<{ topbar: number; tool: Box; plan: Box }> {
 }
 
 /**
+ * The infobox came between `before` and `after` (#430): the topbar grew, and the toolbar and the
+ * plan moved down by as much, the plan losing that much of its height.
+ */
+function expectMovedDownTogether(
+  before: { topbar: number; tool: Box; plan: Box },
+  after: { topbar: number; tool: Box; plan: Box },
+): void {
+  const grown = after.topbar - before.topbar;
+  expect(grown).toBeGreaterThan(30);
+  expect(after.tool.y - before.tool.y).toBeCloseTo(grown, 0);
+  expect(after.plan.y - before.plan.y).toBeCloseTo(grown, 0);
+  expect(before.plan.height - after.plan.height).toBeCloseTo(grown, 0);
+}
+
+/**
  * The topbar in one row of 44 px below the title bar (#206): the menus and the window
  * buttons stand in the title bar, the commands and the panel toggles in the row below it,
- * the infobox right below that.
+ * the infobox below that only with fields (#430).
  */
 async function expectTopbarInOneRow(): Promise<void> {
   const header = browser().$("header.shell-topbar");
@@ -343,8 +359,8 @@ async function expectTopbarInOneRow(): Promise<void> {
     const { y, height } = await box(panelSwitch(browser(), name));
     expect(y + height / 2, `${name} in the title bar`).toBeLessThan(bar.y + bar.height);
   }
-  const infobox = await box(header.$('[role="group"][aria-label="Infobox"]'));
-  expect(infobox.y - top).toBeGreaterThanOrEqual(44);
+  // Without fields the infobox takes no space (#430).
+  expect(await header.$('[role="group"][aria-label="Infobox"]').isDisplayed()).toBe(false);
 }
 
 /** A double click into `plan`, `offset` px from its middle. */

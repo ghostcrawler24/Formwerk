@@ -385,7 +385,11 @@ export type ActionIcon =
   | "changed-violet"
   // The hover of a commit in the history (#425): „ID kopieren“ and „Auf GitHub öffnen“.
   | "copy"
-  | "open-external";
+  | "open-external"
+  // The Auswahlmethode in the topbar (#430): a dashed rectangle across a component (berührt), a
+  // solid one around it (vollständig enthalten).
+  | "selection-touched"
+  | "selection-contained";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

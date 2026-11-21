@@ -6,11 +6,13 @@
   min-width: 0;
 }
 
-/* The topbar: the title bar, the row of the commands as a surface (#429) and the infobox, each
-   a row of its own; the free room around the surface is the gap. */
+/* The topbar: the title bar, the row of the commands as a surface (#429) and the infobox, when it
+   has fields, as a further one (#430), each a row of its own; the free room around the surfaces
+   is the gap, below the last one as well, so no line runs across the window to the panels. */
 .shell-topbar {
   grid-row: 1;
   flex-wrap: wrap;
+  padding-bottom: var(--shell-gap);
 }
 
 /* The row of the commands wraps onto a further row when its parts do not fit side by side; each

@@ -178,15 +178,16 @@ test("a rectangle selects the walls it touches instead of the selection, with Sh
 
 test("with the Auswahlmethode „vollständig enthalten“ a rectangle selects only the walls it contains, with Shift in addition; „berührt“ is the start", async () => {
   const plan = await openPlan(musterhausBackend());
-  const method = await selectionMethodField();
-  expect(method).toHaveDisplayValue("berührt");
-  expect(within(method).getAllByRole("option").map((option) => option.textContent)).toEqual([
-    "berührt",
-    "vollständig enthalten",
-  ]);
+  // A symbol button in the row of the commands (#430), which switches to the other method;
+  // the infobox has no field for it.
+  const method = await selectionMethodButton();
+  expect(method).toHaveAccessibleName("Auswahlmethode: berührt");
+  expect(method).toHaveAttribute("title", "Auswahlmethode: berührt");
+  expect(method.closest(".shell-commandbar")).not.toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Auswahlmethode" })).toBeNull();
 
-  fireEvent.change(method, { target: { value: "contained" } });
-  expect(await selectionMethodField()).toHaveDisplayValue("vollständig enthalten");
+  fireEvent.click(method);
+  expect(await selectionMethodButton()).toHaveAccessibleName("Auswahlmethode: vollständig enthalten");
 
   // Across the middle of wall-001 it only touches it: nothing is selected.
   fireEvent.click(plan, clientPoint(plan, ON_WALL_002, PLAN_CENTRE));
@@ -202,7 +203,8 @@ test("with the Auswahlmethode „vollständig enthalten“ a rectangle selects o
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
 
   // Back on „berührt“, the rectangle across the middle selects the wall again.
-  fireEvent.change(await selectionMethodField(), { target: { value: "touched" } });
+  fireEvent.click(await selectionMethodButton());
+  expect(await selectionMethodButton()).toHaveAccessibleName("Auswahlmethode: berührt");
   drag(plan, ...ACROSS_WALL_001);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
 });
@@ -236,7 +238,7 @@ test("while dragging, the plan previews the rectangle, dashed with „berührt�
   expect(viewportContent(plan)?.preview).toEqual([]);
 
   // The method holds for every floor plan: chosen here, the rectangle is solid.
-  fireEvent.change(await selectionMethodField(), { target: { value: "contained" } });
+  fireEvent.click(await selectionMethodButton());
   fireEvent.pointerDown(plan, { button: 0, buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 1, y: -1 }) });
   fireEvent.pointerMove(plan, { buttons: 1, pointerId: 1, ...clientPoint(plan, { x: 2, y: 2 }) });
   expect(viewportContent(plan)?.preview).toEqual([
@@ -346,12 +348,11 @@ async function expectTool(name: "Auswahl" | "Wand"): Promise<void> {
   }
 }
 
-/** The field „Auswahlmethode“ of the infobox, once it is there. */
-async function selectionMethodField(): Promise<HTMLSelectElement> {
-  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
-  return (await within(infobox).findByRole("combobox", {
-    name: "Auswahlmethode",
-  })) as HTMLSelectElement;
+/** The button „Auswahlmethode“ in the topbar (#430), once it is there. */
+async function selectionMethodButton(): Promise<HTMLButtonElement> {
+  return (await within(screen.getByRole("banner")).findByRole("button", {
+    name: /^Auswahlmethode: /,
+  })) as HTMLButtonElement;
 }
 
 /**

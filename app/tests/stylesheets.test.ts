@@ -105,6 +105,24 @@ describe("the surfaces of the shell lie apart with a gap, like VS Code (#429)", 
     expect(declared("layout/Shell.css", ".shell-commandbar").margin).toMatch(/var\(--shell-gap\)/);
   });
 
+  it("sets the infobox apart as a surface with the same gap and draws no line across the topbar (#430)", () => {
+    const infobox = declared("layout/Infobox.css", ".infobox");
+    const commandbar = declared("layout/Shell.css", ".shell-commandbar");
+    // Its border and corners are those of every surface (`shell-surface`, see above); no line of
+    // its own across the whole width.
+    expect(Object.keys(infobox).filter((property) => property.startsWith("border"))).toEqual([]);
+    expect(infobox.margin).toBe(commandbar.margin);
+    expect(infobox.margin).toBe("var(--shell-gap) var(--shell-gap) 0");
+    // Without fields it takes no space, its gap neither.
+    expect(declared("layout/Infobox.css", ".infobox:empty").display).toBe("none");
+    // Its fields scroll sideways, which the surface would cut off.
+    expect(declared("layout/Infobox.css", ".infobox.shell-surface")["overflow-x"]).toBe("auto");
+    // Below the last surface of the topbar the same gap to the panels and the middle.
+    const topbar = declared("layout/Shell.css", ".shell-topbar");
+    expect(topbar["padding-bottom"]).toBe("var(--shell-gap)");
+    expect(Object.keys(topbar).filter((property) => property.startsWith("border"))).toEqual([]);
+  });
+
   it("puts the separators of the side panels into the gap between panel and middle", () => {
     expect(declared("layout/Shell.css", ".separator--left")["grid-column"]).toBe(
       "left-end / center-start",

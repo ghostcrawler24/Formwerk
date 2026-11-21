@@ -8,6 +8,7 @@ import { useHistoryActions } from "./History";
 import type { InputAids } from "./InputAids";
 import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
+import { useSelectionMethodAction } from "./SelectionTool";
 import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
@@ -21,7 +22,8 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * which gets `onHistoryStep` and `handleChange`), „Model Commit“, which hands its
  * confirmation to `notify`, „Projekt-Einstellungen“ and „Geschosse“ of `storeys` (both of the
  * menu „Projekt“), the attribute editors (menu „Attribute“), „Arbeitsumgebung“ and „Konten“
- * (menu „Einstellungen“), „3D“ and the switch „Fang“, pressed while the input aids `aids`
+ * (menu „Einstellungen“), „3D“, the button „Auswahlmethode“ (#430, see
+ * {@link useSelectionMethodAction}) and the switch „Fang“, pressed while the input aids `aids`
  * snap, the switch „Raster“, pressed while the construction grid is shown, the switch
  * „Rasterfang“, pressed while points snap to the grid, and „Sonderfang“, pressed while a
  * special snap is chosen, which opens its dialog; each switch, the Arbeitsumgebung and the
@@ -74,6 +76,7 @@ export function ProjectActions({
   useCloneAction(onOpened);
   useAttributeActions(onChanged);
   useThreeDAction();
+  useSelectionMethodAction();
   useWorkEnvironmentAction(aids.environment, (environment) =>
     onAidsChange((current) => ({ ...current, environment })),
   );

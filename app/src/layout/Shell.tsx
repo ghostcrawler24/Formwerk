@@ -61,18 +61,17 @@ const CENTER_MIN_WIDTH = 320;
  * wraps onto a further row instead of letting parts overlap.
  *
  * The infobox (`Infobox`, the fields offered with `useInfobox`) has a row of its own at the
- * bottom of the topbar, below the commands. The row is there
- * with fields or without, so the topbar keeps its height when the infobox fills or empties
- * (a selection, another tool) and the middle does not move, e.g. between the two clicks of
- * a double click.
+ * bottom of the topbar, below the commands, but only with fields (#430): without, e.g. with
+ * „Auswahl“ and nothing selected, it takes no space and the panels and the middle lie right
+ * below the commands.
  *
  * Above everything stands the title bar (`TitleBar`, #206) as the first row of the topbar:
  * logo, the menus (`Menus`, the actions that name a menu), `title` (the name of the open
  * project) and the window buttons.
  *
  * Like VS Code (#429), the row of the commands, the side panels and the middle are surfaces of
- * their own (`shell-surface`), apart with a gap; the title bar, the infobox and the status bar
- * are none. A separator in the gap beside the middle sets the width of each visible side panel
+ * their own (`shell-surface`), apart with a gap, and so is the infobox while it has fields (#430);
+ * the title bar and the status bar are none, and no line runs across between topbar and panels. A separator in the gap beside the middle sets the width of each visible side panel
  * (#424, see `Separator`): between the left panel and the toolbar, between the view and the
  * right panel. The widths (240 and 300 px at first, left 180 to 480, right 220 to 560) are kept
  * over a restart (`useStoredSize`), and the middle keeps at least 320 px.

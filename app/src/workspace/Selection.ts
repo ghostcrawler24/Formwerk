@@ -32,7 +32,7 @@ export type SelectionMethod = "touched" | "contained";
  */
 export const SELECTION_METHOD = sessionSetting<SelectionMethod>("touched");
 
-/** The selection methods in the order the infobox offers them, with their names. */
+/** The selection methods in the order the button in the topbar switches through them, with their names. */
 export const SELECTION_METHODS: readonly {
   readonly value: SelectionMethod;
   readonly label: string;

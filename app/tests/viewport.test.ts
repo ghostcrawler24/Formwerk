@@ -647,6 +647,26 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
 });
 
+test("the second click of a double click and the double click take the point of the first, though the view moved down between them, e.g. as the infobox comes (#430)", () => {
+  const onPick = vi.fn();
+  const onDoublePick = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onDoublePick });
+  viewport.setScene({ meshes: [wall001, wall002] });
+  // (2, 0), on wall-001, at (500, 300) px; then the view moves 38 px down, and the same pixel
+  // shows (2, 0.76), beside every wall.
+  fireEvent.click(host, { clientX: 500, clientY: 300, detail: 1 });
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 38, 800, 600));
+  fireEvent.click(host, { clientX: 500, clientY: 300, detail: 2 });
+  fireEvent.dblClick(host, { clientX: 500, clientY: 300, detail: 2 });
+
+  expect(onPick.mock.calls.map((call) => call[0])).toEqual(["wall-001", "wall-001"]);
+  expect(onDoublePick).toHaveBeenCalledExactlyOnceWith("wall-001");
+
+  // A click of its own, not the second of two, takes its own point: beside every wall.
+  fireEvent.click(host, { clientX: 500, clientY: 300, detail: 1 });
+  expect(onPick.mock.lastCall?.[0]).toBeNull();
+});
+
 test("the scale goes to onScale when the viewport opens and after each zoom; moving the view keeps it and reports nothing (#87)", () => {
   const onScale = vi.fn();
   const { host } = openViewport({ onScale });

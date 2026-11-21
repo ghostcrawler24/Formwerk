@@ -102,6 +102,29 @@ test("a double click on „Wand“ switches the tool on and opens its presets; O
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 });
 
+test("a double click on „Wand“ opens its presets also when the toolbar moves down between the two clicks, as the infobox comes (#430): the second click, at the same place on the screen, lands on „Auswahl“", async () => {
+  await openPlan(musterhausBackend());
+  const wall = await wallTool();
+  const selection = await findToolButton("Auswahl");
+
+  // The system counts the clicks by time and place: the second is the second of two.
+  fireEvent.click(wall, { detail: 1 });
+  fireEvent.click(selection, { detail: 2 });
+  fireEvent.dblClick(selection, { detail: 2 });
+
+  await presetsDialog();
+  expect(await wallTool()).toHaveAttribute("aria-pressed", "true");
+});
+
+test("two clicks on two tools at different places switch to the second, without a double click", async () => {
+  await openPlan(musterhausBackend());
+  fireEvent.click(await wallTool(), { detail: 1 });
+  fireEvent.click(await findToolButton("Auswahl"), { detail: 1 });
+
+  expect(await findToolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("„Einstellungen › Werkzeug-Voreinstellungen“ and Strg+T with the wall tool on open the same dialog; Abbrechen saves nothing", async () => {
   const backend = musterhausBackend();
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
