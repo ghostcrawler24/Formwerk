@@ -1095,3 +1095,51 @@ test("the preview and the reference lines are drawn after the fills and outlines
     expect(layers.indexOf(layer), layer).toBeGreaterThan(plan);
   }
 });
+
+test("every part of every kind of preview is drawn after the floor plan, its highlighted components included", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  );
+  viewport.setHighlighted(new Set(["wall-001"]));
+  // What the tools show: a wall, an arc wall, a rectangle and a window, the moved outlines of
+  // the selection, a snap marker, a guide line, a dimension, the user origin and an area.
+  viewport.setPreview([
+    { kind: "line", start: { x: 0, y: 0 }, end: { x: 4, y: 3 } },
+    { kind: "line", start: { x: 0, y: 3 }, end: { x: 4, y: 0 }, arcAngle: 30 },
+    { kind: "rectangle", corners: [{ x: 0, y: 0 }, { x: 4, y: 3 }], dashed: true },
+    {
+      kind: "polygon",
+      points: [
+        { x: 1, y: -0.12 },
+        { x: 2, y: -0.12 },
+        { x: 2, y: 0.12 },
+        { x: 1, y: 0.12 },
+      ],
+    },
+    { kind: "outlines", entityIds: ["wall-001"], offset: { x: 0.5, y: 0.5 } },
+    { kind: "snapMarker", snap: "endpoint", point: { x: 4, y: 0 }, text: "Endpunkt" },
+    { kind: "guideLine", point: { x: 4, y: 0 }, direction: { x: 0, y: 1 }, text: "Senkrecht" },
+    { kind: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, text: "4.00" },
+    { kind: "userOrigin", point: { x: 2, y: 1.5 } },
+    {
+      kind: "area",
+      points: [
+        { x: 0, y: 0 },
+        { x: 4, y: 0 },
+        { x: 4, y: 3 },
+      ],
+    },
+  ]);
+
+  const layers = drawOrder(viewportScene(host)!).map((object) =>
+    layerOf(object, ["wall-001", "wall-002", "preview"]),
+  );
+  const plan = Math.max(layers.lastIndexOf("wall-001"), layers.lastIndexOf("wall-002"));
+  const preview = layers.flatMap((layer, index) => (layer === "preview" ? [index] : []));
+  expect(preview.length).toBeGreaterThanOrEqual(10);
+  expect(Math.min(...preview)).toBeGreaterThan(plan);
+});

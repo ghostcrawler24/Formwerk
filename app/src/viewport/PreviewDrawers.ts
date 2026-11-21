@@ -98,13 +98,19 @@ interface PreviewEntry<K extends PreviewShape["kind"]> {
 }
 
 /**
- * `shape` drawn over the scene, wherever it lies, like the preview. Its material must be
- * transparent like the floor plan: WebGL draws opaque objects before all transparent ones,
- * whatever their `renderOrder` (#401).
+ * The render order of what {@link overScene} draws: after every part of the floor plan, the
+ * tint and lines of a highlighted component too (up to 1.75).
  */
-export function overScene<T extends Line | Points>(shape: T): T {
+const OVER_SCENE_ORDER = 3;
+
+/**
+ * `shape` drawn over the scene, wherever it lies, like the preview; an area (a mesh) under the
+ * lines. Its material must be transparent like the floor plan: WebGL draws opaque objects
+ * before all transparent ones, whatever their `renderOrder` (#401).
+ */
+export function overScene<T extends Line | Points | Mesh>(shape: T): T {
   shape.frustumCulled = false;
-  shape.renderOrder = 2;
+  shape.renderOrder = shape instanceof Mesh ? OVER_SCENE_ORDER - 1 : OVER_SCENE_ORDER;
   return shape;
 }
 
@@ -326,10 +332,7 @@ const PREVIEW_DRAWERS = {
           shapeOf(shape.points.map(({ x, y }) => [x, y] as const)),
           context.areaMaterial,
         );
-        area.frustumCulled = false;
-        // Under the lines of the preview.
-        area.renderOrder = 1;
-        context.group.add(area);
+        context.group.add(overScene(area));
       }
     },
     screenBound: false,
