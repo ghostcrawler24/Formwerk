@@ -286,6 +286,10 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     // the Working Changes selects it and moves the view to it, so it lies in the middle.
     await gitPanel().$(`button=Wand ${NEW_WALL_ID}`).click();
     await expectHint(NEW_WALL_ID);
+    // The selection fills the infobox a moment later (#430) and the floor plan loses height, so the
+    // wall no longer lies in the middle: the row moves the view to it once more, at its final size.
+    await browser().$('[role="group"][aria-label="Infobox"]').waitForDisplayed();
+    await gitPanel().$(`button=Wand ${NEW_WALL_ID}`).click();
     await plan.click({ button: "right" });
     const menu = browser().$(".context-menu");
     await menu.waitForDisplayed();
