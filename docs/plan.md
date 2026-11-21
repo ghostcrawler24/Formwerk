@@ -24,7 +24,7 @@ Einmal pro Rechner, bevor M0 beginnt:
 | Termin | Was |
 | --- | --- |
 | **31.10.2026** | Alle Meilensteine gebaut und auf `main` (vorher 25.10.; neu geplant am 21.10.2026 mit den [Archicad-Kernfunktionen](../Documentation/archicad-funktionen.md)) |
-| bis 20.12.2026 | Feinschliff und Dokumentation; M17 Formwerk-Konto als Letztes, vor dem User Testing |
+| bis 20.12.2026 | Feinschliff und Dokumentation; M17 Formwerk-Konto, Installer und Updates als Letztes, vor dem User Testing |
 | nach Neujahr | Abgabe der BMA |
 
 10–12 Stunden pro Tag. Jeder Tag startet mit `/to-spec` und `/to-tickets` für seine Meilensteine; parallele Meilensteine laufen in getrennten Sessions mit eigenem Worktree (siehe [Wegweiser](wegweiser.md)). Was sich verschiebt, wenn ein Tag ausfällt, zeigt das Diagramm.
@@ -98,7 +98,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M14 | Pläne: Views, Layouts, Plansets | M3, M8, M13 | 2D/Pläne | Pascal | offen | |
 | M15 | Export | M12, M14 | 2D/Pläne | Pascal | offen | |
 | M16 | Import | M7, M12 | Werkzeuge | Pascal | offen | |
-| M17 | Formwerk-Konto | M10, M4L | Basis | Pascal | offen | |
+| M17 | Formwerk-Konto, Installer und Updates | M10, M4L, M9.1 | Basis | Pascal | offen | |
 | M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | fertig | [#114](https://github.com/ghostcrawler24/Formwerk/issues/114) |
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | fertig | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
 | M3.4 | Attribute nach Archicad | M3, M4L | Werkzeuge | Pascal | fertig | [#167](https://github.com/ghostcrawler24/Formwerk/issues/167) |
@@ -123,13 +123,13 @@ flowchart TB
     M2 --> M3["M3 Wand und CAD-Attribute"] & M13["M13 2D-Werkzeuge"]
     M3 --> M31["M3.1 Zeichenhilfen und Messen"] --> M32["M3.2 Eingabehilfen"] --> M33["M3.3 Bearbeiten und Auswahl"]
     M3 & M4L --> M34["M3.4 Attribute"]
-    M3 & M4L --> M10["M10 KI"] --> M17["M17 Formwerk-Konto"]
+    M3 & M4L --> M10["M10 KI"] --> M17["M17 Formwerk-Konto, Installer und Updates"]
     M3 & M4L --> M11["M11 Node-Ansicht und Freiform"]
     M4L --> M33 & M8
     M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M37["M3.7 Bedienung mit Symbolen"] --> M5["M5 Decke, Fenster, Tür"]
     M10 & M37 --> M38["M3.8 KI: Gesprächsarchiv und Projektverständnis"]
     M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"] & M51["M5.1 Fenster- und Türformen"]
-    P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"] --> M91["M9.1 Anmeldung im Browser"]
+    P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"] --> M91["M9.1 Anmeldung im Browser"] --> M17
     M5 & M11 --> M12["M12 Dach und Objekt"]
     M33 & M34 & M11 --> M18["M18 Arbeiten im 3D"]
     M7 & M33 --> M22["M22 Gruppen und Module"]
@@ -446,14 +446,27 @@ flowchart TB
 - **Fertig, wenn:** Die IFC-Datei aus M15 wird wieder importiert, Wände kommen als Wand-Bauteile zurück, Unbekanntes als Freeform oder Objekt.
 - **Doku:** [Import](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#import), [Import-Dialog](../Documentation/ui/ui-README.md#import-dialog)
 
-### M17 – Formwerk-Konto
+### M17 – Formwerk-Konto, Installer und Updates
 
-- **Ziel:** Eigenes Konto mit Anmeldung über E-Mail oder Google, um Einstellungen abzugleichen, die Lizenz zu prüfen und Web und iPad vorzubereiten.
+- **Ziel:** Ein fertiger Prototyp zum Verteilen: eigenes Konto mit Anmeldung über E-Mail oder Google (Einstellungen abgleichen, Lizenz prüfen, Web und iPad vorbereiten), Installer für Windows und macOS und Updates, sobald es eine neue Version gibt. Die Anmeldung bei GitHub aus M9.1 funktioniert in der installierten App.
 - **Wann:** Als Letztes, nach den übrigen Meilensteinen, spätestens im Feinschliff vor dem User Testing.
-- **Vorher entscheiden:** welcher gehostete Dienst (z. B. Supabase, Firebase, Clerk).
-- **Umfang:** `AccountService`; Anmelden und Konto erstellen auf der Startseite; *Einstellungen › Konten*; Abgleich von Arbeitsumgebung und Werkzeug-Voreinstellungen; Lizenzprüfung; Formwerk läuft ohne Internet weiter.
-- **Fertig, wenn:** Auf Rechner A anmelden und eine Werkzeug-Voreinstellung ändern, auf Rechner B mit demselben Konto anmelden, die Voreinstellung ist da; ohne Internet startet Formwerk und das Projekt lässt sich bearbeiten.
-- **Doku:** [Formwerk-Konto](../Documentation/software-architektur/konto.md)
+- **Vorher entscheiden:**
+  - welcher gehostete Dienst für das Konto (z. B. Supabase, Firebase, Clerk);
+  - Signieren: Apple Developer Program (Developer ID und Notarisierung, rund 99 USD im Jahr) und ein Windows-Zertifikat (z. B. Azure Trusted Signing), oder vorerst unsigniert mit Warnung von SmartScreen und Gatekeeper;
+  - wo Installer und Update-Infos liegen: Das Repo ist privat, der Updater braucht eine öffentliche Quelle (eigenes öffentliches Repo nur für Releases, z. B. `formwerk-releases`, oder Hosting beim Konto-Dienst).
+- **Umfang:**
+  - **Konto:** `AccountService`; Anmelden und Konto erstellen auf der Startseite; *Einstellungen › Konten*; Abgleich von Arbeitsumgebung und Werkzeug-Voreinstellungen; Lizenzprüfung; Formwerk läuft ohne Internet weiter.
+  - **Installer:** Windows (NSIS oder MSI) und macOS (`.dmg`, Apple Silicon und Intel) über den Tauri-Bundler; Versionsnummer an einer Stelle.
+  - **Signieren:** Authenticode unter Windows, Developer ID und Notarisierung unter macOS (je nach Entscheidung oben).
+  - **Updates:** Tauri-Updater; beim Start und auf Wunsch prüfen, Hinweis „Neue Version verfügbar“, Installieren nach Bestätigung. Updates sind mit einem eigenen Schlüsselpaar signiert; der öffentliche Schlüssel steckt in der App, der private nur als CI-Secret.
+  - **Release-Workflow:** Ein Tag startet GitHub Actions; die CI baut auf Windows- und macOS-Runnern (OpenCascade auch auf macOS), setzt `FORMWERK_GITHUB_CLIENT_ID`, `FORMWERK_GITHUB_CLIENT_SECRET`, die Signier- und Update-Schlüssel aus Repository-Secrets und legt Installer und Update-Infos am Ort aus der Entscheidung oben ab. Keine Werte im Repo; lokale Builds nehmen sie weiter aus der Datei außerhalb des Repos.
+  - **Optional:** Der Code-Tausch der GitHub-Anmeldung läuft über das Backend des Konto-Dienstes, dann steht das Client Secret nicht mehr in der App (Nachtrag zu ADR 0008).
+- **Zuerst:** Der macOS-Build mit OpenCascade im CI-Runner ist das größte Risiko und kommt als erstes Ticket.
+- **Fertig, wenn:**
+  - Auf Rechner A anmelden und eine Werkzeug-Voreinstellung ändern, auf Rechner B mit demselben Konto anmelden, die Voreinstellung ist da; ohne Internet startet Formwerk und das Projekt lässt sich bearbeiten.
+  - Der Installer läuft auf einem frischen Windows- und einem frischen Mac-Rechner (signiert ohne Warnung), und *Mit GitHub anmelden* klappt in der installierten App.
+  - Eine installierte Version 0.1.0 bietet die veröffentlichte 0.1.1 an, installiert sie nach Bestätigung und startet neu; ein Update mit falscher Signatur wird abgelehnt.
+- **Doku:** [Formwerk-Konto](../Documentation/software-architektur/konto.md), [ADR 0008](adr/0008-netzzugriff-nur-in-den-adapter-crates.md) (Client Secret im Build), `app/README.md` (Bauen mit Client-ID und Secret)
 
 ### M18 – Arbeiten im 3D
 
