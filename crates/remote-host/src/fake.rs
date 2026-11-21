@@ -4,16 +4,21 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::{
-    AccessToken, DeviceCode, HostAccount, HostComment, HostError, HostIssue, HostRepository,
+    AccessToken, BrowserSignIn, HostAccount, HostComment, HostError, HostIssue, HostRepository,
     RemoteHost, RepositoryPage, SignInPoll,
 };
 
 /// When the fake opens every new issue.
 pub const CREATED_AT: &str = "2026-11-21T09:00:00Z";
 
-/// A [`RemoteHost`] without network. The sign-in hands out the code `WDJB-MJHT` with an
-/// interval of 5 seconds and answers the polls in the order given, then
-/// [`SignInPoll::Pending`]; an account is known by its token, any other token is
+/// The page of the host the fake's sign-in opens in the browser.
+pub const SIGN_IN_PAGE: &str =
+    "https://github.com/login/oauth/authorize?client_id=formwerk-fake&state=fake";
+
+/// A [`RemoteHost`] without network and without a browser. Each sign-in gets the next number,
+/// the page [`SIGN_IN_PAGE`] and an interval of 1 second; the polls of the sign-in that runs
+/// are answered in the order given, then [`SignInPoll::Pending`], those of another one with
+/// [`SignInPoll::Expired`]; a cancelled sign-in is over. An account is known by its token, any other token is
 /// [`HostError::Unauthorized`]. Git signs in as `x-access-token` at the addresses it serves.
 /// The repositories are those given and those created, for every account; a new one lies at
 /// `https://github.com/<login>/<name>.git` unless a test gives another place.
@@ -29,7 +34,10 @@ pub struct FakeRemoteHost {
 type PollHook = Box<dyn Fn() + Send + Sync>;
 
 struct FakeState {
-    device_code: DeviceCode,
+    /// The number of the sign-in that runs; `None` without one.
+    sign_in: Option<u64>,
+    sign_ins: u64,
+    cancelled: Vec<u64>,
     polls: VecDeque<SignInPoll>,
     accounts: Vec<(String, HostAccount)>,
     address_prefix: Option<String>,
@@ -47,13 +55,9 @@ impl FakeRemoteHost {
     pub fn new() -> Self {
         Self {
             state: Mutex::new(FakeState {
-                device_code: DeviceCode {
-                    device_code: "fake-device-code".to_string(),
-                    user_code: "WDJB-MJHT".to_string(),
-                    verification_uri: "https://github.com/login/device".to_string(),
-                    expires_in: 900,
-                    interval: 5,
-                },
+                sign_in: None,
+                sign_ins: 0,
+                cancelled: Vec::new(),
                 polls: VecDeque::new(),
                 accounts: Vec::new(),
                 address_prefix: None,
@@ -138,6 +142,11 @@ impl FakeRemoteHost {
         self.state().polled
     }
 
+    /// The numbers of the sign-ins cancelled so far, in order.
+    pub fn cancelled(&self) -> Vec<u64> {
+        self.state().cancelled.clone()
+    }
+
     fn state(&self) -> MutexGuard<'_, FakeState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -159,12 +168,19 @@ impl Default for FakeRemoteHost {
 }
 
 impl RemoteHost for FakeRemoteHost {
-    fn start_sign_in(&self) -> Result<DeviceCode, HostError> {
+    fn start_sign_in(&self) -> Result<BrowserSignIn, HostError> {
         self.failure()?;
-        Ok(self.state().device_code.clone())
+        let mut state = self.state();
+        state.sign_ins += 1;
+        state.sign_in = Some(state.sign_ins);
+        Ok(BrowserSignIn {
+            id: state.sign_ins,
+            url: SIGN_IN_PAGE.to_string(),
+            interval: 1,
+        })
     }
 
-    fn poll_sign_in(&self, device_code: &str) -> Result<SignInPoll, HostError> {
+    fn poll_sign_in(&self, id: u64) -> Result<SignInPoll, HostError> {
         let hook = {
             let mut state = self.state();
             state.polled += 1;
@@ -175,12 +191,22 @@ impl RemoteHost for FakeRemoteHost {
         }
         self.failure()?;
         let mut state = self.state();
-        if device_code != state.device_code.device_code {
-            return Err(HostError::Rejected {
-                message: "unbekannter Gerätecode".to_string(),
-            });
+        if state.sign_in != Some(id) {
+            return Ok(SignInPoll::Expired);
         }
-        Ok(state.polls.pop_front().unwrap_or(SignInPoll::Pending))
+        let poll = state.polls.pop_front().unwrap_or(SignInPoll::Pending);
+        if poll != SignInPoll::Pending {
+            state.sign_in = None;
+        }
+        Ok(poll)
+    }
+
+    fn cancel_sign_in(&self, id: u64) {
+        let mut state = self.state();
+        state.cancelled.push(id);
+        if state.sign_in == Some(id) {
+            state.sign_in = None;
+        }
     }
 
     fn account(&self, token: &AccessToken) -> Result<HostAccount, HostError> {

@@ -163,7 +163,7 @@ export function GitPanel({
 
   /**
    * „Bei GitHub anmelden“ (#410, after an expired access too, Story 7): the core starts the
-   * sign-in, its dialog shows the code.
+   * sign-in, GitHub's page opens in the browser and its dialog waits for it (#419).
    */
   async function signIn() {
     setRefusal(null);

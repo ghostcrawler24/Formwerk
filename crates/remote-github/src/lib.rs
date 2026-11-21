@@ -1,29 +1,48 @@
 //! The GitHub adapter (#409, ADR 0008): [`GithubHost`] translates the requests of
 //! [`RemoteHost`] to the GitHub API and its answers back, around a [`Transport`]. It holds
-//! no logic of its own beyond the translation; how long to wait between polls and where the
-//! token is kept, the orchestrator decides.
+//! no logic of its own beyond the translation and the way back of the sign-in; how often to
+//! ask for it and where the token is kept, the orchestrator decides.
 //!
 //! The repositories of the account (#410) come in pages, the next one named in the header
 //! `Link` of the answer; a new one is created empty under the account. The issues of a
 //! repository and their comments (#411) come in pages in the same way.
 //!
-//! The sign-in is GitHub's OAuth Device Flow: no local server and no client secret, only the
-//! public Client-ID of Formwerk's OAuth App ([`BUILD_CLIENT_ID`]).
+//! The sign-in (#419) is GitHub's OAuth flow with an authorization code for native apps
+//! (RFC 8252): the browser opens GitHub's page with the Client-ID of Formwerk's OAuth App
+//! ([`BUILD_CLIENT_ID`]), a `state` and the challenge of PKCE `S256` (RFC 7636); GitHub sends
+//! it back to a receiver on `127.0.0.1` at a free port (`sign_in.rs`), which exchanges the
+//! code with the Client Secret ([`BUILD_CLIENT_SECRET`]) and the verifier for the token.
+//! On a desktop the secret cannot be kept secret; PKCE and `state` secure the flow.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 use http_transport::{HttpRequest, HttpResponse, HttpTransport, Method, Transport, TransportError};
 use remote_host::{
-    AccessToken, DeviceCode, HostAccount, HostComment, HostError, HostIssue, HostRepository,
+    AccessToken, BrowserSignIn, HostAccount, HostComment, HostError, HostIssue, HostRepository,
     RemoteHost, RepositoryPage, SignInPoll,
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use sign_in::{CALLBACK, Exchange, Receiver};
+
+mod sign_in;
 
 /// The Client-ID of Formwerk's OAuth App on GitHub, set when the app is built
 /// (`FORMWERK_GITHUB_CLIENT_ID`); `None` in a build without it, which signs in nowhere.
 pub const BUILD_CLIENT_ID: Option<&str> = option_env!("FORMWERK_GITHUB_CLIENT_ID");
 
-/// Where GitHub's pages, the Device Flow and the repositories over HTTPS lie.
+/// The Client Secret of Formwerk's OAuth App, set when the app is built
+/// (`FORMWERK_GITHUB_CLIENT_SECRET`); GitHub asks for it when the code is exchanged. `None`
+/// in a build without it, which signs in nowhere.
+pub const BUILD_CLIENT_SECRET: Option<&str> = option_env!("FORMWERK_GITHUB_CLIENT_SECRET");
+
+/// Where GitHub's pages, the sign-in and the repositories over HTTPS lie.
 const GITHUB: &str = "https://github.com";
 
 /// Where the REST API of GitHub lies.
@@ -42,41 +61,98 @@ const GIT_USER: &str = "x-access-token";
 /// The most items GitHub gives on one page of a list.
 const PER_PAGE: &str = "per_page=100";
 
+/// How long a sign-in waits for the way back from GitHub's page.
+const SIGN_IN_TIME: Duration = Duration::from_secs(10 * 60);
+
+/// Seconds between two polls of a sign-in: the way back is received meanwhile, a poll only
+/// looks whether it came.
+const POLL_INTERVAL: u32 = 1;
+
 /// The host GitHub, over its API.
 pub struct GithubHost {
     client_id: String,
+    client_secret: String,
     transport: Arc<dyn Transport>,
+    sign_in_time: Duration,
+    /// The sign-in that runs, with its number; at most one.
+    sign_in: Mutex<Option<(u64, Receiver)>>,
+    /// How many sign-ins started, for the number of the next.
+    sign_ins: AtomicU64,
 }
 
 impl GithubHost {
-    /// GitHub for the OAuth App `client_id` over HTTPS; an error if the HTTP client cannot
-    /// start, e.g. without TLS.
-    pub fn new(client_id: &str) -> Result<Self, TransportError> {
+    /// GitHub for the OAuth App `client_id` with `client_secret` over HTTPS; an error if the
+    /// HTTP client cannot start, e.g. without TLS.
+    pub fn new(client_id: &str, client_secret: &str) -> Result<Self, TransportError> {
         Ok(Self::with_transport(
             client_id,
+            client_secret,
             Arc::new(HttpTransport::new()?),
         ))
     }
 
-    /// GitHub for the OAuth App `client_id` over `transport`, e.g. a fake in tests.
-    pub fn with_transport(client_id: &str, transport: Arc<dyn Transport>) -> Self {
+    /// GitHub for the OAuth App `client_id` with `client_secret` over `transport`, e.g. a
+    /// fake in tests.
+    pub fn with_transport(
+        client_id: &str,
+        client_secret: &str,
+        transport: Arc<dyn Transport>,
+    ) -> Self {
         Self {
             client_id: client_id.to_string(),
+            client_secret: client_secret.to_string(),
             transport,
+            sign_in_time: SIGN_IN_TIME,
+            sign_in: Mutex::new(None),
+            sign_ins: AtomicU64::new(0),
         }
     }
 
-    /// Posts `body` to a page of the Device Flow and gives back its JSON. GitHub answers
-    /// errors of the flow with status 200 and a field `error`.
-    fn post_device_flow(&self, path: &str, body: &Value) -> Result<Value, HostError> {
-        let url = format!("{GITHUB}{path}");
-        let response = self.send(&HttpRequest {
-            method: Method::Post,
-            url: &url,
-            headers: &[("accept", "application/json"), ("user-agent", "Formwerk")],
-            body: Some(body),
-        })?;
-        json_of(&response)
+    /// A sign-in expires after `time` instead of 10 minutes, e.g. at once in a test.
+    pub fn with_sign_in_time(mut self, time: Duration) -> Self {
+        self.sign_in_time = time;
+        self
+    }
+
+    /// The exchange of the code GitHub sends the browser back with for the token: with the
+    /// Client Secret, the way back `redirect` and the verifier of PKCE.
+    fn exchange(&self, redirect: String, verifier: String) -> Exchange {
+        let transport = Arc::clone(&self.transport);
+        let client_id = self.client_id.clone();
+        let client_secret = self.client_secret.clone();
+        Box::new(move |code: &str| {
+            let url = format!("{GITHUB}/login/oauth/access_token");
+            let body = json!({
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "code": code,
+                "redirect_uri": redirect,
+                "code_verifier": verifier,
+            });
+            let response = transport
+                .send(&HttpRequest {
+                    method: Method::Post,
+                    url: &url,
+                    headers: &[("accept", "application/json"), ("user-agent", "Formwerk")],
+                    body: Some(&body),
+                })
+                .map_err(|error| HostError::Unreachable {
+                    message: error.message,
+                })?;
+            // GitHub answers an error of the exchange with status 200 and a field `error`.
+            let answer = json_of(&checked(response)?)?;
+            if let Some(error) = flow_error(&answer) {
+                return Err(error);
+            }
+            Ok(SignInPoll::Confirmed(AccessToken::new(text(
+                &answer,
+                "access_token",
+            )?)))
+        })
+    }
+
+    fn running_sign_in(&self) -> MutexGuard<'_, Option<(u64, Receiver)>> {
+        self.sign_in.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Gets `path` from the REST API with `token`.
@@ -136,58 +212,58 @@ impl GithubHost {
                 message: error.message,
             })
     }
-
-    /// Sends `request`; an answer with an error status is the kind of failure.
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, HostError> {
-        let response = self
-            .transport
-            .send(request)
-            .map_err(|error| HostError::Unreachable {
-                message: error.message,
-            })?;
-        checked(response)
-    }
 }
 
 impl RemoteHost for GithubHost {
-    fn start_sign_in(&self) -> Result<DeviceCode, HostError> {
-        let answer = self.post_device_flow(
-            "/login/device/code",
-            &json!({ "client_id": self.client_id, "scope": SCOPES }),
-        )?;
-        if let Some(error) = flow_error(&answer) {
-            return Err(error);
-        }
-        Ok(DeviceCode {
-            device_code: text(&answer, "device_code")?,
-            user_code: text(&answer, "user_code")?,
-            verification_uri: text(&answer, "verification_uri")?,
-            expires_in: seconds(&answer, "expires_in")?,
-            interval: seconds(&answer, "interval")?,
+    fn start_sign_in(&self) -> Result<BrowserSignIn, HostError> {
+        // The sign-in that ran before is over.
+        self.running_sign_in().take();
+        let state = random_text()?;
+        let verifier = random_text()?;
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        let (receiver, port) =
+            Receiver::open(state.clone(), self.sign_in_time).map_err(|error| {
+                HostError::Unreachable {
+                    message: error.to_string(),
+                }
+            })?;
+        let redirect = format!("http://127.0.0.1:{port}{CALLBACK}");
+        receiver.exchange_with(self.exchange(redirect.clone(), verifier));
+        let url = format!(
+            "{GITHUB}/login/oauth/authorize?client_id={}&redirect_uri={}&scope={}&state={state}\
+             &code_challenge={challenge}&code_challenge_method=S256",
+            encoded(&self.client_id),
+            encoded(&redirect),
+            encoded(SCOPES),
+        );
+        let id = self.sign_ins.fetch_add(1, Ordering::Relaxed) + 1;
+        *self.running_sign_in() = Some((id, receiver));
+        Ok(BrowserSignIn {
+            id,
+            url,
+            interval: POLL_INTERVAL,
         })
     }
 
-    fn poll_sign_in(&self, device_code: &str) -> Result<SignInPoll, HostError> {
-        let answer = self.post_device_flow(
-            "/login/oauth/access_token",
-            &json!({
-                "client_id": self.client_id,
-                "device_code": device_code,
-                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-            }),
-        )?;
-        match answer.get("error").and_then(Value::as_str) {
-            None => Ok(SignInPoll::Confirmed(AccessToken::new(text(
-                &answer,
-                "access_token",
-            )?))),
-            Some("authorization_pending") => Ok(SignInPoll::Pending),
-            Some("slow_down") => Ok(SignInPoll::SlowDown {
-                interval: seconds(&answer, "interval").ok(),
-            }),
-            Some("access_denied") => Ok(SignInPoll::Denied),
-            Some("expired_token") => Ok(SignInPoll::Expired),
-            Some(_) => Err(flow_error(&answer).expect("the answer has an error")),
+    fn poll_sign_in(&self, id: u64) -> Result<SignInPoll, HostError> {
+        let mut running = self.running_sign_in();
+        let Some((_, receiver)) = running.as_ref().filter(|(other, _)| *other == id) else {
+            return Ok(SignInPoll::Expired);
+        };
+        let outcome = receiver.poll();
+        match outcome {
+            None => Ok(SignInPoll::Pending),
+            Some(outcome) => {
+                running.take();
+                outcome
+            }
+        }
+    }
+
+    fn cancel_sign_in(&self, id: u64) {
+        let mut running = self.running_sign_in();
+        if running.as_ref().is_some_and(|(other, _)| *other == id) {
+            running.take();
         }
     }
 
@@ -411,7 +487,7 @@ fn json_of(response: &HttpResponse) -> Result<Value, HostError> {
     })
 }
 
-/// The error of the Device Flow in `answer`, with GitHub's description; `None` without one.
+/// The error of the sign-in in `answer`, with GitHub's description; `None` without one.
 fn flow_error(answer: &Value) -> Option<HostError> {
     let error = answer.get("error")?.as_str()?;
     let message = answer
@@ -463,13 +539,26 @@ fn number(answer: &Value) -> Result<u32, HostError> {
         .ok_or_else(|| missing("number"))
 }
 
-/// The field `name` of `answer` in seconds.
-fn seconds(answer: &Value, name: &str) -> Result<u32, HostError> {
-    answer
-        .get(name)
-        .and_then(Value::as_u64)
-        .and_then(|value| u32::try_from(value).ok())
-        .ok_or_else(|| missing(name))
+/// 32 random bytes in Base64 for addresses, for `state` and the verifier of PKCE (43
+/// characters, as RFC 7636 asks).
+fn random_text() -> Result<String, HostError> {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).map_err(|error| HostError::Unreachable {
+        message: error.to_string(),
+    })?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+/// `text` for the query of an address: everything but letters, digits and `-._~` as `%XX`.
+fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                char::from(byte).to_string()
+            }
+            byte => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 fn missing(name: &str) -> HostError {

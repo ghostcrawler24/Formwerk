@@ -1696,9 +1696,9 @@ async githubAccount() : Promise<Result<GithubAccount | null, ErrorMessage>> {
 }
 },
 /**
- * *Anmelden*: asks GitHub for the code the user types in on `verificationUri`
- * (`userCode`); ask for [`github_sign_in_status`] after `interval` seconds. An error if
- * GitHub cannot be reached or this build has no Client-ID.
+ * *Mit GitHub anmelden* (#419): starts the sign-in in the browser; the UI opens GitHub's
+ * page `url` there and asks for [`github_sign_in_status`] after `interval` seconds. An error
+ * if this build has no Client-ID or Client Secret.
  */
 async startGithubSignIn() : Promise<Result<GithubSignIn, ErrorMessage>> {
     try {
@@ -1709,16 +1709,16 @@ async startGithubSignIn() : Promise<Result<GithubSignIn, ErrorMessage>> {
 }
 },
 /**
- * Asks GitHub once whether the user has confirmed the sign-in: `waiting` (ask again after
- * `interval` seconds, longer after `slow_down`), `signedIn` with the `account` (the token
- * lies in the keychain), or `failed` with a `message` (refused, expired, cancelled).
+ * Asks once whether the browser came back from GitHub's page: `waiting` (ask again after
+ * `interval` seconds), `signedIn` with the `account` (the token lies in the keychain), or
+ * `failed` with a `message` (refused, expired, cancelled).
  */
 async githubSignInStatus() : Promise<GithubSignInStatus> {
     return await TAURI_INVOKE("github_sign_in_status");
 },
 /**
- * *Abbrechen* in the dialog of the Device Flow (#409): forgets the sign-in that runs, so a
- * confirmation on GitHub after it keeps no token.
+ * *Abbrechen* while the sign-in waits for the browser (#419): ends the sign-in that runs,
+ * so a confirmation on GitHub after it keeps no token.
  */
 async cancelGithubSignIn() : Promise<void> {
     await TAURI_INVOKE("cancel_github_sign_in");
@@ -1735,8 +1735,8 @@ async signOutOfGithub() : Promise<Result<null, ErrorMessage>> {
 }
 },
 /**
- * Opens `address`, a page of GitHub (e.g. `https://github.com/login/device`), in the browser
- * of the operating system. Any other address is refused.
+ * Opens `address`, a page of GitHub (e.g. the page of the sign-in), in the browser of the
+ * operating system. Any other address is refused.
  */
 async openGithubPage(address: string) : Promise<Result<null, ErrorMessage>> {
     try {
@@ -3330,21 +3330,14 @@ page: string;
  */
 private: boolean }
 /**
- * A sign-in that started: what the dialog of the Device Flow shows.
+ * A sign-in that started (#419): GitHub's page the UI opens in the browser.
  */
 export type GithubSignIn = { 
 /**
- * The code the user types in on GitHub's page, e.g. `WDJB-MJHT`.
+ * GitHub's page to confirm the sign-in on, e.g.
+ * `https://github.com/login/oauth/authorize?client_id=…`.
  */
-userCode: string; 
-/**
- * GitHub's page to type it in, e.g. `https://github.com/login/device`.
- */
-verificationUri: string; 
-/**
- * Seconds until the code expires.
- */
-expiresIn: number; 
+url: string; 
 /**
  * Seconds to wait before the first [`github_sign_in_status`].
  */
@@ -3354,7 +3347,7 @@ interval: number }
  */
 export type GithubSignInStatus = 
 /**
- * The user has not confirmed yet: ask again after `interval` seconds.
+ * The browser has not come back yet: ask again after `interval` seconds.
  */
 { state: "waiting"; interval: number } | 
 /**

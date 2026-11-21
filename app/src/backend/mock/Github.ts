@@ -1,6 +1,6 @@
 /**
- * The GitHub account of the mock (#409): signing in with the Device Flow, whose answers of
- * GitHub a test gives in order, the account, signing out and the pages opened in the browser,
+ * The GitHub account of the mock (#409): signing in in the browser (#419), whose way back a
+ * test gives in order, the account, signing out and the pages opened in the browser,
  * the repositories of the account (#410): listing them, creating one and the page of a
  * repository on GitHub, and the issues of the repositories with their comments (#411), cut
  * into text and references as the core does, and the issues of a component (#413), with the
@@ -29,8 +29,8 @@ export const GITHUB_NOT_SET_UP =
 /** The core's message when the user refused the sign-in on GitHub. */
 export const SIGN_IN_DENIED = "Die Anmeldung wurde auf GitHub abgelehnt.";
 
-/** The core's message when the code expired before the confirmation. */
-export const SIGN_IN_EXPIRED = "Der Code ist abgelaufen. Melde dich neu an.";
+/** The core's message when the browser did not come back in time. */
+export const SIGN_IN_EXPIRED = "Die Anmeldung im Browser ist abgelaufen. Versuche es neu.";
 
 /** The core's message when the sign-in was cancelled while GitHub was asked. */
 export const SIGN_IN_CANCELLED = "Die Anmeldung wurde abgebrochen.";
@@ -54,11 +54,12 @@ export const NO_GITHUB_REPOSITORY = "Das Projekt ist mit keinem Repository auf G
 /** The core's message for a repository GitHub does not know (HTTP 404). */
 export const NOT_FOUND = "GitHub kennt das Gesuchte nicht.";
 
-/** How many seconds `slow_down` adds without an interval of GitHub, as in the core. */
-const SLOW_DOWN = 5;
+/** Whether the browser came back, at one poll of a sign-in. */
+export type MockSignInAnswer = "pending" | "confirmed" | "denied" | "expired";
 
-/** GitHub's answer to one poll of a sign-in. */
-export type MockSignInAnswer = "pending" | "slowDown" | "confirmed" | "denied" | "expired";
+/** GitHub's page the sign-in of the mock opens in the browser. */
+export const GITHUB_SIGN_IN_PAGE =
+  "https://github.com/login/oauth/authorize?client_id=formwerk-mock&state=mock";
 
 /** What the GitHub account of the mock starts with. */
 export interface MockGithubState {
@@ -68,9 +69,9 @@ export interface MockGithubState {
   signedIn?: boolean;
   /** Whether GitHub no longer takes that token (expired or withdrawn). */
   tokenExpired?: boolean;
-  /** GitHub's answers to the polls of a sign-in, in order; after them it waits. */
+  /** Whether the browser came back, at the polls of a sign-in, in order; after them it waits. */
   answers?: MockSignInAnswer[];
-  /** Seconds between two polls GitHub asks for; left out, 5. Tests take 0. */
+  /** Seconds between two polls; left out, 1 as in the core. Tests take 0. */
   interval?: number;
   /**
    * The repositories of the account (#410) by name with the owner, e.g. `erika/musterhaus`,
@@ -94,12 +95,6 @@ export interface MockGithubIssue {
   readonly labels?: readonly string[];
   readonly comments?: readonly { readonly author: string; readonly body: string }[];
 }
-
-/** The code GitHub hands out in the mock. */
-const USER_CODE = "WDJB-MJHT";
-
-/** GitHub's page to type the code in. */
-const VERIFICATION_URI = "https://github.com/login/device";
 
 /**
  * The GitHub account of the mock. Without a state there is no host, as in a build without
@@ -148,12 +143,9 @@ export class MockGithub {
     if (this.#state === undefined) {
       return { status: "error", error: { message: GITHUB_NOT_SET_UP } };
     }
-    const interval = this.#state.interval ?? 5;
+    const interval = this.#state.interval ?? 1;
     this.#signIn = { interval };
-    return {
-      status: "ok",
-      data: { userCode: USER_CODE, verificationUri: VERIFICATION_URI, expiresIn: 900, interval },
-    };
+    return { status: "ok", data: { url: GITHUB_SIGN_IN_PAGE, interval } };
   }
 
   signInStatus(): GithubSignInStatus {
@@ -164,9 +156,6 @@ export class MockGithub {
     const answer = this.#answers.shift() ?? "pending";
     switch (answer) {
       case "pending":
-        return { state: "waiting", interval: signIn.interval };
-      case "slowDown":
-        signIn.interval += SLOW_DOWN;
         return { state: "waiting", interval: signIn.interval };
       case "denied":
         this.#signIn = null;

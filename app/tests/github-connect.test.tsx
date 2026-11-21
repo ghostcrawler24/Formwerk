@@ -73,7 +73,7 @@ test("ohne Anmeldung zeigt das Panel Bei GitHub anmelden statt Mit GitHub verbin
   fireEvent.click(signIn);
 
   expect(await screen.findByRole("dialog", { name: "Bei GitHub anmelden" })).toHaveTextContent(
-    "WDJB-MJHT",
+    "Bestätige die Anmeldung im Browser.",
   );
   expect(await githubSection()).toBeInTheDocument();
   expect(within(gitPanel()).queryByRole("button", { name: "Bei GitHub anmelden" })).toBeNull();

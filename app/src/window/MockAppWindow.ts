@@ -21,6 +21,8 @@ export class MockAppWindow implements AppWindow {
 
   close(): void {}
 
+  focus(): void {}
+
   isMaximized(): Promise<boolean> {
     return Promise.resolve(this.#maximized);
   }

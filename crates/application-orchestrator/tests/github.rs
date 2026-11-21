@@ -1,4 +1,4 @@
-//! The GitHub account (#409), at Seam B (ADR 0001): the sign-in with the Device Flow against
+//! The GitHub account (#409), at Seam B (ADR 0001): the sign-in in the browser (#419) against
 //! the fake of `remote-host`, the token in a `MemorySecretStore` in place of the keychain,
 //! signing out; Push, Fetch, Pull and cloning to an address of the host with that token; and
 //! the repositories of the account (#410): listing them, connecting the project with a new one
@@ -23,7 +23,7 @@ use application_orchestrator::{
 };
 use git2::{BranchType, Repository, RepositoryInitOptions, Signature};
 use remote_host::{
-    AccessToken, FakeRemoteHost, HostAccount, HostError, HostRepository, SignInPoll,
+    AccessToken, FakeRemoteHost, HostAccount, HostError, HostRepository, SIGN_IN_PAGE, SignInPoll,
 };
 
 mod support;
@@ -44,7 +44,7 @@ fn without_a_token_nobody_is_signed_in() {
 }
 
 #[test]
-fn the_sign_in_shows_the_code_waits_for_the_confirmation_and_keeps_the_token_in_the_keychain() {
+fn the_sign_in_gives_the_page_for_the_browser_waits_for_the_way_back_and_keeps_the_token() {
     let user_data = UserDataFolder::new();
     let host = FakeRemoteHost::new()
         .answering_polls([SignInPoll::Pending, SignInPoll::Confirmed(token())])
@@ -58,13 +58,11 @@ fn the_sign_in_shows_the_code_waits_for_the_confirmation_and_keeps_the_token_in_
     assert_eq!(
         sign_in,
         GithubSignIn {
-            user_code: "WDJB-MJHT".to_string(),
-            verification_uri: "https://github.com/login/device".to_string(),
-            expires_in: 900,
-            interval: 5,
+            url: SIGN_IN_PAGE.to_string(),
+            interval: 1,
         }
     );
-    assert_eq!(waiting, GithubSignInStatus::Waiting { interval: 5 });
+    assert_eq!(waiting, GithubSignInStatus::Waiting { interval: 1 });
     assert_eq!(
         confirmed,
         GithubSignInStatus::SignedIn {
@@ -76,30 +74,24 @@ fn the_sign_in_shows_the_code_waits_for_the_confirmation_and_keeps_the_token_in_
 }
 
 #[test]
-fn slow_down_lengthens_the_interval_as_github_says_or_by_five_seconds() {
+fn abbrechen_while_waiting_ends_the_sign_in_at_the_host_and_keeps_no_token() {
     let user_data = UserDataFolder::new();
-    let host = FakeRemoteHost::new().answering_polls([
-        SignInPoll::SlowDown { interval: Some(10) },
-        SignInPoll::SlowDown { interval: None },
-        SignInPoll::Pending,
-    ]);
-    let (orchestrator, _) = with_host(&user_data, host);
-    start_github_sign_in(&orchestrator).unwrap();
-
-    let intervals = [
-        github_sign_in_status(&orchestrator),
-        github_sign_in_status(&orchestrator),
-        github_sign_in_status(&orchestrator),
-    ];
-
-    assert_eq!(
-        intervals,
-        [
-            GithubSignInStatus::Waiting { interval: 10 },
-            GithubSignInStatus::Waiting { interval: 15 },
-            GithubSignInStatus::Waiting { interval: 15 },
-        ]
+    let host = Arc::new(
+        FakeRemoteHost::new()
+            .answering_polls([SignInPoll::Pending, SignInPoll::Confirmed(token())])
+            .with_account(TOKEN, octocat()),
     );
+    let (orchestrator, store) = with_shared_host(&user_data, host.clone());
+    start_github_sign_in(&orchestrator).unwrap();
+    github_sign_in_status(&orchestrator);
+
+    orchestrator.lock().unwrap().cancel_github_sign_in();
+    let after_it = github_sign_in_status(&orchestrator);
+
+    assert_eq!(host.cancelled(), vec![1]);
+    assert_eq!(after_it, failed("Es läuft keine Anmeldung bei GitHub."));
+    assert_eq!(store.read("github").unwrap(), None);
+    assert_eq!(github_account(&orchestrator), Ok(None));
 }
 
 #[test]
@@ -118,7 +110,7 @@ fn a_refused_or_expired_sign_in_says_so_and_keeps_no_token() {
     assert_eq!(after_it, failed("Es läuft keine Anmeldung bei GitHub."));
     assert_eq!(
         expired,
-        failed("Der Code ist abgelaufen. Melde dich neu an.")
+        failed("Die Anmeldung im Browser ist abgelaufen. Versuche es neu.")
     );
     assert_eq!(store.read("github").unwrap(), None);
     assert_eq!(github_account(&orchestrator), Ok(None));
@@ -499,10 +491,18 @@ fn with_host(
     user_data: &UserDataFolder,
     host: FakeRemoteHost,
 ) -> (Mutex<Orchestrator>, Arc<MemorySecretStore>) {
+    with_shared_host(user_data, Arc::new(host))
+}
+
+/// [`with_host`] with a host the test keeps as well, to see what it was asked.
+fn with_shared_host(
+    user_data: &UserDataFolder,
+    host: Arc<FakeRemoteHost>,
+) -> (Mutex<Orchestrator>, Arc<MemorySecretStore>) {
     let store = Arc::new(MemorySecretStore::new());
     let mut orchestrator = support::orchestrator(user_data);
     orchestrator.set_secret_store(store.clone());
-    orchestrator.set_remote_host(Arc::new(host));
+    orchestrator.set_remote_host(host);
     (Mutex::new(orchestrator), store)
 }
 

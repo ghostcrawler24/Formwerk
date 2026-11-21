@@ -9,28 +9,34 @@
 //! The Git protocol itself (Push, Fetch) is not here: it runs in the version control, which
 //! gets the token of the account as the password of its Remote ([`RemoteHost::git_user`]).
 //!
-//! It starts with the account (sign-in with the Device Flow, #409), the repositories of the
-//! account (#410) and the issues of a repository with their comments (#411) and opens new
+//! It starts with the account (sign-in, #409, in the browser since #419), the repositories of
+//! the account (#410) and the issues of a repository with their comments (#411) and opens new
 //! ones (#412).
 
 use std::fmt;
 
 mod fake;
 
-pub use fake::{CREATED_AT, FakeRemoteHost};
+pub use fake::{CREATED_AT, FakeRemoteHost, SIGN_IN_PAGE};
 
 /// A replaceable host of Remotes. Every method but [`RemoteHost::git_user`] blocks (a network
 /// call for a real host), so the orchestrator calls them without holding its lock; shared
 /// between the threads of the calls, so `Send` and `Sync`.
 pub trait RemoteHost: Send + Sync {
-    /// Starts the sign-in with the Device Flow: asks the host for a code the user types in on
-    /// its page, and for the device code to wait for the confirmation with.
-    fn start_sign_in(&self) -> Result<DeviceCode, HostError>;
+    /// Starts the sign-in in the browser (#419): makes ready to receive the way back from the
+    /// host's page and gives the address of that page, which the UI opens in the browser. A
+    /// sign-in that ran before is over. An error if the way back cannot be received.
+    fn start_sign_in(&self) -> Result<BrowserSignIn, HostError>;
 
-    /// Asks once whether the user has confirmed the sign-in of `device_code` on the host's
-    /// page; the orchestrator asks again after [`DeviceCode::interval`] while it is
-    /// [`SignInPoll::Pending`].
-    fn poll_sign_in(&self, device_code: &str) -> Result<SignInPoll, HostError>;
+    /// Asks once, without waiting, whether the sign-in `id` came back from the host's page;
+    /// the orchestrator asks again after [`BrowserSignIn::interval`] while it is
+    /// [`SignInPoll::Pending`]. A sign-in that is over, or another one, is
+    /// [`SignInPoll::Expired`].
+    fn poll_sign_in(&self, id: u64) -> Result<SignInPoll, HostError>;
+
+    /// *Abbrechen*: the sign-in `id` is over, its way back is no longer received; a later one
+    /// keeps no token. Without it, nothing happens. Asks no network.
+    fn cancel_sign_in(&self, id: u64);
 
     /// The account the token `token` belongs to.
     fn account(&self, token: &AccessToken) -> Result<HostAccount, HostError>;
@@ -81,33 +87,28 @@ pub trait RemoteHost: Send + Sync {
     ) -> Result<HostIssue, HostError>;
 }
 
-/// The start of a sign-in with the Device Flow.
+/// The start of a sign-in in the browser (#419).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeviceCode {
-    /// The code the host waits for the confirmation with; it is not shown to the user.
-    pub device_code: String,
-    /// The code the user types in on the host's page, e.g. `WDJB-MJHT`.
-    pub user_code: String,
-    /// The page of the host to type it in, e.g. `https://github.com/login/device`.
-    pub verification_uri: String,
-    /// Seconds until the codes expire.
-    pub expires_in: u32,
-    /// Seconds to wait between two polls at least.
+pub struct BrowserSignIn {
+    /// Names the sign-in in [`RemoteHost::poll_sign_in`] and [`RemoteHost::cancel_sign_in`].
+    pub id: u64,
+    /// The host's page the browser opens to confirm the sign-in, e.g.
+    /// `https://github.com/login/oauth/authorize?client_id=…`.
+    pub url: String,
+    /// Seconds to wait between two polls.
     pub interval: u32,
 }
 
 /// The answer to one poll of a sign-in ([`RemoteHost::poll_sign_in`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignInPoll {
-    /// The user has not confirmed yet.
+    /// The way back from the host's page has not come yet.
     Pending,
-    /// Polled too often: wait longer from now on, `interval` seconds if the host says so.
-    SlowDown { interval: Option<u32> },
     /// The user confirmed; the token of the account.
     Confirmed(AccessToken),
     /// The user refused the sign-in on the host's page.
     Denied,
-    /// The codes expired before the user confirmed.
+    /// The sign-in took too long, or is over.
     Expired,
 }
 
@@ -203,8 +204,8 @@ pub enum HostError {
     Forbidden { message: String },
     /// What was asked for does not exist, or the account may not see it (HTTP 404).
     NotFound,
-    /// The host refused the request (HTTP 422, or an error of the Device Flow other than
-    /// waiting); `message` as the host gives it.
+    /// The host refused the request (HTTP 422, or an error of the sign-in other than
+    /// refusing it); `message` as the host gives it.
     Rejected { message: String },
     /// The account has a repository of the name `name` already (HTTP 422 on creating one).
     NameTaken { name: String },

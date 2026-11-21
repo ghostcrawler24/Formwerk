@@ -5,10 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 
 # Der Adapter für GitHub (#409): reine Übersetzung zwischen remote-host und der GitHub-API
-# (Device Flow, Konto, Issues) um den Transport aus http-transport, den einzigen HTTP-Client
-# (ADR 0008). Die Vertragstests (tests/contract.rs) geben ihm einen Fake-Transport mit
-# JSON-Fixtures, ohne Netz.
+# (Anmeldung, Konto, Issues) um den Transport aus http-transport, den einzigen HTTP-Client
+# (ADR 0008). Die Anmeldung im Browser (#419) wartet mit einem Empfänger aus std::net auf
+# 127.0.0.1; Zufall, SHA-256 und Base64 für PKCE und `state` kommen aus kleinen reinen
+# Rust-Crates, ohne OpenSSL. Die Vertragstests (tests/contract.rs) geben ihm einen
+# Fake-Transport mit JSON-Fixtures, ohne Netz; den Browser spielen sie mit einer Anfrage an
+# 127.0.0.1.
 [dependencies]
 remote-host = { path = "../remote-host" }
 http-transport = { path = "../http-transport" }
 serde_json = "1"
+base64 = "0.22"
+getrandom = "0.3"
+sha2 = "0.10"

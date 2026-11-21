@@ -7,12 +7,11 @@ import type {
   AiProviderInfo,
   AiServer,
   AiUsageRow,
-  GithubSignIn,
 } from "../backend/BackendClient";
 import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
 import { useAiProviders, type AiProviders } from "./AiModels";
-import { GithubAccountGroup, useGithubSignInDialog } from "./GithubAccount";
+import { GithubAccountGroup, useGithubSignInDialog, type StartedSignIn } from "./GithubAccount";
 import {
   formatCost,
   formatTokens,
@@ -54,7 +53,7 @@ export function useAccountsAction(): void {
 /**
  * The dialog „Konten“ (#218), registered as {@link ACCOUNTS_DIALOG}: the settings of the user
  * for the AI and the account at GitHub (#409, the group „GitHub“ first, see
- * {@link GithubAccountGroup}; „Anmelden“ opens the sign-in with `onGithubSignIn`), not of
+ * {@link GithubAccountGroup}; „Mit GitHub anmelden“ opens the sign-in with `onGithubSignIn`), not of
  * the project. The section „API-Keys“ has a group per provider that takes
  * a key: whether one is set, only masked („API-Key gesetzt: ••••abcd“, the last four
  * characters), a password field to set or replace it, „Entfernen“, which asks first, and
@@ -68,7 +67,7 @@ export function useAccountsAction(): void {
 export function AccountsDialog({
   onGithubSignIn,
 }: {
-  onGithubSignIn: (signIn: GithubSignIn) => void;
+  onGithubSignIn: (started: StartedSignIn) => void;
 }) {
   const contract = useLayoutContract();
   const accounts = useAiAccounts();
