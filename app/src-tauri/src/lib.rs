@@ -20,8 +20,9 @@
 //! token lies in the same keychain, its commands are in [`github_commands`].
 //!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
-//! dialog and the user-local data folder, give the app a scripted fake AI provider and turn
-//! on the patch prototype of the AI ([`TestOverrides`]).
+//! dialog and the user-local data folder, give the app a scripted fake AI provider, turn on
+//! the patch prototype of the AI and replace GitHub by a fake ([`TestOverrides`],
+//! [`fake_github`]).
 
 use std::sync::{Arc, Mutex};
 
@@ -39,6 +40,7 @@ use version_control_git::GitVersionControl;
 
 mod ai_commands;
 pub mod commands;
+mod fake_github;
 mod folder_dialog;
 mod github_commands;
 mod keyring_store;
@@ -95,10 +97,15 @@ pub fn run() {
             orchestrator.set_secret_store(Arc::new(KeyringStore));
             // GitHub (#409), only with the Client-ID of Formwerk's OAuth App from the build;
             // without it the sign-in says it is not set up, Push and Fetch go without a token.
-            match remote_github::BUILD_CLIENT_ID.map(GithubHost::new) {
-                Some(Ok(github)) => orchestrator.set_remote_host(Arc::new(github)),
-                Some(Err(error)) => eprintln!("Formwerk: GitHub is not available: {error}"),
-                None => eprintln!("Formwerk: this build has no Client-ID for GitHub"),
+            // The end-to-end test has a fake instead (#416).
+            if let Some(repository) = &overrides.github_repository {
+                fake_github::sign_in(&mut orchestrator, repository)?;
+            } else {
+                match remote_github::BUILD_CLIENT_ID.map(GithubHost::new) {
+                    Some(Ok(github)) => orchestrator.set_remote_host(Arc::new(github)),
+                    Some(Err(error)) => eprintln!("Formwerk: GitHub is not available: {error}"),
+                    None => eprintln!("Formwerk: this build has no Client-ID for GitHub"),
+                }
             }
             // The links attached to an order (#230).
             match HttpPageFetcher::new() {

@@ -3,8 +3,8 @@
  * tauri-driver speaks WebDriver and starts the native driver (on Windows msedgedriver),
  * which starts the app and controls its WebView2. The app inherits tauri-driver's
  * environment, so the variables that replace the folder dialog and the user-local data
- * folder, and the one with the script of the fake AI provider, reach it; only a debug build
- * reads them (app/src-tauri/src/test_overrides.rs).
+ * folder, the one with the script of the fake AI provider and the one with the repository of
+ * the fake GitHub, reach it; only a debug build reads them (app/src-tauri/src/test_overrides.rs).
  *
  * Prerequisites and the call are described in app/README.md, „End-to-End-Test“.
  */
@@ -44,6 +44,12 @@ export interface DesktopAppOptions {
    * app has no fake provider.
    */
   readonly aiScript?: string;
+  /**
+   * A local bare repository that stands in for a repository on GitHub (#416): the app has a
+   * fake GitHub instead of the real one, signed in, with this repository and its issue
+   * „#wall-001 zu dünn“; without it the app has the real GitHub.
+   */
+  readonly githubRepository?: string;
 }
 
 /** The running app: its window through WebdriverIO, and how to end it. */
@@ -136,6 +142,8 @@ function startTauriDriver(options: DesktopAppOptions): Driver {
       FORMWERK_E2E_AI_SCRIPT: options.aiScript ?? "",
       // The patch prototype of the AI (#289) is for measuring, never for a demo.
       FORMWERK_E2E_AI_PATCH: "",
+      // Only for a demo with a repository on the fake GitHub, the others get the real one.
+      FORMWERK_E2E_GITHUB: options.githubRepository ?? "",
     },
     stdio: ["ignore", "inherit", "inherit"],
   });

@@ -302,7 +302,12 @@ export function folderContents(): Record<string, string> {
  * prints; fails with Git's message if Git fails, e.g. `git log` without any commit.
  */
 export function git(...args: string[]): string {
-  const result = spawnSync("git", ["-C", bound().projectFolder(), ...args], {
+  return gitIn(bound().projectFolder(), ...args);
+}
+
+/** Runs Git in `folder` like {@link git}, e.g. in a bare repository that stands for GitHub. */
+export function gitIn(folder: string, ...args: string[]): string {
+  const result = spawnSync("git", ["-C", folder, ...args], {
     encoding: "utf8",
     env: {
       ...process.env,

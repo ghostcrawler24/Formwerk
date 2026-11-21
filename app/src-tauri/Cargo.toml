@@ -40,6 +40,8 @@ ai-openai = { path = "../../crates/ai-openai" }
 keyring = { version = "3.6.3", features = ["windows-native", "apple-native", "linux-native"] }
 # Der Adapter für GitHub (#409, ADR 0008): Anmeldung und Konto über die GitHub-API.
 remote-github = { path = "../../crates/remote-github" }
+# remote-host: der Fake von GitHub, nur mit FORMWERK_E2E_GITHUB (#416).
+remote-host = { path = "../../crates/remote-host" }
 application-orchestrator = { path = "../../crates/application-orchestrator" }
 geometry-occt = { path = "../../crates/geometry-occt" }
 version-control-git = { path = "../../crates/version-control-git" }

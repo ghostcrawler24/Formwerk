@@ -1070,6 +1070,7 @@ dependencies = [
  "geometry-occt",
  "keyring",
  "remote-github",
+ "remote-host",
  "serde",
  "specta",
  "specta-typescript",
