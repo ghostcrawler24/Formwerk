@@ -106,10 +106,10 @@ const HEIGHT_LABEL = "Höhe";
 const HEIGHT_CHANGE = `${HEIGHT_LABEL}: 2.80 → ${VARIANT_HEIGHT}`;
 
 /**
- * The middle of the row of a commit in the history graph, where its lines to its parents start:
+ * The node of a commit in the history graph (`NODE_Y`, level with its first line of text, #425), where its lines to its parents start:
  * a `line` in its own lane, a `path` (curve) to another lane (#373).
  */
-const ROW_MIDDLE = "15";
+const ROW_MIDDLE = "13";
 
 /** The views of the merge in the middle, by side, as their groups are named (#378). */
 const TARGET_VIEW = `${MAIN} (Ziel)`;
