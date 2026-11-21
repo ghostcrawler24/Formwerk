@@ -148,6 +148,22 @@ test("bodies at the same height, as the polygons of the floor plan's cut: the fi
   expect(hitTest(shapes, { x: 3.01, y: 1 }, SCALE).entityIds).toEqual([]);
 });
 
+test("a copy lying exactly on its original, at the same height, comes first: the last in the scene lies on top", () => {
+  // wall-001 and its copy wall-004 on the same axis, wall-004 later in the scene.
+  const start = { x: 0, y: 0 };
+  const end = { x: 4, y: 0 };
+  const shapes: HitShapes = {
+    walls: [mockSceneWall("wall-001", start, end), mockSceneWall("wall-004", start, end)],
+    bodies: [
+      meshBody(mockWallMesh("wall-001", start, end)),
+      meshBody(mockWallMesh("wall-004", start, end)),
+    ],
+  };
+
+  expect(hitTest(shapes, { x: 2, y: 0.05 }, SCALE).entityId).toBe("wall-004");
+  expect(hitTest(shapes, { x: 2, y: 0.05 }, SCALE).entityIds).toEqual(["wall-004", "wall-001"]);
+});
+
 test("a polygon that is not convex, e.g. a slab: the notch is outside", () => {
   // An L from (0, 0) over (4, 0), (4, 2), (2, 2), (2, 4) to (0, 4): without the square from
   // (2, 2) to (4, 4).

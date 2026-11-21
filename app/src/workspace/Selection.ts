@@ -83,9 +83,11 @@ export interface Selection {
   /**
    * Selects the components `entityIds` a change has just created instead of the selection,
    * e.g. the copies of „Kopie mit Strg“ (#147): the scene does not show them yet, so they
-   * stay selected as far as the next scene shows them.
+   * stay selected as far as the next scene shows them. With `notice`, the hint text says it
+   * instead of the usual text until the selection changes (#426), e.g. that the pasted
+   * components lie exactly on their originals.
    */
-  readonly selectNew: (entityIds: readonly string[]) => void;
+  readonly selectNew: (entityIds: readonly string[], notice?: string) => void;
 }
 
 /**
@@ -109,6 +111,12 @@ export function useSelection(
   method: SelectionMethod = "touched",
 ): Selection {
   const [ids, setIds] = useState(NOTHING);
+  // What the hint text says about the selection `ids` instead of the usual text (#426); any
+  // other selection is another set, so the notice ends with the next action.
+  const [notice, setNotice] = useState<{
+    readonly ids: ReadonlySet<string>;
+    readonly text: string;
+  } | null>(null);
   // The corners of the rectangle being dragged.
   const [rectangle, setRectangle] = useState<ViewportDrag["corners"] | null>(null);
   const preview = useMemo(
@@ -128,7 +136,13 @@ export function useSelection(
   return {
     ids,
     hint:
-      ids.size === 0 ? null : ids.size === 1 ? [...ids][0] : `${ids.size} Bauteile ausgewählt`,
+      notice !== null && notice.ids === ids
+        ? notice.text
+        : ids.size === 0
+          ? null
+          : ids.size === 1
+            ? [...ids][0]
+            : `${ids.size} Bauteile ausgewählt`,
     click: (clicked, shift) => {
       const entityId = clicked !== null && lockedIn(scene).has(clicked) ? null : clicked;
       if (!shift) {
@@ -159,7 +173,11 @@ export function useSelection(
         how === "remove" ? taken(current, hit) : added(how === "add" ? current : NOTHING, hit),
       );
     },
-    selectNew: (entityIds) => setIds(new Set(entityIds)),
+    selectNew: (entityIds, text) => {
+      const next = new Set(entityIds);
+      setIds(next);
+      setNotice(text === undefined ? null : { ids: next, text });
+    },
     selectable: (entityIds) => unlocked(entityIds, scene),
   };
 }
