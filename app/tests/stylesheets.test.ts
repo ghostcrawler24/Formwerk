@@ -119,6 +119,55 @@ function dialogForms(): string[] {
   return [...new Set(forms)];
 }
 
+/** An opening tag of JSX in a source file: its name and its attributes as written. */
+interface JsxTag {
+  readonly file: string;
+  readonly name: string;
+  readonly attributes: string;
+}
+
+/**
+ * Every opening tag of JSX in the sources, whatever the order of its attributes: from its
+ * name to the `>` outside braces and strings.
+ */
+function jsxTags(): JsxTag[] {
+  return filesUnder(SRC, ".tsx").flatMap((file) => {
+    const text = readFileSync(path.join(SRC, file), "utf8");
+    return [...text.matchAll(/<([A-Za-z][\w.]*)(?=[\s>/])/g)].map((match) => {
+      let depth = 0;
+      let quote: string | null = null;
+      let end = match.index + match[0].length;
+      for (; end < text.length; end++) {
+        const char = text[end];
+        if (quote !== null) {
+          quote = char === quote ? null : quote;
+        } else if (char === '"' || char === "'" || char === "`") {
+          quote = char;
+        } else if (char === "{") {
+          depth++;
+        } else if (char === "}") {
+          depth--;
+        } else if (char === ">" && depth === 0) {
+          break;
+        }
+      }
+      return { file, name: match[1], attributes: text.slice(match.index + match[0].length, end) };
+    });
+  });
+}
+
+/** The names in the `className` of `tag`, also of an expression (its words). */
+function classNamesOf(tag: JsxTag): string[] {
+  const value = tag.attributes.match(/\bclassName=(?:"([^"]*)"|\{([^}]*)\})/);
+  return (value?.[1] ?? value?.[2] ?? "").match(/[\w-]+/g) ?? [];
+}
+
+/**
+ * The lists to choose from (`role="listbox"`) that stand in place in a panel or a dialog, no
+ * popup: the entries of an attribute, the Layer-Kombinationen, the Oberflächen-Katalog.
+ */
+const IN_PLACE_LISTS = ["attribute-list", "layer-combination-list", "surface-catalog-list"];
+
 describe("no dialog and no popup scrolls sideways (#400)", () => {
   it("lets no form in a dialog demand more width than its dialog has", () => {
     const rules = allRules();
@@ -155,14 +204,45 @@ describe("no dialog and no popup scrolls sideways (#400)", () => {
     }
   });
 
-  it("makes every menu a popup", () => {
-    // An element with `role="menu"` names its classes right before its role.
-    const menus = filesUnder(SRC, ".tsx").flatMap((file) =>
-      [
-        ...readFileSync(path.join(SRC, file), "utf8").matchAll(/className="([^"]*)"\s+role="menu"/g),
-      ].map((match) => ({ file, classes: match[1].split(" ") })),
+  it("makes every menu, list to choose from, tooltip and floating dialog a popup", () => {
+    const tags = jsxTags();
+    const roleOf = (tag: JsxTag) => tag.attributes.match(/\brole="(\w+)"/)?.[1];
+    const notPopup = tags.flatMap((tag) => {
+      const role = roleOf(tag);
+      const classes = classNamesOf(tag);
+      const fine =
+        role === "menu" || role === "tooltip"
+          ? classes.includes("popup")
+          : role === "listbox"
+            ? classes.includes("popup") || classes.some((name) => IN_PLACE_LISTS.includes(name))
+            : role === "dialog"
+              ? classes.includes("popup") || classes.includes("dialog")
+              : true;
+      return fine ? [] : [`${tag.file}: <${tag.name} ${role} ${classes.join(" ")}>`];
+    });
+    expect(tags.filter((tag) => roleOf(tag) === "menu").length).toBeGreaterThanOrEqual(4);
+    expect(tags.filter((tag) => roleOf(tag) === "listbox").length).toBeGreaterThanOrEqual(3);
+    expect(notPopup).toEqual([]);
+  });
+
+  it("gives every button that opens a menu or a list a popup to open", () => {
+    const tags = jsxTags();
+    const opening = tags.flatMap((tag) => {
+      const opens = tag.attributes.match(/aria-haspopup=(?:"(\w+)"|\{[^}]*"(\w+)")/);
+      return opens === null ? [] : [{ file: tag.file, role: opens[1] ?? opens[2] }];
+    });
+    expect(opening.length).toBeGreaterThanOrEqual(7);
+    const without = opening.filter(
+      ({ file, role }) =>
+        // A ContextMenu is a menu with the class `popup` (see above).
+        !(role === "menu" && tags.some((tag) => tag.file === file && tag.name === "ContextMenu")) &&
+        !tags.some(
+          (tag) =>
+            tag.file === file &&
+            tag.attributes.includes(`role="${role}"`) &&
+            classNamesOf(tag).includes("popup"),
+        ),
     );
-    expect(menus.length).toBeGreaterThanOrEqual(4);
-    expect(menus.filter((menu) => !menu.classes.includes("popup"))).toEqual([]);
+    expect(without).toEqual([]);
   });
 });
