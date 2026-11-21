@@ -60,7 +60,6 @@ const VARIANT_COMMIT = "Neue Wand, Fenster verschoben";
 const LAST_COMMIT = "Wand übernommen, kommentiert, notiert";
 
 /** The first entry of the list of the branch button (#376). */
-const NEW_BRANCH = "Neuer Branch…";
 
 /**
  * A floor plan opened empty shows the project origin in its middle at 50 px per metre (as in
@@ -160,8 +159,7 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
   });
 
   await step(`„Neuer Branch…“ makes ${VARIANT}: the window moves 2 m along the wall, a second wall is drawn, a Model Commit records both`, async () => {
-    await openBranchList();
-    await branchOption(NEW_BRANCH).click();
+    await newBranchButton().click();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
     await dialog.$("input").setValue(VARIANT);
@@ -392,7 +390,12 @@ function branchList(): ChainablePromiseElement {
   return gitPanel().$('ul[role="listbox"][aria-label="Branches"]');
 }
 
-/** The entry `name` of the {@link branchList}: a branch or „Neuer Branch…“. */
+/** The symbol button „Neuer Branch…“ in the head of the history (#427). */
+function newBranchButton(): ChainablePromiseElement {
+  return gitPanel().$('button[aria-label="Neuer Branch…"]');
+}
+
+/** The entry `name` of the {@link branchList}: a branch. */
 function branchOption(name: string): ChainablePromiseElement {
   return branchList().$(`li.git-branch-option=${name}`);
 }

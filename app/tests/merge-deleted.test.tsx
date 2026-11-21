@@ -7,8 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import {
   branchMenu,
   expectCurrentBranch,
-  NEW_BRANCH,
-  openBranchList,
+  newBranchButton,
   switchToBranch,
 } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
@@ -66,7 +65,7 @@ async function deletedAgainstChanged(backend: MockBackendClient): Promise<void> 
   await findToolButton("Wand");
   await addWindow(backend, 1.5);
   expect((await backend.modelCommit("Fenster", "")).status).toBe("ok");
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },

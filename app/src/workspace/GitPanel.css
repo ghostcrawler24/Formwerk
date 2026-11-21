@@ -39,14 +39,17 @@
 
 /* A head with its icons at the right, as VS Code shows them on a section. */
 .git-section-bar {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   padding-right: 6px;
 }
 
-.git-section-head {
-  flex: 1;
+/* The head only as wide as its text; the branch button (#427) takes the rest. */
+.git-section-bar .git-section-head {
+  flex: none;
+  width: auto;
 }
 
 .git-section-action {
@@ -257,10 +260,11 @@
 /* The branch button (#376): „⎇ main ▾“ at the top of the panel, its list below it over the
    Working Changes, like the Quick Pick of VS Code: one slim line per entry, the one of the
    keyboard or the pointer in --line, the current branch with a dot. */
+/* The branch button in the head of the history (#427); its list stands under the whole head. */
 .git-branch-bar {
-  position: relative;
-  flex: none;
-  padding: 6px 12px 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
 }
 
 .git-branch-button {
@@ -286,6 +290,7 @@
 }
 
 .git-branch-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -337,8 +342,15 @@
   color: var(--accent);
 }
 
+/* A refusal or load failure under the head, over the history. */
 .git-branch-bar .git-message {
-  padding: 4px 0 0;
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  left: 8px;
+  z-index: 10;
+  padding: 4px 6px;
+  background: var(--panel);
 }
 
 .git-refusal {

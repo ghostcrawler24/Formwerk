@@ -350,10 +350,15 @@ function SidePanel({
     }
   }
   const active = chosen !== null && tabs.includes(chosen) ? chosen : tabs[0];
+  // A panel alone in its named tab needs no head: the tab names it already (#427).
+  const alone = (registration: Registration) =>
+    registration.tab !== undefined &&
+    registrations.filter(({ tab }) => tab === registration.tab).length === 1;
   const section = (registration: Registration) => (
     <PanelSection
       key={registration.id}
       registration={registration}
+      headless={alone(registration)}
       hidden={hiddenIds.has(registration.id)}
       focused={focused?.id === registration.id ? focused : null}
     />
@@ -403,10 +408,13 @@ const FOCUSABLE = "input, select, textarea, button, [tabindex]";
 
 function PanelSection({
   registration,
+  headless,
   hidden,
   focused,
 }: {
   registration: Registration;
+  /** No visible head; the region keeps its name for screen readers. */
+  headless: boolean;
   hidden: boolean;
   focused: { readonly id: string } | null;
 }) {
@@ -421,10 +429,18 @@ function PanelSection({
     }
   }, [focused]);
   return (
-    <section ref={section} className="shell-panel" aria-labelledby={headingId} hidden={hidden}>
-      <h2 id={headingId} className="shell-panel-head">
-        {registration.title}
-      </h2>
+    <section
+      ref={section}
+      className="shell-panel"
+      aria-label={headless ? registration.title : undefined}
+      aria-labelledby={headless ? undefined : headingId}
+      hidden={hidden}
+    >
+      {headless ? null : (
+        <h2 id={headingId} className="shell-panel-head">
+          {registration.title}
+        </h2>
+      )}
       <div className="shell-panel-body">{registration.component}</div>
     </section>
   );

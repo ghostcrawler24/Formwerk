@@ -257,12 +257,6 @@ export function GitPanel({
 
   return (
     <div ref={panel} className="git-panel">
-      <GitBranches
-        project={project}
-        onChanged={onChanged}
-        onMergeStarted={onMergeStarted}
-        onOpenView={onOpenView}
-      />
       <GitRemote
         remote={remote}
         busy={running !== null}
@@ -296,6 +290,12 @@ export function GitPanel({
           >
             Verlauf
           </button>
+          <GitBranches
+            project={project}
+            onChanged={onChanged}
+            onMergeStarted={onMergeStarted}
+            onOpenView={onOpenView}
+          />
           <SymbolButton
             icon="fetch"
             name="Fetch"

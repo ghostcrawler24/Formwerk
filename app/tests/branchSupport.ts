@@ -9,8 +9,15 @@ import { findToolButton } from "./shellButtons";
 // The branch button of the panel Git and its list (#376), for every test that switches,
 // creates, merges or deletes a branch through the UI.
 
-/** The name of the entry „Neuer Branch…“ at the top of the list. */
-export const NEW_BRANCH = "Neuer Branch…";
+/** The section „Verlauf“ of the panel Git, with the branch button in its head (#427). */
+export function historyRegion(): HTMLElement {
+  return within(gitPanel()).getByRole("region", { name: "Verlauf" });
+}
+
+/** The symbol button „Neuer Branch…“ in the head of the history: it opens the dialog (#427). */
+export function newBranchButton(): HTMLElement {
+  return within(historyRegion()).getByRole("button", { name: "Neuer Branch…" });
+}
 
 /** The panel Git. */
 export function gitPanel(): HTMLElement {
@@ -38,12 +45,11 @@ export async function openBranchList(): Promise<HTMLElement> {
   return within(gitPanel()).findByRole("listbox", { name: "Branches" });
 }
 
-/** The branches of the list by name, the current one with „ (aktuell)“, without „Neuer Branch…“. */
+/** The branches of the list by name, the current one with „ (aktuell)“. */
 export async function listedBranches(): Promise<string[]> {
   const list = await openBranchList();
   return within(list)
     .getAllByRole("option")
-    .filter((option) => option.textContent !== NEW_BRANCH)
     .map((option) =>
       option.getAttribute("aria-current") === "true"
         ? `${option.textContent} (aktuell)`
@@ -69,10 +75,10 @@ export async function branchOption(name: string): Promise<HTMLElement> {
   return within(list).findByRole("option", { name });
 }
 
-/** „Neuer Branch…“ in the list with `name` and „Anlegen“; returns the dialog. */
+/** „Neuer Branch…“ in the head of the history with `name` and „Anlegen“; returns the dialog. */
 export async function createBranch(name: string): Promise<HTMLElement> {
-  const list = await openBranchList();
-  fireEvent.click(within(list).getByRole("option", { name: NEW_BRANCH }));
+  await findBranchButton();
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: name },

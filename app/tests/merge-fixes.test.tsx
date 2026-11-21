@@ -7,8 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import {
   branchMenu,
   expectCurrentBranch,
-  NEW_BRANCH,
-  openBranchList,
+  newBranchButton,
   switchToBranch,
 } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
@@ -58,7 +57,7 @@ async function resultWithAWindowBeyondItsWall(backend: MockBackendClient): Promi
     }),
   );
   await accepted(backend.modelCommit("Fenster", ""));
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },

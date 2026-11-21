@@ -7,8 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import {
   branchMenu,
   expectCurrentBranch,
-  NEW_BRANCH,
-  openBranchList,
+  newBranchButton,
   switchToBranch,
 } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
@@ -73,7 +72,7 @@ test("the row of a renumbered wall in step 2 names the ID it had in the incoming
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findToolButton("Wand");
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },

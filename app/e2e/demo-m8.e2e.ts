@@ -2,7 +2,7 @@
  * End-to-end test of the „Fertig, wenn“ demo of M8 Teil A in the running desktop app (ADR 0001,
  * Seam D, #371), the case of P2 (ADR 0016), in the panel „Git“ built like „Source Control“ of
  * VS Code (#373–#379): new project → a wall with a window, a Model Commit from the fields
- * „Titel“ and „Beschreibung“ of the panel → „Neuer Branch…“ in the list of the branch button
+ * „Titel“ and „Beschreibung“ of the panel → „Neuer Branch…“ in the head of the history
  * makes `variante`: the wall 3.20 m high, the window moved along it, the height in the unfolded
  * row of the wall, a Model Commit → a click on `main` in that list: the wall 3.00 m high, a
  * Model Commit → „In main mergen“ in the context menu of `variante` there: the list of the
@@ -68,7 +68,6 @@ const MERGE_COMMIT = `Merge ${VARIANT} in ${MAIN}`;
 const NO_TITLE = "Ein Model Commit braucht einen Titel.";
 
 /** The first entry of the list of the branch button (#376). */
-const NEW_BRANCH = "Neuer Branch…";
 
 /** The title of the merge: of its tab in the middle and of its list at the left (#377). */
 const MERGE_TITLE = `Merge ${VARIANT} → ${MAIN}`;
@@ -198,10 +197,11 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
     expect(git("log", "-1", "--format=%b")).toContain(FIRST_DESCRIPTION);
   });
 
-  await step(`„Neuer Branch…“ in the list of the branch button creates ${VARIANT}, which becomes the current branch`, async () => {
+  await step(`„Neuer Branch…“ in the head of the history creates ${VARIANT}, which becomes the current branch`, async () => {
     await openBranchList();
-    expect(await branchOptions()).toEqual([NEW_BRANCH, MAIN]);
-    await branchOption(NEW_BRANCH).click();
+    expect(await branchOptions()).toEqual([MAIN]);
+    await browser().keys(Key.Escape);
+    await newBranchButton().click();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
     await dialog.$("input").setValue(VARIANT);
@@ -213,7 +213,7 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
 
     // The list shows both branches, the new one marked as the current one; Escape folds it in.
     await openBranchList();
-    expect(await branchOptions()).toEqual([NEW_BRANCH, MAIN, VARIANT]);
+    expect(await branchOptions()).toEqual([MAIN, VARIANT]);
     expect(await branchList().$('li[aria-current="true"]').getText()).toBe(VARIANT);
     await browser().keys(Key.Escape);
     await branchList().waitForExist({ reverse: true });
@@ -457,7 +457,12 @@ function branchList(): ChainablePromiseElement {
   return gitPanel().$('ul[role="listbox"][aria-label="Branches"]');
 }
 
-/** The entry `name` of the {@link branchList}: a branch or „Neuer Branch…“. */
+/** The symbol button „Neuer Branch…“ in the head of the history (#427). */
+function newBranchButton(): ChainablePromiseElement {
+  return gitPanel().$('button[aria-label="Neuer Branch…"]');
+}
+
+/** The entry `name` of the {@link branchList}: a branch. */
 function branchOption(name: string): ChainablePromiseElement {
   return branchList().$(`li.git-branch-option=${name}`);
 }

@@ -34,9 +34,6 @@ export const DELETE_BRANCH_DIALOG = "delete-branch";
 /** The branch that is never deleted, as in the core. */
 const MAIN_BRANCH = "main";
 
-/** The text of the first entry of the list of branches (#376). */
-const NEW_BRANCH = "Neuer Branch…";
-
 const listOpeners = new Set<() => void>();
 
 /**
@@ -105,11 +102,11 @@ function useBranches(project: ProjectState) {
 }
 
 /**
- * The branch button at the top of the panel „Git“ (#360, #376): „⎇ <aktueller Branch> ▾“; a
+ * The branch button in the head of the history of the panel „Git“ (#360, #376, #427): „⎇ <aktueller Branch> ▾“; a
  * click on it (or {@link openBranchList}) folds out a compact list of the Model Branches like
- * the Quick Pick of VS Code ({@link BranchList}): first „Neuer Branch…“, which opens the dialog
- * {@link NEW_BRANCH_DIALOG} that creates one from the current state (it becomes the current
- * one), then the branches by name, the current one marked (`aria-current`). A click on another
+ * the Quick Pick of VS Code ({@link BranchList}): the branches by name, the current one marked
+ * (`aria-current`); it only switches (#427), a new branch comes from the symbol button „Neuer
+ * Branch…“ of the history, whose dialog {@link NEW_BRANCH_DIALOG} this component registers. A click on another
  * branch switches to it: the core loads the project from that branch, which `onChanged` hands
  * to the workspace, so the plans, 3D and every panel show it. Working Changes do not block it
  * for good (#361): the dialog {@link SWITCH_CHANGES_DIALOG} asks what to do with them, „Erst
@@ -312,11 +309,9 @@ export function GitBranches({
   // in it, so it counts as part of it.
   useDismiss(open, bar, fold, { escape: false });
 
-  function choose(branch: ModelBranch | null) {
+  function choose(branch: ModelBranch) {
     setOpen(false);
-    if (branch === null) {
-      contract.openDialog(NEW_BRANCH_DIALOG);
-    } else if (branch.current) {
+    if (branch.current) {
       button.current?.focus();
     } else {
       afterSwitch.current = null;
@@ -334,7 +329,7 @@ export function GitBranches({
           className="git-branch-button"
           aria-label={`Aktueller Branch: ${current?.name ?? "keiner"}`}
           aria-describedby={sync === "" ? undefined : syncId}
-          title="Branch wechseln oder anlegen"
+          title="Branch wechseln"
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((shown) => !shown)}
@@ -426,10 +421,11 @@ function syncText(branch: ModelBranch | undefined): string {
 }
 
 /**
- * The list of the branch button (#376), like the Quick Pick of VS Code: „Neuer Branch…“, then
- * `branches`, the current one marked. It takes the focus, on the current branch at first; the
- * arrow keys, Home and End move through it, Enter or Space or a click choose (`onChoose`,
- * `null` for „Neuer Branch…“), Escape folds it in (`onFold`), and the context menu of a branch
+ * The list of the branch button (#376, #427), like the Quick Pick of VS Code: `branches` to
+ * switch to, the current one marked; a new branch is made by the button „Neuer Branch…“. It
+ * takes the focus, on the current branch at first; the arrow keys, Home and End move through
+ * it, Enter or Space or a click choose (`onChoose`), Escape folds it in (`onFold`), and the
+ * context menu of a branch
  * (right click, the menu key or Shift+F10) goes to `onMenu` with the point to open it at.
  * Every key stays in the list, so no shortcut of a view acts on it.
  */
@@ -440,15 +436,15 @@ function BranchList({
   onFold,
 }: {
   branches: readonly ModelBranch[];
-  onChoose: (branch: ModelBranch | null) => void;
+  onChoose: (branch: ModelBranch) => void;
   onMenu: (x: number, y: number, branch: ModelBranch) => void;
   onFold: () => void;
 }) {
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
-  const entries: readonly (ModelBranch | null)[] = [null, ...branches];
-  // The entry the keyboard is on: the current branch at first, „Neuer Branch…“ without one.
-  const [active, setActive] = useState(() => branches.findIndex((branch) => branch.current) + 1);
+  const entries = branches;
+  // The entry the keyboard is on: the current branch at first, the first one without one.
+  const [active, setActive] = useState(() => Math.max(0, branches.findIndex((branch) => branch.current)));
   const optionId = (index: number) => `${listId}-${index}`;
 
   useEffect(() => {
@@ -464,7 +460,7 @@ function BranchList({
   function menuAt(index: number) {
     const branch = entries[index];
     const option = document.getElementById(optionId(index));
-    if (branch !== null && branch !== undefined && option !== null) {
+    if (branch !== undefined && option !== null) {
       const place = option.getBoundingClientRect();
       onMenu(place.left, place.bottom, branch);
     }
@@ -509,24 +505,22 @@ function BranchList({
     >
       {entries.map((branch, index) => (
         <li
-          key={branch?.name ?? ""}
+          key={branch.name}
           id={optionId(index)}
           role="option"
           aria-selected={index === active}
-          aria-current={branch?.current === true ? "true" : undefined}
+          aria-current={branch.current ? "true" : undefined}
           className={index === active ? "git-branch-option active" : "git-branch-option"}
           onPointerMove={() => setActive(index)}
           onClick={() => onChoose(branch)}
           onContextMenu={(event) => {
             event.preventDefault();
-            if (branch !== null) {
-              setActive(index);
-              onMenu(event.clientX, event.clientY, branch);
-            }
+            setActive(index);
+            onMenu(event.clientX, event.clientY, branch);
           }}
         >
-          {branch === null ? NEW_BRANCH : branch.name}
-          {branch?.remoteOnly === true ? (
+          {branch.name}
+          {branch.remoteOnly === true ? (
             <>
               {" "}
               <span className="git-branch-remote-only">nur auf dem Remote</span>
