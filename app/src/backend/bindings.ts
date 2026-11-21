@@ -1808,8 +1808,8 @@ async componentIssues(id: string) : Promise<Result<ComponentIssue[], ErrorMessag
  * *Neu laden* in the tab *Issues* (#411): reads the issues of the project's repository on
  * GitHub, open and closed, newest first, each with its `title` and `body` cut into text and
  * references (`component` with the `current` ID in the model, `null` if it is not in it;
- * `issue` with its `number`), and keeps them in memory, without their comments
- * (`comments: null`). An error without a Remote on GitHub, signed out, or if GitHub cannot be
+ * `issue` with its `number`), and keeps them in memory with the comments read before
+ * (`comments: null` for an issue whose comments were not read yet). An error without a Remote on GitHub, signed out, or if GitHub cannot be
  * reached.
  */
 async githubIssues() : Promise<Result<GithubIssue[], ErrorMessage>> {
