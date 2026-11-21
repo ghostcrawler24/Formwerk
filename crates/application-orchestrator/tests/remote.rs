@@ -309,6 +309,7 @@ fn branch_with_upstream(
         commit_id: Some(commit_id.to_string()),
         current: true,
         upstream: Some(upstream(upstream_name, ahead, behind)),
+        remote_only: false,
     }
 }
 

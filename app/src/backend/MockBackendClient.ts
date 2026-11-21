@@ -852,6 +852,41 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
+  /**
+   * „Von GitHub öffnen“ (#407): clones the repository at `address` into `folder`, a folder
+   * without files, and opens the project on the standard branch (`main`, else the first one by
+   * name) as „Projekt öffnen“ does. Only a repository a project was connected with or pushed to
+   * is known; any other address cannot be reached. A repository without a commit holds no
+   * Formwerk project, and nothing changes then, as with a folder that is not empty.
+   */
+  cloneProject(address: string, folder: string): Promise<Result<ProjectState, ErrorMessage>> {
+    if (this.#offline) {
+      return error(REMOTE_UNREACHABLE);
+    }
+    const contents = this.#folders.get(folder);
+    if (contents !== undefined && ("project" in contents || contents.files.length > 0)) {
+      return error(
+        `Der Ordner „${folder}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.`,
+      );
+    }
+    const repository = this.#remotes.get(address.trim());
+    if (repository === undefined) {
+      return error(REMOTE_UNREACHABLE);
+    }
+    const branch = repository.branches.has("main") ? "main" : [...repository.branches.keys()].sort()[0];
+    const tip = repository.commits.get(repository.branches.get(branch) ?? "");
+    if (tip === undefined) {
+      return error(`„${folder}“ ist kein Formwerk-Projekt: project.json und storeys.json fehlen.`);
+    }
+    const { state } = tip.commit;
+    const project = { ...state.project, folder };
+    this.#folders.set(folder, { project, workingChanges: false });
+    // Opened first, which makes it the most recent project; the commits give its state then.
+    void this.#open(project, state.attributes);
+    this.#project?.adoptClone(address.trim(), repository, branch);
+    return Promise.resolve({ status: "ok", data: this.#project?.answer() ?? project });
+  }
+
   /** The Remote of the open project (#405), see {@link MockProject.remote}. */
   remote(): Promise<Result<ProjectRemote | null, ErrorMessage>> {
     return this.#query((project) => project.remote());

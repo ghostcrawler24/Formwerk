@@ -67,6 +67,12 @@ pub struct ModelBranch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub upstream: Option<BranchUpstream>,
+    /// Whether it exists only in the Remote (#407): no local branch of that name yet. The
+    /// list of the branch button marks it; „Wechseln“ makes it a local branch with its
+    /// Upstream. Left out for a local branch.
+    // `default` last, as with `remote_branches`: it makes the field optional for specta.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub remote_only: bool,
 }
 
 /// The Upstream of a Model Branch (#405), as of the last Fetch or Push.
@@ -195,6 +201,7 @@ impl Orchestrator {
             .branches(&folder)
             .map_err(version_control_error)?;
         match branches.iter().find(|branch| branch.name == name) {
+            None if self.is_remote_only(&folder, name)? => {}
             None => {
                 return Err(version_control_error(VersionControlError::BranchMissing {
                     name: name.to_string(),
@@ -225,6 +232,16 @@ impl Orchestrator {
             .map_err(version_control_error)?;
         self.leave_ai_state(Lapse::BranchSwitched);
         self.reload_after_checkout()
+    }
+
+    /// Whether `name` is a branch that exists only in the Remote (#407).
+    fn is_remote_only(&self, folder: &Path, name: &str) -> Result<bool, OrchestratorError> {
+        Ok(self
+            .version_control
+            .remote_only_branches(folder)
+            .map_err(version_control_error)?
+            .iter()
+            .any(|branch| branch.name == name))
     }
 
     /// „Löschen“ of a branch (#361): deletes the branch `name`, which is neither the current
@@ -359,7 +376,7 @@ pub(crate) fn model_branches(
     version_control: &dyn VersionControl,
     folder: &Path,
 ) -> Result<Vec<ModelBranch>, OrchestratorError> {
-    version_control
+    let mut branches = version_control
         .branches(folder)
         .map_err(version_control_error)?
         .into_iter()
@@ -369,7 +386,19 @@ pub(crate) fn model_branches(
                 .map_err(version_control_error)?;
             Ok(ModelBranch::from((branch, upstream)))
         })
-        .collect()
+        .collect::<Result<Vec<_>, OrchestratorError>>()?;
+    branches.extend(
+        version_control
+            .remote_only_branches(folder)
+            .map_err(version_control_error)?
+            .into_iter()
+            .map(|branch| ModelBranch {
+                remote_only: true,
+                ..ModelBranch::from((branch, None))
+            }),
+    );
+    branches.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(branches)
 }
 
 impl From<(BranchInfo, Option<Upstream>)> for ModelBranch {
@@ -384,6 +413,7 @@ impl From<(BranchInfo, Option<Upstream>)> for ModelBranch {
                 ahead: count(upstream.ahead),
                 behind: count(upstream.behind),
             }),
+            remote_only: false,
         }
     }
 }

@@ -145,7 +145,7 @@ pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
 pub use recent_projects::RecentProject;
-pub use remote::{ProjectRemote, connect_remote, fetch_remote, push_remote};
+pub use remote::{ProjectRemote, clone_project, connect_remote, fetch_remote, push_remote};
 pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;

@@ -4,6 +4,8 @@
 //! (ADR 0008): they lock it only to take the project folder and the version control, and
 //! talk to the Remote and read the branches after it outside the lock, so the user goes on
 //! drawing meanwhile. None of them changes the project folder or its Working Changes.
+//! Cloning a project from a Remote (#407) goes the same way, into a folder that is no
+//! project yet.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,7 +15,7 @@ use version_control::{VersionControl, VersionControlError};
 
 use crate::branches::model_branches;
 use crate::model_commit::version_control_error;
-use crate::{ModelBranch, Orchestrator, OrchestratorError};
+use crate::{ModelBranch, Orchestrator, OrchestratorError, ProjectState};
 
 /// The Remote of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -89,6 +91,76 @@ pub fn push_remote(
     let (folder, version_control) = remote_start(orchestrator)?;
     push_current_branch(version_control.as_ref(), &folder)?;
     model_branches(version_control.as_ref(), &folder)
+}
+
+/// „Von GitHub öffnen“ (#407): clones the repository at `address` into `folder`, which does
+/// not exist yet or is empty, and opens the project in it like [`Orchestrator::open_project`],
+/// on the standard branch of the Remote, with `origin` as its Remote; it becomes the most
+/// recently used project. The clone talks to the Remote outside the lock; the lock is taken
+/// to look at the folder before and to open the project after it. A repository without a
+/// Formwerk project ([`OrchestratorError::NotAFormwerkProject`]), one that cannot be reached
+/// and a folder that is not empty ([`OrchestratorError::FolderNotEmpty`], nothing is
+/// cloned then) leave the open project, the recently used projects and the folder as they
+/// were: what the clone wrote into `folder` is removed again.
+pub fn clone_project(
+    orchestrator: &Mutex<Orchestrator>,
+    address: &str,
+    folder: &Path,
+) -> Result<ProjectState, OrchestratorError> {
+    let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
+    let version_control = {
+        let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(&orchestrator.version_control)
+    };
+    let existed = folder.exists();
+    if existed && !is_empty_folder(&folder) {
+        return Err(OrchestratorError::FolderNotEmpty { folder });
+    }
+    let opened = version_control
+        .clone_repository(address.trim(), &folder, None)
+        .map_err(version_control_error)
+        .and_then(|()| {
+            orchestrator
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .open_project(&folder)
+        });
+    if opened.is_err() {
+        remove_clone(&folder, existed);
+    }
+    opened
+}
+
+/// Whether `folder` is a folder without entries; a file is none.
+fn is_empty_folder(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_none())
+}
+
+/// Takes back what a clone wrote into `folder`: the folder itself if it was made for it,
+/// else only its entries, so that an empty folder the user chose stays.
+fn remove_clone(folder: &Path, folder_existed: bool) {
+    if !folder_existed {
+        let _ = std::fs::remove_dir_all(folder);
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        // Files of a repository can be read-only; clear that first.
+        if let Ok(metadata) = entry.metadata() {
+            let mut permissions = metadata.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            permissions.set_readonly(false);
+            let _ = std::fs::set_permissions(&path, permissions);
+        }
+        let _ = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+    }
 }
 
 /// The folder of the open project and the version control, taken under the lock.

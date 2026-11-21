@@ -34,6 +34,7 @@ fn a_new_project_is_on_main_without_a_commit_and_a_branch_needs_a_first_model_co
             commit_id: None,
             current: true,
             upstream: None,
+            remote_only: false,
         }]
     );
     let error = orchestrator.create_branch("variante").unwrap_err();
@@ -733,6 +734,7 @@ fn branch(name: &str, commit_id: &str, current: bool) -> ModelBranch {
         commit_id: Some(commit_id.to_string()),
         current,
         upstream: None,
+        remote_only: false,
     }
 }
 

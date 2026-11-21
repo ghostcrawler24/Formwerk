@@ -67,6 +67,15 @@ pub trait VersionControl {
     /// first commit is listed too, without a commit.
     fn branches(&self, project_folder: &Path) -> Result<Vec<BranchInfo>, VersionControlError>;
 
+    /// The branches that exist only in the Remote (#407), sorted by name: the remote-tracking
+    /// branches of the last Fetch (for Git `origin/<name>`) of which no local branch of that
+    /// name exists. Each is listed with the commit it points at and as no current branch.
+    /// Switching to one with [`VersionControl::switch_branch`] makes it a local branch.
+    fn remote_only_branches(
+        &self,
+        project_folder: &Path,
+    ) -> Result<Vec<BranchInfo>, VersionControlError>;
+
     /// Creates the branch `name` at the commit `start_commit`, or at the last commit of the
     /// current branch. The current branch and the project folder stay as they are. The name
     /// is checked by the rules of version control; an invalid or existing one is an error
@@ -79,7 +88,9 @@ pub trait VersionControl {
     ) -> Result<(), VersionControlError>;
 
     /// Makes `name` the current branch and writes the state of its last commit into the
-    /// project folder; files that `.gitignore` excludes stay as they are. Working Changes
+    /// project folder; a branch that exists only in the Remote ([`VersionControl::remote_only_branches`])
+    /// becomes a local branch first, at the commit of the Remote and with it as its
+    /// [`Upstream`] (#407); files that `.gitignore` excludes stay as they are. Working Changes
     /// block it, unless the branch is on the same commit as the current one: then the folder
     /// stays as it is and the Working Changes come along (as with a new branch). New files
     /// ([`ChangedFile::new`]) do not block it: they stay in the folder and come along, as
@@ -177,6 +188,19 @@ pub trait VersionControl {
         &self,
         project_folder: &Path,
         name: &str,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError>;
+
+    /// Clone: makes `folder` a repository with the commits of the Remote at `address`, with
+    /// `origin` as its Remote and the standard branch of the Remote checked out, each other
+    /// branch as a remote-tracking branch (#407). `folder` does not exist yet or is empty;
+    /// it is no project folder of an open project, so no [`VersionControl`] state is
+    /// touched. A failure may leave a part of the repository in `folder`, which the caller
+    /// removes. `access` is handed to the Remote if it asks for it.
+    fn clone_repository(
+        &self,
+        address: &str,
+        folder: &Path,
         access: Option<&RemoteAccess>,
     ) -> Result<(), VersionControlError>;
 

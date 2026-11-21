@@ -2,6 +2,7 @@ import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useAction } from "../layout/contract";
 import { useAccountsAction } from "./AccountsDialog";
 import { useAttributeActions } from "./AttributeEditor";
+import { useCloneAction } from "./CloneDialog";
 import type { ChangeHandler } from "./Changes";
 import { useHistoryActions } from "./History";
 import type { InputAids } from "./InputAids";
@@ -26,7 +27,8 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * special snap is chosen, which opens its dialog; each switch, the Arbeitsumgebung and the
  * Sonderfang hand the new input aids to `onAidsChange`. The dialogs hand a new project state
  * to `onChanged`. „Projekt schließen“ at the end of the menu „Projekt“ hands on to
- * `onCloseProject` (#206). It shows nothing itself.
+ * `onCloseProject` (#206). „Von GitHub öffnen…“ (#407), which clones a project and opens it
+ * instead of this one, hands it to `onOpened`. It shows nothing itself.
  */
 export function ProjectActions({
   undo,
@@ -40,6 +42,7 @@ export function ProjectActions({
   aids,
   onAidsChange,
   onCloseProject,
+  onOpened,
 }: {
   undo: string | null;
   undoSteps: readonly string[];
@@ -52,6 +55,7 @@ export function ProjectActions({
   aids: InputAids;
   onAidsChange: (update: (aids: InputAids) => InputAids) => void;
   onCloseProject: () => void;
+  onOpened: (project: ProjectState) => void;
 }): null {
   const { snapping, specialSnap } = aids;
   const grid = aids.environment.grid;
@@ -67,6 +71,7 @@ export function ProjectActions({
   useModelCommitAction(notify);
   useProjectSettingsAction(onChanged);
   useStoreysAction(storeys, onChanged);
+  useCloneAction(onOpened);
   useAttributeActions(onChanged);
   useThreeDAction();
   useWorkEnvironmentAction(aids.environment, (environment) =>

@@ -85,7 +85,8 @@ const NO_BRANCHES: readonly string[] = [];
  * hands the answer of the backend to one {@link ChangeHandler}: the new state goes to
  * `onChanged`, the message of a blocked change or an error appears as a toast, like other
  * short messages of the components (the confirmation of a Model Commit). „Projekt
- * schließen“ closes the project in the backend and then hands on to `onClosed`. Every
+ * schließen“ closes the project in the backend and then hands on to `onClosed`; „Von GitHub
+ * öffnen…“ (#407) hands the project it cloned to `onOpened`, which replaces this one. Every
  * component gets the units of the Project Settings through `UnitsProvider`, and the settings
  * of the tools for the session of the project through `SessionSettingsProvider` (see
  * `useSessionSetting`), e.g. the Konstruktionsmethode of the wall tool. Each
@@ -96,10 +97,12 @@ export function Workspace({
   project,
   onChanged,
   onClosed,
+  onOpened,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
   onClosed: () => void;
+  onOpened: (project: ProjectState) => void;
 }) {
   const backend = useBackend();
   const { toast, showToast } = useToast();
@@ -480,6 +483,7 @@ export function Workspace({
         onChanged,
         handleChange,
         closeProject: () => void closeProject(),
+        onOpened,
         showToast,
         cancelInputSignal,
         cancelInput,
@@ -535,6 +539,7 @@ export function Workspace({
       onChanged,
       handleChange,
       closeProject,
+      onOpened,
       showToast,
       cancelInputSignal,
       cancelInput,
@@ -642,6 +647,7 @@ function workspaceRegistrations({
   onChanged,
   handleChange,
   closeProject,
+  onOpened,
   showToast,
   cancelInputSignal,
   cancelInput,
@@ -692,6 +698,7 @@ function workspaceRegistrations({
   onChanged: (state: ProjectState) => void;
   handleChange: ChangeHandler;
   closeProject: () => void;
+  onOpened: (project: ProjectState) => void;
   showToast: (message: string) => void;
   cancelInputSignal: number;
   cancelInput: () => void;
@@ -836,6 +843,7 @@ function workspaceRegistrations({
             aids={inputAids}
             onAidsChange={setInputAids}
             onCloseProject={closeProject}
+            onOpened={onOpened}
           />
         </>
       ),

@@ -35,7 +35,14 @@ export function App({ backend, appWindow }: { backend: BackendClient; appWindow?
           <StartScreen onProjectOpened={setProject} />
         </div>
       ) : (
-        <Workspace project={project} onChanged={changed} onClosed={closed} />
+        // Keyed by the folder: a project cloned from GitHub replaces this one with fresh tabs.
+        <Workspace
+          key={project.folder}
+          project={project}
+          onChanged={changed}
+          onClosed={closed}
+          onOpened={setProject}
+        />
       )}
     </BackendProvider>
   );

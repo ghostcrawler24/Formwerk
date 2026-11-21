@@ -1,12 +1,16 @@
 //! Commands of the Remote (#405) with logic of their own, written by hand: „Mit Remote
-//! verbinden“, Fetch and Push talk to the Remote outside the orchestrator's lock
-//! ([`connect_remote`], [`fetch_remote`], [`push_remote`], ADR 0008), on a thread of their
-//! own, so the other commands go on meanwhile. Like [`crate::commands`], they hold no logic
-//! worth testing: that lies at the orchestrator's seam (ADR 0001, Seam B).
+//! verbinden“, Fetch, Push and „Von GitHub öffnen“ (#407) talk to the Remote outside the
+//! orchestrator's lock ([`connect_remote`], [`fetch_remote`], [`push_remote`],
+//! [`clone_project`], ADR 0008), on a thread of their own, so the other commands go on
+//! meanwhile. Like [`crate::commands`], they hold no logic worth testing: that lies at the
+//! orchestrator's seam (ADR 0001, Seam B).
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
-use application_orchestrator::{ErrorMessage, ModelBranch, Orchestrator, OrchestratorError};
+use application_orchestrator::{
+    ErrorMessage, ModelBranch, Orchestrator, OrchestratorError, ProjectState,
+};
 use tauri::{AppHandle, Manager};
 
 /// „Mit Remote verbinden“: makes the empty repository at `address` (a GitHub address or the
@@ -42,6 +46,24 @@ pub async fn fetch_remote(app: AppHandle) -> Result<Vec<ModelBranch>, ErrorMessa
 #[specta::specta]
 pub async fn push_remote(app: AppHandle) -> Result<Vec<ModelBranch>, ErrorMessage> {
     off_the_lock(app, application_orchestrator::push_remote).await
+}
+
+/// „Von GitHub öffnen“ (#407): clones the repository at `address` (a GitHub address or the
+/// path of a bare repository) into `folder`, which does not exist yet or is empty, and opens
+/// the project in it on the standard branch, as „Projekt öffnen“ does. An error, with nothing
+/// left in `folder`, for a repository without a Formwerk project, a folder that is not empty
+/// or a Remote that cannot be reached („Keine Verbindung zu GitHub“).
+#[tauri::command]
+#[specta::specta]
+pub async fn clone_project(
+    app: AppHandle,
+    address: String,
+    folder: PathBuf,
+) -> Result<ProjectState, ErrorMessage> {
+    off_the_lock(app, move |orchestrator| {
+        application_orchestrator::clone_project(orchestrator, &address, &folder)
+    })
+    .await
 }
 
 /// Runs `operation` on a thread of its own, so the main thread does not wait for the

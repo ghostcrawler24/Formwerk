@@ -579,6 +579,21 @@ async pushRemote() : Promise<Result<ModelBranch[], ErrorMessage>> {
 }
 },
 /**
+ * „Von GitHub öffnen“ (#407): clones the repository at `address` (a GitHub address or the
+ * path of a bare repository) into `folder`, which does not exist yet or is empty, and opens
+ * the project in it on the standard branch, as „Projekt öffnen“ does. An error, with nothing
+ * left in `folder`, for a repository without a Formwerk project, a folder that is not empty
+ * or a Remote that cannot be reached („Keine Verbindung zu GitHub“).
+ */
+async cloneProject(address: string, folder: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clone_project", { address, folder }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
  * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
  * already, a branch without a commit the current one lacks („nichts zu mergen“) and two
@@ -3358,7 +3373,13 @@ current: boolean;
  * Its counterpart in the Remote with ahead and behind (#405); `None` without one, e.g.
  * before the first Push, and then left out.
  */
-upstream?: BranchUpstream | null }
+upstream?: BranchUpstream | null; 
+/**
+ * Whether it exists only in the Remote (#407): no local branch of that name yet. The
+ * list of the branch button marks it; „Wechseln“ makes it a local branch with its
+ * Upstream. Left out for a local branch.
+ */
+remoteOnly?: boolean }
 /**
  * A Model Commit that was made.
  */

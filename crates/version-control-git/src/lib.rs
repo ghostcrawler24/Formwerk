@@ -9,11 +9,11 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
-use git2::build::CheckoutBuilder;
+use git2::build::{CheckoutBuilder, RepoBuilder};
 use git2::{
-    Branch, BranchType, Commit, Cred, Direction, ErrorCode, FetchOptions, IndexAddOption,
-    ObjectType, Oid, PushOptions, Remote, RemoteCallbacks, RemoteConnection, Repository,
-    RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, Status, StatusOptions,
+    Branch, BranchType, Commit, Cred, Direction, ErrorClass, ErrorCode, FetchOptions,
+    IndexAddOption, ObjectType, Oid, PushOptions, Remote, RemoteCallbacks, RemoteConnection,
+    Repository, RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, Status, StatusOptions,
     TreeWalkMode, TreeWalkResult,
 };
 use version_control::{
@@ -222,6 +222,47 @@ impl VersionControl for GitVersionControl {
         Ok(branches)
     }
 
+    fn remote_only_branches(
+        &self,
+        project_folder: &Path,
+    ) -> Result<Vec<BranchInfo>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let prefix = format!("{REMOTE}/");
+        let mut branches = Vec::new();
+        for entry in repository
+            .branches(Some(BranchType::Remote))
+            .map_err(failed)?
+        {
+            let (branch, _) = entry.map_err(failed)?;
+            let full_name = branch_name(&branch).map_err(failed)?;
+            // `origin/HEAD` is the standard branch of the Remote, not a branch of its own.
+            let Some(name) = full_name
+                .strip_prefix(&prefix)
+                .filter(|name| *name != "HEAD")
+            else {
+                continue;
+            };
+            if find_branch(&repository, name).map_err(failed)?.is_some() {
+                continue;
+            }
+            branches.push(BranchInfo {
+                name: name.to_string(),
+                commit_id: Some(
+                    branch
+                        .get()
+                        .peel_to_commit()
+                        .map_err(failed)?
+                        .id()
+                        .to_string(),
+                ),
+                is_current: false,
+            });
+        }
+        branches.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(branches)
+    }
+
     fn create_branch(
         &self,
         project_folder: &Path,
@@ -254,10 +295,13 @@ impl VersionControl for GitVersionControl {
     fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError> {
         let failed = branch_failed(project_folder);
         let repository = open_repository(project_folder)?;
-        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
-            return Err(VersionControlError::BranchMissing {
-                name: name.to_string(),
-            });
+        let branch = match find_branch(&repository, name).map_err(failed)? {
+            Some(branch) => branch,
+            None => track_remote_branch(&repository, name)
+                .map_err(failed)?
+                .ok_or_else(|| VersionControlError::BranchMissing {
+                    name: name.to_string(),
+                })?,
         };
         if branch.is_head() {
             return Ok(());
@@ -575,6 +619,26 @@ impl VersionControl for GitVersionControl {
             .map_err(remote_failed)
     }
 
+    fn clone_repository(
+        &self,
+        address: &str,
+        folder: &Path,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError> {
+        let mut fetch = FetchOptions::new();
+        fetch.remote_callbacks(callbacks(access));
+        RepoBuilder::new()
+            .fetch_options(fetch)
+            .clone(address, folder)
+            .map(drop)
+            .map_err(|error| match (error.code(), error.class()) {
+                (ErrorCode::NotFound, _) | (_, ErrorClass::Net | ErrorClass::Http) => {
+                    VersionControlError::RemoteUnreachable
+                }
+                _ => remote_failed(error),
+            })
+    }
+
     fn upstream(
         &self,
         project_folder: &Path,
@@ -601,6 +665,23 @@ impl VersionControl for GitVersionControl {
             behind,
         }))
     }
+}
+
+/// Makes the local branch `name` from the remote-tracking branch `origin/<name>` with that as
+/// its Upstream (#407); `None` if there is none of that name.
+fn track_remote_branch<'repository>(
+    repository: &'repository Repository,
+    name: &str,
+) -> Result<Option<Branch<'repository>>, git2::Error> {
+    let upstream = format!("{REMOTE}/{name}");
+    let tracking = match repository.find_branch(&upstream, BranchType::Remote) {
+        Ok(tracking) => tracking,
+        Err(error) if error.code() == ErrorCode::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut branch = repository.branch(name, &tracking.get().peel_to_commit()?, false)?;
+    branch.set_upstream(Some(&upstream))?;
+    Ok(Some(branch))
 }
 
 /// The Remote `origin` of the repository, if it has one.

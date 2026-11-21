@@ -1,0 +1,10 @@
+/* „Von GitHub öffnen“ (#407): Adresse und Zielordner. */
+.clone-form {
+  min-width: 360px;
+}
+
+.clone-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

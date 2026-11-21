@@ -512,7 +512,7 @@ export class MockProject {
       return {
         ...commit,
         branches: this.branches()
-          .filter((branch) => branch.commitId === commit.id)
+          .filter((branch) => branch.remoteOnly !== true && branch.commitId === commit.id)
           .map((branch) => branch.name),
         // As in the core, left out while there are none (#405).
         ...(remoteBranches.length > 0 ? { remoteBranches } : {}),
@@ -620,9 +620,7 @@ export class MockProject {
    * and behind as of the last Push or Fetch (#405).
    */
   branches(): ModelBranch[] {
-    return [...this.#branches]
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([name, commit]) => {
+    const local = [...this.#branches].map(([name, commit]) => {
         const tracked = this.#tracking.get(name);
         const upstream =
           commit === null || tracked === undefined || !this.#upstreams.has(name)
@@ -639,13 +637,62 @@ export class MockProject {
           // As in the core, left out without one.
           ...(upstream === null ? {} : { upstream }),
         };
-      });
+    });
+    // The branches only in the Remote (#407), as of the last Fetch, without an Upstream.
+    const remoteOnly = [...this.#tracking]
+      .filter(([name]) => !this.#branches.has(name))
+      .map(([name, commitId]): ModelBranch => ({ name, commitId, current: false, remoteOnly: true }));
+    return [...local, ...remoteOnly].sort((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+    );
   }
 
   /** How many commits `tip` comes from (itself included) that `other` does not. */
   #onlyIn(tip: string, other: string): number {
     const reached = this.#ancestors(other);
     return [...this.#ancestors(tip)].filter((id) => !reached.has(id)).length;
+  }
+
+  /**
+   * The project opened by cloning `repository` at `address` into its folder (#407): it is the
+   * Remote, holds every commit of it and stands on `branch`, its standard branch, with its
+   * Upstream; the other branches of the Remote are listed as remote-only. The commits take
+   * this folder as their project folder.
+   */
+  adoptClone(address: string, repository: MockRemote<MockCommit>, branch: string): void {
+    this.#remote = { address, repository };
+    this.#commits.clear();
+    for (const [id, { commit }] of repository.commits) {
+      this.#commits.set(id, this.#inThisFolder(commit));
+    }
+    this.#history = [...repository.commits.values()]
+      .map(({ entry }) => ({ ...entry, branches: [] }))
+      .sort((left, right) => right.time - left.time);
+    const tip = this.#commits.get(repository.branches.get(branch) ?? "") ?? null;
+    this.#branches.clear();
+    this.#branches.set(branch, tip);
+    this.#currentBranch = branch;
+    this.#tracking.clear();
+    repository.branches.forEach((id, name) => this.#tracking.set(name, id));
+    this.#upstreams.add(branch);
+    if (tip !== null) {
+      this.#state = tip.state;
+      this.#committed = tip.state;
+      if (tip.numbers !== undefined) {
+        this.#restoreNumbers(tip.numbers);
+      }
+      this.#folders.set(this.folder, { project: tip.state.project, workingChanges: false });
+    }
+    this.#undoSteps = [];
+    this.#redoSteps = [];
+  }
+
+  /** `commit` of a project in another folder as a commit of this project. */
+  #inThisFolder(commit: MockCommit): MockCommit {
+    const { project } = commit.state;
+    return project.folder === this.folder
+      ? commit
+      : { ...commit, state: { ...commit.state, project: { ...project, folder: this.folder } } };
   }
 
   /** The Remote of the project (#405); `null` without one. */
@@ -715,7 +762,7 @@ export class MockProject {
       .filter(({ commit }) => !this.#commits.has(commit.id))
       .sort((left, right) => right.entry.time - left.entry.time);
     for (const { commit } of fetched) {
-      this.#commits.set(commit.id, commit);
+      this.#commits.set(commit.id, this.#inThisFolder(commit));
     }
     this.#history.unshift(...fetched.map(({ entry }) => entry));
     this.#tracking.clear();
@@ -757,7 +804,11 @@ export class MockProject {
     if (this.#merge !== null) {
       return SWITCH_WHILE_MERGING;
     }
-    if (!this.#branches.has(name)) {
+    // A branch only in the Remote (#407) becomes a local one, with its Upstream, by the switch.
+    const remoteCommit = this.#branches.has(name)
+      ? undefined
+      : this.#commits.get(this.#tracking.get(name) ?? "");
+    if (!this.#branches.has(name) && remoteCommit === undefined) {
       return branchMissing(name);
     }
     if (name === this.#currentBranch) {
@@ -766,6 +817,10 @@ export class MockProject {
     // Rückgängig back to the commit gives its state again: no Working Changes, like Git.
     if (this.#state !== this.#committed) {
       return switchBlocked(name);
+    }
+    if (remoteCommit !== undefined) {
+      this.#branches.set(name, remoteCommit);
+      this.#upstreams.add(name);
     }
     const commit = this.#branches.get(name) ?? null;
     if (commit === null) {
