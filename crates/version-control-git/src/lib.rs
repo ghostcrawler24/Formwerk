@@ -542,7 +542,7 @@ impl VersionControl for GitVersionControl {
         let mut remote = Remote::create_detached(address).map_err(remote_failed)?;
         let connection = remote
             .connect_auth(Direction::Fetch, Some(callbacks(access)), None)
-            .map_err(|_| VersionControlError::RemoteUnreachable)?;
+            .map_err(connection_failed)?;
         let mut names = connection
             .list()
             .map_err(remote_failed)?
@@ -570,7 +570,7 @@ impl VersionControl for GitVersionControl {
                 Some(FetchOptions::new().remote_callbacks(callbacks(access))),
                 None,
             )
-            .map_err(remote_failed)
+            .map_err(exchange_failed)
     }
 
     fn push(
@@ -607,7 +607,7 @@ impl VersionControl for GitVersionControl {
             )
             .map_err(|error| match error.code() {
                 ErrorCode::NotFastForward => VersionControlError::PushNotFastForward,
-                _ => remote_failed(error),
+                _ => exchange_failed(error),
             })?;
         drop(connection);
         if let Some(reason) = rejected.into_inner() {
@@ -778,23 +778,61 @@ fn connect<'remote, 'repository, 'access>(
 ) -> Result<RemoteConnection<'repository, 'remote, 'access>, VersionControlError> {
     remote
         .connect_auth(direction, Some(callbacks(access)), None)
-        .map_err(|_| VersionControlError::RemoteUnreachable)
+        .map_err(connection_failed)
 }
 
 /// The callbacks of a call to a Remote: with `access`, the credentials it asks for, once;
-/// asked again, they were refused.
+/// asked again, they were refused, which is an error of authentication
+/// ([`VersionControlError::AccessExpired`]).
 fn callbacks(access: Option<&RemoteAccess>) -> RemoteCallbacks<'_> {
     let mut callbacks = RemoteCallbacks::new();
     if let Some(access) = access {
         let mut asked = false;
         callbacks.credentials(move |_, _, _| {
             if std::mem::replace(&mut asked, true) {
-                return Err(git2::Error::from_str("Der Zugang wurde abgelehnt."));
+                return Err(git2::Error::new(
+                    ErrorCode::Auth,
+                    ErrorClass::Http,
+                    "Der Zugang wurde abgelehnt.",
+                ));
             }
             Cred::userpass_plaintext(&access.user, &access.password)
         });
     }
     callbacks
+}
+
+/// Turns an error of libgit2 while connecting to a Remote into its neutral form: a refused
+/// access or permission (#409) as such, anything else as no connection.
+fn connection_failed(error: git2::Error) -> VersionControlError {
+    refused(&error).unwrap_or(VersionControlError::RemoteUnreachable)
+}
+
+/// Turns an error of libgit2 while sending to or fetching from a Remote it is connected to
+/// into its neutral form.
+fn exchange_failed(error: git2::Error) -> VersionControlError {
+    refused(&error).unwrap_or_else(|| remote_failed(error))
+}
+
+/// The refusal in `error`: HTTP 401 or credentials refused ([`ErrorCode::Auth`]) as an
+/// expired access, HTTP 403 as no permission. libgit2 names the status only in its message
+/// („request failed with status code: 403“ from WinHTTP, „unexpected http status code: 403“
+/// from its own HTTP client).
+fn refused(error: &git2::Error) -> Option<VersionControlError> {
+    let status = (error.class() == ErrorClass::Http)
+        .then(|| http_status(error.message()))
+        .flatten();
+    match (error.code(), status) {
+        (ErrorCode::Auth, _) | (_, Some(401)) => Some(VersionControlError::AccessExpired),
+        (_, Some(403)) => Some(VersionControlError::NoPermission),
+        _ => None,
+    }
+}
+
+/// The HTTP status at the end of a message of libgit2 like „… status code: 403“.
+fn http_status(message: &str) -> Option<u16> {
+    let (_, status) = message.rsplit_once("status code: ")?;
+    status.trim().parse().ok()
 }
 
 /// Turns an error of libgit2 while talking to a Remote into its neutral form.

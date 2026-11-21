@@ -66,6 +66,9 @@ import type {
   ModelBranch,
   ProjectRemote,
   PullOutcome,
+  GithubAccount,
+  GithubSignIn,
+  GithubSignInStatus,
   SwitchChoice,
   MergeAnswer,
   MergeFix,
@@ -107,6 +110,7 @@ import {
 } from "./mock/MockProject";
 import { branchMissing } from "./mock/Branches";
 import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
+import { MockGithub, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -239,6 +243,11 @@ export interface MockBackendState {
   attributes?: Partial<Record<CadAttributeKind, readonly MockAttributeEntry[]>>;
   /** The answers of the AI (#217), see {@link MockAi}; left out, there is no provider. */
   ai?: MockAiState;
+  /**
+   * The GitHub account (#409), see {@link MockGithub}; left out, there is no host, as in a
+   * build without the Client-ID.
+   */
+  github?: MockGithubState;
 }
 
 /** Longest list of recently used projects, as in the core. */
@@ -340,6 +349,8 @@ export class MockBackendClient implements BackendClient {
   readonly #startAttributes: MockAttributes;
   /** The AI of the mock (#217). */
   readonly #ai: MockAi;
+  /** The GitHub account of the mock (#409). */
+  readonly #github: MockGithub;
   /** The Zwischenablage of the open project (#325); `null` while empty. */
   #clipboard: MockClipboard | null = null;
 
@@ -353,6 +364,7 @@ export class MockBackendClient implements BackendClient {
     );
     this.#startAttributes = { ...MOCK_ATTRIBUTES, ...state.attributes };
     this.#ai = new MockAi(state.ai);
+    this.#github = new MockGithub(state.github);
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -1636,6 +1648,37 @@ export class MockBackendClient implements BackendClient {
 
   checkAiKey(provider: string): Promise<AiKeyCheck> {
     return Promise.resolve(this.#ai.check(provider));
+  }
+
+  /** The GitHub account (#409): see {@link MockGithub}. */
+  githubAccount(): Promise<Result<GithubAccount | null, ErrorMessage>> {
+    return Promise.resolve(this.#github.account());
+  }
+
+  startGithubSignIn(): Promise<Result<GithubSignIn, ErrorMessage>> {
+    return Promise.resolve(this.#github.startSignIn());
+  }
+
+  githubSignInStatus(): Promise<GithubSignInStatus> {
+    return Promise.resolve(this.#github.signInStatus());
+  }
+
+  cancelGithubSignIn(): Promise<void> {
+    this.#github.cancelSignIn();
+    return Promise.resolve();
+  }
+
+  signOutOfGithub(): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#github.signOut());
+  }
+
+  openGithubPage(address: string): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#github.openPage(address));
+  }
+
+  /** For tests (#409): the pages of GitHub opened in the browser so far. */
+  openedGithubPages(): readonly string[] {
+    return [...this.#github.openedPages];
   }
 
   /** The open AI Change Set (#223): see {@link MockAi}. */

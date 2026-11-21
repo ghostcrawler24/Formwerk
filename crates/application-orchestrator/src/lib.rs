@@ -31,7 +31,7 @@
 //! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
 //! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
 //! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
-//! #406).
+//! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well.
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -67,6 +67,7 @@ mod components;
 mod criteria;
 mod door_creation;
 mod error;
+mod github;
 mod history;
 mod merge;
 mod merge_scene;
@@ -123,6 +124,10 @@ pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
+pub use github::{
+    GithubAccount, GithubSignIn, GithubSignInStatus, github_account, github_sign_in_status,
+    start_github_sign_in,
+};
 pub use merge::{
     MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
     MergeResult, MergeResultEntry, MergeResultOperation, MergeState, ParameterConflict,
@@ -214,6 +219,8 @@ pub struct Orchestrator {
     /// The states other than the open project drawn last with their display meshes, e.g. the
     /// sides of the merge or a commit (#382, `state_scene.rs`).
     kept_states: state_scene::KeptStates,
+    /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
+    github: github::GithubState,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -250,6 +257,7 @@ impl Orchestrator {
             clipboard: None,
             merge: None,
             kept_states: Default::default(),
+            github: Default::default(),
         }
     }
 

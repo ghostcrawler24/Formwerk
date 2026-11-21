@@ -461,6 +461,13 @@ pub enum VersionControlError {
         /// The branch, e.g. `main`.
         branch: String,
     },
+    /// The Remote refused the access it was given, or wants one and was given none (HTTP
+    /// 401, #409): for GitHub the token expired or was withdrawn. Nothing was sent or
+    /// fetched.
+    AccessExpired,
+    /// The access is valid but may not do this at the Remote (HTTP 403, #409), e.g. push to
+    /// a repository the account may only read. Nothing was sent or fetched.
+    NoPermission,
     /// Sending to or fetching from the Remote failed for another reason.
     Remote {
         /// What went wrong, as the implementation reports it.
@@ -535,6 +542,12 @@ impl fmt::Display for VersionControlError {
             Self::NoUpstream { branch } => write!(
                 formatter,
                 "Den Branch „{branch}“ gibt es auf GitHub noch nicht: Erst Push, dann Pull."
+            ),
+            Self::AccessExpired => {
+                formatter.write_str("Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.")
+            }
+            Self::NoPermission => formatter.write_str(
+                "Dein GitHub-Konto hat keine Rechte für dieses Repository. Bitte den Besitzer um Schreibrechte.",
             ),
             Self::Remote { message } => {
                 write!(

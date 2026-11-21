@@ -38,6 +38,8 @@ ai-openai = { path = "../../crates/ai-openai" }
 # Die API-Keys der KI-Anbieter im Schlüsselbund des Betriebssystems (#218). Ohne ein
 # Feature je Plattform nähme keyring 3 still einen Speicher, der beim Beenden vergisst.
 keyring = { version = "3.6.3", features = ["windows-native", "apple-native", "linux-native"] }
+# Der Adapter für GitHub (#409, ADR 0008): Anmeldung und Konto über die GitHub-API.
+remote-github = { path = "../../crates/remote-github" }
 application-orchestrator = { path = "../../crates/application-orchestrator" }
 geometry-occt = { path = "../../crates/geometry-occt" }
 version-control-git = { path = "../../crates/version-control-git" }

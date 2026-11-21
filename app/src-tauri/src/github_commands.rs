@@ -1,0 +1,112 @@
+//! Commands of the GitHub account (#409) with logic of their own, written by hand: reading
+//! the account, starting the sign-in and asking for its status talk to GitHub outside the
+//! orchestrator's lock ([`github_account`], [`start_github_sign_in`],
+//! [`github_sign_in_status`], ADR 0008), and opening a page of GitHub hands it to the browser
+//! of the operating system. Like [`crate::commands`], they hold no logic worth testing: that
+//! lies at the orchestrator's seam (ADR 0001, Seam B).
+
+use std::process::Command;
+use std::sync::Mutex;
+use std::thread;
+
+use application_orchestrator::{
+    ErrorMessage, GithubAccount, GithubSignIn, GithubSignInStatus, Orchestrator, OrchestratorError,
+};
+use tauri::{AppHandle, Manager};
+
+/// The pages a command may open in the browser: GitHub's, nothing else.
+const GITHUB_PAGES: &str = "https://github.com/";
+
+/// *Konten*: the account at GitHub the token in the keychain belongs to (`login`, `name`);
+/// `null` while signed out. An error if the token expired („Dein Zugang zu GitHub ist
+/// abgelaufen. Melde dich neu an.“) or GitHub cannot be reached.
+#[tauri::command]
+#[specta::specta]
+pub async fn github_account(app: AppHandle) -> Result<Option<GithubAccount>, ErrorMessage> {
+    off_the_lock(app, application_orchestrator::github_account).await
+}
+
+/// *Anmelden*: asks GitHub for the code the user types in on `verificationUri`
+/// (`userCode`); ask for [`github_sign_in_status`] after `interval` seconds. An error if
+/// GitHub cannot be reached or this build has no Client-ID.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_github_sign_in(app: AppHandle) -> Result<GithubSignIn, ErrorMessage> {
+    off_the_lock(app, application_orchestrator::start_github_sign_in).await
+}
+
+/// Asks GitHub once whether the user has confirmed the sign-in: `waiting` (ask again after
+/// `interval` seconds, longer after `slow_down`), `signedIn` with the `account` (the token
+/// lies in the keychain), or `failed` with a `message` (refused, expired, cancelled).
+#[tauri::command]
+#[specta::specta]
+pub async fn github_sign_in_status(app: AppHandle) -> GithubSignInStatus {
+    off_the_lock(app, |orchestrator| {
+        Ok(application_orchestrator::github_sign_in_status(
+            orchestrator,
+        ))
+    })
+    .await
+    .unwrap_or_else(|error| GithubSignInStatus::Failed {
+        message: error.message,
+    })
+}
+
+/// Opens `address`, a page of GitHub (e.g. `https://github.com/login/device`), in the browser
+/// of the operating system. Any other address is refused.
+#[tauri::command]
+#[specta::specta]
+pub fn open_github_page(address: String) -> Result<(), ErrorMessage> {
+    if !address.starts_with(GITHUB_PAGES) || address.chars().any(char::is_whitespace) {
+        return Err(ErrorMessage {
+            message: format!("„{address}“ ist keine Seite von GitHub."),
+        });
+    }
+    browser(&address)
+        .spawn()
+        .map(drop)
+        .map_err(|error| ErrorMessage {
+            message: format!("Der Browser ließ sich nicht öffnen: {error}"),
+        })
+}
+
+/// The command that opens `address` in the standard browser.
+fn browser(address: &str) -> Command {
+    if cfg!(target_os = "windows") {
+        let mut command = Command::new("rundll32");
+        command.args(["url.dll,FileProtocolHandler", address]);
+        command
+    } else if cfg!(target_os = "macos") {
+        let mut command = Command::new("open");
+        command.arg(address);
+        command
+    } else {
+        let mut command = Command::new("xdg-open");
+        command.arg(address);
+        command
+    }
+}
+
+/// Runs `operation` on a thread of its own, outside the async runtime (the blocking HTTP
+/// client must not run in it), so the main thread does not wait for the network; it locks
+/// the orchestrator only for its own steps.
+async fn off_the_lock<T: Send + 'static>(
+    app: AppHandle,
+    operation: impl FnOnce(&Mutex<Orchestrator>) -> Result<T, OrchestratorError> + Send + 'static,
+) -> Result<T, ErrorMessage> {
+    tauri::async_runtime::spawn_blocking(move || {
+        thread::spawn(move || {
+            operation(&app.state::<Mutex<Orchestrator>>()).map_err(ErrorMessage::from)
+        })
+        .join()
+    })
+    .await
+    .unwrap_or_else(|_| Ok(Err(stopped())))
+    .unwrap_or_else(|_| Err(stopped()))
+}
+
+fn stopped() -> ErrorMessage {
+    ErrorMessage {
+        message: "Der Austausch mit GitHub ist abgebrochen.".to_string(),
+    }
+}

@@ -1649,6 +1649,70 @@ async checkAiKey(provider: string) : Promise<AiKeyCheck> {
     return await TAURI_INVOKE("check_ai_key", { provider });
 },
 /**
+ * *Konten*: the account at GitHub the token in the keychain belongs to (`login`, `name`);
+ * `null` while signed out. An error if the token expired („Dein Zugang zu GitHub ist
+ * abgelaufen. Melde dich neu an.“) or GitHub cannot be reached.
+ */
+async githubAccount() : Promise<Result<GithubAccount | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_account") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Anmelden*: asks GitHub for the code the user types in on `verificationUri`
+ * (`userCode`); ask for [`github_sign_in_status`] after `interval` seconds. An error if
+ * GitHub cannot be reached or this build has no Client-ID.
+ */
+async startGithubSignIn() : Promise<Result<GithubSignIn, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_github_sign_in") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Asks GitHub once whether the user has confirmed the sign-in: `waiting` (ask again after
+ * `interval` seconds, longer after `slow_down`), `signedIn` with the `account` (the token
+ * lies in the keychain), or `failed` with a `message` (refused, expired, cancelled).
+ */
+async githubSignInStatus() : Promise<GithubSignInStatus> {
+    return await TAURI_INVOKE("github_sign_in_status");
+},
+/**
+ * *Abbrechen* in the dialog of the Device Flow (#409): forgets the sign-in that runs, so a
+ * confirmation on GitHub after it keeps no token.
+ */
+async cancelGithubSignIn() : Promise<void> {
+    await TAURI_INVOKE("cancel_github_sign_in");
+},
+/**
+ * *Abmelden* (#409): removes the GitHub token from the keychain of the operating system.
+ */
+async signOutOfGithub() : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sign_out_of_github") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Opens `address`, a page of GitHub (e.g. `https://github.com/login/device`), in the browser
+ * of the operating system. Any other address is refused.
+ */
+async openGithubPage(address: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_github_page", { address }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
  * entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)
  * and the `preview` of the open ones, the scenes after them with only the components they
@@ -2998,6 +3062,54 @@ entityId: string;
  * Message of the engine (English in M1).
  */
 message: string }
+/**
+ * The account at GitHub, as *Konten* shows it.
+ */
+export type GithubAccount = { 
+/**
+ * The name the account signs in with, e.g. `octocat`.
+ */
+login: string; 
+/**
+ * The name of its owner, if the account gives one.
+ */
+name: string | null }
+/**
+ * A sign-in that started: what the dialog of the Device Flow shows.
+ */
+export type GithubSignIn = { 
+/**
+ * The code the user types in on GitHub's page, e.g. `WDJB-MJHT`.
+ */
+userCode: string; 
+/**
+ * GitHub's page to type it in, e.g. `https://github.com/login/device`.
+ */
+verificationUri: string; 
+/**
+ * Seconds until the code expires.
+ */
+expiresIn: number; 
+/**
+ * Seconds to wait before the first [`github_sign_in_status`].
+ */
+interval: number }
+/**
+ * Where a sign-in stands after asking GitHub once ([`github_sign_in_status`]).
+ */
+export type GithubSignInStatus = 
+/**
+ * The user has not confirmed yet: ask again after `interval` seconds.
+ */
+{ state: "waiting"; interval: number } | 
+/**
+ * The user confirmed; the token lies in the keychain.
+ */
+{ state: "signedIn"; account: GithubAccount } | 
+/**
+ * The sign-in is over without a token; `message` says why.
+ */
+{ state: "failed"; message: string }
 /**
  * Whether a Hatch Pattern is a solid fill or made of line families.
  */

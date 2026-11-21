@@ -15,12 +15,12 @@ const OPENCASCADE: &[&str] = &["opencascade", "opencascade-sys", "occt-sys"];
 const LIBGIT2: &[&str] = &["git2", "libgit2-sys"];
 
 /// An HTTP client: only the transport crate `http-transport` and the adapters on it reach
-/// the network (ADR 0008): `ai-http` with `ai-claude` and `ai-openai`, and later the GitHub
-/// adapter. They are therefore not in [`RULES`].
+/// the network (ADR 0008): `ai-http` with `ai-claude` and `ai-openai`, and the GitHub
+/// adapter `remote-github` (#409). They are therefore not in [`RULES`].
 const HTTP_CLIENT: &[&str] = &["reqwest", "hyper", "ureq"];
 
-/// The keychain of the operating system: only the app keeps the API keys there (#218);
-/// the others know the `SecretStore` of `ai-provider`.
+/// The keychain of the operating system: only the app keeps the API keys and the GitHub
+/// token there (#218, #409); the others know the `SecretStore` of `ai-provider`.
 const KEYCHAIN: &[&str] = &["keyring"];
 
 /// Every crate that knows only traits, with the native libraries that must not be in its
@@ -30,6 +30,7 @@ const RULES: &[(&str, &[&[&str]])] = &[
     ("geometry", &[OPENCASCADE]),
     ("version-control", &[LIBGIT2]),
     ("ai-provider", &[HTTP_CLIENT, KEYCHAIN]),
+    ("remote-host", &[HTTP_CLIENT, KEYCHAIN, LIBGIT2]),
     (
         "application-orchestrator",
         &[OPENCASCADE, LIBGIT2, HTTP_CLIENT, KEYCHAIN],

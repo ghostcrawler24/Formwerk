@@ -15,7 +15,9 @@
 //! as an event; the app adds the AI providers to the orchestrator (Claude through
 //! `ai-claude`, OpenAI and local servers through `ai-openai`, the only places with network
 //! besides `ai-http`, ADR 0008) and keeps their API
-//! keys in the keychain of the operating system ([`keyring_store`]).
+//! keys in the keychain of the operating system ([`keyring_store`]). GitHub (#409) comes
+//! through `remote-github` with the Client-ID of Formwerk's OAuth App from the build; its
+//! token lies in the same keychain, its commands are in [`github_commands`].
 //!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
 //! dialog and the user-local data folder, give the app a scripted fake AI provider and turn
@@ -29,6 +31,7 @@ use ai_openai::OpenAiProvider;
 use ai_provider::ScriptedProvider;
 use application_orchestrator::Orchestrator;
 use geometry_occt::OpenCascadeEngine;
+use remote_github::GithubHost;
 use specta_typescript::Typescript;
 use tauri::Manager;
 use tauri_specta::collect_events;
@@ -37,6 +40,7 @@ use version_control_git::GitVersionControl;
 mod ai_commands;
 pub mod commands;
 mod folder_dialog;
+mod github_commands;
 mod keyring_store;
 mod remote_commands;
 mod test_overrides;
@@ -89,6 +93,13 @@ pub fn run() {
             }
             orchestrator.set_ai_patch_prototype(overrides.ai_patch);
             orchestrator.set_secret_store(Arc::new(KeyringStore));
+            // GitHub (#409), only with the Client-ID of Formwerk's OAuth App from the build;
+            // without it the sign-in says it is not set up, Push and Fetch go without a token.
+            match remote_github::BUILD_CLIENT_ID.map(GithubHost::new) {
+                Some(Ok(github)) => orchestrator.set_remote_host(Arc::new(github)),
+                Some(Err(error)) => eprintln!("Formwerk: GitHub is not available: {error}"),
+                None => eprintln!("Formwerk: this build has no Client-ID for GitHub"),
+            }
             // The links attached to an order (#230).
             match HttpPageFetcher::new() {
                 Ok(fetcher) => orchestrator.set_page_fetcher(Arc::new(fetcher)),

@@ -75,6 +75,8 @@ pub enum OrchestratorError {
     /// A merge of Model Branches (#363) did not start, take the answer or finish; `message`
     /// says why. Nothing was written.
     Merge { message: String },
+    /// A call to GitHub, e.g. on the account (#409), did not take place; `message` says why.
+    Github { message: String },
 }
 
 impl fmt::Display for OrchestratorError {
@@ -145,7 +147,9 @@ impl fmt::Display for OrchestratorError {
             ),
             Self::NoCopies => formatter.write_str("Multiplizieren braucht mindestens eine Kopie."),
             Self::EmptyClipboard => formatter.write_str("Die Zwischenablage ist leer."),
-            Self::Ai { message } | Self::Merge { message } => formatter.write_str(message),
+            Self::Ai { message } | Self::Merge { message } | Self::Github { message } => {
+                formatter.write_str(message)
+            }
         }
     }
 }

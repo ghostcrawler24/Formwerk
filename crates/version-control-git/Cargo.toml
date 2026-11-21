@@ -7,6 +7,8 @@ rust-version.workspace = true
 [dependencies]
 version-control = { path = "../version-control" }
 # libgit2 gebündelt und statisch gelinkt: Auf dem Rechner des Nutzers muss kein Git
-# installiert sein. Ohne die Standard-Features ssh und https, also ohne OpenSSL und
-# libssh2; Push und Pull (M9) brauchen sie wieder.
-git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
+# installiert sein. Ohne das Standard-Feature ssh (kein libssh2, M9 spricht nur HTTPS mit
+# GitHub). Mit https (#409): unter Windows WinHTTP des Betriebssystems (kein OpenSSL-Build,
+# die Zertifikate und der Proxy des Systems), unter macOS Secure Transport, unter Linux
+# OpenSSL des Systems (openssl-sys hängt nur unter cfg(unix) daran).
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https"] }

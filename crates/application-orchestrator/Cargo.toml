@@ -12,6 +12,8 @@ project-kernel = { path = "../project-kernel" }
 geometry = { path = "../geometry" }
 version-control = { path = "../version-control" }
 ai-provider = { path = "../ai-provider" }
+# Der Dienst des Remote (GitHub, #409): nur das Trait und sein Fake, ohne Netz (ADR 0008).
+remote-host = { path = "../remote-host" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Anhänge (#230): die Bytes einer Datei kommen als Base64 aus der UI.

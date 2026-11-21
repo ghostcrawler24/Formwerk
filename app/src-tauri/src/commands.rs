@@ -7,7 +7,8 @@
 //! into an [`ErrorMessage`]; they come from the macro `backend_commands!`, one line each.
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
-//! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`].
+//! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
+//! [`crate::github_commands`].
 //! [`all`] lists every command, in the order of the bindings.
 
 use std::path::PathBuf;
@@ -37,7 +38,7 @@ use application_orchestrator::{
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
-use crate::{ai_commands, folder_dialog, remote_commands};
+use crate::{ai_commands, folder_dialog, github_commands, remote_commands};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
@@ -975,6 +976,19 @@ backend_commands! {
         => remove_ai_key(&provider);
 
     use ai_commands::check_ai_key;
+
+    use github_commands::github_account;
+    use github_commands::start_github_sign_in;
+    use github_commands::github_sign_in_status;
+
+    /// *Abbrechen* in the dialog of the Device Flow (#409): forgets the sign-in that runs, so a
+    /// confirmation on GitHub after it keeps no token.
+    fn cancel_github_sign_in() => cancel_github_sign_in();
+
+    /// *Abmelden* (#409): removes the GitHub token from the keychain of the operating system.
+    fn sign_out_of_github() -> Result<(), ErrorMessage> => sign_out_of_github();
+
+    use github_commands::open_github_page;
 
     /// The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
     /// entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)

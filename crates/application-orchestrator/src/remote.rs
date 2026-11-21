@@ -6,16 +6,20 @@
 //! drawing meanwhile. None of them changes the project folder or its Working Changes, except
 //! Pull, which takes the lock again to fast-forward or to start the merge.
 //! Cloning a project from a Remote (#407) goes the same way, into a folder that is no
-//! project yet.
+//! project yet. To an address on GitHub they go with the token of the account (#409,
+//! `github.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use ai_provider::SecretStore;
+use remote_host::RemoteHost;
 use serde::Serialize;
-use version_control::{VersionControl, VersionControlError};
+use version_control::{RemoteAccess, VersionControl, VersionControlError};
 
 use crate::ai::Lapse;
 use crate::branches::model_branches;
+use crate::github::remote_access;
 use crate::model_commit::version_control_error;
 use crate::{MergeState, ModelBranch, Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
 
@@ -48,26 +52,28 @@ pub fn connect_remote(
     orchestrator: &Mutex<Orchestrator>,
     address: &str,
 ) -> Result<Vec<ModelBranch>, OrchestratorError> {
-    let (folder, version_control) = remote_start(orchestrator)?;
+    let start = remote_start(orchestrator)?;
+    let (folder, version_control) = (&start.folder, &start.version_control);
     let address = address.trim();
+    let access = start.access(address)?;
     if !version_control
-        .remote_branches(address, None)
+        .remote_branches(address, access.as_ref())
         .map_err(version_control_error)?
         .is_empty()
     {
         return Err(version_control_error(VersionControlError::RemoteNotEmpty));
     }
     version_control
-        .set_remote_address(&folder, address)
+        .set_remote_address(folder, address)
         .map_err(version_control_error)?;
     if version_control
-        .head_commit(&folder)
+        .head_commit(folder)
         .map_err(version_control_error)?
         .is_some()
     {
-        push_current_branch(version_control.as_ref(), &folder)?;
+        push_current_branch(version_control.as_ref(), folder, access.as_ref())?;
     }
-    model_branches(version_control.as_ref(), &folder)
+    model_branches(version_control.as_ref(), folder)
 }
 
 /// Fetch: fetches the commits of the Remote; the project, its branches and Working Changes
@@ -76,11 +82,13 @@ pub fn connect_remote(
 pub fn fetch_remote(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<Vec<ModelBranch>, OrchestratorError> {
-    let (folder, version_control) = remote_start(orchestrator)?;
-    version_control
-        .fetch(&folder, None)
+    let start = remote_start(orchestrator)?;
+    let access = start.origin_access()?;
+    start
+        .version_control
+        .fetch(&start.folder, access.as_ref())
         .map_err(version_control_error)?;
-    model_branches(version_control.as_ref(), &folder)
+    model_branches(start.version_control.as_ref(), &start.folder)
 }
 
 /// Push: sends the Model Commits of the current branch to the Remote, never forced, and not
@@ -90,9 +98,14 @@ pub fn fetch_remote(
 pub fn push_remote(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<Vec<ModelBranch>, OrchestratorError> {
-    let (folder, version_control) = remote_start(orchestrator)?;
-    push_current_branch(version_control.as_ref(), &folder)?;
-    model_branches(version_control.as_ref(), &folder)
+    let start = remote_start(orchestrator)?;
+    let access = start.origin_access()?;
+    push_current_branch(
+        start.version_control.as_ref(),
+        &start.folder,
+        access.as_ref(),
+    )?;
+    model_branches(start.version_control.as_ref(), &start.folder)
 }
 
 /// „Von GitHub öffnen“ (#407): clones the repository at `address` into `folder`, which does
@@ -110,16 +123,19 @@ pub fn clone_project(
     folder: &Path,
 ) -> Result<ProjectState, OrchestratorError> {
     let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
-    let version_control = {
+    let (version_control, host, store) = {
         let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
-        Arc::clone(&orchestrator.version_control)
+        let (host, store) = orchestrator.remote_host_and_store();
+        (Arc::clone(&orchestrator.version_control), host, store)
     };
     let existed = folder.exists();
     if existed && !is_empty_folder(&folder) {
         return Err(OrchestratorError::FolderNotEmpty { folder });
     }
+    let address = address.trim();
+    let access = remote_access(host.as_ref(), store.as_ref(), address)?;
     let opened = version_control
-        .clone_repository(address.trim(), &folder, None)
+        .clone_repository(address, &folder, access.as_ref())
         .map_err(version_control_error)
         .and_then(|()| {
             orchestrator
@@ -196,7 +212,7 @@ pub fn pull_remote(
     orchestrator: &Mutex<Orchestrator>,
     choice: Option<SwitchChoice>,
 ) -> Result<PullOutcome, OrchestratorError> {
-    let (folder, version_control, branch) = {
+    let (folder, version_control, host, store, branch) = {
         let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
         let folder = orchestrator
             .current_project()?
@@ -204,20 +220,29 @@ pub fn pull_remote(
             .root()
             .to_path_buf();
         let version_control = Arc::clone(&orchestrator.version_control);
+        let (host, store) = orchestrator.remote_host_and_store();
         let branch = current_branch(version_control.as_ref(), &folder)?;
         orchestrator.pullable(&folder, &branch)?;
         if orchestrator.settle_working_changes(&folder, choice)? {
             return Err(pull_blocked());
         }
-        (folder, version_control, branch)
+        (folder, version_control, host, store, branch)
     };
-    version_control
-        .fetch(&folder, None)
+    let start = RemoteStart {
+        folder,
+        version_control,
+        host,
+        store,
+    };
+    let access = start.origin_access()?;
+    start
+        .version_control
+        .fetch(&start.folder, access.as_ref())
         .map_err(version_control_error)?;
     orchestrator
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .finish_pull(&folder, &branch)
+        .finish_pull(&start.folder, &branch)
 }
 
 impl Orchestrator {
@@ -300,27 +325,63 @@ impl Orchestrator {
     }
 }
 
-/// The folder of the open project and the version control, taken under the lock.
-fn remote_start(
-    orchestrator: &Mutex<Orchestrator>,
-) -> Result<(PathBuf, Arc<dyn VersionControl + Send + Sync>), OrchestratorError> {
+/// What a call to the Remote takes from the orchestrator under the lock.
+struct RemoteStart {
+    /// The folder of the open project.
+    folder: PathBuf,
+    version_control: Arc<dyn VersionControl + Send + Sync>,
+    /// The host of the account and the keychain with its token (#409).
+    host: Option<Arc<dyn RemoteHost>>,
+    store: Arc<dyn SecretStore>,
+}
+
+impl RemoteStart {
+    /// The access to the Remote at `address`: the token of the account if it lies at the
+    /// host.
+    fn access(&self, address: &str) -> Result<Option<RemoteAccess>, OrchestratorError> {
+        remote_access(self.host.as_ref(), self.store.as_ref(), address)
+    }
+
+    /// The access to the Remote `origin` of the project; none without one.
+    fn origin_access(&self) -> Result<Option<RemoteAccess>, OrchestratorError> {
+        match self
+            .version_control
+            .remote_address(&self.folder)
+            .map_err(version_control_error)?
+        {
+            Some(address) => self.access(&address),
+            None => Ok(None),
+        }
+    }
+}
+
+/// The folder of the open project, the version control, the host and the keychain, taken
+/// under the lock.
+fn remote_start(orchestrator: &Mutex<Orchestrator>) -> Result<RemoteStart, OrchestratorError> {
     let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
     let folder = orchestrator
         .current_project()?
         .snapshot
         .root()
         .to_path_buf();
-    Ok((folder, Arc::clone(&orchestrator.version_control)))
+    let (host, store) = orchestrator.remote_host_and_store();
+    Ok(RemoteStart {
+        folder,
+        version_control: Arc::clone(&orchestrator.version_control),
+        host,
+        store,
+    })
 }
 
-/// Pushes the current branch of the project folder `folder`.
+/// Pushes the current branch of the project folder `folder` with `access`.
 fn push_current_branch(
     version_control: &dyn VersionControl,
     folder: &Path,
+    access: Option<&RemoteAccess>,
 ) -> Result<(), OrchestratorError> {
     let branch = current_branch(version_control, folder)?;
     version_control
-        .push(folder, &branch, None)
+        .push(folder, &branch, access)
         .map_err(version_control_error)
 }
 
