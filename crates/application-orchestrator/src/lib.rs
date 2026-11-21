@@ -133,8 +133,7 @@ pub use github::{
 };
 pub use issues::{
     ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, create_github_issue,
-    create_issue_from_comment,
-    github_issue_comments, github_issues,
+    create_issue_from_comment, github_issue_comments, github_issues,
 };
 pub use merge::{
     MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
