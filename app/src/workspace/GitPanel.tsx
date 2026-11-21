@@ -347,7 +347,12 @@ export function GitPanel({
         )}
         <SignInAgain refusal={refusal} className="git-sign-in-again" onSignIn={() => void signIn()} />
         <div className="git-section-body" hidden={!historyOpen} style={{ height }}>
-          <GitHistory project={project} onChanged={onChanged} onCompare={onCompare} />
+          <GitHistory
+            project={project}
+            onChanged={onChanged}
+            onCompare={onCompare}
+            github={remote?.page?.url ?? null}
+          />
         </div>
       </section>
     </div>

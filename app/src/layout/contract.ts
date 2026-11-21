@@ -382,7 +382,10 @@ export type ActionIcon =
   // The button *Neues Issue* of the panel *Issues* (#412).
   | "new-issue"
   | "compare"
-  | "changed-violet";
+  | "changed-violet"
+  // The hover of a commit in the history (#425): „ID kopieren“ and „Auf GitHub öffnen“.
+  | "copy"
+  | "open-external";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
