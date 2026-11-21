@@ -379,6 +379,8 @@ export type ActionIcon =
   // The panel *Notizblock* and its button *Neue Notiz* (#384).
   | "notes"
   | "new-note"
+  // The button *Neues Issue* of the panel *Issues* (#412).
+  | "new-issue"
   | "compare"
   | "changed-violet";
 

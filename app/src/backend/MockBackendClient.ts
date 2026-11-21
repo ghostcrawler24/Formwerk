@@ -1745,6 +1745,19 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
+  createGithubIssue(title: string, body: string): Promise<Result<GithubIssue, ErrorMessage>> {
+    return this.#query((project) =>
+      answerOrFailure(
+        this.#github.createIssue(
+          project.remote()?.address ?? null,
+          title,
+          body,
+          componentIds(project),
+        ),
+      ),
+    );
+  }
+
   /** For tests (#411): someone opens `issue` in the repository at `address` on GitHub. */
   openGithubIssue(address: string, issue: MockGithubIssue): void {
     this.#github.openIssue(address, issue);

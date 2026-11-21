@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GithubIssue, IssueTextPart, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useOpenIssueDialog } from "./IssueDialog";
 import { ReferenceLink } from "./References";
 import {
   useCurrentSelectionTarget,
@@ -32,19 +33,24 @@ const NOT_IN_MODEL = "Nicht im Modell";
  * one to a component the model does not have is marked and tells so through `onNotice` when
  * clicked, `#12` is another issue. The list comes from GitHub when the panel appears and on
  * „Neu laden“; a new `project` (a change, another branch) cuts the list the core keeps anew
- * against the model, without asking GitHub.
+ * against the model, without asking GitHub. „Neues Issue“ opens the dialog of #412 with the
+ * selected components in its text; `created` counts the issues made with it (in the panel or
+ * at a component), after each the list the core keeps is shown.
  */
 export function IssuesPanel({
   project,
   targets,
   onNotice,
+  created = 0,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
   onNotice: (message: string) => void;
+  created?: number;
 }) {
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
+  const openIssueDialog = useOpenIssueDialog();
   const [issues, setIssues] = useState<GithubIssue[] | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -81,7 +87,7 @@ export function IssuesPanel({
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend, project, created]);
 
   /** Folds the issue `number` in or out; the first time out, its comments are read. */
   async function toggle(issue: GithubIssue) {
@@ -137,6 +143,13 @@ export function IssuesPanel({
             </button>
           ))}
         </div>
+        <SymbolButton
+          icon="new-issue"
+          name="Neues Issue"
+          size={16}
+          className="issues-action"
+          onClick={() => openIssueDialog([...(target?.ids ?? [])])}
+        />
         <SymbolButton
           icon="refresh"
           name="Neu laden"

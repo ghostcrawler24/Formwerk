@@ -1004,6 +1004,7 @@ backend_commands! {
 
     use github_commands::github_issues;
     use github_commands::github_issue_comments;
+    use github_commands::create_github_issue;
 
     /// The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
     /// entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)

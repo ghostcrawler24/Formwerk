@@ -162,6 +162,54 @@ pub fn github_issue_comments(
     Ok(parts)
 }
 
+/// Opens a new issue with `title` and `body` in the project's repository on GitHub and gives
+/// it back, cut like the issues of [`github_issues`] (#412). The text may name components as
+/// `#wall-001`. Afterwards the list in memory is read anew from GitHub (without comments), or,
+/// if that fails, kept with the new issue in front. An error for an empty title, as for
+/// [`github_issues`], and with the message of GitHub if it refuses the issue. Also the way for
+/// a new issue made from another text, e.g. a Comment Thread (#414).
+pub fn create_github_issue(
+    orchestrator: &Mutex<Orchestrator>,
+    title: &str,
+    body: &str,
+) -> Result<GithubIssue, OrchestratorError> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(github_error("Gib dem Issue einen Titel.".to_string()));
+    }
+    let start = IssuesStart::take(orchestrator)?;
+    let created = start
+        .host
+        .create_issue(&start.token, &start.address, title, body)
+        .map_err(|error| github_error(error.to_string()))?;
+    let read = start.host.issues(&start.token, &start.address).ok();
+    let mut orchestrator = lock(orchestrator);
+    let known = match read {
+        Some(issues) => KnownIssues {
+            address: start.address,
+            issues,
+            comments: BTreeMap::new(),
+        },
+        None => {
+            let mut known = orchestrator
+                .github
+                .issues
+                .take()
+                .filter(|known| known.address == start.address)
+                .unwrap_or_else(|| KnownIssues {
+                    address: start.address,
+                    issues: Vec::new(),
+                    comments: BTreeMap::new(),
+                });
+            known.issues.insert(0, created.clone());
+            known
+        }
+    };
+    orchestrator.github.issues = Some(known);
+    let model = Model::of(&orchestrator.current_project()?.snapshot);
+    Ok(github_issue(&created, None, &model))
+}
+
 /// What a call for issues takes from the orchestrator under the lock.
 struct IssuesStart {
     host: Arc<dyn RemoteHost>,

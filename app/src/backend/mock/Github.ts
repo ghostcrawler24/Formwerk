@@ -311,6 +311,41 @@ export class MockGithub {
     return { status: "ok", data: issue === undefined ? [] : commentsOf(issue, ids) };
   }
 
+  /**
+   * *Anlegen* (#412): opens an issue with `title` and `body` in the repository at `address`
+   * as the account, with the number after the highest, and reads the list anew (without
+   * comments), as the core does. An empty title is refused.
+   */
+  createIssue(
+    address: string | null,
+    title: string,
+    body: string,
+    ids: ReadonlySet<string>,
+  ): Result<GithubIssue, ErrorMessage> {
+    const refusal = this.#issueRefusal(address);
+    if (refusal !== null) {
+      return { status: "error", error: { message: refusal } };
+    }
+    if (title.trim() === "") {
+      return { status: "error", error: { message: "Gib dem Issue einen Titel." } };
+    }
+    const issues = this.#issues.get(address ?? "");
+    if (address === null || issues === undefined) {
+      return { status: "error", error: { message: NOT_FOUND } };
+    }
+    const number = Math.max(0, ...issues.map((other) => other.number)) + 1;
+    const created: MockGithubIssue = {
+      number,
+      title: title.trim(),
+      body,
+      author: this.#account().login,
+    };
+    this.openIssue(address, created);
+    this.#known = { address, issues: [...(this.#issues.get(address) ?? [])], comments: new Set() };
+    const [issue] = this.knownIssues(address, ids);
+    return { status: "ok", data: { ...issue, comments: null } };
+  }
+
   /** For tests: someone opens `issue` in the repository at `address` on GitHub. */
   openIssue(address: string, issue: MockGithubIssue): void {
     this.#issues.set(address, [issue, ...(this.#issues.get(address) ?? [])]);

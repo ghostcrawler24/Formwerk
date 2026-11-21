@@ -264,24 +264,7 @@ impl RemoteHost for GithubHost {
         .iter()
         // GitHub lists pull requests among the issues.
         .filter(|item| item.get("pull_request").is_none())
-        .map(|item| {
-            Ok(HostIssue {
-                number: number(item)?,
-                title: text(item, "title")?,
-                body: optional_text(item, "body"),
-                open: text(item, "state")? == "open",
-                author: author(item)?,
-                labels: item
-                    .get("labels")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|label| label.get("name")?.as_str().map(str::to_string))
-                    .collect(),
-                url: text(item, "html_url")?,
-                created_at: text(item, "created_at")?,
-            })
-        })
+        .map(host_issue)
         .collect()
     }
 
@@ -307,6 +290,43 @@ impl RemoteHost for GithubHost {
         })
         .collect()
     }
+
+    fn create_issue(
+        &self,
+        token: &AccessToken,
+        address: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<HostIssue, HostError> {
+        let repository = repository_path(address)?;
+        let response = checked(self.call_api(
+            Method::Post,
+            &format!("{API}/repos/{repository}/issues"),
+            token,
+            Some(&json!({ "title": title, "body": body })),
+        )?)?;
+        host_issue(&json_of(&response)?)
+    }
+}
+
+/// The issue of the JSON `item` of the REST API.
+fn host_issue(item: &Value) -> Result<HostIssue, HostError> {
+    Ok(HostIssue {
+        number: number(item)?,
+        title: text(item, "title")?,
+        body: optional_text(item, "body"),
+        open: text(item, "state")? == "open",
+        author: author(item)?,
+        labels: item
+            .get("labels")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|label| label.get("name")?.as_str().map(str::to_string))
+            .collect(),
+        url: text(item, "html_url")?,
+        created_at: text(item, "created_at")?,
+    })
 }
 
 /// `owner/name` of the repository at `address` on GitHub, e.g. of

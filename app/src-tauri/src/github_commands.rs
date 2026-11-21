@@ -83,6 +83,23 @@ pub async fn github_issue_comments(
     .await
 }
 
+/// *Anlegen* in the dialog *Neues Issue* (#412): opens an issue with `title` and `body` in the
+/// project's repository on GitHub and gives it back, cut like those of `githubIssues`; the
+/// list in memory is read anew. `#wall-001` in the text is a reference to the component. An
+/// error for an empty title, signed out, and with the message of GitHub if it refuses.
+#[tauri::command]
+#[specta::specta]
+pub async fn create_github_issue(
+    app: AppHandle,
+    title: String,
+    body: String,
+) -> Result<GithubIssue, ErrorMessage> {
+    off_the_lock(app, move |orchestrator| {
+        application_orchestrator::create_github_issue(orchestrator, &title, &body)
+    })
+    .await
+}
+
 /// Opens `address`, a page of GitHub (e.g. `https://github.com/login/device`), in the browser
 /// of the operating system. Any other address is refused.
 #[tauri::command]

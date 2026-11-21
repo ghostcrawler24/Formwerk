@@ -1794,6 +1794,20 @@ async githubIssueComments(number: number) : Promise<Result<GithubIssueComment[],
 }
 },
 /**
+ * *Anlegen* in the dialog *Neues Issue* (#412): opens an issue with `title` and `body` in the
+ * project's repository on GitHub and gives it back, cut like those of `githubIssues`; the
+ * list in memory is read anew. `#wall-001` in the text is a reference to the component. An
+ * error for an empty title, signed out, and with the message of GitHub if it refuses.
+ */
+async createGithubIssue(title: string, body: string) : Promise<Result<GithubIssue, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_github_issue", { title, body }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
  * entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)
  * and the `preview` of the open ones, the scenes after them with only the components they

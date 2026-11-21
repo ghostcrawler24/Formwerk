@@ -554,3 +554,70 @@ fn repository(full_name: &str, private: bool) -> HostRepository {
         private,
     }
 }
+
+#[test]
+fn a_new_issue_is_posted_with_title_and_text_and_comes_back_as_the_issue_github_made() {
+    let (host, transport) = answering(201, "issue_created.json");
+
+    let issue = host.create_issue(
+        &AccessToken::new("gho_test"),
+        REPOSITORY,
+        "Wand zu dünn",
+        "Siehe #wall-001.",
+    );
+
+    assert_eq!(
+        issue,
+        Ok(HostIssue {
+            number: 14,
+            title: "Wand zu dünn".to_string(),
+            body: "Siehe #wall-001.".to_string(),
+            open: true,
+            author: "octocat".to_string(),
+            labels: Vec::new(),
+            url: "https://github.com/octocat/musterhaus/issues/14".to_string(),
+            created_at: "2026-11-21T09:15:00Z".to_string(),
+        })
+    );
+    let sent = only_request(&transport);
+    assert_eq!(sent.method, Method::Post);
+    assert_eq!(
+        sent.url,
+        "https://api.github.com/repos/octocat/musterhaus/issues"
+    );
+    assert_eq!(sent.header("authorization"), Some("Bearer gho_test"));
+    assert_eq!(
+        sent.body,
+        Some(json!({ "title": "Wand zu dünn", "body": "Siehe #wall-001." }))
+    );
+}
+
+#[test]
+fn a_new_issue_that_github_refuses_or_the_token_may_not_make_is_told_apart() {
+    let create = |status, name| {
+        let (host, _) = answering(status, name);
+        host.create_issue(&AccessToken::new("gho_test"), REPOSITORY, "", "")
+    };
+    assert_eq!(
+        create(422, "error_422.json"),
+        Err(HostError::Rejected {
+            message: "Validation Failed".to_string()
+        })
+    );
+    assert_eq!(create(401, "error_401.json"), Err(HostError::Unauthorized));
+}
+
+#[test]
+fn a_new_issue_in_a_repository_that_is_not_on_github_is_not_sent() {
+    let (host, transport) = github([]);
+
+    let issue = host.create_issue(
+        &AccessToken::new("gho_test"),
+        "https://example.com/octocat/musterhaus.git",
+        "Titel",
+        "",
+    );
+
+    assert_eq!(issue, Err(HostError::NotFound));
+    assert!(transport.sent.lock().unwrap().is_empty());
+}

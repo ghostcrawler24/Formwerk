@@ -10,14 +10,14 @@
 //! gets the token of the account as the password of its Remote ([`RemoteHost::git_user`]).
 //!
 //! It starts with the account (sign-in with the Device Flow, #409), the repositories of the
-//! account (#410) and the issues of a repository with their comments (#411); new issues (#412)
-//! follow as further methods.
+//! account (#410) and the issues of a repository with their comments (#411) and opens new
+//! ones (#412).
 
 use std::fmt;
 
 mod fake;
 
-pub use fake::FakeRemoteHost;
+pub use fake::{CREATED_AT, FakeRemoteHost};
 
 /// A replaceable host of Remotes. Every method but [`RemoteHost::git_user`] blocks (a network
 /// call for a real host), so the orchestrator calls them without holding its lock; shared
@@ -67,6 +67,18 @@ pub trait RemoteHost: Send + Sync {
         address: &str,
         number: u32,
     ) -> Result<Vec<HostComment>, HostError>;
+
+    /// Opens a new issue with `title` and `body` in the repository at `address` as the
+    /// account of `token` and gives it back as the host made it (#412). An empty title is
+    /// [`HostError::Rejected`]; [`HostError::NotFound`] for an address that does not lie at
+    /// the host.
+    fn create_issue(
+        &self,
+        token: &AccessToken,
+        address: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<HostIssue, HostError>;
 }
 
 /// The start of a sign-in with the Device Flow.

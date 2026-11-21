@@ -62,6 +62,7 @@ import {
   IssuesPanel,
   useRemoteOnGithub,
 } from "./IssuesPanel";
+import { IssueDialogHost } from "./IssueDialog";
 import { MERGE_PANEL, MERGE_PANEL_TAB, MergePanel } from "./MergePanel";
 import { useMergeSelection, type MergeSelection } from "./MergeSelection";
 import { MERGE_TAB, MergeTab, mergeTabTitle } from "./MergeTab";
@@ -148,6 +149,9 @@ export function Workspace({
   const selectionTargets = useSelectionTargets();
   // Whether the Remote lies on GitHub: only then the tab „Issues“ (#411).
   const remoteOnGithub = useRemoteOnGithub(project);
+  // The dialog „Neues Issue“ (#412); each issue made lets the tab „Issues“ show the new list.
+  const [issuesCreated, setIssuesCreated] = useState(0);
+  const onIssueCreated = useCallback(() => setIssuesCreated((count) => count + 1), []);
   // Whether the Bauteil-Liste stands below the KI-Chat instead of above it, for the session.
   const [componentsBelowChat, setComponentsBelowChat] = useState(false);
   const componentListPlacement = useMemo(
@@ -520,6 +524,8 @@ export function Workspace({
         setPaperScale,
         componentListPlacement,
         remoteOnGithub,
+        issuesCreated,
+        onIssueCreated,
         merge,
         mergeSelection,
         setMerge,
@@ -571,6 +577,8 @@ export function Workspace({
       setPaperScale,
       componentListPlacement,
       remoteOnGithub,
+      issuesCreated,
+      onIssueCreated,
       merge,
       mergeSelection,
       abortMerge,
@@ -683,6 +691,8 @@ function workspaceRegistrations({
   setPaperScale,
   componentListPlacement,
   remoteOnGithub,
+  issuesCreated,
+  onIssueCreated,
   merge,
   mergeSelection,
   setMerge,
@@ -738,6 +748,10 @@ function workspaceRegistrations({
   componentListPlacement: ComponentListPlacement;
   /** Whether the Remote lies on GitHub: only then the tab „Issues“ (#411). */
   remoteOnGithub: boolean;
+  /** How many issues were made with the dialog „Neues Issue“ (#412). */
+  issuesCreated: number;
+  /** Told of each issue made with the dialog; the dialog lives beside the status bar. */
+  onIssueCreated: () => void;
   merge: MergeState | null;
   mergeSelection: MergeSelection;
   setMerge: (merge: MergeState | null) => void;
@@ -1013,7 +1027,12 @@ function workspaceRegistrations({
           counters={countersText(
             shownDiagnostics(project.diagnostics, inputAids.environment.hints),
           )}
-          branch={<CurrentBranchButton project={project} panel={GIT_PANEL} />}
+          branch={
+            <>
+              <CurrentBranchButton project={project} panel={GIT_PANEL} />
+              <IssueDialogHost project={project} onCreated={onIssueCreated} />
+            </>
+          }
         />
       ),
     },
@@ -1084,7 +1103,12 @@ function workspaceRegistrations({
             icon: "git",
             tab: ISSUES_TAB,
             component: (
-              <IssuesPanel project={project} targets={selectionTargets} onNotice={showToast} />
+              <IssuesPanel
+                project={project}
+                targets={selectionTargets}
+                onNotice={showToast}
+                created={issuesCreated}
+              />
             ),
           } satisfies Registration,
         ]

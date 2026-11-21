@@ -8,6 +8,9 @@ use crate::{
     RemoteHost, RepositoryPage, SignInPoll,
 };
 
+/// When the fake opens every new issue.
+pub const CREATED_AT: &str = "2026-11-21T09:00:00Z";
+
 /// A [`RemoteHost`] without network. The sign-in hands out the code `WDJB-MJHT` with an
 /// interval of 5 seconds and answers the polls in the order given, then
 /// [`SignInPoll::Pending`]; an account is known by its token, any other token is
@@ -15,7 +18,8 @@ use crate::{
 /// The repositories are those given and those created, for every account; a new one lies at
 /// `https://github.com/<login>/<name>.git` unless a test gives another place.
 /// A repository has the issues and comments it is given; one without is
-/// [`HostError::NotFound`].
+/// [`HostError::NotFound`]. A new issue (#412) gets the next number of its repository, the
+/// login of the account of the token as its author and the time [`CREATED_AT`].
 pub struct FakeRemoteHost {
     state: Mutex<FakeState>,
 }
@@ -272,5 +276,39 @@ impl RemoteHost for FakeRemoteHost {
             .find(|(known, other, _)| known == address && *other == number)
             .map(|(_, _, comments)| comments.clone())
             .unwrap_or_default())
+    }
+
+    fn create_issue(
+        &self,
+        token: &AccessToken,
+        address: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<HostIssue, HostError> {
+        let account = self.account(token)?;
+        if title.trim().is_empty() {
+            return Err(HostError::Rejected {
+                message: "Validation Failed".to_string(),
+            });
+        }
+        let mut state = self.state();
+        let (_, issues) = state
+            .issues
+            .iter_mut()
+            .find(|(known, _)| known == address)
+            .ok_or(HostError::NotFound)?;
+        let number = issues.iter().map(|issue| issue.number).max().unwrap_or(0) + 1;
+        let issue = HostIssue {
+            number,
+            title: title.to_string(),
+            body: body.to_string(),
+            open: true,
+            author: account.login,
+            labels: Vec::new(),
+            url: format!("{}/issues/{number}", address.trim_end_matches(".git")),
+            created_at: CREATED_AT.to_string(),
+        };
+        issues.insert(0, issue.clone());
+        Ok(issue)
     }
 }

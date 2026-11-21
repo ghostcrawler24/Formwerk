@@ -424,4 +424,5 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   "new-note": (
     <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M9 7.5v5M6.5 10h5" strokeLinejoin="round" />
   ),
+  "new-issue": <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM9 6v6M6 9h6" />,
 };
