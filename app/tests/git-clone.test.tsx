@@ -6,9 +6,10 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { gitPanel, listedBranches, openBranchList, expectCurrentBranch } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
-// „Von GitHub öffnen…“ im Menü Projekt (#407): Adresse und Zielordner, dann klont der Kern und
-// öffnet das Projekt auf dem Standard-Branch. Ein Branch, den es nur auf dem Remote gibt, steht
-// in der Liste des Branch-Knopfs („nur auf dem Remote“); Wechseln legt ihn lokal an.
+// „Von GitHub öffnen…“ im Menü Projekt und auf dem Startbildschirm (#407): Adresse und
+// Zielordner, dann klont der Kern und öffnet das Projekt auf dem Standard-Branch. Ein Branch, den
+// es nur auf dem Remote gibt, steht in der Liste des Branch-Knopfs („nur auf dem Remote“);
+// Wechseln legt ihn lokal an.
 
 const FOLDER = "C:\Projekte\Musterhaus";
 const TARGET = "C:\Projekte\Zweiter Rechner";
@@ -93,6 +94,31 @@ test("Klonen öffnet das Projekt auf dem Standard-Branch und trägt es in Zuletz
     { folder: TARGET, name: "Musterhaus" },
     { folder: FOLDER, name: "Musterhaus" },
   ]);
+});
+
+test("auch der Startbildschirm hat Von GitHub öffnen…, das das Projekt klont und öffnet", async () => {
+  const backend = await backendWithRemote();
+  render(<App backend={backend} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Von GitHub öffnen…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Von GitHub öffnen" });
+  await clone(dialog, ADDRESS);
+
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  expect(screen.queryByRole("dialog", { name: "Von GitHub öffnen" })).toBeNull();
+  await within(gitPanel()).findByText(ADDRESS);
+  expect((await backend.recentProjects())[0]).toMatchObject({ folder: TARGET });
+});
+
+test("Abbrechen schließt Von GitHub öffnen auf dem Startbildschirm, der Startbildschirm bleibt", async () => {
+  render(<App backend={await backendWithRemote()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Von GitHub öffnen…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Von GitHub öffnen" });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("button", { name: "Neues Projekt" })).toBeInTheDocument();
 });
 
 test("ein Branch nur auf dem Remote steht gekennzeichnet in der Liste, Wechseln legt ihn lokal an", async () => {

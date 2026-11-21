@@ -6,18 +6,15 @@
  * whose address is a local bare repository, and its issue „#wall-001 zu dünn“.
  *
  * Computer A: new project → a wall, a Model Commit → „Mit GitHub verbinden“ with the
- * repository from the list pushes `main` → „Push“. Computer B: „Von GitHub öffnen…“ in the
- * menu „Projekt“ clones the repository from the list → in the tab „Issues“ a click on
+ * repository from the list pushes `main` → „Push“. Computer B: „Von GitHub öffnen…“ on the
+ * start screen clones the repository from the list → in the tab „Issues“ a click on
  * `#wall-001` in „#wall-001 zu dünn“ selects the wall → it gets 3.00 m in the infobox → a
  * Model Commit → „Push“. Computer A again: „Pull“ brings the wall of B → in the tab „Issues“
  * a click on `#wall-001` selects the wall, the infobox shows the height of B. Outside the app,
  * `git log` in the bare repository has the commits of both computers.
  *
  * Only one app runs at a time (tauri-driver listens on one port), so the computers take
- * turns: A, then B, then A again with its folders. The menu „Projekt“ exists only with a
- * project open, and every folder dialog of one start answers the same folder; so B starts
- * once before to create a project of its own („B-Anderes-Projekt“), and opens it from
- * „Zuletzt verwendet“ to clone from there.
+ * turns: A, then B, then A again with its folders.
  *
  * Runs locally before a PR, not in the CI: `npm run e2e`, prerequisites in app/README.md.
  * As in the other demos, everything lives in a temporary folder.
@@ -31,7 +28,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
-import { chooseFromMenu, chooseLeftTab, methodButton, snapButton, titleBar } from "./shellButtons";
+import { chooseLeftTab, methodButton, snapButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import {
   WAIT_TIMEOUT_MS,
@@ -50,8 +47,6 @@ import {
 
 /** The folder of the project of A; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M9";
-/** The project B has open before it clones (see the head of this file). */
-const OTHER_PROJECT_NAME = "B-Anderes-Projekt";
 /** The new, empty folder B clones into. */
 const CLONE_NAME = "E2E-Projekt-M9-B";
 
@@ -116,7 +111,6 @@ beforeAll(() => {
   computerB = computer("b", CLONE_NAME);
   mkdirSync(computerA.project, { recursive: true });
   mkdirSync(computerB.project, { recursive: true });
-  mkdirSync(path.join(temporary, "b", OTHER_PROJECT_NAME));
   // The repository on GitHub, empty, with `main` as its standard branch.
   const remote = path.join(temporary, "remote");
   mkdirSync(remote);
@@ -177,19 +171,10 @@ test("the demo of M9: computer A pushes a wall to GitHub, computer B clones it, 
     expect(gitIn(repository, "rev-parse", "main").trim()).toBe(git("rev-parse", "main").trim());
   });
 
-  await step(`computer B, before: „Neues Projekt“ ${OTHER_PROJECT_NAME}, a project of its own to have the menu „Projekt“`, async () => {
+  await step(`computer B: „Von GitHub öffnen…“ on the start screen clones ${REPOSITORY_NAME} from the list into a new folder and opens it`, async () => {
     await stop();
-    await start(computerB, path.join(temporary, "b", OTHER_PROJECT_NAME));
-    await browser().$("button=Neues Projekt").click();
-    await titleBar(browser()).$(`h1=${OTHER_PROJECT_NAME}`).waitForDisplayed();
-    await stop();
-  });
-
-  await step(`computer B: „Von GitHub öffnen…“ in the menu „Projekt“ clones ${REPOSITORY_NAME} from the list into a new folder and opens it`, async () => {
     await start(computerB, computerB.project);
-    await browser().$(`.recent-project-name=${OTHER_PROJECT_NAME}`).click();
-    await titleBar(browser()).$(`h1=${OTHER_PROJECT_NAME}`).waitForDisplayed();
-    await chooseFromMenu(browser(), "Projekt", "Von GitHub öffnen…");
+    await browser().$("button=Von GitHub öffnen…").click();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
     await dialog.$('ul[aria-label="Repositorys"]').$(`button=${REPOSITORY_NAME}`).click();
