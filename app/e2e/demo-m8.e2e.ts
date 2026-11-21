@@ -106,10 +106,11 @@ const HEIGHT_LABEL = "Höhe";
 const HEIGHT_CHANGE = `${HEIGHT_LABEL}: 2.80 → ${VARIANT_HEIGHT}`;
 
 /**
- * The node of a commit in the history graph (`NODE_Y`, level with its first line of text, #425), where its lines to its parents start:
- * a `line` in its own lane, a `path` (curve) to another lane (#373).
+ * How far below the top of its row the node of a commit sits in the history graph: level with
+ * its first line of text, as `NODE_Y` in `GitHistory.tsx` (#425). Its lines to its parents
+ * start there: a `line` in its own lane, a `path` (curve) to another lane (#373).
  */
-const ROW_MIDDLE = "13";
+const NODE_Y = "13";
 
 /** The views of the merge in the middle, by side, as their groups are named (#378). */
 const TARGET_VIEW = `${MAIN} (Ziel)`;
@@ -394,11 +395,11 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
       .$$("path")
       .map(async (curve) => (await curve.getAttribute("d"))?.split(" ")[2]);
     expect(
-      lineStarts.filter((y1) => y1 === ROW_MIDDLE),
+      lineStarts.filter((y1) => y1 === NODE_Y),
       "the line from the merge commit down to its first parent",
     ).toHaveLength(1);
     expect(
-      curveStarts.filter((y) => y === ROW_MIDDLE),
+      curveStarts.filter((y) => y === NODE_Y),
       "the curve from the merge commit down to its second parent",
     ).toHaveLength(1);
   });
