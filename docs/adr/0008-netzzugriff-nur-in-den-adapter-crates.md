@@ -7,13 +7,17 @@ Formwerk spricht mit einem KI-Anbieter **nur in den Adapter-Crates**: `ai-http` 
 | Crate | Inhalt | Netz |
 | --- | --- | --- |
 | `ai-provider` | `trait AiProvider`, Anfrage/Antwort/Fehlerarten, `KeyUse`, `trait SecretStore` mit `MemorySecretStore`, `trait PageFetcher` mit `FetchedPage`/`FetchError` (#230), der geskriptete Fake | nein |
-| `ai-http` | `trait Transport`, `HttpReply`, `TransportError`, `HttpTransport` (reqwest blockierend), `status_failure` (HTTP-Status → `AiError`, für alle Adapter gleich), `HttpPageFetcher` (lädt die Links der Anhänge, #230) | ja |
+| `http-transport` | `trait Transport` (`post_json`, `send(&HttpRequest)`), `HttpRequest` (`Method`, URL, Kopfzeilen, optionaler JSON-Body), `HttpResponse` (Status, Kopfzeilen, Text; `header(name)` z. B. für `Link`), `HttpReply`, `TransportError`, `HttpTransport` (reqwest blockierend). Weiß nichts von KI oder GitHub ([#408](https://github.com/ghostcrawler24/Formwerk/issues/408)) | ja |
+| `ai-http` | reicht den Transport aus `http-transport` durch; `status_failure` (HTTP-Status → `AiError`, für alle KI-Adapter gleich), `HttpPageFetcher` (lädt die Links der Anhänge, #230) | ja (reqwest für den Lader) |
 | `ai-claude` | `ClaudeProvider`: Anfrage → JSON der Messages API, Antwort-JSON → `AiResponse` | über `ai-http` |
 | `ai-openai` | `OpenAiProvider` (#219): dasselbe für Chat Completions, auch für lokale OpenAI-kompatible Server | über `ai-http` |
+| GitHub-Adapter (M9, #409) | reine Übersetzung der GitHub-API (GET mit Kopfzeilen, Seiten über `Link`) um `Transport` | über `http-transport` |
 | `application-orchestrator` | AI Orchestrator (`ai/`): Kontext, Schleife, Werkzeuge, Konten | nein |
-| `formwerk-desktop` | trägt die Adapter ein, hält die Keys im Schlüsselbund (`keyring`) | über die Adapter |
+| `formwerk-desktop` | trägt die Adapter ein, hält die Keys und das GitHub-Token im Schlüsselbund (`keyring`) | über die Adapter |
 
-`crates/geometry/tests/dependency_tree.rs` setzt es durch: `ai-provider` und `application-orchestrator` dürfen weder `reqwest`/`hyper`/`ureq` noch `keyring` im Baum haben. Die Adapter-Crates stehen absichtlich nicht in der Liste.
+`crates/geometry/tests/dependency_tree.rs` setzt es durch: `ai-provider` und `application-orchestrator` dürfen weder `reqwest`/`hyper`/`ureq` noch `keyring` im Baum haben. Die Adapter-Crates und `http-transport` stehen absichtlich nicht in der Liste; ein eigener Test prüft, dass `http-transport` den HTTP-Client hat, aber kein `ai-*`-Crate, kein `version-*`-Crate, kein OpenCascade, libgit2 oder `keyring` im Baum.
+
+**Ein HTTP-Client für alle Adapter ([#408](https://github.com/ghostcrawler24/Formwerk/issues/408)):** Der Transport lag zuerst in `ai-http`; damit der GitHub-Adapter (M9) ihn nutzen kann, ohne vom KI-Code abzuhängen, ist er nach `http-transport` gewandert. `ai-http` reicht ihn durch (`pub use`), die KI-Adapter und ihre Vertragstests blieben unverändert. Neu ist `Transport::send` für Methoden außer POST und für die Kopfzeilen der Antwort (Seitenfolgen über `Link`); der Standard von `send` führt ein POST mit Body über `post_json` aus, damit bestehende Fakes weiter gelten.
 
 ## Links der Anhänge
 

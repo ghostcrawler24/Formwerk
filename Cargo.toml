@@ -10,6 +10,7 @@ members = [
     "crates/cad-agent-kernel",
     "crates/geometry",
     "crates/geometry-occt",
+    "crates/http-transport",
     "crates/project-kernel",
     "crates/version-control",
     "crates/version-control-git",

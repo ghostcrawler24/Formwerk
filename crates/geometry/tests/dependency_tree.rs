@@ -14,9 +14,9 @@ const OPENCASCADE: &[&str] = &["opencascade", "opencascade-sys", "occt-sys"];
 /// libgit2 and its binding `git2`.
 const LIBGIT2: &[&str] = &["git2", "libgit2-sys"];
 
-/// An HTTP client: only the adapters of the AI providers reach the network (M10, #216,
-/// ADR 0008), that is `ai-http` and the adapter crates on it (`ai-claude`, `ai-openai`), which are
-/// therefore not in [`RULES`].
+/// An HTTP client: only the transport crate `http-transport` and the adapters on it reach
+/// the network (ADR 0008): `ai-http` with `ai-claude` and `ai-openai`, and later the GitHub
+/// adapter. They are therefore not in [`RULES`].
 const HTTP_CLIENT: &[&str] = &["reqwest", "hyper", "ureq"];
 
 /// The keychain of the operating system: only the app keeps the API keys there (#218);
@@ -49,6 +49,32 @@ fn crates_that_know_only_traits_have_no_native_library_in_their_dependency_tree(
                 violations.push(format!("{package} depends on {forbidden}"));
             }
         }
+    }
+    assert_eq!(violations, Vec::<String>::new());
+}
+
+/// The transport is shared by all adapters (AI, GitHub), so it must know none of them: no
+/// `ai-*` crate and no native library besides the HTTP client in its tree.
+#[test]
+fn the_transport_crate_has_the_http_client_but_knows_no_adapter() {
+    let dependencies = normal_dependencies("http-transport");
+    assert!(
+        dependencies
+            .iter()
+            .any(|dependency| dependency == "reqwest"),
+        "http-transport holds the one HTTP client"
+    );
+    let mut violations = Vec::new();
+    for forbidden in dependencies
+        .iter()
+        .filter(|dependency| dependency.starts_with("ai-") || dependency.starts_with("version-"))
+        .chain(dependencies.iter().filter(|dependency| {
+            [OPENCASCADE, LIBGIT2, KEYCHAIN]
+                .concat()
+                .contains(&dependency.as_str())
+        }))
+    {
+        violations.push(format!("http-transport depends on {forbidden}"));
     }
     assert_eq!(violations, Vec::<String>::new());
 }
