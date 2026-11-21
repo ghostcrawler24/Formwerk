@@ -1,0 +1,18 @@
+[
+  {
+    "id": 2296271,
+    "name": "rathaus",
+    "full_name": "architekten-bund/rathaus",
+    "owner": { "login": "architekten-bund", "id": 7, "type": "Organization" },
+    "private": true,
+    "html_url": "https://github.com/architekten-bund/rathaus",
+    "description": "Wettbewerb",
+    "fork": false,
+    "clone_url": "https://github.com/architekten-bund/rathaus.git",
+    "ssh_url": "git@github.com:architekten-bund/rathaus.git",
+    "default_branch": "main",
+    "size": 2048,
+    "permissions": { "admin": false, "push": true, "pull": true },
+    "updated_at": "2026-11-01T10:00:00Z"
+  }
+]

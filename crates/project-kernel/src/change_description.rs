@@ -15,7 +15,9 @@ use crate::ai_access::{AiAccess, change_ai_access};
 use crate::cad_attribute_change::change_cad_attributes;
 use crate::cad_attributes::complete_cad_attributes;
 use crate::clipboard::paste;
-use crate::comment_thread::{create_comment, reply_to_comment, resolve_comment};
+use crate::comment_thread::{
+    create_comment, link_comment_to_issue, reply_to_comment, resolve_comment,
+};
 use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
@@ -478,6 +480,17 @@ impl ProjectChange {
                 },
                 "Der Kommentar wurde nicht geändert",
                 move |snapshot| resolve_comment(snapshot, resolution),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::LinkCommentToIssue(link) => ChangeDescription::new(
+                if link.issue.is_some() {
+                    "Mit Issue verknüpfen"
+                } else {
+                    "Verknüpfung lösen"
+                },
+                "Die Verknüpfung wurde nicht geändert",
+                move |snapshot| link_comment_to_issue(snapshot, link),
             )
             .exempt()
             .blocked_by_new_errors(),

@@ -1,0 +1,557 @@
+{
+  "about": "Comment Thread mit Issue verknüpfen (#414) ohne GitHub: ein Issue, das nicht in der Liste von GitHub steht, und ein fehlender Thread werden abgelehnt; Verknüpfung lösen an einem nicht verknüpften Thread ist ein Undo Step, an einem fehlenden Thread abgelehnt, Rückgängig nimmt es zurück.",
+  "folder": "kommentar-issue",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "kommentar-issue",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "kommentar-issue",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createComment",
+      "args": [
+        [
+          "wall-001"
+        ],
+        "Höhe?"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "comment-001",
+              "operation": "created",
+              "recordPath": "comments/comment-001.json"
+            }
+          ],
+          "state": {
+            "name": "kommentar-issue",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kommentar anlegen",
+            "undoSteps": [
+              "Kommentar anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "linkCommentToIssue",
+      "args": [
+        "comment-001",
+        12
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Issue #12 steht nicht in der Liste von GitHub. Lade die Liste neu."
+        }
+      }
+    },
+    {
+      "call": "linkCommentToIssue",
+      "args": [
+        "comment-009",
+        12
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Issue #12 steht nicht in der Liste von GitHub. Lade die Liste neu."
+        }
+      }
+    },
+    {
+      "call": "unlinkCommentFromIssue",
+      "args": [
+        "comment-009"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: comment-009 is no Comment Thread"
+        }
+      }
+    },
+    {
+      "call": "unlinkCommentFromIssue",
+      "args": [
+        "wall-001"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: wall-001 is no Comment Thread"
+        }
+      }
+    },
+    {
+      "call": "unlinkCommentFromIssue",
+      "args": [
+        "comment-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [],
+          "state": {
+            "name": "kommentar-issue",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Verknüpfung lösen",
+            "undoSteps": [
+              "Verknüpfung lösen",
+              "Kommentar anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "commentThreads",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "comment-001",
+            "objectRefs": [
+              "wall-001"
+            ],
+            "resolved": false,
+            "entries": [
+              {
+                "author": "Erika Mustermann",
+                "text": "Höhe?"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [],
+          "state": {
+            "name": "kommentar-issue",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kommentar anlegen",
+            "undoSteps": [
+              "Kommentar anlegen",
+              "Wand anlegen"
+            ],
+            "redo": "Verknüpfung lösen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "commentThreads",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "comment-001",
+            "objectRefs": [
+              "wall-001"
+            ],
+            "resolved": false,
+            "entries": [
+              {
+                "author": "Erika Mustermann",
+                "text": "Höhe?"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,485 @@
+{
+  "about": "Pull (#406): ohne Remote nichts zu holen; eine Wand committet und verbunden, Pull hat nichts zu tun; eine zweite Wand als Working Change sperrt den Pull, Verwerfen gibt ihn frei; ein neuer Branch ohne Upstream hat nichts zu holen.",
+  "folder": "remote-pull",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "remote-pull",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "pullRemote",
+      "args": [
+        null
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Projekt ist mit keinem Remote verbunden."
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "remote-pull",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Erste Wand",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "connectRemote",
+      "args": [
+        "<remote>"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": true,
+            "upstream": {
+              "name": "origin/main",
+              "ahead": 0,
+              "behind": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "call": "pullRemote",
+      "args": [
+        null
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "kind": "upToDate",
+          "branches": [
+            {
+              "name": "main",
+              "hasCommit": true,
+              "current": true,
+              "upstream": {
+                "name": "origin/main",
+                "ahead": 0,
+                "behind": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            3.0
+          ],
+          "end": [
+            4.0,
+            3.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-002",
+              "operation": "created",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "remote-pull",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        3.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        3.12
+                      ],
+                      [
+                        0.0,
+                        3.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "pullRemote",
+      "args": [
+        null
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen."
+        }
+      }
+    },
+    {
+      "call": "pullRemote",
+      "args": [
+        {
+          "kind": "discard"
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "kind": "upToDate",
+          "branches": [
+            {
+              "name": "main",
+              "hasCommit": true,
+              "current": true,
+              "upstream": {
+                "name": "origin/main",
+                "ahead": 0,
+                "behind": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": []
+        }
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false,
+            "upstream": {
+              "name": "origin/main",
+              "ahead": 0,
+              "behind": 0
+            }
+          },
+          {
+            "name": "variante",
+            "hasCommit": true,
+            "current": true
+          }
+        ]
+      }
+    },
+    {
+      "call": "pullRemote",
+      "args": [
+        null
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Den Branch „variante“ gibt es auf GitHub noch nicht: Erst Push, dann Pull."
+        }
+      }
+    }
+  ]
+}

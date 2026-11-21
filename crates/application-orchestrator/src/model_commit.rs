@@ -111,6 +111,9 @@ pub(crate) fn version_control_error(error: VersionControlError) -> OrchestratorE
         VersionControlError::AuthorMissing { missing_settings } => {
             OrchestratorError::CommitAuthorMissing { missing_settings }
         }
+        VersionControlError::AccessExpired => OrchestratorError::GithubAccessExpired {
+            message: VersionControlError::AccessExpired.to_string(),
+        },
         error => OrchestratorError::VersionControl {
             message: error.to_string(),
         },

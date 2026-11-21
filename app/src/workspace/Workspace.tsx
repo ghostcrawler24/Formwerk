@@ -55,6 +55,14 @@ import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { BranchThreeDView } from "./BranchThreeDView";
 import { CurrentBranchButton, onBranchDeleted } from "./GitBranches";
 import { GIT_PANEL, GIT_TAB, GIT_TITLE, GitPanel } from "./GitPanel";
+import {
+  ISSUES_PANEL,
+  ISSUES_TAB,
+  ISSUES_TITLE,
+  IssuesPanel,
+  useRemoteOnGithub,
+} from "./IssuesPanel";
+import { IssueDialogHost } from "./IssueDialog";
 import { MERGE_PANEL, MERGE_PANEL_TAB, MergePanel } from "./MergePanel";
 import { useMergeSelection, type MergeSelection } from "./MergeSelection";
 import { MERGE_TAB, MergeTab, mergeTabTitle } from "./MergeTab";
@@ -65,7 +73,7 @@ import { ProjectActions } from "./ProjectActions";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
 import { Statusbar } from "./Statusbar";
-import { floorPlanId } from "./StoreySwitcher";
+import { floorPlanId, StoreySwitching } from "./StoreySwitcher";
 import {
   SURFACE_CATALOG_PANEL,
   SURFACE_CATALOG_TITLE,
@@ -85,7 +93,8 @@ const NO_BRANCHES: readonly string[] = [];
  * hands the answer of the backend to one {@link ChangeHandler}: the new state goes to
  * `onChanged`, the message of a blocked change or an error appears as a toast, like other
  * short messages of the components (the confirmation of a Model Commit). „Projekt
- * schließen“ closes the project in the backend and then hands on to `onClosed`. Every
+ * schließen“ closes the project in the backend and then hands on to `onClosed`; „Von GitHub
+ * öffnen…“ (#407) hands the project it cloned to `onOpened`, which replaces this one. Every
  * component gets the units of the Project Settings through `UnitsProvider`, and the settings
  * of the tools for the session of the project through `SessionSettingsProvider` (see
  * `useSessionSetting`), e.g. the Konstruktionsmethode of the wall tool. Each
@@ -96,10 +105,12 @@ export function Workspace({
   project,
   onChanged,
   onClosed,
+  onOpened,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
   onClosed: () => void;
+  onOpened: (project: ProjectState) => void;
 }) {
   const backend = useBackend();
   const { toast, showToast } = useToast();
@@ -136,6 +147,11 @@ export function Workspace({
   const { set: setSessionSetting } = sessionSettings;
   // The selection of the view shown, for the panel „Suchen & Auswählen“.
   const selectionTargets = useSelectionTargets();
+  // Whether the Remote lies on GitHub: only then the tab „Issues“ (#411).
+  const remoteOnGithub = useRemoteOnGithub(project);
+  // The dialog „Neues Issue“ (#412); each issue made lets the tab „Issues“ show the new list.
+  const [issuesCreated, setIssuesCreated] = useState(0);
+  const onIssueCreated = useCallback(() => setIssuesCreated((count) => count + 1), []);
   // Whether the Bauteil-Liste stands below the KI-Chat instead of above it, for the session.
   const [componentsBelowChat, setComponentsBelowChat] = useState(false);
   const componentListPlacement = useMemo(
@@ -480,6 +496,7 @@ export function Workspace({
         onChanged,
         handleChange,
         closeProject: () => void closeProject(),
+        onOpened,
         showToast,
         cancelInputSignal,
         cancelInput,
@@ -506,6 +523,9 @@ export function Workspace({
         paperScales,
         setPaperScale,
         componentListPlacement,
+        remoteOnGithub,
+        issuesCreated,
+        onIssueCreated,
         merge,
         mergeSelection,
         setMerge,
@@ -535,6 +555,7 @@ export function Workspace({
       onChanged,
       handleChange,
       closeProject,
+      onOpened,
       showToast,
       cancelInputSignal,
       cancelInput,
@@ -555,6 +576,9 @@ export function Workspace({
       paperScales,
       setPaperScale,
       componentListPlacement,
+      remoteOnGithub,
+      issuesCreated,
+      onIssueCreated,
       merge,
       mergeSelection,
       abortMerge,
@@ -636,12 +660,14 @@ export function Workspace({
  * `compareSettingsOf` gives what a view chose in its head (base, „Geändert violett“), which it
  * changes with `setCompareSettings`.
  * `compareWithCommit` puts a floor plan into the Compare Mode against a commit of the history.
+ * `remoteOnGithub` says whether the Remote lies on GitHub, with the tab „Issues“ (#411).
  */
 function workspaceRegistrations({
   project,
   onChanged,
   handleChange,
   closeProject,
+  onOpened,
   showToast,
   cancelInputSignal,
   cancelInput,
@@ -664,6 +690,9 @@ function workspaceRegistrations({
   paperScales,
   setPaperScale,
   componentListPlacement,
+  remoteOnGithub,
+  issuesCreated,
+  onIssueCreated,
   merge,
   mergeSelection,
   setMerge,
@@ -692,6 +721,7 @@ function workspaceRegistrations({
   onChanged: (state: ProjectState) => void;
   handleChange: ChangeHandler;
   closeProject: () => void;
+  onOpened: (project: ProjectState) => void;
   showToast: (message: string) => void;
   cancelInputSignal: number;
   cancelInput: () => void;
@@ -716,6 +746,12 @@ function workspaceRegistrations({
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
   componentListPlacement: ComponentListPlacement;
+  /** Whether the Remote lies on GitHub: only then the tab „Issues“ (#411). */
+  remoteOnGithub: boolean;
+  /** How many issues were made with the dialog „Neues Issue“ (#412). */
+  issuesCreated: number;
+  /** Told of each issue made with the dialog; the dialog lives beside the status bar. */
+  onIssueCreated: () => void;
   merge: MergeState | null;
   mergeSelection: MergeSelection;
   setMerge: (merge: MergeState | null) => void;
@@ -836,7 +872,9 @@ function workspaceRegistrations({
             aids={inputAids}
             onAidsChange={setInputAids}
             onCloseProject={closeProject}
+            onOpened={onOpened}
           />
+          <StoreySwitching targets={selectionTargets} scenes={project.scenes} />
         </>
       ),
     },
@@ -990,7 +1028,12 @@ function workspaceRegistrations({
           counters={countersText(
             shownDiagnostics(project.diagnostics, inputAids.environment.hints),
           )}
-          branch={<CurrentBranchButton project={project} panel={GIT_PANEL} />}
+          branch={
+            <>
+              <CurrentBranchButton project={project} panel={GIT_PANEL} />
+              <IssueDialogHost project={project} onCreated={onIssueCreated} />
+            </>
+          }
         />
       ),
     },
@@ -1051,6 +1094,26 @@ function workspaceRegistrations({
         />
       ),
     },
+    // The issues of the repository on GitHub in a tab „Issues“ beside „Git“ (#411).
+    ...(remoteOnGithub
+      ? [
+          {
+            id: ISSUES_PANEL,
+            title: ISSUES_TITLE,
+            place: "left",
+            icon: "git",
+            tab: ISSUES_TAB,
+            component: (
+              <IssuesPanel
+                project={project}
+                targets={selectionTargets}
+                onNotice={showToast}
+                created={issuesCreated}
+              />
+            ),
+          } satisfies Registration,
+        ]
+      : []),
     // The list of the merge in a tab „Merge“ of its own beside „Git“ while a merge runs (#377).
     ...(merge === null
       ? []

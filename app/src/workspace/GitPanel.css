@@ -373,6 +373,12 @@
   color: var(--danger);
 }
 
+/* „Bei GitHub anmelden“ under a refusal when the access expired (Story 7). */
+.git-sign-in-again {
+  margin: 0 12px 12px;
+  align-self: flex-start;
+}
+
 .git-actions {
   padding: 6px 12px 12px;
 }
@@ -510,4 +516,119 @@
 
 .git-lane-5 {
   --lane: var(--dim);
+}
+
+/* The Remote under the branch button (#405): its address, or the section to connect one. */
+.git-remote {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 0;
+  padding: 2px 12px 6px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.git-remote-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+.git-connect {
+  padding: 4px 12px 8px;
+}
+
+.git-connect-head {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.git-connect-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.git-connect-label {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.git-connect-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* „Mit GitHub verbinden“ (#410): „Privat“ neben dem Namen, Meldung der Liste darunter. */
+.git-connect-check {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.git-connect-form + .git-connect-form {
+  margin-top: 6px;
+}
+
+.git-connect-refusal {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--danger);
+}
+
+/* Der Name des Repositorys auf GitHub als Link (#410). */
+.git-remote-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.git-remote-link:hover {
+  text-decoration: underline;
+}
+
+/* ↑/↓ of the current branch against its Upstream at the branch button (#405). */
+.git-branch-sync {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+/* A branch only in the Remote in the list of the branch button (#407). */
+.git-branch-remote-only {
+  margin-left: 6px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--dim);
+}
+
+/* A remote-tracking branch in the history (#405): dashed, unlike a local one. */
+.git-remote-branch-tag {
+  border-style: dashed;
+  font-style: italic;
+}
+
+/* The icon of the call to the Remote that runs turns (#405). */
+.git-section-action.git-running svg {
+  animation: git-turn 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .git-section-action.git-running svg {
+    animation: none;
+  }
+}
+
+@keyframes git-turn {
+  to {
+    transform: rotate(360deg);
+  }
 }

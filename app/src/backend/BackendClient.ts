@@ -84,7 +84,12 @@ export type {
 
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { RenovationFilter } from "./bindings";
-export type { HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
+export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
+export type { ProjectRemote, PullOutcome, RemotePage } from "./bindings";
+export type { GithubAccount, GithubSignIn, GithubSignInStatus } from "./bindings";
+export type { GithubRepository } from "./bindings";
+export type { GithubIssue, GithubIssueComment, IssueTextPart } from "./bindings";
+export type { ComponentIssue } from "./bindings";
 export type {
   MergeAnswer,
   MergeAppliedFix,
@@ -121,7 +126,7 @@ export type {
   WorkingChange,
   WorkingChanges,
 } from "./bindings";
-export type { CommentEntry, CommentThread, Note } from "./bindings";
+export type { CommentEntry, CommentIssue, CommentThread, Note } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiFile, AiOrderAttachments } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";

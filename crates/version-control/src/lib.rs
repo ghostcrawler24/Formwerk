@@ -67,6 +67,15 @@ pub trait VersionControl {
     /// first commit is listed too, without a commit.
     fn branches(&self, project_folder: &Path) -> Result<Vec<BranchInfo>, VersionControlError>;
 
+    /// The branches that exist only in the Remote (#407), sorted by name: the remote-tracking
+    /// branches of the last Fetch (for Git `origin/<name>`) of which no local branch of that
+    /// name exists. Each is listed with the commit it points at and as no current branch.
+    /// Switching to one with [`VersionControl::switch_branch`] makes it a local branch.
+    fn remote_only_branches(
+        &self,
+        project_folder: &Path,
+    ) -> Result<Vec<BranchInfo>, VersionControlError>;
+
     /// Creates the branch `name` at the commit `start_commit`, or at the last commit of the
     /// current branch. The current branch and the project folder stay as they are. The name
     /// is checked by the rules of version control; an invalid or existing one is an error
@@ -79,7 +88,9 @@ pub trait VersionControl {
     ) -> Result<(), VersionControlError>;
 
     /// Makes `name` the current branch and writes the state of its last commit into the
-    /// project folder; files that `.gitignore` excludes stay as they are. Working Changes
+    /// project folder; a branch that exists only in the Remote ([`VersionControl::remote_only_branches`])
+    /// becomes a local branch first, at the commit of the Remote and with it as its
+    /// [`Upstream`] (#407); files that `.gitignore` excludes stay as they are. Working Changes
     /// block it, unless the branch is on the same commit as the current one: then the folder
     /// stays as it is and the Working Changes come along (as with a new branch). New files
     /// ([`ChangedFile::new`]) do not block it: they stay in the folder and come along, as
@@ -138,6 +149,120 @@ pub trait VersionControl {
         message: &str,
         other_parent: &str,
     ) -> Result<String, VersionControlError>;
+
+    /// The address of the Remote `origin` of the project folder (#405), e.g. of a repository
+    /// on GitHub or the path of a bare repository; `None` if it has none.
+    fn remote_address(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;
+
+    /// Makes `address` the address of the Remote `origin`, also if it had another one. Nothing
+    /// is sent or fetched.
+    fn set_remote_address(
+        &self,
+        project_folder: &Path,
+        address: &str,
+    ) -> Result<(), VersionControlError>;
+
+    /// The names of the branches of the repository at `address`, sorted, without changing any
+    /// project folder (for Git `git ls-remote --heads`); empty for an empty repository.
+    /// `access` is handed to the Remote if it asks for it.
+    fn remote_branches(
+        &self,
+        address: &str,
+        access: Option<&RemoteAccess>,
+    ) -> Result<Vec<String>, VersionControlError>;
+
+    /// Fetch: fetches every branch of `origin` and sets the remote-tracking branches (for Git
+    /// `origin/<name>`); the branches, the project folder and its Working Changes stay as they
+    /// are.
+    fn fetch(
+        &self,
+        project_folder: &Path,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError>;
+
+    /// Push: sends the commits of the local branch `name` to `origin`, never forced. If
+    /// `origin` has commits the branch does not, nothing is sent
+    /// ([`VersionControlError::PushNotFastForward`]). The first push creates the branch in
+    /// `origin` and makes `origin/<name>` its [`Upstream`]. Working Changes are not sent.
+    fn push(
+        &self,
+        project_folder: &Path,
+        name: &str,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError>;
+
+    /// Clone: makes `folder` a repository with the commits of the Remote at `address`, with
+    /// `origin` as its Remote and the standard branch of the Remote checked out, each other
+    /// branch as a remote-tracking branch (#407). `folder` does not exist yet or is empty;
+    /// it is no project folder of an open project, so no [`VersionControl`] state is
+    /// touched. A failure may leave a part of the repository in `folder`, which the caller
+    /// removes. `access` is handed to the Remote if it asks for it.
+    fn clone_repository(
+        &self,
+        address: &str,
+        folder: &Path,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError>;
+
+    /// The Upstream of the local branch `name` with how far the branch is ahead and behind
+    /// it, as of the last Fetch or Push; `None` if it has none or no commit yet.
+    fn upstream(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<Option<Upstream>, VersionControlError>;
+
+    /// ID of the last commit of the Upstream of the local branch `name` (#406), e.g. of
+    /// `origin/main`, as of the last Fetch or Push; `None` if the branch has no Upstream.
+    fn upstream_commit(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<Option<String>, VersionControlError>;
+
+    /// Moves the current branch forward to the commit `commit_id`, which comes after its last
+    /// one (for Git a fast-forward, e.g. to its Upstream on Pull, #406), and writes the state
+    /// of that commit into the project folder as [`VersionControl::switch_branch`] does: files
+    /// that `.gitignore` excludes and new files stay. A changed file the commit changes too
+    /// blocks it; nothing is changed then. A commit that does not come after the last one is
+    /// refused.
+    fn fast_forward(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+    ) -> Result<(), VersionControlError>;
+}
+
+/// What a Remote is accessed with (#405), handed to each call and kept by none: for GitHub
+/// the name of the account and a token as the password. Without it, the Remote is accessed
+/// as it is, e.g. a bare repository by its path.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RemoteAccess {
+    /// The user name.
+    pub user: String,
+    /// The password or token.
+    pub password: String,
+}
+
+/// Leaves the password out, so it gets into no log.
+impl fmt::Debug for RemoteAccess {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RemoteAccess")
+            .field("user", &self.user)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The Upstream of a branch in [`VersionControl::upstream`]: its counterpart in the Remote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upstream {
+    /// Name of the remote-tracking branch, e.g. `origin/main`.
+    pub name: String,
+    /// How many commits of the branch the Upstream does not have: the ones a Push sends.
+    pub ahead: usize,
+    /// How many commits of the Upstream the branch does not have: the ones a Pull brings.
+    pub behind: usize,
 }
 
 /// One commit in [`VersionControl::history`].
@@ -160,6 +285,9 @@ pub struct CommitInfo {
     pub time: i64,
     /// Names of the branches that point at this commit, sorted.
     pub branches: Vec<String>,
+    /// Names of the remote-tracking branches that point at this commit, sorted, e.g.
+    /// `origin/main` (#405).
+    pub remote_branches: Vec<String>,
 }
 
 /// The parts of a commit message in the form of a Model Commit: the title, an empty line, the
@@ -314,6 +442,37 @@ pub enum VersionControlError {
         /// What went wrong, as the implementation reports it.
         message: String,
     },
+    /// The project folder has no Remote `origin` to push to or fetch from (#405).
+    NoRemote,
+    /// The Remote could not be reached, e.g. without network; nothing was sent or fetched.
+    RemoteUnreachable,
+    /// The Remote has commits the branch does not have, so the Push was refused and nothing
+    /// was overwritten.
+    PushNotFastForward,
+    /// The Remote refused the Push for a reason of its own, e.g. a protected branch.
+    PushRejected {
+        /// The reason, as the Remote gives it.
+        reason: String,
+    },
+    /// A project is connected only with an empty repository; nothing was set.
+    RemoteNotEmpty,
+    /// The branch has no Upstream to pull from (#406): it was never pushed.
+    NoUpstream {
+        /// The branch, e.g. `main`.
+        branch: String,
+    },
+    /// The Remote refused the access it was given, or wants one and was given none (HTTP
+    /// 401, #409): for GitHub the token expired or was withdrawn. Nothing was sent or
+    /// fetched.
+    AccessExpired,
+    /// The access is valid but may not do this at the Remote (HTTP 403, #409), e.g. push to
+    /// a repository the account may only read. Nothing was sent or fetched.
+    NoPermission,
+    /// Sending to or fetching from the Remote failed for another reason.
+    Remote {
+        /// What went wrong, as the implementation reports it.
+        message: String,
+    },
 }
 
 impl fmt::Display for VersionControlError {
@@ -369,6 +528,33 @@ impl fmt::Display for VersionControlError {
                 "Der Branch in „{}“ ließ sich nicht lesen oder ändern: {message}",
                 folder.display()
             ),
+            Self::NoRemote => formatter.write_str("Das Projekt ist mit keinem Remote verbunden."),
+            Self::RemoteUnreachable => formatter.write_str("Keine Verbindung zu GitHub"),
+            Self::PushNotFastForward => {
+                formatter.write_str("Auf GitHub gibt es neuere Commits. Erst Pull, dann Push.")
+            }
+            Self::PushRejected { reason } => {
+                write!(formatter, "GitHub hat den Push abgelehnt: {reason}")
+            }
+            Self::RemoteNotEmpty => formatter.write_str(
+                "Das Repository ist nicht leer. Wähle ein leeres oder lege ein neues an.",
+            ),
+            Self::NoUpstream { branch } => write!(
+                formatter,
+                "Den Branch „{branch}“ gibt es auf GitHub noch nicht: Erst Push, dann Pull."
+            ),
+            Self::AccessExpired => {
+                formatter.write_str("Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.")
+            }
+            Self::NoPermission => formatter.write_str(
+                "Dein GitHub-Konto hat keine Rechte für dieses Repository. Bitte den Besitzer um Schreibrechte.",
+            ),
+            Self::Remote { message } => {
+                write!(
+                    formatter,
+                    "Der Austausch mit dem Remote ist fehlgeschlagen: {message}"
+                )
+            }
         }
     }
 }

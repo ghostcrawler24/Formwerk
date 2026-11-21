@@ -128,6 +128,12 @@ function useBranches(project: ProjectState) {
  * the branch to `onOpenView`, which registers a view fixed on it, the current one too, and
  * answers with the ID of its tab, `null` without one; the tab is shown once it is there. A switch asked
  * for from elsewhere ({@link requestBranchSwitch}) takes the same way as one from the list.
+ *
+ * A branch that exists only in the Remote (#407) is listed with „nur auf dem Remote“; „Wechseln“
+ * makes it a local branch with its Upstream, and its context menu offers nothing else.
+ * Beside the name, the button shows how far the current branch is ahead of its Upstream and
+ * behind it (#405, „↑2 ↓1“, as its description), as of the last Fetch or Push; nothing while
+ * both are 0 or it has no Upstream.
  */
 export function GitBranches({
   project,
@@ -288,6 +294,9 @@ export function GitBranches({
 
   const current =
     loaded.kind === "loaded" ? loaded.branches.find((branch) => branch.current) : undefined;
+  // How far the current branch is ahead of and behind its Upstream (#405), e.g. „↑2 ↓1“.
+  const sync = syncText(current);
+  const syncId = useId();
 
   // The list folded out under the button.
   const [open, setOpen] = useState(false);
@@ -324,6 +333,7 @@ export function GitBranches({
           type="button"
           className="git-branch-button"
           aria-label={`Aktueller Branch: ${current?.name ?? "keiner"}`}
+          aria-describedby={sync === "" ? undefined : syncId}
           title="Branch wechseln oder anlegen"
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -331,6 +341,11 @@ export function GitBranches({
         >
           <Icon name="git" size={14} />
           <span className="git-branch-name">{current?.name ?? "kein Branch"}</span>
+          {sync === "" ? null : (
+            <span id={syncId} className="git-branch-sync">
+              {sync}
+            </span>
+          )}
           <span className="git-branch-chevron" aria-hidden="true">
             ▾
           </span>
@@ -361,7 +376,7 @@ export function GitBranches({
             {
               id: "view",
               label: "View auf Branch öffnen",
-              disabled: menu.branch.commitId === null,
+              disabled: menu.branch.commitId === null || menu.branch.remoteOnly === true,
               run: () => {
                 setOpen(false);
                 setOpenedView(onOpenView(menu.branch.name));
@@ -370,7 +385,7 @@ export function GitBranches({
             {
               id: "merge",
               label: `In ${current?.name ?? "den aktuellen Branch"} mergen`,
-              disabled: menu.branch.current,
+              disabled: menu.branch.current || menu.branch.remoteOnly === true,
               run: () => {
                 setOpen(false);
                 void mergeIntoCurrent(menu.branch.name);
@@ -379,7 +394,10 @@ export function GitBranches({
             {
               id: "delete",
               label: "Löschen",
-              disabled: menu.branch.current || menu.branch.name === MAIN_BRANCH,
+              disabled:
+                menu.branch.current ||
+                menu.branch.name === MAIN_BRANCH ||
+                menu.branch.remoteOnly === true,
               run: () => {
                 setOpen(false);
                 void tryDelete(menu.branch.name);
@@ -391,6 +409,20 @@ export function GitBranches({
       )}
     </div>
   );
+}
+
+/** „↑<ahead> ↓<behind>“ of `branch` against its Upstream, each only if it is not 0. */
+function syncText(branch: ModelBranch | undefined): string {
+  const upstream = branch?.upstream;
+  if (upstream === undefined || upstream === null) {
+    return "";
+  }
+  return [
+    upstream.ahead > 0 ? `↑${upstream.ahead}` : null,
+    upstream.behind > 0 ? `↓${upstream.behind}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
 }
 
 /**
@@ -494,10 +526,23 @@ function BranchList({
           }}
         >
           {branch === null ? NEW_BRANCH : branch.name}
+          {branch?.remoteOnly === true ? (
+            <>
+              {" "}
+              <span className="git-branch-remote-only">nur auf dem Remote</span>
+            </>
+          ) : null}
         </li>
       ))}
     </ul>
   );
+}
+
+/** What {@link SwitchChangesDialog} asks, what it warns of and what its button „Verwerfen …“ says. */
+export interface ChangesQuestion {
+  readonly question: string;
+  readonly warning: string;
+  readonly discard: string;
 }
 
 /**
@@ -507,18 +552,24 @@ function BranchList({
  * „Abbrechen“. The second question has „Verwerfen“ (`onDiscard` switches and drops the
  * changes; it answers with the core's message if that did not work, which stays in the
  * dialog) and „Zurück“. Registered under another id `dialog`, it asks the same before „Branch
- * hier anlegen“ (#354).
+ * hier anlegen“ (#354), with other `texts` before a Pull (#406).
  */
 export function SwitchChangesDialog({
   branch,
   onCommit,
   onDiscard,
   dialog = SWITCH_CHANGES_DIALOG,
+  texts = {
+    question: `Zu „${branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.`,
+    warning: `Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich verwerfen und zu „${branch}“ wechseln?`,
+    discard: "Verwerfen und wechseln",
+  },
 }: {
   branch: string;
   onCommit: () => void;
   onDiscard: () => Promise<string | null>;
   dialog?: string;
+  texts?: ChangesQuestion;
 }) {
   const contract = useLayoutContract();
   const [confirming, setConfirming] = useState(false);
@@ -542,16 +593,7 @@ export function SwitchChangesDialog({
 
   return (
     <div className="dialog-ask">
-      {confirming ? (
-        <p>
-          Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich
-          verwerfen und zu „{branch}“ wechseln?
-        </p>
-      ) : (
-        <p>
-          Zu „{branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.
-        </p>
-      )}
+      <p>{confirming ? texts.warning : texts.question}</p>
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
           {refusal}
@@ -578,7 +620,7 @@ export function SwitchChangesDialog({
               Erst committen…
             </button>
             <button type="button" className="btn" onClick={() => setConfirming(true)}>
-              Verwerfen und wechseln
+              {texts.discard}
             </button>
             <button
               type="button"

@@ -383,6 +383,18 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M5 5.6v6.8M11 9.6c0 2-2.6 2.8-5.6 3.6M14.5 2v4M12.5 4h4" />
     </>
   ),
+  // Fetch (#405): the commits come down from the Remote, a dot above, without reaching the
+  // tray of the project (Pull will).
+  fetch: (
+    <>
+      <circle cx="9" cy="3" r="1.5" />
+      <path d="M9 6v9M5.5 11.5 9 15l3.5-3.5" strokeLinejoin="round" />
+    </>
+  ),
+  // Push (#405): an arrow up out of the tray of the project.
+  push: <path d="M9 12V2.5M5.5 6 9 2.5 12.5 6M3 11v4.5h12V11" strokeLinejoin="round" />,
+  // Pull (#406): an arrow down into the tray of the project.
+  pull: <path d="M9 2.5V12M5.5 8.5 9 12l3.5-3.5M3 11v4.5h12V11" strokeLinejoin="round" />,
   // Two speech bubbles, one answering the other (Kommentare, #383).
   comments: (
     <path
@@ -412,4 +424,5 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   "new-note": (
     <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M9 7.5v5M6.5 10h5" strokeLinejoin="round" />
   ),
+  "new-issue": <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM9 6v6M6 9h6" />,
 };

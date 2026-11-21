@@ -1,0 +1,61 @@
+/* Link of a Comment Thread to an issue (#414): the issue as a link and the menu in one row
+   below the head of the thread, the list of issues to choose from below that. */
+.comment-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 12px 2px;
+}
+
+.comment-issue:empty {
+  display: none;
+}
+
+.comment-issue-link {
+  font-family: var(--mono);
+  color: var(--accent);
+}
+
+.comment-issue-menu {
+  margin-left: auto;
+}
+
+.comment-issue-choice {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.comment-issue-note {
+  margin: 0;
+  color: var(--dim);
+}
+
+.comment-issue-list {
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.comment-issue-pick {
+  display: block;
+  width: 100%;
+  padding: 3px 6px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.comment-issue-pick:hover {
+  background: var(--line-faint);
+}

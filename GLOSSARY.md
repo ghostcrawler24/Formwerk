@@ -331,6 +331,26 @@ _Avoid_: Save Point, Version
 Git-Branch aus Modellsicht.
 _Avoid_: Copy
 
+**Remote**:
+Das GitHub-Repository eines Projekts, mit dem es Model Commits austauscht; im Git-Ordner heißt es `origin`. Ein Projekt hat höchstens eines.
+_Avoid_: Server, Cloud, Online-Repository
+
+**Upstream**:
+Der Gegenpart eines Model Branch im Remote, z. B. `origin/main`. Der Branch-Knopf zeigt, wie viele Model Commits der Branch voraus (↑) und zurück (↓) ist.
+_Avoid_: Tracking Branch
+
+**Fetch**:
+Die neuen Model Commits aus dem Remote holen, ohne den eigenen Stand zu ändern.
+_Avoid_: Aktualisieren (das lädt nur die Ansicht neu), Sync
+
+**Push**:
+Die Model Commits des aktuellen Model Branch ins Remote schicken, nie erzwungen; Working Changes bleiben zurück. Lehnt das Remote ab, weil dort neuere Commits liegen, kommt erst Pull.
+_Avoid_: Upload, Hochladen, Force Push
+
+**Pull**:
+Fetch, dann den Upstream in den aktuellen Model Branch bringen: ohne eigene neue Model Commits wird vorgespult, bei Abweichung startet der Merge pro Bauteil mit dem Upstream als hereinkommendem Stand.
+_Avoid_: Download, Sync
+
 **Compare Mode (Vergleichsansicht)**:
 Darstellung, die den Vergleich zweier Projektstände farbig zeigt: Bestand, gelöscht, hinzugefügt und geändert.
 _Avoid_: Review Mode (das ist der Approval Mode der KI), Diff View, Umbau-Darstellung

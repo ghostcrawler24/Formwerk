@@ -9,6 +9,9 @@
 //! as well, and the values TypeScript takes as optional are left out when they are the
 //! standard (see [`wall_view`]).
 //!
+//! The Remote (#405) is a local bare repository made for the file; the calls and answers
+//! name it [`REMOTE_ADDRESS`] instead of its path.
+//!
 //! A file that no longer matches fails the test; write the files anew with
 //! `FORMWERK_UPDATE_PARITY=1 cargo test -p application-orchestrator --test parity`
 //! and check them in.
@@ -16,16 +19,22 @@
 use std::env;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use application_orchestrator::{
     ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
     MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator,
-    ProjectState,
+    ProjectState, PullOutcome, connect_remote, fetch_remote, pull_remote, push_remote,
 };
+use git2::{Repository, RepositoryInitOptions};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::{ProjectFixture, UserDataFolder, orchestrator, set_test_author};
+
+/// The address of the Remote in the calls and answers of a Golden File (#405): the path of
+/// the bare repository of the test, which differs from run to run.
+pub const REMOTE_ADDRESS: &str = "<remote>";
 
 /// The environment variable that writes the Golden Files anew instead of checking them.
 pub const UPDATE_PARITY: &str = "FORMWERK_UPDATE_PARITY";
@@ -42,9 +51,18 @@ pub fn call(method: &str, args: Value) -> (String, Value) {
 pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
     let user_data = UserDataFolder::new();
     let project = ProjectFixture::empty_folder(folder);
-    let mut orchestrator = orchestrator(&user_data);
+    let remote = ProjectFixture::empty_folder(&format!("{folder}.git"));
+    Repository::init_opts(
+        remote.path(),
+        RepositoryInitOptions::new().bare(true).initial_head("main"),
+    )
+    .expect("the bare repository should be created");
+    let remote_path = remote.path().to_string_lossy().into_owned();
+    let orchestrator = Mutex::new(orchestrator(&user_data));
     let start = answer(
         orchestrator
+            .lock()
+            .unwrap()
             .create_project(project.path())
             .map(|state| state_view(&state))
             .map_err(ErrorMessage::from),
@@ -63,7 +81,8 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
             json!({
                 "call": method,
                 "args": args,
-                "answer": answer(play(&mut orchestrator, method, args)),
+                "answer": answer(play_remote(&orchestrator, method, args, &remote_path)
+                    .unwrap_or_else(|| play(&mut orchestrator.lock().unwrap(), method, args))),
             })
         })
         .collect();
@@ -89,6 +108,66 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
          Played:\n{text}",
         path.display()
     );
+}
+
+/// Plays the call `method` of the Remote (#405) with `args` like the Tauri command of the
+/// same name, outside the lock as the command does; `None` for another call.
+/// [`REMOTE_ADDRESS`] stands for `remote_path`, in the calls and the answers.
+fn play_remote(
+    orchestrator: &Mutex<Orchestrator>,
+    method: &str,
+    args: &[Value],
+    remote_path: &str,
+) -> Option<Result<Value, ErrorMessage>> {
+    let branches = match method {
+        "connectRemote" => {
+            let address = arg::<String>(args, 0).replace(REMOTE_ADDRESS, remote_path);
+            connect_remote(orchestrator, &address)
+        }
+        "fetchRemote" => fetch_remote(orchestrator),
+        "pushRemote" => push_remote(orchestrator),
+        // Pull (#406) answers with what it did: the Model Branches, the state of the project
+        // or the merge, each in its view.
+        "pullRemote" => {
+            return Some(
+                pull_remote(orchestrator, arg(args, 0))
+                    .map(|pulled| match pulled {
+                        PullOutcome::UpToDate { branches } => {
+                            json!({ "kind": "upToDate", "branches": branches_view(&branches) })
+                        }
+                        PullOutcome::FastForwarded { project } => {
+                            json!({ "kind": "fastForwarded", "project": state_view(&project) })
+                        }
+                        PullOutcome::Merging { merge } => {
+                            let mut merge = serde_json::to_value(merge).expect("a merge is JSON");
+                            without_entry_keys(&mut merge);
+                            json!({ "kind": "merging", "merge": merge })
+                        }
+                    })
+                    .map_err(ErrorMessage::from),
+            );
+        }
+        "remote" => {
+            return Some(
+                orchestrator
+                    .lock()
+                    .unwrap()
+                    .remote()
+                    .map(|remote| {
+                        remote.map_or(Value::Null, |remote| {
+                            json!({ "address": remote.address.replace(remote_path, REMOTE_ADDRESS) })
+                        })
+                    })
+                    .map_err(ErrorMessage::from),
+            );
+        }
+        _ => return None,
+    };
+    Some(
+        branches
+            .map(|branches| branches_view(&branches))
+            .map_err(ErrorMessage::from),
+    )
 }
 
 /// Plays the call `method` with `args` like the Tauri command of the same name.
@@ -276,6 +355,10 @@ fn play(
         "resolveComment" => {
             orchestrator.resolve_comment(&arg::<String>(args, 0), arg::<bool>(args, 1))
         }
+        "linkCommentToIssue" => {
+            orchestrator.link_comment_to_issue(&arg::<String>(args, 0), arg::<u32>(args, 1))
+        }
+        "unlinkCommentFromIssue" => orchestrator.unlink_comment_from_issue(&arg::<String>(args, 0)),
         "createNote" => orchestrator.create_note(&arg::<String>(args, 0), &arg::<String>(args, 1)),
         "changeNote" => orchestrator.change_note(
             &arg::<String>(args, 0),
@@ -451,11 +534,16 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
     branches
         .iter()
         .map(|branch| {
-            json!({
+            let mut view = json!({
                 "name": branch.name,
                 "hasCommit": branch.commit_id.is_some(),
                 "current": branch.current,
-            })
+            });
+            // The Upstream (#405) only where there is one, as TypeScript leaves it out.
+            if let Some(upstream) = &branch.upstream {
+                view["upstream"] = serde_json::to_value(upstream).expect("an Upstream is JSON");
+            }
+            view
         })
         .collect()
 }
@@ -488,7 +576,7 @@ fn comment_threads_view(threads: &[CommentThread]) -> Value {
                 .map(|entry| (entry.text.as_str(), entry.author.as_str()))
                 .collect::<Vec<_>>();
             entries.sort();
-            json!({
+            let mut view = json!({
                 "id": thread.id,
                 "objectRefs": thread.object_refs,
                 "resolved": thread.resolved,
@@ -496,7 +584,12 @@ fn comment_threads_view(threads: &[CommentThread]) -> Value {
                     .into_iter()
                     .map(|(text, author)| json!({ "author": author, "text": text }))
                     .collect::<Vec<_>>(),
-            })
+            });
+            // Only a linked thread (#414) has the field.
+            if let Some(issue) = &thread.issue {
+                view["issue"] = json!({ "number": issue.number, "title": issue.title });
+            }
+            view
         })
         .collect()
 }
@@ -507,14 +600,20 @@ fn history_view(commits: &[HistoryCommit]) -> Value {
     commits
         .iter()
         .map(|commit| {
-            json!({
+            let mut view = json!({
                 "title": commit.title,
                 "description": commit.description,
                 "warnings": commit.warnings,
                 "author": commit.author,
                 "parents": commit.parents.len(),
                 "branches": commit.branches,
-            })
+            });
+            // The remote-tracking branches (#405) only where there are some, as the JSON of
+            // the command leaves them out.
+            if !commit.remote_branches.is_empty() {
+                view["remoteBranches"] = json!(commit.remote_branches);
+            }
+            view
         })
         .collect()
 }

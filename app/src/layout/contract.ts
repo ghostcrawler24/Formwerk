@@ -369,11 +369,18 @@ export type ActionIcon =
   // The head of the history in the panel Git (#376): Aktualisieren and Neuer Branch.
   | "refresh"
   | "new-branch"
+  // Fetch and Push in the same head (#405).
+  | "fetch"
+  | "push"
+  // Pull in the same head (#406).
+  | "pull"
   // The panel *Kommentare* (#383).
   | "comments"
   // The panel *Notizblock* and its button *Neue Notiz* (#384).
   | "notes"
   | "new-note"
+  // The button *Neues Issue* of the panel *Issues* (#412).
+  | "new-issue"
   | "compare"
   | "changed-violet";
 
@@ -400,7 +407,11 @@ export function registrationsById(
  * a dialog. A new kind of field is a further member of this union, with its handling in
  * `infoboxKinds.ts` and its view in the infobox of the shell.
  */
-export type InfoboxField = InfoboxLengthField | InfoboxCycleField | InfoboxChoiceField;
+export type InfoboxField =
+  | InfoboxLengthField
+  | InfoboxCycleField
+  | InfoboxChoiceField
+  | InfoboxLinksField;
 
 /**
  * How a length is shown and typed, in the units of the project: the component that offers
@@ -493,6 +504,31 @@ export interface InfoboxChoiceField {
   readonly note?: string;
   /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
   readonly override?: InfoboxOverride;
+}
+
+/**
+ * Links that each lead elsewhere, e.g. the issues that mention the selected component (#413):
+ * a group named `label` with a button per link, in this order. A `faded` link is shown faded,
+ * its `note` (e.g. „geschlossen“) in its name and tooltip. A click hands its `key` to `onOpen`.
+ */
+export interface InfoboxLinksField {
+  readonly kind: "links";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Issues“. */
+  readonly label: string;
+  readonly links: readonly InfoboxLink[];
+  readonly onOpen: (key: string) => void;
+}
+
+/** A link of an {@link InfoboxLinksField}. */
+export interface InfoboxLink {
+  /** Unique in its field; what `onOpen` gets. */
+  readonly key: string;
+  /** What it shows, e.g. „#13 Wand zu dünn“. */
+  readonly text: string;
+  readonly faded?: boolean;
+  readonly note?: string;
 }
 
 /**

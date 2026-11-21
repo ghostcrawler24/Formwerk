@@ -50,7 +50,8 @@ type Loaded =
  * branch, a fork where a branch starts and a line from each parent into a merge commit (the
  * lanes come from {@link historyLanes}), one row per commit with its title, author and time;
  * a click unfolds the description and the Validation Warnings of the commit. The names of the
- * branches stand at their commits. The Working Changes stand as a mark above the newest
+ * branches stand at their commits, the remote-tracking ones (`origin/main`, #405) drawn apart
+ * from them. The Working Changes stand as a mark above the newest
  * commit of the current branch. The context menu of a commit offers „Branch hier anlegen“,
  * which opens the dialog {@link NEW_BRANCH_AT_DIALOG}; the new branch becomes the current one,
  * like „Neuer Branch“ (#354), and the core loads the project from that commit, which
@@ -266,6 +267,15 @@ export function GitHistory({
                   </button>
                   {commit.branches.map((name) => (
                     <span key={name} className="git-branch-tag">
+                      {name}
+                    </span>
+                  ))}
+                  {commit.remoteBranches?.map((name) => (
+                    <span
+                      key={name}
+                      className="git-branch-tag git-remote-branch-tag"
+                      title="Stand auf dem Remote"
+                    >
                       {name}
                     </span>
                   ))}

@@ -5,6 +5,8 @@ import { useBackend } from "../backend/BackendContext";
 import { useReferenceIndex, type ReferenceIndex } from "./AiReferences";
 import { useBranchReload } from "./BranchFollow";
 import type { ChangeHandler } from "./Changes";
+import { ThreadIssue, issueText } from "./CommentIssue";
+import { useRemoteOnGithub } from "./IssuesPanel";
 import { ReferenceText } from "./References";
 import {
   useCurrentSelectionTarget,
@@ -70,6 +72,7 @@ export function CommentsPanel({
   const [threads, setThreads] = useState<readonly CommentThread[] | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [onlySelection, setOnlySelection] = useState(false);
+  const onGithub = useRemoteOnGithub(project);
 
   const loadAgain = useBranchReload(project);
   useEffect(() => {
@@ -144,6 +147,7 @@ export function CommentsPanel({
               index={index}
               target={target}
               handleChange={handleChange}
+              onGithub={onGithub}
               readOnly={branch !== null}
               onShow={() => show(thread)}
               shown={thread.id === shown?.threadId ? shownThread : null}
@@ -161,6 +165,7 @@ function ThreadItem({
   index,
   target,
   handleChange,
+  onGithub,
   readOnly,
   onShow,
   shown,
@@ -169,6 +174,8 @@ function ThreadItem({
   index: ReferenceIndex;
   target: SelectionTarget | null;
   handleChange: ChangeHandler;
+  /** Whether the Remote of the project lies on GitHub (#414): the menu *Issue*. */
+  onGithub: boolean;
   /** A thread of another branch (#393): to look at, nothing to change. */
   readOnly: boolean;
   onShow: () => void;
@@ -225,6 +232,20 @@ function ThreadItem({
           </span>
         ))}
       </button>
+      {readOnly ? (
+        thread.issue == null ? null : (
+          <p className="comment-issue">
+            <span className="comment-issue-link">{issueText(thread.issue)}</span>
+          </p>
+        )
+      ) : (
+        <ThreadIssue
+          thread={thread}
+          onGithub={onGithub}
+          busy={busy}
+          change={(make) => change(make, false)}
+        />
+      )}
       {thread.resolved ? <p className="comment-thread-state">Erledigt</p> : null}
       {thread.entries.map((entry) => (
         <article key={entry.key} className="comment-entry">

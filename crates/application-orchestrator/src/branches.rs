@@ -6,7 +6,9 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use version_control::{BranchInfo, ChangedFile, CommitInfo, VersionControlError};
+use version_control::{
+    BranchInfo, ChangedFile, CommitInfo, Upstream, VersionControl, VersionControlError,
+};
 
 use crate::agent_guide::{GUIDE_FILE, SCHEMA_FOLDER};
 use crate::ai::Lapse;
@@ -39,6 +41,13 @@ pub struct HistoryCommit {
     pub time: f64,
     /// Names of the branches that point at this commit, sorted.
     pub branches: Vec<String>,
+    /// Names of the remote-tracking branches that point at this commit, sorted, e.g.
+    /// `origin/main` (#405); the history draws them apart from the local ones. Left out while
+    /// there are none.
+    // `default` last: it makes the field optional for specta, which takes the test of
+    // `skip_serializing_if` as optional only for `Option::is_none`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub remote_branches: Vec<String>,
 }
 /// The branch of a new project, which is never deleted.
 const DEFAULT_BRANCH: &str = "main";
@@ -53,6 +62,29 @@ pub struct ModelBranch {
     pub commit_id: Option<String>,
     /// Whether it is the current branch, the one the project folder shows.
     pub current: bool,
+    /// Its counterpart in the Remote with ahead and behind (#405); `None` without one, e.g.
+    /// before the first Push, and then left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub upstream: Option<BranchUpstream>,
+    /// Whether it exists only in the Remote (#407): no local branch of that name yet. The
+    /// list of the branch button marks it; „Wechseln“ makes it a local branch with its
+    /// Upstream. Left out for a local branch.
+    // `default` last, as with `remote_branches`: it makes the field optional for specta.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub remote_only: bool,
+}
+
+/// The Upstream of a Model Branch (#405), as of the last Fetch or Push.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchUpstream {
+    /// Name of the remote-tracking branch, e.g. `origin/main`.
+    pub name: String,
+    /// How many commits of the branch the Remote does not have: ↑ at the branch button.
+    pub ahead: u32,
+    /// How many commits of the Remote the branch does not have: ↓ at the branch button.
+    pub behind: u32,
 }
 
 /// What „Wechseln“ does with Working Changes (#361), chosen in the dialog „Du hast Änderungen,
@@ -74,16 +106,11 @@ pub enum SwitchChoice {
 }
 
 impl Orchestrator {
-    /// The Model Branches of the open project, sorted by name, the current one marked.
+    /// The Model Branches of the open project, sorted by name, the current one marked, each
+    /// with its Upstream (#405).
     pub fn branches(&self) -> Result<Vec<ModelBranch>, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root();
-        Ok(self
-            .version_control
-            .branches(folder)
-            .map_err(version_control_error)?
-            .into_iter()
-            .map(ModelBranch::from)
-            .collect())
+        model_branches(self.version_control.as_ref(), folder)
     }
 
     /// „Neuer Branch“: creates the branch `name` at the last commit of the current branch
@@ -174,6 +201,7 @@ impl Orchestrator {
             .branches(&folder)
             .map_err(version_control_error)?;
         match branches.iter().find(|branch| branch.name == name) {
+            None if self.is_remote_only(&folder, name)? => {}
             None => {
                 return Err(version_control_error(VersionControlError::BranchMissing {
                     name: name.to_string(),
@@ -204,6 +232,16 @@ impl Orchestrator {
             .map_err(version_control_error)?;
         self.leave_ai_state(Lapse::BranchSwitched);
         self.reload_after_checkout()
+    }
+
+    /// Whether `name` is a branch that exists only in the Remote (#407).
+    fn is_remote_only(&self, folder: &Path, name: &str) -> Result<bool, OrchestratorError> {
+        Ok(self
+            .version_control
+            .remote_only_branches(folder)
+            .map_err(version_control_error)?
+            .iter()
+            .any(|branch| branch.name == name))
     }
 
     /// „Löschen“ of a branch (#361): deletes the branch `name`, which is neither the current
@@ -245,6 +283,29 @@ impl Orchestrator {
     ) -> Result<bool, OrchestratorError> {
         let changed = self.changed_files_beyond_formwerks_own(folder)?;
         Ok(!changed.iter().all(comes_along))
+    }
+
+    /// Before a Pull (#406): what to do with the Working Changes that would block it, as on a
+    /// switch ([`Orchestrator::switch_branch`]): `Commit` makes a Model Commit first, `Discard`
+    /// puts the folder back to the last commit (new Provenance Logs stay). Returns whether
+    /// Working Changes still block, which they do without `choice`.
+    pub(crate) fn settle_working_changes(
+        &self,
+        folder: &Path,
+        choice: Option<SwitchChoice>,
+    ) -> Result<bool, OrchestratorError> {
+        let changed = self.changed_files_beyond_formwerks_own(folder)?;
+        if changed.iter().all(comes_along) {
+            return Ok(false);
+        }
+        match choice {
+            None => return Ok(true),
+            Some(SwitchChoice::Commit { title, description }) => {
+                self.model_commit(&title, &description)?;
+            }
+            Some(SwitchChoice::Discard) => self.discard_working_changes(folder, &changed)?,
+        }
+        Ok(false)
     }
 
     /// The changed files of the project folder (#402). If beside the new Provenance Logs
@@ -332,12 +393,50 @@ fn written_by_formwerk(file: &ChangedFile) -> bool {
         || file.path == ID_COUNTERS_FILE
 }
 
-impl From<BranchInfo> for ModelBranch {
-    fn from(branch: BranchInfo) -> Self {
+/// The Model Branches of the repository in `folder`, each with its Upstream; also outside
+/// the lock, after a Push or Fetch (#405).
+pub(crate) fn model_branches(
+    version_control: &dyn VersionControl,
+    folder: &Path,
+) -> Result<Vec<ModelBranch>, OrchestratorError> {
+    let mut branches = version_control
+        .branches(folder)
+        .map_err(version_control_error)?
+        .into_iter()
+        .map(|branch| {
+            let upstream = version_control
+                .upstream(folder, &branch.name)
+                .map_err(version_control_error)?;
+            Ok(ModelBranch::from((branch, upstream)))
+        })
+        .collect::<Result<Vec<_>, OrchestratorError>>()?;
+    branches.extend(
+        version_control
+            .remote_only_branches(folder)
+            .map_err(version_control_error)?
+            .into_iter()
+            .map(|branch| ModelBranch {
+                remote_only: true,
+                ..ModelBranch::from((branch, None))
+            }),
+    );
+    branches.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(branches)
+}
+
+impl From<(BranchInfo, Option<Upstream>)> for ModelBranch {
+    fn from((branch, upstream): (BranchInfo, Option<Upstream>)) -> Self {
+        let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
         Self {
             name: branch.name,
             commit_id: branch.commit_id,
             current: branch.is_current,
+            upstream: upstream.map(|upstream| BranchUpstream {
+                name: upstream.name,
+                ahead: count(upstream.ahead),
+                behind: count(upstream.behind),
+            }),
+            remote_only: false,
         }
     }
 }
@@ -353,6 +452,7 @@ impl From<CommitInfo> for HistoryCommit {
             author: commit.author,
             time: commit.time as f64,
             branches: commit.branches,
+            remote_branches: commit.remote_branches,
         }
     }
 }

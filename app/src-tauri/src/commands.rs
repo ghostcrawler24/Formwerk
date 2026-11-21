@@ -6,7 +6,9 @@
 //! Most commands only lock the orchestrator, call one of its operations and turn its error
 //! into an [`ErrorMessage`]; they come from the macro `backend_commands!`, one line each.
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
-//! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`].
+//! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
+//! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
+//! [`crate::github_commands`].
 //! [`all`] lists every command, in the order of the bindings.
 
 use std::path::PathBuf;
@@ -14,6 +16,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
+use application_orchestrator::ComponentIssue;
+use application_orchestrator::GithubIssue;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
@@ -31,12 +35,12 @@ use application_orchestrator::{
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{
     HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
-    ModelBranch, SwitchChoice,
+    ModelBranch, ProjectRemote, SwitchChoice,
 };
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
-use crate::{ai_commands, folder_dialog};
+use crate::{ai_commands, folder_dialog, github_commands, remote_commands};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
@@ -385,6 +389,17 @@ backend_commands! {
     /// are lost if it is deleted, for the question before.
     fn unmerged_commits(name: String) -> Result<u32, ErrorMessage> => unmerged_commits(&name);
 
+    /// The Remote of the open project (#405) with its `address`; `null` while it is connected
+    /// with none.
+    fn remote() -> Result<Option<ProjectRemote>, ErrorMessage> => remote();
+
+    use remote_commands::connect_remote;
+    use remote_commands::fetch_remote;
+    use remote_commands::push_remote;
+    use remote_commands::clone_project;
+    use remote_commands::pull_remote;
+    use remote_commands::debug_build;
+
     /// „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
     /// one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
     /// already, a branch without a commit the current one lacks („nichts zu mergen“) and two
@@ -490,6 +505,18 @@ backend_commands! {
     /// for an ID that is no Comment Thread.
     fn resolve_comment(id: String, resolved: bool) -> Result<ChangeResult, ErrorMessage>
         => resolve_comment(&id, resolved);
+
+    /// „Mit Issue verknüpfen“ (#414): the Comment Thread `id` points at the issue `number` of
+    /// the list read from GitHub last (`githubIssues`); an earlier link is replaced. Undo Step
+    /// „Mit Issue verknüpfen“, a Working Change of the thread. An error for an ID that is no
+    /// Comment Thread and a number that is not in the list.
+    fn link_comment_to_issue(id: String, number: u32) -> Result<ChangeResult, ErrorMessage>
+        => link_comment_to_issue(&id, number);
+
+    /// „Verknüpfung lösen“ (#414): the Comment Thread `id` points at no issue any more; the
+    /// issue on GitHub stays. Undo Step „Verknüpfung lösen“.
+    fn unlink_comment_from_issue(id: String) -> Result<ChangeResult, ErrorMessage>
+        => unlink_comment_from_issue(&id);
 
     /// The Notes of the open project (#384), by ID: each with title, text, author (of the Git
     /// configuration) and creation time (RFC 3339 in UTC). An error without an open project.
@@ -964,6 +991,40 @@ backend_commands! {
         => remove_ai_key(&provider);
 
     use ai_commands::check_ai_key;
+
+    use github_commands::github_account;
+    use github_commands::start_github_sign_in;
+    use github_commands::github_sign_in_status;
+
+    /// *Abbrechen* in the dialog of the Device Flow (#409): forgets the sign-in that runs, so a
+    /// confirmation on GitHub after it keeps no token.
+    fn cancel_github_sign_in() => cancel_github_sign_in();
+
+    /// *Abmelden* (#409): removes the GitHub token from the keychain of the operating system.
+    fn sign_out_of_github() -> Result<(), ErrorMessage> => sign_out_of_github();
+
+    use github_commands::open_github_page;
+    use github_commands::github_repositories;
+    use github_commands::connect_new_github_repository;
+
+    /// Whether the Remote of the open project lies on GitHub (#411): only then has the project
+    /// issues, and the left side the tab *Issues*.
+    fn remote_on_github() -> Result<bool, ErrorMessage> => remote_on_github();
+
+    /// The issues of the project's repository on GitHub read last (`githubIssues`) with
+    /// the comments read since, cut anew into text and references against the open model,
+    /// without asking GitHub; none before.
+    fn known_github_issues() -> Result<Vec<GithubIssue>, ErrorMessage> => known_github_issues();
+
+    /// The issues read last (`knownGithubIssues`) whose title, text or comments read so far
+    /// mention the component `id` of the open model, also under an ID it had before a merge
+    /// renumbered it (#413): number, title and whether it is open, open ones first.
+    fn component_issues(id: String) -> Result<Vec<ComponentIssue>, ErrorMessage> => component_issues(&id);
+
+    use github_commands::github_issues;
+    use github_commands::github_issue_comments;
+    use github_commands::create_github_issue;
+    use github_commands::create_issue_from_comment;
 
     /// The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
     /// entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)

@@ -1,0 +1,11 @@
+[package]
+name = "remote-host"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Nur die Schnittstelle zum Dienst des Remote (GitHub, M9) und ihr Fake, ohne HTTP-Client und
+# ohne Schlüsselbund: Der Adapter für GitHub ist ein eigenes Crate auf http-transport
+# (ADR 0003, ADR 0008), und crates/geometry/tests/dependency_tree.rs prüft, dass weder
+# reqwest noch keyring im Abhängigkeitsbaum steht.
+[dependencies]

@@ -10,19 +10,27 @@ import { findToolButton, showOtherPanels } from "./shellButtons";
 
 /*
  * Notizblock: Verweise, @ und Compare-Knopf (#396, Seam C): `#wall-001` im Text einer Notiz ist
- * ein Knopf, der das Bauteil auswählt (wie bei Kommentaren und im KI-Chat), `@` im Textfeld
- * öffnet die Auswahlliste der Bauteile und fügt die ID ein, und im Compare Mode blendet ein
- * Knopf *Notizblock* im Kopf der View das Panel ein und aus.
+ * ein Knopf, der das Bauteil auswählt (wie bei Kommentaren und im KI-Chat), auf seinem Geschoss
+ * (Story 42), `@` im Textfeld öffnet die Auswahlliste der Bauteile und fügt die ID ein, und im
+ * Compare Mode blendet ein Knopf *Notizblock* im Kopf der View das Panel ein und aus.
  */
 
 const FOLDER = "C:\Projekte\Musterhaus";
 
+/** Musterhaus with wall-001 and wall-002 on the Erdgeschoss and wall-010 on the Obergeschoss. */
 function musterhaus(): ProjectState {
   const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys = [
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
   project.scenes = [
     mockStoreyScene("storey-ground", [
       { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
       { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+    mockStoreyScene("storey-upper", [
+      { entityId: "wall-010", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
     ]),
   ];
   return project;
@@ -61,6 +69,17 @@ test("a # reference in the text of a note is a button that selects its component
 
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
   expect(within(panel).getByText("#wall-077")).toHaveClass("ai-ref-unknown");
+});
+
+test("a # reference to a component of another Storey shows its floor plan with the component selected", async () => {
+  const { panel } = await openNote();
+  fireEvent.change(textField(panel), { target: { value: "Treppe an #wall-010" } });
+  fireEvent.blur(textField(panel));
+
+  fireEvent.click(await within(panel).findByRole("button", { name: "#wall-010" }));
+
+  const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
+  await waitFor(() => expect(viewportContent(upper)?.highlightedIds).toEqual(["wall-010"]));
 });
 
 test("@ in the text of a note opens the list of the components and a pick puts its ID in", async () => {

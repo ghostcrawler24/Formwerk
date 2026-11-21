@@ -3577,6 +3577,56 @@ fn verlauf() {
 }
 
 #[test]
+fn remote_verbinden_push_fetch() {
+    check_parity(
+        "remote-verbinden-push-fetch",
+        "Remote (#405): ohne Remote kein Push; eine Wand committet, mit einem leeren Repository \
+         verbunden (Push von main mit Upstream); eine zweite Wand committet ist ↑1, Push und \
+         Fetch bringen ↑0 ↓0 und origin/main am neuen Commit; ein zweites Verbinden lehnt das \
+         nicht mehr leere Repository ab.",
+        &[
+            call("remote", json!([])),
+            call("pushRemote", json!([])),
+            call("fetchRemote", json!([])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("connectRemote", json!(["<remote>"])),
+            call("remote", json!([])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zweite Wand", ""])),
+            call("branches", json!([])),
+            call("pushRemote", json!([])),
+            call("fetchRemote", json!([])),
+            call("history", json!([0, 10])),
+            call("connectRemote", json!(["<remote>"])),
+        ],
+    );
+}
+
+#[test]
+fn remote_pull_gesperrt_und_nichts_zu_tun() {
+    check_parity(
+        "remote-pull",
+        "Pull (#406): ohne Remote nichts zu holen; eine Wand committet und verbunden, Pull hat \
+         nichts zu tun; eine zweite Wand als Working Change sperrt den Pull, Verwerfen gibt ihn \
+         frei; ein neuer Branch ohne Upstream hat nichts zu holen.",
+        &[
+            call("pullRemote", json!([null])),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("connectRemote", json!(["<remote>"])),
+            call("pullRemote", json!([null])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("pullRemote", json!([null])),
+            call("pullRemote", json!([{ "kind": "discard" }])),
+            call("workingChanges", json!([])),
+            call("createBranch", json!(["variante"])),
+            call("pullRemote", json!([null])),
+        ],
+    );
+}
+
+#[test]
 fn branch_loeschen_und_wechseln_mit_working_changes() {
     check_parity(
         "branch-loeschen-wechseln-mit-changes",
@@ -4280,6 +4330,26 @@ fn vergleich_3d() {
             call("compareModelScene", json!([last_commit(), null])),
             call("undo", json!([])),
             call("compareModelScene", json!([last_commit(), null])),
+        ],
+    );
+}
+
+#[test]
+fn kommentar_mit_issue_verknuepfen() {
+    check_parity(
+        "kommentar-issue",
+        "Comment Thread mit Issue verknüpfen (#414) ohne GitHub: ein Issue, das nicht in der Liste von GitHub steht, und ein fehlender Thread werden abgelehnt; Verknüpfung lösen an einem nicht verknüpften Thread ist ein Undo Step, an einem fehlenden Thread abgelehnt, Rückgängig nimmt es zurück.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createComment", json!([["wall-001"], "Höhe?"])),
+            call("linkCommentToIssue", json!(["comment-001", 12])),
+            call("linkCommentToIssue", json!(["comment-009", 12])),
+            call("unlinkCommentFromIssue", json!(["comment-009"])),
+            call("unlinkCommentFromIssue", json!(["wall-001"])),
+            call("unlinkCommentFromIssue", json!(["comment-001"])),
+            call("commentThreads", json!([])),
+            call("undo", json!([])),
+            call("commentThreads", json!([])),
         ],
     );
 }

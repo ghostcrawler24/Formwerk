@@ -156,9 +156,10 @@ Ein **Comment Thread** (M8, [#383](https://github.com/ghostcrawler24/Formwerk/is
 
 - `references.objectRefs`: die Bauteile, an denen der Thread hängt. Endet auf `Refs`, damit das Umnummerieren beim Merge sie umschreiben kann. Ein Verweis auf ein gelöschtes Bauteil ist **keine Warnung**; der Thread bleibt.
 - `resolved`: erledigt oder offen.
+- `issue` (optional, M9, [#414](https://github.com/ghostcrawler24/Formwerk/issues/414)): das verknüpfte GitHub-Issue, **ein Text** mit seiner Adresse, z. B. `"issue": "https://github.com/anna/haus/issues/12"` (steht hinter `resolved`, fehlt ohne Verknüpfung). Die Nummer ist das Ende der Adresse, den Titel holt Formwerk von GitHub. Ein einzelner Text, damit zwei Branches, die verschiedene Issues verknüpfen, in diesem einen Feld widersprechen und niemand die Hälften zweier Verknüpfungen mischt. Der Name endet nicht auf `Ref`/`Refs`, sonst würde das Umnummerieren ihn für ein Bauteil halten. *Mit Issue verknüpfen* und *Verknüpfung lösen* sind Änderungen mit Undo Step, erscheinen als Working Change des Threads und mergen pro Feld. Die Inhalte werden nicht abgeglichen.
 - `entries`: ein **Objekt**, kein Array. Der Schlüssel ist die Zeit (ohne `-` und `:`) plus eine Kurz-ID, damit Antworten aus zwei Branches pro Schlüssel ohne Widerspruch mergen ([ADR 0016](../../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md): Objekte pro Schlüssel, Listen als ein Wert). Angezeigt wird nach `time` (RFC 3339 in UTC). `author` ist `user.name` aus der Git-Konfiguration, die der Application Orchestrator mitgibt.
 
-Die Prüfung verlangt `recordSchemaVersion` 1, `type` `commentThread`, eine `id` mit dem Präfix `comment-`, die gleich dem Dateinamen ist und nicht schon vergeben, `references.objectRefs` als Liste von IDs, `resolved` als `true` oder `false` und je Eintrag `author`, `time` und `text`.
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `commentThread`, eine `id` mit dem Präfix `comment-`, die gleich dem Dateinamen ist und nicht schon vergeben, `references.objectRefs` als Liste von IDs, `resolved` als `true` oder `false`, `issue` (falls da) als Text und je Eintrag `author`, `time` und `text`.
 
 ## notes/
 

@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 
 import type { ErrorMessage, ProjectState, RecentProject, Result } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { ModalDialog } from "../layout/ModalDialog";
 import { useToast } from "../toast/useToast";
+import { CloneDialog } from "../workspace/CloneDialog";
 import "./StartScreen.css";
 
 /**
  * The start screen: a screen of its own before the shell, not a panel. Here the user
- * creates a new project in an empty folder, opens a project folder, or opens one of the
- * recently used projects. They are listed with name and folder, the last opened first, so
+ * creates a new project in an empty folder, opens a project folder, opens a project from
+ * GitHub („Von GitHub öffnen…“, the dialog of the menu „Projekt“, #407, Story 14, 15), or
+ * opens one of the recently used projects. They are listed with name and folder, the last opened first, so
  * two projects with the same name stay apart.
  *
  * A created or opened project goes to `onProjectOpened`; the start screen keeps no project.
@@ -26,6 +29,8 @@ export function StartScreen({
   // While a folder dialog is open or the core creates or opens a project.
   const [busy, setBusy] = useState(false);
   const { toast, showToast } = useToast();
+  // Whether the dialog „Von GitHub öffnen“ is open.
+  const [cloning, setCloning] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -84,6 +89,9 @@ export function StartScreen({
         <button type="button" className="btn" disabled={busy} onClick={openProject}>
           Projekt öffnen
         </button>
+        <button type="button" className="btn" disabled={busy} onClick={() => setCloning(true)}>
+          Von GitHub öffnen…
+        </button>
       </div>
       <section className="start-section" aria-labelledby="recent-projects-heading">
         <h2 id="recent-projects-heading" className="start-section-heading">
@@ -109,6 +117,15 @@ export function StartScreen({
           </ul>
         )}
       </section>
+      {cloning ? (
+        <ModalDialog
+          title="Von GitHub öffnen"
+          component={
+            <CloneDialog onOpened={onProjectOpened} onClose={() => setCloning(false)} />
+          }
+          onClosed={() => setCloning(false)}
+        />
+      ) : null}
       {toast}
     </main>
   );

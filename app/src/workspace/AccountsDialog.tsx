@@ -7,10 +7,12 @@ import type {
   AiProviderInfo,
   AiServer,
   AiUsageRow,
+  GithubSignIn,
 } from "../backend/BackendClient";
 import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
 import { useAiProviders, type AiProviders } from "./AiModels";
+import { GithubAccountGroup, useGithubSignInDialog } from "./GithubAccount";
 import {
   formatCost,
   formatTokens,
@@ -29,23 +31,31 @@ export const ACCOUNTS_TITLE = "Konten";
 /**
  * Offers „Konten“ as an action of the menu „Einstellungen“ while the calling component is
  * mounted, and registers its dialog as {@link ACCOUNTS_DIALOG}: the action opens it, and so
- * does the KI-Chat.
+ * does the KI-Chat. The dialog of the GitHub sign-in (#409) takes its place while it runs and
+ * goes back to it.
  */
 export function useAccountsAction(): void {
   const contract = useLayoutContract();
-  useDialog({ id: ACCOUNTS_DIALOG, title: ACCOUNTS_TITLE, component: <AccountsDialog /> });
+  const openGithubSignIn = useGithubSignInDialog(() => contract.openDialog(ACCOUNTS_DIALOG));
+  useDialog({
+    id: ACCOUNTS_DIALOG,
+    title: ACCOUNTS_TITLE,
+    component: <AccountsDialog onGithubSignIn={openGithubSignIn} />,
+  });
   useAction({
     id: ACCOUNTS_DIALOG,
     label: ACCOUNTS_TITLE,
     menu: "settings",
-    title: "API-Keys der KI-Anbieter",
+    title: "GitHub-Konto und API-Keys der KI-Anbieter",
     run: () => contract.openDialog(ACCOUNTS_DIALOG),
   });
 }
 
 /**
  * The dialog „Konten“ (#218), registered as {@link ACCOUNTS_DIALOG}: the settings of the user
- * for the AI, not of the project. The section „API-Keys“ has a group per provider that takes
+ * for the AI and the account at GitHub (#409, the group „GitHub“ first, see
+ * {@link GithubAccountGroup}; „Anmelden“ opens the sign-in with `onGithubSignIn`), not of
+ * the project. The section „API-Keys“ has a group per provider that takes
  * a key: whether one is set, only masked („API-Key gesetzt: ••••abcd“, the last four
  * characters), a password field to set or replace it, „Entfernen“, which asks first, and
  * „Prüfen“, which sends the provider a short request and shows ✓ or ✗ with the message of
@@ -55,13 +65,18 @@ export function useAccountsAction(): void {
  * „Schließen“ and Escape close the dialog. Further sections follow the keys: the standard
  * model per provider (#220, see {@link DefaultModels}), usage and prices (#231).
  */
-export function AccountsDialog() {
+export function AccountsDialog({
+  onGithubSignIn,
+}: {
+  onGithubSignIn: (signIn: GithubSignIn) => void;
+}) {
   const contract = useLayoutContract();
   const accounts = useAiAccounts();
   const models = useAiProviders();
   const usage = useAiUsageAndPrices();
   return (
     <div className="dialog-form accounts-form">
+      <GithubAccountGroup onSignIn={onGithubSignIn} />
       <section className="accounts-section" aria-label="API-Keys">
         <h3 className="accounts-heading">API-Keys</h3>
         {accounts.accounts?.length === 0 ? (

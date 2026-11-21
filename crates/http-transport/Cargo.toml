@@ -1,0 +1,24 @@
+[package]
+name = "http-transport"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Der HTTP-Client von Formwerk (ADR 0008): der einzige, den alle Adapter teilen (ai-http und
+# damit ai-claude/ai-openai, der GitHub-Adapter). Kein Crate mit KI- oder GitHub-Wissen:
+# nur „sende diese Anfrage, gib Status, Kopfzeilen und Text zurück“. Kein anderes Crate hat
+# Netzzugriff (crates/geometry/tests/dependency_tree.rs).
+#
+# reqwest blockierend: Ein Auftrag läuft ohnehin auf einem eigenen Thread, async brächte nur
+# eine zweite Laufzeit. Ohne Standard-Features, also ohne rustls mit aws-lc-rs (C-Build mit
+# CMake); TLS über native-tls, unter Windows SChannel des Betriebssystems (kein C-Build, die
+# Zertifikate des Systems, auch die eines Firmen-Proxys). Ohne http2, charset, json (die
+# Adapter serialisieren selbst); system-proxy nimmt den Proxy aus den Einstellungen des
+# Systems.
+[dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = [
+    "blocking",
+    "native-tls",
+    "system-proxy",
+] }
+serde_json = "1"

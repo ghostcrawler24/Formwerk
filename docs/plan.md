@@ -89,7 +89,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | fertig | [#351](https://github.com/ghostcrawler24/Formwerk/issues/351) (Prototyp, [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)) |
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | fertig | [#354](https://github.com/ghostcrawler24/Formwerk/issues/354) (A Git, Tickets #352, #356–#371, Nachtrag #373–#381, Demo `demo-m8`, PR [#372](https://github.com/ghostcrawler24/Formwerk/pull/372)), [#355](https://github.com/ghostcrawler24/Formwerk/issues/355) (B Vergleich und Kommentare, Tickets #382–#397, Demo `demo-m8-vergleich`, PR [#399](https://github.com/ghostcrawler24/Formwerk/pull/399)) |
-| M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | offen | |
+| M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | fertig | [#404](https://github.com/ghostcrawler24/Formwerk/issues/404) (Tickets #405–#416, Demo `demo-m9`, PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)) |
 | M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | fertig | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
 | M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
@@ -141,8 +141,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8 done
-    class M4,M51,M6,M7,M9,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9 done
+    class M4,M51,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -378,6 +378,8 @@ flowchart TB
 ### M9 – GitHub: Push/Pull, Issues
 
 - **Umfang:** OAuth im Browser, Zugang im Schlüsselbund; Push/Pull (mit Push, Pull und Fetch als Icons in der Kopfzeile des Verlaufs im Panel Git, wie VS Code, Nachtrag M8 vom 19.11.2026); verständliche Meldung bei abgelehntem Push; Issues anzeigen und erstellen mit `#id`-Links auf Bauteile.
+- **Spec:** [#404](https://github.com/ghostcrawler24/Formwerk/issues/404), Tickets #405–#416, mit dem Comment Thread ↔ Issue aus *Erweiterungen bestehender Meilensteine*.
+- **Stand 21.11.2026: fertig** (PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)): Mit Remote/GitHub verbinden, Push, Fetch und Pull (vorspulen oder Merge pro Bauteil) als Icons im Verlauf, ↑/↓ am Branch-Knopf, `origin/<Branch>` im Verlauf; Klonen über *Von GitHub öffnen…* (Menü *Projekt* und Startbildschirm); Anmeldung mit dem Device Flow, Zugang im Schlüsselbund, *Einstellungen › Konten*; Tab *Issues* mit Links auf Bauteile (wechselt das Geschoss), Issue anlegen, Issues am Bauteil (alte IDs über das Provenance Log, nur wenn die ID im Modell fehlt), Comment Thread mit Issue verknüpfen (Feld `issue`). Code-Review mit Fix-Runde. Die Demo `demo-m9` spielt zwei Rechner gegen ein lokales Bare-Repository mit einem GitHub-Fake durch. Offen: Client-ID der OAuth App „Formwerk“ (ohne sie meldet *Anmelden*, dass die Anmeldung nicht eingerichtet ist; die echte Anmeldung ist erst danach von Hand prüfbar); bei 403 nennt die Meldung den Grund von GitHub nicht (libgit2 gibt ihn nicht weiter).
 - **Fertig, wenn:** Zwei Computer bearbeiten dasselbe Projekt über GitHub, und ein Issue „#wall-001 zu dünn“ wählt per Klick die Wand aus.
 - **Doku:** [Umfang im MVP (Git)](../Documentation/git-struktur/git-struktur-README.md#umfang-im-mvp)
 

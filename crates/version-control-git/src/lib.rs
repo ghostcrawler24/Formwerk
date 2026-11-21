@@ -9,15 +9,16 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
-use git2::build::CheckoutBuilder;
+use git2::build::{CheckoutBuilder, RepoBuilder};
 use git2::{
-    Branch, BranchType, Commit, ErrorCode, IndexAddOption, ObjectType, Oid, Repository,
-    RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, Status, StatusOptions,
+    Branch, BranchType, Commit, Cred, Direction, ErrorClass, ErrorCode, FetchOptions,
+    IndexAddOption, ObjectType, Oid, PushOptions, Remote, RemoteCallbacks, RemoteConnection,
+    Repository, RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, Status, StatusOptions,
     TreeWalkMode, TreeWalkResult,
 };
 use version_control::{
-    BranchInfo, ChangedFile, CommitInfo, RepositorySetup, VersionControl, VersionControlError,
-    parse_commit_message,
+    BranchInfo, ChangedFile, CommitInfo, RemoteAccess, RepositorySetup, Upstream, VersionControl,
+    VersionControlError, parse_commit_message,
 };
 
 /// Default branch of a new repository, as on GitHub (M9).
@@ -33,6 +34,9 @@ const USER_EMAIL: &str = "user.email";
 
 /// Prefix of the reference of a local branch.
 const BRANCH_REFERENCE: &str = "refs/heads/";
+
+/// Name of the Remote of a project (#405), as Git names the one a clone comes from.
+const REMOTE: &str = "origin";
 
 /// Version control of a project folder as a local Git repository.
 #[derive(Debug, Default, Clone, Copy)]
@@ -218,6 +222,47 @@ impl VersionControl for GitVersionControl {
         Ok(branches)
     }
 
+    fn remote_only_branches(
+        &self,
+        project_folder: &Path,
+    ) -> Result<Vec<BranchInfo>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let prefix = format!("{REMOTE}/");
+        let mut branches = Vec::new();
+        for entry in repository
+            .branches(Some(BranchType::Remote))
+            .map_err(failed)?
+        {
+            let (branch, _) = entry.map_err(failed)?;
+            let full_name = branch_name(&branch).map_err(failed)?;
+            // `origin/HEAD` is the standard branch of the Remote, not a branch of its own.
+            let Some(name) = full_name
+                .strip_prefix(&prefix)
+                .filter(|name| *name != "HEAD")
+            else {
+                continue;
+            };
+            if find_branch(&repository, name).map_err(failed)?.is_some() {
+                continue;
+            }
+            branches.push(BranchInfo {
+                name: name.to_string(),
+                commit_id: Some(
+                    branch
+                        .get()
+                        .peel_to_commit()
+                        .map_err(failed)?
+                        .id()
+                        .to_string(),
+                ),
+                is_current: false,
+            });
+        }
+        branches.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(branches)
+    }
+
     fn create_branch(
         &self,
         project_folder: &Path,
@@ -250,10 +295,13 @@ impl VersionControl for GitVersionControl {
     fn switch_branch(&self, project_folder: &Path, name: &str) -> Result<(), VersionControlError> {
         let failed = branch_failed(project_folder);
         let repository = open_repository(project_folder)?;
-        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
-            return Err(VersionControlError::BranchMissing {
-                name: name.to_string(),
-            });
+        let branch = match find_branch(&repository, name).map_err(failed)? {
+            Some(branch) => branch,
+            None => track_remote_branch(&repository, name)
+                .map_err(failed)?
+                .ok_or_else(|| VersionControlError::BranchMissing {
+                    name: name.to_string(),
+                })?,
         };
         if branch.is_head() {
             return Ok(());
@@ -309,10 +357,28 @@ impl VersionControl for GitVersionControl {
                 .or_default()
                 .push(branch_name(&branch).map_err(failed)?);
         }
+        // And those of the remote-tracking branches (#405), whose commits a Fetch brought.
+        let mut remote_names: HashMap<Oid, Vec<String>> = HashMap::new();
+        for entry in repository
+            .branches(Some(BranchType::Remote))
+            .map_err(failed)?
+        {
+            let (branch, _) = entry.map_err(failed)?;
+            // `origin/HEAD` names no branch of its own, only the default one.
+            let Ok(commit) = branch.get().peel_to_commit() else {
+                continue;
+            };
+            if branch.get().symbolic_target().is_none() {
+                remote_names
+                    .entry(commit.id())
+                    .or_default()
+                    .push(branch_name(&branch).map_err(failed)?);
+            }
+        }
         let mut walk = repository.revwalk().map_err(failed)?;
         walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)
             .map_err(failed)?;
-        for oid in branch_names.keys() {
+        for oid in branch_names.keys().chain(remote_names.keys()) {
             walk.push(*oid).map_err(failed)?;
         }
         let mut commits = Vec::new();
@@ -323,6 +389,8 @@ impl VersionControl for GitVersionControl {
             let message = parse_commit_message(&String::from_utf8_lossy(commit.message_bytes()));
             let mut branches = branch_names.remove(&commit.id()).unwrap_or_default();
             branches.sort();
+            let mut remote_branches = remote_names.remove(&commit.id()).unwrap_or_default();
+            remote_branches.sort();
             commits.push(CommitInfo {
                 id: commit.id().to_string(),
                 parents: commit.parent_ids().map(|id| id.to_string()).collect(),
@@ -332,6 +400,7 @@ impl VersionControl for GitVersionControl {
                 author: String::from_utf8_lossy(commit.author().name_bytes()).into_owned(),
                 time: commit.time().seconds(),
                 branches,
+                remote_branches,
             });
         }
         Ok(commits)
@@ -428,6 +497,351 @@ impl VersionControl for GitVersionControl {
         other_parent: &str,
     ) -> Result<String, VersionControlError> {
         commit_folder(project_folder, message, Some(other_parent))
+    }
+
+    fn remote_address(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        Ok(find_remote(&repository)
+            .map_err(remote_failed)?
+            .and_then(|remote| remote.url().map(str::to_string)))
+    }
+
+    fn set_remote_address(
+        &self,
+        project_folder: &Path,
+        address: &str,
+    ) -> Result<(), VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        if find_remote(&repository).map_err(remote_failed)?.is_some() {
+            repository.remote_set_url(REMOTE, address)
+        } else {
+            repository.remote(REMOTE, address).map(drop)
+        }
+        .map_err(remote_failed)
+    }
+
+    fn remote_branches(
+        &self,
+        address: &str,
+        access: Option<&RemoteAccess>,
+    ) -> Result<Vec<String>, VersionControlError> {
+        // libgit2 lists the branches of an empty repository at a local path as no list at all,
+        // which `Remote::list` of git2 0.20 cannot take (it panics); such a repository is
+        // read directly, as the local transport would.
+        if let Ok(local) = Repository::open(address) {
+            let mut names = Vec::new();
+            for entry in local
+                .branches(Some(BranchType::Local))
+                .map_err(remote_failed)?
+            {
+                names.push(branch_name(&entry.map_err(remote_failed)?.0).map_err(remote_failed)?);
+            }
+            names.sort();
+            return Ok(names);
+        }
+        let mut remote = Remote::create_detached(address).map_err(remote_failed)?;
+        let connection = remote
+            .connect_auth(Direction::Fetch, Some(callbacks(access)), None)
+            .map_err(connection_failed)?;
+        let mut names = connection
+            .list()
+            .map_err(remote_failed)?
+            .iter()
+            .filter_map(|head| head.name().strip_prefix(BRANCH_REFERENCE))
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        names.sort();
+        Ok(names)
+    }
+
+    fn fetch(
+        &self,
+        project_folder: &Path,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        let mut remote = origin(&repository)?;
+        let mut connection = connect(&mut remote, Direction::Fetch, access)?;
+        // The refspecs of `origin`: every branch to `refs/remotes/origin/`.
+        connection
+            .remote()
+            .fetch(
+                &[] as &[&str],
+                Some(FetchOptions::new().remote_callbacks(callbacks(access))),
+                None,
+            )
+            .map_err(exchange_failed)
+    }
+
+    fn push(
+        &self,
+        project_folder: &Path,
+        name: &str,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        let mut remote = origin(&repository)?;
+        let Some(mut branch) =
+            find_branch(&repository, name).map_err(branch_failed(project_folder))?
+        else {
+            return Err(VersionControlError::BranchMissing {
+                name: name.to_string(),
+            });
+        };
+        let mut connection = connect(&mut remote, Direction::Push, access)?;
+        // Without a leading `+`: never forced.
+        let refspec = format!("{BRANCH_REFERENCE}{name}:{BRANCH_REFERENCE}{name}");
+        let rejected = std::cell::RefCell::new(None);
+        let mut push_callbacks = callbacks(access);
+        push_callbacks.push_update_reference(|_, status| {
+            if let Some(reason) = status {
+                *rejected.borrow_mut() = Some(reason.to_string());
+            }
+            Ok(())
+        });
+        connection
+            .remote()
+            .push(
+                &[refspec.as_str()],
+                Some(PushOptions::new().remote_callbacks(push_callbacks)),
+            )
+            .map_err(|error| match error.code() {
+                ErrorCode::NotFastForward => VersionControlError::PushNotFastForward,
+                _ => exchange_failed(error),
+            })?;
+        drop(connection);
+        if let Some(reason) = rejected.into_inner() {
+            return Err(VersionControlError::PushRejected { reason });
+        }
+        // The Push has set the remote-tracking branch, which becomes the Upstream.
+        branch
+            .set_upstream(Some(&format!("{REMOTE}/{name}")))
+            .map_err(remote_failed)
+    }
+
+    fn clone_repository(
+        &self,
+        address: &str,
+        folder: &Path,
+        access: Option<&RemoteAccess>,
+    ) -> Result<(), VersionControlError> {
+        let mut fetch = FetchOptions::new();
+        fetch.remote_callbacks(callbacks(access));
+        RepoBuilder::new()
+            .fetch_options(fetch)
+            .clone(address, folder)
+            .map(drop)
+            // A refused access or permission (#410) first: libgit2 names it as an HTTP error.
+            .map_err(|error| {
+                refused(&error).unwrap_or_else(|| match (error.code(), error.class()) {
+                    (ErrorCode::NotFound, _) | (_, ErrorClass::Net | ErrorClass::Http) => {
+                        VersionControlError::RemoteUnreachable
+                    }
+                    _ => remote_failed(error),
+                })
+            })
+    }
+
+    fn upstream(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<Option<Upstream>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Ok(None);
+        };
+        let upstream = match branch.upstream() {
+            Ok(upstream) => upstream,
+            Err(error) if error.code() == ErrorCode::NotFound => return Ok(None),
+            Err(error) => return Err(failed(error)),
+        };
+        let local = branch.get().peel_to_commit().map_err(failed)?.id();
+        let remote = upstream.get().peel_to_commit().map_err(failed)?.id();
+        let (ahead, behind) = repository
+            .graph_ahead_behind(local, remote)
+            .map_err(failed)?;
+        Ok(Some(Upstream {
+            name: branch_name(&upstream).map_err(failed)?,
+            ahead,
+            behind,
+        }))
+    }
+
+    fn upstream_commit(
+        &self,
+        project_folder: &Path,
+        name: &str,
+    ) -> Result<Option<String>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let Some(branch) = find_branch(&repository, name).map_err(failed)? else {
+            return Ok(None);
+        };
+        match branch.upstream() {
+            Ok(upstream) => Ok(Some(
+                upstream
+                    .get()
+                    .peel_to_commit()
+                    .map_err(failed)?
+                    .id()
+                    .to_string(),
+            )),
+            Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+            Err(error) => Err(failed(error)),
+        }
+    }
+
+    fn fast_forward(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+    ) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let target = Oid::from_str(commit_id)
+            .and_then(|id| repository.find_commit(id))
+            .map_err(failed)?;
+        let current = head_commit(&repository).map_err(failed)?;
+        let refused = |message: &str| VersionControlError::Branch {
+            folder: project_folder.to_path_buf(),
+            message: message.to_string(),
+        };
+        let Some(current) = current else {
+            return Err(refused("Der Branch hat noch keinen Commit."));
+        };
+        if current.id() == target.id() {
+            return Ok(());
+        }
+        if !repository
+            .graph_descendant_of(target.id(), current.id())
+            .map_err(failed)?
+        {
+            return Err(refused(&format!(
+                "Der Commit {commit_id} folgt nicht auf den letzten Commit des Branch."
+            )));
+        }
+        // Safe, as on a switch: a changed file the commit changes too stops it before
+        // anything is written; new files and `.cache/` stay.
+        repository
+            .checkout_tree(
+                target.as_object(),
+                Some(CheckoutBuilder::new().safe().disable_filters(true)),
+            )
+            .map_err(failed)?;
+        // `head()` resolves to the current branch, which moves forward.
+        repository
+            .head()
+            .and_then(|mut head| head.set_target(target.id(), "fast-forward"))
+            .map(drop)
+            .map_err(failed)
+    }
+}
+
+/// Makes the local branch `name` from the remote-tracking branch `origin/<name>` with that as
+/// its Upstream (#407); `None` if there is none of that name.
+fn track_remote_branch<'repository>(
+    repository: &'repository Repository,
+    name: &str,
+) -> Result<Option<Branch<'repository>>, git2::Error> {
+    let upstream = format!("{REMOTE}/{name}");
+    let tracking = match repository.find_branch(&upstream, BranchType::Remote) {
+        Ok(tracking) => tracking,
+        Err(error) if error.code() == ErrorCode::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut branch = repository.branch(name, &tracking.get().peel_to_commit()?, false)?;
+    branch.set_upstream(Some(&upstream))?;
+    Ok(Some(branch))
+}
+
+/// The Remote `origin` of the repository, if it has one.
+fn find_remote(repository: &Repository) -> Result<Option<Remote<'_>>, git2::Error> {
+    match repository.find_remote(REMOTE) {
+        Ok(remote) => Ok(Some(remote)),
+        Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The Remote `origin` of the repository, or [`VersionControlError::NoRemote`].
+fn origin(repository: &Repository) -> Result<Remote<'_>, VersionControlError> {
+    find_remote(repository)
+        .map_err(remote_failed)?
+        .ok_or(VersionControlError::NoRemote)
+}
+
+/// Connects to `remote` first, so that a Remote out of reach is told apart from one that
+/// refuses what is asked of it.
+fn connect<'remote, 'repository, 'access>(
+    remote: &'remote mut Remote<'repository>,
+    direction: Direction,
+    access: Option<&'access RemoteAccess>,
+) -> Result<RemoteConnection<'repository, 'remote, 'access>, VersionControlError> {
+    remote
+        .connect_auth(direction, Some(callbacks(access)), None)
+        .map_err(connection_failed)
+}
+
+/// The callbacks of a call to a Remote: with `access`, the credentials it asks for, once;
+/// asked again, they were refused, which is an error of authentication
+/// ([`VersionControlError::AccessExpired`]).
+fn callbacks(access: Option<&RemoteAccess>) -> RemoteCallbacks<'_> {
+    let mut callbacks = RemoteCallbacks::new();
+    if let Some(access) = access {
+        let mut asked = false;
+        callbacks.credentials(move |_, _, _| {
+            if std::mem::replace(&mut asked, true) {
+                return Err(git2::Error::new(
+                    ErrorCode::Auth,
+                    ErrorClass::Http,
+                    "Der Zugang wurde abgelehnt.",
+                ));
+            }
+            Cred::userpass_plaintext(&access.user, &access.password)
+        });
+    }
+    callbacks
+}
+
+/// Turns an error of libgit2 while connecting to a Remote into its neutral form: a refused
+/// access or permission (#409) as such, anything else as no connection.
+fn connection_failed(error: git2::Error) -> VersionControlError {
+    refused(&error).unwrap_or(VersionControlError::RemoteUnreachable)
+}
+
+/// Turns an error of libgit2 while sending to or fetching from a Remote it is connected to
+/// into its neutral form.
+fn exchange_failed(error: git2::Error) -> VersionControlError {
+    refused(&error).unwrap_or_else(|| remote_failed(error))
+}
+
+/// The refusal in `error`: HTTP 401 or credentials refused ([`ErrorCode::Auth`]) as an
+/// expired access, HTTP 403 as no permission. libgit2 names the status only in its message
+/// („request failed with status code: 403“ from WinHTTP, „unexpected http status code: 403“
+/// from its own HTTP client).
+fn refused(error: &git2::Error) -> Option<VersionControlError> {
+    let status = (error.class() == ErrorClass::Http)
+        .then(|| http_status(error.message()))
+        .flatten();
+    match (error.code(), status) {
+        (ErrorCode::Auth, _) | (_, Some(401)) => Some(VersionControlError::AccessExpired),
+        (_, Some(403)) => Some(VersionControlError::NoPermission),
+        _ => None,
+    }
+}
+
+/// The HTTP status at the end of a message of libgit2 like „… status code: 403“.
+fn http_status(message: &str) -> Option<u16> {
+    let (_, status) = message.rsplit_once("status code: ")?;
+    status.trim().parse().ok()
+}
+
+/// Turns an error of libgit2 while talking to a Remote into its neutral form.
+fn remote_failed(error: git2::Error) -> VersionControlError {
+    VersionControlError::Remote {
+        message: error.message().to_string(),
     }
 }
 

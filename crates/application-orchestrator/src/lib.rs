@@ -29,7 +29,10 @@
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
 //! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
-//! `clipboard.rs` the Zwischenablage and „Einfügen“.
+//! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
+//! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
+//! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
+//! `issues.rs` the issues of the project's repository there (#411).
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -38,6 +41,7 @@
 //! TypeScript types of `BackendClient` from them, documentation included.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use geometry::GeometryEngine;
 use project_kernel::{
@@ -64,7 +68,9 @@ mod components;
 mod criteria;
 mod door_creation;
 mod error;
+mod github;
 mod history;
+mod issues;
 mod merge;
 mod merge_scene;
 mod model_commit;
@@ -81,6 +87,7 @@ mod plan_pen_sets;
 mod project_settings;
 mod projects;
 mod recent_projects;
+mod remote;
 mod renovation_filter;
 mod scene;
 mod slab_creation;
@@ -105,7 +112,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
-pub use branches::{HistoryCommit, ModelBranch, SwitchChoice};
+pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
 };
@@ -113,12 +120,21 @@ pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,
 };
-pub use comment_threads::{CommentEntry, CommentThread};
+pub use comment_threads::{CommentEntry, CommentIssue, CommentThread};
 pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene, CompareScene};
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
+pub use github::{
+    GITHUB_KEYCHAIN_ENTRY, GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus,
+    connect_new_github_repository, github_account, github_repositories, github_sign_in_status,
+    start_github_sign_in,
+};
+pub use issues::{
+    ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, create_github_issue,
+    create_issue_from_comment, github_issue_comments, github_issues,
+};
 pub use merge::{
     MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
     MergeResult, MergeResultEntry, MergeResultOperation, MergeState, ParameterConflict,
@@ -142,6 +158,10 @@ pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
 pub use recent_projects::RecentProject;
+pub use remote::{
+    ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
+    pull_remote, push_remote,
+};
 pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
@@ -178,7 +198,8 @@ pub use working_changes::{
 /// It is `Send`, so the app can keep it behind a mutex.
 pub struct Orchestrator {
     geometry_engine: Box<dyn GeometryEngine + Send>,
-    version_control: Box<dyn VersionControl + Send>,
+    /// Shared, so that Push and Fetch use it outside the lock (#405, `remote.rs`).
+    version_control: Arc<dyn VersionControl + Send + Sync>,
     user_data_folder: PathBuf,
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
@@ -205,6 +226,8 @@ pub struct Orchestrator {
     /// The states other than the open project drawn last with their display meshes, e.g. the
     /// sides of the merge or a commit (#382, `state_scene.rs`).
     kept_states: state_scene::KeptStates,
+    /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
+    github: github::GithubState,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -224,12 +247,12 @@ impl Orchestrator {
     /// created when it is first written to.
     pub fn new(
         geometry_engine: Box<dyn GeometryEngine + Send>,
-        version_control: Box<dyn VersionControl + Send>,
+        version_control: Box<dyn VersionControl + Send + Sync>,
         user_data_folder: impl Into<PathBuf>,
     ) -> Self {
         Self {
             geometry_engine,
-            version_control,
+            version_control: Arc::from(version_control),
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
@@ -241,6 +264,7 @@ impl Orchestrator {
             clipboard: None,
             merge: None,
             kept_states: Default::default(),
+            github: Default::default(),
         }
     }
 

@@ -304,7 +304,12 @@ test("after a change of the project only the IDs still in the scene stay selecte
   const backend = musterhausBackend();
   const workspace = (project: ProjectState) => (
     <BackendProvider backend={backend}>
-      <Workspace project={project} onChanged={() => {}} onClosed={() => {}} />
+      <Workspace
+        project={project}
+        onChanged={() => {}}
+        onClosed={() => {}}
+        onOpened={() => {}}
+      />
     </BackendProvider>
   );
   const { rerender } = render(workspace(musterhaus()));

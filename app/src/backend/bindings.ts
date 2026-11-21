@@ -526,6 +526,98 @@ async unmergedCommits(name: string) : Promise<Result<number, ErrorMessage>> {
 }
 },
 /**
+ * The Remote of the open project (#405) with its `address`; `null` while it is connected
+ * with none.
+ */
+async remote() : Promise<Result<ProjectRemote | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Mit Remote verbinden“: makes the empty repository at `address` (a GitHub address or the
+ * path of a bare repository) the Remote `origin` of the open project and pushes the current
+ * branch there with its Upstream. Answers with the Model Branches after it. An error, and
+ * nothing set, for a repository that is not empty („Das Repository ist nicht leer. …“) or
+ * cannot be reached („Keine Verbindung zu GitHub“).
+ */
+async connectRemote(address: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("connect_remote", { address }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Fetch: fetches the commits of the Remote; the project, its branches and Working Changes
+ * stay. Answers with the Model Branches after it, each with its `upstream` (ahead, behind).
+ */
+async fetchRemote() : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fetch_remote") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Push: sends the Model Commits of the current branch to the Remote, never forced and
+ * without the Working Changes; the first Push creates the branch there. An error, and
+ * nothing sent, if the Remote has newer commits („Auf GitHub gibt es neuere Commits. Erst
+ * Pull, dann Push.“). Answers with the Model Branches after it.
+ */
+async pushRemote() : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("push_remote") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Von GitHub öffnen“ (#407): clones the repository at `address` (a GitHub address or the
+ * path of a bare repository) into `folder`, which does not exist yet or is empty, and opens
+ * the project in it on the standard branch, as „Projekt öffnen“ does. An error, with nothing
+ * left in `folder`, for a repository without a Formwerk project, a folder that is not empty
+ * or a Remote that cannot be reached („Keine Verbindung zu GitHub“).
+ */
+async cloneProject(address: string, folder: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clone_project", { address, folder }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Pull (#406): fetches the commits of the Remote and brings those of the Upstream into the
+ * current branch: `upToDate` without new ones, `fastForwarded` with the project loaded anew
+ * as after a switch of branch (no commits of its own), otherwise `merging` with the merge of
+ * the Upstream (e.g. `origin/main`) into the branch, which finishes with the merge commit
+ * „Pull von origin/main“. Working Changes block it as they block a merge, unless `choice`
+ * says what to do with them first, as on a switch of branch.
+ */
+async pullRemote(choice: SwitchChoice | null) : Promise<Result<PullOutcome, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("pull_remote", { choice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether this is a debug build (`cargo build`, the tests, the end-to-end test), not the app
+ * users get: only then does the panel „Git“ offer „Mit Remote verbinden“ with a free address
+ * (a bare repository for the tests); a release build connects only with GitHub.
+ */
+async debugBuild() : Promise<boolean> {
+    return await TAURI_INVOKE("debug_build");
+},
+/**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
  * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
  * already, a branch without a commit the current one lacks („nichts zu mergen“) and two
@@ -752,6 +844,32 @@ async replyToComment(id: string, text: string) : Promise<Result<ChangeResult, Er
 async resolveComment(id: string, resolved: boolean) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("resolve_comment", { id, resolved }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Mit Issue verknüpfen“ (#414): the Comment Thread `id` points at the issue `number` of
+ * the list read from GitHub last (`githubIssues`); an earlier link is replaced. Undo Step
+ * „Mit Issue verknüpfen“, a Working Change of the thread. An error for an ID that is no
+ * Comment Thread and a number that is not in the list.
+ */
+async linkCommentToIssue(id: string, number: number) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("link_comment_to_issue", { id, number }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Verknüpfung lösen“ (#414): the Comment Thread `id` points at no issue any more; the
+ * issue on GitHub stays. Undo Step „Verknüpfung lösen“.
+ */
+async unlinkCommentFromIssue(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unlink_comment_from_issue", { id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1563,6 +1681,192 @@ async removeAiKey(provider: string) : Promise<Result<AiAccount, ErrorMessage>> {
  */
 async checkAiKey(provider: string) : Promise<AiKeyCheck> {
     return await TAURI_INVOKE("check_ai_key", { provider });
+},
+/**
+ * *Konten*: the account at GitHub the token in the keychain belongs to (`login`, `name`);
+ * `null` while signed out. An error if the token expired („Dein Zugang zu GitHub ist
+ * abgelaufen. Melde dich neu an.“) or GitHub cannot be reached.
+ */
+async githubAccount() : Promise<Result<GithubAccount | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_account") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Anmelden*: asks GitHub for the code the user types in on `verificationUri`
+ * (`userCode`); ask for [`github_sign_in_status`] after `interval` seconds. An error if
+ * GitHub cannot be reached or this build has no Client-ID.
+ */
+async startGithubSignIn() : Promise<Result<GithubSignIn, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_github_sign_in") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Asks GitHub once whether the user has confirmed the sign-in: `waiting` (ask again after
+ * `interval` seconds, longer after `slow_down`), `signedIn` with the `account` (the token
+ * lies in the keychain), or `failed` with a `message` (refused, expired, cancelled).
+ */
+async githubSignInStatus() : Promise<GithubSignInStatus> {
+    return await TAURI_INVOKE("github_sign_in_status");
+},
+/**
+ * *Abbrechen* in the dialog of the Device Flow (#409): forgets the sign-in that runs, so a
+ * confirmation on GitHub after it keeps no token.
+ */
+async cancelGithubSignIn() : Promise<void> {
+    await TAURI_INVOKE("cancel_github_sign_in");
+},
+/**
+ * *Abmelden* (#409): removes the GitHub token from the keychain of the operating system.
+ */
+async signOutOfGithub() : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sign_out_of_github") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Opens `address`, a page of GitHub (e.g. `https://github.com/login/device`), in the browser
+ * of the operating system. Any other address is refused.
+ */
+async openGithubPage(address: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_github_page", { address }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The repositories of the account (#410), its own and those it works in: `name` with the
+ * owner, the `address` to connect or clone, the `page` on GitHub, `private`. An error while
+ * signed out („Melde dich zuerst bei GitHub an.“), if the token expired or GitHub cannot be
+ * reached.
+ */
+async githubRepositories() : Promise<Result<GithubRepository[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_repositories") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Mit GitHub verbinden“ with a new repository (#410): creates the empty repository `name`
+ * under the account, private if `privateRepository`, makes it the Remote of the open
+ * project and pushes the current branch there. Answers with the Model Branches after it. An
+ * error, and nothing created, if the account has a repository of that name already.
+ */
+async connectNewGithubRepository(name: string, privateRepository: boolean) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("connect_new_github_repository", { name, privateRepository }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether the Remote of the open project lies on GitHub (#411): only then has the project
+ * issues, and the left side the tab *Issues*.
+ */
+async remoteOnGithub() : Promise<Result<boolean, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote_on_github") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The issues of the project's repository on GitHub read last (`githubIssues`) with
+ * the comments read since, cut anew into text and references against the open model,
+ * without asking GitHub; none before.
+ */
+async knownGithubIssues() : Promise<Result<GithubIssue[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("known_github_issues") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The issues read last (`knownGithubIssues`) whose title, text or comments read so far
+ * mention the component `id` of the open model, also under an ID it had before a merge
+ * renumbered it (#413): number, title and whether it is open, open ones first.
+ */
+async componentIssues(id: string) : Promise<Result<ComponentIssue[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("component_issues", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Neu laden* in the tab *Issues* (#411): reads the issues of the project's repository on
+ * GitHub, open and closed, newest first, each with its `title` and `body` cut into text and
+ * references (`component` with the `current` ID in the model, `null` if it is not in it;
+ * `issue` with its `number`), and keeps them in memory with the comments read before
+ * (`comments: null` for an issue whose comments were not read yet). An error without a Remote on GitHub, signed out, or if GitHub cannot be
+ * reached.
+ */
+async githubIssues() : Promise<Result<GithubIssue[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_issues") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Reads the comments of the issue `number`, oldest first, cut like its text, and keeps them
+ * with the issues in memory (#411).
+ */
+async githubIssueComments(number: number) : Promise<Result<GithubIssueComment[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_issue_comments", { number }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Anlegen* in the dialog *Neues Issue* (#412): opens an issue with `title` and `body` in the
+ * project's repository on GitHub and gives it back, cut like those of `githubIssues`; the
+ * list in memory is read anew. `#wall-001` in the text is a reference to the component. An
+ * error for an empty title, signed out, and with the message of GitHub if it refuses.
+ */
+async createGithubIssue(title: string, body: string) : Promise<Result<GithubIssue, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_github_issue", { title, body }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Als Issue anlegen* (#414): a new issue in the project's repository on GitHub from the
+ * Comment Thread `id` (title of its first entry, text with the entries and components), and
+ * the thread is linked to it: Undo Step „Mit Issue verknüpfen“. An error as for
+ * `createGithubIssue`.
+ */
+async createIssueFromComment(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_issue_from_comment", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 },
 /**
  * The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
@@ -2494,6 +2798,22 @@ export type AngleUnit = "deg"
  */
 export type AreaUnit = "m2"
 /**
+ * The Upstream of a Model Branch (#405), as of the last Fetch or Push.
+ */
+export type BranchUpstream = { 
+/**
+ * Name of the remote-tracking branch, e.g. `origin/main`.
+ */
+name: string; 
+/**
+ * How many commits of the branch the Remote does not have: ↑ at the branch button.
+ */
+ahead: number; 
+/**
+ * How many commits of the Remote the branch does not have: ↓ at the branch button.
+ */
+behind: number }
+/**
  * One edit of „Attribute ändern“, as the UI sends it.
  */
 export type CadAttributeEdit = 
@@ -2672,6 +2992,23 @@ key: string; author: string;
  */
 time: string; text: string }
 /**
+ * The issue a Comment Thread is linked to. The project keeps only its address; the title
+ * comes from the issues read from GitHub last.
+ */
+export type CommentIssue = { 
+/**
+ * Its number in the repository, `#12`: the end of the address.
+ */
+number: number; 
+/**
+ * Its page on GitHub.
+ */
+url: string; 
+/**
+ * Its title, if the list of issues read last has it; `null` before.
+ */
+title: string | null }
+/**
  * A Comment Thread of the open project: remarks attached to components.
  */
 export type CommentThread = { 
@@ -2688,6 +3025,10 @@ objectRefs: string[];
  * Whether it is marked as done („Erledigt“).
  */
 resolved: boolean; 
+/**
+ * The issue on GitHub it is linked to (#414); left out without a link.
+ */
+issue?: CommentIssue | null; 
 /**
  * Its entries by time, the first one first.
  */
@@ -2814,6 +3155,22 @@ aiAccess?: AiAccess;
  */
 quantities?: Partial<{ [key in string]: number }> | null }
 /**
+ * An issue that mentions a component (#413), as its row „Issues“ shows it.
+ */
+export type ComponentIssue = { 
+/**
+ * Its number in the repository, `#12`.
+ */
+number: number; 
+/**
+ * Its title as written.
+ */
+title: string; 
+/**
+ * Whether it is open; else it is closed.
+ */
+open: boolean }
+/**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */
 export type CornerMove = { 
@@ -2899,6 +3256,116 @@ entityId: string;
  */
 message: string }
 /**
+ * The account at GitHub, as *Konten* shows it.
+ */
+export type GithubAccount = { 
+/**
+ * The name the account signs in with, e.g. `octocat`.
+ */
+login: string; 
+/**
+ * The name of its owner, if the account gives one.
+ */
+name: string | null }
+/**
+ * An issue of the project's repository on GitHub, as the tab *Issues* shows it.
+ */
+export type GithubIssue = { 
+/**
+ * Its number in the repository, `#12`.
+ */
+number: number; title: IssueTextPart[]; 
+/**
+ * Its text; empty without one.
+ */
+body: IssueTextPart[]; 
+/**
+ * Whether it is open; else it is closed.
+ */
+open: boolean; 
+/**
+ * The login of the account that opened it.
+ */
+author: string; 
+/**
+ * The names of its labels.
+ */
+labels: string[]; 
+/**
+ * Its page on GitHub, for „Auf GitHub öffnen“.
+ */
+url: string; 
+/**
+ * Its comments, oldest first; `null` until they are read ([`github_issue_comments`]).
+ */
+comments: GithubIssueComment[] | null }
+/**
+ * A comment of an issue.
+ */
+export type GithubIssueComment = { 
+/**
+ * The login of the account that wrote it.
+ */
+author: string; body: IssueTextPart[] }
+/**
+ * A repository of the account at GitHub (#410), as „Mit GitHub verbinden“ and „Von GitHub
+ * öffnen“ list it.
+ */
+export type GithubRepository = { 
+/**
+ * Its name with the owner, e.g. `octocat/musterhaus`.
+ */
+name: string; 
+/**
+ * The address to connect the project with or to clone, e.g.
+ * `https://github.com/octocat/musterhaus.git`.
+ */
+address: string; 
+/**
+ * Its page on GitHub.
+ */
+page: string; 
+/**
+ * Whether only the account and those it invites see it.
+ */
+private: boolean }
+/**
+ * A sign-in that started: what the dialog of the Device Flow shows.
+ */
+export type GithubSignIn = { 
+/**
+ * The code the user types in on GitHub's page, e.g. `WDJB-MJHT`.
+ */
+userCode: string; 
+/**
+ * GitHub's page to type it in, e.g. `https://github.com/login/device`.
+ */
+verificationUri: string; 
+/**
+ * Seconds until the code expires.
+ */
+expiresIn: number; 
+/**
+ * Seconds to wait before the first [`github_sign_in_status`].
+ */
+interval: number }
+/**
+ * Where a sign-in stands after asking GitHub once ([`github_sign_in_status`]).
+ */
+export type GithubSignInStatus = 
+/**
+ * The user has not confirmed yet: ask again after `interval` seconds.
+ */
+{ state: "waiting"; interval: number } | 
+/**
+ * The user confirmed; the token lies in the keychain.
+ */
+{ state: "signedIn"; account: GithubAccount } | 
+/**
+ * The sign-in is over without a token; `message` says why.
+ */
+{ state: "failed"; message: string }
+/**
  * Whether a Hatch Pattern is a solid fill or made of line families.
  */
 export type HatchKind = 
@@ -2957,7 +3424,31 @@ time: number;
 /**
  * Names of the branches that point at this commit, sorted.
  */
-branches: string[] }
+branches: string[]; 
+/**
+ * Names of the remote-tracking branches that point at this commit, sorted, e.g.
+ * `origin/main` (#405); the history draws them apart from the local ones. Left out while
+ * there are none.
+ */
+remoteBranches?: string[] }
+/**
+ * A part of the title, the text or a comment of an issue; together they give the text
+ * again.
+ */
+export type IssueTextPart = 
+/**
+ * Plain text.
+ */
+{ kind: "text"; text: string } | 
+/**
+ * A reference to a component, `#<id>`: `current` is the ID of the component of the open
+ * model it names, `null` if the model has none („nicht im Modell“).
+ */
+{ kind: "component"; id: string; current: string | null } | 
+/**
+ * A reference to another issue of the repository, `#<number>`.
+ */
+{ kind: "issue"; number: number }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 /**
  * The unit of lengths: metres, centimetres or millimetres.
@@ -3278,7 +3769,18 @@ commitId: string | null;
 /**
  * Whether it is the current branch, the one the project folder shows.
  */
-current: boolean }
+current: boolean; 
+/**
+ * Its counterpart in the Remote with ahead and behind (#405); `None` without one, e.g.
+ * before the first Push, and then left out.
+ */
+upstream?: BranchUpstream | null; 
+/**
+ * Whether it exists only in the Remote (#407): no local branch of that name yet. The
+ * list of the branch button marks it; „Wechseln“ makes it a local branch with its
+ * Upstream. Left out for a local branch.
+ */
+remoteOnly?: boolean }
 /**
  * A Model Commit that was made.
  */
@@ -3858,6 +4360,18 @@ id: string;
  */
 name: string }
 /**
+ * The Remote of the open project.
+ */
+export type ProjectRemote = { 
+/**
+ * Its address, e.g. of a repository on GitHub or the path of a bare repository.
+ */
+address: string; 
+/**
+ * Its page on GitHub (#410), which the panel „Git“ links; none for an address elsewhere.
+ */
+page?: RemotePage | null }
+/**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).
  */
@@ -3953,6 +4467,25 @@ height: number }
  */
 export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
 /**
+ * What a Pull did (#406).
+ */
+export type PullOutcome = 
+/**
+ * The branch has every commit of its Upstream already; nothing changed. The Model
+ * Branches after the Fetch.
+ */
+{ kind: "upToDate"; branches: ModelBranch[] } | 
+/**
+ * The branch had no commit of its own: it moved forward to its Upstream, and the project
+ * was loaded again from there as after a switch of branch.
+ */
+{ kind: "fastForwarded"; project: ProjectState } | 
+/**
+ * Both the branch and its Upstream have commits of their own: the merge of the Upstream
+ * into the branch runs, as one started from the branches.
+ */
+{ kind: "merging"; merge: MergeState }
+/**
  * A recently used project.
  */
 export type RecentProject = { 
@@ -3969,6 +4502,18 @@ name: string;
  * `2026-10-18T09:30:00Z`.
  */
 lastOpened: string }
+/**
+ * The page of a repository on GitHub (#410).
+ */
+export type RemotePage = { 
+/**
+ * The name of the repository with its owner, e.g. `octocat/musterhaus`.
+ */
+name: string; 
+/**
+ * The address of the page, e.g. `https://github.com/octocat/musterhaus`.
+ */
+url: string }
 /**
  * Which components the scenes show.
  */

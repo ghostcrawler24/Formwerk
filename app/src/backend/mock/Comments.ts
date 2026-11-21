@@ -5,7 +5,7 @@
  * state of the project, so Rückgängig and the branches take them along.
  */
 
-import type { CommentEntry, CommentThread } from "../BackendClient";
+import type { CommentEntry, CommentIssue, CommentThread } from "../BackendClient";
 import type { JsonValue } from "../bindings";
 import {
   changedTo,
@@ -34,11 +34,12 @@ export function commentRecordPath(id: string): string {
   return `comments/${id}.json`;
 }
 
-/** The thread `thread` as the kernel compares its record (`references`, `resolved`, `entries`). */
+/** The thread `thread` as the kernel compares its record (`references`, `resolved`, `issue`, `entries`). */
 export function commentRecord(thread: CommentThread): JsonValue {
   return {
     references: { objectRefs: thread.objectRefs },
     resolved: thread.resolved,
+    ...(thread.issue == null ? {} : { issue: thread.issue.url }),
     entries: Object.fromEntries(
       thread.entries.map(({ key, author, time, text }) => [key, { author, time, text }]),
     ),
@@ -53,16 +54,30 @@ export function commentThreadOf(id: string, record: JsonValue): CommentThread {
   const fields = record as {
     references: { objectRefs: string[] };
     resolved: boolean;
+    issue?: string;
     entries: Record<string, { author: string; time: string; text: string }>;
   };
+  const issue = linkedIssue(fields.issue);
   return {
     id,
     objectRefs: fields.references.objectRefs,
     resolved: fields.resolved,
+    ...(issue === undefined ? {} : { issue }),
     entries: Object.entries(fields.entries)
       .map(([key, { author, time, text }]) => ({ key, author, time, text }))
       .sort(byTime),
   };
+}
+
+/**
+ * The issue the address `url` names (#414): its number is the end of the address, its title
+ * unknown until the list of issues says it; `undefined` without an address or a number.
+ */
+function linkedIssue(url: string | undefined): CommentIssue | undefined {
+  const number = Number(url?.split("/").pop());
+  return url === undefined || !Number.isInteger(number)
+    ? undefined
+    : { number, url, title: null };
 }
 
 /** Entries of a thread by time, then by key, like the kernel lists them. */
@@ -187,4 +202,53 @@ export function resolveComment(id: string, resolved: boolean): MockChange {
     }
     return withThread(state, found.others, { ...found.thread, resolved });
   };
+}
+
+/**
+ * „Mit Issue verknüpfen“ (`url` the address of the issue) and „Verknüpfung lösen“ (`null`) of
+ * the thread `id` (#414): the field `issue` of its record. An ID that is no thread is an
+ * invalid change, in the kernel's words.
+ */
+export function linkCommentToIssue(id: string, url: string | null): MockChange {
+  return (state) => {
+    const found = findThread(state, id);
+    if (!("thread" in found)) {
+      return found;
+    }
+    const { issue: _, ...thread } = found.thread;
+    const issue = url === null ? undefined : linkedIssue(url);
+    return withThread(state, found.others, issue === undefined ? thread : { ...thread, issue });
+  };
+}
+
+/** The length the title of an issue made of a thread is cut to, as in the core. */
+const TITLE_LENGTH = 80;
+
+/**
+ * Title and text of the issue *Als Issue anlegen* makes of `thread` (#414), word for word as
+ * the core does (`issues.rs`): the title is the first line of the first entry cut to 80
+ * characters, the text the entries with author and time (UTC), below the components as `#<id>`.
+ */
+export function issueText(thread: CommentThread): { title: string; body: string } {
+  const first =
+    thread.entries[0]?.text
+      .split("\n")
+      .find((line) => line.trim() !== "")
+      ?.trim() ?? "";
+  const characters = [...first];
+  const title =
+    characters.length > TITLE_LENGTH
+      ? `${characters
+          .slice(0, TITLE_LENGTH - 1)
+          .join("")
+          .trimEnd()}…`
+      : first;
+  const entries = thread.entries
+    .map(
+      (entry) =>
+        `**${entry.author}**, ${entry.time.replace("T", " ").replace(/Z$/, "")}:\n${entry.text}\n\n`,
+    )
+    .join("");
+  const components = thread.objectRefs.map((id) => `#${id}`).join(", ");
+  return { title, body: `${entries}Bauteile: ${components}` };
 }

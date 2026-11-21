@@ -38,6 +38,7 @@ name = "ai-http"
 version = "0.1.0"
 dependencies = [
  "ai-provider",
+ "http-transport",
  "reqwest",
  "serde_json",
 ]
@@ -123,6 +124,7 @@ dependencies = [
  "git2",
  "json-patch",
  "project-kernel",
+ "remote-host",
  "serde",
  "serde_json",
  "specta",
@@ -1067,6 +1069,8 @@ dependencies = [
  "application-orchestrator",
  "geometry-occt",
  "keyring",
+ "remote-github",
+ "remote-host",
  "serde",
  "specta",
  "specta-typescript",
@@ -1342,6 +1346,8 @@ dependencies = [
  "libc",
  "libgit2-sys",
  "log",
+ "openssl-probe 0.1.6",
+ "openssl-sys",
  "url",
 ]
 
@@ -1541,6 +1547,14 @@ dependencies = [
  "http",
  "http-body",
  "pin-project-lite",
+]
+
+[[package]]
+name = "http-transport"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
 ]
 
 [[package]]
@@ -2035,6 +2049,7 @@ dependencies = [
  "cc",
  "libc",
  "libz-sys",
+ "openssl-sys",
  "pkg-config",
 ]
 
@@ -2208,7 +2223,7 @@ dependencies = [
  "libc",
  "log",
  "openssl",
- "openssl-probe",
+ "openssl-probe 0.2.1",
  "openssl-sys",
  "schannel",
  "security-framework 3.7.0",
@@ -2556,6 +2571,12 @@ dependencies = [
  "quote",
  "syn 2.0.118",
 ]
+
+[[package]]
+name = "openssl-probe"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d05e27ee213611ffe7d6348b942e8f942b37114c00cc03cec254295a4a17852e"
 
 [[package]]
 name = "openssl-probe"
@@ -2954,6 +2975,19 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+
+[[package]]
+name = "remote-github"
+version = "0.1.0"
+dependencies = [
+ "http-transport",
+ "remote-host",
+ "serde_json",
+]
+
+[[package]]
+name = "remote-host"
+version = "0.1.0"
 
 [[package]]
 name = "reqwest"

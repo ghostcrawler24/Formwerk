@@ -470,6 +470,9 @@ function readOnly(field: InfoboxField, note: string): InfoboxField {
         override: undefined,
         options: field.options.map(({ value, label }) => ({ value, label })),
       };
+    case "links":
+      // Links change nothing.
+      return field;
   }
 }
 

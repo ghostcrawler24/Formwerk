@@ -25,6 +25,7 @@ import type {
   CompareScene,
   Note,
   ComponentEntry,
+  ComponentIssue,
   CornerMove,
   Criterion,
   ErrorMessage,
@@ -64,6 +65,14 @@ import type {
   WorkingChanges,
   HistoryCommit,
   ModelBranch,
+  ProjectRemote,
+  PullOutcome,
+  GithubAccount,
+  GithubIssue,
+  GithubIssueComment,
+  GithubSignIn,
+  GithubSignInStatus,
+  GithubRepository,
   SwitchChoice,
   MergeAnswer,
   MergeFix,
@@ -98,11 +107,14 @@ import {
   noChange,
   refusedWith,
   type MockChange,
+  type MockCommit,
   type MockFolder,
   type MockIdCounters,
   type MockProjectState,
 } from "./mock/MockProject";
 import { branchMissing } from "./mock/Branches";
+import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
+import { MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -123,6 +135,8 @@ import {
   AUTHOR_NAME_MISSING,
   commentThreads,
   createComment,
+  issueText,
+  linkCommentToIssue,
   replyToComment,
   resolveComment,
 } from "./mock/Comments";
@@ -235,6 +249,16 @@ export interface MockBackendState {
   attributes?: Partial<Record<CadAttributeKind, readonly MockAttributeEntry[]>>;
   /** The answers of the AI (#217), see {@link MockAi}; left out, there is no provider. */
   ai?: MockAiState;
+  /**
+   * The GitHub account (#409), see {@link MockGithub}; left out, there is no host, as in a
+   * build without the Client-ID.
+   */
+  github?: MockGithubState;
+  /**
+   * Whether the app is a debug build (`debugBuild`): only then does the panel Git offer the
+   * address field „Mit Remote verbinden“; left out, a debug build, as in every test so far.
+   */
+  debugBuild?: boolean;
 }
 
 /** Longest list of recently used projects, as in the core. */
@@ -242,6 +266,11 @@ const MAX_RECENT_PROJECTS = 10;
 
 /** The core's error for a call that needs an open project, without one. */
 const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
+
+/** The core's message for a new or cloned project in a folder that is not empty. */
+function folderNotEmpty(folder: string): string {
+  return `Der Ordner „${folder}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.`;
+}
 
 /**
  * The Undo Step of each operation on the slopes of a slab (#314) or on its slope dividers
@@ -317,6 +346,10 @@ export class MockBackendClient implements BackendClient {
   #project: MockProject | null = null;
   /** How many Model Commits the mock made, for their IDs. */
   #commitCount = 0;
+  /** The repositories projects connect with (#405), by their address. */
+  readonly #remotes = new Map<string, MockRemote<MockCommit>>();
+  /** Whether every Remote is out of reach, as without network (#405); see {@link setOffline}. */
+  #offline = false;
   /** The IDs given out, like `id-counters.json`; they outlast closing the project. */
   readonly #counters: MockIdCounters = {
     walls: new Map(),
@@ -332,6 +365,10 @@ export class MockBackendClient implements BackendClient {
   readonly #startAttributes: MockAttributes;
   /** The AI of the mock (#217). */
   readonly #ai: MockAi;
+  /** The GitHub account of the mock (#409). */
+  readonly #github: MockGithub;
+  /** Whether the mock answers as a debug build (see `MockBackendState.debugBuild`). */
+  readonly #debugBuild: boolean;
   /** The Zwischenablage of the open project (#325); `null` while empty. */
   #clipboard: MockClipboard | null = null;
 
@@ -345,6 +382,8 @@ export class MockBackendClient implements BackendClient {
     );
     this.#startAttributes = { ...MOCK_ATTRIBUTES, ...state.attributes };
     this.#ai = new MockAi(state.ai);
+    this.#github = new MockGithub(state.github);
+    this.#debugBuild = state.debugBuild ?? true;
   }
 
   recentProjects(): Promise<RecentProject[]> {
@@ -361,9 +400,7 @@ export class MockBackendClient implements BackendClient {
       return error(`Der Ordner „${folder}“ existiert nicht.`);
     }
     if ("project" in contents || contents.files.length > 0) {
-      return error(
-        `Der Ordner „${folder}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.`,
-      );
+      return error(folderNotEmpty(folder));
     }
     const project = newProject(folder);
     // Not committed yet: the first Model Commit of the user is the first commit.
@@ -845,6 +882,175 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
+  /**
+   * „Von GitHub öffnen“ (#407): clones the repository at `address` into `folder`, a folder
+   * without files, and opens the project on the standard branch (`main`, else the first one by
+   * name) as „Projekt öffnen“ does. Only a repository a project was connected with or pushed to
+   * is known; any other address cannot be reached. A repository without a commit holds no
+   * Formwerk project, and nothing changes then, as with a folder that is not empty.
+   */
+  cloneProject(address: string, folder: string): Promise<Result<ProjectState, ErrorMessage>> {
+    if (this.#offline) {
+      return error(REMOTE_UNREACHABLE);
+    }
+    const contents = this.#folders.get(folder);
+    if (contents !== undefined && ("project" in contents || contents.files.length > 0)) {
+      return error(folderNotEmpty(folder));
+    }
+    const expired = this.#github.remoteRefusal(address.trim());
+    if (expired !== null) {
+      return error(expired);
+    }
+    const repository = this.#remotes.get(address.trim());
+    if (repository === undefined) {
+      return error(REMOTE_UNREACHABLE);
+    }
+    const branch = repository.branches.has("main") ? "main" : [...repository.branches.keys()].sort()[0];
+    const tip = repository.commits.get(repository.branches.get(branch) ?? "");
+    if (tip === undefined) {
+      return error(`„${folder}“ ist kein Formwerk-Projekt: project.json und storeys.json fehlen.`);
+    }
+    const { state } = tip.commit;
+    const project = { ...state.project, folder };
+    this.#folders.set(folder, { project, workingChanges: false });
+    // Opened first, which makes it the most recent project; the commits give its state then.
+    void this.#open(project, state.attributes);
+    this.#project?.adoptClone(address.trim(), repository, branch);
+    return Promise.resolve({ status: "ok", data: this.#project?.answer() ?? project });
+  }
+
+  /**
+   * The Remote of the open project (#405), see {@link MockProject.remote}, with its page on
+   * GitHub (#410).
+   */
+  remote(): Promise<Result<ProjectRemote | null, ErrorMessage>> {
+    return this.#query((project) => {
+      const remote = project.remote();
+      const page = remote === null ? undefined : this.#github.page(remote.address);
+      return remote === null || page === undefined ? remote : { ...remote, page };
+    });
+  }
+
+  /**
+   * „Mit Remote verbinden“ (#405), see {@link MockProject.connectRemote}: every address the mock
+   * does not know yet is an empty repository.
+   */
+  connectRemote(address: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      if (this.#offline) {
+        return failure(REMOTE_UNREACHABLE);
+      }
+      const expired = this.#github.remoteRefusal(address.trim());
+      if (expired !== null) {
+        return failure(expired);
+      }
+      const repository = this.#remotes.get(address.trim()) ?? emptyRemote<MockCommit>();
+      const branches = project.connectRemote(address.trim(), repository);
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      this.#remotes.set(address.trim(), repository);
+      return branches;
+    });
+  }
+
+  /** Fetch (#405), see {@link MockProject.fetch}. */
+  fetchRemote(): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) =>
+      orFailure(this.#remoteRefusal(project) ?? project.fetch()),
+    );
+  }
+
+  /** Push (#405), see {@link MockProject.push}. */
+  pushRemote(): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => orFailure(this.#remoteRefusal(project) ?? project.push()));
+  }
+
+  /**
+   * Why the Remote of `project` cannot be reached now: without network, or on GitHub with a
+   * token GitHub no longer takes (Story 7); `null` if it can.
+   */
+  #remoteRefusal(project: MockProject): string | null {
+    return this.#offline
+      ? REMOTE_UNREACHABLE
+      : this.#github.remoteRefusal(project.remote()?.address ?? null);
+  }
+
+  /**
+   * Pull (#406), see {@link MockProject.pull}: like the core, `choice` commits or discards the
+   * Working Changes first, as on a switch of branch, and an open AI Change Set lapses on a
+   * fast-forward.
+   */
+  pullRemote(choice: SwitchChoice | null = null): Promise<Result<PullOutcome, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.pullRefusal();
+      if (refusal !== null) {
+        return failure(refusal);
+      }
+      if (choice !== null && project.hasWorkingChanges()) {
+        if (choice.kind === "discard") {
+          project.discardWorkingChanges();
+        } else {
+          const made = this.#commit(project, choice.title, choice.description);
+          if (typeof made === "string") {
+            return failure(made);
+          }
+        }
+      }
+      const unreachable = this.#remoteRefusal(project);
+      if (unreachable !== null && !project.hasWorkingChanges()) {
+        return failure(unreachable);
+      }
+      const pulled = project.pull();
+      if (typeof pulled === "string") {
+        return failure(pulled);
+      }
+      if (pulled.kind === "fastForwarded") {
+        this.#ai.discardSet();
+      }
+      return pulled;
+    });
+  }
+
+  /**
+   * For tests (#405): with `offline`, every Remote is out of reach, as without network, and
+   * Push, Fetch and „Verbinden“ answer „Keine Verbindung zu GitHub“.
+   */
+  setOffline(offline: boolean): void {
+    this.#offline = offline;
+  }
+
+  /**
+   * For tests (#405): a second computer pushes a Model Commit `title` by `author` to the branch
+   * `branch` of the repository at `address`, with the state of the commit before it; a Fetch
+   * of a project connected with it brings it. Returns the ID of the commit.
+   */
+  commitOnRemote(address: string, branch: string, title: string, author: string): string {
+    const repository = this.#remotes.get(address);
+    const tip = repository?.branches.get(branch);
+    const before = tip === undefined ? undefined : repository?.commits.get(tip);
+    if (repository === undefined || before === undefined) {
+      throw new Error(`„${address}“ has no branch „${branch}“ in the mock.`);
+    }
+    this.#commitCount += 1;
+    const id = this.#commitCount.toString(16).padStart(40, "0");
+    repository.commits.set(id, {
+      commit: { ...before.commit, id, parents: [before.commit.id] },
+      entry: {
+        ...before.entry,
+        id,
+        parents: [before.commit.id],
+        title,
+        description: "",
+        warnings: [],
+        author,
+        time: before.entry.time + 60,
+      },
+    });
+    repository.branches.set(branch, id);
+    return id;
+  }
+
   /** „In <aktuell> mergen“ (#363), see {@link MockProject.mergeStart}. */
   mergeStart(source: string): Promise<Result<MergeState, ErrorMessage>> {
     return this.#query((project) => orFailure(project.mergeStart(source)));
@@ -979,7 +1185,18 @@ export class MockBackendClient implements BackendClient {
 
   /** The Comment Threads of the open project (#383), see `mock/Comments.ts`. */
   commentThreads(): Promise<Result<CommentThread[], ErrorMessage>> {
-    return this.#query((project) => [...commentThreads(project.state)]);
+    return this.#query((project) =>
+      commentThreads(project.state).map((thread) => {
+        const issue = thread.issue ?? null;
+        const known =
+          issue === null
+            ? null
+            : this.#github.knownIssue(project.remote()?.address ?? null, issue.number);
+        return issue === null || known === null
+          ? thread
+          : { ...thread, issue: { ...issue, title: known.title } };
+      }),
+    );
   }
 
   /** The Notes of the open project (#384), see `mock/Notes.ts`. */
@@ -1049,6 +1266,64 @@ export class MockBackendClient implements BackendClient {
       resolveComment(id, resolved),
       resolved ? "Kommentar erledigen" : "Kommentar wieder öffnen",
       "Der Kommentar wurde nicht geändert",
+    );
+  }
+
+  /**
+   * „Mit Issue verknüpfen“ (#414), see {@link linkCommentToIssue}: the issue must be in the
+   * list read from GitHub last, as in the core.
+   */
+  linkCommentToIssue(id: string, number: number): Promise<Result<ChangeResult, ErrorMessage>> {
+    const known =
+      this.#project === null
+        ? null
+        : this.#github.knownIssue(this.#project.remote()?.address ?? null, number);
+    if (this.#project !== null && known === null) {
+      return error(`Das Issue #${number} steht nicht in der Liste von GitHub. Lade die Liste neu.`);
+    }
+    return this.#apply(
+      linkCommentToIssue(id, known?.url ?? null),
+      "Mit Issue verknüpfen",
+      "Die Verknüpfung wurde nicht geändert",
+    );
+  }
+
+  /** „Verknüpfung lösen“ (#414), see {@link linkCommentToIssue}. */
+  unlinkCommentFromIssue(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      linkCommentToIssue(id, null),
+      "Verknüpfung lösen",
+      "Die Verknüpfung wurde nicht geändert",
+    );
+  }
+
+  /**
+   * *Als Issue anlegen* (#414): a new issue on GitHub of the thread `id` (see
+   * {@link issueText}) and the link to it, as the core does.
+   */
+  async createIssueFromComment(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    const project = this.#project;
+    if (project === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const thread = commentThreads(project.state).find((other) => other.id === id);
+    if (thread === undefined) {
+      return error(`${id} ist kein Kommentar des Projekts.`);
+    }
+    const { title, body } = issueText(thread);
+    const created = this.#github.createIssue(
+      project.remote()?.address ?? null,
+      title,
+      body,
+      componentIds(project),
+    );
+    if (created.status === "error") {
+      return created;
+    }
+    return this.#apply(
+      linkCommentToIssue(id, created.data.url),
+      "Mit Issue verknüpfen",
+      "Die Verknüpfung wurde nicht geändert",
     );
   }
 
@@ -1487,6 +1762,125 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.check(provider));
   }
 
+  /** The GitHub account (#409): see {@link MockGithub}. */
+  githubAccount(): Promise<Result<GithubAccount | null, ErrorMessage>> {
+    return Promise.resolve(this.#github.account());
+  }
+
+  startGithubSignIn(): Promise<Result<GithubSignIn, ErrorMessage>> {
+    return Promise.resolve(this.#github.startSignIn());
+  }
+
+  githubSignInStatus(): Promise<GithubSignInStatus> {
+    return Promise.resolve(this.#github.signInStatus());
+  }
+
+  cancelGithubSignIn(): Promise<void> {
+    this.#github.cancelSignIn();
+    return Promise.resolve();
+  }
+
+  signOutOfGithub(): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#github.signOut());
+  }
+
+  openGithubPage(address: string): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#github.openPage(address));
+  }
+
+  /** The repositories of the GitHub account (#410), see {@link MockGithub}. */
+  githubRepositories(): Promise<Result<GithubRepository[], ErrorMessage>> {
+    return Promise.resolve(this.#github.repositories());
+  }
+
+  /**
+   * „Mit GitHub verbinden“ with a new repository (#410): created under the account, then
+   * connected as {@link connectRemote} does; nothing is created without an open project.
+   */
+  async connectNewGithubRepository(
+    name: string,
+    hidden: boolean,
+  ): Promise<Result<ModelBranch[], ErrorMessage>> {
+    if (this.#project === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const created = this.#github.createRepository(name, hidden);
+    if (created.status === "error") {
+      return created;
+    }
+    return this.connectRemote(created.data.address);
+  }
+
+  /** Whether the app is a debug build (#405): see `MockBackendState.debugBuild`. */
+  debugBuild(): Promise<boolean> {
+    return Promise.resolve(this.#debugBuild);
+  }
+
+  /** For tests (Story 7): GitHub no longer takes the token of the account. */
+  expireGithubToken(): void {
+    this.#github.expireToken();
+  }
+
+  /** For tests (#409): the pages of GitHub opened in the browser so far. */
+  openedGithubPages(): readonly string[] {
+    return [...this.#github.openedPages];
+  }
+
+  /** The issues of the project's repository on GitHub (#411): see {@link MockGithub}. */
+  remoteOnGithub(): Promise<Result<boolean, ErrorMessage>> {
+    return this.#query((project) => this.#github.onGithub(project.remote()?.address ?? null));
+  }
+
+  knownGithubIssues(): Promise<Result<GithubIssue[], ErrorMessage>> {
+    return this.#query((project) =>
+      this.#github.knownIssues(project.remote()?.address ?? null, componentIds(project)),
+    );
+  }
+
+  githubIssues(): Promise<Result<GithubIssue[], ErrorMessage>> {
+    return this.#query((project) =>
+      answerOrFailure(
+        this.#github.issues(project.remote()?.address ?? null, componentIds(project)),
+      ),
+    );
+  }
+
+  githubIssueComments(number: number): Promise<Result<GithubIssueComment[], ErrorMessage>> {
+    return this.#query((project) =>
+      answerOrFailure(
+        this.#github.issueComments(
+          project.remote()?.address ?? null,
+          number,
+          componentIds(project),
+        ),
+      ),
+    );
+  }
+
+  createGithubIssue(title: string, body: string): Promise<Result<GithubIssue, ErrorMessage>> {
+    return this.#query((project) =>
+      answerOrFailure(
+        this.#github.createIssue(
+          project.remote()?.address ?? null,
+          title,
+          body,
+          componentIds(project),
+        ),
+      ),
+    );
+  }
+
+  componentIssues(id: string): Promise<Result<ComponentIssue[], ErrorMessage>> {
+    return this.#query((project) =>
+      this.#github.componentIssues(project.remote()?.address ?? null, componentIds(project), id),
+    );
+  }
+
+  /** For tests (#411): someone opens `issue` in the repository at `address` on GitHub. */
+  openGithubIssue(address: string, issue: MockGithubIssue): void {
+    this.#github.openIssue(address, issue);
+  }
+
   /** The open AI Change Set (#223): see {@link MockAi}. */
   aiOpenSet(): Promise<AiOpenSet | null> {
     return Promise.resolve(this.#ai.openSet());
@@ -1712,6 +2106,18 @@ function objectParameters(
 }
 
 /** `answer`, or a failure with the core's message `answer`. */
+/** The IDs of the components of `project`, which references in issues name (#411). */
+function componentIds({ state, components }: MockProject): Set<string> {
+  return new Set(
+    mockComponentList(state.project, components, state.lockedForAi).map(({ id }) => id),
+  );
+}
+
+/** The data of `answer`, or its message as a failure. */
+function answerOrFailure<T>(answer: Result<T, ErrorMessage>): T | Failure {
+  return answer.status === "ok" ? answer.data : failure(answer.error.message);
+}
+
 function orFailure<T>(answer: T | string): T | Failure {
   return typeof answer === "string" ? failure(answer) : answer;
 }

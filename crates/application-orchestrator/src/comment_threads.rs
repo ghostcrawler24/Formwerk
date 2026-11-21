@@ -6,12 +6,24 @@
 use std::hash::BuildHasher;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use project_kernel::{CommentReply, CommentResolution, NewComment, NewCommentEntry, ProjectChange};
+use project_kernel::{
+    CommentIssueLink, CommentReply, CommentResolution, NewComment, NewCommentEntry, ProjectChange,
+};
 use serde::Serialize;
 
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::{ChangeResult, Orchestrator, OrchestratorError};
+
+/// Why a Comment Thread is not linked to the issue `number` (#414): the list read from GitHub
+/// last does not have it.
+fn issue_not_listed(number: u32) -> OrchestratorError {
+    OrchestratorError::Github {
+        message: format!(
+            "Das Issue #{number} steht nicht in der Liste von GitHub. Lade die Liste neu."
+        ),
+    }
+}
 
 /// A Comment Thread of the open project: remarks attached to components.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -24,8 +36,25 @@ pub struct CommentThread {
     pub object_refs: Vec<String>,
     /// Whether it is marked as done („Erledigt“).
     pub resolved: bool,
+    /// The issue on GitHub it is linked to (#414); left out without a link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub issue: Option<CommentIssue>,
     /// Its entries by time, the first one first.
     pub entries: Vec<CommentEntry>,
+}
+
+/// The issue a Comment Thread is linked to. The project keeps only its address; the title
+/// comes from the issues read from GitHub last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentIssue {
+    /// Its number in the repository, `#12`: the end of the address.
+    pub number: u32,
+    /// Its page on GitHub.
+    pub url: String,
+    /// Its title, if the list of issues read last has it; `null` before.
+    pub title: Option<String>,
 }
 
 /// One entry of a [`CommentThread`].
@@ -46,6 +75,13 @@ impl From<&project_kernel::CommentThread> for CommentThread {
             id: thread.id().to_string(),
             object_refs: thread.object_refs().to_vec(),
             resolved: thread.resolved(),
+            issue: thread.issue().and_then(|url| {
+                Some(CommentIssue {
+                    number: url.rsplit('/').next()?.parse().ok()?,
+                    url: url.to_string(),
+                    title: None,
+                })
+            }),
             entries: thread
                 .entries()
                 .iter()
@@ -64,13 +100,57 @@ impl Orchestrator {
     /// The Comment Threads of the open project, by ID. An error means there is no open
     /// project.
     pub fn comment_threads(&self) -> Result<Vec<CommentThread>, OrchestratorError> {
-        Ok(self
+        let mut threads = self
             .current_project()?
             .snapshot
             .comment_threads()
             .iter()
             .map(CommentThread::from)
-            .collect())
+            .collect::<Vec<_>>();
+        for issue in threads
+            .iter_mut()
+            .filter_map(|thread| thread.issue.as_mut())
+        {
+            issue.title = self.known_issue_title(issue.number);
+        }
+        Ok(threads)
+    }
+
+    /// „Mit Issue verknüpfen“ (#414): the thread `id` points at the issue `number` of the
+    /// list read from GitHub last ([`crate::github_issues`]), which gives its address; an
+    /// earlier link is replaced. Accepted, it is the Undo Step „Mit Issue verknüpfen“. An
+    /// error means as for [`Orchestrator::resolve_comment`], and a number that is not in the
+    /// list.
+    pub fn link_comment_to_issue(
+        &mut self,
+        id: &str,
+        number: u32,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let url = self
+            .known_issue_url(number)
+            .ok_or_else(|| issue_not_listed(number))?;
+        self.link_comment(id, Some(url))
+    }
+
+    /// „Verknüpfung lösen“ (#414): the thread `id` points at no issue any more; the issue on
+    /// GitHub stays as it is. Undo Step „Verknüpfung lösen“.
+    pub fn unlink_comment_from_issue(
+        &mut self,
+        id: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.link_comment(id, None)
+    }
+
+    /// The change of the link of the thread `id` to the address `issue`, or to none.
+    pub(crate) fn link_comment(
+        &mut self,
+        id: &str,
+        issue: Option<String>,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.apply(&ProjectChange::LinkCommentToIssue(CommentIssueLink {
+            id: id.to_string(),
+            issue,
+        }))
     }
 
     /// „Kommentar anlegen“: a new thread at the components `object_refs` with the first

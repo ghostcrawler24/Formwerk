@@ -1,8 +1,8 @@
 //! Replacements for the end-to-end test of the app (Seam D in ADR 0001): two environment
 //! variables replace the answer of the folder dialog and the user-local data folder, so the
 //! test needs no hand on the native dialog and leaves the user's „Zuletzt verwendet“
-//! alone; a third gives the app a fake AI provider that plays a script, and a fourth turns
-//! on the patch prototype of the AI.
+//! alone; a third gives the app a fake AI provider that plays a script, a fourth turns on
+//! the patch prototype of the AI, and a fifth replaces GitHub by a fake.
 //!
 //! - `FORMWERK_E2E_PICKED_FOLDER`: every folder dialog answers with this folder, without
 //!   showing itself (applied in [`crate::folder_dialog`]).
@@ -13,10 +13,13 @@
 //!   the app has no fake provider.
 //! - `FORMWERK_E2E_AI_PATCH`: set (e.g. to `1`), the AI also gets the tool `propose_patch`
 //!   of the patch prototype (#289), see `Orchestrator::set_ai_patch_prototype`.
+//! - `FORMWERK_E2E_GITHUB`: the path of a local bare repository; the app has a fake GitHub,
+//!   signed in, with this repository and its issue „#wall-001 zu dünn“ instead of the real
+//!   one (#416), see [`crate::fake_github`]. Without it, the app has the real GitHub.
 //!
 //! Only a debug build reads them. The app a user gets is a release build; it always asks
-//! with the native dialog, keeps its data in the app data folder, has no fake provider and
-//! no patch prototype, whatever the environment says.
+//! with the native dialog, keeps its data in the app data folder, has no fake provider, no
+//! patch prototype and the real GitHub, whatever the environment says.
 
 use std::env;
 use std::ffi::OsString;
@@ -30,6 +33,8 @@ const USER_DATA_FOLDER_VARIABLE: &str = "FORMWERK_E2E_USER_DATA_FOLDER";
 const AI_SCRIPT_VARIABLE: &str = "FORMWERK_E2E_AI_SCRIPT";
 /// The variable that turns on the patch prototype of the AI.
 const AI_PATCH_VARIABLE: &str = "FORMWERK_E2E_AI_PATCH";
+/// The variable with the bare repository of the fake GitHub.
+const GITHUB_VARIABLE: &str = "FORMWERK_E2E_GITHUB";
 
 /// The kind of build of a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,8 +55,8 @@ impl Build {
 }
 
 /// What replaces the folder dialog and the user-local data folder in this run of the app,
-/// the script of the fake AI provider and whether the patch prototype is on; nothing by
-/// default.
+/// the script of the fake AI provider, whether the patch prototype is on and the repository
+/// of the fake GitHub; nothing by default.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TestOverrides {
     /// The folder every folder dialog answers with, without asking; `None`: the native
@@ -63,6 +68,9 @@ pub struct TestOverrides {
     pub ai_script: Option<PathBuf>,
     /// Whether the AI has the patch prototype `propose_patch` (#289).
     pub ai_patch: bool,
+    /// The local bare repository of the fake GitHub the app then has (#416); `None`: the
+    /// real GitHub.
+    pub github_repository: Option<PathBuf>,
 }
 
 impl TestOverrides {
@@ -89,6 +97,7 @@ impl TestOverrides {
             user_data_folder: folder(USER_DATA_FOLDER_VARIABLE),
             ai_script: folder(AI_SCRIPT_VARIABLE),
             ai_patch: variable(AI_PATCH_VARIABLE).is_some_and(|value| !value.is_empty()),
+            github_repository: folder(GITHUB_VARIABLE),
         }
     }
 
@@ -115,6 +124,12 @@ impl TestOverrides {
         }
         if self.ai_patch {
             eprintln!("{AI_PATCH_VARIABLE}: the AI has the patch prototype propose_patch");
+        }
+        if let Some(repository) = &self.github_repository {
+            eprintln!(
+                "{GITHUB_VARIABLE}: a fake GitHub with the repository {}",
+                repository.display()
+            );
         }
     }
 }
