@@ -29,17 +29,41 @@ use crate::{MergeState, ModelBranch, Orchestrator, OrchestratorError, ProjectSta
 pub struct ProjectRemote {
     /// Its address, e.g. of a repository on GitHub or the path of a bare repository.
     pub address: String,
+    /// Its page on GitHub (#410), which the panel „Git“ links; none for an address elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub page: Option<RemotePage>,
+}
+
+/// The page of a repository on GitHub (#410).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemotePage {
+    /// The name of the repository with its owner, e.g. `octocat/musterhaus`.
+    pub name: String,
+    /// The address of the page, e.g. `https://github.com/octocat/musterhaus`.
+    pub url: String,
 }
 
 impl Orchestrator {
-    /// The Remote of the open project; `None` while it is connected with none.
+    /// The Remote of the open project, with its page if it lies at the host (#410); `None`
+    /// while it is connected with none.
     pub fn remote(&self) -> Result<Option<ProjectRemote>, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root();
+        let (host, _) = self.remote_host_and_store();
         Ok(self
             .version_control
             .remote_address(folder)
             .map_err(version_control_error)?
-            .map(|address| ProjectRemote { address }))
+            .map(|address| ProjectRemote {
+                page: host
+                    .and_then(|host| host.repository_page(&address))
+                    .map(|page| RemotePage {
+                        name: page.name,
+                        url: page.url,
+                    }),
+                address,
+            }))
     }
 }
 
@@ -206,33 +230,21 @@ pub enum PullOutcome {
 /// Working Changes block it as they block a merge, unless `choice` says what to do with them
 /// first, as on a switch of branch: Model Commit or „Verwerfen“; the files Formwerk writes
 /// itself block nothing (#402). Without an Upstream the branch has nothing to pull from. The
-/// Fetch runs outside the lock; if the project or its branch changed meanwhile, or Working
-/// Changes came up, nothing is pulled.
+/// Fetch runs outside the lock, to GitHub with the token of the account (#410); if the
+/// project or its branch changed meanwhile, or Working Changes came up, nothing is pulled.
 pub fn pull_remote(
     orchestrator: &Mutex<Orchestrator>,
     choice: Option<SwitchChoice>,
 ) -> Result<PullOutcome, OrchestratorError> {
-    let (folder, version_control, host, store, branch) = {
+    let (start, branch) = {
         let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
-        let folder = orchestrator
-            .current_project()?
-            .snapshot
-            .root()
-            .to_path_buf();
-        let version_control = Arc::clone(&orchestrator.version_control);
-        let (host, store) = orchestrator.remote_host_and_store();
-        let branch = current_branch(version_control.as_ref(), &folder)?;
-        orchestrator.pullable(&folder, &branch)?;
-        if orchestrator.settle_working_changes(&folder, choice)? {
+        let start = start_of(&orchestrator)?;
+        let branch = current_branch(start.version_control.as_ref(), &start.folder)?;
+        orchestrator.pullable(&start.folder, &branch)?;
+        if orchestrator.settle_working_changes(&start.folder, choice)? {
             return Err(pull_blocked());
         }
-        (folder, version_control, host, store, branch)
-    };
-    let start = RemoteStart {
-        folder,
-        version_control,
-        host,
-        store,
+        (start, branch)
     };
     let access = start.origin_access()?;
     start
@@ -358,7 +370,11 @@ impl RemoteStart {
 /// The folder of the open project, the version control, the host and the keychain, taken
 /// under the lock.
 fn remote_start(orchestrator: &Mutex<Orchestrator>) -> Result<RemoteStart, OrchestratorError> {
-    let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
+    start_of(&orchestrator.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// What a call to the Remote takes from `orchestrator`, which the caller has locked.
+fn start_of(orchestrator: &Orchestrator) -> Result<RemoteStart, OrchestratorError> {
     let folder = orchestrator
         .current_project()?
         .snapshot

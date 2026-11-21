@@ -8,3 +8,37 @@
   align-items: center;
   gap: 6px;
 }
+
+/* Die Repositorys des GitHub-Kontos mit Suche (#410). */
+.clone-repositories {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clone-repository-list {
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.clone-repository {
+  display: block;
+  width: 100%;
+  padding: 3px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clone-repository:hover,
+.clone-repository[aria-pressed="true"] {
+  background: var(--line);
+}

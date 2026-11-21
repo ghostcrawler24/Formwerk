@@ -1,8 +1,10 @@
 //! Commands of the GitHub account (#409) with logic of their own, written by hand: reading
 //! the account, starting the sign-in and asking for its status talk to GitHub outside the
 //! orchestrator's lock ([`github_account`], [`start_github_sign_in`],
-//! [`github_sign_in_status`], ADR 0008), and opening a page of GitHub hands it to the browser
-//! of the operating system. Like [`crate::commands`], they hold no logic worth testing: that
+//! [`github_sign_in_status`], ADR 0008), as do listing the repositories of the account and
+//! connecting the project with a new one (#410, [`github_repositories`],
+//! [`connect_new_github_repository`]); opening a page of GitHub hands it to the browser of the
+//! operating system. Like [`crate::commands`], they hold no logic worth testing: that
 //! lies at the orchestrator's seam (ADR 0001, Seam B).
 
 use std::process::Command;
@@ -10,7 +12,8 @@ use std::sync::Mutex;
 use std::thread;
 
 use application_orchestrator::{
-    ErrorMessage, GithubAccount, GithubSignIn, GithubSignInStatus, Orchestrator, OrchestratorError,
+    ErrorMessage, GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus, ModelBranch,
+    Orchestrator, OrchestratorError,
 };
 use tauri::{AppHandle, Manager};
 
@@ -68,6 +71,37 @@ pub fn open_github_page(address: String) -> Result<(), ErrorMessage> {
         .map_err(|error| ErrorMessage {
             message: format!("Der Browser ließ sich nicht öffnen: {error}"),
         })
+}
+
+/// The repositories of the account (#410), its own and those it works in: `name` with the
+/// owner, the `address` to connect or clone, the `page` on GitHub, `private`. An error while
+/// signed out („Melde dich zuerst bei GitHub an.“), if the token expired or GitHub cannot be
+/// reached.
+#[tauri::command]
+#[specta::specta]
+pub async fn github_repositories(app: AppHandle) -> Result<Vec<GithubRepository>, ErrorMessage> {
+    off_the_lock(app, application_orchestrator::github_repositories).await
+}
+
+/// „Mit GitHub verbinden“ with a new repository (#410): creates the empty repository `name`
+/// under the account, private if `privateRepository`, makes it the Remote of the open
+/// project and pushes the current branch there. Answers with the Model Branches after it. An
+/// error, and nothing created, if the account has a repository of that name already.
+#[tauri::command]
+#[specta::specta]
+pub async fn connect_new_github_repository(
+    app: AppHandle,
+    name: String,
+    private_repository: bool,
+) -> Result<Vec<ModelBranch>, ErrorMessage> {
+    off_the_lock(app, move |orchestrator| {
+        application_orchestrator::connect_new_github_repository(
+            orchestrator,
+            &name,
+            private_repository,
+        )
+    })
+    .await
 }
 
 /// The command that opens `address` in the standard browser.

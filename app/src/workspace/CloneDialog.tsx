@@ -1,8 +1,9 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
+import type { GithubRepository, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialog, useLayoutContract } from "../layout/contract";
+import { useGithubAccount } from "./GithubAccount";
 import "./CloneDialog.css";
 
 /** The id of the dialog „Von GitHub öffnen“ with the layout contract, and of its action. */
@@ -30,7 +31,9 @@ export function useCloneAction(onOpened: (project: ProjectState) => void): void 
 }
 
 /**
- * The dialog „Von GitHub öffnen“, registered as {@link CLONE_DIALOG}: the field „Adresse“ of
+ * The dialog „Von GitHub öffnen“, registered as {@link CLONE_DIALOG}. Signed in at GitHub, it
+ * lists the repositories of the account (#410) with a search field that filters them by name;
+ * a click on one takes its address. The field „Adresse“ of
  * the repository (a GitHub address or the path of a bare repository), „Ordner wählen…“ for the
  * new or empty folder the project is cloned into, and „Öffnen“, which is greyed out until
  * both are given. The core clones outside its lock, so the dialog says „Klonen läuft…“ and
@@ -49,6 +52,7 @@ export function CloneDialog({ onOpened }: { onOpened: (project: ProjectState) =>
   const [busy, setBusy] = useState(false);
   const addressId = useId();
   const folderId = useId();
+  const account = useGithubAccount();
 
   async function chooseFolder() {
     const chosen = await backend.pickFolder("Neuen oder leeren Ordner für das Projekt wählen");
@@ -79,6 +83,9 @@ export function CloneDialog({ onOpened }: { onOpened: (project: ProjectState) =>
 
   return (
     <form className="dialog-form clone-form" onSubmit={(event) => void confirm(event)}>
+      {account === null || account === undefined ? null : (
+        <RepositoryChoice chosen={address} onChoose={setAddress} />
+      )}
       <div className="field">
         <label className="field-label" htmlFor={addressId}>
           Adresse
@@ -130,5 +137,77 @@ export function CloneDialog({ onOpened }: { onOpened: (project: ProjectState) =>
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The repositories of the GitHub account (#410) in the dialog „Von GitHub öffnen“: the search
+ * field „Repositorys durchsuchen“ and the list „Repositorys“ of the names that contain what
+ * it holds, ignoring case; a click on one hands its address to `onChoose`, and the one at
+ * `chosen` is pressed. A message of the core (token expired, no connection) stands instead.
+ */
+function RepositoryChoice({
+  chosen,
+  onChoose,
+}: {
+  chosen: string;
+  onChoose: (address: string) => void;
+}) {
+  const backend = useBackend();
+  const [repositories, setRepositories] = useState<GithubRepository[] | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    void backend.githubRepositories().then((answer) => {
+      if (!current) {
+        return;
+      }
+      if (answer.status === "ok") {
+        setRepositories(answer.data);
+      } else {
+        setRefusal(answer.error.message);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend]);
+
+  if (refusal !== null) {
+    return <p className="dialog-refusal">{refusal}</p>;
+  }
+  const wanted = search.trim().toLowerCase();
+  const shown = (repositories ?? []).filter((repository) =>
+    repository.name.toLowerCase().includes(wanted),
+  );
+  return (
+    <div className="clone-repositories">
+      <input
+        className="field-input"
+        type="search"
+        aria-label="Repositorys durchsuchen"
+        placeholder="Repositorys durchsuchen"
+        spellCheck={false}
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      <ul className="clone-repository-list" aria-label="Repositorys">
+        {shown.map((repository) => (
+          <li key={repository.address}>
+            <button
+              type="button"
+              className="clone-repository"
+              aria-pressed={repository.address === chosen}
+              title={repository.private ? "Privat" : "Öffentlich"}
+              onClick={() => onChoose(repository.address)}
+            >
+              {repository.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -989,6 +989,8 @@ backend_commands! {
     fn sign_out_of_github() -> Result<(), ErrorMessage> => sign_out_of_github();
 
     use github_commands::open_github_page;
+    use github_commands::github_repositories;
+    use github_commands::connect_new_github_repository;
 
     /// The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
     /// entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)

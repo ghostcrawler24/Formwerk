@@ -8,6 +8,42 @@ import "./GithubAccount.css";
 /** The id of the dialog „Bei GitHub anmelden“ (#409) with the layout contract. */
 export const GITHUB_SIGN_IN_DIALOG = "github-sign-in";
 
+/** Who hears of a sign-in or sign-out (#410), see {@link useGithubAccount}. */
+const accountListeners = new Set<() => void>();
+
+/** Tells the listeners of {@link useGithubAccount} that the account changed. */
+function announceGithubAccount(): void {
+  accountListeners.forEach((listener) => listener());
+}
+
+/**
+ * The account at GitHub (#410), loaded from the core and anew after every sign-in or
+ * sign-out: `undefined` while it loads, `null` signed out or if it cannot be read (e.g. the
+ * token expired).
+ */
+export function useGithubAccount(): GithubAccount | null | undefined {
+  const backend = useBackend();
+  const [account, setAccount] = useState<GithubAccount | null | undefined>(undefined);
+  const [changes, setChanges] = useState(0);
+  useEffect(() => {
+    const changed = () => setChanges((count) => count + 1);
+    accountListeners.add(changed);
+    return () => void accountListeners.delete(changed);
+  }, []);
+  useEffect(() => {
+    let current = true;
+    void backend.githubAccount().then((answer) => {
+      if (current) {
+        setAccount(answer.status === "ok" ? answer.data : null);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, changes]);
+  return account;
+}
+
 /**
  * Registers the dialog „Bei GitHub anmelden“ as {@link GITHUB_SIGN_IN_DIALOG} while the calling
  * component is mounted; the function returned opens it for a sign-in the core started. It
@@ -68,6 +104,7 @@ export function GithubAccountGroup({ onSignIn }: { onSignIn: (signIn: GithubSign
     const answer = await backend.signOutOfGithub();
     if (answer.status === "ok") {
       setAccount(null);
+      announceGithubAccount();
     } else {
       setRefusal(answer.error.message);
     }
@@ -134,6 +171,7 @@ function GithubSignInDialog({ signIn, onDone }: { signIn?: GithubSignIn; onDone:
       if (status.state === "waiting") {
         timer = setTimeout(() => void ask(), status.interval * 1000);
       } else if (status.state === "signedIn") {
+        announceGithubAccount();
         done.current();
       } else {
         setFailure(status.message);

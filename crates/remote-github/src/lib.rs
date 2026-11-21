@@ -3,13 +3,19 @@
 //! no logic of its own beyond the translation; how long to wait between polls and where the
 //! token is kept, the orchestrator decides.
 //!
+//! The repositories of the account (#410) come in pages, the next one named in the header
+//! `Link` of the answer; a new one is created empty under the account.
+//!
 //! The sign-in is GitHub's OAuth Device Flow: no local server and no client secret, only the
 //! public Client-ID of Formwerk's OAuth App ([`BUILD_CLIENT_ID`]).
 
 use std::sync::Arc;
 
 use http_transport::{HttpRequest, HttpResponse, HttpTransport, Method, Transport, TransportError};
-use remote_host::{AccessToken, DeviceCode, HostAccount, HostError, RemoteHost, SignInPoll};
+use remote_host::{
+    AccessToken, DeviceCode, HostAccount, HostError, HostRepository, RemoteHost, RepositoryPage,
+    SignInPoll,
+};
 use serde_json::{Value, json};
 
 /// The Client-ID of Formwerk's OAuth App on GitHub, set when the app is built
@@ -71,20 +77,35 @@ impl GithubHost {
 
     /// Gets `path` from the REST API with `token`.
     fn get_api(&self, path: &str, token: &AccessToken) -> Result<Value, HostError> {
-        let url = format!("{API}{path}");
-        let authorization = format!("Bearer {}", token.expose());
-        let response = self.send(&HttpRequest {
-            method: Method::Get,
-            url: &url,
-            headers: &[
-                ("accept", "application/vnd.github+json"),
-                ("authorization", &authorization),
-                ("x-github-api-version", API_VERSION),
-                ("user-agent", "Formwerk"),
-            ],
-            body: None,
-        })?;
+        let response =
+            checked(self.call_api(Method::Get, &format!("{API}{path}"), token, None)?)?;
         json_of(&response)
+    }
+
+    /// Sends a request to `url` of the REST API with `token`; the answer, whatever its status.
+    fn call_api(
+        &self,
+        method: Method,
+        url: &str,
+        token: &AccessToken,
+        body: Option<&Value>,
+    ) -> Result<HttpResponse, HostError> {
+        let authorization = format!("Bearer {}", token.expose());
+        self.transport
+            .send(&HttpRequest {
+                method,
+                url,
+                headers: &[
+                    ("accept", "application/vnd.github+json"),
+                    ("authorization", &authorization),
+                    ("x-github-api-version", API_VERSION),
+                    ("user-agent", "Formwerk"),
+                ],
+                body,
+            })
+            .map_err(|error| HostError::Unreachable {
+                message: error.message,
+            })
     }
 
     /// Sends `request`; an answer with an error status is the kind of failure.
@@ -95,18 +116,7 @@ impl GithubHost {
             .map_err(|error| HostError::Unreachable {
                 message: error.message,
             })?;
-        match response.status {
-            200..=299 => Ok(response),
-            401 => Err(HostError::Unauthorized),
-            403 => Err(HostError::Forbidden {
-                message: message_of(&response),
-            }),
-            404 => Err(HostError::NotFound),
-            422 => Err(HostError::Rejected {
-                message: message_of(&response),
-            }),
-            status => Err(HostError::Server { status }),
-        }
+        checked(response)
     }
 }
 
@@ -168,6 +178,116 @@ impl RemoteHost for GithubHost {
             .strip_prefix(GITHUB)
             .is_some_and(|path| path.starts_with('/'))
             .then(|| GIT_USER.to_string())
+    }
+
+    // The repositories (#410): GitHub gives them in pages, the next one named in the header
+    // `Link`.
+    fn repositories(&self, token: &AccessToken) -> Result<Vec<HostRepository>, HostError> {
+        let mut repositories = Vec::new();
+        let mut next = Some(format!("{API}/user/repos?per_page=100&sort=updated"));
+        while let Some(url) = next {
+            let response = checked(self.call_api(Method::Get, &url, token, None)?)?;
+            let page = json_of(&response)?;
+            for repository in page.as_array().ok_or_else(|| HostError::Answer {
+                message: "die Liste der Repositorys fehlt".to_string(),
+            })? {
+                repositories.push(repository_of(repository)?);
+            }
+            // The token goes nowhere but to the API.
+            next = next_page(&response).filter(|next| next.starts_with(API));
+        }
+        Ok(repositories)
+    }
+
+    fn create_repository(
+        &self,
+        token: &AccessToken,
+        name: &str,
+        private: bool,
+    ) -> Result<HostRepository, HostError> {
+        let response = self.call_api(
+            Method::Post,
+            &format!("{API}/user/repos"),
+            token,
+            Some(&json!({ "name": name, "private": private, "auto_init": false })),
+        )?;
+        if response.status == 422 && names_field(&response, "name") {
+            return Err(HostError::NameTaken {
+                name: name.to_string(),
+            });
+        }
+        repository_of(&json_of(&checked(response)?)?)
+    }
+
+    fn repository_page(&self, address: &str) -> Option<RepositoryPage> {
+        let path = address.strip_prefix(GITHUB)?.strip_prefix('/')?;
+        let name = path
+            .strip_suffix(".git")
+            .unwrap_or(path)
+            .trim_end_matches('/');
+        (name.split('/').count() == 2 && !name.starts_with('/')).then(|| RepositoryPage {
+            name: name.to_string(),
+            url: format!("{GITHUB}/{name}"),
+        })
+    }
+}
+
+/// A repository as the REST API gives it.
+fn repository_of(answer: &Value) -> Result<HostRepository, HostError> {
+    Ok(HostRepository {
+        name: text(answer, "full_name")?,
+        address: text(answer, "clone_url")?,
+        page: text(answer, "html_url")?,
+        private: answer
+            .get("private")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| missing("private"))?,
+    })
+}
+
+/// The address of the next page in the header `Link` of `response`
+/// (`<…>; rel="next", <…>; rel="last"`); `None` on the last page.
+fn next_page(response: &HttpResponse) -> Option<String> {
+    response.header("link")?.split(',').find_map(|link| {
+        let (address, relations) = link.split_once(';')?;
+        relations
+            .split(';')
+            .any(|relation| relation.trim() == r#"rel="next""#)
+            .then(|| {
+                address
+                    .trim()
+                    .trim_start_matches('<')
+                    .trim_end_matches('>')
+                    .to_string()
+            })
+    })
+}
+
+/// Whether an error answer of the REST API names the field `field` among its errors.
+fn names_field(response: &HttpResponse, field: &str) -> bool {
+    serde_json::from_str::<Value>(&response.body)
+        .ok()
+        .and_then(|answer| answer.get("errors")?.as_array().cloned())
+        .is_some_and(|errors| {
+            errors
+                .iter()
+                .any(|error| error.get("field").and_then(Value::as_str) == Some(field))
+        })
+}
+
+/// `response` if its status is a success; else the kind of failure.
+fn checked(response: HttpResponse) -> Result<HttpResponse, HostError> {
+    match response.status {
+        200..=299 => Ok(response),
+        401 => Err(HostError::Unauthorized),
+        403 => Err(HostError::Forbidden {
+            message: message_of(&response),
+        }),
+        404 => Err(HostError::NotFound),
+        422 => Err(HostError::Rejected {
+            message: message_of(&response),
+        }),
+        status => Err(HostError::Server { status }),
     }
 }
 

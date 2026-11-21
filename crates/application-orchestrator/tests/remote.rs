@@ -42,7 +42,8 @@ fn connecting_with_an_empty_repository_sets_origin_and_pushes_the_current_branch
     assert_eq!(
         orchestrator.lock().unwrap().remote().unwrap(),
         Some(ProjectRemote {
-            address: address(&remote)
+            address: address(&remote),
+            page: None,
         })
     );
     assert_eq!(remote_commit(&remote, "main"), Some(commit));

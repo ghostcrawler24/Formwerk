@@ -9,8 +9,8 @@
 //! The Git protocol itself (Push, Fetch) is not here: it runs in the version control, which
 //! gets the token of the account as the password of its Remote ([`RemoteHost::git_user`]).
 //!
-//! It starts with the account (sign-in with the Device Flow, #409); the repositories of the
-//! account (#410) and their issues (#411, #412) follow as further methods.
+//! It starts with the account (sign-in with the Device Flow, #409) and the repositories of the
+//! account (#410); their issues (#411, #412) follow as further methods.
 
 use std::fmt;
 
@@ -38,6 +38,23 @@ pub trait RemoteHost: Send + Sync {
     /// the account as the password; `None` if the address does not lie at this host, so its
     /// token must not go there.
     fn git_user(&self, address: &str) -> Option<String>;
+
+    /// The repositories the account of `token` may see, its own and those it works in, all
+    /// of them (#410).
+    fn repositories(&self, token: &AccessToken) -> Result<Vec<HostRepository>, HostError>;
+
+    /// Creates the empty repository `name` under the account of `token`, private if `private`
+    /// (#410); [`HostError::NameTaken`] if the account has one of that name.
+    fn create_repository(
+        &self,
+        token: &AccessToken,
+        name: &str,
+        private: bool,
+    ) -> Result<HostRepository, HostError>;
+
+    /// The page of the repository at the address `address` on the host (#410); `None` if the
+    /// address does not lie at this host. Asks no network.
+    fn repository_page(&self, address: &str) -> Option<RepositoryPage>;
 }
 
 /// The start of a sign-in with the Device Flow.
@@ -101,6 +118,28 @@ pub struct HostAccount {
     pub name: Option<String>,
 }
 
+/// A repository at the host (#410).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostRepository {
+    /// Its name with the owner, e.g. `octocat/musterhaus`.
+    pub name: String,
+    /// The address Git clones and pushes it at, e.g. `https://github.com/octocat/musterhaus.git`.
+    pub address: String,
+    /// Its page on the host, e.g. `https://github.com/octocat/musterhaus`.
+    pub page: String,
+    /// Whether only the account and those it invites see it.
+    pub private: bool,
+}
+
+/// The page of a repository on the host, as the panel „Git“ links it (#410).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepositoryPage {
+    /// The name of the repository with the owner, e.g. `octocat/musterhaus`.
+    pub name: String,
+    /// The address of the page, e.g. `https://github.com/octocat/musterhaus`.
+    pub url: String,
+}
+
 /// Why a call to the host failed. `Display` is the message for the user, German like the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostError {
@@ -113,6 +152,8 @@ pub enum HostError {
     /// The host refused the request (HTTP 422, or an error of the Device Flow other than
     /// waiting); `message` as the host gives it.
     Rejected { message: String },
+    /// The account has a repository of the name `name` already (HTTP 422 on creating one).
+    NameTaken { name: String },
     /// The host failed with an error of its own (HTTP 5xx and other statuses).
     Server { status: u16 },
     /// No answer came, e.g. without network; `message` as the transport said it.
@@ -134,6 +175,10 @@ impl fmt::Display for HostError {
             Self::Rejected { message } => {
                 write!(formatter, "GitHub hat die Anfrage abgelehnt: {message}")
             }
+            Self::NameTaken { name } => write!(
+                formatter,
+                "Ein Repository „{name}“ gibt es unter deinem Konto schon. Wähle einen anderen Namen."
+            ),
             Self::Server { status } => write!(
                 formatter,
                 "GitHub antwortet mit einem Fehler (HTTP {status}). Versuche es später noch einmal."

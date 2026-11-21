@@ -561,6 +561,34 @@
   min-width: 0;
 }
 
+/* „Mit GitHub verbinden“ (#410): „Privat“ neben dem Namen, Meldung der Liste darunter. */
+.git-connect-check {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.git-connect-form + .git-connect-form {
+  margin-top: 6px;
+}
+
+.git-connect-refusal {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--danger);
+}
+
+/* Der Name des Repositorys auf GitHub als Link (#410). */
+.git-remote-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.git-remote-link:hover {
+  text-decoration: underline;
+}
+
 /* ↑/↓ of the current branch against its Upstream at the branch button (#405). */
 .git-branch-sync {
   font-size: 11px;

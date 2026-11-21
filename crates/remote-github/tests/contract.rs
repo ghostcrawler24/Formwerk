@@ -6,6 +6,8 @@
 //! - Device Flow: ask for a code; poll while it waits, after `slow_down`, when confirmed,
 //!   refused or expired.
 //! - The account of a token.
+//! - The repositories of the account, over all pages of the header `Link` (#410); creating
+//!   one, and a name the account has already.
 //! - HTTP 401, 403, 404, 422, 500 and no connection → the kind of failure.
 
 use std::collections::VecDeque;
@@ -15,7 +17,10 @@ use std::sync::{Arc, Mutex};
 
 use http_transport::{HttpReply, HttpRequest, HttpResponse, Method, Transport, TransportError};
 use remote_github::GithubHost;
-use remote_host::{AccessToken, DeviceCode, HostAccount, HostError, RemoteHost, SignInPoll};
+use remote_host::{
+    AccessToken, DeviceCode, HostAccount, HostError, HostRepository, RemoteHost, RepositoryPage,
+    SignInPoll,
+};
 use serde_json::{Value, json};
 
 /// The Client-ID of the tests' OAuth App.
@@ -335,4 +340,109 @@ fn git_signs_in_with_the_token_only_at_github() {
         None
     );
     assert_eq!(host.git_user("C:/Projekte/haus.git"), None);
+}
+
+#[test]
+fn the_repositories_of_the_account_are_read_over_every_page_github_links() {
+    let next = "https://api.github.com/user/repos?per_page=100&sort=updated&page=2";
+    let mut first = reply(200, "repos_page1.json");
+    first.headers.push((
+        "Link".to_string(),
+        format!(
+            r#"<{next}>; rel="next", <https://api.github.com/user/repos?per_page=100&sort=updated&page=2>; rel="last""#
+        ),
+    ));
+    let mut last = reply(200, "repos_page2.json");
+    last.headers.push((
+        "Link".to_string(),
+        r#"<https://api.github.com/user/repos?per_page=100&sort=updated&page=1>; rel="prev", <https://api.github.com/user/repos?per_page=100&sort=updated&page=1>; rel="first""#
+            .to_string(),
+    ));
+    let (host, transport) = github([Ok(first), Ok(last)]);
+
+    let repositories = host.repositories(&AccessToken::new("gho_test"));
+
+    assert_eq!(
+        repositories,
+        Ok(vec![
+            repository("octocat/musterhaus", true),
+            repository("octocat/anbau", false),
+            repository("architekten-bund/rathaus", true),
+        ])
+    );
+    let sent = transport.sent.lock().unwrap();
+    let urls: Vec<&str> = sent.iter().map(|sent| sent.url.as_str()).collect();
+    assert_eq!(
+        urls,
+        [
+            "https://api.github.com/user/repos?per_page=100&sort=updated",
+            next
+        ]
+    );
+    assert!(sent.iter().all(|sent| sent.method == Method::Get
+        && sent.header("authorization") == Some("Bearer gho_test")));
+}
+
+#[test]
+fn a_new_repository_is_created_under_the_account_private_as_asked() {
+    let (host, transport) = answering(201, "repo_created.json");
+
+    let created = host.create_repository(&AccessToken::new("gho_test"), "Musterhaus", true);
+
+    assert_eq!(created, Ok(repository("octocat/Musterhaus", true)));
+    let sent = only_request(&transport);
+    assert_eq!(sent.method, Method::Post);
+    assert_eq!(sent.url, "https://api.github.com/user/repos");
+    assert_eq!(sent.header("authorization"), Some("Bearer gho_test"));
+    assert_eq!(
+        sent.body,
+        Some(json!({ "name": "Musterhaus", "private": true, "auto_init": false }))
+    );
+}
+
+#[test]
+fn a_name_the_account_has_already_is_taken() {
+    let (host, _) = answering(422, "error_422_name_taken.json");
+
+    let created = host.create_repository(&AccessToken::new("gho_test"), "Musterhaus", true);
+
+    assert_eq!(
+        created,
+        Err(HostError::NameTaken {
+            name: "Musterhaus".to_string()
+        })
+    );
+    assert_eq!(
+        created.unwrap_err().to_string(),
+        "Ein Repository „Musterhaus“ gibt es unter deinem Konto schon. Wähle einen anderen Namen."
+    );
+}
+
+#[test]
+fn the_page_of_a_repository_on_github_is_named_by_owner_and_name() {
+    let (host, _) = github([]);
+
+    let page = |address: &str| host.repository_page(address);
+
+    let musterhaus = Some(RepositoryPage {
+        name: "octocat/musterhaus".to_string(),
+        url: "https://github.com/octocat/musterhaus".to_string(),
+    });
+    assert_eq!(
+        page("https://github.com/octocat/musterhaus.git"),
+        musterhaus
+    );
+    assert_eq!(page("https://github.com/octocat/musterhaus"), musterhaus);
+    assert_eq!(page("https://gitlab.com/octocat/musterhaus.git"), None);
+    assert_eq!(page("C:/Projekte/musterhaus.git"), None);
+}
+
+/// The repository `full_name` on GitHub as the fixtures give it.
+fn repository(full_name: &str, private: bool) -> HostRepository {
+    HostRepository {
+        name: full_name.to_string(),
+        address: format!("https://github.com/{full_name}.git"),
+        page: format!("https://github.com/{full_name}"),
+        private,
+    }
 }

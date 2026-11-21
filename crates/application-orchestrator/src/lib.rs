@@ -125,7 +125,8 @@ pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use github::{
-    GithubAccount, GithubSignIn, GithubSignInStatus, github_account, github_sign_in_status,
+    GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus,
+    connect_new_github_repository, github_account, github_repositories, github_sign_in_status,
     start_github_sign_in,
 };
 pub use merge::{
@@ -152,8 +153,8 @@ pub use project_settings::{
 };
 pub use recent_projects::RecentProject;
 pub use remote::{
-    ProjectRemote, PullOutcome, clone_project, connect_remote, fetch_remote, pull_remote,
-    push_remote,
+    ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
+    pull_remote, push_remote,
 };
 pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;

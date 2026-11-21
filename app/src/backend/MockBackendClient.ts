@@ -69,6 +69,7 @@ import type {
   GithubAccount,
   GithubSignIn,
   GithubSignInStatus,
+  GithubRepository,
   SwitchChoice,
   MergeAnswer,
   MergeFix,
@@ -900,9 +901,16 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve({ status: "ok", data: this.#project?.answer() ?? project });
   }
 
-  /** The Remote of the open project (#405), see {@link MockProject.remote}. */
+  /**
+   * The Remote of the open project (#405), see {@link MockProject.remote}, with its page on
+   * GitHub (#410).
+   */
   remote(): Promise<Result<ProjectRemote | null, ErrorMessage>> {
-    return this.#query((project) => project.remote());
+    return this.#query((project) => {
+      const remote = project.remote();
+      const page = remote === null ? undefined : this.#github.page(remote.address);
+      return remote === null || page === undefined ? remote : { ...remote, page };
+    });
   }
 
   /**
@@ -1674,6 +1682,29 @@ export class MockBackendClient implements BackendClient {
 
   openGithubPage(address: string): Promise<Result<null, ErrorMessage>> {
     return Promise.resolve(this.#github.openPage(address));
+  }
+
+  /** The repositories of the GitHub account (#410), see {@link MockGithub}. */
+  githubRepositories(): Promise<Result<GithubRepository[], ErrorMessage>> {
+    return Promise.resolve(this.#github.repositories());
+  }
+
+  /**
+   * „Mit GitHub verbinden“ with a new repository (#410): created under the account, then
+   * connected as {@link connectRemote} does; nothing is created without an open project.
+   */
+  async connectNewGithubRepository(
+    name: string,
+    hidden: boolean,
+  ): Promise<Result<ModelBranch[], ErrorMessage>> {
+    if (this.#project === null) {
+      return error(NO_OPEN_PROJECT);
+    }
+    const created = this.#github.createRepository(name, hidden);
+    if (created.status === "error") {
+      return created;
+    }
+    return this.connectRemote(created.data.address);
   }
 
   /** For tests (#409): the pages of GitHub opened in the browser so far. */

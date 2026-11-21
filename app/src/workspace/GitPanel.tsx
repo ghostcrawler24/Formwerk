@@ -9,6 +9,7 @@ import {
 
 import type {
   ErrorMessage,
+  GithubSignIn,
   MergeState,
   ModelBranch,
   ProjectRemote,
@@ -17,12 +18,13 @@ import type {
   SwitchChoice,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useDialogFor, useLayoutContract } from "../layout/contract";
+import { useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
 import { useStoredSize } from "../layout/storedSize";
 import { SymbolButton } from "../layout/SymbolButton";
 import { GitBranches, NEW_BRANCH_DIALOG, SwitchChangesDialog } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
 import { GitRemote } from "./GitRemote";
+import { GITHUB_SIGN_IN_DIALOG } from "./GithubAccount";
 import { GitWorkingChanges } from "./GitWorkingChanges";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 import type { SelectionTargets } from "./SelectionTarget";
@@ -80,7 +82,10 @@ type Exchange = keyof typeof EXCHANGES;
  * restart ({@link useStoredSize}).
  *
  * The Remote (#405) stands under the branch button ({@link GitRemote}): without one the
- * section „Mit Remote verbinden“, with one its address. The head of the history has the
+ * section „Mit Remote verbinden“, with one its address. Signed in at GitHub, the section „Mit
+ * GitHub verbinden“ (#410) creates a repository under the account or takes an empty one of
+ * its list; signed out, „Bei GitHub anmelden“ starts the sign-in in its dialog. A Remote on
+ * GitHub shows the name of the repository as a link to its page. The head of the history has the
  * icons „Fetch“ and „Push“ before „Aktualisieren“, greyed out with the reason without a
  * Remote. Connecting, Fetch and Push go to the Remote outside the lock of the core, so the
  * user goes on drawing; meanwhile both icons are greyed out, the one running turns, and a
@@ -151,6 +156,19 @@ export function GitPanel({
       await refresh();
     } else {
       setRefusal(result.error.message);
+    }
+  }
+
+  const openSignIn = useOpenDialog<GithubSignIn>(GITHUB_SIGN_IN_DIALOG);
+
+  /** „Bei GitHub anmelden“ (#410): the core starts the sign-in, its dialog shows the code. */
+  async function signIn() {
+    setRefusal(null);
+    const answer = await backend.startGithubSignIn();
+    if (answer.status === "ok") {
+      openSignIn(answer.data);
+    } else {
+      setRefusal(answer.error.message);
     }
   }
 
@@ -234,7 +252,12 @@ export function GitPanel({
       <GitRemote
         remote={remote}
         busy={running !== null}
+        projectName={project.name}
         onConnect={(address) => void exchange("connect", () => backend.connectRemote(address))}
+        onConnectNew={(name, hidden) =>
+          void exchange("connect", () => backend.connectNewGithubRepository(name, hidden))
+        }
+        onSignIn={() => void signIn()}
       />
       <div className="git-changes-part">
         <GitWorkingChanges project={project} targets={targets} />

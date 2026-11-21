@@ -1713,6 +1713,34 @@ async openGithubPage(address: string) : Promise<Result<null, ErrorMessage>> {
 }
 },
 /**
+ * The repositories of the account (#410), its own and those it works in: `name` with the
+ * owner, the `address` to connect or clone, the `page` on GitHub, `private`. An error while
+ * signed out („Melde dich zuerst bei GitHub an.“), if the token expired or GitHub cannot be
+ * reached.
+ */
+async githubRepositories() : Promise<Result<GithubRepository[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("github_repositories") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Mit GitHub verbinden“ with a new repository (#410): creates the empty repository `name`
+ * under the account, private if `privateRepository`, makes it the Remote of the open
+ * project and pushes the current branch there. Answers with the Model Branches after it. An
+ * error, and nothing created, if the account has a repository of that name already.
+ */
+async connectNewGithubRepository(name: string, privateRepository: boolean) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("connect_new_github_repository", { name, privateRepository }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The open AI Change Set of the project (Approval Mode, #223): the text of its order, its
  * entries not yet decided (`open` or `blocked`, each with `acceptable` and `dependsOn`)
  * and the `preview` of the open ones, the scenes after them with only the components they
@@ -3075,6 +3103,28 @@ login: string;
  */
 name: string | null }
 /**
+ * A repository of the account at GitHub (#410), as „Mit GitHub verbinden“ and „Von GitHub
+ * öffnen“ list it.
+ */
+export type GithubRepository = { 
+/**
+ * Its name with the owner, e.g. `octocat/musterhaus`.
+ */
+name: string; 
+/**
+ * The address to connect the project with or to clone, e.g.
+ * `https://github.com/octocat/musterhaus.git`.
+ */
+address: string; 
+/**
+ * Its page on GitHub.
+ */
+page: string; 
+/**
+ * Whether only the account and those it invites see it.
+ */
+private: boolean }
+/**
  * A sign-in that started: what the dialog of the Device Flow shows.
  */
 export type GithubSignIn = { 
@@ -4093,7 +4143,11 @@ export type ProjectRemote = {
 /**
  * Its address, e.g. of a repository on GitHub or the path of a bare repository.
  */
-address: string }
+address: string; 
+/**
+ * Its page on GitHub (#410), which the panel „Git“ links; none for an address elsewhere.
+ */
+page?: RemotePage | null }
 /**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).
@@ -4225,6 +4279,18 @@ name: string;
  * `2026-10-18T09:30:00Z`.
  */
 lastOpened: string }
+/**
+ * The page of a repository on GitHub (#410).
+ */
+export type RemotePage = { 
+/**
+ * The name of the repository with its owner, e.g. `octocat/musterhaus`.
+ */
+name: string; 
+/**
+ * The address of the page, e.g. `https://github.com/octocat/musterhaus`.
+ */
+url: string }
 /**
  * Which components the scenes show.
  */

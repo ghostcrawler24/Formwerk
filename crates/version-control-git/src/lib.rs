@@ -631,11 +631,14 @@ impl VersionControl for GitVersionControl {
             .fetch_options(fetch)
             .clone(address, folder)
             .map(drop)
-            .map_err(|error| match (error.code(), error.class()) {
-                (ErrorCode::NotFound, _) | (_, ErrorClass::Net | ErrorClass::Http) => {
-                    VersionControlError::RemoteUnreachable
-                }
-                _ => remote_failed(error),
+            // A refused access or permission (#410) first: libgit2 names it as an HTTP error.
+            .map_err(|error| {
+                refused(&error).unwrap_or_else(|| match (error.code(), error.class()) {
+                    (ErrorCode::NotFound, _) | (_, ErrorClass::Net | ErrorClass::Http) => {
+                        VersionControlError::RemoteUnreachable
+                    }
+                    _ => remote_failed(error),
+                })
             })
     }
 

@@ -1,5 +1,7 @@
 //! The GitHub account (#409): signing in with GitHub's Device Flow, the account as *Konten*
-//! shows it, signing out, and the access Push and Fetch take to an address on GitHub.
+//! shows it, signing out, and the access Push and Fetch take to an address on GitHub. The
+//! repositories of the account (#410): listing them, and connecting the project with a new
+//! one.
 //!
 //! The host ([`RemoteHost`], GitHub in the app, a fake in tests) talks over the network, so
 //! the calls to it run as free functions over the orchestrator's mutex, like an AI order
@@ -11,11 +13,11 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{ApiKey, SecretStore};
-use remote_host::{AccessToken, HostAccount, RemoteHost, SignInPoll};
+use remote_host::{AccessToken, HostAccount, HostRepository, RemoteHost, SignInPoll};
 use serde::Serialize;
 use version_control::RemoteAccess;
 
-use crate::{Orchestrator, OrchestratorError};
+use crate::{ModelBranch, Orchestrator, OrchestratorError, connect_remote};
 
 /// The entry of the token in the [`SecretStore`].
 const KEYCHAIN_ENTRY: &str = "github";
@@ -148,12 +150,11 @@ pub fn github_account(
 pub fn start_github_sign_in(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<GithubSignIn, OrchestratorError> {
-    let host = lock(orchestrator).github.host.clone().ok_or_else(|| {
-        github_error(
-            "Die Anmeldung bei GitHub ist in dieser Version von Formwerk nicht eingerichtet."
-                .to_string(),
-        )
-    })?;
+    let host = lock(orchestrator)
+        .github
+        .host
+        .clone()
+        .ok_or_else(not_set_up)?;
     let code = host
         .start_sign_in()
         .map_err(|error| github_error(error.to_string()))?;
@@ -241,6 +242,74 @@ pub fn github_sign_in_status(orchestrator: &Mutex<Orchestrator>) -> GithubSignIn
     GithubSignInStatus::SignedIn { account }
 }
 
+/// A repository of the account at GitHub (#410), as „Mit GitHub verbinden“ and „Von GitHub
+/// öffnen“ list it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubRepository {
+    /// Its name with the owner, e.g. `octocat/musterhaus`.
+    pub name: String,
+    /// The address to connect the project with or to clone, e.g.
+    /// `https://github.com/octocat/musterhaus.git`.
+    pub address: String,
+    /// Its page on GitHub.
+    pub page: String,
+    /// Whether only the account and those it invites see it.
+    pub private: bool,
+}
+
+/// The repositories of the account (#410), its own and those it works in. An error while
+/// signed out, if the token expired or GitHub cannot be reached.
+pub fn github_repositories(
+    orchestrator: &Mutex<Orchestrator>,
+) -> Result<Vec<GithubRepository>, OrchestratorError> {
+    let (host, token) = signed_in(orchestrator)?;
+    Ok(host
+        .repositories(&token)
+        .map_err(|error| github_error(error.to_string()))?
+        .into_iter()
+        .map(github_repository_of)
+        .collect())
+}
+
+/// „Mit GitHub verbinden“ with a new repository (#410): creates the empty repository `name`
+/// under the account, private if `private`, and connects the open project with it like
+/// [`connect_remote`], which pushes the current branch. An error, and nothing created,
+/// without an open project or while signed out; and if the account has a repository of that
+/// name already. Answers with the Model Branches after it.
+pub fn connect_new_github_repository(
+    orchestrator: &Mutex<Orchestrator>,
+    name: &str,
+    private: bool,
+) -> Result<Vec<ModelBranch>, OrchestratorError> {
+    lock(orchestrator).current_project()?;
+    let (host, token) = signed_in(orchestrator)?;
+    let repository = host
+        .create_repository(&token, name.trim(), private)
+        .map_err(|error| github_error(error.to_string()))?;
+    connect_remote(orchestrator, &repository.address)
+}
+
+/// The host and the token of the account, for a call to the host; an error without either.
+fn signed_in(
+    orchestrator: &Mutex<Orchestrator>,
+) -> Result<(Arc<dyn RemoteHost>, AccessToken), OrchestratorError> {
+    let (host, store) = lock(orchestrator).remote_host_and_store();
+    let host = host.ok_or_else(not_set_up)?;
+    let token = read_token(store.as_ref())?
+        .ok_or_else(|| github_error("Melde dich zuerst bei GitHub an.".to_string()))?;
+    Ok((host, token))
+}
+
+fn github_repository_of(repository: HostRepository) -> GithubRepository {
+    GithubRepository {
+        name: repository.name,
+        address: repository.address,
+        page: repository.page,
+        private: repository.private,
+    }
+}
+
 /// What Push and Fetch hand to the Remote at `address`: the token of the account as the
 /// password if the address lies at the host, else nothing, so the token goes nowhere else.
 pub(crate) fn remote_access(
@@ -285,6 +354,14 @@ fn failed(message: &str) -> GithubSignInStatus {
     GithubSignInStatus::Failed {
         message: message.to_string(),
     }
+}
+
+/// Without a host, as in a build without the Client-ID of Formwerk's OAuth App.
+fn not_set_up() -> OrchestratorError {
+    github_error(
+        "Die Anmeldung bei GitHub ist in dieser Version von Formwerk nicht eingerichtet."
+            .to_string(),
+    )
 }
 
 fn github_error(message: String) -> OrchestratorError {

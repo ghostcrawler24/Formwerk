@@ -3,12 +3,17 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::{AccessToken, DeviceCode, HostAccount, HostError, RemoteHost, SignInPoll};
+use crate::{
+    AccessToken, DeviceCode, HostAccount, HostError, HostRepository, RemoteHost, RepositoryPage,
+    SignInPoll,
+};
 
 /// A [`RemoteHost`] without network. The sign-in hands out the code `WDJB-MJHT` with an
 /// interval of 5 seconds and answers the polls in the order given, then
 /// [`SignInPoll::Pending`]; an account is known by its token, any other token is
 /// [`HostError::Unauthorized`]. Git signs in as `x-access-token` at the addresses it serves.
+/// The repositories are those given and those created, for every account; a new one lies at
+/// `https://github.com/<login>/<name>.git` unless a test gives another place.
 pub struct FakeRemoteHost {
     state: Mutex<FakeState>,
 }
@@ -25,6 +30,8 @@ struct FakeState {
     failure: Option<HostError>,
     on_poll: Option<Arc<PollHook>>,
     polled: usize,
+    repositories: Vec<HostRepository>,
+    repository_place: Option<String>,
 }
 
 impl FakeRemoteHost {
@@ -44,6 +51,8 @@ impl FakeRemoteHost {
                 failure: None,
                 on_poll: None,
                 polled: 0,
+                repositories: Vec::new(),
+                repository_place: None,
             }),
         }
     }
@@ -76,6 +85,19 @@ impl FakeRemoteHost {
     /// `hook` runs during every poll, before the answer.
     pub fn on_poll(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
         self.state().on_poll = Some(Arc::new(Box::new(hook)));
+        self
+    }
+
+    /// The account has `repository` (#410).
+    pub fn with_repository(self, repository: HostRepository) -> Self {
+        self.state().repositories.push(repository);
+        self
+    }
+
+    /// A repository created from now on lies at `<place><name>.git`, e.g. in a folder of
+    /// bare repositories a test made (#410).
+    pub fn creating_repositories_at(self, place: &str) -> Self {
+        self.state().repository_place = Some(place.to_string());
         self
     }
 
@@ -140,5 +162,53 @@ impl RemoteHost for FakeRemoteHost {
             .as_ref()
             .filter(|prefix| address.starts_with(prefix.as_str()))
             .map(|_| "x-access-token".to_string())
+    }
+
+    fn repositories(&self, token: &AccessToken) -> Result<Vec<HostRepository>, HostError> {
+        self.account(token)?;
+        Ok(self.state().repositories.clone())
+    }
+
+    fn create_repository(
+        &self,
+        token: &AccessToken,
+        name: &str,
+        private: bool,
+    ) -> Result<HostRepository, HostError> {
+        let login = self.account(token)?.login;
+        let mut state = self.state();
+        let full_name = format!("{login}/{name}");
+        if state
+            .repositories
+            .iter()
+            .any(|known| known.name == full_name)
+        {
+            return Err(HostError::NameTaken {
+                name: name.to_string(),
+            });
+        }
+        let place = state
+            .repository_place
+            .clone()
+            .unwrap_or_else(|| format!("https://github.com/{login}/"));
+        let repository = HostRepository {
+            name: full_name.clone(),
+            address: format!("{place}{name}.git"),
+            page: format!("https://github.com/{full_name}"),
+            private,
+        };
+        state.repositories.push(repository.clone());
+        Ok(repository)
+    }
+
+    fn repository_page(&self, address: &str) -> Option<RepositoryPage> {
+        self.state()
+            .repositories
+            .iter()
+            .find(|repository| repository.address == address)
+            .map(|repository| RepositoryPage {
+                name: repository.name.clone(),
+                url: repository.page.clone(),
+            })
     }
 }

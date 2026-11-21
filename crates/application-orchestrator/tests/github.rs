@@ -1,22 +1,30 @@
 //! The GitHub account (#409), at Seam B (ADR 0001): the sign-in with the Device Flow against
 //! the fake of `remote-host`, the token in a `MemorySecretStore` in place of the keychain,
-//! signing out; and Push and Fetch to an address of the host with that token. The calls run
+//! signing out; Push, Fetch, Pull and cloning to an address of the host with that token; and
+//! the repositories of the account (#410): listing them, connecting the project with a new one
+//! or with an empty one of the list, its page on the host. The calls run
 //! as free functions over the orchestrator's mutex and ask the host outside its lock
 //! (ADR 0008). The Remote over HTTP is a small server on `127.0.0.1` that refuses every
-//! access and keeps what it got (no network).
+//! access and keeps what it got (no network); the repositories of the fake lie in local bare
+//! repositories.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use ai_provider::{ApiKey, MemorySecretStore, SecretStore};
 use application_orchestrator::{
-    GithubAccount, GithubSignIn, GithubSignInStatus, Orchestrator, fetch_remote, github_account,
-    github_sign_in_status, push_remote, start_github_sign_in,
+    GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus, Orchestrator, ProjectRemote,
+    RemotePage, clone_project, connect_new_github_repository, connect_remote, fetch_remote,
+    github_account, github_repositories, github_sign_in_status, pull_remote, push_remote,
+    start_github_sign_in,
 };
-use git2::Repository;
-use remote_host::{AccessToken, FakeRemoteHost, HostAccount, HostError, SignInPoll};
+use git2::{BranchType, Repository, RepositoryInitOptions, Signature};
+use remote_host::{
+    AccessToken, FakeRemoteHost, HostAccount, HostError, HostRepository, SignInPoll,
+};
 
 mod support;
 use support::{
@@ -253,6 +261,211 @@ fn the_token_goes_to_no_address_of_another_host() {
     assert_eq!(server.authorizations(), Vec::<String>::new());
 }
 
+#[test]
+fn pull_and_cloning_from_the_host_go_with_the_token() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let server = RefusingServer::start();
+    let host = FakeRemoteHost::new().serving(&server.prefix());
+    let (orchestrator, store) = with_host(&user_data, host);
+    store.write("github", &ApiKey::new(TOKEN)).unwrap();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    committed_project_with_a_wall(&orchestrator, &folder, &server.address());
+    track_origin_main(&folder);
+    let second = ProjectFixture::empty_folder("Zweiter Rechner");
+
+    let pulled = pull_remote(&orchestrator, None).map_err(|error| error.to_string());
+    let pulls = server.authorizations().len();
+    let cloned = clone_project(&orchestrator, &server.address(), second.path())
+        .map_err(|error| error.to_string());
+
+    let expired = "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.".to_string();
+    assert_eq!(pulled.map(|_| ()), Err(expired.clone()));
+    assert_eq!(cloned.map(|_| ()), Err(expired));
+    let token = "Basic eC1hY2Nlc3MtdG9rZW46Z2hvX3Rlc3QtdG9rZW4=".to_string();
+    let authorizations = server.authorizations();
+    assert!(
+        authorizations[..pulls].contains(&token) && authorizations[pulls..].contains(&token),
+        "the token should have gone along with both: {authorizations:?}"
+    );
+}
+
+#[test]
+fn the_repositories_of_the_account_are_listed() {
+    let user_data = UserDataFolder::new();
+    let host = FakeRemoteHost::new()
+        .with_account(TOKEN, octocat())
+        .with_repository(host_repository(
+            "octocat/musterhaus",
+            "https://github.com/octocat/musterhaus.git",
+        ))
+        .with_repository(host_repository(
+            "architekten-bund/rathaus",
+            "https://github.com/architekten-bund/rathaus.git",
+        ));
+    let (orchestrator, store) = with_host(&user_data, host);
+    store.write("github", &ApiKey::new(TOKEN)).unwrap();
+
+    let repositories = github_repositories(&orchestrator);
+
+    assert_eq!(
+        repositories,
+        Ok(vec![
+            GithubRepository {
+                name: "octocat/musterhaus".to_string(),
+                address: "https://github.com/octocat/musterhaus.git".to_string(),
+                page: "https://github.com/octocat/musterhaus".to_string(),
+                private: true,
+            },
+            GithubRepository {
+                name: "architekten-bund/rathaus".to_string(),
+                address: "https://github.com/architekten-bund/rathaus.git".to_string(),
+                page: "https://github.com/architekten-bund/rathaus".to_string(),
+                private: true,
+            },
+        ])
+    );
+}
+
+#[test]
+fn without_a_token_the_repositories_need_the_sign_in() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _) = with_host(&user_data, FakeRemoteHost::new());
+
+    let repositories = github_repositories(&orchestrator);
+
+    assert_eq!(
+        repositories.map_err(|error| error.to_string()),
+        Err("Melde dich zuerst bei GitHub an.".to_string())
+    );
+}
+
+#[test]
+fn a_new_repository_is_created_under_the_account_and_the_project_connected_and_pushed() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let place = ProjectFixture::empty_folder("github");
+    let musterhaus = bare_repository(&place, "Musterhaus.git");
+    let host = FakeRemoteHost::new()
+        .with_account(TOKEN, octocat())
+        .creating_repositories_at(&format!("{}/", address_of(place.path())));
+    let (orchestrator, store) = with_host(&user_data, host);
+    store.write("github", &ApiKey::new(TOKEN)).unwrap();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    committed_project(&orchestrator, &folder);
+
+    let branches = connect_new_github_repository(&orchestrator, "Musterhaus", true).unwrap();
+
+    let address = format!("{}/Musterhaus.git", address_of(place.path()));
+    let created = github_repositories(&orchestrator).unwrap();
+    assert_eq!(
+        created
+            .iter()
+            .map(|repository| (
+                repository.name.as_str(),
+                repository.address.as_str(),
+                repository.private
+            ))
+            .collect::<Vec<_>>(),
+        [("octocat/Musterhaus", address.as_str(), true)]
+    );
+    assert_eq!(
+        orchestrator.lock().unwrap().remote(),
+        Ok(Some(ProjectRemote {
+            address: address.clone(),
+            page: Some(RemotePage {
+                name: "octocat/Musterhaus".to_string(),
+                url: "https://github.com/octocat/Musterhaus".to_string(),
+            }),
+        }))
+    );
+    let main = branches
+        .iter()
+        .find(|branch| branch.name == "main")
+        .unwrap();
+    assert_eq!(
+        main.upstream
+            .as_ref()
+            .map(|upstream| upstream.name.as_str()),
+        Some("origin/main")
+    );
+    let remote = Repository::open_bare(&musterhaus).unwrap();
+    assert_eq!(
+        remote
+            .find_reference("refs/heads/main")
+            .unwrap()
+            .target()
+            .map(|id| id.to_string()),
+        main.commit_id
+    );
+}
+
+#[test]
+fn a_name_the_account_has_already_is_refused_and_nothing_is_connected() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let host = FakeRemoteHost::new()
+        .with_account(TOKEN, octocat())
+        .with_repository(host_repository(
+            "octocat/Musterhaus",
+            "https://github.com/octocat/Musterhaus.git",
+        ));
+    let (orchestrator, store) = with_host(&user_data, host);
+    store.write("github", &ApiKey::new(TOKEN)).unwrap();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    committed_project(&orchestrator, &folder);
+
+    let connected = connect_new_github_repository(&orchestrator, "Musterhaus", true);
+
+    assert_eq!(
+        connected.map_err(|error| error.to_string()),
+        Err(
+            "Ein Repository „Musterhaus“ gibt es unter deinem Konto schon. Wähle einen anderen Namen."
+                .to_string()
+        )
+    );
+    assert_eq!(orchestrator.lock().unwrap().remote(), Ok(None));
+}
+
+#[test]
+fn an_empty_repository_of_the_list_is_connected_and_one_with_commits_refused() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let place = ProjectFixture::empty_folder("github");
+    let empty = bare_repository(&place, "leer.git");
+    let full = bare_repository(&place, "voll.git");
+    commit_a_readme(&full);
+    let (empty, full) = (address_of(&empty), address_of(&full));
+    let host = FakeRemoteHost::new()
+        .with_account(TOKEN, octocat())
+        .with_repository(host_repository("octocat/voll", &full))
+        .with_repository(host_repository("octocat/leer", &empty));
+    let (orchestrator, store) = with_host(&user_data, host);
+    store.write("github", &ApiKey::new(TOKEN)).unwrap();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    committed_project(&orchestrator, &folder);
+    let listed = github_repositories(&orchestrator).unwrap();
+
+    let refused =
+        connect_remote(&orchestrator, &listed[0].address).map_err(|error| error.to_string());
+    let connected = connect_remote(&orchestrator, &listed[1].address);
+
+    assert_eq!(
+        refused,
+        Err("Das Repository ist nicht leer. Wähle ein leeres oder lege ein neues an.".to_string())
+    );
+    assert!(connected.is_ok(), "{connected:?}");
+    assert_eq!(
+        orchestrator
+            .lock()
+            .unwrap()
+            .remote()
+            .unwrap()
+            .map(|remote| remote.address),
+        Some(empty)
+    );
+}
+
 /// An orchestrator with the host `host` and a keychain in memory, which is returned as well.
 fn with_host(
     user_data: &UserDataFolder,
@@ -285,6 +498,82 @@ fn committed_project_with_a_wall(
         .unwrap()
         .remote("origin", address)
         .unwrap();
+}
+
+/// A new project in `folder` with a wall in its first Model Commit on `main`, without a
+/// Remote.
+fn committed_project(orchestrator: &Mutex<Orchestrator>, folder: &ProjectFixture) {
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Erste Wand", "").unwrap();
+}
+
+/// Makes `origin/main`, at the commit of `main`, the Upstream of `main` in `folder`, as after
+/// a Push the server here cannot take.
+fn track_origin_main(folder: &ProjectFixture) {
+    let repository = Repository::open(folder.path()).unwrap();
+    let head = repository.head().unwrap().target().unwrap();
+    repository
+        .reference("refs/remotes/origin/main", head, true, "Test")
+        .unwrap();
+    repository
+        .find_branch("main", BranchType::Local)
+        .unwrap()
+        .set_upstream(Some("origin/main"))
+        .unwrap();
+}
+
+/// A new empty bare repository `name` in `place`, as GitHub makes one: its `HEAD` names
+/// `main`. Its path.
+fn bare_repository(place: &ProjectFixture, name: &str) -> PathBuf {
+    let path = place.path().join(name);
+    Repository::init_opts(
+        &path,
+        RepositoryInitOptions::new().bare(true).initial_head("main"),
+    )
+    .unwrap();
+    path
+}
+
+/// A first commit on `main` of the bare repository at `path` with one file.
+fn commit_a_readme(path: &Path) {
+    let repository = Repository::open_bare(path).unwrap();
+    let blob = repository.blob(b"Nur ein Text").unwrap();
+    let mut builder = repository.treebuilder(None).unwrap();
+    builder.insert("README.md", blob, 0o100644).unwrap();
+    let tree = repository.find_tree(builder.write().unwrap()).unwrap();
+    let author = Signature::now("Max", "max@example.com").unwrap();
+    repository
+        .commit(
+            Some("refs/heads/main"),
+            &author,
+            &author,
+            "Text",
+            &tree,
+            &[],
+        )
+        .unwrap();
+}
+
+/// The path `path` as the address of a Remote.
+fn address_of(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// The private repository `name` of the fake at `address`, with its page on GitHub.
+fn host_repository(name: &str, address: &str) -> HostRepository {
+    HostRepository {
+        name: name.to_string(),
+        address: address.to_string(),
+        page: format!("https://github.com/{name}"),
+        private: true,
+    }
 }
 
 fn token() -> AccessToken {
