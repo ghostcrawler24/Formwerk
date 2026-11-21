@@ -145,7 +145,7 @@ test("the widths stay after a restart", () => {
 test("the shell has four surfaces, and each separator lies in the gap between two of them with a grip of three dots (#429)", () => {
   const { container } = renderWide();
 
-  const surfaces = [...container.querySelectorAll<HTMLElement>(".shell-surface")];
+  const surfaces = [...container.querySelectorAll<HTMLElement>(".shell-surface:not(.infobox)")];
   expect(surfaces.map((surface) => surface.tagName.toLowerCase())).toEqual([
     "div",
     "aside",
@@ -153,7 +153,7 @@ test("the shell has four surfaces, and each separator lies in the gap between tw
     "aside",
   ]);
   const [toolbar, leftPanel, middle, rightPanel] = surfaces;
-  // The row of the commands in the topbar; the title bar and the infobox are no surfaces.
+  // The row of the commands in the topbar; the title bar is none, the infobox is one only while it has fields (#430).
   expect(toolbar.closest(".shell-topbar")).not.toBeNull();
   expect(toolbar).not.toContainElement(screen.getByRole("group", { name: "Titelleiste" }));
   expect(leftPanel).toHaveAccessibleName("Linkes Panel");
@@ -175,7 +175,7 @@ test("a hidden side panel leaves no empty surface and no separator; the middle r
   fireEvent.click(screen.getByRole("button", { name: "Rechtes Panel" }));
 
   expect(shell(container)).toHaveClass("shell--no-left", "shell--no-right");
-  const shown = [...container.querySelectorAll<HTMLElement>(".shell-surface:not([hidden])")];
+  const shown = [...container.querySelectorAll<HTMLElement>(".shell-surface:not(.infobox):not([hidden])")];
   expect(shown.map((surface) => surface.tagName.toLowerCase())).toEqual(["div", "main"]);
   expect(screen.queryAllByRole("separator")).toEqual([]);
 });
