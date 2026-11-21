@@ -136,7 +136,8 @@ test("a long branch name is cut by the button with „…“ instead of widening
   expect(button.querySelector(".git-branch-name")).toHaveClass("git-branch-name");
   const stylesheet = readFileSync("src/workspace/GitPanel.css", "utf8");
   expect(stylesheet).toMatch(/\.git-branch-name\s*\{[^}]*text-overflow:\s*ellipsis/);
-  expect(stylesheet).toMatch(/\.git-branch-list\s*\{[^}]*overflow-x:\s*hidden/);
+  // The list never scrolls sideways: it is a popup, and the popup rule (#400) hides overflow-x.
+  expect(readFileSync("src/workspace/GitBranches.tsx", "utf8")).toContain("git-branch-list popup");
 });
 
 test("the keys move through the list: Enter switches to the branch the arrows are on, Escape folds it in", async () => {
