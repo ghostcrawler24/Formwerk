@@ -127,7 +127,7 @@ pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use github::{
-    GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus,
+    GITHUB_KEYCHAIN_ENTRY, GithubAccount, GithubRepository, GithubSignIn, GithubSignInStatus,
     connect_new_github_repository, github_account, github_repositories, github_sign_in_status,
     start_github_sign_in,
 };

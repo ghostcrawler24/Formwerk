@@ -7,10 +7,10 @@
 //! Pull, which takes the lock again to fast-forward or to start the merge.
 //! Cloning a project from a Remote (#407) goes the same way, into a folder that is no
 //! project yet. To an address on GitHub they go with the token of the account (#409,
-//! `github.rs`).
+//! `github.rs`); if GitHub refuses it, the account read last is forgotten (Story 7).
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ai_provider::SecretStore;
 use remote_host::RemoteHost;
@@ -19,9 +19,18 @@ use version_control::{RemoteAccess, VersionControl, VersionControlError};
 
 use crate::ai::Lapse;
 use crate::branches::model_branches;
-use crate::github::remote_access;
+use crate::github::{forgetting_an_expired_account, lock, remote_access};
+use crate::merge::{MERGE_RUNS, merge_error};
 use crate::model_commit::version_control_error;
 use crate::{MergeState, ModelBranch, Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
+
+/// The messages of the Remote, word for word as the UI shows them; those of the version
+/// control are in `VersionControlError`.
+const NO_BRANCH: &str = "Das Projekt ist auf keinem Branch.";
+const PULL_INTERRUPTED: &str =
+    "Der Pull wurde nicht abgeschlossen: Projekt oder Branch haben sich währenddessen geändert.";
+const PULL_BLOCKED: &str =
+    "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 /// The Remote of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -80,23 +89,26 @@ pub fn connect_remote(
     let (folder, version_control) = (&start.folder, &start.version_control);
     let address = address.trim();
     let access = start.access(address)?;
-    if !version_control
-        .remote_branches(address, access.as_ref())
-        .map_err(version_control_error)?
-        .is_empty()
-    {
-        return Err(version_control_error(VersionControlError::RemoteNotEmpty));
-    }
-    version_control
-        .set_remote_address(folder, address)
-        .map_err(version_control_error)?;
-    if version_control
-        .head_commit(folder)
-        .map_err(version_control_error)?
-        .is_some()
-    {
-        push_current_branch(version_control.as_ref(), folder, access.as_ref())?;
-    }
+    forgetting_an_expired_account(orchestrator, || {
+        if !version_control
+            .remote_branches(address, access.as_ref())
+            .map_err(version_control_error)?
+            .is_empty()
+        {
+            return Err(version_control_error(VersionControlError::RemoteNotEmpty));
+        }
+        version_control
+            .set_remote_address(folder, address)
+            .map_err(version_control_error)?;
+        if version_control
+            .head_commit(folder)
+            .map_err(version_control_error)?
+            .is_some()
+        {
+            push_current_branch(version_control.as_ref(), folder, access.as_ref())?;
+        }
+        Ok(())
+    })?;
     model_branches(version_control.as_ref(), folder)
 }
 
@@ -108,10 +120,12 @@ pub fn fetch_remote(
 ) -> Result<Vec<ModelBranch>, OrchestratorError> {
     let start = remote_start(orchestrator)?;
     let access = start.origin_access()?;
-    start
-        .version_control
-        .fetch(&start.folder, access.as_ref())
-        .map_err(version_control_error)?;
+    forgetting_an_expired_account(orchestrator, || {
+        start
+            .version_control
+            .fetch(&start.folder, access.as_ref())
+            .map_err(version_control_error)
+    })?;
     model_branches(start.version_control.as_ref(), &start.folder)
 }
 
@@ -124,11 +138,13 @@ pub fn push_remote(
 ) -> Result<Vec<ModelBranch>, OrchestratorError> {
     let start = remote_start(orchestrator)?;
     let access = start.origin_access()?;
-    push_current_branch(
-        start.version_control.as_ref(),
-        &start.folder,
-        access.as_ref(),
-    )?;
+    forgetting_an_expired_account(orchestrator, || {
+        push_current_branch(
+            start.version_control.as_ref(),
+            &start.folder,
+            access.as_ref(),
+        )
+    })?;
     model_branches(start.version_control.as_ref(), &start.folder)
 }
 
@@ -148,7 +164,7 @@ pub fn clone_project(
 ) -> Result<ProjectState, OrchestratorError> {
     let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
     let (version_control, host, store) = {
-        let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
+        let orchestrator = lock(orchestrator);
         let (host, store) = orchestrator.remote_host_and_store();
         (Arc::clone(&orchestrator.version_control), host, store)
     };
@@ -158,15 +174,12 @@ pub fn clone_project(
     }
     let address = address.trim();
     let access = remote_access(host.as_ref(), store.as_ref(), address)?;
-    let opened = version_control
-        .clone_repository(address, &folder, access.as_ref())
-        .map_err(version_control_error)
-        .and_then(|()| {
-            orchestrator
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .open_project(&folder)
-        });
+    let opened = forgetting_an_expired_account(orchestrator, || {
+        version_control
+            .clone_repository(address, &folder, access.as_ref())
+            .map_err(version_control_error)
+    })
+    .and_then(|()| lock(orchestrator).open_project(&folder));
     if opened.is_err() {
         remove_clone(&folder, existed);
     }
@@ -237,7 +250,7 @@ pub fn pull_remote(
     choice: Option<SwitchChoice>,
 ) -> Result<PullOutcome, OrchestratorError> {
     let (start, branch) = {
-        let orchestrator = orchestrator.lock().unwrap_or_else(PoisonError::into_inner);
+        let orchestrator = lock(orchestrator);
         let start = start_of(&orchestrator)?;
         let branch = current_branch(start.version_control.as_ref(), &start.folder)?;
         orchestrator.pullable(&start.folder, &branch)?;
@@ -247,23 +260,20 @@ pub fn pull_remote(
         (start, branch)
     };
     let access = start.origin_access()?;
-    start
-        .version_control
-        .fetch(&start.folder, access.as_ref())
-        .map_err(version_control_error)?;
-    orchestrator
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .finish_pull(&start.folder, &branch)
+    forgetting_an_expired_account(orchestrator, || {
+        start
+            .version_control
+            .fetch(&start.folder, access.as_ref())
+            .map_err(version_control_error)
+    })?;
+    lock(orchestrator).finish_pull(&start.folder, &branch)
 }
 
 impl Orchestrator {
     /// Refuses a Pull of `branch` while a merge runs, without a Remote or an Upstream.
     fn pullable(&self, folder: &Path, branch: &str) -> Result<(), OrchestratorError> {
         if self.merge.is_some() {
-            return Err(OrchestratorError::Merge {
-                message: "Es läuft schon ein Merge.".to_string(),
-            });
+            return Err(merge_error(MERGE_RUNS));
         }
         let vc = &self.version_control;
         if vc
@@ -295,7 +305,7 @@ impl Orchestrator {
                 != Some(branch)
         {
             return Err(OrchestratorError::VersionControl {
-                message: "Der Pull wurde nicht abgeschlossen: Projekt oder Branch haben sich währenddessen geändert.".to_string(),
+                message: PULL_INTERRUPTED.to_string(),
             });
         }
         // A merge may have started meanwhile.
@@ -370,7 +380,7 @@ impl RemoteStart {
 /// The folder of the open project, the version control, the host and the keychain, taken
 /// under the lock.
 fn remote_start(orchestrator: &Mutex<Orchestrator>) -> Result<RemoteStart, OrchestratorError> {
-    start_of(&orchestrator.lock().unwrap_or_else(PoisonError::into_inner))
+    start_of(&lock(orchestrator))
 }
 
 /// What a call to the Remote takes from `orchestrator`, which the caller has locked.
@@ -410,7 +420,7 @@ fn current_branch(
         .current_branch(folder)
         .map_err(version_control_error)?
         .ok_or_else(|| OrchestratorError::VersionControl {
-            message: "Das Projekt ist auf keinem Branch.".to_string(),
+            message: NO_BRANCH.to_string(),
         })
 }
 
@@ -422,9 +432,5 @@ fn no_upstream(branch: &str) -> OrchestratorError {
 
 /// Working Changes block a Pull as they block a merge.
 fn pull_blocked() -> OrchestratorError {
-    OrchestratorError::Merge {
-        message:
-            "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen."
-                .to_string(),
-    }
+    merge_error(PULL_BLOCKED)
 }

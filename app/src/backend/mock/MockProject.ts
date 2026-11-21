@@ -268,6 +268,9 @@ export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch
 /** The core's message without a running merge (#363). */
 export const NO_MERGE = "Es läuft kein Merge.";
 
+/** The core's message for a merge or a Pull (#406) while a merge runs. */
+const MERGE_RUNS = "Es läuft schon ein Merge.";
+
 /** ID of the commit a folder opened without Working Changes stands on. */
 const OPENED_COMMIT_ID = "0".repeat(40);
 
@@ -779,7 +782,7 @@ export class MockProject {
    */
   pullRefusal(): string | null {
     if (this.#merge !== null) {
-      return "Es läuft schon ein Merge.";
+      return MERGE_RUNS;
     }
     if (this.#remote === null) {
       return NO_REMOTE;
@@ -909,7 +912,7 @@ export class MockProject {
    */
   mergeStart(source: string): MergeState | string {
     if (this.#merge !== null) {
-      return "Es läuft schon ein Merge.";
+      return MERGE_RUNS;
     }
     if (this.#state !== this.#committed) {
       return "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";

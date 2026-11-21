@@ -100,7 +100,7 @@ fn what_github_refuses_comes_back_as_its_message_and_signed_out_there_is_no_issu
 
     assert_eq!(
         signed_out,
-        Err("Melde dich bei GitHub an, um die Issues zu sehen.".to_string())
+        Err("Melde dich zuerst bei GitHub an.".to_string())
     );
     assert_eq!(
         refused,

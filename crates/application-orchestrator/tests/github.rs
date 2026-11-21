@@ -245,6 +245,34 @@ fn push_and_fetch_to_the_host_go_with_the_token_and_a_refused_one_has_expired() 
 }
 
 #[test]
+fn after_a_refused_token_the_account_is_forgotten_so_that_konten_offers_the_sign_in() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let server = RefusingServer::start();
+    let host = FakeRemoteHost::new()
+        .serving(&server.prefix())
+        .with_account(TOKEN, octocat());
+    let (orchestrator, store) = with_host(&user_data, host);
+    store.write("github", &ApiKey::new(TOKEN)).unwrap();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    committed_project_with_a_wall(&orchestrator, &folder, &server.address());
+    let before = github_account(&orchestrator);
+    // GitHub has withdrawn the token meanwhile: it no longer knows its account.
+    orchestrator
+        .lock()
+        .unwrap()
+        .set_remote_host(Arc::new(FakeRemoteHost::new().serving(&server.prefix())));
+
+    let pushed = push_remote(&orchestrator).map_err(|error| error.to_string());
+    let after = github_account(&orchestrator).map_err(|error| error.to_string());
+
+    let expired = "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.".to_string();
+    assert_eq!(before, Ok(Some(octocat_account())));
+    assert_eq!(pushed, Err(expired.clone()));
+    assert_eq!(after, Err(expired));
+}
+
+#[test]
 fn the_token_goes_to_no_address_of_another_host() {
     hide_machine_git_configuration();
     let user_data = UserDataFolder::new();

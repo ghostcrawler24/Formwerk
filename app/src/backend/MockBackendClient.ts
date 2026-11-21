@@ -262,6 +262,11 @@ const MAX_RECENT_PROJECTS = 10;
 /** The core's error for a call that needs an open project, without one. */
 const NO_OPEN_PROJECT = "Es ist kein Projekt geöffnet.";
 
+/** The core's message for a new or cloned project in a folder that is not empty. */
+function folderNotEmpty(folder: string): string {
+  return `Der Ordner „${folder}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.`;
+}
+
 /**
  * The Undo Step of each operation on the slopes of a slab (#314) or on its slope dividers
  * (#315) and the start of its message when blocked, as in the core
@@ -387,9 +392,7 @@ export class MockBackendClient implements BackendClient {
       return error(`Der Ordner „${folder}“ existiert nicht.`);
     }
     if ("project" in contents || contents.files.length > 0) {
-      return error(
-        `Der Ordner „${folder}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.`,
-      );
+      return error(folderNotEmpty(folder));
     }
     const project = newProject(folder);
     // Not committed yet: the first Model Commit of the user is the first commit.
@@ -884,9 +887,7 @@ export class MockBackendClient implements BackendClient {
     }
     const contents = this.#folders.get(folder);
     if (contents !== undefined && ("project" in contents || contents.files.length > 0)) {
-      return error(
-        `Der Ordner „${folder}“ ist nicht leer. Ein neues Projekt braucht einen leeren Ordner.`,
-      );
+      return error(folderNotEmpty(folder));
     }
     const repository = this.#remotes.get(address.trim());
     if (repository === undefined) {

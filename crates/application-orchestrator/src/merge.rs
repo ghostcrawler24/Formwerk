@@ -216,7 +216,7 @@ impl Orchestrator {
     /// the current branch lacks („nichts zu mergen“) or the two have no common state.
     pub fn merge_start(&mut self, source: &str) -> Result<MergeState, OrchestratorError> {
         if self.merge.is_some() {
-            return Err(merge_error("Es läuft schon ein Merge."));
+            return Err(merge_error(MERGE_RUNS));
         }
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         let vc = &self.version_control;
@@ -662,7 +662,10 @@ fn part_name(part: &MergePart) -> String {
     }
 }
 
-fn merge_error(message: &str) -> OrchestratorError {
+/// Why a merge or a Pull (#406) does not start while one runs.
+pub(crate) const MERGE_RUNS: &str = "Es läuft schon ein Merge.";
+
+pub(crate) fn merge_error(message: &str) -> OrchestratorError {
     OrchestratorError::Merge {
         message: message.to_string(),
     }

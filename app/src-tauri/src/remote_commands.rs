@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::thread;
 
 use application_orchestrator::{
     ErrorMessage, ModelBranch, Orchestrator, OrchestratorError, ProjectState, PullOutcome,
@@ -85,19 +86,27 @@ pub async fn pull_remote(
     .await
 }
 
-/// Runs `operation` on a thread of its own, so the main thread does not wait for the
-/// network; it locks the orchestrator only for its own steps.
-async fn off_the_lock<T: Send + 'static>(
+/// Runs `operation` on a thread of its own, outside the async runtime (the blocking HTTP
+/// client of the GitHub adapter must not run in it), so the main thread does not wait for the
+/// network; it locks the orchestrator only for its own steps. Shared with the commands of
+/// GitHub ([`crate::github_commands`]).
+pub(crate) async fn off_the_lock<T: Send + 'static>(
     app: AppHandle,
     operation: impl FnOnce(&Mutex<Orchestrator>) -> Result<T, OrchestratorError> + Send + 'static,
 ) -> Result<T, ErrorMessage> {
     tauri::async_runtime::spawn_blocking(move || {
-        operation(&app.state::<Mutex<Orchestrator>>()).map_err(ErrorMessage::from)
+        thread::spawn(move || {
+            operation(&app.state::<Mutex<Orchestrator>>()).map_err(ErrorMessage::from)
+        })
+        .join()
     })
     .await
-    .unwrap_or_else(|_| {
-        Err(ErrorMessage {
-            message: "Der Austausch mit dem Remote ist abgebrochen.".to_string(),
-        })
-    })
+    .unwrap_or_else(|_| Ok(Err(stopped())))
+    .unwrap_or_else(|_| Err(stopped()))
+}
+
+fn stopped() -> ErrorMessage {
+    ErrorMessage {
+        message: "Der Austausch mit GitHub ist abgebrochen.".to_string(),
+    }
 }

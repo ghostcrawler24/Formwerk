@@ -41,7 +41,7 @@ export const NO_SIGN_IN = "Es läuft keine Anmeldung bei GitHub.";
 /** The core's message for a token GitHub no longer takes (HTTP 401). */
 export const ACCESS_EXPIRED = "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.";
 
-/** The core's message for the repositories of the account while signed out (#410). */
+/** The core's message for the repositories or issues of the account while signed out (#410). */
 export const NOT_SIGNED_IN = "Melde dich zuerst bei GitHub an.";
 
 /** The core's message for a new repository whose name the account has already (#410). */
@@ -50,9 +50,6 @@ export function nameTaken(name: string): string {
 }
 /** The core's message for issues of a project whose Remote is not on GitHub. */
 export const NO_GITHUB_REPOSITORY = "Das Projekt ist mit keinem Repository auf GitHub verbunden.";
-
-/** The core's message for issues while signed out. */
-export const SIGN_IN_FOR_ISSUES = "Melde dich bei GitHub an, um die Issues zu sehen.";
 
 /** The core's message for a repository GitHub does not know (HTTP 404). */
 export const NOT_FOUND = "GitHub kennt das Gesuchte nicht.";
@@ -398,7 +395,7 @@ export class MockGithub {
       return NO_GITHUB_REPOSITORY;
     }
     if (!this.#signedIn) {
-      return SIGN_IN_FOR_ISSUES;
+      return NOT_SIGNED_IN;
     }
     return this.#tokenExpired ? ACCESS_EXPIRED : null;
   }

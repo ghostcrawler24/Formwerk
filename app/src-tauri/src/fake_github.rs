@@ -14,11 +14,8 @@ use std::path::{MAIN_SEPARATOR, Path};
 use std::sync::Arc;
 
 use ai_provider::{ApiKey, MemorySecretStore, SecretStore, SecretStoreError};
-use application_orchestrator::Orchestrator;
+use application_orchestrator::{GITHUB_KEYCHAIN_ENTRY, Orchestrator};
 use remote_host::{FakeRemoteHost, HostAccount, HostIssue, HostRepository};
-
-/// The entry of the token in the secret store, the one the orchestrator reads.
-const KEYCHAIN_ENTRY: &str = "github";
 
 /// The token of the account of the fake.
 const TOKEN: &str = "formwerk-e2e-token";
@@ -73,7 +70,7 @@ pub(crate) fn sign_in(
             }],
         );
     let store = MemorySecretStore::new();
-    store.write(KEYCHAIN_ENTRY, &ApiKey::new(TOKEN))?;
+    store.write(GITHUB_KEYCHAIN_ENTRY, &ApiKey::new(TOKEN))?;
     orchestrator.set_secret_store(Arc::new(store));
     orchestrator.set_remote_host(Arc::new(host));
     Ok(())

@@ -37,7 +37,7 @@ pub trait RemoteHost: Send + Sync {
 
     /// The user name Git signs in with at the repository address `address`, with the token of
     /// the account as the password; `None` if the address does not lie at this host, so its
-    /// token must not go there.
+    /// token must not go there. Asks no network.
     fn git_user(&self, address: &str) -> Option<String>;
 
     /// The repositories the account of `token` may see, its own and those it works in, all

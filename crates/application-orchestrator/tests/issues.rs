@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use ai_provider::{ApiKey, MemorySecretStore, SecretStore};
 use application_orchestrator::{
     ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, MergeAnswer, Orchestrator,
-    github_issue_comments, github_issues,
+    create_github_issue, github_account, github_issue_comments, github_issues,
 };
 use git2::Repository;
 use remote_host::{FakeRemoteHost, HostAccount, HostComment, HostIssue};
@@ -168,7 +168,7 @@ fn only_a_remote_on_github_has_issues_and_only_signed_in_they_are_read() {
     );
     assert_eq!(
         signed_out,
-        Err("Melde dich bei GitHub an, um die Issues zu sehen.".to_string())
+        Err("Melde dich zuerst bei GitHub an.".to_string())
     );
     assert_eq!(
         orchestrator.lock().unwrap().known_github_issues(),
@@ -264,25 +264,7 @@ fn after_a_merge_that_renumbered_a_wall_an_older_issue_names_it_by_its_new_id() 
     let orchestrator = signed_in(&user_data, host);
     let folder = ProjectFixture::empty_folder("Musterhaus");
     project_with_a_wall(&orchestrator, &folder, REPOSITORY);
-    // Both branches create a wall-003; the merge gives the one of `variante` the ID wall-004.
-    {
-        let mut orchestrator = orchestrator.lock().unwrap();
-        create_wall(&mut orchestrator, [0.0, 2.0], [4.0, 2.0]);
-        orchestrator.model_commit("Zwei Wände", "").unwrap();
-        orchestrator.create_branch("variante").unwrap();
-        create_wall(&mut orchestrator, [0.0, 4.0], [4.0, 4.0]);
-        orchestrator.model_commit("Nordwand", "").unwrap();
-        orchestrator.switch_branch("main", None).unwrap();
-        create_wall(&mut orchestrator, [0.0, 8.0], [4.0, 8.0]);
-        orchestrator.model_commit("Gartenwand", "").unwrap();
-        orchestrator.merge_start("variante").unwrap();
-        orchestrator.merge_keep_all().unwrap();
-        orchestrator
-            .merge_answer("new:wall-004", MergeAnswer::Take)
-            .unwrap();
-        orchestrator.merge_take_all_without_conflict().unwrap();
-        orchestrator.merge_finish().unwrap();
-    }
+    renumbering_merge(&orchestrator);
 
     let issues = github_issues(&orchestrator).unwrap();
     let comments = github_issue_comments(&orchestrator, 20).unwrap();
@@ -310,6 +292,103 @@ fn after_a_merge_that_renumbered_a_wall_an_older_issue_names_it_by_its_new_id() 
             component_issue(20, "#wall-003 zu dünn", true),
         ])
     );
+}
+
+#[test]
+fn the_comments_read_stay_over_neu_laden_and_a_new_issue() {
+    let user_data = UserDataFolder::new();
+    let host = FakeRemoteHost::new()
+        .with_issues(REPOSITORY, [wall_too_thin(), roof()])
+        .with_comments(
+            REPOSITORY,
+            12,
+            [HostComment {
+                author: "octocat".to_string(),
+                body: "Auch über #wall-001.".to_string(),
+                created_at: "2026-11-03T09:00:00Z".to_string(),
+            }],
+        );
+    let orchestrator = signed_in(&user_data, host);
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    github_issues(&orchestrator).unwrap();
+    github_issue_comments(&orchestrator, 12).unwrap();
+
+    let reloaded = github_issues(&orchestrator).unwrap();
+    let after_reload = orchestrator.lock().unwrap().component_issues("wall-001");
+    create_github_issue(&orchestrator, "Fenster fehlt", "").unwrap();
+    let after_create = orchestrator.lock().unwrap().component_issues("wall-001");
+
+    let comments = |issues: &[GithubIssue]| {
+        issues
+            .iter()
+            .find(|issue| issue.number == 12)
+            .and_then(|issue| issue.comments.as_ref())
+            .map(Vec::len)
+    };
+    let mentioning = Ok(vec![
+        component_issue(13, "#wall-001 zu dünn", true),
+        component_issue(12, "Dach dämmen", false),
+    ]);
+    assert_eq!(comments(&reloaded), Some(1));
+    assert_eq!(after_reload, mentioning);
+    assert_eq!(after_create, mentioning);
+    let known = orchestrator.lock().unwrap().known_github_issues().unwrap();
+    assert_eq!(comments(&known), Some(1));
+}
+
+#[test]
+fn the_time_of_an_issue_counts_against_the_merge_whatever_its_notation() {
+    let user_data = UserDataFolder::new();
+    let orchestrator = signed_in(&user_data, FakeRemoteHost::new());
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    renumbering_merge(&orchestrator);
+    // Half a second after the merge, with a fraction and an offset: as text before its time
+    // `…:SSZ`, as a time after it, so wall-003 is the wall of `main` still.
+    let merged = merge_time(folder.path());
+    let after = merged.replace('Z', ".5+00:00");
+    let host = FakeRemoteHost::new().with_issues(
+        REPOSITORY,
+        [HostIssue {
+            number: 22,
+            title: "#wall-003 im Garten".to_string(),
+            body: String::new(),
+            created_at: after,
+            ..wall_too_thin()
+        }],
+    );
+    orchestrator.lock().unwrap().set_remote_host(Arc::new(
+        host.serving(GITHUB).with_account(TOKEN, octocat()),
+    ));
+
+    let issues = github_issues(&orchestrator).unwrap();
+
+    assert_eq!(issues[0].title[0], renamed("wall-003", "wall-003"));
+}
+
+#[test]
+fn after_a_refused_token_the_account_is_forgotten_as_well() {
+    let user_data = UserDataFolder::new();
+    let host = FakeRemoteHost::new().with_issues(REPOSITORY, [wall_too_thin()]);
+    let orchestrator = signed_in(&user_data, host);
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    let before = github_account(&orchestrator).map(|account| account.is_some());
+    // GitHub has withdrawn the token meanwhile: it no longer knows its account.
+    orchestrator.lock().unwrap().set_remote_host(Arc::new(
+        FakeRemoteHost::new()
+            .serving(GITHUB)
+            .with_issues(REPOSITORY, [wall_too_thin()]),
+    ));
+
+    let read = github_issues(&orchestrator).map_err(|error| error.to_string());
+    let after = github_account(&orchestrator).map_err(|error| error.to_string());
+
+    let expired = "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.".to_string();
+    assert_eq!(before, Ok(true));
+    assert_eq!(read.map(|issues| issues.len()), Err(expired.clone()));
+    assert_eq!(after, Err(expired));
 }
 
 /// An orchestrator with the host `host` serving GitHub and a keychain in memory, which is
@@ -346,6 +425,40 @@ fn project_with_a_wall(orchestrator: &Mutex<Orchestrator>, folder: &ProjectFixtu
         .unwrap()
         .remote("origin", address)
         .unwrap();
+}
+
+/// Both branches create a wall-003; the merge of `variante` into `main` gives the one of
+/// `variante` the ID wall-004.
+fn renumbering_merge(orchestrator: &Mutex<Orchestrator>) {
+    let mut orchestrator = orchestrator.lock().unwrap();
+    create_wall(&mut orchestrator, [0.0, 2.0], [4.0, 2.0]);
+    orchestrator.model_commit("Zwei Wände", "").unwrap();
+    orchestrator.create_branch("variante").unwrap();
+    create_wall(&mut orchestrator, [0.0, 4.0], [4.0, 4.0]);
+    orchestrator.model_commit("Nordwand", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    create_wall(&mut orchestrator, [0.0, 8.0], [4.0, 8.0]);
+    orchestrator.model_commit("Gartenwand", "").unwrap();
+    orchestrator.merge_start("variante").unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator
+        .merge_answer("new:wall-004", MergeAnswer::Take)
+        .unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    orchestrator.merge_finish().unwrap();
+}
+
+/// When the only merge of the project in `folder` finished, as its Provenance file under
+/// `provenance/merge/` records it.
+fn merge_time(folder: &Path) -> String {
+    let entry = fs::read_dir(folder.join("provenance").join("merge"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let record: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(entry.path()).unwrap()).unwrap();
+    record["time"].as_str().unwrap().to_string()
 }
 
 fn create_wall(orchestrator: &mut Orchestrator, start: [f64; 2], end: [f64; 2]) {

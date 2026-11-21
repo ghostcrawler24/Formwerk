@@ -10,14 +10,14 @@
 //! lies at the orchestrator's seam (ADR 0001, Seam B).
 
 use std::process::Command;
-use std::sync::Mutex;
-use std::thread;
 
 use application_orchestrator::{
     ChangeResult, ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment, GithubRepository,
-    GithubSignIn, GithubSignInStatus, ModelBranch, Orchestrator, OrchestratorError,
+    GithubSignIn, GithubSignInStatus, ModelBranch,
 };
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+
+use crate::remote_commands::off_the_lock;
 
 /// The pages a command may open in the browser: GitHub's, nothing else.
 const GITHUB_PAGES: &str = "https://github.com/";
@@ -60,8 +60,8 @@ pub async fn github_sign_in_status(app: AppHandle) -> GithubSignInStatus {
 /// *Neu laden* in the tab *Issues* (#411): reads the issues of the project's repository on
 /// GitHub, open and closed, newest first, each with its `title` and `body` cut into text and
 /// references (`component` with the `current` ID in the model, `null` if it is not in it;
-/// `issue` with its `number`), and keeps them in memory, without their comments
-/// (`comments: null`). An error without a Remote on GitHub, signed out, or if GitHub cannot be
+/// `issue` with its `number`), and keeps them in memory with the comments read before
+/// (`comments: null` for an issue whose comments were not read yet). An error without a Remote on GitHub, signed out, or if GitHub cannot be
 /// reached.
 #[tauri::command]
 #[specta::specta]
@@ -179,29 +179,5 @@ fn browser(address: &str) -> Command {
         let mut command = Command::new("xdg-open");
         command.arg(address);
         command
-    }
-}
-
-/// Runs `operation` on a thread of its own, outside the async runtime (the blocking HTTP
-/// client must not run in it), so the main thread does not wait for the network; it locks
-/// the orchestrator only for its own steps.
-async fn off_the_lock<T: Send + 'static>(
-    app: AppHandle,
-    operation: impl FnOnce(&Mutex<Orchestrator>) -> Result<T, OrchestratorError> + Send + 'static,
-) -> Result<T, ErrorMessage> {
-    tauri::async_runtime::spawn_blocking(move || {
-        thread::spawn(move || {
-            operation(&app.state::<Mutex<Orchestrator>>()).map_err(ErrorMessage::from)
-        })
-        .join()
-    })
-    .await
-    .unwrap_or_else(|_| Ok(Err(stopped())))
-    .unwrap_or_else(|_| Err(stopped()))
-}
-
-fn stopped() -> ErrorMessage {
-    ErrorMessage {
-        message: "Der Austausch mit GitHub ist abgebrochen.".to_string(),
     }
 }

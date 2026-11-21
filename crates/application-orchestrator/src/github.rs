@@ -13,14 +13,23 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{ApiKey, SecretStore};
-use remote_host::{AccessToken, HostAccount, HostRepository, RemoteHost, SignInPoll};
+use remote_host::{AccessToken, HostAccount, HostError, HostRepository, RemoteHost, SignInPoll};
 use serde::Serialize;
 use version_control::RemoteAccess;
 
 use crate::{ModelBranch, Orchestrator, OrchestratorError, connect_remote};
 
 /// The entry of the token in the [`SecretStore`].
-const KEYCHAIN_ENTRY: &str = "github";
+pub const GITHUB_KEYCHAIN_ENTRY: &str = "github";
+
+/// The messages of the account, word for word as the UI shows them.
+pub(crate) const NOT_SIGNED_IN: &str = "Melde dich zuerst bei GitHub an.";
+const NOT_SET_UP: &str =
+    "Die Anmeldung bei GitHub ist in dieser Version von Formwerk nicht eingerichtet.";
+const NO_SIGN_IN: &str = "Es läuft keine Anmeldung bei GitHub.";
+const SIGN_IN_CANCELLED: &str = "Die Anmeldung wurde abgebrochen.";
+const SIGN_IN_DENIED: &str = "Die Anmeldung wurde auf GitHub abgelehnt.";
+const SIGN_IN_EXPIRED: &str = "Der Code ist abgelaufen. Melde dich neu an.";
 
 /// How many seconds longer to wait after `slow_down` if GitHub names no interval, as the
 /// Device Flow prescribes.
@@ -106,14 +115,15 @@ impl Orchestrator {
         self.github.account = None;
         self.ai
             .secret_store()
-            .delete(KEYCHAIN_ENTRY)
+            .delete(GITHUB_KEYCHAIN_ENTRY)
             .map_err(|error| keychain_error(&error.message))
     }
 }
 
 /// The account the token in the keychain belongs to; `None` without a token or without a
-/// host. Asks GitHub the first time after a start and keeps the answer. An error if the
-/// token expired or GitHub cannot be reached.
+/// host. Asks GitHub the first time after a start and keeps the answer, until GitHub refuses
+/// the token in a call ([`forgetting_an_expired_account`]). An error if the token expired or
+/// GitHub cannot be reached.
 pub fn github_account(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<Option<GithubAccount>, OrchestratorError> {
@@ -135,10 +145,7 @@ pub fn github_account(
     let Some(token) = read_token(store.as_ref())? else {
         return Ok(None);
     };
-    let account = github_account_of(
-        host.account(&token)
-            .map_err(|error| github_error(error.to_string()))?,
-    );
+    let account = github_account_of(host.account(&token).map_err(host_error)?);
     let mut orchestrator = lock(orchestrator);
     if orchestrator.github.generation == generation {
         orchestrator.github.account = Some(account.clone());
@@ -157,9 +164,7 @@ pub fn start_github_sign_in(
         .host
         .clone()
         .ok_or_else(not_set_up)?;
-    let code = host
-        .start_sign_in()
-        .map_err(|error| github_error(error.to_string()))?;
+    let code = host.start_sign_in().map_err(host_error)?;
     let mut orchestrator = lock(orchestrator);
     orchestrator.cancel_github_sign_in();
     orchestrator.github.sign_in = Some(PendingSignIn {
@@ -188,7 +193,7 @@ pub fn github_sign_in_status(orchestrator: &Mutex<Orchestrator>) -> GithubSignIn
         )
     };
     let (Some(host), Some(pending)) = (host, pending) else {
-        return failed("Es läuft keine Anmeldung bei GitHub.");
+        return failed(NO_SIGN_IN);
     };
     let poll = host.poll_sign_in(&pending.device_code);
     let mut guard = lock(orchestrator);
@@ -198,7 +203,7 @@ pub fn github_sign_in_status(orchestrator: &Mutex<Orchestrator>) -> GithubSignIn
         .as_mut()
         .filter(|current| current.generation == pending.generation)
     else {
-        return failed("Die Anmeldung wurde abgebrochen.");
+        return failed(SIGN_IN_CANCELLED);
     };
     let token = match poll {
         Ok(SignInPoll::Pending) => {
@@ -215,11 +220,11 @@ pub fn github_sign_in_status(orchestrator: &Mutex<Orchestrator>) -> GithubSignIn
         Ok(SignInPoll::Confirmed(token)) => token,
         Ok(SignInPoll::Denied) => {
             guard.github.sign_in = None;
-            return failed("Die Anmeldung wurde auf GitHub abgelehnt.");
+            return failed(SIGN_IN_DENIED);
         }
         Ok(SignInPoll::Expired) => {
             guard.github.sign_in = None;
-            return failed("Der Code ist abgelaufen. Melde dich neu an.");
+            return failed(SIGN_IN_EXPIRED);
         }
         Err(error) => {
             guard.github.sign_in = None;
@@ -230,14 +235,14 @@ pub fn github_sign_in_status(orchestrator: &Mutex<Orchestrator>) -> GithubSignIn
     let account = host.account(&token);
     let mut orchestrator = lock(orchestrator);
     if orchestrator.github.generation != pending.generation {
-        return failed("Die Anmeldung wurde abgebrochen.");
+        return failed(SIGN_IN_CANCELLED);
     }
     orchestrator.github.sign_in = None;
     let account = match account {
         Ok(account) => github_account_of(account),
         Err(error) => return failed(&error.to_string()),
     };
-    if let Err(error) = store.write(KEYCHAIN_ENTRY, &ApiKey::new(token.expose())) {
+    if let Err(error) = store.write(GITHUB_KEYCHAIN_ENTRY, &ApiKey::new(token.expose())) {
         return failed(&keychain_error(&error.message).to_string());
     }
     orchestrator.github.account = Some(account.clone());
@@ -265,13 +270,15 @@ pub struct GithubRepository {
 pub fn github_repositories(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<Vec<GithubRepository>, OrchestratorError> {
-    let (host, token) = signed_in(orchestrator)?;
-    Ok(host
-        .repositories(&token)
-        .map_err(|error| github_error(error.to_string()))?
-        .into_iter()
-        .map(github_repository_of)
-        .collect())
+    forgetting_an_expired_account(orchestrator, || {
+        let (host, token) = signed_in(orchestrator)?;
+        Ok(host
+            .repositories(&token)
+            .map_err(host_error)?
+            .into_iter()
+            .map(github_repository_of)
+            .collect())
+    })
 }
 
 /// „Mit GitHub verbinden“ with a new repository (#410): creates the empty repository `name`
@@ -285,10 +292,11 @@ pub fn connect_new_github_repository(
     private: bool,
 ) -> Result<Vec<ModelBranch>, OrchestratorError> {
     lock(orchestrator).current_project()?;
-    let (host, token) = signed_in(orchestrator)?;
-    let repository = host
-        .create_repository(&token, name.trim(), private)
-        .map_err(|error| github_error(error.to_string()))?;
+    let repository = forgetting_an_expired_account(orchestrator, || {
+        let (host, token) = signed_in(orchestrator)?;
+        host.create_repository(&token, name.trim(), private)
+            .map_err(host_error)
+    })?;
     connect_remote(orchestrator, &repository.address)
 }
 
@@ -298,8 +306,7 @@ fn signed_in(
 ) -> Result<(Arc<dyn RemoteHost>, AccessToken), OrchestratorError> {
     let (host, store) = lock(orchestrator).remote_host_and_store();
     let host = host.ok_or_else(not_set_up)?;
-    let token = read_token(store.as_ref())?
-        .ok_or_else(|| github_error("Melde dich zuerst bei GitHub an.".to_string()))?;
+    let token = read_token(store.as_ref())?.ok_or_else(|| github_error(NOT_SIGNED_IN))?;
     Ok((host, token))
 }
 
@@ -342,7 +349,7 @@ pub(crate) fn read_token(
     store: &dyn SecretStore,
 ) -> Result<Option<AccessToken>, OrchestratorError> {
     Ok(store
-        .read(KEYCHAIN_ENTRY)
+        .read(GITHUB_KEYCHAIN_ENTRY)
         .map_err(|error| keychain_error(&error.message))?
         .map(|key| AccessToken::new(key.expose())))
 }
@@ -362,14 +369,7 @@ fn failed(message: &str) -> GithubSignInStatus {
 
 /// Without a host, as in a build without the Client-ID of Formwerk's OAuth App.
 fn not_set_up() -> OrchestratorError {
-    github_error(
-        "Die Anmeldung bei GitHub ist in dieser Version von Formwerk nicht eingerichtet."
-            .to_string(),
-    )
-}
-
-fn github_error(message: String) -> OrchestratorError {
-    OrchestratorError::Github { message }
+    github_error(NOT_SET_UP)
 }
 
 fn keychain_error(message: &str) -> OrchestratorError {
@@ -378,6 +378,38 @@ fn keychain_error(message: &str) -> OrchestratorError {
     ))
 }
 
-fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
+/// Runs `call` to GitHub or to a Remote on it; if GitHub refused the token (HTTP 401,
+/// [`OrchestratorError::GithubAccessExpired`]), the account read last is forgotten, so that
+/// [`github_account`] asks GitHub again and *Konten* offers the sign-in.
+pub(crate) fn forgetting_an_expired_account<T>(
+    orchestrator: &Mutex<Orchestrator>,
+    call: impl FnOnce() -> Result<T, OrchestratorError>,
+) -> Result<T, OrchestratorError> {
+    let result = call();
+    if let Err(OrchestratorError::GithubAccessExpired { .. }) = &result {
+        lock(orchestrator).github.account = None;
+    }
+    result
+}
+
+/// A refusal of the host: a refused token as [`OrchestratorError::GithubAccessExpired`], any
+/// other with the host's message.
+pub(crate) fn host_error(error: HostError) -> OrchestratorError {
+    match error {
+        HostError::Unauthorized => OrchestratorError::GithubAccessExpired {
+            message: error.to_string(),
+        },
+        error => github_error(error.to_string()),
+    }
+}
+
+pub(crate) fn github_error(message: impl Into<String>) -> OrchestratorError {
+    OrchestratorError::Github {
+        message: message.into(),
+    }
+}
+
+/// The orchestrator's lock for the free functions that talk to GitHub or a Remote.
+pub(crate) fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
     orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
 }

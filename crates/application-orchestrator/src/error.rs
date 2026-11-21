@@ -77,6 +77,10 @@ pub enum OrchestratorError {
     Merge { message: String },
     /// A call to GitHub, e.g. on the account (#409), did not take place; `message` says why.
     Github { message: String },
+    /// GitHub no longer takes the token of the account (HTTP 401): expired or withdrawn, for a
+    /// call to GitHub or to a Remote on it (Push, Fetch, Pull, cloning); `message` says so. The
+    /// account read last is forgotten, so that *Konten* offers the sign-in again.
+    GithubAccessExpired { message: String },
 }
 
 impl fmt::Display for OrchestratorError {
@@ -147,9 +151,10 @@ impl fmt::Display for OrchestratorError {
             ),
             Self::NoCopies => formatter.write_str("Multiplizieren braucht mindestens eine Kopie."),
             Self::EmptyClipboard => formatter.write_str("Die Zwischenablage ist leer."),
-            Self::Ai { message } | Self::Merge { message } | Self::Github { message } => {
-                formatter.write_str(message)
-            }
+            Self::Ai { message }
+            | Self::Merge { message }
+            | Self::Github { message }
+            | Self::GithubAccessExpired { message } => formatter.write_str(message),
         }
     }
 }

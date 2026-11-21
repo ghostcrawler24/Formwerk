@@ -23,7 +23,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::slice;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use project_kernel::{
     ComponentKind, MergeLog, ProjectSnapshot, component_module, read_merge_logs, resolve_old_id,
@@ -31,8 +31,19 @@ use project_kernel::{
 use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
 use serde::Serialize;
 
-use crate::github::read_token;
+use crate::calendar::rfc3339_instant;
+use crate::github::{
+    NOT_SIGNED_IN, forgetting_an_expired_account, github_error, host_error, lock, read_token,
+};
 use crate::{ChangeResult, CommentThread, Orchestrator, OrchestratorError};
+
+/// The messages of the issues, word for word as the UI shows them.
+const NO_GITHUB_REPOSITORY: &str = "Das Projekt ist mit keinem Repository auf GitHub verbunden.";
+const NO_TITLE: &str = "Gib dem Issue einen Titel.";
+
+fn no_comment(id: &str) -> OrchestratorError {
+    github_error(format!("{id} ist kein Kommentar des Projekts."))
+}
 
 /// An issue of the project's repository on GitHub, as the tab *Issues* shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -109,6 +120,24 @@ impl Orchestrator {
             .issues
             .iter()
             .find(|issue| issue.number == number)
+    }
+
+    /// Keeps `issues`, read from the repository at `address`, in place of those read before,
+    /// with the comments read before of the issues still listed.
+    fn keep_issues(&mut self, address: String, issues: Vec<HostIssue>) {
+        let mut comments = self
+            .github
+            .issues
+            .take()
+            .filter(|known| known.address == address)
+            .map(|known| known.comments)
+            .unwrap_or_default();
+        comments.retain(|number, _| issues.iter().any(|issue| issue.number == *number));
+        self.github.issues = Some(KnownIssues {
+            address,
+            issues,
+            comments,
+        });
     }
 
     /// The address of the issue `number` of the list read last (#414).
@@ -196,22 +225,22 @@ impl Orchestrator {
 }
 
 /// *Neu laden*: reads the issues of the project's repository on GitHub, open and closed, and
-/// keeps them in memory in place of those read before, without their comments. An error
-/// without a Remote on GitHub, signed out, or if GitHub cannot be reached.
+/// keeps them in memory in place of those read before, with the comments read before of the
+/// issues still listed (Story 53, 55: an issue that names a component only in a comment
+/// stays at the component). An error without a Remote on GitHub, signed out, or if GitHub
+/// cannot be reached.
 pub fn github_issues(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<Vec<GithubIssue>, OrchestratorError> {
     let start = IssuesStart::take(orchestrator)?;
-    let issues = start
-        .host
-        .issues(&start.token, &start.address)
-        .map_err(|error| github_error(error.to_string()))?;
+    let issues = forgetting_an_expired_account(orchestrator, || {
+        start
+            .host
+            .issues(&start.token, &start.address)
+            .map_err(host_error)
+    })?;
     let mut orchestrator = lock(orchestrator);
-    orchestrator.github.issues = Some(KnownIssues {
-        address: start.address,
-        issues,
-        comments: BTreeMap::new(),
-    });
+    orchestrator.keep_issues(start.address, issues);
     orchestrator.known_github_issues()
 }
 
@@ -222,10 +251,12 @@ pub fn github_issue_comments(
     number: u32,
 ) -> Result<Vec<GithubIssueComment>, OrchestratorError> {
     let start = IssuesStart::take(orchestrator)?;
-    let comments = start
-        .host
-        .issue_comments(&start.token, &start.address, number)
-        .map_err(|error| github_error(error.to_string()))?;
+    let comments = forgetting_an_expired_account(orchestrator, || {
+        start
+            .host
+            .issue_comments(&start.token, &start.address, number)
+            .map_err(host_error)
+    })?;
     let mut orchestrator = lock(orchestrator);
     let model = Model::of(&orchestrator.current_project()?.snapshot);
     let parts = comments
@@ -245,8 +276,8 @@ pub fn github_issue_comments(
 
 /// Opens a new issue with `title` and `body` in the project's repository on GitHub and gives
 /// it back, cut like the issues of [`github_issues`] (#412). The text may name components as
-/// `#wall-001`. Afterwards the list in memory is read anew from GitHub (without comments), or,
-/// if that fails, kept with the new issue in front. An error for an empty title, as for
+/// `#wall-001`. Afterwards the list in memory is read anew from GitHub (with the comments read
+/// before), or, if that fails, kept with the new issue in front. An error for an empty title, as for
 /// [`github_issues`], and with the message of GitHub if it refuses the issue. Also the way for
 /// a new issue made from another text, e.g. a Comment Thread (#414).
 pub fn create_github_issue(
@@ -256,21 +287,19 @@ pub fn create_github_issue(
 ) -> Result<GithubIssue, OrchestratorError> {
     let title = title.trim();
     if title.is_empty() {
-        return Err(github_error("Gib dem Issue einen Titel.".to_string()));
+        return Err(github_error(NO_TITLE));
     }
     let start = IssuesStart::take(orchestrator)?;
-    let created = start
-        .host
-        .create_issue(&start.token, &start.address, title, body)
-        .map_err(|error| github_error(error.to_string()))?;
+    let created = forgetting_an_expired_account(orchestrator, || {
+        start
+            .host
+            .create_issue(&start.token, &start.address, title, body)
+            .map_err(host_error)
+    })?;
     let read = start.host.issues(&start.token, &start.address).ok();
     let mut orchestrator = lock(orchestrator);
-    let known = match read {
-        Some(issues) => KnownIssues {
-            address: start.address,
-            issues,
-            comments: BTreeMap::new(),
-        },
+    match read {
+        Some(issues) => orchestrator.keep_issues(start.address, issues),
         None => {
             let mut known = orchestrator
                 .github
@@ -283,10 +312,9 @@ pub fn create_github_issue(
                     comments: BTreeMap::new(),
                 });
             known.issues.insert(0, created.clone());
-            known
+            orchestrator.github.issues = Some(known);
         }
-    };
-    orchestrator.github.issues = Some(known);
+    }
     let model = Model::of(&orchestrator.current_project()?.snapshot);
     Ok(github_issue(&created, None, &model))
 }
@@ -306,7 +334,7 @@ pub fn create_issue_from_comment(
         let thread = threads
             .iter()
             .find(|thread| thread.id == id)
-            .ok_or_else(|| github_error(format!("{id} ist kein Kommentar des Projekts.")))?;
+            .ok_or_else(|| no_comment(id))?;
         issue_text(thread)
     };
     let created = create_github_issue(orchestrator, &title, &body)?;
@@ -372,13 +400,9 @@ impl IssuesStart {
                     .is_some_and(|host| host.git_user(address).is_some())
             });
         let (Some(host), Some(address)) = (host, address) else {
-            return Err(github_error(
-                "Das Projekt ist mit keinem Repository auf GitHub verbunden.".to_string(),
-            ));
+            return Err(github_error(NO_GITHUB_REPOSITORY));
         };
-        let token = read_token(store.as_ref())?.ok_or_else(|| {
-            github_error("Melde dich bei GitHub an, um die Issues zu sehen.".to_string())
-        })?;
+        let token = read_token(store.as_ref())?.ok_or_else(|| github_error(NOT_SIGNED_IN))?;
         Ok(Self {
             host,
             address,
@@ -411,12 +435,13 @@ impl Model {
     /// (RFC 3339), names: `id` under the ID each merge since then gave it, one after the
     /// other, on the branch it merged from ([`resolve_old_id`]); `None` if the model has none.
     fn current(&self, id: &str, written_at: &str) -> Option<String> {
+        // Compared as points in time, whatever the notation (fractions of a second, an offset);
+        // a time that cannot be read counts as before every merge.
+        let written_at = rfc3339_instant(written_at);
         let id = self
             .merges
             .iter()
-            // Both times are RFC 3339 in UTC with whole seconds, as GitHub and the merge write
-            // them, so they sort as text.
-            .filter(|merge| written_at < merge.time())
+            .filter(|merge| written_at < rfc3339_instant(merge.time()))
             .fold(id.to_string(), |id, merge| {
                 resolve_old_id(slice::from_ref(merge), &id, merge.source())
             });
@@ -533,12 +558,4 @@ fn is_component_id(id: &str) -> bool {
                 .filter_map(component_module)
                 .any(|module| module.id_prefix() == prefix)
     })
-}
-
-fn github_error(message: String) -> OrchestratorError {
-    OrchestratorError::Github { message }
-}
-
-fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
-    orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
 }

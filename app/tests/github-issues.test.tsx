@@ -201,6 +201,6 @@ test("abgemeldet sagt der Tab Issues, dass man sich bei GitHub anmelden muss", a
   const panel = screen.getByRole("region", { name: "Issues" });
 
   expect(await within(panel).findByRole("alert")).toHaveTextContent(
-    "Melde dich bei GitHub an, um die Issues zu sehen.",
+    "Melde dich zuerst bei GitHub an.",
   );
 });

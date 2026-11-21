@@ -15,6 +15,16 @@ use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::{ChangeResult, Orchestrator, OrchestratorError};
 
+/// Why a Comment Thread is not linked to the issue `number` (#414): the list read from GitHub
+/// last does not have it.
+fn issue_not_listed(number: u32) -> OrchestratorError {
+    OrchestratorError::Github {
+        message: format!(
+            "Das Issue #{number} steht nicht in der Liste von GitHub. Lade die Liste neu."
+        ),
+    }
+}
+
 /// A Comment Thread of the open project: remarks attached to components.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -118,11 +128,7 @@ impl Orchestrator {
     ) -> Result<ChangeResult, OrchestratorError> {
         let url = self
             .known_issue_url(number)
-            .ok_or_else(|| OrchestratorError::Github {
-                message: format!(
-                    "Das Issue #{number} steht nicht in der Liste von GitHub. Lade die Liste neu."
-                ),
-            })?;
+            .ok_or_else(|| issue_not_listed(number))?;
         self.link_comment(id, Some(url))
     }
 
