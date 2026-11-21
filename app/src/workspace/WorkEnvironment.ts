@@ -14,6 +14,24 @@ export interface WorkEnvironment {
   readonly pointer: PointerEnvironment;
   /** Gruppe „Hinweise“ (#314). */
   readonly hints: HintEnvironment;
+  /**
+   * Farben des Compare Mode (#391): unverändert, gelöscht, hinzugefügt und geändert, als
+   * `#rrggbb`; sie unterscheiden sich von denen des Umbau-Filters und des Merge.
+   */
+  readonly compareColors: CompareColors;
+  /**
+   * Ob ein geändertes Bauteil im Compare Mode als alt und neu überlagert erscheint (Standard
+   * an) statt in der Farbe `changed`; die Darstellung schaltet die View (#394).
+   */
+  readonly compareChangedAsOverlay: boolean;
+}
+
+/** Die Farben des Compare Mode in der Arbeitsumgebung (#391). */
+export interface CompareColors {
+  readonly unchanged: string;
+  readonly deleted: string;
+  readonly added: string;
+  readonly changed: string;
 }
 
 /** Gruppe „Hinweise“ der Arbeitsumgebung (#314): welche Hinweise der Prüfung erscheinen. */

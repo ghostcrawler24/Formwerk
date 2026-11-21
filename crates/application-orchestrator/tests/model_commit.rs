@@ -48,7 +48,6 @@ fn a_model_commit_of_a_new_project_is_the_first_commit_and_holds_its_records_and
         committed_files(&repository),
         [
             ".gitignore",
-            "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
             "cad/door-types.json",
@@ -60,14 +59,6 @@ fn a_model_commit_of_a_new_project_is_the_first_commit_and_holds_its_records_and
             "cad/window-types.json",
             "id-counters.json",
             "project.json",
-            "schema/object.beam.schema.json",
-            "schema/object.column.schema.json",
-            "schema/object.door.schema.json",
-            "schema/object.genericObject.schema.json",
-            "schema/object.slab.schema.json",
-            "schema/object.wall.schema.json",
-            "schema/object.window.schema.json",
-            "schema/project.schema.json",
             "storeys.json",
         ]
     );
@@ -111,7 +102,6 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
         committed_files(&repository),
         [
             ".gitignore",
-            "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
             "cad/door-types.json",
@@ -125,14 +115,6 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
             "notizen.txt",
             "objects/wall-001/object.json",
             "project.json",
-            "schema/object.beam.schema.json",
-            "schema/object.column.schema.json",
-            "schema/object.door.schema.json",
-            "schema/object.genericObject.schema.json",
-            "schema/object.slab.schema.json",
-            "schema/object.wall.schema.json",
-            "schema/object.window.schema.json",
-            "schema/project.schema.json",
             "storeys.json"
         ]
     );
@@ -152,7 +134,6 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
         committed_files(&repository),
         [
             ".gitignore",
-            "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
             "cad/door-types.json",
@@ -165,14 +146,6 @@ fn later_model_commits_record_new_changed_and_deleted_files_on_top_of_the_last_o
             "id-counters.json",
             "objects/wall-001/object.json",
             "project.json",
-            "schema/object.beam.schema.json",
-            "schema/object.column.schema.json",
-            "schema/object.door.schema.json",
-            "schema/object.genericObject.schema.json",
-            "schema/object.slab.schema.json",
-            "schema/object.wall.schema.json",
-            "schema/object.window.schema.json",
-            "schema/project.schema.json",
             "storeys.json"
         ]
     );
@@ -589,7 +562,6 @@ fn derived_outputs_in_cache_are_neither_committed_nor_changes() {
         committed_files(&repository),
         [
             ".gitignore",
-            "AGENTS.md",
             "cad/assemblies.json",
             "cad/building-materials.json",
             "cad/door-types.json",
@@ -601,14 +573,6 @@ fn derived_outputs_in_cache_are_neither_committed_nor_changes() {
             "cad/window-types.json",
             "id-counters.json",
             "project.json",
-            "schema/object.beam.schema.json",
-            "schema/object.column.schema.json",
-            "schema/object.door.schema.json",
-            "schema/object.genericObject.schema.json",
-            "schema/object.slab.schema.json",
-            "schema/object.wall.schema.json",
-            "schema/object.window.schema.json",
-            "schema/project.schema.json",
             "storeys.json",
         ]
     );

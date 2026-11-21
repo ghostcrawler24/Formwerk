@@ -68,6 +68,7 @@ import {
   type ViewportMarkChange,
   type ViewportMarks,
 } from "./Marks";
+import type { ViewportComparisonContent, ViewportModelComparison } from "./Comparison";
 import { createRenderer } from "./Viewport";
 import {
   ProposedShapes,
@@ -237,11 +238,21 @@ export interface ModelViewportContent {
   readonly marks: readonly ViewportMark[];
   /** The IDs of the deleted components it draws from the marks, each once, in their order. */
   readonly deletedIds: readonly string[];
+  /**
+   * What it draws of the Compare Mode (#390, see {@link ModelViewport.setComparison}); `null`
+   * without one.
+   */
+  readonly comparison: ViewportComparisonContent | null;
   /** Each shown mesh with the colour it is shaded in, in the order of the scene. */
   readonly layers: readonly {
     readonly entityId: string;
     readonly layerIndex: number;
     readonly color: string;
+    /**
+     * In the Compare Mode (#390) the colour it is drawn in, `#rrggbb`, unless it is
+     * highlighted; left out otherwise.
+     */
+    readonly compared?: string;
     /** Its PBR material when fully rendered; left out when simply shaded. */
     readonly material?: ModelMaterialContent;
     /** Whether its faces are drawn: unless it is a wireframe (see {@link ModelMesh.wireframe}). */
@@ -363,6 +374,14 @@ export class ModelViewport {
   readonly #deletedMaterials: Record<"deleted" | "confirmed", MeshLambertMaterial>;
   /** What the marks show deleted, from the common state; never hit by a click. */
   readonly #deleted = new Group();
+  /** The Compare Mode (#390), see {@link setComparison}, and its materials. */
+  #comparison: ViewportModelComparison | null = null;
+  #comparisonMaterials: {
+    unchanged: MeshLambertMaterial;
+    added: MeshLambertMaterial;
+    changed: MeshLambertMaterial;
+    deleted: MeshLambertMaterial;
+  } | null = null;
 
   /** The point the camera looks at and where it stands around it. */
   #target = new Vector3(0, 0, 0);
@@ -590,6 +609,62 @@ export class ModelViewport {
     this.#requestRender();
   }
 
+  /**
+   * Draws the Compare Mode (#390) instead of the previous one; `null`: none. Every component
+   * is in `unchanged` but the added ones and the new state of the changed ones, which are in
+   * `added`; what was deleted and the old state of what was changed are drawn from the base,
+   * translucent in `deleted`, and cannot be clicked. A highlighted component keeps the
+   * highlight; a new scene keeps the comparison. Not for use with {@link setMarks}.
+   */
+  setComparison(comparison: ViewportModelComparison | null): void {
+    // Without one before and after, the deleted components are those of the marks.
+    if (comparison === null && this.#comparison === null) {
+      return;
+    }
+    this.#comparison = comparison === null ? null : structuredClone(comparison);
+    this.#disposeComparisonMaterials();
+    this.#clearDeleted();
+    if (comparison !== null) {
+      const plain = (colour: string) => new MeshLambertMaterial({ color: new Color(colour) });
+      const materials = {
+        unchanged: plain(comparison.colours.unchanged),
+        added: plain(comparison.colours.added),
+        changed: plain(comparison.colours.changed),
+        deleted: new MeshLambertMaterial({
+          color: new Color(comparison.colours.deleted),
+          transparent: true,
+          opacity: 0.3,
+          depthWrite: false,
+        }),
+      };
+      this.#comparisonMaterials = materials;
+      // Only overlaid has a changed component its old state from the base (#394).
+      const fromBase = new Set(
+        comparison.marks
+          .filter(
+            ({ change }) =>
+              change === "deleted" || (change === "changed" && comparison.changedAsOverlay),
+          )
+          .map(({ entityId }) => entityId),
+      );
+      for (const mesh of comparison.baseMeshes) {
+        if (!fromBase.has(mesh.entityId)) {
+          continue;
+        }
+        const geometry = new BufferGeometry();
+        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
+        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
+        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+        const shape = new Mesh(geometry, materials.deleted);
+        shape.name = mesh.entityId;
+        this.#deleted.add(shape);
+      }
+      this.#deleted.updateMatrixWorld();
+    }
+    this.#applyMaterials();
+    this.#requestRender();
+  }
+
   /** Where the camera stands now, see {@link setCamera}. */
   camera(): ModelCamera {
     return {
@@ -655,10 +730,22 @@ export class ModelViewport {
       proposed: this.#proposed.content(),
       marks: this.#marks.map((mark) => ({ ...mark })),
       deletedIds: [...new Set(this.#deleted.children.map((shape) => shape.name))],
+      comparison:
+        this.#comparison === null
+          ? null
+          : {
+              marks: this.#comparison.marks.map((mark) => ({ ...mark })),
+              fromBase: [...new Set(this.#deleted.children.map((shape) => shape.name))],
+              baseColour: this.#comparison.colours.deleted,
+            },
       layers: this.#fills.map(({ mesh, layerIndex, surface, edges, groups }) => ({
         entityId: mesh.parent?.name ?? "",
         layerIndex,
         color: surface.color,
+        // In the Compare Mode (#390) the colour the layer is drawn in, unless highlighted.
+        ...(this.#comparisonMaterials !== null && mesh.material instanceof MeshLambertMaterial
+          ? { compared: `#${mesh.material.color.getHexString()}` }
+          : {}),
         ...(rendered ? { material: materialContent(surface) } : {}),
         faces: mesh.visible,
         edges: edges.visible,
@@ -685,6 +772,7 @@ export class ModelViewport {
     cancelAnimationFrame(this.#frame);
     this.#clearObjects();
     this.#clearDeleted();
+    this.#disposeComparisonMaterials();
     this.#highlightMaterial.dispose();
     this.#edgeMaterial.dispose();
     for (const material of [
@@ -930,12 +1018,22 @@ export class ModelViewport {
     const materialOf = (surface: ResolvedSurface) =>
       rendered ? this.#pbrMaterial(surface) : this.#material(surface.color);
     const marks = new Map(this.#marks.map((mark) => [mark.entityId, mark]));
+    const comparison = this.#comparisonMaterials;
+    const changes = new Map(
+      (this.#comparison?.marks ?? []).map((mark) => [mark.entityId, mark.change]),
+    );
     for (const { mesh, surface, edges, wireframe, groups } of this.#fills) {
       const id = mesh.parent?.name ?? "";
       const mark = marks.get(id);
       mesh.material = this.#highlighted.has(id)
         ? this.#highlightMaterial
-        : mark !== undefined && mark.change !== "deleted"
+        : comparison !== null
+          ? changes.get(id) === undefined
+            ? comparison.unchanged
+            : changes.get(id) === "changed" && this.#comparison?.changedAsOverlay === false
+              ? comparison.changed
+              : comparison.added
+          : mark !== undefined && mark.change !== "deleted"
           ? this.#markMaterials[mark.confirmed ? "confirmed" : mark.change]
           : groups.length > 0
             ? groups.map((group) => materialOf(group.surface))
@@ -1054,7 +1152,15 @@ export class ModelViewport {
     return material;
   }
 
-  /** Removes the deleted components drawn from the marks. */
+  /** Frees the materials of the Compare Mode. */
+  #disposeComparisonMaterials(): void {
+    for (const material of Object.values(this.#comparisonMaterials ?? {})) {
+      material.dispose();
+    }
+    this.#comparisonMaterials = null;
+  }
+
+  /** Removes the deleted components drawn from the marks or the Compare Mode. */
   #clearDeleted(): void {
     for (const shape of this.#deleted.children) {
       if (shape instanceof Mesh) {

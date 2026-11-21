@@ -143,6 +143,8 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   ),
   // A check mark in a circle (Prüfung).
   validation: <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 9l2.3 2.3L12.2 7" strokeLinejoin="round" />,
+  // A plus and a minus on either side of a stroke (Änderungen of the Compare Mode, #386).
+  changes: <path d="M3 5.5h5M5.5 3v5M10 12.5h5M13.5 3.5l-9 11" />,
   // A grid of swatches (Oberflächen-Katalog).
   "surface-catalog": <path d="M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z" />,
   // The Segmentarten of a Polywand (#272), which the arc methods of the infobox share (#273).
@@ -380,5 +382,34 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <circle cx="11" cy="8" r="1.6" />
       <path d="M5 5.6v6.8M11 9.6c0 2-2.6 2.8-5.6 3.6M14.5 2v4M12.5 4h4" />
     </>
+  ),
+  // Two speech bubbles, one answering the other (Kommentare, #383).
+  comments: (
+    <path
+      d="M2.5 3h9v6.5H6L3.5 12V9.5h-1zM13.5 6.5h2v6.5h-1V15l-2.5-2h-4.5v-1.5"
+      strokeLinejoin="round"
+    />
+  ),
+  // A sheet with a folded corner and lines of text (Notizblock, #384).
+  notes: (
+    <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M6.5 8.5h5M6.5 11h5" strokeLinejoin="round" />
+  ),
+  // The same sheet with a plus (Neue Notiz, #384).
+  // The switch „Vergleich“ in the head of a view (#386): a plan over its dashed base.
+  compare: (
+    <>
+      <path d="M2.5 4.5h8v8h-8z" strokeLinejoin="round" />
+      <path d="M7.5 6.5h8v8h-8z" strokeDasharray="2 1.5" strokeLinejoin="round" />
+    </>
+  ),
+  // „Geändert violett“ (#394): a changed component only in its new state, filled.
+  "changed-violet": (
+    <>
+      <path d="M3 6h12v6H3z" fill="currentColor" fillOpacity="0.35" strokeLinejoin="round" />
+      <path d="M6 3.5l1.5 1.5M12 3.5L10.5 5" />
+    </>
+  ),
+  "new-note": (
+    <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M9 7.5v5M6.5 10h5" strokeLinejoin="round" />
   ),
 };

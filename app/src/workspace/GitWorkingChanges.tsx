@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   ChangeOperation,
@@ -16,6 +16,7 @@ import type { JsonValue } from "../backend/bindings";
 import { onModelCommitted, useModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
+import "./GitPanel.css";
 
 /** The letter and the word of what happened to a component, as VS Code marks a file. */
 const OPERATIONS: Record<ChangeOperation, { letter: string; word: string }> = {
@@ -193,20 +194,38 @@ function ChangesList({
   );
 }
 
-/** One component: its row, and under it, unfolded by the arrow, its changed parameters. */
-function ChangeRow({
+/**
+ * One component: its row, and under it, unfolded by the arrow, its changed parameters. A click
+ * on its title hands a component that is there to `onShow`. The Working Changes and the panel
+ * *Änderungen* of the Compare Mode (#386) show their entries alike; there the row of a selected
+ * component is `marked` (`aria-current`) and scrolled into sight. The row is named by its title.
+ */
+export function ChangeRow({
   entry,
   onShow,
+  marked = false,
 }: {
   entry: WorkingChange;
   onShow: (entityId: string) => void;
+  marked?: boolean;
 }) {
   const units = useUnits();
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (marked) {
+      row.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [marked]);
   const operation = OPERATIONS[entry.operation];
   const check = VALIDATIONS[entry.validation];
   return (
-    <li className={`git-change git-change-${entry.validation}`}>
+    <li
+      ref={row}
+      className={`git-change git-change-${entry.validation}${marked ? " git-change-marked" : ""}`}
+      aria-label={entryTitle(entry)}
+      aria-current={marked ? "true" : undefined}
+    >
       <div className="git-change-row">
         {entry.parameters.length === 0 ? (
           <span className="git-change-arrow" aria-hidden="true" />
@@ -277,15 +296,61 @@ function isSelectable(entry: WorkingChange): boolean {
  * A changed parameter as the Working Changes and the tab Merge (#363) show it (#354): the label
  * of its field, else its path, with its value before and after, e.g. „Höhe: 2.80 → 3.00“,
  * „Gesperrt: aus → an“. Of an axis whose one end stays, only the other end (#375): „Achse Ende:
- * (4.20, 3.00) → (3.80, 3.00)“.
+ * (4.20, 3.00) → (3.80, 3.00)“. The fields of a Comment Thread in words (#395, see
+ * {@link commentFieldText}).
  */
 export function parameterText(parameter: ParameterChange, units: ProjectUnits): string {
+  const comment = commentFieldText(parameter);
+  if (comment !== undefined) {
+    return comment;
+  }
   const { before, after, kind } = parameter;
   const end = kind === "axis" ? movedEnd(before, after) : undefined;
   if (end !== undefined) {
     return `${parameterName(parameter)} ${end.word}: ${pointText(end.before, units)} → ${pointText(end.after, units)}`;
   }
   return `${parameterName(parameter)}: ${stateText(before, kind, units)} → ${stateText(after, kind, units)}`;
+}
+
+/**
+ * A changed field of a Comment Thread (#387, #395) in words, not as its JSON: an entry
+ * `entries.<Schlüssel>` as the reply it is, „Antwort von Erika Mustermann: Brüstung prüfen“
+ * („… entfernt: …“ once it is gone), `resolved` as „Status: offen → erledigt“; `undefined` for
+ * any other parameter.
+ */
+function commentFieldText(parameter: ParameterChange): string | undefined {
+  const { path, before, after } = parameter;
+  if (path === "resolved" && isFlag(before) && isFlag(after)) {
+    return `Status: ${resolvedText(before)} → ${resolvedText(after)}`;
+  }
+  if (!/^entries\.[^.]+$/.test(path)) {
+    return undefined;
+  }
+  const reply = replyOf(after) ?? replyOf(before);
+  if (reply === undefined) {
+    return undefined;
+  }
+  const gone = after.state === "missing" ? " entfernt" : "";
+  return `Antwort von ${reply.author}${gone}: ${reply.text}`;
+}
+
+/** Whether `state` is missing or a switch, as `resolved` of a Comment Thread is. */
+function isFlag(state: ParameterState): boolean {
+  return state.state === "missing" || typeof state.value === "boolean";
+}
+
+/** `resolved` of a Comment Thread: „erledigt“, else (also missing) „offen“. */
+function resolvedText(state: ParameterState): string {
+  return state.state === "set" && state.value === true ? "erledigt" : "offen";
+}
+
+/** The author and the text of an entry of a Comment Thread, if `state` is one. */
+function replyOf(state: ParameterState): { author: string; text: string } | undefined {
+  if (state.state !== "set" || typeof state.value !== "object" || state.value === null) {
+    return undefined;
+  }
+  const { author, text } = state.value as { author?: unknown; text?: unknown };
+  return typeof author === "string" && typeof text === "string" ? { author, text } : undefined;
 }
 
 /** What a changed parameter is called: the label of its field, else its path. */

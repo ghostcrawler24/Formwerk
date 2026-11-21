@@ -39,6 +39,11 @@ pub trait VersionControl {
     /// error names the missing settings. Returns the ID of the new commit.
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError>;
 
+    /// The name of the author from the configuration of version control (for Git
+    /// `user.name`), as [`VersionControl::commit`] would record it, e.g. for an entry of a
+    /// Comment Thread (#383); `None` if it is missing or empty.
+    fn author_name(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;
+
     /// ID of the last commit of the current branch, as [`VersionControl::commit`] returns
     /// it; `None` before the first commit.
     fn head_commit(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;

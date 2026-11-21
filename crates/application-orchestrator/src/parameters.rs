@@ -297,47 +297,7 @@ impl Orchestrator {
         &self,
         entity_ids: &[String],
     ) -> Result<Vec<ObjectParameter>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let mut merged = Vec::<ObjectParameter>::new();
-        for (index, id) in entity_ids.iter().enumerate() {
-            let values = project_kernel::object_parameters(snapshot, id)
-                .map_err(|error| kernel_error(snapshot.root(), error))?;
-            // Whether the values come from the type of a window or door (#345).
-            let origins = project_kernel::parameter_origins(snapshot, id)
-                .map_err(|error| kernel_error(snapshot.root(), error))?;
-            for setting in values {
-                let value = setting.value.map(ParameterValue::from);
-                let origin = origins
-                    .iter()
-                    .find(|(key, _)| *key == setting.key)
-                    .map(|(_, origin)| ValueOrigin::from(*origin));
-                match merged.iter_mut().find(|merged| merged.key == setting.key) {
-                    Some(merged) => {
-                        if !merged.varied && merged.value != value {
-                            merged.value = None;
-                            merged.varied = true;
-                        }
-                        merged.origin = match (merged.origin, origin) {
-                            (Some(ValueOrigin::Override), _) | (_, Some(ValueOrigin::Override)) => {
-                                Some(ValueOrigin::Override)
-                            }
-                            (Some(ValueOrigin::Type), Some(ValueOrigin::Type)) => {
-                                Some(ValueOrigin::Type)
-                            }
-                            _ => None,
-                        };
-                    }
-                    None => merged.push(ObjectParameter {
-                        key: setting.key,
-                        value,
-                        // A parameter that only a later component has differs.
-                        varied: index > 0,
-                        origin,
-                    }),
-                }
-            }
-        }
-        Ok(merged)
+        object_parameters_of(&self.current_project()?.snapshot, entity_ids)
     }
 
     /// „Einstellungen ändern“: gives the components `entity_ids` of the open project the
@@ -442,6 +402,55 @@ impl Orchestrator {
         result.add_notice(notice);
         Ok(result)
     }
+}
+
+/// The values of the components `entity_ids` of the state `snapshot`, merged as
+/// [`Orchestrator::object_parameters`] says: the open project, or the state of a commit for a
+/// view on a Model Branch (#385).
+pub(crate) fn object_parameters_of(
+    snapshot: &ProjectSnapshot,
+    entity_ids: &[String],
+) -> Result<Vec<ObjectParameter>, OrchestratorError> {
+    let mut merged = Vec::<ObjectParameter>::new();
+    for (index, id) in entity_ids.iter().enumerate() {
+        let values = project_kernel::object_parameters(snapshot, id)
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        // Whether the values come from the type of a window or door (#345).
+        let origins = project_kernel::parameter_origins(snapshot, id)
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        for setting in values {
+            let value = setting.value.map(ParameterValue::from);
+            let origin = origins
+                .iter()
+                .find(|(key, _)| *key == setting.key)
+                .map(|(_, origin)| ValueOrigin::from(*origin));
+            match merged.iter_mut().find(|merged| merged.key == setting.key) {
+                Some(merged) => {
+                    if !merged.varied && merged.value != value {
+                        merged.value = None;
+                        merged.varied = true;
+                    }
+                    merged.origin = match (merged.origin, origin) {
+                        (Some(ValueOrigin::Override), _) | (_, Some(ValueOrigin::Override)) => {
+                            Some(ValueOrigin::Override)
+                        }
+                        (Some(ValueOrigin::Type), Some(ValueOrigin::Type)) => {
+                            Some(ValueOrigin::Type)
+                        }
+                        _ => None,
+                    };
+                }
+                None => merged.push(ObjectParameter {
+                    key: setting.key,
+                    value,
+                    // A parameter that only a later component has differs.
+                    varied: index > 0,
+                    origin,
+                }),
+            }
+        }
+    }
+    Ok(merged)
 }
 
 /// `parameter` of the kernel as the UI gets it, with the CAD Attributes and Storeys of

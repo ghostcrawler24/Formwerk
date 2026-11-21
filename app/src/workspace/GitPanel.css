@@ -180,6 +180,12 @@
   min-height: 22px;
 }
 
+/* The row of a component selected in the view, in the panel „Änderungen“ (#386). */
+.git-change-marked > .git-change-row {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--panel2);
+}
+
 .git-change-arrow {
   flex: none;
   width: 14px;

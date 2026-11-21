@@ -12,6 +12,9 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use application_orchestrator::AllStoreysScene;
+use application_orchestrator::CommentThread;
+use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
@@ -23,8 +26,9 @@ use application_orchestrator::{
     NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
     Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
+use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{
     HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
     ModelBranch, SwitchChoice,
@@ -313,6 +317,28 @@ backend_commands! {
     /// folder or the last commit could not be read.
     fn working_changes() -> Result<WorkingChanges, ErrorMessage> => working_changes();
 
+    /// The Compare Mode of the floor plan of the Storey `storey_id` (#386): the open project
+    /// compared with `base` (#394: the last commit of the current branch, of another branch or a
+    /// commit of the history), also after a change not committed; with `branch`, a view on that
+    /// branch (#385), the state of its last commit instead of the open project. The Change
+    /// Summary as in `working_changes`, and the mark of every component of the Storey that was
+    /// added, deleted or changed; what was deleted and the old state of what was changed come
+    /// as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
+    /// nothing. An error without an open project, with an unknown Storey and for a branch that
+    /// does not exist or has no commit.
+    fn compare_scene(storey_id: String, base: CompareBase, branch: Option<String>) -> Result<CompareScene, ErrorMessage>
+        => compare_scene(&storey_id, &base, branch.as_deref());
+
+    /// The Compare Mode of the 3D view (#390): the open project compared with `base` like
+    /// `compare_scene`, for all Storeys. The Change Summary, the
+    /// mark of every component that was added, deleted or changed, and the meshes of what was
+    /// deleted and the old state of what was changed as the commit has them; the open project
+    /// itself is the scene of the 3D view; with `branch`, a 3D view on that branch (#393), the
+    /// state of its last commit. It changes nothing. An error without an open project and as
+    /// with `compare_scene` for the base and the branch.
+    fn compare_model_scene(base: CompareBase, branch: Option<String>) -> Result<CompareModelScene, ErrorMessage>
+        => compare_model_scene(&base, branch.as_deref());
+
     /// The Model Branches of the open project (#360), sorted by name, the current one marked;
     /// before the first Model Commit only `main` without a commit.
     fn branches() -> Result<Vec<ModelBranch>, ErrorMessage> => branches();
@@ -408,6 +434,104 @@ backend_commands! {
     /// while a step is open. Without a merge an error.
     fn merge_model_scene(side: MergeSceneSide) -> Result<Option<MergeModelScene>, ErrorMessage>
         => merge_model_scene(side);
+
+    /// The Comment Threads of the open project (#383), by ID: each with the components it is
+    /// attached to (`objectRefs`, a component that is gone stays), whether it is done
+    /// (`resolved`) and its entries by time, each with author, time (RFC 3339 in UTC) and
+    /// text. An error without an open project.
+    fn comment_threads() -> Result<Vec<CommentThread>, ErrorMessage> => comment_threads();
+
+    /// „Kommentar anlegen“ (#383): a new Comment Thread `comments/comment-<n>.json` at the
+    /// components `object_refs` with the first entry `text`, by the author of the Git
+    /// configuration (`user.name`), now. Accepted, it is the Undo Step „Kommentar anlegen“ and
+    /// a Working Change („Kommentar comment-001“). Nothing is written and the answer is an
+    /// error without an open project, without `user.name`, without a component, for an ID
+    /// that is no 3D Object („invalid change: …“) and for an empty text.
+    fn create_comment(object_refs: Vec<String>, text: String) -> Result<ChangeResult, ErrorMessage>
+        => create_comment(&object_refs, &text);
+
+    /// The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
+    /// state of its last commit, without a checkout, only to look at; on the current branch
+    /// without its Working Changes. An error for a branch that does not exist or has no commit
+    /// yet, and for a Storey its state lacks.
+    fn branch_scene(branch: String, storey_id: String) -> Result<StoreyScene, ErrorMessage>
+        => branch_scene(&branch, &storey_id);
+
+    /// The 3D view of the Model Branch `branch` (#393): all Storeys of the state of its last
+    /// commit, without a checkout and without its Working Changes, as `allStoreysScene` of a
+    /// project state holds them; a new commit of the branch gives its new state. Errors as
+    /// with `branchScene`.
+    fn branch_model_scene(branch: String) -> Result<AllStoreysScene, ErrorMessage>
+        => branch_model_scene(&branch);
+
+    /// The Comment Threads of the Model Branch `branch` (#393), as `commentThreads` lists them
+    /// for the state of its last commit: what the panel *Kommentare* shows next to a view only
+    /// to look at. Errors as with `branchScene`.
+    fn branch_comment_threads(branch: String) -> Result<Vec<CommentThread>, ErrorMessage>
+        => branch_comment_threads(&branch);
+
+    /// The values of the components `entity_ids` on the Model Branch `branch` (#385), merged
+    /// like `objectParameters`, from the state of its last commit: what the infobox of a view
+    /// on that branch shows, only to look at. Errors as with `branchScene`, and for an ID its
+    /// state lacks.
+    fn branch_object_parameters(branch: String, entity_ids: Vec<String>)
+        -> Result<Vec<ObjectParameter>, ErrorMessage>
+        => branch_object_parameters(&branch, &entity_ids);
+
+    /// „Antworten“ (#387): a new entry `text` of the Comment Thread `id`, by the author of the
+    /// Git configuration (`user.name`), now. Accepted, it is the Undo Step „Antworten“. Nothing
+    /// is written and the answer is an error without an open project, without `user.name`, for
+    /// an ID that is no Comment Thread („invalid change: …“) and for an empty text.
+    fn reply_to_comment(id: String, text: String) -> Result<ChangeResult, ErrorMessage>
+        => reply_to_comment(&id, &text);
+
+    /// „Erledigt“ (`resolved` true) and „Wieder öffnen“ (false) of the Comment Thread `id`
+    /// (#387), each one Undo Step („Kommentar erledigen“, „Kommentar wieder öffnen“). An error
+    /// for an ID that is no Comment Thread.
+    fn resolve_comment(id: String, resolved: bool) -> Result<ChangeResult, ErrorMessage>
+        => resolve_comment(&id, resolved);
+
+    /// The Notes of the open project (#384), by ID: each with title, text, author (of the Git
+    /// configuration) and creation time (RFC 3339 in UTC). An error without an open project.
+    fn notes() -> Result<Vec<Note>, ErrorMessage> => notes();
+
+    /// „Notiz anlegen“ (#384): a new Note `notes/note-<n>.json` with `title` and `text`, by
+    /// the author of the Git configuration (`user.name`), now. Accepted, it is the Undo Step
+    /// „Notiz anlegen“ and a Working Change („Notiz note-001“). Nothing is written and the
+    /// answer is an error without an open project, without `user.name` and for an empty
+    /// title („invalid change: …“).
+    fn create_note(title: String, text: String) -> Result<ChangeResult, ErrorMessage>
+        => create_note(&title, &text);
+
+    /// „Notiz ändern“ (#384): gives the Note `id` the title `title` and the text `text`;
+    /// author and creation stay. One Undo Step „Notiz ändern“. An error for an ID that is no
+    /// Note and for an empty title.
+    fn change_note(id: String, title: String, text: String) -> Result<ChangeResult, ErrorMessage>
+        => change_note(&id, &title, &text);
+
+    /// „Notiz löschen“ (#384): removes the Note `id`, one Undo Step „Notiz löschen“. An error
+    /// for an ID that is no Note.
+    fn delete_note(id: String) -> Result<ChangeResult, ErrorMessage> => delete_note(&id);
+
+    /// „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
+    /// last commit of the Model Branch `branch` come into the current branch, by the rules of
+    /// the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
+    /// current branch gave another component renumbered, a host with its windows and doors).
+    /// Accepted, it is the Undo Step „Aus Branch übernehmen“; blocked, `message` reads „Die
+    /// Bauteile wurden nicht übernommen: …“. An error for the current branch, a branch that
+    /// does not exist or has no commit, no common state, and a window whose wall the current
+    /// branch lacks („Wand wall-003 fehlt in main; übernimm sie mit“).
+    fn take_over_from_branch(branch: String, entity_ids: Vec<String>)
+        -> Result<ChangeResult, ErrorMessage>
+        => take_over_from_branch(&branch, &entity_ids);
+
+    /// „Kopieren“ in a view on the Model Branch `branch` (#389): the components `entity_ids`
+    /// of the state of its last commit go into the Zwischenablage of the app like
+    /// `copyToClipboard`; „Einfügen“ then puts copies with new IDs into the current branch.
+    /// Errors as with `branchScene` and `copyToClipboard`.
+    fn branch_copy_to_clipboard(branch: String, entity_ids: Vec<String>)
+        -> Result<(), ErrorMessage>
+        => branch_copy_to_clipboard(&branch, &entity_ids);
 
     /// „Geschosse ändern“: gives the open project the Storeys `storeys`, its complete new list
     /// from the bottom to the top. An entry with `id: null` is a new Storey, which gets its ID

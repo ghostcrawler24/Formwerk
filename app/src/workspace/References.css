@@ -1,0 +1,67 @@
+/* The marks of `#` references (References.tsx), in the chat with the AI, the Comment Threads
+   and the Notizblock. The class names stay those of the chat (#228). */
+.ai-ref {
+  display: inline;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-l);
+  background: transparent;
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+button.ai-ref-link {
+  cursor: pointer;
+}
+
+button.ai-ref-link:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.ai-ref-unknown {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+/* The list after `@` in a text field (useReferenceField): the chat with the AI and the Notizblock. */
+.ref-suggestions {
+  max-height: 160px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  list-style: none;
+}
+
+.ref-suggestion {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 2px 6px;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.ref-suggestion[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ref-suggestion-token {
+  font-family: var(--mono);
+}
+
+.ref-suggestion-detail {
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref-suggestion[aria-selected="true"] .ref-suggestion-detail {
+  color: inherit;
+}

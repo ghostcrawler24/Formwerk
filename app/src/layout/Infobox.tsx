@@ -161,7 +161,10 @@ function LengthField({ field }: { field: InfoboxLengthField }) {
   );
 }
 
-/** A value with a button that switches it to the next one, once at a time. */
+/**
+ * A value with a button that switches it to the next one, once at a time; greyed out with
+ * `readOnly`.
+ */
 function CycleField({ field }: { field: InfoboxCycleField }) {
   const labelId = useId();
   const switching = useRef(false);
@@ -187,6 +190,7 @@ function CycleField({ field }: { field: InfoboxCycleField }) {
         className="infobox-next"
         aria-label={`${field.label} weiterschalten`}
         title={`${field.label} weiterschalten`}
+        disabled={field.readOnly}
         onClick={() => void next()}
       >
         ↻

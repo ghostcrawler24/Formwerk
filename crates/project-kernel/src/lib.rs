@@ -12,6 +12,7 @@ mod change_application;
 mod change_description;
 mod change_summary;
 mod clipboard;
+mod comment_thread;
 mod component;
 mod component_copies;
 mod component_kind;
@@ -33,6 +34,7 @@ mod layer_lock;
 mod line_types;
 mod merge;
 mod moving;
+mod note;
 mod numerical_interpretation;
 mod object_parameters;
 mod opening_creation;
@@ -50,6 +52,7 @@ pub mod polygon;
 mod project_settings;
 mod provenance;
 mod record_diff;
+mod record_folder;
 mod record_replacement;
 mod reference_side_switch;
 mod representation;
@@ -80,8 +83,8 @@ pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
-    new_cad_attribute_values, objects_on_hidden_layers, objects_on_locked_layers,
-    objects_on_wireframe_layers, supplied_cad_attribute_values,
+    new_cad_attribute_values, objects_on_hidden_layers, objects_on_layers_hidden_in,
+    objects_on_locked_layers, objects_on_wireframe_layers, supplied_cad_attribute_values,
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
@@ -94,6 +97,9 @@ pub use change_summary::{
     summarize_project_change,
 };
 pub use clipboard::Clipboard;
+pub use comment_thread::{
+    CommentEntry, CommentReply, CommentResolution, CommentThread, NewComment, NewCommentEntry,
+};
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
@@ -133,11 +139,12 @@ pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
-    MergeLog, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
+    MergeLog, MergeLogKind, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeSession, MergeSide, MergeState, ParameterConflict, Renumbering,
-    read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
+    TakeOver, read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
+pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,

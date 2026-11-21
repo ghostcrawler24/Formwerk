@@ -269,7 +269,7 @@ test("in 3D Strg+C copies the selection, and Strg+V pastes it on the Storey of t
   const copyToClipboard = vi.spyOn(backend, "copyToClipboard");
   const pasteFromClipboard = vi.spyOn(backend, "pasteFromClipboard");
   await openPlan(backend);
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   fireEvent.keyDown(document.body, { key: "F3" });
   const view = await screen.findByRole("img", { name: "3D" });

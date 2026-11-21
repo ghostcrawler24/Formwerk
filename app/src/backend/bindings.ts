@@ -393,6 +393,42 @@ async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
 }
 },
 /**
+ * The Compare Mode of the floor plan of the Storey `storey_id` (#386): the open project
+ * compared with `base` (#394: the last commit of the current branch, of another branch or a
+ * commit of the history), also after a change not committed; with `branch`, a view on that
+ * branch (#385), the state of its last commit instead of the open project. The Change
+ * Summary as in `working_changes`, and the mark of every component of the Storey that was
+ * added, deleted or changed; what was deleted and the old state of what was changed come
+ * as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
+ * nothing. An error without an open project, with an unknown Storey and for a branch that
+ * does not exist or has no commit.
+ */
+async compareScene(storeyId: string, base: CompareBase, branch: string | null) : Promise<Result<CompareScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId, base, branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Compare Mode of the 3D view (#390): the open project compared with `base` like
+ * `compare_scene`, for all Storeys. The Change Summary, the
+ * mark of every component that was added, deleted or changed, and the meshes of what was
+ * deleted and the old state of what was changed as the commit has them; the open project
+ * itself is the scene of the 3D view; with `branch`, a 3D view on that branch (#393), the
+ * state of its last commit. It changes nothing. An error without an open project and as
+ * with `compare_scene` for the base and the branch.
+ */
+async compareModelScene(base: CompareBase, branch: string | null) : Promise<Result<CompareModelScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("compare_model_scene", { base, branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The Model Branches of the open project (#360), sorted by name, the current one marked;
  * before the first Model Commit only `main` without a commit.
  */
@@ -604,6 +640,202 @@ async mergeScene(storeyId: string) : Promise<Result<MergeScenes, ErrorMessage>> 
 async mergeModelScene(side: MergeSceneSide) : Promise<Result<MergeModelScene | null, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("merge_model_scene", { side }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Comment Threads of the open project (#383), by ID: each with the components it is
+ * attached to (`objectRefs`, a component that is gone stays), whether it is done
+ * (`resolved`) and its entries by time, each with author, time (RFC 3339 in UTC) and
+ * text. An error without an open project.
+ */
+async commentThreads() : Promise<Result<CommentThread[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("comment_threads") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Kommentar anlegen“ (#383): a new Comment Thread `comments/comment-<n>.json` at the
+ * components `object_refs` with the first entry `text`, by the author of the Git
+ * configuration (`user.name`), now. Accepted, it is the Undo Step „Kommentar anlegen“ and
+ * a Working Change („Kommentar comment-001“). Nothing is written and the answer is an
+ * error without an open project, without `user.name`, without a component, for an ID
+ * that is no 3D Object („invalid change: …“) and for an empty text.
+ */
+async createComment(objectRefs: string[], text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_comment", { objectRefs, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
+ * state of its last commit, without a checkout, only to look at; on the current branch
+ * without its Working Changes. An error for a branch that does not exist or has no commit
+ * yet, and for a Storey its state lacks.
+ */
+async branchScene(branch: string, storeyId: string) : Promise<Result<StoreyScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_scene", { branch, storeyId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The 3D view of the Model Branch `branch` (#393): all Storeys of the state of its last
+ * commit, without a checkout and without its Working Changes, as `allStoreysScene` of a
+ * project state holds them; a new commit of the branch gives its new state. Errors as
+ * with `branchScene`.
+ */
+async branchModelScene(branch: string) : Promise<Result<AllStoreysScene, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_model_scene", { branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Comment Threads of the Model Branch `branch` (#393), as `commentThreads` lists them
+ * for the state of its last commit: what the panel *Kommentare* shows next to a view only
+ * to look at. Errors as with `branchScene`.
+ */
+async branchCommentThreads(branch: string) : Promise<Result<CommentThread[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_comment_threads", { branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The values of the components `entity_ids` on the Model Branch `branch` (#385), merged
+ * like `objectParameters`, from the state of its last commit: what the infobox of a view
+ * on that branch shows, only to look at. Errors as with `branchScene`, and for an ID its
+ * state lacks.
+ */
+async branchObjectParameters(branch: string, entityIds: string[]) : Promise<Result<ObjectParameter[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_object_parameters", { branch, entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Antworten“ (#387): a new entry `text` of the Comment Thread `id`, by the author of the
+ * Git configuration (`user.name`), now. Accepted, it is the Undo Step „Antworten“. Nothing
+ * is written and the answer is an error without an open project, without `user.name`, for
+ * an ID that is no Comment Thread („invalid change: …“) and for an empty text.
+ */
+async replyToComment(id: string, text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reply_to_comment", { id, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Erledigt“ (`resolved` true) and „Wieder öffnen“ (false) of the Comment Thread `id`
+ * (#387), each one Undo Step („Kommentar erledigen“, „Kommentar wieder öffnen“). An error
+ * for an ID that is no Comment Thread.
+ */
+async resolveComment(id: string, resolved: boolean) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("resolve_comment", { id, resolved }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Notes of the open project (#384), by ID: each with title, text, author (of the Git
+ * configuration) and creation time (RFC 3339 in UTC). An error without an open project.
+ */
+async notes() : Promise<Result<Note[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("notes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Notiz anlegen“ (#384): a new Note `notes/note-<n>.json` with `title` and `text`, by
+ * the author of the Git configuration (`user.name`), now. Accepted, it is the Undo Step
+ * „Notiz anlegen“ and a Working Change („Notiz note-001“). Nothing is written and the
+ * answer is an error without an open project, without `user.name` and for an empty
+ * title („invalid change: …“).
+ */
+async createNote(title: string, text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_note", { title, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Notiz ändern“ (#384): gives the Note `id` the title `title` and the text `text`;
+ * author and creation stay. One Undo Step „Notiz ändern“. An error for an ID that is no
+ * Note and for an empty title.
+ */
+async changeNote(id: string, title: string, text: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_note", { id, title, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Notiz löschen“ (#384): removes the Note `id`, one Undo Step „Notiz löschen“. An error
+ * for an ID that is no Note.
+ */
+async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_note", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
+ * last commit of the Model Branch `branch` come into the current branch, by the rules of
+ * the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
+ * current branch gave another component renumbered, a host with its windows and doors).
+ * Accepted, it is the Undo Step „Aus Branch übernehmen“; blocked, `message` reads „Die
+ * Bauteile wurden nicht übernommen: …“. An error for the current branch, a branch that
+ * does not exist or has no commit, no common state, and a window whose wall the current
+ * branch lacks („Wand wall-003 fehlt in main; übernimm sie mit“).
+ */
+async takeOverFromBranch(branch: string, entityIds: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("take_over_from_branch", { branch, entityIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Kopieren“ in a view on the Model Branch `branch` (#389): the components `entity_ids`
+ * of the state of its last commit go into the Zwischenablage of the app like
+ * `copyToClipboard`; „Einfügen“ then puts copies with new IDs into the current branch.
+ * Errors as with `branchScene` and `copyToClipboard`.
+ */
+async branchCopyToClipboard(branch: string, entityIds: string[]) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_copy_to_clipboard", { branch, entityIds }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2418,7 +2650,130 @@ export type ChangeValidation = "valid" | "warning" | "error"
 /**
  * The kind of Project Entity of a [`WorkingChange`].
  */
-export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "view" | "annotationObject" | "viewOverride" | "cadAttribute"
+export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "view" | "annotationObject" | "viewOverride" | "cadAttribute" | 
+/**
+ * A Comment Thread under `comments/` (#383).
+ */
+"commentThread" | 
+/**
+ * A Note under `notes/` (#384).
+ */
+"note"
+/**
+ * One entry of a [`CommentThread`].
+ */
+export type CommentEntry = { 
+/**
+ * Its key in the record, time and short ID, e.g. `20261119T101200Z-k3f9`.
+ */
+key: string; author: string; 
+/**
+ * RFC 3339 in UTC, e.g. `2026-11-19T10:12:00Z`.
+ */
+time: string; text: string }
+/**
+ * A Comment Thread of the open project: remarks attached to components.
+ */
+export type CommentThread = { 
+/**
+ * ID of the thread, e.g. `comment-001`.
+ */
+id: string; 
+/**
+ * IDs of the components it is attached to, in their order; a component that is gone
+ * stays.
+ */
+objectRefs: string[]; 
+/**
+ * Whether it is marked as done („Erledigt“).
+ */
+resolved: boolean; 
+/**
+ * Its entries by time, the first one first.
+ */
+entries: CommentEntry[] }
+/**
+ * What the Compare Mode compares with (#394), chosen in the head of the view.
+ */
+export type CompareBase = 
+/**
+ * „Letzter Commit“: the last commit of the current branch, the standard.
+ */
+{ kind: "lastCommit" } | 
+/**
+ * „Branch…“: the last commit of the Model Branch `name`.
+ */
+{ kind: "branch"; name: string } | 
+/**
+ * „Commit…“: the commit `id` of the history.
+ */
+{ kind: "commit"; id: string }
+/**
+ * How a component of a [`CompareScene`] differs from the commit.
+ */
+export type CompareMark = { entityId: string; change: CompareMarkChange }
+/**
+ * What the open project did to a component since the commit.
+ */
+export type CompareMarkChange = "added" | 
+/**
+ * Drawn as the commit has it.
+ */
+"deleted" | 
+/**
+ * Drawn as the open project has it, and as the commit has it.
+ */
+"changed"
+/**
+ * The 3D view of the Compare Mode (#390): the open project compared with the last commit of
+ * the current branch, all Storeys, marked like the floor plans.
+ */
+export type CompareModelScene = { 
+/**
+ * ID of the commit compared with, the last of the current branch; `null` before the
+ * first, when the project is compared with an empty one.
+ */
+baseCommitId: string | null; 
+/**
+ * The Change Summary from the commit to the open project, as in [`CompareScene`].
+ */
+changes: WorkingChange[]; 
+/**
+ * The display meshes of what was deleted and of what was changed, as in the commit.
+ */
+baseMeshes: SceneMesh[]; 
+/**
+ * Every component shown in either state that differs from the commit, by ID, in the
+ * order of `changes`, the subblocks deleted with a host after it.
+ */
+marks: CompareMark[] }
+/**
+ * The comparison of the floor plan of a Storey with the last commit.
+ */
+export type CompareScene = { 
+/**
+ * ID of the commit compared with, the last of the current branch; `null` before the
+ * first, when the project is compared with an empty one.
+ */
+baseCommitId: string | null; 
+/**
+ * The Change Summary from the commit to the open project, as in the Working Changes
+ * (updated, then created, then deleted), of every Storey.
+ */
+changes: WorkingChange[]; 
+/**
+ * The display meshes of what was deleted and of what was changed, as in the commit.
+ */
+baseMeshes: SceneMesh[]; 
+/**
+ * Their outlines in the floor plan, as in the commit.
+ */
+baseOutlines: SceneOutline[]; 
+/**
+ * Every component of the Storey that differs from the commit, by ID, in the order of
+ * `changes`, the subblocks deleted with a host after it; the others are unchanged.
+ */
+marks: CompareMark[] }
 /**
  * One component in the list of „Bauteile“.
  */
@@ -3083,6 +3438,18 @@ exteriorSide: WallSide;
  * Werkzeug-Voreinstellungen: width, height, sill height, Layer.
  */
 parameters: ParameterSetting[] }
+/**
+ * A Note of the open project: free text with a title.
+ */
+export type Note = { 
+/**
+ * ID of the note, e.g. `note-001`.
+ */
+id: string; title: string; text: string; author: string; 
+/**
+ * RFC 3339 in UTC, e.g. `2026-11-19T10:12:00Z`.
+ */
+created: string }
 /**
  * The value of a parameter across the components asked for.
  */

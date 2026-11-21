@@ -21,7 +21,8 @@
 //! `tool_presets.rs` (the Werkzeug-Voreinstellungen in the user-local folder) and
 //! `model_commit.rs` (the Model Commit), `working_changes.rs` (the Working Changes),
 //! `branches.rs` (the Model Branches: creating, switching), `merge.rs` (the merge of a Model
-//! Branch into the current one; its floor plans in `merge_scene.rs`) and `criteria.rs` („nach Kriterien auswählen“,
+//! Branch into the current one; its floor plans in `merge_scene.rs`, drawn like the scene of
+//! a commit by `state_scene.rs`) and `criteria.rs` („nach Kriterien auswählen“,
 //! which changes nothing), `components.rs` (the Bauteil-Liste) and `ai_access.rs` („AI
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
@@ -51,11 +52,14 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod branch_view;
 mod branches;
 mod cad_attributes;
 mod calendar;
 mod changes;
 mod clipboard;
+mod comment_threads;
+mod compare;
 mod components;
 mod criteria;
 mod door_creation;
@@ -64,6 +68,7 @@ mod history;
 mod merge;
 mod merge_scene;
 mod model_commit;
+mod notes;
 mod opening_fit;
 mod opening_flip;
 mod opening_move;
@@ -84,8 +89,10 @@ mod slab_edit;
 mod slab_from_walls;
 mod slab_slope;
 mod state;
+mod state_scene;
 mod storey_change;
 mod storey_move;
+mod take_over;
 mod tool_presets;
 mod transform;
 mod wall_adjust;
@@ -106,6 +113,8 @@ pub use changes::{
     ChangeEntry, ChangeOperation, ChangeResult, ChangeStatus, CornerMove, NewWall, WallSplit,
     WallTrim,
 };
+pub use comment_threads::{CommentEntry, CommentThread};
+pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene, CompareScene};
 pub use components::ComponentEntry;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;
@@ -118,6 +127,7 @@ pub use merge_scene::{
     MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide, MergeScenes,
 };
 pub use model_commit::ModelCommit;
+pub use notes::Note;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
@@ -192,8 +202,9 @@ pub struct Orchestrator {
     /// The merge of a Model Branch into the current one that runs, at most one (#363,
     /// `merge.rs`); closing the project aborts it.
     merge: Option<MergeSession>,
-    /// The display meshes of the floor plans of the merge (#368, `merge_scene.rs`).
-    merge_meshes: merge_scene::MergeMeshes,
+    /// The states other than the open project drawn last with their display meshes, e.g. the
+    /// sides of the merge or a commit (#382, `state_scene.rs`).
+    kept_states: state_scene::KeptStates,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -201,8 +212,9 @@ struct OpenProject {
     snapshot: ProjectSnapshot,
     report: ValidationReport,
     scenes: ProjectScenes,
-    /// Why the Agent-Doku (`AGENTS.md`, `schema/`) could not be written when the project
-    /// was created or opened (#288); the state shows it as a Warning.
+    /// Why the Agent-Doku (`AGENTS.md`, `schema/`) an earlier Formwerk wrote could not be
+    /// removed when the project was opened or loaded after a checkout (#403); the state
+    /// shows it as a Warning.
     agent_guide_failure: Option<String>,
 }
 
@@ -228,7 +240,7 @@ impl Orchestrator {
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
-            merge_meshes: Default::default(),
+            kept_states: Default::default(),
         }
     }
 
@@ -267,6 +279,7 @@ impl Orchestrator {
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),
                 &snapshot,
+                None,
                 &self.plan_pen_sets,
                 self.renovation_filter,
                 &self.component_sources,

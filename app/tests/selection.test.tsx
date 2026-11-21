@@ -209,7 +209,7 @@ test("with the Auswahlmethode „vollständig enthalten“ a rectangle selects o
 
 test("while dragging, the plan previews the rectangle, dashed with „berührt“ and solid with „vollständig enthalten“; once released or cancelled, it does not", async () => {
   await openPlan(musterhausBackend());
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   // The Obergeschoss has no walls: its plan shows the project origin in its middle at
   // 50 px per metre, so the point (x, y) lies at (400 + 50·x, 300 − 50·y) px.
   const plan = screen.getByRole("img", { name: "Grundriss Obergeschoss" });
@@ -283,8 +283,8 @@ test("switching to another tab and switching on „Wand“ clear the selection",
   const statusbar = screen.getByRole("contentinfo");
 
   fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   const again = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(viewportContent(again)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");

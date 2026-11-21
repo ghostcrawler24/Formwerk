@@ -52,6 +52,11 @@ export interface Registration {
    */
   readonly onClose?: () => void;
   /**
+   * For a tab: a CSS colour that marks it beside its title, e.g. the colour of the Model Branch
+   * a view on another branch shows (#385); without one the tab has no mark.
+   */
+  readonly accent?: string;
+  /**
    * For a panel (place `left` or `right`): the symbol of its switch in the title bar (#235);
    * without one the switch shows a plain panel symbol.
    */
@@ -302,6 +307,8 @@ export type ActionIcon =
   | "git"
   | "validation"
   | "surface-catalog"
+  // A plus and a minus on either side of a stroke (panel Änderungen, #386).
+  | "changes"
   | "straight"
   | "arc-tangential"
   | "arc-three-points"
@@ -361,7 +368,14 @@ export type ActionIcon =
   | "save-as-type"
   // The head of the history in the panel Git (#376): Aktualisieren and Neuer Branch.
   | "refresh"
-  | "new-branch";
+  | "new-branch"
+  // The panel *Kommentare* (#383).
+  | "comments"
+  // The panel *Notizblock* and its button *Neue Notiz* (#384).
+  | "notes"
+  | "new-note"
+  | "compare"
+  | "changed-violet";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
@@ -441,6 +455,8 @@ export interface InfoboxCycleField {
   readonly value: string;
   /** Switches to the next value; until the promise settles, the button sends nothing more. */
   readonly onNext: () => void | Promise<void>;
+  /** Whether it cannot be switched here, e.g. in a view on another Model Branch (#385). */
+  readonly readOnly?: boolean;
 }
 
 /** One of `options` to choose, e.g. the Assembly of a wall. */

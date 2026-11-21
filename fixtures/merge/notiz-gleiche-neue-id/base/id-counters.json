@@ -1,0 +1,8 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "note": 0,
+    "wall": 1
+  }
+}

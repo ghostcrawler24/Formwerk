@@ -119,6 +119,8 @@ test("a right click on a wall not selected selects it and opens the menu at the 
     "Ausschneiden",
     "Kopieren",
     "Einfügen",
+    // #383
+    "Kommentar…",
     "Layer ausblenden",
     "Layer sperren",
     "Alle anderen Layer ausblenden",
@@ -306,7 +308,7 @@ test("Escape, a click beside and switching the tab close the menu without a chan
   });
   await screen.findByRole("img", { name: "3D" });
   expect(screen.queryByRole("menu")).toBeNull();
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(screen.queryByRole("menu")).toBeNull();
   expect(deleteObjects).not.toHaveBeenCalled();

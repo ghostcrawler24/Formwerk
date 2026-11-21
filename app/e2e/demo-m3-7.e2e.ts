@@ -65,6 +65,7 @@ const OTHER_EDITORS = [
 
 /** The title of the 3D view. */
 const THREE_D_TITLE = "3D";
+const THREE_D_TAB = "3D · main";
 
 let temporary = "";
 let projectFolder = "";
@@ -248,7 +249,7 @@ test("the demo of M3.7: the palettes, the methods and the toolbars show symbols 
   });
 
   await step("the tab 3D: above it the system cursor is hidden, the pointer layer draws the two lines of the crosshair through the pointer in black", async () => {
-    await browser().$(`button.shell-tab=${THREE_D_TITLE}`).click();
+    await browser().$(`button.shell-tab=${THREE_D_TAB}`).click();
     const view = await threeD();
     await view.waitForDisplayed();
     await pointTo(view, IN_THREE_D);

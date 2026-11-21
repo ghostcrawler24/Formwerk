@@ -20,8 +20,7 @@ impl Orchestrator {
             error => kernel_error(&folder, error),
         })?;
         self.ensure_repository(&folder)?;
-        let failure = agent_guide::write(&folder).err();
-        Ok(self.open(snapshot, failure))
+        Ok(self.open(snapshot, None))
     }
 
     /// Opens the project in `folder`, also one with Validation Errors, so the user sees
@@ -30,7 +29,8 @@ impl Orchestrator {
     /// repository, and the project becomes the open one and the first recently used
     /// project. A folder that no longer exists also leaves the recently used projects.
     /// A project from M1 or M2 gets its CAD Attributes and Layers first (see
-    /// [`complete_cad_attributes`]).
+    /// [`complete_cad_attributes`]), and the Agent-Doku an earlier Formwerk wrote into the
+    /// folder goes (see [`agent_guide`]).
     pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let folder = absolute(folder);
         let missing_records = match project_kernel::missing_required_records(&folder) {
@@ -52,14 +52,14 @@ impl Orchestrator {
 
         self.ensure_repository(&folder)?;
         complete_cad_attributes(&folder);
-        let failure = agent_guide::write_if_older(&folder).err();
+        let failure = agent_guide::remove(&folder).err();
         let snapshot =
             project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
         Ok(self.open(snapshot, failure))
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
-    /// walls, its Undo Steps, the Zwischenablage and the choices of the session (Pen Sets,
+    /// walls and of its other states drawn, its Undo Steps, the Zwischenablage and the choices of the session (Pen Sets,
     /// Umbau-Filter); its open AI Change Set lapses, a running order ends without a change,
     /// and a running merge is aborted.
     pub fn close_project(&mut self) {
@@ -68,6 +68,7 @@ impl Orchestrator {
         self.open_project = None;
         self.merge = None;
         self.mesh_cache.clear();
+        self.kept_states.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
@@ -91,7 +92,7 @@ impl Orchestrator {
 
     /// Makes the loaded project the open one, validated by the kernel, with its scenes and
     /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
-    /// Agent-Doku could not be written, if it could not (see [`agent_guide`]).
+    /// Agent-Doku could not be removed, if it could not (see [`agent_guide`]).
     fn open(
         &mut self,
         snapshot: ProjectSnapshot,
@@ -99,6 +100,7 @@ impl Orchestrator {
     ) -> ProjectState {
         self.leave_ai_project();
         self.merge = None;
+        self.kept_states.clear();
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
@@ -115,15 +117,18 @@ impl Orchestrator {
     /// the project folder (a switch of Model Branch, later the end of a merge), as opening
     /// it does: validated by the kernel, with its scenes and without Undo Steps. Unlike
     /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter)
-    /// stay, and nothing is written: neither the Agent-Doku nor missing CAD Attributes. The
+    /// stay, and no missing CAD Attributes are written. As on opening, the Agent-Doku an
+    /// earlier Formwerk wrote goes, also when the other state has it committed (#403). The
     /// caller lets the open AI Change Set lapse first, with its own reason
     /// ([`Orchestrator::leave_ai_state`]).
     pub(crate) fn reload_after_checkout(&mut self) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
+        let failure = agent_guide::remove(&folder).err();
         let snapshot =
             project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
         self.history.clear();
-        let project = self.load(snapshot);
+        let mut project = self.load(snapshot);
+        project.agent_guide_failure = failure;
         self.open_project = Some(project);
         self.project_state()
     }

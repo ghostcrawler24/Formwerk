@@ -25,6 +25,12 @@ pub enum OrchestratorError {
     },
     /// The operation needs an open project.
     NoOpenProject,
+    /// The state asked for has no Storey `storey_id`: the open project, or with `branch` the
+    /// state of the last commit of that Model Branch.
+    StoreyMissing {
+        storey_id: String,
+        branch: Option<String>,
+    },
     /// The Project Kernel could not read or write the project folder.
     ProjectKernel { message: String },
     /// Version control failed. A project created before stays on disk, but is not open; a
@@ -47,6 +53,9 @@ pub enum OrchestratorError {
         /// The missing settings, e.g. `user.name` and `user.email`.
         missing_settings: Vec<String>,
     },
+    /// The Git configuration names no author (`user.name`) for an entry written into the
+    /// project, e.g. a comment (#383); nothing was written.
+    AuthorNameMissing,
     /// Rückgängig without an Undo Step to take back.
     NothingToUndo,
     /// Wiederholen without an Undo Step to apply again.
@@ -94,6 +103,17 @@ impl fmt::Display for OrchestratorError {
                 missing_verb(missing_records)
             ),
             Self::NoOpenProject => formatter.write_str("Es ist kein Projekt geöffnet."),
+            Self::StoreyMissing {
+                storey_id,
+                branch: None,
+            } => write!(formatter, "Einen Storey „{storey_id}“ gibt es nicht."),
+            Self::StoreyMissing {
+                storey_id,
+                branch: Some(branch),
+            } => write!(
+                formatter,
+                "Auf dem Branch „{branch}“ gibt es keinen Storey „{storey_id}“."
+            ),
             Self::ProjectKernel { message }
             | Self::VersionControl { message }
             | Self::ProjectFile { message } => formatter.write_str(message),
@@ -111,6 +131,9 @@ impl fmt::Display for OrchestratorError {
                 missing_verb(missing_settings),
                 missing_settings.join(" und ")
             ),
+            Self::AuthorNameMissing => {
+                formatter.write_str("Für den Autor fehlt in der Git-Konfiguration user.name.")
+            }
             Self::NothingToUndo => formatter.write_str("Es gibt nichts rückgängig zu machen."),
             Self::NothingToRedo => formatter.write_str("Es gibt nichts zu wiederholen."),
             Self::NoParameterList { tool } => {

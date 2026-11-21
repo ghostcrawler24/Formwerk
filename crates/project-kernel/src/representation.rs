@@ -22,7 +22,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::comment_thread::{CommentThread, parse_comment_threads};
 use crate::component_kind::ComponentKind;
+use crate::note::{Note, parse_notes};
 use crate::numerical_interpretation::round_coordinate;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
 use crate::{ChangedRecord, format_project_record_path};
@@ -50,6 +52,8 @@ pub struct ProjectSnapshot {
     view_overrides: Vec<ViewOverride>,
     provenance_logs: Vec<ProvenanceLog>,
     cad_attributes: Vec<CadAttribute>,
+    comment_threads: Vec<CommentThread>,
+    notes: Vec<Note>,
     index: ProjectIndex,
 }
 
@@ -73,6 +77,8 @@ impl ProjectSnapshot {
         let view_overrides = parse_view_overrides(&records);
         let provenance_logs = parse_provenance_logs(&records);
         let cad_attributes = parse_cad_attributes(&records);
+        let comment_threads = parse_comment_threads(&records);
+        let notes = parse_notes(&records);
         let index = ProjectIndex::build(
             project_metadata.as_ref(),
             &storeys,
@@ -82,6 +88,8 @@ impl ProjectSnapshot {
             &annotation_objects,
             &view_overrides,
             &cad_attributes,
+            &comment_threads,
+            &notes,
         );
 
         Self {
@@ -96,6 +104,8 @@ impl ProjectSnapshot {
             view_overrides,
             provenance_logs,
             cad_attributes,
+            comment_threads,
+            notes,
             index,
         }
     }
@@ -185,6 +195,17 @@ impl ProjectSnapshot {
     /// are left out.
     pub fn cad_attributes(&self) -> &[CadAttribute] {
         &self.cad_attributes
+    }
+
+    /// The Comment Threads under `comments/` (#383), by path. Records without an `id` are
+    /// left out.
+    pub fn comment_threads(&self) -> &[CommentThread] {
+        &self.comment_threads
+    }
+
+    /// The Notes under `notes/` (#384), by path. Records without an `id` are left out.
+    pub fn notes(&self) -> &[Note] {
+        &self.notes
     }
 
     pub fn index(&self) -> &ProjectIndex {
@@ -657,6 +678,8 @@ impl ProjectIndex {
         annotation_objects: &[AnnotationObject],
         view_overrides: &[ViewOverride],
         cad_attributes: &[CadAttribute],
+        comment_threads: &[CommentThread],
+        notes: &[Note],
     ) -> Self {
         let mut entities = BTreeMap::new();
 
@@ -796,6 +819,38 @@ impl ProjectIndex {
             );
         }
 
+        for thread in comment_threads {
+            entities.insert(
+                thread.id().to_string(),
+                ProjectIndexEntry {
+                    id: thread.id().to_string(),
+                    kind: EntityKind::CommentThread,
+                    record_path: thread.record_path().to_path_buf(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: thread.object_refs().to_vec(),
+                },
+            );
+        }
+
+        for note in notes {
+            entities.insert(
+                note.id().to_string(),
+                ProjectIndexEntry {
+                    id: note.id().to_string(),
+                    kind: EntityKind::Note,
+                    record_path: note.record_path().to_path_buf(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: None,
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
         Self { entities }
     }
 
@@ -865,6 +920,10 @@ pub enum EntityKind {
     ViewOverride,
     /// An entry of a CAD Attribute file under `cad/`.
     CadAttribute(CadAttributeKind),
+    /// A Comment Thread under `comments/` (#383).
+    CommentThread,
+    /// A Note under `notes/` (#384).
+    Note,
 }
 
 impl EntityKind {
@@ -878,6 +937,8 @@ impl EntityKind {
             EntityKind::View => "View",
             EntityKind::AnnotationObject => "Annotation Object",
             EntityKind::ViewOverride => "View Override",
+            EntityKind::CommentThread => "Comment Thread",
+            EntityKind::Note => "Note",
         }
     }
 }
@@ -909,6 +970,13 @@ pub enum ProjectKernelError {
     /// the ID or path.
     InvalidChange {
         reason: String,
+    },
+    /// The change is refused for a reason the user can act on, e.g. „Aus Branch übernehmen“ of
+    /// a window whose wall the current branch lacks (#389); `message` is meant for the user,
+    /// in German, and shown as it is, without the prefix of an invalid change. Nothing was
+    /// written.
+    Refused {
+        message: String,
     },
     /// The criteria of „nach Kriterien auswählen“ are invalid (see
     /// [`crate::select_by_criteria`]); `reason` names the criterion by its position from 1
@@ -953,6 +1021,7 @@ impl fmt::Display for ProjectKernelError {
             ProjectKernelError::InvalidCriteria { reason } => {
                 write!(formatter, "invalid criteria: {reason}")
             }
+            ProjectKernelError::Refused { message } => formatter.write_str(message),
         }
     }
 }
@@ -964,7 +1033,8 @@ impl Error for ProjectKernelError {
             | ProjectKernelError::DirectoryNotEmpty { .. }
             | ProjectKernelError::RestoreConflict { .. }
             | ProjectKernelError::InvalidChange { .. }
-            | ProjectKernelError::InvalidCriteria { .. } => None,
+            | ProjectKernelError::InvalidCriteria { .. }
+            | ProjectKernelError::Refused { .. } => None,
             ProjectKernelError::ReadPath { source, .. }
             | ProjectKernelError::WritePath { source, .. } => Some(source),
         }

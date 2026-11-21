@@ -18,8 +18,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, HistoryCommit, MergeModelScene, MergeScene, MergeScenes,
-    MergeState, ModelBranch, Orchestrator, ProjectState,
+    ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
+    MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator,
+    ProjectState,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -103,6 +104,13 @@ fn play(
             .map(|()| Value::Null)
             .map_err(ErrorMessage::from);
     }
+    // „Kopieren“ in a view on a Model Branch (#389) likewise.
+    if method == "branchCopyToClipboard" {
+        return orchestrator
+            .branch_copy_to_clipboard(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1))
+            .map(|()| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
     // A Model Commit answers with the ID of the commit, which differs from run to run, so
     // only whether it was made counts (#357).
     if method == "modelCommit" {
@@ -116,6 +124,39 @@ fn play(
         return orchestrator
             .working_changes()
             .map(|changes| serde_json::to_value(changes).expect("Working Changes are JSON"))
+            .map_err(ErrorMessage::from);
+    }
+    // The Comment Threads (#383) answer without the keys and times of their entries, which
+    // differ from run to run.
+    if method == "notes" {
+        return orchestrator
+            .notes()
+            .map(|notes| notes_view(&notes))
+            .map_err(ErrorMessage::from);
+    }
+    if method == "commentThreads" {
+        return orchestrator
+            .comment_threads()
+            .map(|threads| comment_threads_view(&threads))
+            .map_err(ErrorMessage::from);
+    }
+    // The Compare Mode (#386) answers without the ID of the commit compared with, which
+    // differs from run to run, and without meshes; against a base and of a branch (#394).
+    if method == "compareScene" {
+        return orchestrator
+            .compare_scene(
+                &arg::<String>(args, 0),
+                &arg(args, 1),
+                arg::<Option<String>>(args, 2).as_deref(),
+            )
+            .map(|compared| compare_scene_view(&compared))
+            .map_err(ErrorMessage::from);
+    }
+    // The Compare Mode of the 3D view (#390), likewise.
+    if method == "compareModelScene" {
+        return orchestrator
+            .compare_model_scene(&arg(args, 0), arg::<Option<String>>(args, 1).as_deref())
+            .map(|model| compare_model_scene_view(&model))
             .map_err(ErrorMessage::from);
     }
     // The Model Branches (#360) answer without the IDs of their commits, which differ from
@@ -138,6 +179,36 @@ fn play(
             .map(|commits| history_view(&commits))
             .map_err(ErrorMessage::from);
     }
+    // The floor plan of a view on a Model Branch (#385) answers as a project state holds it.
+    if method == "branchScene" {
+        return orchestrator
+            .branch_scene(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            .map(|scene| scene_view(&serde_json::to_value(scene).expect("a scene is JSON")))
+            .map_err(ErrorMessage::from);
+    }
+    // The 3D view of a view on a Model Branch (#393) answers by the components it shows, the
+    // Comment Threads of a branch as `commentThreads` does.
+    if method == "branchModelScene" {
+        return orchestrator
+            .branch_model_scene(&arg::<String>(args, 0))
+            .map(|scene| {
+                let mut ids: Vec<&str> = scene
+                    .meshes
+                    .iter()
+                    .map(|mesh| mesh.entity_id.as_str())
+                    .collect();
+                ids.sort_unstable();
+                ids.dedup();
+                json!({ "components": ids })
+            })
+            .map_err(ErrorMessage::from);
+    }
+    if method == "branchCommentThreads" {
+        return orchestrator
+            .branch_comment_threads(&arg::<String>(args, 0))
+            .map(|threads| comment_threads_view(&threads))
+            .map_err(ErrorMessage::from);
+    }
     if method == "switchBranch" {
         return orchestrator
             .switch_branch(&arg::<String>(args, 0), arg(args, 1))
@@ -151,8 +222,9 @@ fn play(
             .map(Value::from)
             .map_err(ErrorMessage::from);
     }
-    // The merge (#363) answers with its state as it is (it holds no ID of a commit),
-    // finishing it with the state of the project, aborting it with nothing.
+    // The merge (#363) answers with its state as it is (it holds no ID of a commit) but for
+    // the keys and times of the entries of Comment Threads (#395), finishing it with the state
+    // of the project, aborting it with nothing.
     if let Some(merge) = play_merge(orchestrator, method, args) {
         return merge;
     }
@@ -179,6 +251,8 @@ fn play(
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
         "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
+        "takeOverFromBranch" => orchestrator
+            .take_over_from_branch(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1)),
         "changeObjectParameters" => orchestrator
             .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
         "changeStoreys" => orchestrator.change_storeys(&arg::<Vec<_>>(args, 0)),
@@ -193,6 +267,22 @@ fn play(
         "takeIntoType" => orchestrator.take_into_type(&arg(args, 0)),
         "resetToType" => orchestrator.reset_to_type(&arg(args, 0)),
         "saveAsType" => orchestrator.save_as_type(&arg(args, 0)),
+        "createComment" => {
+            orchestrator.create_comment(&arg::<Vec<String>>(args, 0), &arg::<String>(args, 1))
+        }
+        "replyToComment" => {
+            orchestrator.reply_to_comment(&arg::<String>(args, 0), &arg::<String>(args, 1))
+        }
+        "resolveComment" => {
+            orchestrator.resolve_comment(&arg::<String>(args, 0), arg::<bool>(args, 1))
+        }
+        "createNote" => orchestrator.create_note(&arg::<String>(args, 0), &arg::<String>(args, 1)),
+        "changeNote" => orchestrator.change_note(
+            &arg::<String>(args, 0),
+            &arg::<String>(args, 1),
+            &arg::<String>(args, 2),
+        ),
+        "deleteNote" => orchestrator.delete_note(&arg::<String>(args, 0)),
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -208,7 +298,11 @@ fn play_merge(
     method: &str,
     args: &[Value],
 ) -> Option<Result<Value, ErrorMessage>> {
-    let merge_view = |state: MergeState| serde_json::to_value(state).expect("a merge is JSON");
+    let merge_view = |state: MergeState| {
+        let mut view = serde_json::to_value(state).expect("a merge is JSON");
+        without_entry_keys(&mut view);
+        view
+    };
     let answer = match method {
         "mergeStart" => orchestrator
             .merge_start(&arg::<String>(args, 0))
@@ -240,6 +334,29 @@ fn play_merge(
         _ => return None,
     };
     Some(answer.map_err(ErrorMessage::from))
+}
+
+/// `value`, a merge, without the key of an entry of a Comment Thread in a path (`entries.…`)
+/// and without the time in the value of an entry: both differ from run to run (#395).
+fn without_entry_keys(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            if let Some(Value::String(path)) = fields.get_mut("path")
+                && path.starts_with("entries.")
+            {
+                *path = "entries.…".to_string();
+            }
+            if ["author", "time", "text"]
+                .iter()
+                .all(|field| fields.contains_key(*field))
+            {
+                fields.remove("time");
+            }
+            fields.values_mut().for_each(without_entry_keys);
+        }
+        Value::Array(values) => values.iter_mut().for_each(without_entry_keys),
+        _ => {}
+    }
 }
 
 /// The floor plans of a merge (#368) as the mock answers them: the marks of each state and
@@ -291,6 +408,43 @@ fn merge_model_scene_view(scene: &MergeModelScene) -> Value {
     })
 }
 
+/// The Compare Mode of a floor plan (#386) as the mock answers it: whether it compares with a
+/// commit (not its ID), the Change Summary, the marks and which components it draws from the
+/// commit, by ID and sorted, not their meshes.
+fn compare_scene_view(compared: &CompareScene) -> Value {
+    let mut from_base: Vec<&str> = compared
+        .base_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    from_base.sort_unstable();
+    from_base.dedup();
+    json!({
+        "hasBaseCommit": compared.base_commit_id.is_some(),
+        "changes": compared.changes,
+        "marks": compared.marks,
+        "fromBase": from_base,
+    })
+}
+
+/// The Compare Mode of the 3D view (#390) as the mock answers it: like
+/// [`compare_scene_view`], over all Storeys.
+fn compare_model_scene_view(model: &CompareModelScene) -> Value {
+    let mut from_base: Vec<&str> = model
+        .base_meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    from_base.sort_unstable();
+    from_base.dedup();
+    json!({
+        "hasBaseCommit": model.base_commit_id.is_some(),
+        "changes": model.changes,
+        "marks": model.marks,
+        "fromBase": from_base,
+    })
+}
+
 /// The Model Branches as the mock answers them: name, whether the branch has a commit (not
 /// its ID) and whether it is the current one.
 fn branches_view(branches: &[ModelBranch]) -> Value {
@@ -301,6 +455,47 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
                 "name": branch.name,
                 "hasCommit": branch.commit_id.is_some(),
                 "current": branch.current,
+            })
+        })
+        .collect()
+}
+
+/// The Notes as the mock answers them: each without its creation time.
+fn notes_view(notes: &[Note]) -> Value {
+    notes
+        .iter()
+        .map(|note| {
+            json!({
+                "id": note.id,
+                "title": note.title,
+                "text": note.text,
+                "author": note.author,
+            })
+        })
+        .collect()
+}
+
+/// The Comment Threads as the mock answers them: each entry without its key and time, by
+/// text: entries of the same second are ordered by their random short ID (#387), the order
+/// by time is tested at the kernel and in the panel.
+fn comment_threads_view(threads: &[CommentThread]) -> Value {
+    threads
+        .iter()
+        .map(|thread| {
+            let mut entries = thread
+                .entries
+                .iter()
+                .map(|entry| (entry.text.as_str(), entry.author.as_str()))
+                .collect::<Vec<_>>();
+            entries.sort();
+            json!({
+                "id": thread.id,
+                "objectRefs": thread.object_refs,
+                "resolved": thread.resolved,
+                "entries": entries
+                    .into_iter()
+                    .map(|(text, author)| json!({ "author": author, "text": text }))
+                    .collect::<Vec<_>>(),
             })
         })
         .collect()
@@ -371,31 +566,35 @@ fn state_view(state: &ProjectState) -> Value {
         .as_array()
         .expect("the scenes are an array")
         .iter()
-        .map(|scene| {
-            let mut view = json!({
-                "storeyId": scene["storeyId"],
-                "walls": each(&scene["walls"], wall_view),
-                "outlines": each(&scene["outlines"], outline_view),
-            });
-            // The slabs only where there are some, so the files of the walls stay (#303).
-            if scene["slabs"]
-                .as_array()
-                .is_some_and(|slabs| !slabs.is_empty())
-            {
-                view["slabs"] = each(&scene["slabs"], slab_view);
-            }
-            // The openings only where there are some, likewise (#331).
-            if scene["openings"]
-                .as_array()
-                .is_some_and(|openings| !openings.is_empty())
-            {
-                view["openings"] = each(&scene["openings"], slab_view);
-            }
-            view
-        })
+        .map(scene_view)
         .collect();
     view.insert("scenes".to_string(), Value::Array(scenes));
     Value::Object(view)
+}
+
+/// What the mock must answer of the floor plan of a Storey the same, in a project state or
+/// on its own (#385): its walls and outlines, its slabs and openings where there are some.
+fn scene_view(scene: &Value) -> Value {
+    let mut view = json!({
+        "storeyId": scene["storeyId"],
+        "walls": each(&scene["walls"], wall_view),
+        "outlines": each(&scene["outlines"], outline_view),
+    });
+    // The slabs only where there are some, so the files of the walls stay (#303).
+    if scene["slabs"]
+        .as_array()
+        .is_some_and(|slabs| !slabs.is_empty())
+    {
+        view["slabs"] = each(&scene["slabs"], slab_view);
+    }
+    // The openings only where there are some, likewise (#331).
+    if scene["openings"]
+        .as_array()
+        .is_some_and(|openings| !openings.is_empty())
+    {
+        view["openings"] = each(&scene["openings"], slab_view);
+    }
+    view
 }
 
 /// A wall of a scene without the values TypeScript takes as optional when they are the

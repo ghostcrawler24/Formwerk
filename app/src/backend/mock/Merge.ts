@@ -15,9 +15,14 @@
  * A new component of the incoming branch whose ID the target created with another record gets
  * the next number of its prefix at the start (#367), with its references and its folder: the
  * mock renames it in the state of the incoming branch.
+ *
+ * A Comment Thread (#395) and a Note (#384) are an entry without host after the 3D Objects,
+ * merged per field like their record (`entries` by key); a new one both branches gave the same
+ * ID is renumbered after the components, a thread's `objectRefs` following a renumbered one.
  */
 
 import type {
+  ChangedEntityKind,
   JsonValue,
   MergeAnswer,
   MergeAppliedFix,
@@ -39,6 +44,8 @@ import type {
 } from "../bindings";
 import { roundCoordinate } from "../../plan/WallPlan";
 import { fittedOpening } from "./changes/FitOpenings";
+import { commentThreadOf } from "./Comments";
+import { noteOf } from "./Notes";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
@@ -60,7 +67,7 @@ export interface MockMergeSides {
 
 type Origin = keyof MockMergeSides;
 
-/** A 3D Object of a side, with the side whose state has it. */
+/** A 3D Object or a Project Record without host of a side, with the side whose state has it. */
 interface SideRecord {
   readonly record: MockRecord;
   readonly origin: Origin;
@@ -79,7 +86,62 @@ interface RawEntry {
   entry: MergeEntry;
   ancestors: string[];
   depth: number;
+  /** Whether it is a Project Record without host, listed after the 3D Objects (#395). */
+  withoutHost: boolean;
 }
+
+/**
+ * A kind of Project Record without host the merge takes per field (#395): its kind in the Working
+ * Changes, the prefix of its IDs and key of its counter, the field of the state of the mock that
+ * holds them, how one is made of its merged record and renamed after a renumbering.
+ */
+interface RecordWithoutHost<F extends "comments" | "notes"> {
+  readonly kind: ChangedEntityKind;
+  readonly prefix: "comment" | "note";
+  readonly field: F;
+  readonly of: (id: string, record: JsonValue) => NonNullable<MockProjectState[F]>[number];
+  readonly renamed: (
+    item: NonNullable<MockProjectState[F]>[number],
+    rename: (id: string) => string,
+  ) => NonNullable<MockProjectState[F]>[number];
+}
+
+/** One of {@link RECORDS_WITHOUT_HOST_KINDS}, checked against its field. */
+function recordWithoutHost<F extends "comments" | "notes">(
+  kind: RecordWithoutHost<F>,
+): RecordWithoutHost<"comments" | "notes"> {
+  return kind as unknown as RecordWithoutHost<"comments" | "notes">;
+}
+
+/**
+ * The kinds of Project Record without host, like `RECORD_FOLDERS` of the kernel: the Comment
+ * Threads (#395), their `objectRefs` following renumbered components, and the Notes (#384).
+ */
+export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost<"comments" | "notes">[] = [
+  recordWithoutHost({
+    kind: "commentThread",
+    prefix: "comment",
+    field: "comments",
+    of: commentThreadOf,
+    renamed: (thread, rename) => ({
+      ...thread,
+      id: rename(thread.id),
+      objectRefs: thread.objectRefs.map(rename),
+    }),
+  }),
+  recordWithoutHost({
+    kind: "note",
+    prefix: "note",
+    field: "notes",
+    of: noteOf,
+    renamed: (note, rename) => ({ ...note, id: rename(note.id) }),
+  }),
+];
+
+/** The kinds of {@link RECORDS_WITHOUT_HOST_KINDS} in the Working Changes. */
+const RECORDS_WITHOUT_HOST: ReadonlySet<ChangedEntityKind> = new Set(
+  RECORDS_WITHOUT_HOST_KINDS.map(({ kind }) => kind),
+);
 
 /** No Undo Steps, for a state that only gives its diagnostics. */
 const NO_HISTORY = { undo: null, undoSteps: [], redo: null };
@@ -141,9 +203,22 @@ export class MockMerge {
       target: objects(sides.target, "target"),
       incoming: objects(sides.incoming, "incoming"),
     };
-    const renamed = renumbering(records.base, records.target, records.incoming, counters);
-    this.renumbered = [...renamed].map(([from, to]) => ({ from, to, branch: source }));
-    this.#sides = { ...sides, incoming: renamedState(sides.incoming, renamed) };
+    // First the components, then the records without host with their references renamed.
+    const renamedObjects = renumbering(records.base, records.target, records.incoming, counters, false);
+    const withObjects = renamedState(sides.incoming, renamedObjects);
+    const renamedRecords = renumbering(
+      records.base,
+      records.target,
+      objects(withObjects, "incoming"),
+      counters,
+      true,
+    );
+    this.renumbered = [...renamedObjects, ...renamedRecords].map(([from, to]) => ({
+      from,
+      to,
+      branch: source,
+    }));
+    this.#sides = { ...sides, incoming: renamedState(withObjects, renamedRecords) };
     this.#records = { ...records, incoming: objects(this.#sides.incoming, "incoming") };
   }
 
@@ -429,8 +504,17 @@ export class MockMerge {
       // Checked like the kernel checks the project after a change.
       const report = derivedState(fixedState, new Map(), "all", NO_HISTORY).diagnostics;
       const errors = errorsOf(fixedState);
+      // The 3D Objects first, then the records without host, like the kernel.
+      const withoutHost = (id: string) =>
+        Number(
+          RECORDS_WITHOUT_HOST.has(
+            (base.get(id) ?? target.get(id) ?? incoming.get(id))!.record.entityKind,
+          ),
+        );
       view = {
-        entries: [...shown].sort(order).flatMap((id) => resultEntry(id, base, resultRecordsOf)),
+        entries: [...shown]
+          .sort((left, right) => withoutHost(left) - withoutHost(right) || order(left, right))
+          .flatMap((id) => resultEntry(id, base, resultRecordsOf)),
         report,
         canFinish: !report.some(({ severity }) => severity === "error"),
         fixes,
@@ -579,11 +663,11 @@ function withFix(state: MockProjectState, entityId: string, fix: MergeFix): Mock
   return { ...state, project: { ...state.project, scenes } };
 }
 
-/** The 3D Objects of `state`, by ID. */
+/** The 3D Objects and the Project Records without host of `state`, by ID. */
 function objects(state: MockProjectState, origin: Origin): Records {
   const records: Records = new Map();
   for (const [id, record] of mockRecords(state)) {
-    if (record.entityKind === "object3d") {
+    if (record.entityKind === "object3d" || RECORDS_WITHOUT_HOST.has(record.entityKind)) {
       records.set(id, { record, origin });
     }
   }
@@ -600,6 +684,12 @@ function same(left: SideRecord | undefined, right: SideRecord | undefined): bool
 }
 
 const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
+/** The order of the entries of a step: 3D Objects before records without host, hosts first, then by ID. */
+const entryOrder = (left: RawEntry, right: RawEntry) =>
+  Number(left.withoutHost) - Number(right.withoutHost) ||
+  left.depth - right.depth ||
+  order(left.entry.entityId, right.entry.entityId);
 
 function decided(entry: MergeEntry): boolean {
   return entry.status.status === "decided" || entry.status.status === "dropped";
@@ -656,10 +746,9 @@ function sideEntries(base: Records, side: Records): RawEntry[] {
         ...new Set([...ancestors(entry.entityId, side), ...ancestors(entry.entityId, base)]),
       ],
       depth: ancestors(entry.entityId, both).length,
+      withoutHost: RECORDS_WITHOUT_HOST.has(both.get(entry.entityId)!.record.entityKind),
     }))
-    .sort(
-      (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
-    );
+    .sort(entryOrder);
 }
 
 /**
@@ -780,9 +869,7 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
     // The same new ID on both sides with different records was renumbered at the start.
     entries.push(raw);
   }
-  return [...entries, ...restores].sort(
-    (left, right) => left.depth - right.depth || order(left.entry.entityId, right.entry.entityId),
-  );
+  return [...entries, ...restores].sort(entryOrder);
 }
 
 /** The topmost component of `base` the target deleted that `raw` changed or added something in. */
@@ -820,6 +907,7 @@ function restoreEntry(root: string, base: Records, incoming: Records): RawEntry 
     },
     ancestors: hosts,
     depth: hosts.length,
+    withoutHost: false,
   };
 }
 
@@ -1004,7 +1092,19 @@ function resultState(
     scene.walls.sort((left, right) => order(left.entityId, right.entityId));
     scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
   }
-  return { ...sides.target, project, parameters };
+  const withoutHost = RECORDS_WITHOUT_HOST_KINDS.flatMap(({ kind, field, of }) => {
+    const items = [...records]
+      .filter(([, { record }]) => record.entityKind === kind)
+      .sort(([left], [right]) => order(left, right))
+      .map(([id, now]) => of(id, now.merged ?? now.record.record!));
+    return items.length > 0 || sides.target[field] !== undefined ? [[field, items] as const] : [];
+  });
+  return {
+    ...sides.target,
+    project,
+    parameters,
+    ...(Object.fromEntries(withoutHost) as Partial<MockProjectState>),
+  };
 }
 
 /** The scene data of a wall both sides changed, field by field like its record. */
@@ -1096,21 +1196,27 @@ function stateOf(value: JsonValue | undefined): ParameterState {
 }
 
 /**
- * The new IDs of the incoming branch for its new components whose ID the target created with
- * another record, by their old ID, like `renumber_incoming` of the kernel: hosts first, each the
- * highest number of its prefix in `counters` and the IDs of the three states, or given out
- * already, plus 1.
+ * The new IDs of the incoming branch for its new components (`withoutHost`: its new Project
+ * Records without host) whose ID the target created with another record, by their old ID, like
+ * `renumber_incoming` of the kernel: hosts first, each the highest number of its prefix in
+ * `counters` and the IDs of the three states, or given out already, plus 1.
  */
 function renumbering(
   base: Records,
   target: Records,
   incoming: Records,
   counters: ReadonlyMap<string, number>,
+  withoutHost: boolean,
 ): Map<string, string> {
   const renamed = new Map<string, string>();
   const given = new Map<string, number>();
   const candidates = [...incoming.keys()]
-    .filter((id) => !base.has(id) && target.has(id))
+    .filter(
+      (id) =>
+        !base.has(id) &&
+        target.has(id) &&
+        RECORDS_WITHOUT_HOST.has(incoming.get(id)!.record.entityKind) === withoutHost,
+    )
     .sort(
       (left, right) =>
         ancestors(left, incoming).length - ancestors(right, incoming).length || order(left, right),
@@ -1144,7 +1250,10 @@ export function numberOf(id: string, prefix: string): number | null {
   return /^\d+$/.test(digits) ? Number(digits) : null;
 }
 
-/** `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object. */
+/**
+ * `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object, and in
+ * its Project Records without host (see {@link RECORDS_WITHOUT_HOST_KINDS}).
+ */
 function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
   if (renamed.size === 0) {
     return state;
@@ -1166,6 +1275,14 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
     project: rename(state.project, "") as MockProjectState["project"],
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
     lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
+    ...(Object.fromEntries(
+      RECORDS_WITHOUT_HOST_KINDS.flatMap(({ field, renamed: renamedItem }) => {
+        const items = state[field];
+        return items === undefined
+          ? []
+          : [[field, items.map((item) => renamedItem(item, (id) => renamed.get(id) ?? id))] as const];
+      }),
+    ) as Partial<MockProjectState>),
   };
 }
 
@@ -1195,4 +1312,77 @@ function descendants(id: string, records: ReadonlyMap<string, SideRecord>): stri
     frontier = next;
   }
   return found;
+}
+
+/** What „Aus Branch übernehmen“ (#389) makes of the current state, see {@link takeOver}. */
+export interface MockTakeOver {
+  readonly state: MockProjectState;
+  /** The IDs new in the current branch, in the order taken. */
+  readonly created: readonly string[];
+  /** The components taken over that got a new ID. */
+  readonly renumbered: readonly MockRenumbering[];
+}
+
+/**
+ * „Aus Branch übernehmen“ (#389) of `entityIds` of the other branch `source` (`sides.incoming`)
+ * into the current branch `target` (`sides.target`), against their common state `sides.base`,
+ * like `take_over_from_branch` of the kernel: a host with everything in it as the other branch
+ * has it, the same component replaced, a new one with its ID, one whose ID the current branch
+ * gave another component renumbered like in a merge (`counters` as there). The kernel's text
+ * for an ID the other branch lacks and a subblock whose host the current branch lacks. The
+ * mock knows no joins.
+ */
+export function takeOver(
+  sides: MockMergeSides,
+  entityIds: readonly string[],
+  source: string,
+  target: string,
+  counters: ReadonlyMap<string, number>,
+): MockTakeOver | string {
+  if (entityIds.length === 0) {
+    return "invalid change: taking over needs at least one 3D Object";
+  }
+  const base = objects(sides.base, "base");
+  const current = objects(sides.target, "target");
+  const renamed = renumbering(base, current, objects(sides.incoming, "incoming"), counters, false);
+  const incomingState = renamedState(sides.incoming, renamed);
+  const other = objects(incomingState, "incoming");
+  const original = (id: string) => [...renamed].find(([, to]) => to === id)?.[0] ?? id;
+  const taken: string[] = [];
+  for (const chosen of entityIds) {
+    const id = renamed.get(chosen) ?? chosen;
+    if (!other.has(id)) {
+      return `invalid change: ${chosen} is no 3D Object on ${source}`;
+    }
+    for (const inside of [id, ...descendants(id, other)]) {
+      if (!taken.includes(inside)) {
+        taken.push(inside);
+      }
+    }
+  }
+  for (const id of taken) {
+    const host = other.get(id)!.record.hostId;
+    if (host !== null && !taken.includes(host) && !current.has(host)) {
+      return `${other.get(host)?.record.name ?? "Bauteil"} ${original(host)} fehlt in ${target}; übernimm sie mit`;
+    }
+  }
+  const records = new Map<string, ResultRecord>(current);
+  for (const id of taken) {
+    // What the other branch deleted in a host since the common state goes with it.
+    for (const inside of descendants(id, current)) {
+      if (base.has(inside) && !other.has(inside)) {
+        records.delete(inside);
+      }
+    }
+  }
+  for (const id of taken) {
+    records.set(id, other.get(id)!);
+  }
+  return {
+    state: resultState({ ...sides, incoming: incomingState }, current, records),
+    created: taken.filter((id) => !current.has(id)),
+    renumbered: [...renamed]
+      .filter(([, to]) => taken.includes(to))
+      .map(([from, to]) => ({ from, to, branch: source })),
+  };
 }

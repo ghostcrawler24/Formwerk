@@ -529,7 +529,7 @@ impl OpenSet {
             .clone();
         let after = self
             .meshes
-            .scenes(engine, &after, pen_sets, renovation_filter, sources);
+            .scenes(engine, &after, None, pen_sets, renovation_filter, sources);
         let shown = |id: &str| match proposed.get(id) {
             Some(AiProposed::Deleted) | None => None,
             Some(&kind) => Some(kind),

@@ -64,6 +64,7 @@ impl Orchestrator {
         project.scenes = self.mesh_cache.scenes(
             self.geometry_engine.as_ref(),
             &project.snapshot,
+            None,
             &self.plan_pen_sets,
             self.renovation_filter,
             &self.component_sources,

@@ -122,7 +122,7 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
   await step("„Neues Projekt“ creates the project with the floor plan of its Erdgeschoss", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toContain("Grundriss Erdgeschoss");
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toContain("Grundriss Erdgeschoss · main");
     await floorPlan().waitForDisplayed();
   });
 
@@ -233,7 +233,7 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
   });
 
   await step("the tab 3D shows one mesh per layer of each wall, each with the Surface of its Building Material", async () => {
-    const tab = browser().$("button.shell-tab=3D");
+    const tab = browser().$("button.shell-tab=3D · main");
     await tab.click();
     expect(await tab.getAttribute("aria-selected")).toBe("true");
     const view = browser().$('[role="img"][aria-label="3D"]');

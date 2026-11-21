@@ -372,13 +372,13 @@ test("switching to another Storey ends the measurement, also when coming back", 
   fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 3, y: 4 }), pointerId: 1 });
   await waitFor(() => expect(measurement()).toHaveTextContent(FIVE_METRES));
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   await findToolButton("Messen");
   expect(lines(upper)).toEqual([]);
   expect(noMeasurement()).toBe(true);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   const ground = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   await findToolButton("Messen");
   expect(lines(ground)).toEqual([]);

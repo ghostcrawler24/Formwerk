@@ -118,6 +118,8 @@ test("the menu of a wall ends with the layer entries; „Layer ausblenden“ hid
     "Ausschneiden",
     "Kopieren",
     "Einfügen",
+    // #383
+    "Kommentar…",
     "Layer ausblenden",
     "Layer sperren",
     "Alle anderen Layer ausblenden",

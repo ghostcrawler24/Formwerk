@@ -1,19 +1,28 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 
-import type { AllStoreysScene, ProjectState } from "../backend/BackendClient";
+import type {
+  AllStoreysScene,
+  CompareModelScene,
+  ModelBranch,
+  ProjectState,
+} from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ModelViewportView,
   type ModelDisplayMode,
+  type ViewportCompareColours,
   type ViewportPointerStyle,
 } from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
 import { useClipboardActions } from "./Clipboard";
+import { CompareHead } from "./CompareHead";
+import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { ViewHead } from "./ViewHead";
 import "./ThreeDView.css";
 
 /** The id of the tab 3D in the layout contract. */
@@ -52,10 +61,16 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * *Suchen & Auswählen* keeps to them. Escape, once nothing is selected, and the button
  * „Markierungsbereich entfernen“ over the view hand on to `onRemoveMarquee`, which removes it.
  *
+ * Its head ({@link ViewHead}, a strip over the view) has the parts of the Compare Mode
+ * ({@link CompareHead}, #390, #394): while `compare` is on, which the caller keeps for the tab,
+ * the model is drawn in `compareColors` by its comparison of the Working Changes with the base
+ * the head chose among `branches` and the commits, as the floor plans are.
+ *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
  */
 export function ThreeDView({
+  label = THREE_D_TITLE,
   scene,
   lastFloorPlan,
   displayMode,
@@ -67,7 +82,12 @@ export function ThreeDView({
   selectionTargets,
   marked,
   onRemoveMarquee,
+  compareColors,
+  compare,
+  branches,
 }: {
+  /** The name of the drawing, by default that of the tab 3D. */
+  label?: string;
   scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
   displayMode: ModelDisplayMode;
@@ -81,6 +101,12 @@ export function ThreeDView({
   /** The IDs of the components in the Markierungsbereich; `null` without one: all. */
   marked: ReadonlySet<string> | null;
   onRemoveMarquee: () => void;
+  /** The colours of the Compare Mode, from the working environment (#391). */
+  compareColors: ViewportCompareColours;
+  /** The Compare Mode of the view (#390), which the caller keeps for the tab. */
+  compare: ViewCompare<CompareModelScene & Compared>;
+  /** The Model Branches of the project, to compare with (#394). */
+  branches: readonly ModelBranch[];
 }) {
   const contract = useLayoutContract();
   const shown = useMemo(
@@ -121,6 +147,7 @@ export function ThreeDView({
       }
     },
   });
+  const viewportComparison = useViewportComparison(compare, compareColors);
   useEffect(() => {
     contract.setStatus("hint", selection.hint);
     return () => contract.setStatus("hint", null);
@@ -128,66 +155,62 @@ export function ThreeDView({
 
   return (
     <div className="three-d-view">
-      <ModelViewportView
-        label={THREE_D_TITLE}
-        scene={shown}
-        highlighted={selection.ids}
-        proposed={proposal}
-        displayMode={displayMode}
-        pointerStyle={pointerStyle}
-        onPick={(entityId, { shift }) => selection.click(entityId, shift)}
-        onOpen={(entityId) => {
-          if (selection.ids.has(entityId)) {
-            openSettings([...selection.ids]);
-          } else if (selection.selectable([entityId]).length > 0) {
-            // A component on a locked Layer (#171) gets no settings.
-            selection.click(entityId, false);
-            openSettings([entityId]);
-          }
-        }}
-      />
-      <div className="three-d-modes" role="radiogroup" aria-label="Darstellungsart">
-        {DISPLAY_MODES.map(({ mode, label }) => (
-          <button
-            key={mode}
-            type="button"
-            role="radio"
-            className="btn"
-            aria-checked={mode === displayMode}
-            onClick={() => onDisplayModeChange(mode)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {marked !== null && (
-        <div className="three-d-marquee">
-          <button type="button" className="btn" onClick={onRemoveMarquee}>
-            Markierungsbereich entfernen
-          </button>
+      <ViewHead>
+        <CompareHead compare={compare} branches={branches} />
+      </ViewHead>
+      <div className="three-d-body">
+        <ModelViewportView
+          label={label}
+          scene={shown}
+          highlighted={selection.ids}
+          proposed={proposal}
+          comparison={viewportComparison}
+          displayMode={displayMode}
+          pointerStyle={pointerStyle}
+          onPick={(entityId, { shift }) => selection.click(entityId, shift)}
+          onOpen={(entityId) => {
+            if (selection.ids.has(entityId)) {
+              openSettings([...selection.ids]);
+            } else if (selection.selectable([entityId]).length > 0) {
+              // A component on a locked Layer (#171) gets no settings.
+              selection.click(entityId, false);
+              openSettings([entityId]);
+            }
+          }}
+        />
+        <div className="three-d-modes" role="radiogroup" aria-label="Darstellungsart">
+          {DISPLAY_MODES.map(({ mode, label }) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              className="btn"
+              aria-checked={mode === displayMode}
+              onClick={() => onDisplayModeChange(mode)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-      )}
+        {marked !== null && (
+          <div className="three-d-marquee">
+            <button type="button" className="btn" onClick={onRemoveMarquee}>
+              Markierungsbereich entfernen
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
 /**
- * A floor plan as a tab: while it is shown, it is the floor plan shown last (`onShown`
- * gets its tab's `id`), and F3 switches to 3D, as in Archicad; F2, the key of the floor
- * plan, does nothing here. Tab belongs to the tools: it steps through the components under
- * the pointer (see `StepThrough.ts`).
+ * A floor plan as a tab: F3 switches to 3D, as in Archicad; F2, the key of the floor plan,
+ * does nothing here. Tab belongs to the tools: it steps through the components under the
+ * pointer (see `StepThrough.ts`). That it is shown it tells with `ShownView`.
  */
-export function FloorPlanTab({
-  id,
-  onShown,
-  children,
-}: {
-  id: string;
-  onShown: (id: string) => void;
-  children: ReactNode;
-}) {
+export function FloorPlanTab({ children }: { children: ReactNode }) {
   const contract = useLayoutContract();
-  useEffect(() => onShown(id), [id, onShown]);
   useShortcuts({ F3: () => contract.openTab(THREE_D_VIEW), F2: () => {} });
   return children;
 }

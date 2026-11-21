@@ -118,7 +118,7 @@ impl WallConnections {
         }
     }
 
-    fn at_mut(&mut self, end: WallEnd) -> &mut Vec<WallEndRef> {
+    pub(crate) fn at_mut(&mut self, end: WallEnd) -> &mut Vec<WallEndRef> {
         match end {
             WallEnd::Start => &mut self.start,
             WallEnd::End => &mut self.end,
@@ -133,7 +133,7 @@ impl WallConnections {
         }
     }
 
-    fn on_body_mut(&mut self, end: WallEnd) -> &mut Vec<String> {
+    pub(crate) fn on_body_mut(&mut self, end: WallEnd) -> &mut Vec<String> {
         match end {
             WallEnd::Start => &mut self.start_on_body,
             WallEnd::End => &mut self.end_on_body,
@@ -287,7 +287,7 @@ pub(crate) fn rename_connections(json: &mut Value, renamed: impl Fn(&str) -> Opt
 /// Writes `connections` into the wall record `json`: `references.connections` in its
 /// place, or added at the end of `references`; removed when there are none. A record
 /// without a `references` object stays as it is.
-fn set_wall_connections(json: &mut Value, connections: &WallConnections) {
+pub(crate) fn set_wall_connections(json: &mut Value, connections: &WallConnections) {
     let Some(references) = json.get_mut("references").and_then(Value::as_object_mut) else {
         return;
     };

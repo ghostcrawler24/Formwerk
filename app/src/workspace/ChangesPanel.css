@@ -1,0 +1,7 @@
+/* Panel „Änderungen“ (#386): what is compared above the rows of the Working Changes. */
+.changes-caption {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--dim);
+  font-size: 12px;
+}

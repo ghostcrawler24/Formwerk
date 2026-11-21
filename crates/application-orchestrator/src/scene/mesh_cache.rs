@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
     ProjectSnapshot, colors_by_renovation_status, derive_surfaces, objects_locked_for_ai,
-    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
+    objects_on_hidden_layers, objects_on_layers_hidden_in, objects_on_locked_layers,
+    objects_on_wireframe_layers,
 };
 
 use super::plan::{PlanAttributes, renovation_colors};
@@ -40,11 +41,13 @@ impl MeshCache {
     /// and only those with a new cache key go to the engine; a rejection is kept like a mesh
     /// until the component changes. Components that no longer exist or have changed leave the
     /// memory. The floor plan of each Storey is drawn with the Pen Set `pen_sets` give it
-    /// (#185).
+    /// (#185). With `view`, the Layers of that state count for what is hidden instead of
+    /// those of `snapshot`, e.g. for the commit a view compares with (#386).
     pub(crate) fn scenes(
         &mut self,
         engine: &dyn GeometryEngine,
         snapshot: &ProjectSnapshot,
+        view: Option<&ProjectSnapshot>,
         pen_sets: &PlanPenSets,
         renovation_filter: RenovationFilter,
         sources: &ComponentSources,
@@ -53,7 +56,10 @@ impl MeshCache {
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
         // On a hidden Layer, or hidden by the Umbau-Filter of the session (#326).
-        let mut hidden = objects_on_hidden_layers(snapshot);
+        let mut hidden = match view {
+            Some(view) => objects_on_layers_hidden_in(snapshot, view),
+            None => objects_on_hidden_layers(snapshot),
+        };
         hidden.extend(renovation_filter.hidden(snapshot));
         let all = sources.of(snapshot);
         let components: Vec<&dyn ComponentSource> = all

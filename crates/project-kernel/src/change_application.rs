@@ -337,6 +337,48 @@ pub enum ProjectChange {
     /// loses the values, so that it looks as before. An ID that is no window or door is an
     /// invalid change.
     SaveAsType(crate::OpeningTypeSave),
+    /// „Kommentar anlegen“ (#383): a new Comment Thread at 3D Objects with its first entry
+    /// (see [`crate::NewComment`]), its own record `comments/<id>.json` with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`]; no other record changes but `id-counters.json`. No
+    /// component, an ID that is no 3D Object and an empty text are an invalid change. It
+    /// changes no component, so the locks leave it alone, and only an error it would add
+    /// blocks it: a project with errors can be commented on.
+    CreateComment(crate::NewComment),
+    /// „Antworten“ (#387): a new entry of a Comment Thread (see [`crate::CommentReply`]),
+    /// with a key of its own in `entries`; a key the thread has already, an ID that is no
+    /// Comment Thread and an empty text are an invalid change. The thread may name
+    /// components that are gone. Like [`ProjectChange::CreateComment`] it is no change of a
+    /// component: the locks leave it alone, and only an error it would add blocks it.
+    ReplyToComment(crate::CommentReply),
+    /// „Erledigt“ and „Wieder öffnen“ (#387): `resolved` of a Comment Thread (see
+    /// [`crate::CommentResolution`]); an ID that is no Comment Thread is an invalid change.
+    /// Locks and blocking as [`ProjectChange::ReplyToComment`].
+    ResolveComment(crate::CommentResolution),
+    /// „Notiz anlegen“ (#384): a new Note `notes/<id>.json` (see [`crate::NewNote`]) with a
+    /// new ID in [`ChangeOutcome::new_entity_ids`]; no other record changes but
+    /// `id-counters.json`. A title of only spaces is an invalid change. Like a comment it
+    /// changes no component, so the locks leave it alone, and only an error it would add
+    /// blocks it.
+    CreateNote(crate::NewNote),
+    /// „Notiz ändern“ (#384): the title and text of a Note, its author and creation stay. An
+    /// ID that is no note and an empty title are an invalid change.
+    ChangeNote(crate::NoteEdit),
+    /// „Notiz löschen“ (#384): removes the record of the Note with this ID, which is not given
+    /// out again. An ID that is no note is an invalid change.
+    DeleteNote(String),
+
+    /// „Aus Branch übernehmen“ (#389): the components of a read-only view of another Model
+    /// Branch come into the current one, with the state of that branch and the common state of
+    /// both (see [`crate::TakeOver`] and `merge/take_over.rs`): a host with its subblocks, the
+    /// same component replaced, a new one with its ID, one whose ID the current branch gave
+    /// another component renumbered as in a merge (ADR 0016) with a Provenance file of kind
+    /// `takeOver`, joins to walls the current branch lacks dropped and the counters at the
+    /// highest of both. The IDs new in the current branch are in
+    /// [`ChangeOutcome::new_entity_ids`]. No ID and an ID the other branch lacks are an invalid
+    /// change; a subblock whose host the current branch lacks is refused with a message for
+    /// the user („Wand wall-003 fehlt in main; übernimm sie mit“, see
+    /// [`ProjectKernelError::Refused`]); any Validation Error afterwards blocks it.
+    TakeOverFromBranch(Box<crate::TakeOver>),
 }
 
 /// Input of „Wand anlegen“, in metres.

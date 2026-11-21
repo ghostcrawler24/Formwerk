@@ -1,0 +1,22 @@
+/* A view on another Model Branch (#385): its head above, the floor plan below filling the rest. */
+.branch-floor-plan {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.branch-floor-plan-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Why the core gives no floor plan, over its top left corner. */
+.branch-floor-plan-refusal {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  margin: 0;
+  color: var(--danger);
+}

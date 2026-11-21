@@ -309,7 +309,10 @@ pub(super) fn object_records(
 
 /// Text of `id-counters.json` with `counters`: the target's record keeps its other fields,
 /// a new one holds only the counters.
-fn counters_text(target_snapshot: &ProjectSnapshot, counters: &BTreeMap<String, u64>) -> String {
+pub(super) fn counters_text(
+    target_snapshot: &ProjectSnapshot,
+    counters: &BTreeMap<String, u64>,
+) -> String {
     let counters = Value::Object(
         counters
             .iter()

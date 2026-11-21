@@ -1,0 +1,152 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type {
+  CommentThread,
+  ProjectState,
+  ProjectStorey,
+  SceneSlab,
+  StoreyScene,
+} from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
+import type { ProjectPoint, ViewportCamera } from "../viewport";
+import "./CommentBubbles.css";
+
+/**
+ * The speech bubbles of the open Comment Threads in the floor plan of `storey` (#388): one
+ * at the middle of the first component of a thread that the project still has, if that
+ * stands on this Storey; a resolved thread has none. `camera` is what the plan shows, so the
+ * bubbles follow every zoom and move; a new `project` loads the threads anew and the bubble
+ * follows its component to the new scene. A click goes to `onShow` with the ID of the thread.
+ * The layer lets every click through but the bubbles'.
+ */
+export function CommentBubbles({
+  project,
+  storey,
+  camera,
+  onShow,
+}: {
+  project: ProjectState;
+  storey: ProjectStorey;
+  /** What the plan shows now; `null` before it has reported. */
+  camera: ViewportCamera | null;
+  onShow: (threadId: string) => void;
+}) {
+  const backend = useBackend();
+  const [threads, setThreads] = useState<readonly CommentThread[]>([]);
+  useEffect(() => {
+    let current = true;
+    void backend.commentThreads().then((result) => {
+      if (current && result.status === "ok") {
+        setThreads(result.data);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project]);
+
+  const bubbles = useMemo(
+    () => bubblesOf(threads, project.scenes, storey.id),
+    [threads, project.scenes, storey.id],
+  );
+  if (camera === null) {
+    return null;
+  }
+  return (
+    <div className="comment-bubbles">
+      {bubbles.map(({ threadId, point }) => (
+        <button
+          key={threadId}
+          type="button"
+          className="comment-bubble"
+          aria-label={`Kommentar ${threadId}`}
+          title={`Kommentar ${threadId}`}
+          style={
+            {
+              "--bubble-x": `${(point.x - camera.centre.x) * camera.pixelsPerMetre}px`,
+              "--bubble-y": `${-(point.y - camera.centre.y) * camera.pixelsPerMetre}px`,
+            } as React.CSSProperties
+          }
+          onClick={() => onShow(threadId)}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <path
+              d="M3 3h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H8l-3.5 3v-3H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+              fill="currentColor"
+              stroke="none"
+            />
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The bubbles on the Storey `storeyId`: of each open thread the first component in
+ * `objectRefs` that any scene has, if the scene of this Storey has it, at its middle.
+ */
+function bubblesOf(
+  threads: readonly CommentThread[],
+  scenes: readonly StoreyScene[],
+  storeyId: string,
+): readonly { threadId: string; point: ProjectPoint }[] {
+  const here = scenes.find((scene) => scene.storeyId === storeyId);
+  if (here === undefined) {
+    return [];
+  }
+  return threads.flatMap((thread) => {
+    if (thread.resolved) {
+      return [];
+    }
+    const first = thread.objectRefs.find((id) =>
+      scenes.some((scene) => placeOf(scene, id) !== null),
+    );
+    const point = first === undefined ? null : placeOf(here, first);
+    return point === null ? [] : [{ threadId: thread.id, point }];
+  });
+}
+
+/**
+ * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
+ * the ends of a window or door, of the axis of a wall, the centre of the area of a slab;
+ * `null` for another component or one the scene lacks.
+ */
+export function placeOf(scene: StoreyScene, entityId: string): ProjectPoint | null {
+  const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
+  const ends =
+    opening?.ends ?? scene.walls.find((candidate) => candidate.entityId === entityId)?.axis;
+  if (ends !== undefined) {
+    return { x: (ends[0][0] + ends[1][0]) / 2, y: (ends[0][1] + ends[1][1]) / 2 };
+  }
+  const slab = scene.slabs?.find((candidate) => candidate.entityId === entityId);
+  return slab === undefined ? null : centroidOf(slab);
+}
+
+/**
+ * The centre of the area of the outline of `slab`, ignoring the bulges of its arcs; the mean
+ * of its points for an outline without area.
+ */
+function centroidOf(slab: SceneSlab): ProjectPoint | null {
+  const points = slab.outline.map((corner) => corner.point);
+  if (points.length === 0) {
+    return null;
+  }
+  let area = 0;
+  let x = 0;
+  let y = 0;
+  points.forEach(([x0, y0], index) => {
+    const [x1, y1] = points[(index + 1) % points.length];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross;
+    x += (x0 + x1) * cross;
+    y += (y0 + y1) * cross;
+  });
+  if (Math.abs(area) < 1e-9) {
+    return {
+      x: points.reduce((sum, [px]) => sum + px, 0) / points.length,
+      y: points.reduce((sum, [, py]) => sum + py, 0) / points.length,
+    };
+  }
+  return { x: x / (3 * area), y: y / (3 * area) };
+}

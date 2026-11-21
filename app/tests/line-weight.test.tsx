@@ -114,7 +114,7 @@ test("the line weight belongs to the tab of the floor plan: it stays when going 
   fireEvent.click(topbar().getByRole("button", { name: "3D" }));
   await screen.findByRole("img", { name: "3D" });
   expect(middle().queryByRole("button", { name: "Dünne Linien" })).toBeNull();
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
 
   const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(thinLinesSwitch()).toHaveAttribute("aria-pressed", "true");
@@ -122,7 +122,7 @@ test("the line weight belongs to the tab of the floor plan: it stays when going 
     expect(pixels).toBeCloseTo(1, 9);
   }
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   expect(thinLinesSwitch()).toHaveAttribute("aria-pressed", "false");
   expect(linePixels(upper).every((pixels) => pixels > 1.5)).toBe(true);

@@ -7,7 +7,8 @@ import type {
   SwitchChoice,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useDialogFor } from "../layout/contract";
+import { useDialogFor, useLayoutContract } from "../layout/contract";
+import { CHANGES_PANEL } from "./ChangesPanel";
 import { ContextMenu } from "./ContextMenu";
 import { NewBranchDialog, SwitchChangesDialog } from "./GitBranches";
 import { historyLanes, type HistoryRow } from "./HistoryLanes";
@@ -55,6 +56,9 @@ type Loaded =
  * like „Neuer Branch“ (#354), and the core loads the project from that commit, which
  * `onChanged` hands to the workspace. Working Changes do not block it for good: as before
  * „Wechseln“ (#361), the dialog {@link NEW_BRANCH_AT_CHANGES_DIALOG} asks what to do with them.
+ * „Mit aktuellem Stand vergleichen“ (#394) hands the commit to `onCompare`, which puts a floor
+ * plan into the Compare Mode against it and answers with the ID of its tab (`null` without
+ * one); the tab and the panel „Änderungen“ are shown once they are there.
  *
  * The first {@link HISTORY_PAGE_SIZE} commits load with every new `project` (so after every
  * change, switch and new branch) and after every Model Commit; further pages load when the
@@ -63,11 +67,23 @@ type Loaded =
 export function GitHistory({
   project,
   onChanged,
+  onCompare,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
+  onCompare: (commitId: string) => string | null;
 }) {
   const backend = useBackend();
+  const contract = useLayoutContract();
+  // The tab compared from the context menu, shown once its Compare Mode is registered.
+  const [compared, setCompared] = useState<string | null>(null);
+  useEffect(() => {
+    if (compared !== null) {
+      contract.openTab(compared);
+      contract.showPanel(CHANGES_PANEL);
+      setCompared(null);
+    }
+  }, [contract, compared]);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   // Counts the Model Commits made, which load the history anew: a commit changes no project state.
   const [commits, setCommits] = useState(0);
@@ -288,6 +304,11 @@ export function GitHistory({
               id: "branch-here",
               label: "Branch hier anlegen",
               run: () => openBranchAt(menu.commit),
+            },
+            {
+              id: "compare",
+              label: "Mit aktuellem Stand vergleichen",
+              run: () => setCompared(onCompare(menu.commit.id)),
             },
           ]}
           onClose={() => setMenu(null)}

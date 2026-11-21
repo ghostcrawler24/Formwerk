@@ -20,6 +20,7 @@ import type {
 import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
+import { useCommentDialog } from "./CommentDialog";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useEditActions } from "./EditActions";
@@ -329,6 +330,8 @@ export function useTools({
   };
   /** Opens the settings dialog for the components `entityIds`, e.g. walls, slabs, windows. */
   const openSettings = useObjectSettingsDialog(onChanged);
+  /** Opens the dialog „Kommentar“ for the components `entityIds` (#383). */
+  const openComment = useCommentDialog(handleChange);
 
   // The instances of the last render, and how to switch tools then: the Pipette takes the
   // values into the Werkzeug-Voreinstellungen of the tool that has them and switches it on.
@@ -572,6 +575,7 @@ export function useTools({
     comparable,
     selectSame,
     clipboard,
+    comment: openComment,
     layers,
   });
 

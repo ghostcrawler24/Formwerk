@@ -6,9 +6,15 @@
  */
 
 import type {
+  AllStoreysScene,
   CadAttributeKind,
   ChangeEntry,
   ChangeResult,
+  CommentThread,
+  CompareBase,
+  CompareModelScene,
+  CompareScene,
+  Note,
   ComponentEntry,
   ErrorMessage,
   HistoryCommit,
@@ -23,6 +29,7 @@ import type {
   ProjectState,
   RenovationFilter,
   Result,
+  StoreyScene,
   WorkingChanges,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
@@ -32,11 +39,16 @@ import {
   branchExists,
   branchIsCurrent,
   branchMissing,
+  branchWithoutCommit,
   branchNameError,
   branchNotDeletable,
   switchBlocked,
+  storeyMissingOnBranch,
 } from "./Branches";
-import { MockMerge, NOT_DONE, numberOf } from "./Merge";
+import { commentRecordPath, commentThreads } from "./Comments";
+import { compareModelScene, compareScene } from "./Compare";
+import { noteRecordPath, notes } from "./Notes";
+import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { openingMisfitErrors } from "./Openings";
 import { derivedState } from "./Scene";
@@ -84,6 +96,10 @@ export interface MockProjectState {
   readonly attributes: MockAttributes;
   /** The components locked for the AI (#225), by „AI Access ändern“. */
   readonly lockedForAi: ReadonlySet<string>;
+  /** The Comment Threads (#383), by ID; left out, none. */
+  readonly comments?: readonly CommentThread[];
+  /** The Notes (#384), by ID; left out, none. */
+  readonly notes?: readonly Note[];
 }
 
 /**
@@ -101,6 +117,10 @@ export interface MockIdNumbers {
   readonly door?: number;
   /** Of the Storeys of the folder. */
   readonly storey: number;
+  /** Of the Comment Threads of the folder (#383); left out, none were given out. */
+  readonly comment?: number;
+  /** Of the Notes of the folder (#384); left out, none were given out. */
+  readonly note?: number;
   /** Of the CAD Attributes, per ID prefix. */
   readonly attributes: ReadonlyMap<string, number>;
 }
@@ -118,6 +138,10 @@ export interface MockIdCounters {
   /** The doors per folder (#335); left out, none were given out. */
   readonly doors?: Map<string, number>;
   readonly storeys: Map<string, number>;
+  /** The Comment Threads per folder (#383); left out, none were given out. */
+  readonly comments?: Map<string, number>;
+  /** The Notes per folder (#384); left out, none were given out. */
+  readonly notes?: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
 
@@ -205,7 +229,7 @@ ${error.message}`;
 }
 
 /** The author the mock gives every Model Commit, as the tests of the core do. */
-const MOCK_AUTHOR = "Erika Mustermann";
+export const MOCK_AUTHOR = "Erika Mustermann";
 
 /** The time of the commit a folder opens with, in seconds, and the time between two commits. */
 const MOCK_START_TIME = 1_700_000_000;
@@ -225,7 +249,7 @@ interface MockCommit {
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
-const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey"] as const;
+const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment", "note"] as const;
 
 /** The core's message while a merge runs, for switching or creating a branch (#363). */
 export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch nicht wechseln.";
@@ -355,6 +379,64 @@ export class MockProject {
   }
 
   /**
+   * The floor plan of the Storey `storeyId` compared with `base` (#386, #394), see
+   * `mock/Compare.ts`; with `branch`, of a view on that branch: the state of its last commit
+   * instead of the state now. The core's message for a base or branch it cannot read.
+   */
+  compareScene(storeyId: string, base: CompareBase, branch: string | null): CompareScene | string {
+    const committed = this.#compareBase(base);
+    if (typeof committed === "string") {
+      return committed;
+    }
+    const subject = branch === null ? this.#state : this.branchState(branch);
+    if (typeof subject === "string") {
+      return subject;
+    }
+    return compareScene(
+      storeyId,
+      { state: subject, branch },
+      committed,
+      this.#planPenSets,
+      this.#renovationFilter,
+    );
+  }
+
+  /**
+   * The Compare Mode of the 3D view (#390) against `base` (#394), see `mock/Compare.ts`; with
+   * `branch`, of a 3D view on that branch (#393): the state of its last commit.
+   */
+  compareModelScene(base: CompareBase, branch: string | null): CompareModelScene | string {
+    const committed = this.#compareBase(base);
+    if (typeof committed === "string") {
+      return committed;
+    }
+    const subject = branch === null ? this.#state : this.branchState(branch);
+    if (typeof subject === "string") {
+      return subject;
+    }
+    return compareModelScene(subject, committed, this.#planPenSets, this.#renovationFilter);
+  }
+
+  /**
+   * The commit the Compare Mode compares with (#394): the last of the current branch (`null`
+   * before the first), of the branch named or the commit of the history; the core's message
+   * for a branch that does not exist or has no commit and for an unknown commit.
+   */
+  #compareBase(base: CompareBase): MockCommit | null | string {
+    switch (base.kind) {
+      case "lastCommit":
+        return this.#branches.get(this.#currentBranch) ?? null;
+      case "branch":
+        if (!this.#branches.has(base.name)) {
+          return branchMissing(base.name);
+        }
+        return this.#branches.get(base.name) ?? branchWithoutCommit(base.name);
+      case "commit":
+        return this.#commits.get(base.id) ?? `Der Commit ${base.id} ließ sich nicht lesen.`;
+    }
+  }
+
+  /**
    * A Model Commit `commitId` of the state now on the current branch: the Working Changes
    * start anew from it.
    */
@@ -395,6 +477,8 @@ export class MockProject {
     this.#counters.windows?.set(this.folder, numbers.window ?? 0);
     this.#counters.doors?.set(this.folder, numbers.door ?? 0);
     this.#counters.storeys.set(this.folder, numbers.storey);
+    this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
+    this.#counters.notes?.set(this.folder, numbers.note ?? 0);
   }
 
   /**
@@ -651,6 +735,123 @@ export class MockProject {
     return this.#merge?.state() ?? NO_MERGE;
   }
 
+  /**
+   * The state of the last commit of the branch `name`, for a view on it (#385); the core's
+   * message for a branch that does not exist or has no commit yet.
+   */
+  branchState(name: string): MockProjectState | string {
+    if (!this.#branches.has(name)) {
+      return branchMissing(name);
+    }
+    return this.#branches.get(name)?.state ?? branchWithoutCommit(name);
+  }
+
+  /**
+   * The floor plan of the Storey `storeyId` on the branch `name` (#385), like
+   * `Orchestrator::branch_scene`: of the state of its last commit, drawn with the Pen Set of the
+   * session and its Umbau-Filter, without a checkout; the core's message as for
+   * {@link branchState} and for a Storey the state lacks.
+   */
+  branchScene(name: string, storeyId: string): StoreyScene | string {
+    const state = this.branchState(name);
+    if (typeof state === "string") {
+      return state;
+    }
+    const scene = derivedState(state, this.#planPenSets, this.#renovationFilter, {
+      undo: null,
+      undoSteps: [],
+      redo: null,
+    }).scenes.find((candidate) => candidate.storeyId === storeyId);
+    return scene ?? storeyMissingOnBranch(name, storeyId);
+  }
+
+  /**
+   * „Aus Branch übernehmen“ (#389), like `Orchestrator::take_over_from_branch`: the components
+   * `entityIds` of the last commit of the branch `name` come into the current state, against
+   * the common state of both branches (see `takeOver` in `Merge.ts`), as the Undo Step „Aus
+   * Branch übernehmen“; the counters take the highest number of both branches and the
+   * renumbered IDs. The core's message for the current branch, a branch that does not exist
+   * or has no commit, a current branch without a commit and no common state.
+   */
+  takeOverFromBranch(name: string, entityIds: readonly string[]): Result<ChangeResult, ErrorMessage> {
+    const refused = (message: string): Result<ChangeResult, ErrorMessage> => ({
+      status: "error",
+      error: { message },
+    });
+    const target = this.#currentBranch;
+    if (name === target) {
+      return refused(`„${name}“ ist der aktuelle Branch: Es gibt nichts zu übernehmen.`);
+    }
+    const current = this.#branches.get(target) ?? null;
+    if (current === null) {
+      return refused(`Der Branch „${target}“ hat noch keinen Commit.`);
+    }
+    if (!this.#branches.has(name)) {
+      return refused(branchMissing(name));
+    }
+    const other = this.#branches.get(name) ?? null;
+    if (other === null) {
+      return refused(branchWithoutCommit(name));
+    }
+    const base = this.#mergeBase(current.id, other.id);
+    if (base === null) {
+      return refused(`„${name}“ und „${target}“ haben keinen gemeinsamen Stand.`);
+    }
+    const counters = new Map<string, number>();
+    for (const numbers of [this.numbers, other.numbers]) {
+      for (const prefix of FOLDER_NUMBERS) {
+        counters.set(prefix, Math.max(counters.get(prefix) ?? 0, numbers?.[prefix] ?? 0));
+      }
+    }
+    return this.apply(
+      (state) => {
+        const taken = takeOver(
+          { base: base.state, target: state, incoming: other.state },
+          entityIds,
+          name,
+          target,
+          counters,
+        );
+        if (typeof taken === "string") {
+          return invalid(taken);
+        }
+        const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) =>
+          Math.max(
+            counters.get(prefix) ?? 0,
+            ...taken.renumbered.map(({ to }) => numberOf(to, prefix) ?? 0),
+          );
+        return changedTo(taken.state, {
+          numbers: {
+            wall: highest("wall"),
+            slab: highest("slab"),
+            window: highest("window"),
+            door: highest("door"),
+            storey: highest("storey"),
+          },
+        });
+      },
+      "Aus Branch übernehmen",
+      "Die Bauteile wurden nicht übernommen",
+    );
+  }
+
+  /**
+   * The 3D view of the branch `name` (#393), like `Orchestrator::branch_model_scene`: all
+   * Storeys of the state of its last commit, drawn with the Umbau-Filter of the session; the
+   * core's message as for {@link branchState}.
+   */
+  branchModelScene(name: string): AllStoreysScene | string {
+    const state = this.branchState(name);
+    if (typeof state === "string") {
+      return state;
+    }
+    return derivedState(state, this.#planPenSets, this.#renovationFilter, {
+      undo: null,
+      undoSteps: [],
+      redo: null,
+    }).allStoreysScene;
+  }
+
   /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */
   mergeScene(storeyId: string): MergeScenes | string {
     return this.#merge?.scenes(storeyId) ?? NO_MERGE;
@@ -707,6 +908,9 @@ export class MockProject {
       window: highest("window"),
       door: highest("door"),
       storey: highest("storey"),
+      ...Object.fromEntries(
+        RECORDS_WITHOUT_HOST_KINDS.map(({ prefix }) => [prefix, highest(prefix)] as const),
+      ),
     });
     this.#record(
       { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },
@@ -761,6 +965,8 @@ export class MockProject {
       window: this.#counters.windows?.get(this.folder) ?? 0,
       door: this.#counters.doors?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
+      comment: this.#counters.comments?.get(this.folder) ?? 0,
+      note: this.#counters.notes?.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
   }
@@ -814,7 +1020,7 @@ export class MockProject {
         if (misfits.length > 0) {
           return this.apply(() => blockedBy(misfits, outcome.state), stepName, notDone);
         }
-        const { wall, slab, window, door, storey, attributes } = outcome.numbers;
+        const { wall, slab, window, door, storey, comment, note, attributes } = outcome.numbers;
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -829,6 +1035,12 @@ export class MockProject {
         }
         if (storey !== undefined) {
           this.#counters.storeys.set(this.folder, storey);
+        }
+        if (comment !== undefined) {
+          this.#counters.comments?.set(this.folder, comment);
+        }
+        if (note !== undefined) {
+          this.#counters.notes?.set(this.folder, note);
         }
         for (const [prefix, number] of attributes ?? []) {
           this.#counters.attributes.set(prefix, number);
@@ -988,7 +1200,8 @@ export type MockEntities = Map<string, { recordPath: string; contents: string }>
  * The Project Entities of `state`, as the kernel indexes them: each 3D Object by its scene
  * data, meshes, Geometry Hints and parameters, each Storey and each CAD Attribute entry.
  */
-export function mockEntities({ project, parameters, attributes }: MockProjectState): MockEntities {
+export function mockEntities(state: MockProjectState): MockEntities {
+  const { project, parameters, attributes } = state;
   const entities: MockEntities = new Map();
   // A window or door lies in the folder of its wall (#331).
   const hosts = new Map(
@@ -1026,6 +1239,17 @@ export function mockEntities({ project, parameters, attributes }: MockProjectSta
     for (const entry of attributes[kind]) {
       entities.set(entry.id, { recordPath: mockRecordPath(kind), contents: JSON.stringify(entry) });
     }
+  }
+  // Each Comment Thread a record of its own (#383).
+  for (const thread of commentThreads(state)) {
+    entities.set(thread.id, {
+      recordPath: commentRecordPath(thread.id),
+      contents: JSON.stringify(thread),
+    });
+  }
+  // Each Note a record of its own (#384).
+  for (const note of notes(state)) {
+    entities.set(note.id, { recordPath: noteRecordPath(note.id), contents: JSON.stringify(note) });
   }
   return entities;
 }

@@ -22,6 +22,11 @@ fn wall(start: [f64; 2], end: [f64; 2]) -> serde_json::Value {
     })
 }
 
+/// The base „Letzter Commit“ of the Compare Mode (#394), as the UI sends it.
+fn last_commit() -> serde_json::Value {
+    json!({ "kind": "lastCommit" })
+}
+
 /// `wall` with the connections `connections`.
 fn connected(mut wall: serde_json::Value, connections: serde_json::Value) -> serde_json::Value {
     wall["connections"] = connections;
@@ -3844,6 +3849,99 @@ fn merge_grundrisse() {
 }
 
 #[test]
+fn branch_floor_plan() {
+    check_parity(
+        "branch-grundriss",
+        "Grundriss eines Storey auf einem anderen Branch (#385): zwei Wände, Model Commit; in          variante wall-001 3 m hoch und wall-002 gelöscht, committet; zurück auf main wall-003          als Working Change. Die View auf variante zeigt den Stand des letzten Commits von          variante, die auf main den seines letzten Commits ohne die Working Changes, beide ohne          Checkout (main bleibt aktuell). Ein unbekannter Branch und ein Storey, den der Stand          nicht hat, sind Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("modelCommit", json!(["Höher, ohne wall-002", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("branchScene", json!(["variante", "storey-ground"])),
+            call("branchScene", json!(["main", "storey-ground"])),
+            call("branches", json!([])),
+            call("branchScene", json!(["skizze", "storey-ground"])),
+            call("branchScene", json!(["variante", "storey-x"])),
+        ],
+    );
+}
+
+#[test]
+fn take_over_from_branch() {
+    check_parity(
+        "uebernehmen",
+        "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch \
+         und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. \
+         Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und wall-003 \
+         aus variante übernehmen ersetzt wall-001 und nummeriert die neue Wand auf wall-004 um, \
+         als Undo Step „Aus Branch übernehmen“; Rückgängig nimmt es zurück. Kopieren in der View \
+         auf variante und Einfügen gibt eine Kopie mit neuer ID (wall-005).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Höher, neue Wand", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call("modelCommit", json!(["Andere neue Wand", ""])),
+            call("takeOverFromBranch", json!(["skizze", ["wall-001"]])),
+            call("takeOverFromBranch", json!(["main", ["wall-001"]])),
+            call(
+                "takeOverFromBranch",
+                json!(["variante", ["wall-001", "wall-003"]]),
+            ),
+            call("undo", json!([])),
+            call("branchCopyToClipboard", json!(["variante", ["wall-001"]])),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+        ],
+    );
+}
+
+#[test]
+fn branch_3d_and_comments() {
+    check_parity(
+        "branch-3d-kommentare",
+        "3D-Ansicht und Kommentare eines Branch (#393): zwei Wände, Model Commit; in variante          wall-002 gelöscht und ein Kommentar an wall-001, committet; zurück auf main ein          Kommentar an wall-002 als Working Change. Die 3D-View auf variante zeigt den Stand          ihres letzten Commits (ohne wall-002), die Kommentare von variante den einen Thread          des Commits, die von main keinen (der Thread der Arbeitskopie gehört noch nicht dazu).          Ein unbekannter Branch ist ein Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("createComment", json!([["wall-001"], "Höhe prüfen"])),
+            call("modelCommit", json!(["Ohne wall-002, mit Kommentar", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "createComment",
+                json!([["wall-002"], "Nur in der Arbeitskopie"]),
+            ),
+            call("branchModelScene", json!(["variante"])),
+            call("branchModelScene", json!(["main"])),
+            call("branchCommentThreads", json!(["variante"])),
+            call("branchCommentThreads", json!(["main"])),
+            call("commentThreads", json!([])),
+            call("branchModelScene", json!(["skizze"])),
+            call("branchCommentThreads", json!(["skizze"])),
+        ],
+    );
+}
+
+#[test]
 fn merge_3d() {
     check_parity(
         "merge-3d",
@@ -3942,6 +4040,246 @@ fn merge_umnummerieren() {
             call("mergeFinish", json!([])),
             call("workingChanges", json!([])),
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+        ],
+    );
+}
+
+#[test]
+fn kommentar_anlegen() {
+    check_parity(
+        "kommentar-anlegen",
+        "Kommentar an Bauteil heften (#383): eine Wand, Model Commit; Kommentare ohne Bauteil, an          einem fehlenden Bauteil und ohne Text abgelehnt; ein Kommentar an der Wand mit dem Autor          der Git-Konfiguration ist ein Working Change, Rückgängig nimmt ihn zurück, Wiederholen          bringt ihn wieder, ein zweiter bekommt comment-002.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("commentThreads", json!([])),
+            call("createComment", json!([[], "Höhe?"])),
+            call("createComment", json!([["wall-009"], "Höhe?"])),
+            call("createComment", json!([["wall-001"], "  "])),
+            call("createComment", json!([["wall-001"], "Brüstung prüfen"])),
+            call("commentThreads", json!([])),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("commentThreads", json!([])),
+            call("redo", json!([])),
+            call("createComment", json!([["wall-001", "wall-001"], "Höhe?"])),
+            call("commentThreads", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn vergleich_working_changes() {
+    check_parity(
+        "vergleich-working-changes",
+        "Compare Mode im Grundriss (#386): drei Wände, in der zweiten ein Fenster, Model Commit; \
+         die erste Wand 3 m hoch, die zweite mit ihrem Fenster gelöscht, eine neue Wand. Der \
+         Vergleich mit dem letzten Commit nennt die Änderungen und färbt die erste Wand \
+         geändert, die neue hinzugefügt, die zweite und ihr Fenster gelöscht (aus dem Commit \
+         gezeichnet, wie die alte erste Wand); nach Rückgängig ist die neue Wand fort.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), null]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), null]),
+            ),
+            call("undo", json!([])),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), null]),
+            ),
+            call("compareScene", json!(["storey-x", last_commit(), null])),
+        ],
+    );
+}
+
+#[test]
+fn vergleich_gegen_branch() {
+    check_parity(
+        "vergleich-gegen-branch",
+        "Compare Mode gegen einen Branch (#394): drei Wände, Model Commit; in variante die erste \
+         Wand 3 m hoch und die dritte gelöscht, committet; zurück auf main eine neue Wand als \
+         Working Change. main gegen variante: die erste Wand geändert, die dritte und die neue \
+         hinzugefügt. Die View auf variante gegen den letzten Commit von main: die erste Wand \
+         geändert, die dritte gelöscht, ohne die Working Changes von main, ebenso ihre 3D-View. \
+         Ein unbekannter Branch als Basis und ein Storey, den variante nicht hat, sind Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-003"]])),
+            call("modelCommit", json!(["Höher, ohne wall-003", ""])),
+            call("switchBranch", json!(["main"])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call(
+                "compareScene",
+                json!(["storey-ground", { "kind": "branch", "name": "variante" }, null]),
+            ),
+            call(
+                "compareModelScene",
+                json!([{ "kind": "branch", "name": "variante" }, null]),
+            ),
+            call(
+                "compareScene",
+                json!(["storey-ground", last_commit(), "variante"]),
+            ),
+            call("compareModelScene", json!([last_commit(), "variante"])),
+            call(
+                "compareScene",
+                json!(["storey-ground", { "kind": "branch", "name": "skizze" }, null]),
+            ),
+            call(
+                "compareScene",
+                json!(["storey-x", last_commit(), "variante"]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn kommentar_antworten() {
+    check_parity(
+        "kommentar-antworten",
+        "Threads (#387): eine Wand, ein Kommentar; Antworten an einen fehlenden Thread, ohne Text und an eine Wand abgelehnt; zwei Antworten nach Zeit, Erledigt und Wieder öffnen je ein Undo Step, Rückgängig und Wiederholen; Thread bleibt nach dem Löschen der Wand.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createComment", json!([["wall-001"], "Höhe?"])),
+            call("replyToComment", json!(["comment-009", "Ja"])),
+            call("replyToComment", json!(["wall-001", "Ja"])),
+            call("replyToComment", json!(["comment-001", "  "])),
+            call("replyToComment", json!(["comment-001", "Ja, 2.60"])),
+            call("replyToComment", json!(["comment-001", "Danke"])),
+            call("commentThreads", json!([])),
+            call("resolveComment", json!(["comment-001", true])),
+            call("commentThreads", json!([])),
+            call("resolveComment", json!(["comment-009", true])),
+            call("resolveComment", json!(["comment-001", false])),
+            call("commentThreads", json!([])),
+            call("undo", json!([])),
+            call("commentThreads", json!([])),
+            call("redo", json!([])),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("replyToComment", json!(["comment-001", "Wand weg"])),
+            call("commentThreads", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn notiz_anlegen() {
+    check_parity(
+        "notiz-anlegen",
+        "Notizblock (#384): Model Commit; eine Notiz ohne Titel abgelehnt; eine Notiz mit dem Autor der Git-Konfiguration ist ein Working Change, Ändern und Löschen je ein Undo Step, Rückgängig und Wiederholen, eine zweite Notiz bekommt note-002.",
+        &[
+            call("modelCommit", json!(["Leer", ""])),
+            call("notes", json!([])),
+            call("createNote", json!(["  ", "Text"])),
+            call("createNote", json!(["Besprechung", "Erster Entwurf"])),
+            call("notes", json!([])),
+            call("workingChanges", json!([])),
+            call(
+                "changeNote",
+                json!(["note-001", "Termin", "Zweiter Entwurf"]),
+            ),
+            call("changeNote", json!(["note-009", "Termin", ""])),
+            call("changeNote", json!(["note-001", "", ""])),
+            call("notes", json!([])),
+            call("undo", json!([])),
+            call("notes", json!([])),
+            call("redo", json!([])),
+            call("deleteNote", json!(["note-001"])),
+            call("deleteNote", json!(["note-001"])),
+            call("notes", json!([])),
+            call("undo", json!([])),
+            call("createNote", json!(["Zweite", ""])),
+            call("notes", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn merge_kommentare() {
+    check_parity(
+        "merge-kommentare",
+        "Kommentare im Merge (#395): eine Wand mit Kommentar, Model Commit; in variante eine Antwort, Erledigt und eine zweite Wand mit Kommentar, in main eine andere Antwort und eine andere zweite Wand mit Kommentar, je committet. Der Thread ist ein Eintrag ohne Host, die Antworten beider Branches kommen ohne Widerspruch zusammen, Erledigt kommt aus variante; die hereinkommende Wand wird wall-003, ihr Kommentar comment-003 und zeigt auf wall-003. Nach dem Abschluss gibt es drei Threads und keine Working Changes.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createComment", json!([["wall-001"], "Brüstung prüfen"])),
+            call("modelCommit", json!(["Kommentar", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "replyToComment",
+                json!(["comment-001", "In variante geprüft"]),
+            ),
+            call("resolveComment", json!(["comment-001", true])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createComment", json!([["wall-002"], "Dämmung?"])),
+            call("modelCommit", json!(["Geprüft", ""])),
+            call("switchBranch", json!(["main"])),
+            call(
+                "replyToComment",
+                json!(["comment-001", "Auf main nachgemessen"]),
+            ),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call("createComment", json!([["wall-002"], "Putz?"])),
+            call("modelCommit", json!(["Nachgemessen", ""])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeKeepAll", json!([])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            call("commentThreads", json!([])),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn vergleich_3d() {
+    check_parity(
+        "vergleich-3d",
+        "Compare Mode in 3D (#390): drei Wände, in der zweiten ein Fenster, Model Commit; die          erste Wand 3 m hoch, die zweite mit ihrem Fenster gelöscht, eine neue Wand. Die          Färbung pro Bauteil in der 3D-Szene wie im Grundriss: die erste Wand geändert, die neue          hinzugefügt, die zweite und ihr Fenster gelöscht (aus dem Commit gezeichnet, wie die          alte erste Wand); nach Rückgängig ist die neue Wand fort.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-002", 2.0, "center", "left")]),
+            ),
+            call("modelCommit", json!(["Drei Wände", ""])),
+            call("compareModelScene", json!([last_commit(), null])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call("compareModelScene", json!([last_commit(), null])),
+            call("undo", json!([])),
+            call("compareModelScene", json!([last_commit(), null])),
         ],
     );
 }

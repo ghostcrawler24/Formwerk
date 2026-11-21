@@ -211,6 +211,94 @@ fn an_open_ai_change_set_lapses_with_branch_gewechselt_and_its_log_comes_along()
     );
 }
 
+/// #402: `AGENTS.md`, `schema/` and `id-counters.json` are files Formwerk writes itself, e.g.
+/// the Agent-Doku of an earlier Formwerk or the counter of a note created and deleted again. The
+/// panel shows them as no Working Changes, so alone they block no switch either: they go
+/// back to the last commit and the switch is made.
+#[test]
+fn files_formwerk_writes_itself_alone_block_no_switch() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    let committed = project_files(folder.path());
+    write_files_formwerk_writes_itself(folder.path());
+    assert_eq!(orchestrator.working_changes().unwrap().entries, []);
+
+    orchestrator.switch_branch("main", None).unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert_eq!(project_files(folder.path()), committed);
+}
+
+/// #402: beside a real Working Change the files Formwerk writes itself change nothing: the
+/// switch without a choice is refused and every file stays.
+#[test]
+fn beside_a_changed_wall_files_formwerk_writes_itself_still_block_the_switch() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    write_files_formwerk_writes_itself(folder.path());
+    let before = project_files(folder.path());
+
+    let error = orchestrator.switch_branch("main", None).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "Der Branch „main“ lässt sich nicht wechseln: Es gibt Working Changes, die nicht committet sind."
+    );
+    assert_eq!(project_files(folder.path()), before);
+    assert_eq!(current_branch(&orchestrator), "variante");
+}
+
+/// #403: a branch whose commits hold the Agent-Doku an earlier Formwerk wrote. Switching to
+/// it removes the Agent-Doku again, and alone that removal blocks no switch back (#402).
+#[test]
+fn switching_to_a_branch_with_the_agent_guide_removes_it_and_the_switch_back_needs_no_choice() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("alt").unwrap();
+    write_agent_guide_of_an_earlier_formwerk(folder.path());
+    commit_everything(folder.path(), "Agent-Doku");
+    orchestrator.switch_branch("main", None).unwrap();
+    let on_main = project_files(folder.path());
+
+    orchestrator.switch_branch("alt", None).unwrap();
+
+    assert!(!folder.path().join("AGENTS.md").exists());
+    assert!(!folder.path().join("schema").exists());
+    assert_eq!(orchestrator.working_changes().unwrap().entries, []);
+
+    orchestrator.switch_branch("main", None).unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "main");
+    assert_eq!(project_files(folder.path()), on_main);
+
+    orchestrator.switch_branch("alt", None).unwrap();
+
+    assert_eq!(current_branch(&orchestrator), "alt");
+    assert!(!folder.path().join("AGENTS.md").exists());
+    assert!(!folder.path().join("schema").exists());
+}
+
+/// #402: alone, the files Formwerk writes itself block no merge either.
+#[test]
+fn files_formwerk_writes_itself_alone_block_no_merge() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante").unwrap();
+    raise_wall_to_3_m(&mut orchestrator);
+    orchestrator.model_commit("Höher", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    write_files_formwerk_writes_itself(folder.path());
+
+    orchestrator.merge_start("variante").unwrap();
+}
+
 /// Story 74: the Provenance Log a lapsed AI Change Set left is a new file under
 /// `provenance/`. Alone it blocks no further switch: it stays in the folder, comes along and
 /// goes into the next Model Commit.
@@ -665,6 +753,59 @@ fn current_branch(orchestrator: &Orchestrator) -> String {
         .find(|branch| branch.current)
         .expect("a current branch")
         .name
+}
+
+/// Changes the files Formwerk writes itself as an earlier Formwerk and a note created and
+/// deleted again leave them: the Agent-Doku (`AGENTS.md`, a file under `schema/`) and the
+/// counter `note` in `id-counters.json`.
+fn write_files_formwerk_writes_itself(folder: &std::path::Path) {
+    write_agent_guide_of_an_earlier_formwerk(folder);
+    let counters = folder.join("id-counters.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&counters).unwrap()).unwrap();
+    json["counters"]["note"] = serde_json::json!(1);
+    std::fs::write(&counters, serde_json::to_string_pretty(&json).unwrap()).unwrap();
+}
+
+/// Writes the Agent-Doku as an earlier Formwerk wrote it into the project folder (#288):
+/// `AGENTS.md` with its head and a JSON Schema under `schema/`.
+fn write_agent_guide_of_an_earlier_formwerk(folder: &std::path::Path) {
+    std::fs::write(
+        folder.join("AGENTS.md"),
+        "<!-- Erzeugt von Formwerk, nicht von Hand ändern. -->\n\
+         <!-- Version der Agent-Doku: 3 -->\n\n# Formwerk-Projekt für Agents\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(folder.join("schema")).unwrap();
+    std::fs::write(
+        folder.join("schema/project.schema.json"),
+        "{\n  \"title\": \"Formwerk: project.json\"\n}\n",
+    )
+    .unwrap();
+}
+
+/// Commits every file of the project folder with Git itself, as an earlier Formwerk did with
+/// the Agent-Doku in a Model Commit.
+fn commit_everything(folder: &std::path::Path, message: &str) {
+    let repository = git2::Repository::open(folder).unwrap();
+    let mut index = repository.index().unwrap();
+    index
+        .add_all(["*"], git2::IndexAddOption::DEFAULT, None)
+        .unwrap();
+    index.write().unwrap();
+    let tree = repository.find_tree(index.write_tree().unwrap()).unwrap();
+    let parent = repository.head().unwrap().peel_to_commit().unwrap();
+    let signature = repository.signature().unwrap();
+    repository
+        .commit(
+            Some("HEAD"),
+            &signature,
+            &signature,
+            message,
+            &tree,
+            &[&parent],
+        )
+        .unwrap();
 }
 
 /// Every file of the project in `folder` with its bytes, without the repository and

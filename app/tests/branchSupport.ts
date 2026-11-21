@@ -1,5 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createElement } from "react";
 import { expect } from "vitest";
+
+import { App } from "../src/App";
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { findToolButton } from "./shellButtons";
 
 // The branch button of the panel Git and its list (#376), for every test that switches,
 // creates, merges or deletes a branch through the UI.
@@ -74,4 +79,76 @@ export async function createBranch(name: string): Promise<HTMLElement> {
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
   return dialog;
+}
+
+// Two branches of Musterhaus for the tests of views on a branch, overlays and the Compare Mode
+// (#385, #392, #393, #394), named after what the branch `variante` changed.
+
+const MUSTERHAUS = "C:\\Projekte\\Musterhaus";
+
+/**
+ * The mock with Musterhaus: in the Erdgeschoss wall-001 on y = 0 and wall-002 on y = 3, 4 m
+ * long, 2.8 m high.
+ */
+export function twoWallsBackend(): MockBackendClient {
+  const project = mockProject(MUSTERHAUS, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: MUSTERHAUS, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [MUSTERHAUS]: { project } },
+  });
+}
+
+/**
+ * Opens Musterhaus of `backend` (see {@link twoWallsBackend}), lets `change` change the new
+ * branch `variante`, commits it and switches back to `main`; returns the floor plan of the
+ * Erdgeschoss on `main`, with both walls.
+ */
+async function withVariante(
+  backend: MockBackendClient,
+  title: string,
+  change: () => Promise<void>,
+): Promise<HTMLElement> {
+  render(createElement(App, { backend }));
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  await createBranch("variante");
+  await expectCurrentBranch("variante");
+  await change();
+  expect((await backend.modelCommit(title, "")).status).toBe("ok");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+  return screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+}
+
+/**
+ * Musterhaus opened, with the branch `variante`, where wall-001 is 3 m high and wall-002 is
+ * deleted, committed („Höher, ohne wall-002“); `main` is current again. Returns its floor plan.
+ */
+export function varianteHigherWithoutWall002(backend: MockBackendClient): Promise<HTMLElement> {
+  return withVariante(backend, "Höher, ohne wall-002", async () => {
+    const height = await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }]);
+    expect(height.status).toBe("ok");
+    expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
+  });
+}
+
+/**
+ * Musterhaus opened, with the branch `variante`, where wall-002 is deleted and a comment „Höhe
+ * prüfen“ sits at wall-001, committed; `main` is current again, without a comment. Returns its
+ * floor plan.
+ */
+export function varianteWithoutWall002WithComment(
+  backend: MockBackendClient,
+): Promise<HTMLElement> {
+  return withVariante(backend, "Ohne wall-002, mit Kommentar", async () => {
+    expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
+    expect((await backend.createComment(["wall-001"], "Höhe prüfen")).status).toBe("ok");
+  });
 }

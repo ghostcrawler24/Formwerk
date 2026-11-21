@@ -111,7 +111,7 @@ async function mergeOfTwoBranches(
   await deleteWall(plan, ON_WALL_001, ["wall-002"]);
   expect((await backend.modelCommit("Ohne wall-001", "")).status).toBe("ok");
   if (shownStorey !== undefined) {
-    fireEvent.click(screen.getByRole("tab", { name: `Grundriss ${shownStorey}` }));
+    fireEvent.click(screen.getByRole("tab", { name: `Grundriss ${shownStorey} · main` }));
     await screen.findByRole("img", { name: `Grundriss ${shownStorey}` });
   }
   await branchMenu("variante", "In main mergen");

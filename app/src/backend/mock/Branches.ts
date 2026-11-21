@@ -21,6 +21,16 @@ export function branchMissing(name: string): string {
   return `Einen Branch „${name}“ gibt es nicht.`;
 }
 
+/** The core's message for a view on the branch `name` without a commit yet (#385). */
+export function branchWithoutCommit(name: string): string {
+  return `Der Branch „${name}“ hat noch keinen Commit.`;
+}
+
+/** The core's message for a view on the branch `name` whose state lacks the Storey `storeyId` (#385). */
+export function storeyMissingOnBranch(name: string, storeyId: string): string {
+  return `Auf dem Branch „${name}“ gibt es keinen Storey „${storeyId}“.`;
+}
+
 /** The core's message for the branch `name` that is never deleted (`main`). */
 export function branchNotDeletable(name: string): string {
   return `Der Branch „${name}“ lässt sich nicht löschen.`;

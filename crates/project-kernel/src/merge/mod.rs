@@ -33,8 +33,9 @@
 //! what the target changed or added something in ([`MergeItem::against`], „löschen“ or
 //! „behalten“). A wall kept or restored gets its joins from the common state back. Beside the
 //! 3D Objects the merge takes in everything else in the project (`parts.rs`, #370): CAD
-//! Attributes and Storeys per entry and field, the Project Settings per field, the Provenance
-//! files united, every other file as a whole.
+//! Attributes and Storeys per entry and field, the Project Settings per field, a Project
+//! Record without host (a Comment Thread, #395) per field as an entry without host, the
+//! Provenance files united, every other file as a whole.
 
 mod items;
 mod outcome;
@@ -42,11 +43,14 @@ mod parts;
 mod preview;
 mod provenance;
 mod renumber;
+mod take_over;
 mod three_way;
 
-pub use provenance::{MergeLog, read_merge_logs, resolve_old_id};
+pub use provenance::{MergeLog, MergeLogKind, read_merge_logs, resolve_old_id};
 pub(crate) use provenance::{is_merge_log_path, merge_log_warnings};
 pub use renumber::Renumbering;
+pub use take_over::TakeOver;
+pub(crate) use take_over::take_over_from_branch;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -601,6 +605,7 @@ impl MergeSession {
             [&base, &target, &incoming],
             [&base_side, &target_side],
             &mut incoming_side,
+            &renumbered,
         );
         Self {
             base: base_side,
@@ -940,8 +945,15 @@ impl MergeSession {
             item.renamed_from = self
                 .renumbered
                 .iter()
-                .find(|renumbering| renumbering.to() == item.entity_id)
-                .map(|renumbering| renumbering.from().to_string());
+                .map(|renumbering| (renumbering.from(), renumbering.to()))
+                .chain(
+                    self.parts
+                        .renumbered()
+                        .iter()
+                        .map(|(from, to)| (from.as_str(), to.as_str())),
+                )
+                .find(|(_, to)| *to == item.entity_id)
+                .map(|(from, _)| from.to_string());
         }
         let mut state = MergeState {
             step1,

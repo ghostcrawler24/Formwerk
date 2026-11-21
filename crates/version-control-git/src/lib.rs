@@ -105,6 +105,13 @@ impl VersionControl for GitVersionControl {
         commit_folder(project_folder, message, None)
     }
 
+    fn author_name(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        let failed = commit_failed(project_folder);
+        let config = repository.config().map_err(failed)?;
+        setting(&config, USER_NAME).map_err(failed)
+    }
+
     fn head_commit(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
         let repository = open_repository(project_folder)?;
         let error = |error: git2::Error| VersionControlError::Repository {
@@ -592,12 +599,7 @@ fn author(
 ) -> Result<Signature<'static>, VersionControlError> {
     let failed = commit_failed(project_folder);
     let config = repository.config().map_err(failed)?;
-    let setting = |name: &str| match config.get_string(name) {
-        Ok(value) if value.trim().is_empty() => Ok(None),
-        Ok(value) => Ok(Some(value)),
-        Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
-        Err(error) => Err(failed(error)),
-    };
+    let setting = |name: &str| setting(&config, name).map_err(failed);
     match (setting(USER_NAME)?, setting(USER_EMAIL)?) {
         (Some(name), Some(email)) => Signature::now(&name, &email).map_err(failed),
         (name, email) => Err(VersionControlError::AuthorMissing {
@@ -607,6 +609,17 @@ fn author(
                 .map(|(setting, _)| setting.to_string())
                 .collect(),
         }),
+    }
+}
+
+/// The value of the setting `name` of `config`; `None` if it is missing or empty, as with
+/// `git commit`.
+fn setting(config: &git2::Config, name: &str) -> Result<Option<String>, git2::Error> {
+    match config.get_string(name) {
+        Ok(value) if value.trim().is_empty() => Ok(None),
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

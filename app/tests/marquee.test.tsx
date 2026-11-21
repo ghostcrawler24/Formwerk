@@ -345,7 +345,7 @@ async function openThreeD(): Promise<HTMLElement> {
 
 /** Shows the floor plan of `storey` with its tab; returns its plan. */
 async function showFloorPlan(storey: string): Promise<HTMLElement> {
-  fireEvent.click(screen.getByRole("tab", { name: `Grundriss ${storey}` }));
+  fireEvent.click(screen.getByRole("tab", { name: `Grundriss ${storey} · main` }));
   const plan = await screen.findByRole("img", { name: `Grundriss ${storey}` });
   await findToolButton("Wand");
   return plan;

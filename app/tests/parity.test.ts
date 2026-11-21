@@ -1,7 +1,12 @@
 import { expect, test } from "vitest";
 
 import type {
+  AllStoreysScene,
   ChangeResult,
+  CommentThread,
+  CompareModelScene,
+  CompareScene,
+  Note,
   ErrorMessage,
   HistoryCommit,
   MergeModelScene,
@@ -78,26 +83,41 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     // its ID differs, and the Working Changes as they are (#357); the Model Branches without
     // the IDs of their commits, switching with the state of the project (#360); the merge as
     // it is, finishing it with the state of the project (#363), its floor plans by their marks
-    // (#368), its 3D views likewise (#379).
+    // (#368), its 3D views likewise (#379); the Comment Threads without the keys and times of
+    // their entries (#383), in the merge too (#395); the floor plan of a view on a branch as a
+    // project state holds it (#385); the Compare Mode without the ID of its commit (#386).
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
-        : call === "branches" || call === "createBranch" || call === "deleteBranch"
-          ? branchesView(data as ModelBranch[])
-          : call === "history"
-            ? historyView(data as HistoryCommit[])
-            : call === "switchBranch" || call === "mergeFinish"
-              ? stateView(data as ProjectState)
-              : call === "mergeScene"
-                ? mergeScenesView(data as MergeScenes)
-                : call === "mergeModelScene"
-                  ? mergeModelSceneView(data as MergeModelScene | null)
-                  : call === "workingChanges" ||
-                    call === "unmergedCommits" ||
-                    call.startsWith("merge") ||
-                    data === null
-                ? data
-                : changeView(data as ChangeResult);
+        : call === "notes"
+          ? notesView(data as Note[])
+          : call === "commentThreads" || call === "branchCommentThreads"
+          ? commentThreadsView(data as CommentThread[])
+          : call === "branchModelScene"
+            ? branchModelSceneView(data as AllStoreysScene)
+          : call === "branches" || call === "createBranch" || call === "deleteBranch"
+            ? branchesView(data as ModelBranch[])
+            : call === "history"
+              ? historyView(data as HistoryCommit[])
+              : call === "switchBranch" || call === "mergeFinish"
+                ? stateView(data as ProjectState)
+                : call === "branchScene"
+                  ? sceneView(data as StoreyScene)
+                  : call === "compareScene"
+                    ? compareSceneView(data as CompareScene)
+                    : call === "compareModelScene"
+                      ? compareSceneView(data as CompareModelScene)
+                    : call === "mergeScene"
+                      ? mergeScenesView(data as MergeScenes)
+                      : call === "mergeModelScene"
+                        ? mergeModelSceneView(data as MergeModelScene | null)
+                        : call.startsWith("merge")
+                          ? withoutEntryKeys(data)
+                          : call === "workingChanges" ||
+                              call === "unmergedCommits" ||
+                              data === null
+                            ? data
+                            : changeView(data as ChangeResult);
     steps.push({ call, args, answer: answerView(await method(...args), view) });
   }
   return { ...golden, start, steps };
@@ -265,6 +285,27 @@ function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unkno
     : { status: "error", error: { message: result.error.message } };
 }
 
+/**
+ * `value`, a merge, without the key of an entry of a Comment Thread in a path (`entries.…`) and
+ * without the time in the value of an entry: both differ from run to run (#395).
+ */
+function withoutEntryKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutEntryKeys);
+  }
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const fields = Object.entries(value as Record<string, unknown>)
+    .filter(([field]) => field !== "time" || !("author" in value && "text" in value))
+    .map(([field, item]): [string, unknown] =>
+      field === "path" && typeof item === "string" && item.startsWith("entries.")
+        ? [field, "entries.…"]
+        : [field, withoutEntryKeys(item)],
+    );
+  return Object.fromEntries(fields);
+}
+
 /** The floor plans of a merge (#368) as the Golden Files hold them: the marks of each state. */
 function mergeScenesView({ target, incoming, result }: MergeScenes): unknown {
   return {
@@ -303,6 +344,30 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
       };
 }
 
+/** The 3D view on a branch (#393) as the Golden Files hold it: the components it shows, by ID, sorted. */
+function branchModelSceneView({ meshes }: AllStoreysScene): unknown {
+  return { components: [...new Set(meshes.map(({ entityId }) => entityId))].sort() };
+}
+
+/**
+ * The Compare Mode of a floor plan (#386) as the Golden Files hold it: whether it compares with
+ * a commit (not its ID), the Change Summary, the marks and which components it draws from the
+ * commit, by ID and sorted, not their meshes.
+ */
+function compareSceneView({
+  baseCommitId,
+  changes,
+  marks,
+  baseMeshes,
+}: CompareScene | CompareModelScene): unknown {
+  return {
+    hasBaseCommit: baseCommitId !== null,
+    changes,
+    marks,
+    fromBase: [...new Set(baseMeshes.map(({ entityId }) => entityId))].sort(),
+  };
+}
+
 /** The Model Branches as the Golden Files hold them: whether a branch has a commit, not its ID. */
 function branchesView(branches: ModelBranch[]): unknown {
   return branches.map(({ name, commitId, current }) => ({
@@ -310,6 +375,27 @@ function branchesView(branches: ModelBranch[]): unknown {
     hasCommit: commitId !== null,
     current,
   }));
+}
+
+/**
+ * The Comment Threads as the Golden Files hold them (#383): each entry without its key and
+ * time, which differ from run to run, and by text: entries of the same second are ordered by
+ * their random short ID (#387), the order by time is a test of the kernel and the panel.
+ */
+function commentThreadsView(threads: CommentThread[]): unknown {
+  return threads.map(({ id, objectRefs, resolved, entries }) => ({
+    id,
+    objectRefs,
+    resolved,
+    entries: entries
+      .map(({ author, text }) => ({ author, text }))
+      .sort((left, right) => (left.text < right.text ? -1 : left.text > right.text ? 1 : 0)),
+  }));
+}
+
+/** The Notes as the Golden Files hold them (#384): without the creation time. */
+function notesView(notes: Note[]): unknown {
+  return notes.map(({ id, title, text, author }) => ({ id, title, text, author }));
 }
 
 /** The history as the Golden Files hold it: no IDs and times, the parents as their number. */
@@ -351,17 +437,25 @@ function stateView(state: ProjectState): unknown {
     undo,
     undoSteps,
     redo,
-    scenes: state.scenes.map((scene) => ({
-      storeyId: scene.storeyId,
-      walls: scene.walls.map(wallView),
-      outlines: scene.outlines.map(outlineView),
-      // The slabs only where there are some, as in the Golden Files (#303).
-      ...((scene.slabs ?? []).length > 0 ? { slabs: (scene.slabs ?? []).map(slabView) } : {}),
-      // The openings likewise (#331).
-      ...((scene.openings ?? []).length > 0
-        ? { openings: (scene.openings ?? []).map(slabView) }
-        : {}),
-    })),
+    scenes: state.scenes.map(sceneView),
+  };
+}
+
+/**
+ * What the mock must answer of the floor plan of a Storey like the core, in a project state or
+ * on its own (#385): its walls and outlines, its slabs and openings where there are some.
+ */
+function sceneView(scene: StoreyScene): unknown {
+  return {
+    storeyId: scene.storeyId,
+    walls: scene.walls.map(wallView),
+    outlines: scene.outlines.map(outlineView),
+    // The slabs only where there are some, as in the Golden Files (#303).
+    ...((scene.slabs ?? []).length > 0 ? { slabs: (scene.slabs ?? []).map(slabView) } : {}),
+    // The openings likewise (#331).
+    ...((scene.openings ?? []).length > 0
+      ? { openings: (scene.openings ?? []).map(slabView) }
+      : {}),
   };
 }
 

@@ -119,6 +119,20 @@ const PanelVisibilityContext = createContext<PanelVisibility | null>(null);
 export const PanelVisibilityProvider = PanelVisibilityContext.Provider;
 
 /**
+ * Whether the panel `id` is shown, and `toggle` to show or hide it (#396), for a component
+ * outside the title bar that switches a panel, e.g. the button *Notizblock* in the head of a
+ * view. Without a shell around it nothing is shown and `toggle` does nothing.
+ */
+export function usePanelToggle(id: string): { shown: boolean; toggle: () => void } {
+  const visibility = useContext(PanelVisibilityContext);
+  const shown = visibility?.shown.has(id) ?? false;
+  return {
+    shown,
+    toggle: () => (shown ? visibility?.hide(id) : visibility?.show(id)),
+  };
+}
+
+/**
  * The switches for the panels in the title bar (#235), from the {@link PanelVisibility} the
  * shell provides: at the left side the toggle of the left panel and a switch for each panel
  * there, at the right side a switch for each panel there and the toggle of the right panel;

@@ -6,6 +6,7 @@ import type {
   AiDecision,
   AiKeyCheck,
   AiLockAnswer,
+  AllStoreysScene,
   AiOpenSet,
   AiOrder,
   AiOrderAttachments,
@@ -18,6 +19,11 @@ import type {
   CadAttributeKind,
   CadAttributeList,
   ChangeResult,
+  CommentThread,
+  CompareBase,
+  CompareModelScene,
+  CompareScene,
+  Note,
   ComponentEntry,
   CornerMove,
   Criterion,
@@ -49,6 +55,7 @@ import type {
   SlabSlopeEdit,
   SlopeOperation,
   StoreyEntry,
+  StoreyScene,
   WallAdjust,
   WallChain,
   WallCurve,
@@ -86,6 +93,7 @@ import {
 } from "./mock/OpeningTypes";
 import { criterionHolds, criterionProblem, type CriterionProperties } from "./mock/Criteria";
 import {
+  MOCK_AUTHOR,
   MockProject,
   noChange,
   refusedWith,
@@ -111,6 +119,14 @@ import {
   type MockWallParameters,
 } from "./mock/WallParameters";
 import { commitBlocked } from "./mock/WorkingChanges";
+import {
+  AUTHOR_NAME_MISSING,
+  commentThreads,
+  createComment,
+  replyToComment,
+  resolveComment,
+} from "./mock/Comments";
+import { changeNote, createNote, deleteNote, notes } from "./mock/Notes";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -308,6 +324,8 @@ export class MockBackendClient implements BackendClient {
     windows: new Map(),
     doors: new Map(),
     storeys: new Map(),
+    comments: new Map(),
+    notes: new Map(),
     attributes: new Map(),
   };
   /** The CAD Attributes an opened project starts with (see `MockBackendState.attributes`). */
@@ -445,55 +463,20 @@ export class MockBackendClient implements BackendClient {
    * windows (#332) likewise, with their lists.
    */
   objectParameters(entityIds: string[]): Promise<Result<ObjectParameter[], ErrorMessage>> {
+    return this.#query((project) => objectParameters(project.state, entityIds));
+  }
+
+  /**
+   * The values of the components `entityIds` on the branch `branch` (#385), like
+   * {@link objectParameters} of the state of its last commit (see {@link MockProject.branchState}).
+   */
+  branchObjectParameters(
+    branch: string,
+    entityIds: string[],
+  ): Promise<Result<ObjectParameter[], ErrorMessage>> {
     return this.#query((project) => {
-      const walls: MockWallParameters[] = [];
-      const all = (is: (state: MockProjectState, id: string) => boolean) =>
-        entityIds.length > 0 && entityIds.every((id) => is(project.state, id));
-      const slab = all(isSlab);
-      const opening = all(isOpening);
-      for (const id of entityIds) {
-        const values = opening
-          ? openingParameters(project.state, id)
-          : slab
-          ? (slabParameters(project.state, id) as MockSlabParameters | null)
-          : wallParameters(project.state, id);
-        if (values === null) {
-          return failure(`invalid change: ${id} is no 3D Object of the project`);
-        }
-        walls.push(values);
-      }
-      if (walls.length === 0) {
-        return [];
-      }
-      const doors = opening && entityIds.every((id) => isDoor(project.state, id));
-      const list = doors
-        ? MOCK_DOOR_PARAMETERS
-        : opening
-        ? MOCK_WINDOW_PARAMETERS
-        : slab
-          ? MOCK_SLAB_PARAMETERS
-          : MOCK_WALL_PARAMETERS;
-      // Whether the values come from the type of a window or door (#345), like the core.
-      const origins = opening ? entityIds.map((id) => valueOrigins(project.state, id)) : [];
-      return list.map(({ key }): ObjectParameter => {
-        const values = walls.map((wall) => wall[key] ?? null);
-        // By content, like the core: a table of each window is its own array (#302).
-        const varied = values.some(
-          (value) => JSON.stringify(value) !== JSON.stringify(values[0]),
-        );
-        const of = origins.map((origin) => origin.get(key));
-        const origin = of.includes("override")
-          ? "override"
-          : of.length > 0 && of.every((one) => one === "type")
-            ? "type"
-            : null;
-        return {
-          key,
-          value: varied ? null : (values[0] ?? null),
-          varied,
-          ...(origin === null ? {} : { origin }),
-        };
-      });
+      const state = project.branchState(branch);
+      return typeof state === "string" ? failure(state) : objectParameters(state, entityIds);
     });
   }
 
@@ -751,6 +734,23 @@ export class MockBackendClient implements BackendClient {
     return this.#query((project) => project.workingChanges());
   }
 
+  /** The Compare Mode of a floor plan (#386, #394), see {@link MockProject.compareScene}. */
+  compareScene(
+    storeyId: string,
+    base: CompareBase,
+    branch: string | null,
+  ): Promise<Result<CompareScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.compareScene(storeyId, base, branch)));
+  }
+
+  /** The Compare Mode of the 3D view (#390), see {@link MockProject.compareModelScene}. */
+  compareModelScene(
+    base: CompareBase,
+    branch: string | null,
+  ): Promise<Result<CompareModelScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.compareModelScene(base, branch)));
+  }
+
   /** The Model Branches of the open project (#360), see {@link MockProject.branches}. */
   branches(): Promise<Result<ModelBranch[], ErrorMessage>> {
     return this.#query((project) => project.branches());
@@ -895,6 +895,27 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
+  /** The 3D view of a Model Branch (#393), see {@link MockProject.branchModelScene}. */
+  branchModelScene(branch: string): Promise<Result<AllStoreysScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.branchModelScene(branch)));
+  }
+
+  /**
+   * The Comment Threads of a Model Branch (#393): those of the state of its last commit (see
+   * {@link MockProject.branchState}).
+   */
+  branchCommentThreads(branch: string): Promise<Result<CommentThread[], ErrorMessage>> {
+    return this.#query((project) => {
+      const state = project.branchState(branch);
+      return typeof state === "string" ? failure(state) : [...commentThreads(state)];
+    });
+  }
+
+  /** The floor plan of a Storey on a Model Branch (#385), see {@link MockProject.branchScene}. */
+  branchScene(branch: string, storeyId: string): Promise<Result<StoreyScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.branchScene(branch, storeyId)));
+  }
+
   /** The floor plans of a Storey in the merge (#368), see {@link MockProject.mergeScene}. */
   mergeScene(storeyId: string): Promise<Result<MergeScenes, ErrorMessage>> {
     return this.#query((project) => orFailure(project.mergeScene(storeyId)));
@@ -954,6 +975,106 @@ export class MockBackendClient implements BackendClient {
       this.#clipboard = copied;
       return { status: "ok", data: null };
     });
+  }
+
+  /** The Comment Threads of the open project (#383), see `mock/Comments.ts`. */
+  commentThreads(): Promise<Result<CommentThread[], ErrorMessage>> {
+    return this.#query((project) => [...commentThreads(project.state)]);
+  }
+
+  /** The Notes of the open project (#384), see `mock/Notes.ts`. */
+  notes(): Promise<Result<Note[], ErrorMessage>> {
+    return this.#query((project) => [...notes(project.state)]);
+  }
+
+  /**
+   * „Notiz anlegen“ (#384), see {@link createNote}: by the author of the Git configuration,
+   * now; without `user.name` the core's error.
+   */
+  createNote(title: string, text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && this.#missingAuthorSettings.includes("user.name")) {
+      return error(AUTHOR_NAME_MISSING);
+    }
+    const time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    return this.#apply(
+      createNote(title, text, MOCK_AUTHOR, time),
+      "Notiz anlegen",
+      "Die Notiz wurde nicht angelegt",
+    );
+  }
+
+  /** „Notiz ändern“ (#384), see {@link changeNote}. */
+  changeNote(id: string, title: string, text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(changeNote(id, title, text), "Notiz ändern", "Die Notiz wurde nicht geändert");
+  }
+
+  /** „Notiz löschen“ (#384), see {@link deleteNote}. */
+  deleteNote(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(deleteNote(id), "Notiz löschen", "Die Notiz wurde nicht gelöscht");
+  }
+
+  /**
+   * „Kommentar anlegen“ (#383), see {@link createComment}: by the author of the Git
+   * configuration, now; without `user.name` (`MockBackendState.missingAuthorSettings`) the
+   * core's error.
+   */
+  createComment(objectRefs: string[], text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && this.#missingAuthorSettings.includes("user.name")) {
+      return error(AUTHOR_NAME_MISSING);
+    }
+    const time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    return this.#apply(
+      createComment(objectRefs, text, MOCK_AUTHOR, time),
+      "Kommentar anlegen",
+      "Der Kommentar wurde nicht angelegt",
+    );
+  }
+
+  /** „Antworten“ (#387), see {@link replyToComment}; author and error as for {@link createComment}. */
+  replyToComment(id: string, text: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    if (this.#project !== null && this.#missingAuthorSettings.includes("user.name")) {
+      return error(AUTHOR_NAME_MISSING);
+    }
+    const time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    return this.#apply(
+      replyToComment(id, text, MOCK_AUTHOR, time),
+      "Antworten",
+      "Die Antwort wurde nicht gespeichert",
+    );
+  }
+
+  /** „Erledigt“ and „Wieder öffnen“ (#387), see {@link resolveComment}. */
+  resolveComment(id: string, resolved: boolean): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      resolveComment(id, resolved),
+      resolved ? "Kommentar erledigen" : "Kommentar wieder öffnen",
+      "Der Kommentar wurde nicht geändert",
+    );
+  }
+
+  /**
+   * „Kopieren“ in a view on the branch `branch` (#389): the components of the state of its last
+   * commit into the Zwischenablage, like {@link copyToClipboard} (see
+   * {@link MockProject.branchState}).
+   */
+  branchCopyToClipboard(branch: string, entityIds: string[]): Promise<Result<null, ErrorMessage>> {
+    return this.#result((project) => {
+      const state = project.branchState(branch);
+      const copied = typeof state === "string" ? state : copyToClipboard(state.project, entityIds);
+      if (typeof copied === "string") {
+        return { status: "error", error: { message: copied } };
+      }
+      this.#clipboard = copied;
+      return { status: "ok", data: null };
+    });
+  }
+
+  /** „Aus Branch übernehmen“ (#389), see {@link MockProject.takeOverFromBranch}. */
+  takeOverFromBranch(
+    branch: string,
+    entityIds: string[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#result((project) => project.takeOverFromBranch(branch, entityIds));
   }
 
   /** „Einfügen“ (#325) on `storey`, see {@link pasteFromClipboard}. */
@@ -1530,6 +1651,64 @@ export class MockBackendClient implements BackendClient {
 /** The core's error `message`, as a query of {@link MockBackendClient} answers it. */
 class Failure {
   constructor(readonly message: string) {}
+}
+
+/**
+ * The values of the walls `entityIds` of `state`, see {@link MockBackendClient.objectParameters}:
+ * of the project now, or of the last commit of a branch for a view on it (#385).
+ */
+function objectParameters(
+  state: MockProjectState,
+  entityIds: string[],
+): ObjectParameter[] | Failure {
+  const walls: MockWallParameters[] = [];
+  const all = (is: (of: MockProjectState, id: string) => boolean) =>
+    entityIds.length > 0 && entityIds.every((id) => is(state, id));
+  const slab = all(isSlab);
+  const opening = all(isOpening);
+  for (const id of entityIds) {
+    const values = opening
+      ? openingParameters(state, id)
+      : slab
+      ? (slabParameters(state, id) as MockSlabParameters | null)
+      : wallParameters(state, id);
+    if (values === null) {
+      return failure(`invalid change: ${id} is no 3D Object of the project`);
+    }
+    walls.push(values);
+  }
+  if (walls.length === 0) {
+    return [];
+  }
+  const doors = opening && entityIds.every((id) => isDoor(state, id));
+  const list = doors
+    ? MOCK_DOOR_PARAMETERS
+    : opening
+    ? MOCK_WINDOW_PARAMETERS
+    : slab
+      ? MOCK_SLAB_PARAMETERS
+      : MOCK_WALL_PARAMETERS;
+  // Whether the values come from the type of a window or door (#345), like the core.
+  const origins = opening ? entityIds.map((id) => valueOrigins(state, id)) : [];
+  return list.map(({ key }): ObjectParameter => {
+    const values = walls.map((wall) => wall[key] ?? null);
+    // By content, like the core: a table of each window is its own array (#302).
+    const varied = values.some(
+      (value) => JSON.stringify(value) !== JSON.stringify(values[0]),
+    );
+    const of = origins.map((origin) => origin.get(key));
+    const origin = of.includes("override")
+      ? "override"
+      : of.length > 0 && of.every((one) => one === "type")
+        ? "type"
+        : null;
+    return {
+      key,
+      value: varied ? null : (values[0] ?? null),
+      varied,
+      ...(origin === null ? {} : { origin }),
+    };
+  });
 }
 
 /** `answer`, or a failure with the core's message `answer`. */

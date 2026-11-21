@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import type {
+  CompareScene,
+  ModelBranch,
   ProjectPenSet,
   RenovationFilter,
   ProjectState,
@@ -13,21 +15,29 @@ import {
   ViewportView,
   type PreviewShape,
   type ProjectPoint,
+  type ViewportCamera,
   type ViewportLineWeight,
   type ViewportPointer,
 } from "../viewport";
 import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
+import { CommentBubbles, placeOf } from "./CommentBubbles";
+import { COMMENTS_PANEL } from "./CommentsPanel";
+import { CompareHead } from "./CompareHead";
+import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
+import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { branchColour } from "./BranchViews";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
+import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
@@ -80,8 +90,15 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * it is. *Suchen & Auswählen* selects only what touches it. The settings of the tools for the
  * session, e.g. the Konstruktionsmethode of the wall tool, come with `useSessionSetting`, not
  * as props.
+ *
+ * Its head ({@link ViewHead}, a strip over the plan) has the parts of the Compare Mode
+ * ({@link CompareHead}, #386, #394): while `compare` is on, which the caller keeps for the tab,
+ * the plan is drawn in the colours of its comparison, the Working Changes against the base the
+ * head chose and names. The tools work on as before; what was deleted comes from the base and
+ * cannot be hit.
  */
 export function FloorPlan({
+  label,
   storey,
   storeys,
   scene,
@@ -100,7 +117,16 @@ export function FloorPlan({
   onRenovationFilterChange,
   paperScale,
   onPaperScaleChange,
+  compare,
+  project,
+  onShowThread,
+  branches,
+  overlaid,
+  seenBranches,
+  onOverlaidChange,
 }: {
+  /** The name of the drawing; left out, the title of the floor plan of `storey`. */
+  label?: string;
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
   scene: StoreyScene;
@@ -125,6 +151,23 @@ export function FloorPlan({
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
+  /** The Compare Mode of the plan (#386), which the caller keeps for the tab. */
+  compare: ViewCompare<CompareScene & Compared>;
+  /** The open project, whose Comment Threads the plan shows as bubbles (#388). */
+  project: ProjectState;
+  /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
+  onShowThread: (threadId: string) => void;
+  /** The Model Branches of the project, to overlay (#392) and compare with (#394). */
+  branches: readonly ModelBranch[];
+  /**
+   * The Model Branches the plan overlays (#392), which the caller keeps for the tab, in the
+   * order they were chosen, and `seenBranches` the branches in the order they first appeared
+   * in a view, for their colours; the head's choice „Überlagern“ hands a new list to
+   * `onOverlaidChange`.
+   */
+  overlaid: readonly string[];
+  seenBranches: readonly string[];
+  onOverlaidChange: (overlaid: readonly string[]) => void;
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
@@ -227,81 +270,116 @@ export function FloorPlan({
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
   useShortcuts({ Home: showAll });
+  // The Compare Mode in the colours of the working environment.
+  const viewportComparison = useViewportComparison(compare, aids.environment.compareColors);
+  // The overlaid branches as thin lines under the plan (#392), and the branches to choose.
+  const overlays = useOverlays({
+    storeyId: storey.id,
+    overlaid,
+    seen: seenBranches,
+    reload: scene,
+  });
   // Where the last right click was on the screen, and where the context menu is open.
   const rightClick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // What the plan shows, for the bubbles of the Comment Threads (#388).
+  const [camera, setCamera] = useState<ViewportCamera | null>(null);
 
   return (
-    // A right click reaches this before the viewport, which reports it without its place on
-    // the screen.
-    <div
-      className="floor-plan"
-      onPointerMove={pointer.onPlanMove}
-      onClickCapture={trackClick}
-      onContextMenuCapture={(event) => {
-        rightClick.current = { x: event.clientX, y: event.clientY };
-      }}
-    >
-      <ViewportView
-        label={floorPlanTitle(storey)}
-        scene={scene}
-        underlay={sceneBelow}
-        preview={preview}
-        highlighted={tools.highlighted}
-        proposed={proposal}
-        lineWeight={lineWeight}
-        paperScale={paperScale}
-        grid={aids.environment.grid.visible ? aids.environment.grid : null}
-        pointerStyle={pointer.style}
-        pointerSnap={pointer.snap}
-        pointerTool={pointer.tool}
-        onPick={tools.onPick}
-        onDoublePick={tools.onDoublePick}
-        onContextPick={(entityId, pointer, hotspots) => {
-          if (tools.onContextPick(entityId, pointer, hotspots)) {
-            setMenu(rightClick.current);
-          }
+    <div className="floor-plan">
+      <ViewHead>
+        <CompareHead compare={compare} branches={branches} />
+        <OverlayChoice
+          branches={overlayBranches(branches, null)}
+          overlaid={overlaid}
+          colourOf={(branch) => branchColour(seenBranches, branch)}
+          onChange={onOverlaidChange}
+        />
+      </ViewHead>
+      {/* A right click reaches this before the viewport, which reports it without its place on
+          the screen. */}
+      <div
+        className="floor-plan-view"
+        onPointerMove={pointer.onPlanMove}
+        onClickCapture={trackClick}
+        onContextMenuCapture={(event) => {
+          rightClick.current = { x: event.clientX, y: event.clientY };
         }}
-        onPointer={followPointer}
-        onHover={tools.onHover}
-        onDrag={tools.onDrag}
-        onScale={followScale}
-        showAllSignal={showAllSignal}
-        centreOn={centreOn}
-      />
-      <div className="floor-plan-navigation">
-        <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
-          Alles zeigen
-        </button>
-        <ThinLinesSwitch
-          thin={lineWeight === "thin"}
-          onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
+      >
+        <ViewportView
+          label={label ?? floorPlanTitle(storey)}
+          scene={scene}
+          underlay={sceneBelow}
+          overlays={overlays}
+          preview={preview}
+          highlighted={tools.highlighted}
+          proposed={proposal}
+          comparison={viewportComparison}
+          lineWeight={lineWeight}
+          paperScale={paperScale}
+          grid={aids.environment.grid.visible ? aids.environment.grid : null}
+          pointerStyle={pointer.style}
+          pointerSnap={pointer.snap}
+          pointerTool={pointer.tool}
+          onPick={tools.onPick}
+          onDoublePick={tools.onDoublePick}
+          onContextPick={(entityId, pointer, hotspots) => {
+            if (tools.onContextPick(entityId, pointer, hotspots)) {
+              setMenu(rightClick.current);
+            }
+          }}
+          onPointer={followPointer}
+          onHover={tools.onHover}
+          onDrag={tools.onDrag}
+          onScale={followScale}
+          showAllSignal={showAllSignal}
+          centreOn={centreOn}
+          onView={setCamera}
         />
-        <PenSetChoice
-          penSets={penSets}
-          chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
-          onChoose={onPenSetChange}
+        <CommentBubbles
+          project={project}
+          storey={storey}
+          camera={camera}
+          onShow={(threadId) => {
+            onShowThread(threadId);
+            contract.showPanel(COMMENTS_PANEL);
+          }}
         />
-        <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
-        {marquee !== null && (
-          <button type="button" className="btn" onClick={() => setMarquee(null)}>
-            Markierungsbereich entfernen
+        <div className="floor-plan-navigation">
+          <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
+            Alles zeigen
           </button>
+          <ThinLinesSwitch
+            thin={lineWeight === "thin"}
+            onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
+          />
+          <PenSetChoice
+            penSets={penSets}
+            chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
+            onChoose={onPenSetChange}
+          />
+          <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
+          {marquee !== null && (
+            <button type="button" className="btn" onClick={() => setMarquee(null)}>
+              Markierungsbereich entfernen
+            </button>
+          )}
+        </div>
+        <StoreySwitcher storeys={storeys} currentId={storey.id} />
+        {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
+        {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
+        {tools.segmentPalette !== null && (
+          <SegmentPalette
+            chosen={tools.segmentPalette.chosen}
+            onChoose={tools.segmentPalette.choose}
+            at={segmentAt}
+          />
         )}
+        {menu !== null && (
+          <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
+        )}
+
       </div>
-      <StoreySwitcher storeys={storeys} currentId={storey.id} />
-      {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
-      {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
-      {tools.segmentPalette !== null && (
-        <SegmentPalette
-          chosen={tools.segmentPalette.chosen}
-          onChoose={tools.segmentPalette.choose}
-          at={segmentAt}
-        />
-      )}
-      {menu !== null && (
-        <ContextMenu {...menu} items={tools.contextMenu} onClose={() => setMenu(null)} />
-      )}
     </div>
   );
 }
@@ -408,18 +486,4 @@ function RenovationFilterChoice({
       ))}
     </select>
   );
-}
-
-/**
- * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
- * the ends of a window or door, of the axis of a wall; `null` for another component or one the
- * scene lacks.
- */
-function placeOf(scene: StoreyScene, entityId: string): ProjectPoint | null {
-  const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
-  const ends =
-    opening?.ends ?? scene.walls.find((candidate) => candidate.entityId === entityId)?.axis;
-  return ends === undefined
-    ? null
-    : { x: (ends[0][0] + ends[1][0]) / 2, y: (ends[0][1] + ends[1][1]) / 2 };
 }

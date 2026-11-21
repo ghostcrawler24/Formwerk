@@ -141,7 +141,7 @@ test("„Fang“ holds for the session across every tab: off stays off in 3D and
   await screen.findByRole("img", { name: "3D" });
   expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   await findToolButton("Wand");
   expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
@@ -157,7 +157,7 @@ test("„Fang“ holds for the session across every tab: off stays off in 3D and
     expect.objectContaining({ start: [4.12, 0.1], connections: { start: [], end: [] } }),
   );
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
 });

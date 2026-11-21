@@ -17,6 +17,14 @@ export { DEFAULT_PAPER_SCALE, GRID_MIN_PIXELS, hatchSegments } from "./PlanGeome
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
 export { type ViewportMark, type ViewportMarkChange, type ViewportMarks } from "./Marks";
 export {
+  type ViewportCompareChange,
+  type ViewportCompareColours,
+  type ViewportCompareMark,
+  type ViewportComparison,
+  type ViewportComparisonContent,
+  type ViewportModelComparison,
+} from "./Comparison";
+export {
   type ViewportProposal,
   type ViewportProposed,
   type ViewportProposedComponent,

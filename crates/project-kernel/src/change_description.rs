@@ -15,11 +15,14 @@ use crate::ai_access::{AiAccess, change_ai_access};
 use crate::cad_attribute_change::change_cad_attributes;
 use crate::cad_attributes::complete_cad_attributes;
 use crate::clipboard::paste;
+use crate::comment_thread::{create_comment, reply_to_comment, resolve_comment};
 use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
 use crate::door_creation::create_door;
+use crate::merge::take_over_from_branch;
 use crate::moving::move_objects;
+use crate::note::{change_note, create_note, delete_note};
 use crate::object_parameters::change_object_parameters;
 use crate::opening_fit::fit_openings;
 use crate::opening_flip::{OpeningFlipKind, flip_openings};
@@ -157,8 +160,8 @@ impl<'c> ChangeDescription<'c> {
     }
 
     /// Whether the locks leave it alone, a locked Layer (#171) and AI Access (#225):
-    /// Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern and AI Access ändern,
-    /// which change no 3D Object in the model.
+    /// Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern, AI Access ändern and
+    /// Kommentar anlegen, which change no 3D Object in the model.
     pub fn exempt_from_locks(&self) -> bool {
         self.exempt_from_locks
     }
@@ -452,6 +455,57 @@ impl ProjectChange {
                 "Als Typ speichern",
                 "Der Typ wurde nicht gespeichert",
                 move |snapshot| save_as_type(snapshot, save),
+            ),
+            Self::CreateComment(comment) => ChangeDescription::new(
+                "Kommentar anlegen",
+                "Der Kommentar wurde nicht angelegt",
+                move |snapshot| create_comment(snapshot, comment),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ReplyToComment(reply) => ChangeDescription::new(
+                "Antworten",
+                "Die Antwort wurde nicht gespeichert",
+                move |snapshot| reply_to_comment(snapshot, reply),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ResolveComment(resolution) => ChangeDescription::new(
+                if resolution.resolved {
+                    "Kommentar erledigen"
+                } else {
+                    "Kommentar wieder öffnen"
+                },
+                "Der Kommentar wurde nicht geändert",
+                move |snapshot| resolve_comment(snapshot, resolution),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::CreateNote(note) => ChangeDescription::new(
+                "Notiz anlegen",
+                "Die Notiz wurde nicht angelegt",
+                move |snapshot| create_note(snapshot, note),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ChangeNote(edit) => ChangeDescription::new(
+                "Notiz ändern",
+                "Die Notiz wurde nicht geändert",
+                move |snapshot| change_note(snapshot, edit),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::DeleteNote(id) => ChangeDescription::new(
+                "Notiz löschen",
+                "Die Notiz wurde nicht gelöscht",
+                move |snapshot| delete_note(snapshot, id),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::TakeOverFromBranch(take_over) => ChangeDescription::new(
+                "Aus Branch übernehmen",
+                "Die Bauteile wurden nicht übernommen",
+                move |snapshot| take_over_from_branch(snapshot, take_over),
             ),
         }
     }

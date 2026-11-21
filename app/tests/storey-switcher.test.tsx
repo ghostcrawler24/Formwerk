@@ -77,8 +77,8 @@ test("at the plan the switcher lists the Storeys with the highest on top and mar
 
 test("a click in the switcher opens the plan of that Storey and makes it active, also a closed one", async () => {
   await openMusterhaus();
-  fireEvent.click(screen.getByRole("button", { name: "Grundriss Dachgeschoss schließen" }));
-  expect(screen.queryByRole("tab", { name: "Grundriss Dachgeschoss" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Dachgeschoss · main schließen" }));
+  expect(screen.queryByRole("tab", { name: "Grundriss Dachgeschoss · main" })).not.toBeInTheDocument();
 
   fireEvent.click(within(switcher()).getByRole("button", { name: "Dachgeschoss" }));
 

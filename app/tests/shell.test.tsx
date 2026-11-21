@@ -391,6 +391,20 @@ test("the × of the active tab closes it and the tab to its right becomes active
   expect(screen.queryByRole("button", { name: /^(EG|OG): / })).not.toBeInTheDocument();
 });
 
+test("a tab with an accent shows a mark of its colour before its title, which stays its name (#385)", () => {
+  render(
+    <Shell
+      registrations={[tabAt("EG"), { ...tabAt("EG · variante"), id: "EG:variante", accent: "#00897b" }]}
+    />,
+  );
+
+  const marked = screen.getByRole("tab", { name: "Grundriss EG · variante" });
+  const mark = marked.querySelector<HTMLElement>(".shell-tab-accent");
+  expect(mark?.style.getPropertyValue("--tab-accent")).toBe("#00897b");
+  expect(marked).toHaveTextContent("Grundriss EG · variante");
+  expect(screen.getByRole("tab", { name: "Grundriss EG" }).querySelector(".shell-tab-accent")).toBeNull();
+});
+
 test("closing the active tab at the right end makes the tab to its left active; without open tabs the middle says so", () => {
   render(<Shell registrations={[tabAt("EG"), tabAt("OG")]} />);
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss OG" }));

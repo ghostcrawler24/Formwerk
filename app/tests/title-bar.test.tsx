@@ -49,6 +49,9 @@ test("the title bar holds the logo, the menus in their order, the project name a
     "Ebenen",
     "Prüfung",
     "Suchen & Auswählen",
+    // #383
+    "Kommentare",
+    "Notizblock",
     "Oberflächen-Katalog",
     "Bauteile",
     "KI",

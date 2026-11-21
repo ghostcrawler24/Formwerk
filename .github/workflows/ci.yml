@@ -58,14 +58,16 @@ jobs:
       # laden, dessen Vorreinigung bei einem Teiltreffer sonst Teile von target/OCCT löscht.
       # Schlüssel: .cargo/config.toml (CMake-Generator), C++-Werkzeuge, Cargo.lock (occt-sys,
       # cmake, cc). Rust-Toolchain und third_party/ ändern OpenCascade nicht. Fallback nur bei
-      # gleicher .cargo/config.toml, denn einen Baum eines anderen Generators lehnt CMake ab.
+      # gleicher .cargo/config.toml und gleichen C++-Werkzeugen: einen Baum eines anderen
+      # Generators lehnt CMake ab, und ein Baum eines älteren MSVC behält in CMakeCache.txt den
+      # Linker-Pfad des alten MSVC, den es im neuen Runner-Image nicht mehr gibt.
       - name: OpenCascade-Cache laden
         id: occt-cache
         uses: actions/cache/restore@v6
         with:
           path: target/OCCT
           key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-${{ steps.cxx-tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-
+          restore-keys: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-${{ steps.cxx-tools.outputs.versions }}-
 
       - name: Format
         run: cargo fmt --all --check

@@ -10,7 +10,10 @@ use project_kernel::{
     WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
     WallTrim, load_project,
 };
-use project_kernel::{OpeningTypeSave, OpeningTypeValue};
+use project_kernel::{
+    CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry, NewNote, NoteEdit,
+    OpeningTypeSave, OpeningTypeValue, TakeOver,
+};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -570,6 +573,98 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Der Typ wurde nicht gespeichert",
             false,
         ),
+        (
+            ProjectChange::CreateComment(NewComment {
+                object_refs: ids(),
+                entry: NewCommentEntry {
+                    author: "Pascal Waas".to_string(),
+                    time: "2026-11-19T10:12:00Z".to_string(),
+                    short_id: "k3f9".to_string(),
+                    text: "Höhe?".to_string(),
+                },
+            }),
+            "Kommentar anlegen",
+            "Der Kommentar wurde nicht angelegt",
+            true,
+        ),
+        (
+            ProjectChange::ReplyToComment(CommentReply {
+                id: "comment-001".to_string(),
+                entry: NewCommentEntry {
+                    author: "Max".to_string(),
+                    time: "2026-11-19T10:45:00Z".to_string(),
+                    short_id: "a81c".to_string(),
+                    text: "Ja".to_string(),
+                },
+            }),
+            "Antworten",
+            "Die Antwort wurde nicht gespeichert",
+            true,
+        ),
+        (
+            ProjectChange::ResolveComment(CommentResolution {
+                id: "comment-001".to_string(),
+                resolved: true,
+            }),
+            "Kommentar erledigen",
+            "Der Kommentar wurde nicht geändert",
+            true,
+        ),
+        (
+            ProjectChange::ResolveComment(CommentResolution {
+                id: "comment-001".to_string(),
+                resolved: false,
+            }),
+            "Kommentar wieder öffnen",
+            "Der Kommentar wurde nicht geändert",
+            true,
+        ),
+        (
+            ProjectChange::CreateNote(NewNote {
+                title: "Besprechung".to_string(),
+                text: "Brüstung klären".to_string(),
+                author: "Pascal Waas".to_string(),
+                created: "2026-11-19T10:12:00Z".to_string(),
+            }),
+            "Notiz anlegen",
+            "Die Notiz wurde nicht angelegt",
+            true,
+        ),
+        (
+            ProjectChange::ChangeNote(NoteEdit {
+                id: "note-001".to_string(),
+                title: "Termin".to_string(),
+                text: String::new(),
+            }),
+            "Notiz ändern",
+            "Die Notiz wurde nicht geändert",
+            true,
+        ),
+        (
+            ProjectChange::DeleteNote("note-001".to_string()),
+            "Notiz löschen",
+            "Die Notiz wurde nicht gelöscht",
+            true,
+        ),
+        (
+            ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
+                other: load_project(ProjectFixture::new().path()).unwrap(),
+                common: load_project(ProjectFixture::new().path()).unwrap(),
+                entity_ids: ids(),
+                info: MergeInfo {
+                    target: "main".to_string(),
+                    source: "variante".to_string(),
+                    base_commit: "b".repeat(40),
+                    target_commit: "t".repeat(40),
+                    source_commit: "s".repeat(40),
+                },
+                time: "2026-11-19T10:12:00Z".to_string(),
+                short_id: "k3f9".to_string(),
+            })),
+            "Aus Branch übernehmen",
+            "Die Bauteile wurden nicht übernommen",
+            false,
+        ),
     ]
 }
 
@@ -616,10 +711,17 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::ResetToType(_) => 36,
         ProjectChange::TakeIntoType(_) => 37,
         ProjectChange::SaveAsType(_) => 38,
+        ProjectChange::CreateComment(_) => 39,
+        ProjectChange::ReplyToComment(_) => 40,
+        ProjectChange::ResolveComment(_) => 41,
+        ProjectChange::CreateNote(_) => 42,
+        ProjectChange::ChangeNote(_) => 43,
+        ProjectChange::DeleteNote(_) => 44,
+        ProjectChange::TakeOverFromBranch(_) => 45,
     }
 }
 
-const VARIANTS: usize = 39;
+const VARIANTS: usize = 46;
 
 #[test]
 fn every_variant_is_described() {

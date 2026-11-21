@@ -102,15 +102,15 @@ test("the scale belongs to the tab: it stays when going to another tab and back,
   await openMusterhaus(musterhausBackend());
   fireEvent.change(paperScale(), { target: { value: "200" } });
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Obergeschoss · main" }));
   await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   expect(paperScale()).toHaveDisplayValue("1:100");
 
-  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(paperScale()).toHaveDisplayValue("1:200");
 
-  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss schließen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss · main schließen" }));
   await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
   fireEvent.click(
     within(screen.getByRole("navigation", { name: "Geschoss wechseln" })).getByRole("button", {

@@ -2,7 +2,8 @@
  * End-to-end test of the „Fertig, wenn“ demo of M3.8 in the running desktop app (ADR 0001,
  * Seam D, #291), with the scripted fake AI provider instead of a model: no key, no network.
  *
- * New project → it has the `AGENTS.md` and the `schema/` for agents (#288) → a first
+ * New project → it has no `AGENTS.md` and no `schema/`: the Agent-Doku stays in the program
+ * (#403, ADR 0017), the AI reads it there with `read_project_file` → a first
  * conversation: an order, to which the fake proposes a wall, *Annehmen* → *Neuer Chat* →
  * the settings dialog of the wall gives it a description (#283) → a second conversation: an
  * order, to which the fake answers with the system text it got (`echoSystem` in the script):
@@ -107,14 +108,13 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M3.8: the new project has AGENTS.md; two conversations, the first read in the Verlauf and the second deleted; the AI gets the description of a wall in the overview", async () => {
-  await step("„Neues Projekt“ creates the project with `AGENTS.md` and the `schema/` for agents", async () => {
+test("the demo of M3.8: the new project has no AGENTS.md; two conversations, the first read in the Verlauf and the second deleted; the AI gets the description of a wall in the overview", async () => {
+  await step("„Neues Projekt“ creates the project without `AGENTS.md` and `schema/` (#403)", async () => {
     await browser().$("button=Neues Projekt").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    expect(existsSync(path.join(projectFolder, "AGENTS.md"))).toBe(true);
-    expect(readFileSync(path.join(projectFolder, "AGENTS.md"), "utf8")).toContain("describe_type");
-    expect(existsSync(path.join(projectFolder, "schema", "project.schema.json"))).toBe(true);
-    expect(existsSync(path.join(projectFolder, "schema", "object.wall.schema.json"))).toBe(true);
+    expect(existsSync(path.join(projectFolder, "project.json"))).toBe(true);
+    expect(existsSync(path.join(projectFolder, "AGENTS.md"))).toBe(false);
+    expect(existsSync(path.join(projectFolder, "schema"))).toBe(false);
   });
 
   await step("the first conversation: an order, the AI proposes a wall, *Annehmen*", async () => {

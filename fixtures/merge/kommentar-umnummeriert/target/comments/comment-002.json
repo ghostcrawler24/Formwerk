@@ -1,0 +1,16 @@
+{
+  "id": "comment-002",
+  "recordSchemaVersion": 1,
+  "type": "commentThread",
+  "references": {
+    "objectRefs": ["wall-003"]
+  },
+  "resolved": false,
+  "entries": {
+    "20261119T101500Z-t001": {
+      "author": "Bernd",
+      "time": "2026-11-19T10:15:00Z",
+      "text": "Innenwand dünner?"
+    }
+  }
+}

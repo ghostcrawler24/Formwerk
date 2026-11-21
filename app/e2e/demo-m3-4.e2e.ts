@@ -304,7 +304,7 @@ test("the demo of M3.4: a Layer locked in the panel „Ebenen“ keeps its wall 
   });
 
   await step("the tab 3D shows the first wall with „Holz“ outside and „Beton“ inside", async () => {
-    const tab = browser().$("button.shell-tab=3D");
+    const tab = browser().$("button.shell-tab=3D · main");
     await tab.click();
     expect(await tab.getAttribute("aria-selected")).toBe("true");
     const view = browser().$('[role="img"][aria-label="3D"]');

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 
+import type { ViewportModelComparison } from "./Comparison";
 import type { ViewportMarks } from "./Marks";
 import {
   ModelViewport,
@@ -36,6 +37,11 @@ export interface ModelViewportViewProps {
    */
   marks?: ViewportMarks | null;
   /**
+   * The Compare Mode of the 3D view (#390, see {@link ModelViewport.setComparison}); without
+   * it, none.
+   */
+  comparison?: ViewportModelComparison | null;
+  /**
    * The camera to show, e.g. that of a coupled view (#379, see {@link
    * ModelViewport.setCamera}); each new value moves the camera there, and mounted with one
    * the view does not show all. Without it, the camera is the viewport's own.
@@ -65,6 +71,7 @@ export function ModelViewportView({
   proposed = null,
   pointerStyle = "crosshair",
   marks = null,
+  comparison = null,
   camera = null,
   onCamera,
 }: ModelViewportViewProps) {
@@ -126,6 +133,10 @@ export function ModelViewportView({
   useLayoutEffect(() => {
     viewport.current?.setMarks(marks);
   }, [marks]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setComparison(comparison);
+  }, [comparison]);
 
   useLayoutEffect(() => {
     if (camera !== null) {

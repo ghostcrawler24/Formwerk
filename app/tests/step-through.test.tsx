@@ -143,7 +143,7 @@ test("moving onto other walls ends the highlight; Tab on a single wall highlight
   moveTo(plan, BESIDE);
   tab();
   expect(stepped(plan)).toEqual([]);
-  expect(screen.getByRole("tab", { name: "Grundriss Erdgeschoss" })).toHaveAttribute(
+  expect(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" })).toHaveAttribute(
     "aria-selected",
     "true",
   );

@@ -73,7 +73,7 @@ const ROTATED_WALLS = ["wall-008", "wall-009", "wall-010", "wall-011"];
 const ARC_WALLS = { centre: "wall-012", threePoints: "wall-013", tangential: "wall-014" };
 
 /** The title of the tab of the floor plan, and the panel that gets hidden and shown. */
-const PLAN_TITLE = "Grundriss Erdgeschoss";
+const PLAN_TAB = "Grundriss Erdgeschoss · main";
 const PANEL_SWITCH = "Suchen & Auswählen";
 
 let temporary = "";
@@ -292,15 +292,15 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
   await step("the tab of the floor plan closed with its ×: „Geschlossene Views“ lists it, a click opens it again with its walls", async () => {
     const closedViews = browser().$("button=Geschlossene Views");
     expect(await closedViews.isEnabled(), "nothing is closed yet").toBe(false);
-    await browser().$(`button[aria-label="${PLAN_TITLE} schließen"]`).click();
+    await browser().$(`button[aria-label="${PLAN_TAB} schließen"]`).click();
     await floorPlan().waitForExist({ reverse: true });
     await expect.poll(() => closedViews.isEnabled(), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
     await closedViews.click();
     const list = browser().$('[role="menu"][aria-label="Geschlossene Views"]');
     await list.waitForDisplayed();
-    await list.$(`[role="menuitem"]=${PLAN_TITLE}`).click();
+    await list.$(`[role="menuitem"]=${PLAN_TAB}`).click();
     await floorPlan().waitForDisplayed();
-    expect(await browser().$(`button[role="tab"]=${PLAN_TITLE}`).getAttribute("aria-selected")).toBe("true");
+    expect(await browser().$(`button[role="tab"]=${PLAN_TAB}`).getAttribute("aria-selected")).toBe("true");
     await expect.poll(() => closedViews.isEnabled(), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
     // The walls are all still there.
     expect(RECTANGLE_WALLS.every((wall) => existsSync(wallPath(wall)))).toBe(true);
