@@ -168,9 +168,6 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
   await step("every dialog of the menus fits, „Konten“ first among them", async () => {
     for (const menu of MENUS_CHOSEN_FROM) {
       const entries = await menuEntries(menu);
-      if (menu === "Attribute") {
-        attributeEditors.push(...entries);
-      }
       for (const entry of entries) {
         if (NOT_CHOSEN.has(entry)) {
           continue;
@@ -182,7 +179,11 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
           .waitForDisplayed({ timeout: DIALOG_APPEARS_MS })
           .catch(() => false);
         if (opened === false) {
+          // „Ebenen“ and „Oberflächen-Katalog“ of the menu „Attribute“ open panels, no dialog.
           continue;
+        }
+        if (menu === "Attribute") {
+          attributeEditors.push(entry);
         }
         seen.push(await expectOpenDialogFits());
         await closeOpenDialog();
