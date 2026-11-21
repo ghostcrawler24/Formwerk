@@ -38,7 +38,7 @@ flowchart LR
 
 ## Umfang im MVP
 
-**Stand:** Beschlossen am 12.10.2026, gebaut mit M1 (Model Commit), M8 (Branches, Verlauf als Grafik, Merge pro Bauteil, Kommentare) und M9 (GitHub: Anmeldung, Verbinden, Klonen, Fetch, Push, Pull, Issues); Einzelheiten unter [Stand](#stand). Noch nicht gebaut ist der Planindex mit Git-Tags (M14).
+**Stand:** Beschlossen am 12.10.2026, gebaut mit M1 (Model Commit), M8 (Branches, Verlauf als Grafik, Merge pro Bauteil, Kommentare) und M9 (GitHub: Anmeldung, seit M9.1 im Browser, Verbinden, Klonen, Fetch, Push, Pull, Issues); Einzelheiten unter [Stand](#stand). Noch nicht gebaut ist der Planindex mit Git-Tags (M14).
 
 Git ist im MVP **lokal und online (GitHub) verbunden**. Ein Projekt lässt sich zwischen **mindestens zwei Computern** austauschen und gemeinsam bearbeiten.
 
