@@ -130,21 +130,29 @@ export function useGithubSignInDialog(onDone: () => void): (started: StartedSign
 }
 
 /**
- * The sign-in outside *Konten* (#410, Story 7): the function returned starts it, opens
- * GitHub's page in the browser and the dialog ({@link GITHUB_SIGN_IN_DIALOG}) that waits for
- * it; it returns the core's message if the sign-in did not start, `null` otherwise.
+ * The function returned starts the sign-in (#419) and opens GitHub's page in the browser;
+ * `onStarted` gets the sign-in that waits for it. It returns the core's message if the
+ * sign-in did not start, `null` otherwise.
  */
-export function useStartGithubSignIn(): () => Promise<string | null> {
+export function useSignInStarter(onStarted: (started: StartedSignIn) => void): () => Promise<string | null> {
   const backend = useBackend();
-  const openSignIn = useOpenDialog<StartedSignIn>(GITHUB_SIGN_IN_DIALOG);
   return async () => {
     const answer = await startGithubSignIn(backend);
     if (answer.status === "error") {
       return answer.error.message;
     }
-    openSignIn(answer.data);
+    onStarted(answer.data);
     return null;
   };
+}
+
+/**
+ * The sign-in outside *Konten* (#410, Story 7): the function returned starts it, opens
+ * GitHub's page in the browser and the dialog ({@link GITHUB_SIGN_IN_DIALOG}) that waits for
+ * it; it returns the core's message if the sign-in did not start, `null` otherwise.
+ */
+export function useStartGithubSignIn(): () => Promise<string | null> {
+  return useSignInStarter(useOpenDialog<StartedSignIn>(GITHUB_SIGN_IN_DIALOG));
 }
 
 /**
@@ -199,14 +207,11 @@ export function GithubAccountGroup({ onSignIn }: { onSignIn: (started: StartedSi
     };
   }, [backend]);
 
+  const startSignIn = useSignInStarter((started) => onSignIn({ ...started, backToAccounts: true }));
+
   async function signIn() {
     setRefusal(null);
-    const answer = await startGithubSignIn(backend);
-    if (answer.status === "ok") {
-      onSignIn({ ...answer.data, backToAccounts: true });
-    } else {
-      setRefusal(answer.error.message);
-    }
+    setRefusal(await startSignIn());
   }
 
   async function signOut() {

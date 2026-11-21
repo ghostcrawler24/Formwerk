@@ -6,7 +6,7 @@ import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import {
   GithubSignInWait,
   SIGN_IN_WITH_GITHUB,
-  startGithubSignIn,
+  useSignInStarter,
   useGithubAccount,
   type StartedSignIn,
 } from "./GithubAccount";
@@ -71,14 +71,11 @@ export function CloneDialog({
   // The sign-in that waits for the browser (#420), in place of the list.
   const [signingIn, setSigningIn] = useState<StartedSignIn | null>(null);
 
+  const startSignIn = useSignInStarter(setSigningIn);
+
   async function signIn() {
     setRefusal(null);
-    const answer = await startGithubSignIn(backend);
-    if (answer.status === "ok") {
-      setSigningIn(answer.data);
-    } else {
-      setRefusal(answer.error.message);
-    }
+    setRefusal(await startSignIn());
   }
 
   async function chooseFolder() {

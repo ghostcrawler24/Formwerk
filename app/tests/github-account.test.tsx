@@ -176,7 +176,8 @@ async function connectOnGithub(backend: MockBackendClient): Promise<void> {
     target: { value: "https://github.com/octocat/musterhaus.git" },
   });
   fireEvent.click(within(section).getByRole("button", { name: "Verbinden" }));
-  await within(gitPanel()).findByText("octocat/musterhaus");
+  // Only a connected Remote shows its repository as a link; the list of „Mit GitHub verbinden“ does not.
+  await within(gitPanel()).findByRole("link", { name: "octocat/musterhaus" });
 }
 
 test("a token GitHub refuses on Push offers Mit GitHub anmelden beside the message", async () => {

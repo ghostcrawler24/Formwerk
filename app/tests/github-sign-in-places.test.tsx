@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import type { MockGithubState } from "../src/backend/mock/Github";
 import { gitPanel } from "./branchSupport";
+import { MockAppWindow } from "../src/window/MockAppWindow";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -36,8 +37,11 @@ function backendWith(github: MockGithubState): MockBackendClient {
   });
 }
 
-async function openProject(backend: MockBackendClient): Promise<void> {
-  render(<App backend={backend} />);
+async function openProject(
+  backend: MockBackendClient,
+  appWindow = new MockAppWindow(),
+): Promise<void> {
+  render(<App backend={backend} appWindow={appWindow} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findToolButton("Wand");
 }
@@ -49,7 +53,8 @@ async function connect(): Promise<void> {
     target: { value: ADDRESS },
   });
   fireEvent.click(within(section).getByRole("button", { name: "Verbinden" }));
-  await within(gitPanel()).findByText("octocat/musterhaus");
+  // Only a connected Remote shows its repository as a link; the list of „Mit GitHub verbinden“ does not.
+  await within(gitPanel()).findByRole("link", { name: "octocat/musterhaus" });
 }
 
 async function issuesPanel(): Promise<HTMLElement> {
@@ -67,6 +72,19 @@ test("im Tab Issues ohne Anmeldung zeigt der Knopf, und danach lädt die Liste o
   expect(await within(panel).findByRole("list", { name: "Issues" })).toHaveTextContent("Dach");
   expect(within(panel).queryByRole("alert")).toBeNull();
   expect(within(panel).queryByRole("button", { name: SIGN_IN })).toBeNull();
+});
+
+test("nach der Anmeldung im Tab Issues kommt das Fenster nach vorn", async () => {
+  const appWindow = new MockAppWindow();
+  const focus = vi.spyOn(appWindow, "focus");
+  await openProject(backendWith({ answers: ["confirmed"], interval: 0, issues: ISSUES }), appWindow);
+  await connect();
+  const panel = await issuesPanel();
+
+  fireEvent.click(await within(panel).findByRole("button", { name: SIGN_IN }));
+
+  await within(panel).findByRole("list", { name: "Issues" });
+  expect(focus).toHaveBeenCalledTimes(1);
 });
 
 test("Abbrechen im Tab Issues lässt den Knopf stehen", async () => {
@@ -99,7 +117,7 @@ test("Abbrechen im Panel Git ohne Remote lässt den Knopf stehen", async () => {
 });
 
 test("nach 401 im Panel Git meldet der Knopf neu an, und die Meldung verschwindet", async () => {
-  const backend = backendWith({ signedIn: true, answers: ["confirmed"], interval: 0, repositories: [] });
+  const backend = backendWith({ signedIn: true, answers: ["confirmed"], interval: 0 });
   await openProject(backend);
   await connect();
   backend.expireGithubToken();
