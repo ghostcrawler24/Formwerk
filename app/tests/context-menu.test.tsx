@@ -121,6 +121,8 @@ test("a right click on a wall not selected selects it and opens the menu at the 
     "Einfügen",
     // #383
     "Kommentar…",
+    // #412
+    "Issue…",
     "Layer ausblenden",
     "Layer sperren",
     "Alle anderen Layer ausblenden",

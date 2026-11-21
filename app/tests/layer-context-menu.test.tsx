@@ -120,6 +120,8 @@ test("the menu of a wall ends with the layer entries; „Layer ausblenden“ hid
     "Einfügen",
     // #383
     "Kommentar…",
+    // #412
+    "Issue…",
     "Layer ausblenden",
     "Layer sperren",
     "Alle anderen Layer ausblenden",
