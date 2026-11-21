@@ -15,7 +15,7 @@
 //! On a desktop the secret cannot be kept secret; PKCE and `state` secure the flow.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use base64::Engine;
@@ -29,7 +29,7 @@ use remote_host::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use sign_in::{CALLBACK, Exchange, Receiver};
+use sign_in::{CALLBACK, ExchangeCode, Receiver, lock};
 
 mod sign_in;
 
@@ -116,7 +116,7 @@ impl GithubHost {
 
     /// The exchange of the code GitHub sends the browser back with for the token: with the
     /// Client Secret, the way back `redirect` and the verifier of PKCE.
-    fn exchange(&self, redirect: String, verifier: String) -> Exchange {
+    fn exchange(&self, redirect: String, verifier: String) -> ExchangeCode {
         let transport = Arc::clone(&self.transport);
         let client_id = self.client_id.clone();
         let client_secret = self.client_secret.clone();
@@ -152,7 +152,7 @@ impl GithubHost {
     }
 
     fn running_sign_in(&self) -> MutexGuard<'_, Option<(u64, Receiver)>> {
-        self.sign_in.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.sign_in)
     }
 
     /// Gets `path` from the REST API with `token`.

@@ -18,13 +18,14 @@ const SIGNED_IN: &str = "Angemeldet bei Formwerk. Du kannst diesen Tab schließe
 const DENIED: &str = "Die Anmeldung wurde auf GitHub abgelehnt. Du kannst diesen Tab schließen.";
 const FOREIGN: &str =
     "Diese Anfrage gehört zu keiner Anmeldung, die in Formwerk läuft. Sie wurde verworfen.";
+const EXPIRED: &str = "Die Anmeldung ist abgelaufen. Starte sie in Formwerk neu.";
 const NOT_FOUND: &str = "Diese Seite gibt es bei Formwerk nicht.";
 
 /// The path of the way back.
 pub(crate) const CALLBACK: &str = "/callback";
 
 /// How long the receiver waits between two looks for a browser.
-const LOOK_AGAIN: Duration = Duration::from_millis(20);
+const ACCEPT_INTERVAL: Duration = Duration::from_millis(20);
 
 /// How long a browser may take to send its request once connected.
 const READ_TIME: Duration = Duration::from_secs(5);
@@ -34,7 +35,7 @@ const MOST_BYTES: usize = 16 * 1024;
 
 /// What the code is exchanged with: GitHub's answer to the code, as [`SignInPoll::Confirmed`]
 /// or the kind of failure.
-pub(crate) type Exchange = Box<dyn FnOnce(&str) -> Result<SignInPoll, HostError> + Send>;
+pub(crate) type ExchangeCode = Box<dyn FnOnce(&str) -> Result<SignInPoll, HostError> + Send>;
 
 /// The receiver of the way back of one sign-in. Dropped or [`Receiver::close`]d, it no
 /// longer receives and its port is free.
@@ -46,7 +47,7 @@ struct Shared {
     /// `None` once the sign-in is over.
     listener: Mutex<Option<TcpListener>>,
     /// How the code is exchanged, once known ([`Receiver::exchange_with`]).
-    exchange: Mutex<Option<Exchange>>,
+    exchange: Mutex<Option<ExchangeCode>>,
     /// The result of the way back, once it came.
     outcome: Mutex<Option<Result<SignInPoll, HostError>>>,
     deadline: Instant,
@@ -74,7 +75,7 @@ impl Receiver {
 
     /// The code of the way back is exchanged with `exchange`, which knows the port; before
     /// the browser opens GitHub's page.
-    pub(crate) fn exchange_with(&self, exchange: Exchange) {
+    pub(crate) fn exchange_with(&self, exchange: ExchangeCode) {
         *lock(&self.shared.exchange) = Some(exchange);
     }
 
@@ -121,9 +122,9 @@ fn receive(shared: &Shared, state: &str) {
                     lock(&shared.listener).take();
                     return;
                 }
-                thread::sleep(LOOK_AGAIN);
+                thread::sleep(ACCEPT_INTERVAL);
             }
-            Err(_) => thread::sleep(LOOK_AGAIN),
+            Err(_) => thread::sleep(ACCEPT_INTERVAL),
         }
     }
 }
@@ -146,8 +147,8 @@ fn answer(mut stream: TcpStream, state: &str, shared: &Shared) -> bool {
             .find(|(other, _)| other == name)
             .map(|(_, value)| value.as_str())
     };
-    let same_state =
-        parameter("state").is_some_and(|given| same(given.as_bytes(), state.as_bytes()));
+    let same_state = parameter("state")
+        .is_some_and(|given| constant_time_eq(given.as_bytes(), state.as_bytes()));
     let code = parameter("code").filter(|code| !code.is_empty());
     let error = parameter("error");
     if !same_state || (code.is_none() && error.is_none()) {
@@ -156,22 +157,26 @@ fn answer(mut stream: TcpStream, state: &str, shared: &Shared) -> bool {
     }
     // The way back came: the sign-in is over, whatever the result.
     lock(&shared.listener).take();
-    let outcome = match (error, code) {
-        (Some("access_denied"), _) => Ok(SignInPoll::Denied),
-        (Some(error), _) => Err(HostError::Rejected {
-            message: parameter("error_description").unwrap_or(error).to_string(),
-        }),
+    let (outcome, page) = match (error, code) {
+        (Some("access_denied"), _) => (Ok(SignInPoll::Denied), DENIED.to_string()),
+        (Some(error), _) => {
+            let failure = HostError::Rejected {
+                message: parameter("error_description").unwrap_or(error).to_string(),
+            };
+            let page = failure.to_string();
+            (Err(failure), page)
+        }
         (None, Some(code)) => {
             let exchange = lock(&shared.exchange).take();
-            exchange.map_or(Ok(SignInPoll::Expired), |exchange| exchange(code))
+            let outcome = exchange.map_or(Ok(SignInPoll::Expired), |exchange| exchange(code));
+            let page = match &outcome {
+                Ok(SignInPoll::Confirmed(_)) => SIGNED_IN.to_string(),
+                Ok(_) => EXPIRED.to_string(),
+                Err(error) => error.to_string(),
+            };
+            (outcome, page)
         }
         (None, None) => unreachable!("checked above"),
-    };
-    let page = match &outcome {
-        Ok(SignInPoll::Confirmed(_)) => SIGNED_IN.to_string(),
-        Ok(SignInPoll::Denied) => DENIED.to_string(),
-        Ok(_) => FOREIGN.to_string(),
-        Err(error) => error.to_string(),
     };
     // First the result, then the page: once the tab has it, Formwerk has it as well.
     *lock(&shared.outcome) = Some(outcome);
@@ -270,9 +275,8 @@ fn escaped(message: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Whether `given` and `expected` are the same, in a time that does not tell how much of
-/// them is.
-fn same(given: &[u8], expected: &[u8]) -> bool {
+/// Whether `given` and `expected` are equal, compared in constant time.
+fn constant_time_eq(given: &[u8], expected: &[u8]) -> bool {
     given.len() == expected.len()
         && given
             .iter()
@@ -281,6 +285,6 @@ fn same(given: &[u8], expected: &[u8]) -> bool {
             == 0
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
