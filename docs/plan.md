@@ -90,7 +90,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | fertig | [#351](https://github.com/ghostcrawler24/Formwerk/issues/351) (Prototyp, [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)) |
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | fertig | [#354](https://github.com/ghostcrawler24/Formwerk/issues/354) (A Git, Tickets #352, #356–#371, Nachtrag #373–#381, Demo `demo-m8`, PR [#372](https://github.com/ghostcrawler24/Formwerk/pull/372)), [#355](https://github.com/ghostcrawler24/Formwerk/issues/355) (B Vergleich und Kommentare, Tickets #382–#397, Demo `demo-m8-vergleich`, PR [#399](https://github.com/ghostcrawler24/Formwerk/pull/399)) |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | fertig | [#404](https://github.com/ghostcrawler24/Formwerk/issues/404) (Tickets #405–#416, Demo `demo-m9`, PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)) |
-| M9.1 | Mit GitHub anmelden im Browser | M9 | Git | Pascal | in Arbeit | [#418](https://github.com/ghostcrawler24/Formwerk/issues/418) (Tickets #419–#421) |
+| M9.1 | Mit GitHub anmelden im Browser | M9 | Git | Pascal | fertig | [#418](https://github.com/ghostcrawler24/Formwerk/issues/418) (Tickets #419–#421, PR [#422](https://github.com/ghostcrawler24/Formwerk/pull/422)) |
 | M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | fertig | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
 | M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
@@ -142,8 +142,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9 done
-    class M4,M51,M91,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9,M91 done
+    class M4,M51,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
@@ -390,6 +390,7 @@ flowchart TB
 - **Umfang:** OAuth im Browser mit PKCE und `state` statt Device Flow; Empfänger auf `127.0.0.1` in `remote-github`; Client-ID und Client Secret als Build-Variablen (`FORMWERK_GITHUB_CLIENT_ID`, `FORMWERK_GITHUB_CLIENT_SECRET`, nie im Repo); der Knopf *Mit GitHub anmelden* an allen Stellen (*Konten*, Panel *Git*, Tab *Issues*, *Von GitHub öffnen…*, nach abgelaufenem Zugang); Warten mit *Browser erneut öffnen* und *Abbrechen*; danach geht es dort weiter, wo der Nutzer war.
 - **Spec:** [#418](https://github.com/ghostcrawler24/Formwerk/issues/418), Tickets #419–#421.
 - **Fertig, wenn:** Ein Nutzer meldet sich mit einem Klick im Browser an und landet wieder in Formwerk; abgelehnt, abgebrochen und abgelaufen zeigen eine verständliche Meldung; ein Build ohne Client-ID und Secret meldet, dass die Anmeldung nicht eingerichtet ist. Kein Test braucht Internet.
+- **Stand 21.11.2026: fertig** (PR [#422](https://github.com/ghostcrawler24/Formwerk/pull/422)): Anmeldung im Browser mit Empfänger auf `127.0.0.1`, PKCE und `state`; Knopf *Mit GitHub anmelden* in *Konten*, Panel *Git*, Tab *Issues*, *Von GitHub öffnen…* und nach abgelaufenem Zugang, danach geht es dort weiter; Formwerk kommt nach der Anmeldung in den Vordergrund. Code-Review mit Fix-Runde. Die echte Anmeldung gegen GitHub prüft Pascal von Hand in einem Build mit Client-ID und Secret.
 - **Doku:** [ADR 0008](adr/0008-netzzugriff-nur-in-den-adapter-crates.md) (Nachtrag 21.11.2026), [GitHub-Konto in der UI](../Documentation/ui/ui-README.md), [Umfang im MVP (Git)](../Documentation/git-struktur/git-struktur-README.md#umfang-im-mvp), [Bauen](../app/README.md#desktop-app-bauen-und-starten)
 
 ### M10 – KI: Ask, Approval, Full Access
