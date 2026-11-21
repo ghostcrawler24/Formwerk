@@ -14,9 +14,10 @@
  * As in the demos, everything lives in a temporary folder.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key } from "webdriverio";
@@ -52,6 +53,46 @@ const MENUS: readonly MenuName[] = ["Projekt", "Bearbeiten", "Attribute", "Einst
  */
 const NOT_CHOSEN = new Set(["Projekt schließen"]);
 const MENUS_CHOSEN_FROM: readonly MenuName[] = ["Projekt", "Attribute", "Einstellungen"];
+
+/**
+ * The dialogs registered with the layout contract (`useDialog`, `useDialogFor`) that this run
+ * opens and measures, by the constant of their id, with the title they show; `editor.id` are
+ * the editors of the menu „Attribute“, each of its entries.
+ */
+const MEASURED: Readonly<Record<string, string>> = {
+  CLONE_DIALOG: "Von GitHub öffnen",
+  ACCOUNTS_DIALOG: "Konten",
+  WORK_ENVIRONMENT_DIALOG: "Arbeitsumgebung",
+  PROJECT_SETTINGS_DIALOG: "Projekt-Einstellungen",
+  STOREYS_DIALOG: "Geschosse",
+  SPECIAL_SNAP_DIALOG: "Sonderfang",
+  MODEL_COMMIT_DIALOG: "Model Commit",
+  NEW_BRANCH_DIALOG: "Neuer Branch",
+  NEW_BRANCH_AT_DIALOG: "Branch hier anlegen",
+};
+
+/**
+ * The registered dialogs this run does not measure: each needs a project or a state it does
+ * not build up („braucht Projekt/Zustand, nicht gemessen“), with the reason.
+ */
+const NOT_MEASURED: Readonly<Record<string, string>> = {
+  COMMENT_DIALOG: "needs a selected component and „Kommentar“ of its context menu in the plan",
+  ISSUE_DIALOG: "needs a Comment Thread and a project with a remote on GitHub",
+  SWITCH_CHANGES_DIALOG: "needs a second branch and Working Changes when switching to it",
+  DELETE_BRANCH_DIALOG: "needs a second branch, not the current one",
+  NEW_BRANCH_AT_CHANGES_DIALOG: "needs Working Changes at „Branch hier anlegen“",
+  PULL_CHANGES_DIALOG: "needs new commits on the remote and Working Changes at „Pull“",
+  GITHUB_SIGN_IN_DIALOG: "needs GitHub signed out; the fake GitHub of this run is signed in",
+  OBJECT_SETTINGS_DIALOG: "needs a component selected in the plan (Strg+T)",
+  TOOL_PRESETS_DIALOG: "needs a tool with presets on and Strg+T, which the webview may take",
+  MULTIPLY_DIALOG: "needs a selection and the clicks of „Multiplizieren“ in the plan",
+  MULTIPLY_OPENING_DIALOG: "needs a window or a door in a wall",
+  SAVE_AS_TYPE_DIALOG: "needs a window or a door to save as a type",
+  STOREY_MOVE_DIALOG: "needs a selection and „Auf Geschoss“ with a second Storey",
+};
+
+/** The sources of the app, where the dialogs are registered. */
+const SOURCES = fileURLToPath(new URL("../src/", import.meta.url));
 
 /** How long a dialog may take to appear after its entry is chosen; panels open none. */
 const DIALOG_APPEARS_MS = 2_000;
@@ -123,9 +164,14 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     }
   });
 
+  const attributeEditors: string[] = [];
   await step("every dialog of the menus fits, „Konten“ first among them", async () => {
     for (const menu of MENUS_CHOSEN_FROM) {
-      for (const entry of await menuEntries(menu)) {
+      const entries = await menuEntries(menu);
+      if (menu === "Attribute") {
+        attributeEditors.push(...entries);
+      }
+      for (const entry of entries) {
         if (NOT_CHOSEN.has(entry)) {
           continue;
         }
@@ -187,14 +233,54 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await expectContextMenuFits("Commit Wand");
     seen.push("context menu of a commit");
 
+    await commit.click({ button: "right" });
+    await browser()
+      .$('.context-menu[aria-label="Commit Wand"]')
+      .$("button=Branch hier anlegen")
+      .click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+
     await panel.$('button[aria-label="Neuer Branch…"]').click();
     seen.push(await expectOpenDialogFits());
     await closeOpenDialog();
   });
 
+  await step("every dialog registered in the sources is measured or named as not measured", async () => {
+    const registered = registeredDialogs();
+    expect(registered.length).toBeGreaterThanOrEqual(20);
+    expect(
+      registered.filter((id) => !(id in MEASURED || id in NOT_MEASURED || id === "editor.id")),
+      "registered dialogs neither measured nor named in NOT_MEASURED",
+    ).toEqual([]);
+    expect(attributeEditors.length).toBeGreaterThanOrEqual(10);
+    const titles = [...Object.values(MEASURED), ...attributeEditors];
+    expect(titles.filter((title) => !seen.includes(`dialog ${title}`))).toEqual([]);
+  });
+
   console.log(`Measured: ${seen.join(", ")}`);
+  console.log(`Not measured: ${Object.keys(NOT_MEASURED).join(", ")}`);
   passed = misfits === 0;
 });
+
+/**
+ * The ids of the dialogs the sources register with `useDialog` or `useDialogFor`, as written
+ * there (the constant, or `editor.id` of the attribute editors); without the one inside
+ * `useDialog` itself.
+ */
+function registeredDialogs(): string[] {
+  const files = readdirSync(SOURCES, { recursive: true, encoding: "utf8" }).filter((file) =>
+    /\.tsx?$/.test(file),
+  );
+  const ids = files.flatMap((file) =>
+    [
+      ...readFileSync(path.join(SOURCES, file), "utf8").matchAll(
+        /useDialog(?:For)?(?:<[^>]*>)?\(\{\s*id:\s*([\w.]+)/g,
+      ),
+    ].map((match) => match[1]),
+  );
+  return [...new Set(ids)].filter((id) => id !== "dialog.id");
+}
 
 /** The entries of the menu `menu` in the title bar, read with the menu open, then closed again. */
 async function menuEntries(menu: MenuName): Promise<string[]> {

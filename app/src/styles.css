@@ -184,9 +184,9 @@ body {
 
 /* No dialog and no popup scrolls sideways (#400): the dialogs, and every popup with the class
    `popup` (context menus, the menus of the title bar, the lists of the branch button and of a
-   choice with preview, the suggestions of a reference, the palettes of the tools). Its content has to fit: its children shrink
-   and are never wider than it, long words and paths break anywhere. `overflow-x: hidden` is
-   only the net; scrolling up and down stays allowed. A dialog too narrow for its content gets
+   choice with preview, the suggestions of a reference, the palettes of the tools). Its content
+   has to fit: its children shrink and are never wider than it, long words and paths break
+   anywhere. `overflow-x: hidden` is only the net; scrolling up and down stays allowed. A dialog too narrow for its content gets
    a width of its own with `.dialog:has(.<its form>)`, not a `min-width` on its form. */
 .dialog,
 .popup {

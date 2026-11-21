@@ -216,7 +216,12 @@ export function ReferenceSuggestions({
     return null;
   }
   return (
-    <ul className="ref-suggestions popup" role="listbox" id={id} aria-label="Vorschläge für Referenzen">
+    <ul
+      className="ref-suggestions popup"
+      role="listbox"
+      id={id}
+      aria-label="Vorschläge für Referenzen"
+    >
       {list.suggestions.map((suggestion, position) => (
         <li
           key={suggestion.token}
