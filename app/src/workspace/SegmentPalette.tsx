@@ -53,7 +53,7 @@ export function SegmentPalette({
   return (
     <div
       ref={element}
-      className="segment-palette"
+      className="segment-palette popup"
       role="toolbar"
       aria-label="Segment"
       style={place === null ? undefined : { left: `${place.left}px`, top: `${place.top}px` }}

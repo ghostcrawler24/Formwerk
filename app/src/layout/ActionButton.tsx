@@ -60,7 +60,7 @@ function ActionItems({ name, items }: { name: string; items: readonly ActionItem
       {shown ? (
         <div
           id={listId}
-          className="topbar-menu-list action-items-list"
+          className="topbar-menu-list action-items-list popup"
           role="menu"
           aria-label={name}
         >

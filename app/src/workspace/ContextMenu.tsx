@@ -87,7 +87,7 @@ export function ContextMenu({
     >
       <div
         ref={menu}
-        className="context-menu"
+        className="context-menu popup"
         role="menu"
         aria-label={label}
         tabIndex={-1}

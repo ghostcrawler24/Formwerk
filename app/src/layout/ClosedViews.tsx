@@ -69,7 +69,7 @@ export function ClosedViews({
       {shown ? (
         <div
           id={menuId}
-          className="topbar-menu-list closed-views-list"
+          className="topbar-menu-list closed-views-list popup"
           role="menu"
           aria-label="Geschlossene Views"
           onKeyDown={onKeyDown}

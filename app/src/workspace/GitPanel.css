@@ -305,7 +305,7 @@
   max-height: 240px;
   margin: 0;
   padding: 3px 0;
-  overflow: auto;
+  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--panel);

@@ -500,7 +500,7 @@ function BranchList({
   return (
     <ul
       ref={list}
-      className="git-branch-list"
+      className="git-branch-list popup"
       role="listbox"
       aria-label="Branches"
       tabIndex={-1}

@@ -1,6 +1,7 @@
-/* „Von GitHub öffnen“ (#407): Adresse und Zielordner. */
-.clone-form {
-  min-width: 360px;
+/* „Von GitHub öffnen“ (#407): Adresse und Zielordner, im Dialog breit genug für beide, ohne
+   seitlich zu scrollen (#400). */
+.dialog:has(.clone-form) {
+  width: 420px;
 }
 
 .clone-folder {

@@ -1,6 +1,8 @@
-/* Konten (#218): API-Key je Anbieter im Dialog und im Kopf des Chats, nur maskiert. */
-.accounts-form {
-  min-width: 360px;
+/* Konten (#218): API-Key je Anbieter im Dialog und im Kopf des Chats, nur maskiert. Breit
+   genug für die Zeilen mit Feld und Knöpfen und die Tabelle „Verbrauch“, ohne seitlich zu
+   scrollen (#400); was dann noch nicht passt, bricht um. */
+.dialog:has(.accounts-form) {
+  width: 560px;
 }
 
 .accounts-section {

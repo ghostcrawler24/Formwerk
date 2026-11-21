@@ -1,0 +1,260 @@
+/**
+ * End-to-end test of the rule that no dialog and no popup scrolls sideways (#400, M9.2) in the
+ * running desktop app (ADR 0001, Seam D): jsdom measures no layout, so only the real window
+ * shows whether the content of a dialog fits its width. Every dialog the menus and buttons
+ * open without building up a project (Konten first), the menus of the title bar, the list of
+ * the branch button and the context menus of the panel „Git“ are opened, and each has
+ * `scrollWidth <= clientWidth`. Scrolling up and down stays allowed.
+ *
+ * GitHub is the fake of a debug build (`FORMWERK_E2E_GITHUB`, as in the demo of M9): signed
+ * in, so „Konten“ and „Von GitHub öffnen…“ show the account and its repository, and the
+ * keychain of the user stays untouched.
+ *
+ * Runs locally before a PR, not in the CI: `npm run e2e`, prerequisites in app/README.md.
+ * As in the demos, everything lives in a temporary folder.
+ */
+
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { Key } from "webdriverio";
+
+import { startDesktopApp, type DesktopApp } from "./desktopApp";
+import {
+  chooseLeftTab,
+  commandButton,
+  menuButton,
+  snapButton,
+  titleBar,
+  toolButton,
+  type MenuName,
+} from "./shellButtons";
+import { step } from "./step";
+import { bindDemo, browser, floorPlan, git, gitIn } from "./support";
+
+/** The folder of the new project; the app names the project after it. */
+const PROJECT_NAME = "E2E-Projekt-Popups";
+
+/** The bare repository of the fake GitHub. */
+const REPOSITORY_FOLDER = "haus-popups.git";
+
+/** The author of the Model Commit, set in the new project's repository. */
+const AUTHOR = { name: "Formwerk E2E", email: "e2e@formwerk.invalid" };
+
+/** The menus of the title bar. */
+const MENUS: readonly MenuName[] = ["Projekt", "Bearbeiten", "Attribute", "Einstellungen"];
+
+/**
+ * Entries of the menus not to choose: they leave the project or change it. The entries of
+ * „Bearbeiten“ (Kopieren, Einfügen, …) open no dialog; the menu itself is measured.
+ */
+const NOT_CHOSEN = new Set(["Projekt schließen"]);
+const MENUS_CHOSEN_FROM: readonly MenuName[] = ["Projekt", "Attribute", "Einstellungen"];
+
+/** How long a dialog may take to appear after its entry is chosen; panels open none. */
+const DIALOG_APPEARS_MS = 2_000;
+
+let temporary = "";
+let projectFolder = "";
+let app: DesktopApp | undefined;
+let passed = false;
+/** How many dialogs and popups did not fit (soft failures: the run goes on). */
+let misfits = 0;
+
+bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
+
+beforeAll(async () => {
+  temporary = mkdtempSync(path.join(tmpdir(), "formwerk-e2e-popups-"));
+  writeFileSync(path.join(temporary, "gitconfig"), "");
+  projectFolder = path.join(temporary, PROJECT_NAME);
+  mkdirSync(projectFolder);
+  const remote = path.join(temporary, "remote");
+  mkdirSync(remote);
+  const repository = path.join(remote, REPOSITORY_FOLDER);
+  gitIn(remote, "init", "--bare", "--initial-branch=main", repository);
+  app = await startDesktopApp({
+    pickedFolder: projectFolder,
+    userDataFolder: path.join(temporary, "user-data"),
+    webviewDataFolder: path.join(temporary, "webview"),
+    githubRepository: repository,
+  });
+});
+
+afterAll(async () => {
+  await app?.close();
+  if (passed) {
+    rmSync(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } else if (temporary !== "") {
+    console.log(`The temporary folder stays for a look: ${temporary}`);
+  }
+});
+
+test("no dialog and no popup scrolls sideways: the dialogs of the menus and buttons, the menus of the title bar, the branch list and the context menus", async () => {
+  const seen: string[] = [];
+
+  await step("„Von GitHub öffnen…“ on the start screen fits its dialog", async () => {
+    await browser().$("button=Von GitHub öffnen…").click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+  });
+
+  await step("„Neues Projekt“ opens the project", async () => {
+    await browser().$("button=Neues Projekt").click();
+    await titleBar(browser()).$(`h1=${PROJECT_NAME}`).waitForDisplayed();
+    await floorPlan().waitForDisplayed();
+    git("config", "user.name", AUTHOR.name);
+    git("config", "user.email", AUTHOR.email);
+  });
+
+  await step("every menu of the title bar fits its list", async () => {
+    for (const menu of MENUS) {
+      const button = menuButton(browser(), menu);
+      if (!(await button.isEnabled())) {
+        continue;
+      }
+      await button.click();
+      const list = `[role="menu"][aria-label="${menu}"]`;
+      await browser().$(list).waitForDisplayed();
+      await expectFits(list, `menu „${menu}“`);
+      seen.push(`menu ${menu}`);
+      await closeMenu(menu);
+    }
+  });
+
+  await step("every dialog of the menus fits, „Konten“ first among them", async () => {
+    for (const menu of MENUS_CHOSEN_FROM) {
+      for (const entry of await menuEntries(menu)) {
+        if (NOT_CHOSEN.has(entry)) {
+          continue;
+        }
+        await menuButton(browser(), menu).click();
+        await browser().$(`[role="menu"][aria-label="${menu}"]`).$(`button=${entry}`).click();
+        const opened = await browser()
+          .$("dialog[open]")
+          .waitForDisplayed({ timeout: DIALOG_APPEARS_MS })
+          .catch(() => false);
+        if (opened === false) {
+          continue;
+        }
+        seen.push(await expectOpenDialogFits());
+        await closeOpenDialog();
+      }
+    }
+    expect(seen).toContain("dialog Konten");
+  });
+
+  await step("the dialog „Sonderfang“ of the snap palette fits", async () => {
+    await snapButton(browser(), "Sonderfang").click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+  });
+
+  await step("the dialog „Model Commit“ fits, with a wall drawn to commit", async () => {
+    const plan = floorPlan();
+    const wallTool = toolButton(browser(), "Wand");
+    await wallTool.click();
+    await plan.click({ x: -100, y: 0 });
+    await plan.click({ x: 100, y: 0 });
+    await wallTool.click();
+    await commandButton(browser(), "Model Commit").click();
+    seen.push(await expectOpenDialogFits());
+    const dialog = browser().$("dialog[open]");
+    await dialog.$("input").setValue("Wand");
+    await dialog.$("button=Commit").click();
+    await dialog.waitForExist({ reverse: true });
+  });
+
+  await step("in the panel „Git“ the branch list, its context menu, the context menu of a commit and „Neuer Branch…“ fit", async () => {
+    await chooseLeftTab(browser(), "Git");
+    const panel = browser().$("aside.shell-left .git-panel");
+    await panel.$("button.git-branch-button").click();
+    const list = 'aside.shell-left .git-panel ul[role="listbox"][aria-label="Branches"]';
+    await browser().$(list).waitForDisplayed();
+    await expectFits(list, "branch list");
+    seen.push("branch list");
+
+    await browser().$(list).$("li.git-branch-option=main").click({ button: "right" });
+    await expectContextMenuFits("Branch main");
+    seen.push("context menu of a branch");
+    await panel.$("button.git-branch-button").click();
+    await browser().$(list).waitForExist({ reverse: true });
+
+    const commit = panel.$("button.git-commit-head=Wand");
+    await commit.waitForDisplayed();
+    await commit.click({ button: "right" });
+    await expectContextMenuFits("Commit Wand");
+    seen.push("context menu of a commit");
+
+    await panel.$('button[aria-label="Neuer Branch…"]').click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+  });
+
+  console.log(`Measured: ${seen.join(", ")}`);
+  passed = misfits === 0;
+});
+
+/** The entries of the menu `menu` in the title bar, read with the menu open, then closed again. */
+async function menuEntries(menu: MenuName): Promise<string[]> {
+  await menuButton(browser(), menu).click();
+  const list = browser().$(`[role="menu"][aria-label="${menu}"]`);
+  await list.waitForDisplayed();
+  const entries = await list.$$('[role="menuitem"]').map((entry) => entry.getText());
+  await closeMenu(menu);
+  return entries;
+}
+
+/** Closes the open menu `menu` of the title bar with its button (Escape works only in the list). */
+async function closeMenu(menu: MenuName): Promise<void> {
+  await menuButton(browser(), menu).click();
+  await browser().$(`[role="menu"][aria-label="${menu}"]`).waitForExist({ reverse: true });
+}
+
+/** Waits for the open dialog and checks it fits its width; returns „dialog <title>“. */
+async function expectOpenDialogFits(): Promise<string> {
+  const dialog = browser().$("dialog[open]");
+  await dialog.waitForDisplayed();
+  const title = await dialog.$(".dialog-title").getText();
+  // The content of some dialogs (Konten, Von GitHub öffnen…) loads a moment after it opens.
+  await browser().pause(500);
+  await expectFits("dialog[open]", `dialog „${title}“`);
+  return `dialog ${title}`;
+}
+
+/** Closes the open dialog with Escape, as the browser does. */
+async function closeOpenDialog(): Promise<void> {
+  await browser().keys(Key.Escape);
+  await browser().$("dialog[open]").waitForExist({ reverse: true });
+}
+
+/** Checks the open context menu `label` fits its width, then closes it with Escape. */
+async function expectContextMenuFits(label: string): Promise<void> {
+  const menu = `.context-menu[aria-label="${label}"]`;
+  await browser().$(menu).waitForDisplayed();
+  await expectFits(menu, `context menu „${label}“`);
+  await browser().keys(Key.Escape);
+  await browser().$(menu).waitForExist({ reverse: true });
+}
+
+/**
+ * Checks that the element `selector` does not scroll sideways: its content is no wider than
+ * its box (`scrollWidth` counts content cut off by `overflow-x: hidden` as well), and it has
+ * no scroll bar at the bottom.
+ */
+async function expectFits(selector: string, name: string): Promise<void> {
+  const measured = await browser().execute((found) => {
+    const element = document.querySelector(found)!;
+    const style = getComputedStyle(element);
+    return { scroll: element.scrollWidth, client: element.clientWidth, overflowX: style.overflowX };
+  }, selector);
+  // Soft: the run goes on and names every dialog and popup that does not fit.
+  if (measured.scroll > measured.client || /^(auto|scroll)$/.test(measured.overflowX)) {
+    misfits += 1;
+  }
+  expect
+    .soft(measured.scroll, `${name}: scrollWidth ${measured.scroll} > clientWidth ${measured.client}`)
+    .toBeLessThanOrEqual(measured.client);
+  expect.soft(measured.overflowX, `overflow-x of ${name}`).not.toMatch(/^(auto|scroll)$/);
+}
