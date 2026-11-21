@@ -786,7 +786,7 @@ export function CurrentBranchButton({ project, panel }: { project: ProjectState;
       type="button"
       className="statusbar-branch"
       aria-label={`Branch ${current.name}`}
-      title="Branch wechseln oder anlegen"
+      title="Branch wechseln"
       onClick={() => {
         contract.showPanel(panel);
         // Once the panel has put the focus on its first button, the list takes it.

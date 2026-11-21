@@ -461,6 +461,8 @@ test("the branch in the status bar shows the panel Git with the list of the bran
   await showLeftPanels();
   expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
   await waitFor(() => expect(statusbarBranch()).toHaveTextContent("main"));
+  // The list only switches, a new branch comes from the head of the history (#427).
+  expect(statusbarBranch()).toHaveAccessibleDescription("Branch wechseln");
 
   fireEvent.click(statusbarBranch());
 
