@@ -18,6 +18,11 @@ export interface AppWindow {
    * with whether it is maximised now. Returns the function that stops it.
    */
   onMaximizedChange(listener: (maximized: boolean) => void): () => void;
+  /**
+   * Brings the window to the front, restored if it was minimised, e.g. after the sign-in at
+   * GitHub in the browser (#419).
+   */
+  focus(): void;
 }
 
 /** A window that does nothing and is never maximised, for an app without an adapter. */
@@ -27,6 +32,7 @@ const STILL_WINDOW: AppWindow = {
   close() {},
   isMaximized: () => Promise.resolve(false),
   onMaximizedChange: () => () => {},
+  focus() {},
 };
 
 const AppWindowContext = createContext<AppWindow>(STILL_WINDOW);

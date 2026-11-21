@@ -95,16 +95,21 @@ pub fn run() {
             }
             orchestrator.set_ai_patch_prototype(overrides.ai_patch);
             orchestrator.set_secret_store(Arc::new(KeyringStore));
-            // GitHub (#409), only with the Client-ID of Formwerk's OAuth App from the build;
-            // without it the sign-in says it is not set up, Push and Fetch go without a token.
-            // The end-to-end test has a fake instead (#416).
+            // GitHub (#409), only with the Client-ID and the Client Secret of Formwerk's OAuth
+            // App from the build (#419); without either the sign-in says it is not set up, Push
+            // and Fetch go without a token. The end-to-end test has a fake instead (#416).
             if let Some(repository) = &overrides.github_repository {
                 fake_github::sign_in(&mut orchestrator, repository)?;
             } else {
-                match remote_github::BUILD_CLIENT_ID.map(GithubHost::new) {
+                match remote_github::BUILD_CLIENT_ID
+                    .zip(remote_github::BUILD_CLIENT_SECRET)
+                    .map(|(client_id, client_secret)| GithubHost::new(client_id, client_secret))
+                {
                     Some(Ok(github)) => orchestrator.set_remote_host(Arc::new(github)),
                     Some(Err(error)) => eprintln!("Formwerk: GitHub is not available: {error}"),
-                    None => eprintln!("Formwerk: this build has no Client-ID for GitHub"),
+                    None => eprintln!(
+                        "Formwerk: this build has no Client-ID or Client Secret for GitHub"
+                    ),
                 }
             }
             // The links attached to an order (#230).

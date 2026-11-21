@@ -31,18 +31,18 @@ pub async fn github_account(app: AppHandle) -> Result<Option<GithubAccount>, Err
     off_the_lock(app, application_orchestrator::github_account).await
 }
 
-/// *Anmelden*: asks GitHub for the code the user types in on `verificationUri`
-/// (`userCode`); ask for [`github_sign_in_status`] after `interval` seconds. An error if
-/// GitHub cannot be reached or this build has no Client-ID.
+/// *Mit GitHub anmelden* (#419): starts the sign-in in the browser; the UI opens GitHub's
+/// page `url` there and asks for [`github_sign_in_status`] after `interval` seconds. An error
+/// if this build has no Client-ID or Client Secret.
 #[tauri::command]
 #[specta::specta]
 pub async fn start_github_sign_in(app: AppHandle) -> Result<GithubSignIn, ErrorMessage> {
     off_the_lock(app, application_orchestrator::start_github_sign_in).await
 }
 
-/// Asks GitHub once whether the user has confirmed the sign-in: `waiting` (ask again after
-/// `interval` seconds, longer after `slow_down`), `signedIn` with the `account` (the token
-/// lies in the keychain), or `failed` with a `message` (refused, expired, cancelled).
+/// Asks once whether the browser came back from GitHub's page: `waiting` (ask again after
+/// `interval` seconds), `signedIn` with the `account` (the token lies in the keychain), or
+/// `failed` with a `message` (refused, expired, cancelled).
 #[tauri::command]
 #[specta::specta]
 pub async fn github_sign_in_status(app: AppHandle) -> GithubSignInStatus {
@@ -116,8 +116,8 @@ pub async fn create_issue_from_comment(
     .await
 }
 
-/// Opens `address`, a page of GitHub (e.g. `https://github.com/login/device`), in the browser
-/// of the operating system. Any other address is refused.
+/// Opens `address`, a page of GitHub (e.g. the page of the sign-in), in the browser of the
+/// operating system. Any other address is refused.
 #[tauri::command]
 #[specta::specta]
 pub fn open_github_page(address: String) -> Result<(), ErrorMessage> {

@@ -90,6 +90,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | fertig | [#351](https://github.com/ghostcrawler24/Formwerk/issues/351) (Prototyp, [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)) |
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | fertig | [#354](https://github.com/ghostcrawler24/Formwerk/issues/354) (A Git, Tickets #352, #356–#371, Nachtrag #373–#381, Demo `demo-m8`, PR [#372](https://github.com/ghostcrawler24/Formwerk/pull/372)), [#355](https://github.com/ghostcrawler24/Formwerk/issues/355) (B Vergleich und Kommentare, Tickets #382–#397, Demo `demo-m8-vergleich`, PR [#399](https://github.com/ghostcrawler24/Formwerk/pull/399)) |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | fertig | [#404](https://github.com/ghostcrawler24/Formwerk/issues/404) (Tickets #405–#416, Demo `demo-m9`, PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)) |
+| M9.1 | Mit GitHub anmelden im Browser | M9 | Git | Pascal | fertig | [#418](https://github.com/ghostcrawler24/Formwerk/issues/418) (Tickets #419–#421, PR [#422](https://github.com/ghostcrawler24/Formwerk/pull/422)) |
 | M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | fertig | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L | Nodes | Pascal | offen | |
 | M12 | Dach und Objekt | M5, M11 | Werkzeuge | Pascal | offen | |
@@ -128,7 +129,7 @@ flowchart TB
     M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M37["M3.7 Bedienung mit Symbolen"] --> M5["M5 Decke, Fenster, Tür"]
     M10 & M37 --> M38["M3.8 KI: Gesprächsarchiv und Projektverständnis"]
     M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"] & M51["M5.1 Fenster- und Türformen"]
-    P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"]
+    P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"] --> M91["M9.1 Anmeldung im Browser"]
     M5 & M11 --> M12["M12 Dach und Objekt"]
     M33 & M34 & M11 --> M18["M18 Arbeiten im 3D"]
     M7 & M33 --> M22["M22 Gruppen und Module"]
@@ -141,7 +142,7 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9 done
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9,M91 done
     class M4,M51,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
 ```
 
@@ -379,9 +380,18 @@ flowchart TB
 
 - **Umfang:** OAuth im Browser, Zugang im Schlüsselbund; Push/Pull (mit Push, Pull und Fetch als Icons in der Kopfzeile des Verlaufs im Panel Git, wie VS Code, Nachtrag M8 vom 19.11.2026); verständliche Meldung bei abgelehntem Push; Issues anzeigen und erstellen mit `#id`-Links auf Bauteile.
 - **Spec:** [#404](https://github.com/ghostcrawler24/Formwerk/issues/404), Tickets #405–#416, mit dem Comment Thread ↔ Issue aus *Erweiterungen bestehender Meilensteine*.
-- **Stand 21.11.2026: fertig** (PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)): Mit Remote/GitHub verbinden, Push, Fetch und Pull (vorspulen oder Merge pro Bauteil) als Icons im Verlauf, ↑/↓ am Branch-Knopf, `origin/<Branch>` im Verlauf; Klonen über *Von GitHub öffnen…* (Menü *Projekt* und Startbildschirm); Anmeldung mit dem Device Flow, Zugang im Schlüsselbund, *Einstellungen › Konten*; Tab *Issues* mit Links auf Bauteile (wechselt das Geschoss), Issue anlegen, Issues am Bauteil (alte IDs über das Provenance Log, nur wenn die ID im Modell fehlt), Comment Thread mit Issue verknüpfen (Feld `issue`). Code-Review mit Fix-Runde. Die Demo `demo-m9` spielt zwei Rechner gegen ein lokales Bare-Repository mit einem GitHub-Fake durch. Offen: Client-ID der OAuth App „Formwerk“ (ohne sie meldet *Anmelden*, dass die Anmeldung nicht eingerichtet ist; die echte Anmeldung ist erst danach von Hand prüfbar); bei 403 nennt die Meldung den Grund von GitHub nicht (libgit2 gibt ihn nicht weiter).
+- **Stand 21.11.2026: fertig** (PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)): Mit Remote/GitHub verbinden, Push, Fetch und Pull (vorspulen oder Merge pro Bauteil) als Icons im Verlauf, ↑/↓ am Branch-Knopf, `origin/<Branch>` im Verlauf; Klonen über *Von GitHub öffnen…* (Menü *Projekt* und Startbildschirm); Anmeldung mit dem Device Flow, Zugang im Schlüsselbund, *Einstellungen › Konten*; Tab *Issues* mit Links auf Bauteile (wechselt das Geschoss), Issue anlegen, Issues am Bauteil (alte IDs über das Provenance Log, nur wenn die ID im Modell fehlt), Comment Thread mit Issue verknüpfen (Feld `issue`). Code-Review mit Fix-Runde. Die Demo `demo-m9` spielt zwei Rechner gegen ein lokales Bare-Repository mit einem GitHub-Fake durch. Client-ID der OAuth App „Formwerk“: erledigt mit M9.1 (Anmeldung im Browser statt Device Flow, Client-ID und Secret im Build). Offen: bei 403 nennt die Meldung den Grund von GitHub nicht (libgit2 gibt ihn nicht weiter).
 - **Fertig, wenn:** Zwei Computer bearbeiten dasselbe Projekt über GitHub, und ein Issue „#wall-001 zu dünn“ wählt per Klick die Wand aus.
 - **Doku:** [Umfang im MVP (Git)](../Documentation/git-struktur/git-struktur-README.md#umfang-im-mvp)
+
+### M9.1 – Mit GitHub anmelden im Browser
+
+- **Ziel:** Die Anmeldung bei GitHub läuft wie in VS Code: Knopf *Mit GitHub anmelden*, der Browser öffnet sich, der Nutzer bestätigt, und Formwerk ist angemeldet. Kein Code zum Abtippen mehr. Zwischenmeilenstein, beschlossen am 21.11.2026; löst den offenen Punkt „Client-ID der OAuth App“ aus M9.
+- **Umfang:** OAuth im Browser mit PKCE und `state` statt Device Flow; Empfänger auf `127.0.0.1` in `remote-github`; Client-ID und Client Secret als Build-Variablen (`FORMWERK_GITHUB_CLIENT_ID`, `FORMWERK_GITHUB_CLIENT_SECRET`, nie im Repo); der Knopf *Mit GitHub anmelden* an allen Stellen (*Konten*, Panel *Git*, Tab *Issues*, *Von GitHub öffnen…*, nach abgelaufenem Zugang); Warten mit *Browser erneut öffnen* und *Abbrechen*; danach geht es dort weiter, wo der Nutzer war.
+- **Spec:** [#418](https://github.com/ghostcrawler24/Formwerk/issues/418), Tickets #419–#421.
+- **Fertig, wenn:** Ein Nutzer meldet sich mit einem Klick im Browser an und landet wieder in Formwerk; abgelehnt, abgebrochen und abgelaufen zeigen eine verständliche Meldung; ein Build ohne Client-ID und Secret meldet, dass die Anmeldung nicht eingerichtet ist. Kein Test braucht Internet.
+- **Stand 21.11.2026: fertig** (PR [#422](https://github.com/ghostcrawler24/Formwerk/pull/422)): Anmeldung im Browser mit Empfänger auf `127.0.0.1`, PKCE und `state`; Knopf *Mit GitHub anmelden* in *Konten*, Panel *Git*, Tab *Issues*, *Von GitHub öffnen…* und nach abgelaufenem Zugang, danach geht es dort weiter; Formwerk kommt nach der Anmeldung in den Vordergrund. Code-Review mit Fix-Runde. Die echte Anmeldung gegen GitHub prüft Pascal von Hand in einem Build mit Client-ID und Secret.
+- **Doku:** [ADR 0008](adr/0008-netzzugriff-nur-in-den-adapter-crates.md) (Nachtrag 21.11.2026), [GitHub-Konto in der UI](../Documentation/ui/ui-README.md), [Umfang im MVP (Git)](../Documentation/git-struktur/git-struktur-README.md#umfang-im-mvp), [Bauen](../app/README.md#desktop-app-bauen-und-starten)
 
 ### M10 – KI: Ask, Approval, Full Access
 

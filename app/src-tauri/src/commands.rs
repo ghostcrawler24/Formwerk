@@ -996,8 +996,8 @@ backend_commands! {
     use github_commands::start_github_sign_in;
     use github_commands::github_sign_in_status;
 
-    /// *Abbrechen* in the dialog of the Device Flow (#409): forgets the sign-in that runs, so a
-    /// confirmation on GitHub after it keeps no token.
+    /// *Abbrechen* while the sign-in waits for the browser (#419): ends the sign-in that runs,
+    /// so a confirmation on GitHub after it keeps no token.
     fn cancel_github_sign_in() => cancel_github_sign_in();
 
     /// *Abmelden* (#409): removes the GitHub token from the keychain of the operating system.

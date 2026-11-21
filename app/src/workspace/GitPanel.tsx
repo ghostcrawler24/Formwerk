@@ -23,7 +23,13 @@ import { SymbolButton } from "../layout/SymbolButton";
 import { GitBranches, NEW_BRANCH_DIALOG, SwitchChangesDialog } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
 import { GitRemote } from "./GitRemote";
-import { SignInAgain, useStartGithubSignIn } from "./GithubAccount";
+import {
+  ACCESS_EXPIRED,
+  NOT_SIGNED_IN,
+  SignInAgain,
+  useOnGithubAccountChange,
+  useStartGithubSignIn,
+} from "./GithubAccount";
 import { GitWorkingChanges } from "./GitWorkingChanges";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 import type { SelectionTargets } from "./SelectionTarget";
@@ -83,14 +89,14 @@ type Exchange = keyof typeof EXCHANGES;
  * The Remote (#405) stands under the branch button ({@link GitRemote}): without one the
  * section „Mit Remote verbinden“, with one its address. Signed in at GitHub, the section „Mit
  * GitHub verbinden“ (#410) creates a repository under the account or takes an empty one of
- * its list; signed out, „Bei GitHub anmelden“ starts the sign-in in its dialog. A Remote on
+ * its list; signed out, „Mit GitHub anmelden“ starts the sign-in in its dialog. A Remote on
  * GitHub shows the name of the repository as a link to its page. The head of the history has the
  * icons „Fetch“ and „Push“ before „Aktualisieren“, greyed out with the reason without a
  * Remote. Connecting, Fetch and Push go to the Remote outside the lock of the core, so the
  * user goes on drawing; meanwhile both icons are greyed out, the one running turns, and a
  * line says what runs. Afterwards every part loads anew (↑/↓ at the branch button,
  * `origin/<Branch>` in the history); a refusal of the core stands under the head instead,
- * with „Bei GitHub anmelden“ beside it when GitHub no longer takes the token (Story 7).
+ * with „Mit GitHub anmelden“ beside it when GitHub no longer takes the token (Story 7).
  *
  * Between them, „Pull“ (#406) brings the commits of the Upstream into the current branch:
  * without commits of its own the branch fast-forwards, and the new state goes to `onChanged`
@@ -162,13 +168,24 @@ export function GitPanel({
   const startSignIn = useStartGithubSignIn();
 
   /**
-   * „Bei GitHub anmelden“ (#410, after an expired access too, Story 7): the core starts the
-   * sign-in, its dialog shows the code.
+   * „Mit GitHub anmelden“ (#410, after an expired access too, Story 7): the core starts the
+   * sign-in, GitHub's page opens in the browser and its dialog waits for it (#419).
    */
   async function signIn() {
-    setRefusal(null);
-    setRefusal(await startSignIn());
+    const failure = await startSignIn();
+    // Started, the refusal stays (and the button with it) until the sign-in has gone through.
+    if (failure !== null) {
+      setRefusal(failure);
+    }
   }
+
+  // Signed in (#420): the panel shows itself anew, the call GitHub refused is not repeated.
+  useOnGithubAccountChange(() => {
+    setRefusal((message) =>
+      message === ACCESS_EXPIRED || message === NOT_SIGNED_IN ? null : message,
+    );
+    void refresh();
+  });
 
   const openModelCommit = useOpenModelCommit();
   // The name of the Upstream the dialog names; before the first opening there is none.

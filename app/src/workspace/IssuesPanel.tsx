@@ -4,7 +4,7 @@ import type { GithubIssue, IssueTextPart, ProjectState } from "../backend/Backen
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
-import { SignInAgain, useStartGithubSignIn } from "./GithubAccount";
+import { SignInAgain, useOnGithubAccountChange, useStartGithubSignIn } from "./GithubAccount";
 import { useOpenIssueDialog } from "./IssueDialog";
 import { useIssuesInfobox } from "./IssuesInfobox";
 import { ReferenceLink } from "./References";
@@ -36,7 +36,7 @@ const NOT_IN_MODEL = "Nicht im Modell";
  * one to a component the model does not have is marked and tells so through `onNotice` when
  * clicked, `#12` is another issue, a link that shows it when the list has it (Story 45). The
  * list comes from GitHub when the panel appears and on „Neu laden“, a refusal of the core
- * above it, with „Bei GitHub anmelden“ beside it when GitHub no longer takes the token
+ * above it, with „Mit GitHub anmelden“ beside it when GitHub no longer takes the token
  * (Story 7); a new `project` (a change, another branch) cuts the list the core keeps anew
  * against the model, without asking GitHub. „Neues Issue“ opens the dialog of #412 with the
  * selected components in its text; `created` counts the issues made with it (in the panel or
@@ -153,10 +153,17 @@ export function IssuesPanel({
 
   const startSignIn = useStartGithubSignIn();
 
-  /** „Bei GitHub anmelden“ after an expired access (Story 7). */
+  /** „Mit GitHub anmelden“ after an expired access (Story 7). */
   async function signIn() {
-    setRefusal(await startSignIn());
+    const failure = await startSignIn();
+    // Started, the refusal stays (and the button with it) until the sign-in has gone through.
+    if (failure !== null) {
+      setRefusal(failure);
+    }
   }
+
+  // Signed in (#420): the list loads anew, the call GitHub refused is not repeated.
+  useOnGithubAccountChange(() => void load());
 
   async function openOnGithub(issue: GithubIssue) {
     const result = await backend.openGithubPage(issue.url);

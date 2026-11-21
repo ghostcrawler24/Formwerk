@@ -3,8 +3,11 @@
 //! answers with the JSON fixtures under `tests/fixtures/`, one answer after the other. No
 //! network.
 //!
-//! - Device Flow: ask for a code; poll while it waits, after `slow_down`, when confirmed,
-//!   refused or expired.
+//! - Sign-in in the browser (#419): GitHub's page with the Client-ID, the way back to a free
+//!   port on `127.0.0.1`, the scopes, `state` and PKCE `S256`; the way back with the right
+//!   `state` exchanges the code with secret and verifier for the token, a wrong one nothing;
+//!   refused, expired, cancelled, a failed exchange. The tests play the browser with a request
+//!   to `127.0.0.1`.
 //! - The account of a token.
 //! - The repositories of the account, over all pages of the header `Link` (#410); creating
 //!   one, and a name the account has already.
@@ -13,16 +16,22 @@
 
 use std::collections::VecDeque;
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use http_transport::{HttpReply, HttpRequest, HttpResponse, Method, Transport, TransportError};
 use remote_github::GithubHost;
 use remote_host::{
-    AccessToken, DeviceCode, HostAccount, HostComment, HostError, HostIssue, HostRepository,
-    RemoteHost, RepositoryPage, SignInPoll,
+    AccessToken, HostAccount, HostComment, HostError, HostIssue, HostRepository, RemoteHost,
+    RepositoryPage, SignInPoll,
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 /// The Client-ID of the tests' OAuth App.
 const CLIENT_ID: &str = "Iv1.formwerk-test";
@@ -98,7 +107,7 @@ fn github(
         sent: Mutex::new(Vec::new()),
     });
     (
-        GithubHost::with_transport(CLIENT_ID, transport.clone()),
+        GithubHost::with_transport(CLIENT_ID, CLIENT_SECRET, transport.clone()),
         transport,
     )
 }
@@ -130,88 +139,296 @@ fn only_request(transport: &FakeTransport) -> Sent {
     sent[0].clone()
 }
 
-fn poll(name: &str) -> Result<SignInPoll, HostError> {
-    let (host, _) = answering(200, name);
-    host.poll_sign_in("3584d83530557fdd1f46af8289938c8ef79f9dc5")
+/// The Client Secret of the tests' OAuth App, made up.
+const CLIENT_SECRET: &str = "formwerk-test-secret";
+
+/// The token of `access_token.json`.
+const TOKEN: &str = "gho_16C7e42F292c6912E7710c838347Ae178B4a";
+
+/// What the tab of the browser shows after a sign-in.
+const SIGNED_IN_PAGE: &str = "Angemeldet bei Formwerk. Du kannst diesen Tab schließen.";
+
+/// A sign-in that started: its number, the parameters of GitHub's page it opens, decoded,
+/// and the way back the browser goes to.
+struct Started {
+    id: u64,
+    parameters: Vec<(String, String)>,
+    redirect: String,
 }
 
-#[test]
-fn the_sign_in_asks_github_for_a_device_code_with_the_client_id_and_the_scopes() {
-    let (host, transport) = answering(200, "device_code.json");
+impl Started {
+    fn parameter(&self, name: &str) -> &str {
+        self.parameters
+            .iter()
+            .find(|(other, _)| other == name)
+            .map(|(_, value)| value.as_str())
+            .unwrap_or_else(|| panic!("the page has the parameter {name}: {:?}", self.parameters))
+    }
 
-    let code = host.start_sign_in().unwrap();
+    /// The port of the way back on `127.0.0.1`.
+    fn port(&self) -> u16 {
+        self.redirect
+            .strip_prefix("http://127.0.0.1:")
+            .and_then(|rest| rest.strip_suffix("/callback"))
+            .and_then(|port| port.parse().ok())
+            .unwrap_or_else(|| panic!("a way back to 127.0.0.1: {}", self.redirect))
+    }
 
-    assert_eq!(
-        code,
-        DeviceCode {
-            device_code: "3584d83530557fdd1f46af8289938c8ef79f9dc5".to_string(),
-            user_code: "WDJB-MJHT".to_string(),
-            verification_uri: "https://github.com/login/device".to_string(),
-            expires_in: 900,
-            interval: 5,
+    /// The way back with the query `query`, as GitHub sends the browser there.
+    fn back(&self, query: &str) -> (u16, String) {
+        browse(&format!("{}?{query}", self.redirect))
+    }
+
+    /// The way back with the code `code` and the right `state`.
+    fn confirmed(&self, code: &str) -> (u16, String) {
+        let state = self.parameter("state").to_string();
+        self.back(&format!("code={code}&state={state}"))
+    }
+}
+
+/// Starts a sign-in at `host` and reads the page it opens.
+fn start(host: &GithubHost) -> Started {
+    let sign_in = host.start_sign_in().unwrap();
+    let (page, query) = sign_in
+        .url
+        .split_once('?')
+        .expect("the page has parameters");
+    assert_eq!(page, "https://github.com/login/oauth/authorize");
+    let parameters: Vec<(String, String)> = query
+        .split('&')
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (decoded(name), decoded(value))
+        })
+        .collect();
+    let redirect = parameters
+        .iter()
+        .find(|(name, _)| name == "redirect_uri")
+        .map(|(_, value)| value.clone())
+        .expect("the page names the way back");
+    Started {
+        id: sign_in.id,
+        parameters,
+        redirect,
+    }
+}
+
+/// The browser: `GET` of `url` on `127.0.0.1`; the status and the page of the answer.
+fn browse(url: &str) -> (u16, String) {
+    let rest = url.strip_prefix("http://").expect("an address over HTTP");
+    let (authority, path) = rest.split_once('/').expect("an address with a path");
+    let mut stream = TcpStream::connect(authority).expect("the way back is received");
+    write!(
+        stream,
+        "GET /{path} HTTP/1.1\r\nHost: {authority}\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, page) = answer.split_once("\r\n\r\n").expect("an HTTP answer");
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|status| status.parse().ok())
+        .expect("a status");
+    (status, page.to_string())
+}
+
+/// `text` with its `%XX` and `+` decoded, as in the query of an address.
+fn decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' => {
+                out.push(u8::from_str_radix(&text[index + 1..index + 3], 16).unwrap());
+                index += 3;
+            }
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
         }
+    }
+    String::from_utf8(out).unwrap()
+}
+
+/// Whether nothing receives on `port` of `127.0.0.1` any more.
+fn is_free(port: u16) -> bool {
+    TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+#[test]
+fn the_sign_in_opens_githubs_page_with_the_client_id_a_way_back_to_a_free_port_and_pkce() {
+    let (host, transport) = github([]);
+
+    let started = start(&host);
+
+    assert_eq!(started.parameter("client_id"), CLIENT_ID);
+    assert_ne!(started.port(), 0);
+    assert!(!is_free(started.port()), "the way back is received");
+    assert_eq!(started.parameter("scope"), "repo read:user");
+    assert_eq!(started.parameter("code_challenge_method"), "S256");
+    // 32 bytes of SHA-256 in Base64 without padding.
+    assert_eq!(started.parameter("code_challenge").len(), 43);
+    assert!(
+        started.parameter("state").len() >= 22,
+        "a state hard to guess"
     );
-    let sent = only_request(&transport);
-    assert_eq!(sent.method, Method::Post);
-    assert_eq!(sent.url, "https://github.com/login/device/code");
-    assert_eq!(sent.header("accept"), Some("application/json"));
-    assert_eq!(
-        sent.body,
-        Some(json!({ "client_id": CLIENT_ID, "scope": "repo read:user" }))
+    assert_eq!(host.poll_sign_in(started.id), Ok(SignInPoll::Pending));
+    assert!(
+        transport.sent.lock().unwrap().is_empty(),
+        "GitHub is not asked yet"
     );
 }
 
 #[test]
-fn a_poll_sends_the_device_code_and_waits_while_the_user_has_not_confirmed() {
-    let (host, transport) = answering(200, "access_token_pending.json");
+fn the_way_back_with_the_right_state_exchanges_the_code_with_secret_and_verifier_for_the_token() {
+    let (host, transport) = answering(200, "access_token.json");
+    let started = start(&host);
 
-    let answer = host.poll_sign_in("3584d83530557fdd1f46af8289938c8ef79f9dc5");
+    let (status, page) = started.confirmed("c0de-from-github");
 
-    assert_eq!(answer, Ok(SignInPoll::Pending));
+    assert_eq!(status, 200);
+    assert!(page.contains(SIGNED_IN_PAGE), "{page}");
+    assert_eq!(
+        host.poll_sign_in(started.id),
+        Ok(SignInPoll::Confirmed(AccessToken::new(TOKEN)))
+    );
     let sent = only_request(&transport);
     assert_eq!(sent.method, Method::Post);
     assert_eq!(sent.url, "https://github.com/login/oauth/access_token");
     assert_eq!(sent.header("accept"), Some("application/json"));
+    let body = sent.body.expect("the exchange has a body");
+    let verifier = body["code_verifier"]
+        .as_str()
+        .expect("the verifier is sent")
+        .to_string();
     assert_eq!(
-        sent.body,
-        Some(json!({
+        body,
+        json!({
             "client_id": CLIENT_ID,
-            "device_code": "3584d83530557fdd1f46af8289938c8ef79f9dc5",
-            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-        }))
+            "client_secret": CLIENT_SECRET,
+            "code": "c0de-from-github",
+            "redirect_uri": started.redirect,
+            "code_verifier": verifier,
+        })
+    );
+    // PKCE S256 (RFC 7636): the challenge on GitHub's page is the hash of the verifier.
+    assert_eq!(
+        started.parameter("code_challenge"),
+        URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+    );
+    assert!(is_free(started.port()), "the sign-in is over");
+    assert_eq!(host.poll_sign_in(started.id), Ok(SignInPoll::Expired));
+}
+
+#[test]
+fn a_way_back_with_a_wrong_or_no_state_or_another_path_exchanges_nothing_and_keeps_waiting() {
+    let (host, transport) = answering(200, "access_token.json");
+    let started = start(&host);
+
+    let wrong = started.back("code=stolen&state=not-the-state");
+    let without = started.back("code=stolen");
+    let favicon = browse(&started.redirect.replace("/callback", "/favicon.ico"));
+
+    assert_eq!(wrong.0, 400);
+    assert_eq!(without.0, 400);
+    assert_eq!(favicon.0, 404);
+    assert!(!wrong.1.contains(SIGNED_IN_PAGE));
+    assert_eq!(host.poll_sign_in(started.id), Ok(SignInPoll::Pending));
+    assert!(
+        transport.sent.lock().unwrap().is_empty(),
+        "nothing exchanged"
+    );
+    // The sign-in still runs: the right way back still signs in.
+    assert_eq!(started.confirmed("c0de").0, 200);
+    assert_eq!(
+        host.poll_sign_in(started.id),
+        Ok(SignInPoll::Confirmed(AccessToken::new(TOKEN)))
     );
 }
 
 #[test]
-fn slow_down_gives_the_longer_interval_github_asks_for() {
-    assert_eq!(
-        poll("access_token_slow_down.json"),
-        Ok(SignInPoll::SlowDown { interval: Some(10) })
-    );
+fn a_sign_in_refused_on_github_is_denied_without_an_exchange() {
+    let (host, transport) = github([]);
+    let started = start(&host);
+    let state = started.parameter("state").to_string();
+
+    let (status, page) = started.back(&format!(
+        "error=access_denied&error_description=The+user+has+denied+your+application+access.&state={state}"
+    ));
+
+    assert_eq!(status, 200);
+    assert!(page.contains("abgelehnt"), "{page}");
+    assert_eq!(host.poll_sign_in(started.id), Ok(SignInPoll::Denied));
+    assert!(transport.sent.lock().unwrap().is_empty());
+    assert!(is_free(started.port()));
 }
 
 #[test]
-fn a_confirmed_sign_in_gives_the_token() {
-    assert_eq!(
-        poll("access_token.json"),
-        Ok(SignInPoll::Confirmed(AccessToken::new(
-            "gho_16C7e42F292c6912E7710c838347Ae178B4a"
-        )))
-    );
+fn a_sign_in_that_takes_too_long_has_expired_and_frees_its_port() {
+    let (host, _) = github([]);
+    let host = host.with_sign_in_time(Duration::ZERO);
+    let started = start(&host);
+
+    assert_eq!(host.poll_sign_in(started.id), Ok(SignInPoll::Expired));
+    assert!(is_free(started.port()));
 }
 
 #[test]
-fn a_refused_or_expired_sign_in_is_told_apart() {
-    assert_eq!(poll("access_token_denied.json"), Ok(SignInPoll::Denied));
-    assert_eq!(poll("access_token_expired.json"), Ok(SignInPoll::Expired));
+fn cancelling_or_starting_anew_ends_the_sign_in_and_frees_its_port() {
+    let (host, _) = github([]);
+    let cancelled = start(&host);
+    let replaced = start(&host);
+    let running = start(&host);
+
+    host.cancel_sign_in(cancelled.id);
+
+    assert!(is_free(cancelled.port()));
+    assert!(is_free(replaced.port()));
+    assert_eq!(host.poll_sign_in(cancelled.id), Ok(SignInPoll::Expired));
+    assert_eq!(host.poll_sign_in(replaced.id), Ok(SignInPoll::Expired));
+    // Cancelling an old sign-in leaves the one that runs.
+    assert!(!is_free(running.port()));
+    assert_eq!(host.poll_sign_in(running.id), Ok(SignInPoll::Pending));
+    host.cancel_sign_in(running.id);
+    assert!(is_free(running.port()));
 }
 
 #[test]
-fn another_error_of_the_device_flow_is_refused_with_githubs_description() {
+fn a_failed_exchange_is_the_kind_of_failure_in_formwerk_and_in_the_tab() {
+    let exchange = |reply: Result<HttpResponse, TransportError>| {
+        let (host, _) = github([reply]);
+        let started = start(&host);
+        let (_, page) = started.confirmed("c0de");
+        let poll = host.poll_sign_in(started.id);
+        if let Err(error) = &poll {
+            assert!(page.contains(&error.to_string()), "{page}");
+        }
+        assert!(is_free(started.port()));
+        poll
+    };
+
     assert_eq!(
-        poll("access_token_flow_disabled.json"),
+        exchange(Ok(reply(200, "access_token_bad_code.json"))),
         Err(HostError::Rejected {
-            message: "Device flow has not been enabled for this OAuth app.".to_string()
+            message: "The code passed is incorrect or expired.".to_string()
+        })
+    );
+    assert_eq!(
+        exchange(Ok(reply(500, "error_500.json"))),
+        Err(HostError::Server { status: 500 })
+    );
+    assert_eq!(
+        exchange(Err(TransportError::new("dns error: no such host"))),
+        Err(HostError::Unreachable {
+            message: "dns error: no such host".to_string()
         })
     );
 }
@@ -307,7 +524,7 @@ fn an_answer_that_is_not_the_expected_json_is_unreadable() {
     })]);
 
     assert!(matches!(
-        host.start_sign_in(),
+        host.account(&AccessToken::new("gho_test")),
         Err(HostError::Answer { .. })
     ));
 }

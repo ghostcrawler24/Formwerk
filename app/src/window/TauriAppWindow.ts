@@ -22,6 +22,13 @@ export class TauriAppWindow implements AppWindow {
     void this.#window.close();
   }
 
+  focus(): void {
+    void this.#window
+      .isMinimized()
+      .then((minimized) => (minimized ? this.#window.unminimize() : undefined))
+      .then(() => this.#window.setFocus());
+  }
+
   isMaximized(): Promise<boolean> {
     return this.#window.isMaximized();
   }

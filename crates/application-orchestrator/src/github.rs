@@ -1,7 +1,7 @@
-//! The GitHub account (#409): signing in with GitHub's Device Flow, the account as *Konten*
-//! shows it, signing out, and the access Push and Fetch take to an address on GitHub. The
-//! repositories of the account (#410): listing them, and connecting the project with a new
-//! one.
+//! The GitHub account (#409): signing in at GitHub in the browser (#419), the account as
+//! *Konten* shows it, signing out, and the access Push and Fetch take to an address on
+//! GitHub. The repositories of the account (#410): listing them, and connecting the project
+//! with a new one.
 //!
 //! The host ([`RemoteHost`], GitHub in the app, a fake in tests) talks over the network, so
 //! the calls to it run as free functions over the orchestrator's mutex, like an AI order
@@ -29,11 +29,7 @@ const NOT_SET_UP: &str =
 const NO_SIGN_IN: &str = "Es läuft keine Anmeldung bei GitHub.";
 const SIGN_IN_CANCELLED: &str = "Die Anmeldung wurde abgebrochen.";
 const SIGN_IN_DENIED: &str = "Die Anmeldung wurde auf GitHub abgelehnt.";
-const SIGN_IN_EXPIRED: &str = "Der Code ist abgelaufen. Melde dich neu an.";
-
-/// How many seconds longer to wait after `slow_down` if GitHub names no interval, as the
-/// Device Flow prescribes.
-const SLOW_DOWN: u32 = 5;
+const SIGN_IN_EXPIRED: &str = "Die Anmeldung im Browser ist abgelaufen. Versuche es neu.";
 
 /// The account at GitHub, as *Konten* shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -45,16 +41,13 @@ pub struct GithubAccount {
     pub name: Option<String>,
 }
 
-/// A sign-in that started: what the dialog of the Device Flow shows.
+/// A sign-in that started (#419): GitHub's page the UI opens in the browser.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubSignIn {
-    /// The code the user types in on GitHub's page, e.g. `WDJB-MJHT`.
-    pub user_code: String,
-    /// GitHub's page to type it in, e.g. `https://github.com/login/device`.
-    pub verification_uri: String,
-    /// Seconds until the code expires.
-    pub expires_in: u32,
+    /// GitHub's page to confirm the sign-in on, e.g.
+    /// `https://github.com/login/oauth/authorize?client_id=…`.
+    pub url: String,
     /// Seconds to wait before the first [`github_sign_in_status`].
     pub interval: u32,
 }
@@ -63,7 +56,7 @@ pub struct GithubSignIn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum GithubSignInStatus {
-    /// The user has not confirmed yet: ask again after `interval` seconds.
+    /// The browser has not come back yet: ask again after `interval` seconds.
     Waiting { interval: u32 },
     /// The user confirmed; the token lies in the keychain.
     SignedIn { account: GithubAccount },
@@ -89,7 +82,8 @@ pub(crate) struct GithubState {
 #[derive(Clone)]
 struct PendingSignIn {
     generation: u64,
-    device_code: String,
+    /// Its number at the host.
+    id: u64,
     interval: u32,
 }
 
@@ -101,9 +95,13 @@ impl Orchestrator {
         self.github.host = Some(host);
     }
 
-    /// *Abbrechen* in the dialog of the Device Flow: forgets the sign-in that runs, so that a
-    /// confirmation after it keeps no token. Without one, nothing happens.
+    /// *Abbrechen* while the sign-in waits for the browser: ends it at the host, which no
+    /// longer receives the way back, and forgets it, so that a confirmation after it keeps no
+    /// token. Without one, nothing happens.
     pub fn cancel_github_sign_in(&mut self) {
+        if let (Some(host), Some(sign_in)) = (&self.github.host, &self.github.sign_in) {
+            host.cancel_sign_in(sign_in.id);
+        }
         self.github.sign_in = None;
         self.github.generation += 1;
     }
@@ -153,9 +151,9 @@ pub fn github_account(
     Ok(Some(account))
 }
 
-/// *Anmelden*: asks GitHub for a code the user types in on GitHub's page; the sign-in then
-/// waits for the confirmation ([`github_sign_in_status`]). A sign-in that ran before is
-/// forgotten. An error without a host or if GitHub cannot be reached.
+/// *Mit GitHub anmelden* (#419): starts the sign-in in the browser and gives GitHub's page to
+/// open there; the sign-in then waits for the way back ([`github_sign_in_status`]). A sign-in
+/// that ran before is over. An error without a host.
 pub fn start_github_sign_in(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<GithubSignIn, OrchestratorError> {
@@ -164,25 +162,24 @@ pub fn start_github_sign_in(
         .host
         .clone()
         .ok_or_else(not_set_up)?;
-    let code = host.start_sign_in().map_err(host_error)?;
+    let sign_in = host.start_sign_in().map_err(host_error)?;
     let mut orchestrator = lock(orchestrator);
-    orchestrator.cancel_github_sign_in();
+    // The host ended the sign-in before when it started this one; forgotten here as well.
+    orchestrator.github.generation += 1;
     orchestrator.github.sign_in = Some(PendingSignIn {
         generation: orchestrator.github.generation,
-        device_code: code.device_code,
-        interval: code.interval,
+        id: sign_in.id,
+        interval: sign_in.interval,
     });
     Ok(GithubSignIn {
-        user_code: code.user_code,
-        verification_uri: code.verification_uri,
-        expires_in: code.expires_in,
-        interval: code.interval,
+        url: sign_in.url,
+        interval: sign_in.interval,
     })
 }
 
-/// Asks GitHub once whether the user has confirmed the sign-in that runs. Once confirmed,
-/// the token goes into the keychain and the account is known; refused, expired or cancelled
-/// meanwhile, the sign-in is over without a token. `slow_down` lengthens the interval.
+/// Asks the host once whether the browser came back from the sign-in that runs. Once
+/// confirmed, the token goes into the keychain and the account is known; refused, expired or
+/// cancelled meanwhile, the sign-in is over without a token.
 pub fn github_sign_in_status(orchestrator: &Mutex<Orchestrator>) -> GithubSignInStatus {
     let (host, store, pending) = {
         let orchestrator = lock(orchestrator);
@@ -195,24 +192,18 @@ pub fn github_sign_in_status(orchestrator: &Mutex<Orchestrator>) -> GithubSignIn
     let (Some(host), Some(pending)) = (host, pending) else {
         return failed(NO_SIGN_IN);
     };
-    let poll = host.poll_sign_in(&pending.device_code);
+    let poll = host.poll_sign_in(pending.id);
     let mut guard = lock(orchestrator);
     let Some(current) = guard
         .github
         .sign_in
-        .as_mut()
+        .as_ref()
         .filter(|current| current.generation == pending.generation)
     else {
         return failed(SIGN_IN_CANCELLED);
     };
     let token = match poll {
         Ok(SignInPoll::Pending) => {
-            return GithubSignInStatus::Waiting {
-                interval: current.interval,
-            };
-        }
-        Ok(SignInPoll::SlowDown { interval }) => {
-            current.interval = interval.unwrap_or(current.interval + SLOW_DOWN);
             return GithubSignInStatus::Waiting {
                 interval: current.interval,
             };

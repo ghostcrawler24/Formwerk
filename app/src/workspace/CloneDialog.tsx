@@ -3,7 +3,13 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import type { GithubRepository, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialog, useLayoutContract } from "../layout/contract";
-import { useGithubAccount } from "./GithubAccount";
+import {
+  GithubSignInWait,
+  SIGN_IN_WITH_GITHUB,
+  useSignInStarter,
+  useGithubAccount,
+  type StartedSignIn,
+} from "./GithubAccount";
 import "./CloneDialog.css";
 
 /** The id of the dialog „Von GitHub öffnen“ with the layout contract, and of its action. */
@@ -35,7 +41,8 @@ export function useCloneAction(onOpened: (project: ProjectState) => void): void 
 /**
  * The dialog „Von GitHub öffnen“, registered as {@link CLONE_DIALOG}. Signed in at GitHub, it
  * lists the repositories of the account (#410) with a search field that filters them by name;
- * a click on one takes its address. The field „Adresse“ of
+ * a click on one takes its address. Signed out, {@link SIGN_IN_WITH_GITHUB} stands there
+ * instead (#420) and waits for the browser in place; signed in, the list follows. The field „Adresse“ of
  * the repository (a GitHub address or the path of a bare repository), „Ordner wählen…“ for the
  * new or empty folder the project is cloned into, and „Öffnen“, which is greyed out until
  * both are given. The core clones outside its lock, so the dialog says „Klonen läuft…“ and
@@ -61,6 +68,15 @@ export function CloneDialog({
   const addressId = useId();
   const folderId = useId();
   const account = useGithubAccount();
+  // The sign-in that waits for the browser (#420), in place of the list.
+  const [signingIn, setSigningIn] = useState<StartedSignIn | null>(null);
+
+  const startSignIn = useSignInStarter(setSigningIn);
+
+  async function signIn() {
+    setRefusal(null);
+    setRefusal(await startSignIn());
+  }
 
   async function chooseFolder() {
     const chosen = await backend.pickFolder("Neuen oder leeren Ordner für das Projekt wählen");
@@ -91,7 +107,17 @@ export function CloneDialog({
 
   return (
     <form className="dialog-form clone-form" onSubmit={(event) => void confirm(event)}>
-      {account === null || account === undefined ? null : (
+      {account === undefined ? null : account === null ? (
+        signingIn === null ? (
+          <div className="dialog-buttons">
+            <button type="button" className="btn" onClick={() => void signIn()}>
+              {SIGN_IN_WITH_GITHUB}
+            </button>
+          </div>
+        ) : (
+          <GithubSignInWait started={signingIn} onDone={() => setSigningIn(null)} />
+        )
+      ) : (
         <RepositoryChoice chosen={address} onChoose={setAddress} />
       )}
       <div className="field">
