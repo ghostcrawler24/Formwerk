@@ -350,9 +350,11 @@ function SidePanel({
     }
   }
   const active = chosen !== null && tabs.includes(chosen) ? chosen : tabs[0];
-  // A panel alone in its named tab needs no head: the tab names it already (#427).
+  // A panel alone in its named tab needs no head when the tab names it already (#427); the
+  // title of the merge differs from its tab and stays visible.
   const alone = (registration: Registration) =>
     registration.tab !== undefined &&
+    registration.tab === registration.title &&
     registrations.filter(({ tab }) => tab === registration.tab).length === 1;
   const section = (registration: Registration) => (
     <PanelSection
