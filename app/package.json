@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:macos": "tauri build --target aarch64-apple-darwin --bundles app -- --locked",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "e2e": "vitest run --config vitest.e2e.config.ts"
@@ -17,6 +18,7 @@
     "three": "0.186.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.12.6",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "16.3.3",
