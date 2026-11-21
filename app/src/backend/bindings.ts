@@ -1766,6 +1766,19 @@ async knownGithubIssues() : Promise<Result<GithubIssue[], ErrorMessage>> {
 }
 },
 /**
+ * The issues read last (`knownGithubIssues`) whose title, text or comments read so far
+ * mention the component `id` of the open model, also under an ID it had before a merge
+ * renumbered it (#413): number, title and whether it is open, open ones first.
+ */
+async componentIssues(id: string) : Promise<Result<ComponentIssue[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("component_issues", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * *Neu laden* in the tab *Issues* (#411): reads the issues of the project's repository on
  * GitHub, open and closed, newest first, each with its `title` and `body` cut into text and
  * references (`component` with the `current` ID in the model, `null` if it is not in it;
@@ -3072,6 +3085,22 @@ aiAccess?: AiAccess;
  * (door), `revealAreaInterior`, `revealAreaExterior`. Without any, none.
  */
 quantities?: Partial<{ [key in string]: number }> | null }
+/**
+ * An issue that mentions a component (#413), as its row „Issues“ shows it.
+ */
+export type ComponentIssue = { 
+/**
+ * Its number in the repository, `#12`.
+ */
+number: number; 
+/**
+ * Its title as written.
+ */
+title: string; 
+/**
+ * Whether it is open; else it is closed.
+ */
+open: boolean }
 /**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */

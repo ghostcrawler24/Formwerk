@@ -3,11 +3,13 @@
  * GitHub a test gives in order, the account, signing out and the pages opened in the browser,
  * the repositories of the account (#410): listing them, creating one and the page of a
  * repository on GitHub, and the issues of the repositories with their comments (#411), cut
- * into text and references as the core does, with the messages of the core word for word
- * (`github.rs` and `issues.rs` in the orchestrator, `HostError` in `remote-host`).
+ * into text and references as the core does, and the issues of a component (#413), with the
+ * messages of the core word for word (`github.rs` and `issues.rs` in the orchestrator,
+ * `HostError` in `remote-host`).
  */
 
 import type {
+  ComponentIssue,
   ErrorMessage,
   GithubAccount,
   GithubRepository,
@@ -344,6 +346,30 @@ export class MockGithub {
     this.#known = { address, issues: [...(this.#issues.get(address) ?? [])], comments: new Set() };
     const [issue] = this.knownIssues(address, ids);
     return { status: "ok", data: { ...issue, comments: null } };
+  }
+
+  /**
+   * The issues read last of the repository at `address` whose title, text or comments read so
+   * far mention the component `id` of `ids`, open ones first (#413). The mock knows no
+   * renumbering by a merge: only references under the ID of today count.
+   */
+  componentIssues(address: string | null, ids: ReadonlySet<string>, id: string): ComponentIssue[] {
+    const known = this.#known;
+    if (known === null || known.address !== address || !ids.has(id)) {
+      return [];
+    }
+    const mentions = (text: string) =>
+      issueTextParts(text, ids).some((part) => part.kind === "component" && part.current === id);
+    const issues = known.issues
+      .filter(
+        (issue) =>
+          mentions(issue.title) ||
+          mentions(issue.body ?? "") ||
+          (known.comments.has(issue.number) &&
+            (issue.comments ?? []).some((comment) => mentions(comment.body))),
+      )
+      .map((issue) => ({ number: issue.number, title: issue.title, open: issue.open ?? true }));
+    return [...issues.filter(({ open }) => open), ...issues.filter(({ open }) => !open)];
   }
 
   /** For tests: someone opens `issue` in the repository at `address` on GitHub. */

@@ -86,3 +86,29 @@
   align-items: center;
   border-bottom: 2px solid var(--accent);
 }
+
+/* Links after their label (#413), e.g. the issues of the selected component: plain text like a
+   link, a faded one (a closed issue) dimmed and struck through. */
+.infobox-links {
+  gap: 6px;
+}
+
+.infobox-link {
+  max-width: 220px;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.infobox-link:hover {
+  text-decoration: underline;
+}
+
+.infobox-link-faded {
+  color: var(--dim);
+  text-decoration: line-through;
+}

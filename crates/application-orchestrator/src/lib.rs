@@ -132,7 +132,8 @@ pub use github::{
     start_github_sign_in,
 };
 pub use issues::{
-    GithubIssue, GithubIssueComment, IssueTextPart, create_github_issue, github_issue_comments,
+    ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, create_github_issue,
+    github_issue_comments,
     github_issues,
 };
 pub use merge::{

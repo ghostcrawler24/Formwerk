@@ -8,6 +8,7 @@ import {
   type InfoboxCycleField,
   type InfoboxField,
   type InfoboxLengthField,
+  type InfoboxLinksField,
   type InfoboxOverride,
 } from "./contract";
 import { CommitInput } from "./CommitInput";
@@ -325,6 +326,35 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
 }
 
 /**
+ * Links side by side after their label, e.g. the issues of the selected component (#413): a
+ * group named by the label, a button per link; a faded one says its note in its name.
+ */
+function LinksField({ field }: { field: InfoboxLinksField }) {
+  return (
+    <div className="infobox-field infobox-links" role="group" aria-label={field.label}>
+      <span className="infobox-label" aria-hidden="true">
+        {field.label}
+      </span>
+      {field.links.map((link) => {
+        const name = link.note === undefined ? link.text : `${link.text} (${link.note})`;
+        return (
+          <button
+            key={link.key}
+            type="button"
+            className={link.faded === true ? "infobox-link infobox-link-faded" : "infobox-link"}
+            aria-label={name}
+            title={name}
+            onClick={() => field.onOpen(link.key)}
+          >
+            {link.text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * The view of each kind of infobox field; a new kind needs one here and its handling in
  * `infoboxKinds.ts`.
  */
@@ -334,4 +364,5 @@ const FIELD_VIEWS: {
   length: LengthField,
   cycle: CycleField,
   choice: ChoiceField,
+  links: LinksField,
 };

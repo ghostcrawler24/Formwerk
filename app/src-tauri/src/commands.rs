@@ -16,6 +16,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
+use application_orchestrator::ComponentIssue;
 use application_orchestrator::GithubIssue;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
@@ -1001,6 +1002,11 @@ backend_commands! {
     /// the comments read since, cut anew into text and references against the open model,
     /// without asking GitHub; none before.
     fn known_github_issues() -> Result<Vec<GithubIssue>, ErrorMessage> => known_github_issues();
+
+    /// The issues read last (`knownGithubIssues`) whose title, text or comments read so far
+    /// mention the component `id` of the open model, also under an ID it had before a merge
+    /// renumbered it (#413): number, title and whether it is open, open ones first.
+    fn component_issues(id: String) -> Result<Vec<ComponentIssue>, ErrorMessage> => component_issues(&id);
 
     use github_commands::github_issues;
     use github_commands::github_issue_comments;

@@ -25,6 +25,7 @@ import type {
   CompareScene,
   Note,
   ComponentEntry,
+  ComponentIssue,
   CornerMove,
   Criterion,
   ErrorMessage,
@@ -1755,6 +1756,12 @@ export class MockBackendClient implements BackendClient {
           componentIds(project),
         ),
       ),
+    );
+  }
+
+  componentIssues(id: string): Promise<Result<ComponentIssue[], ErrorMessage>> {
+    return this.#query((project) =>
+      this.#github.componentIssues(project.remote()?.address ?? null, componentIds(project), id),
     );
   }
 

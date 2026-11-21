@@ -14,12 +14,20 @@
 //! component (`<prefix>-<digits>` with the prefix of a Component Kind,
 //! `ComponentModule::id_prefix`) but the model has none: then it is „nicht im Modell“. Any
 //! other `#…` (`#storey-ground`) is plain text.
+//!
+//! An ID a merge renumbered after an issue or comment was written (#413) names the component
+//! under its new ID: the Provenance files of the merges (`provenance/merge/`) tell which, and
+//! the time each was written decides whether the merge came after it. A component shows the
+//! issues that name it so ([`Orchestrator::component_issues`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
+use std::slice;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use project_kernel::{ComponentKind, ProjectSnapshot, component_module};
+use project_kernel::{
+    ComponentKind, MergeLog, ProjectSnapshot, component_module, read_merge_logs, resolve_old_id,
+};
 use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
 use serde::Serialize;
 
@@ -70,6 +78,18 @@ pub enum IssueTextPart {
     Issue { number: u32 },
 }
 
+/// An issue that mentions a component (#413), as its row „Issues“ shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ComponentIssue {
+    /// Its number in the repository, `#12`.
+    pub number: u32,
+    /// Its title as written.
+    pub title: String,
+    /// Whether it is open; else it is closed.
+    pub open: bool,
+}
+
 /// The issues read last, of the repository at `address`, with the comments read since by the
 /// number of their issue.
 pub(crate) struct KnownIssues {
@@ -111,6 +131,45 @@ impl Orchestrator {
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    /// The issues read last ([`Orchestrator::known_github_issues`]) whose title, text or
+    /// comments read so far mention the component `id` of the open model, directly or under
+    /// an ID it had before a merge renumbered it; open ones first, else in the order of the
+    /// list. None for an ID the model does not have.
+    pub fn component_issues(&self, id: &str) -> Result<Vec<ComponentIssue>, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let address = self.remote()?.map(|remote| remote.address);
+        let Some(known) = self
+            .github
+            .issues
+            .as_ref()
+            .filter(|known| Some(&known.address) == address.as_ref())
+        else {
+            return Ok(Vec::new());
+        };
+        let model = Model::of(snapshot);
+        let named = Some(id.to_string());
+        let (open, closed): (Vec<_>, Vec<_>) = known
+            .issues
+            .iter()
+            .filter(|issue| {
+                let issue = github_issue(issue, known.comments.get(&issue.number), &model);
+                [&issue.title, &issue.body]
+                    .into_iter()
+                    .chain(issue.comments.iter().flatten().map(|comment| &comment.body))
+                    .flatten()
+                    .any(|part| {
+                        matches!(part, IssueTextPart::Component { current, .. } if *current == named)
+                    })
+            })
+            .map(|issue| ComponentIssue {
+                number: issue.number,
+                title: issue.title.clone(),
+                open: issue.open,
+            })
+            .partition(|issue| issue.open);
+        Ok(open.into_iter().chain(closed).collect())
     }
 }
 
@@ -249,6 +308,8 @@ impl IssuesStart {
 struct Model {
     /// The IDs of its components.
     components: BTreeSet<String>,
+    /// The merges recorded in it, by time, with the components each renumbered.
+    merges: Vec<MergeLog>,
 }
 
 impl Model {
@@ -259,14 +320,24 @@ impl Model {
                 .iter()
                 .map(|object| object.id().to_string())
                 .collect(),
+            merges: read_merge_logs(snapshot),
         }
     }
 
-    /// The component of the open model the reference `#id`, written at `_written_at`
-    /// (RFC 3339), names; `None` if the model has none. (An ID renumbered by a merge after
-    /// that time is to be found over the Provenance Log, #413.)
-    fn current(&self, id: &str, _written_at: &str) -> Option<String> {
-        self.components.contains(id).then(|| id.to_string())
+    /// The component of the open model the reference `#id`, written at `written_at`
+    /// (RFC 3339), names: `id` under the ID each merge since then gave it, one after the
+    /// other, on the branch it merged from ([`resolve_old_id`]); `None` if the model has none.
+    fn current(&self, id: &str, written_at: &str) -> Option<String> {
+        let id = self
+            .merges
+            .iter()
+            // Both times are RFC 3339 in UTC with whole seconds, as GitHub and the merge write
+            // them, so they sort as text.
+            .filter(|merge| written_at < merge.time())
+            .fold(id.to_string(), |id, merge| {
+                resolve_old_id(slice::from_ref(merge), &id, merge.source())
+            });
+        self.components.contains(&id).then_some(id)
     }
 }
 

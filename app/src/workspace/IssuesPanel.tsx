@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GithubIssue, IssueTextPart, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { useOpenIssueDialog } from "./IssueDialog";
+import { useIssuesInfobox } from "./IssuesInfobox";
 import { ReferenceLink } from "./References";
 import {
   useCurrentSelectionTarget,
@@ -36,6 +38,10 @@ const NOT_IN_MODEL = "Nicht im Modell";
  * against the model, without asking GitHub. „Neues Issue“ opens the dialog of #412 with the
  * selected components in its text; `created` counts the issues made with it (in the panel or
  * at a component), after each the list the core keeps is shown.
+ *
+ * While it is mounted, the infobox has the row „Issues“ of the selected component (#413,
+ * {@link useIssuesInfobox}); a click there shows the issue here: its tab chosen, the list of
+ * its state, the issue folded out and in view.
  */
 export function IssuesPanel({
   project,
@@ -58,6 +64,18 @@ export function IssuesPanel({
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   // The first state reads the list from GitHub, every later one the list the core keeps.
   const loaded = useRef(false);
+  const contract = useLayoutContract();
+  const list = useRef<HTMLUListElement>(null);
+  // The issue shown from the infobox, to bring into view once it is listed.
+  const [revealed, setRevealed] = useState<number | null>(null);
+  useIssuesInfobox(target, issues, showIssue);
+  useEffect(() => {
+    if (revealed !== null) {
+      list.current
+        ?.querySelector(`[data-issue="${revealed}"]`)
+        ?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [revealed, shown, issues]);
 
   async function load() {
     setLoading(true);
@@ -116,6 +134,20 @@ export function IssuesPanel({
     }
   }
 
+  /** Shows the issue `number` (#413): the tab, the list of its state, folded out. */
+  function showIssue(number: number) {
+    const issue = issues?.find((other) => other.number === number);
+    if (issue === undefined) {
+      return;
+    }
+    contract.showPanel(ISSUES_PANEL);
+    setShown(issue.open ? "open" : "closed");
+    setRevealed(number);
+    if (!expanded.has(number)) {
+      void toggle(issue);
+    }
+  }
+
   async function openOnGithub(issue: GithubIssue) {
     const result = await backend.openGithubPage(issue.url);
     if (result.status === "error") {
@@ -171,11 +203,11 @@ export function IssuesPanel({
           </p>
         ) : null
       ) : (
-        <ul className="issues-list" aria-label="Issues">
+        <ul ref={list} className="issues-list" aria-label="Issues">
           {listed.map((issue) => {
             const open = expanded.has(issue.number);
             return (
-              <li key={issue.number} className="issue">
+              <li key={issue.number} className="issue" data-issue={issue.number}>
                 <div className="issue-head">
                   <button
                     type="button"

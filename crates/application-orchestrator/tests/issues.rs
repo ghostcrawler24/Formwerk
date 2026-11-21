@@ -4,6 +4,9 @@
 //! open model (or one that is not in it), `#12` an issue. The calls run as free functions
 //! over the orchestrator's mutex and ask the host outside its lock (ADR 0008). The list
 //! stays in the orchestrator's memory, nothing of it in the project.
+//!
+//! At a component (#413) stand the issues that mention it, also under an ID a merge has
+//! renumbered since they were written: the Provenance file of the merge tells it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,14 +14,17 @@ use std::sync::{Arc, Mutex};
 
 use ai_provider::{ApiKey, MemorySecretStore, SecretStore};
 use application_orchestrator::{
-    GithubIssue, GithubIssueComment, IssueTextPart, Orchestrator, github_issue_comments,
-    github_issues,
+    ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, MergeAnswer, Orchestrator,
+    github_issue_comments, github_issues,
 };
 use git2::Repository;
 use remote_host::{FakeRemoteHost, HostAccount, HostComment, HostIssue};
 
 mod support;
-use support::{ProjectFixture, UserDataFolder, assert_accepted, set_test_author, wall_from};
+use support::{
+    ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
+    set_test_author, wall_from,
+};
 
 /// The token GitHub hands out in these tests.
 const TOKEN: &str = "gho_test-token";
@@ -174,12 +180,145 @@ fn only_a_remote_on_github_has_issues_and_only_signed_in_they_are_read() {
     );
 }
 
+#[test]
+fn an_issue_stands_at_each_component_its_text_or_a_comment_mentions_open_ones_first() {
+    let user_data = UserDataFolder::new();
+    let moved = HostIssue {
+        number: 15,
+        title: "Fenster an #wall-001 versetzt".to_string(),
+        open: false,
+        created_at: "2026-11-20T10:00:00Z".to_string(),
+        ..wall_too_thin()
+    };
+    let host = FakeRemoteHost::new()
+        .with_issues(REPOSITORY, [moved, wall_too_thin(), roof()])
+        .with_comments(
+            REPOSITORY,
+            12,
+            [HostComment {
+                author: "octocat".to_string(),
+                body: "Auch über #wall-001.".to_string(),
+                created_at: "2026-11-03T09:00:00Z".to_string(),
+            }],
+        );
+    let orchestrator = signed_in(&user_data, host);
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    let before = orchestrator.lock().unwrap().component_issues("wall-001");
+
+    github_issues(&orchestrator).unwrap();
+    let read = orchestrator.lock().unwrap().component_issues("wall-001");
+    github_issue_comments(&orchestrator, 12).unwrap();
+    let with_comments = orchestrator.lock().unwrap().component_issues("wall-001");
+
+    assert_eq!(before, Ok(Vec::new()));
+    assert_eq!(
+        read,
+        Ok(vec![
+            component_issue(13, "#wall-001 zu dünn", true),
+            component_issue(15, "Fenster an #wall-001 versetzt", false),
+        ])
+    );
+    assert_eq!(
+        with_comments,
+        Ok(vec![
+            component_issue(13, "#wall-001 zu dünn", true),
+            component_issue(15, "Fenster an #wall-001 versetzt", false),
+            component_issue(12, "Dach dämmen", false),
+        ])
+    );
+    assert_eq!(
+        orchestrator.lock().unwrap().component_issues("wall-009"),
+        Ok(Vec::new())
+    );
+}
+
+#[test]
+fn after_a_merge_that_renumbered_a_wall_an_older_issue_names_it_by_its_new_id() {
+    let user_data = UserDataFolder::new();
+    let older = HostIssue {
+        number: 20,
+        title: "#wall-003 zu dünn".to_string(),
+        body: String::new(),
+        created_at: "2000-01-01T00:00:00Z".to_string(),
+        ..wall_too_thin()
+    };
+    let newer = HostIssue {
+        number: 21,
+        title: "#wall-003 im Garten".to_string(),
+        body: String::new(),
+        created_at: "2999-01-01T00:00:00Z".to_string(),
+        ..wall_too_thin()
+    };
+    let host = FakeRemoteHost::new()
+        .with_issues(REPOSITORY, [newer, older])
+        .with_comments(
+            REPOSITORY,
+            20,
+            [HostComment {
+                author: "baumeister".to_string(),
+                body: "Erledigt mit #wall-003.".to_string(),
+                created_at: "2999-01-02T00:00:00Z".to_string(),
+            }],
+        );
+    let orchestrator = signed_in(&user_data, host);
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    // Both branches create a wall-003; the merge gives the one of `variante` the ID wall-004.
+    {
+        let mut orchestrator = orchestrator.lock().unwrap();
+        create_wall(&mut orchestrator, [0.0, 2.0], [4.0, 2.0]);
+        orchestrator.model_commit("Zwei Wände", "").unwrap();
+        orchestrator.create_branch("variante").unwrap();
+        create_wall(&mut orchestrator, [0.0, 4.0], [4.0, 4.0]);
+        orchestrator.model_commit("Nordwand", "").unwrap();
+        orchestrator.switch_branch("main", None).unwrap();
+        create_wall(&mut orchestrator, [0.0, 8.0], [4.0, 8.0]);
+        orchestrator.model_commit("Gartenwand", "").unwrap();
+        orchestrator.merge_start("variante").unwrap();
+        orchestrator.merge_keep_all().unwrap();
+        orchestrator
+            .merge_answer("new:wall-004", MergeAnswer::Take)
+            .unwrap();
+        orchestrator.merge_take_all_without_conflict().unwrap();
+        orchestrator.merge_finish().unwrap();
+    }
+
+    let issues = github_issues(&orchestrator).unwrap();
+    let comments = github_issue_comments(&orchestrator, 20).unwrap();
+
+    assert_eq!(
+        issues
+            .iter()
+            .map(|issue| &issue.title[0])
+            .collect::<Vec<_>>(),
+        [
+            &renamed("wall-003", "wall-003"),
+            &renamed("wall-003", "wall-004"),
+        ]
+    );
+    assert_eq!(comments[0].body[1], renamed("wall-003", "wall-003"));
+    let locked = orchestrator.lock().unwrap();
+    assert_eq!(
+        locked.component_issues("wall-004"),
+        Ok(vec![component_issue(20, "#wall-003 zu dünn", true)])
+    );
+    assert_eq!(
+        locked.component_issues("wall-003"),
+        Ok(vec![
+            component_issue(21, "#wall-003 im Garten", true),
+            component_issue(20, "#wall-003 zu dünn", true),
+        ])
+    );
+}
+
 /// An orchestrator with the host `host` serving GitHub and a keychain in memory, which is
 /// returned as well.
 fn with_host(
     user_data: &UserDataFolder,
     host: FakeRemoteHost,
 ) -> (Mutex<Orchestrator>, Arc<MemorySecretStore>) {
+    hide_machine_git_configuration();
     let store = Arc::new(MemorySecretStore::new());
     let mut orchestrator = support::orchestrator(user_data);
     orchestrator.set_secret_store(store.clone());
@@ -202,15 +341,15 @@ fn project_with_a_wall(orchestrator: &Mutex<Orchestrator>, folder: &ProjectFixtu
     let mut orchestrator = orchestrator.lock().unwrap();
     orchestrator.create_project(folder.path()).unwrap();
     set_test_author(folder.path());
-    assert_accepted(
-        &orchestrator
-            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
-            .unwrap(),
-    );
+    create_wall(&mut orchestrator, [0.0, 0.0], [4.0, 0.0]);
     Repository::open(folder.path())
         .unwrap()
         .remote("origin", address)
         .unwrap();
+}
+
+fn create_wall(orchestrator: &mut Orchestrator, start: [f64; 2], end: [f64; 2]) {
+    assert_accepted(&orchestrator.create_wall(&wall_from(start, end)).unwrap());
 }
 
 /// The issue „#wall-001 zu dünn“, with references of every kind in its text.
@@ -261,6 +400,22 @@ fn component(id: &str, in_model: bool) -> IssueTextPart {
     IssueTextPart::Component {
         id: id.to_string(),
         current: in_model.then(|| id.to_string()),
+    }
+}
+
+/// A reference to the component `id` as written, `current` the ID it has in the open model.
+fn renamed(id: &str, current: &str) -> IssueTextPart {
+    IssueTextPart::Component {
+        id: id.to_string(),
+        current: Some(current.to_string()),
+    }
+}
+
+fn component_issue(number: u32, title: &str, open: bool) -> ComponentIssue {
+    ComponentIssue {
+        number,
+        title: title.to_string(),
+        open,
     }
 }
 

@@ -88,6 +88,16 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
       }),
     }),
   },
+  links: {
+    shown: (field) => ({ kind: field.kind, id: field.id, label: field.label, links: field.links }),
+    live: (field, latest) => ({
+      ...field,
+      onOpen: (key) => {
+        const found = latest();
+        return found?.kind === "links" ? found.onOpen(key) : undefined;
+      },
+    }),
+  },
 };
 
 /**

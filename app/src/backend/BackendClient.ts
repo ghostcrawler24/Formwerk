@@ -89,6 +89,7 @@ export type { ProjectRemote, PullOutcome, RemotePage } from "./bindings";
 export type { GithubAccount, GithubSignIn, GithubSignInStatus } from "./bindings";
 export type { GithubRepository } from "./bindings";
 export type { GithubIssue, GithubIssueComment, IssueTextPart } from "./bindings";
+export type { ComponentIssue } from "./bindings";
 export type {
   MergeAnswer,
   MergeAppliedFix,
