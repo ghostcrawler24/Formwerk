@@ -246,3 +246,30 @@ describe("no dialog and no popup scrolls sideways (#400)", () => {
     expect(without).toEqual([]);
   });
 });
+
+describe("every commit of the history is equally high (#425)", () => {
+  /** What the rule for exactly `selector` in the stylesheet of the panel *Git* declares. */
+  function declared(selector: string, property: string): string | undefined {
+    const rules = rulesOf(readFileSync(path.join(SRC, "workspace/GitPanel.css"), "utf8"));
+    return rules.find((rule) => rule.selectors.includes(selector) && property in rule.declarations)
+      ?.declarations[property];
+  }
+  const px = (value: string | undefined) => Number(value?.match(/^(\d+)px$/)?.[1]);
+
+  it("gives its two lines fixed heights that, with the padding, fill the row exactly", () => {
+    // The row grows only with the details a click on the title unfolds below the lines.
+    const [top, , bottom = top] = (declared(".git-commit-text", "padding") ?? "").split(" ");
+    const lines =
+      px(declared(".git-commit-line", "height")) + px(declared(".git-commit-meta", "height"));
+    expect(lines + px(top) + px(bottom)).toBe(px(declared(".git-commit-row", "min-height")));
+  });
+
+  it("lets the title, the line below it and the branch names end with „…“ rather than wrap", () => {
+    for (const selector of [".git-commit-head", ".git-commit-meta", ".git-branch-tag"]) {
+      expect(declared(selector, "white-space"), selector).toBe("nowrap");
+      expect(declared(selector, "text-overflow"), selector).toBe("ellipsis");
+      expect(declared(selector, "overflow"), selector).toBe("hidden");
+    }
+    expect(declared(".git-branch-tags", "flex-wrap") ?? "nowrap").toBe("nowrap");
+  });
+});

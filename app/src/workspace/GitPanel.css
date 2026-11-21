@@ -396,7 +396,9 @@
 }
 
 /* A commit is two lines of the same height (#425): the title with the branch names beside
-   it, below it author and time. Nothing wraps; what does not fit ends with „…“. */
+   it, below it author and time. Nothing wraps; what does not fit ends with „…“. The fixed
+   heights of the two lines and the padding make the 40 px of the row; only the details a
+   click on the title unfolds make it higher. */
 .git-commit-text {
   display: flex;
   flex: 1 1 auto;
@@ -409,6 +411,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
   min-width: 0;
   height: 18px;
 }
@@ -471,7 +474,9 @@
 }
 
 .git-commit-meta {
+  flex: none;
   overflow: hidden;
+  height: 14px;
   font-size: 11px;
   line-height: 14px;
   text-overflow: ellipsis;
