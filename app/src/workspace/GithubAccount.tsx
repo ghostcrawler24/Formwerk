@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GithubAccount, GithubSignIn } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useDialogFor } from "../layout/contract";
+import { useDialogFor, useOpenDialog } from "../layout/contract";
 import "./GithubAccount.css";
 
 /** The id of the dialog „Bei GitHub anmelden“ (#409) with the layout contract. */
 export const GITHUB_SIGN_IN_DIALOG = "github-sign-in";
+
+/** The core's message when GitHub no longer takes the token (HTTP 401, Story 7). */
+export const ACCESS_EXPIRED = "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.";
 
 /** Who hears of a sign-in or sign-out (#410), see {@link useGithubAccount}. */
 const accountListeners = new Set<() => void>();
@@ -56,6 +59,45 @@ export function useGithubSignInDialog(onDone: () => void): (signIn: GithubSignIn
     title: "Bei GitHub anmelden",
     component: (signIn) => <GithubSignInDialog signIn={signIn} onDone={onDone} />,
   });
+}
+
+/**
+ * „Bei GitHub anmelden“ outside *Konten* (#410, Story 7): the function returned asks the core
+ * to start the sign-in and opens its dialog ({@link GITHUB_SIGN_IN_DIALOG}) with the code;
+ * it returns the core's message if the sign-in did not start, `null` otherwise.
+ */
+export function useStartGithubSignIn(): () => Promise<string | null> {
+  const backend = useBackend();
+  const openSignIn = useOpenDialog<GithubSignIn>(GITHUB_SIGN_IN_DIALOG);
+  return async () => {
+    const answer = await backend.startGithubSignIn();
+    if (answer.status === "error") {
+      return answer.error.message;
+    }
+    openSignIn(answer.data);
+    return null;
+  };
+}
+
+/**
+ * „Bei GitHub anmelden“ beside a `refusal` of the core in the panel *Git* or the tab *Issues*
+ * when GitHub no longer takes the token ({@link ACCESS_EXPIRED}, Story 7); for any other
+ * refusal nothing. A click goes to `onSignIn`, which starts the sign-in.
+ */
+export function SignInAgain({
+  refusal,
+  className,
+  onSignIn,
+}: {
+  refusal: string | null;
+  className: string;
+  onSignIn: () => void;
+}) {
+  return refusal === ACCESS_EXPIRED ? (
+    <button type="button" className={`btn ${className}`} onClick={onSignIn}>
+      Bei GitHub anmelden
+    </button>
+  ) : null;
 }
 
 /**

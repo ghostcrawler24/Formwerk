@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import type { MockGithubState } from "../src/backend/mock/Github";
+import { gitPanel } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -11,7 +12,9 @@ import { findToolButton } from "./shellButtons";
  * den Dialog des Device Flow mit dem Code, *Code kopieren und GitHub öffnen* und *Abbrechen*;
  * nach der Bestätigung auf GitHub steht in *Konten* „Angemeldet als <login>“, *Abmelden* löscht
  * den Zugang. Abgelehnt, abgelaufen oder ohne Client-ID gibt es eine Meldung; nach `slow_down`
- * fragt die UI erst nach dem längeren Abstand wieder.
+ * fragt die UI erst nach dem längeren Abstand wieder. Nimmt GitHub den Zugang bei Push, Fetch,
+ * Pull oder im Tab *Issues* nicht mehr (401, Story 7), steht neben der Meldung *Bei GitHub
+ * anmelden*, das den Device Flow startet.
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -172,4 +175,51 @@ test("without the Client-ID in the build, Anmelden says the sign-in is not set u
     "Die Anmeldung bei GitHub ist in dieser Version von Formwerk nicht eingerichtet.",
   );
   expect(screen.getByRole("dialog", { name: "Konten" })).toBeInTheDocument();
+});
+
+/** Connects Musterhaus with its repository on GitHub in the panel Git, signed in. */
+async function connectOnGithub(backend: MockBackendClient): Promise<void> {
+  await openProject(backend);
+  const section = await within(gitPanel()).findByRole("region", { name: "Mit Remote verbinden" });
+  fireEvent.change(within(section).getByRole("textbox", { name: "Adresse" }), {
+    target: { value: "https://github.com/octocat/musterhaus.git" },
+  });
+  fireEvent.click(within(section).getByRole("button", { name: "Verbinden" }));
+  await within(gitPanel()).findByText("octocat/musterhaus");
+}
+
+test("a token GitHub refuses on Push offers Bei GitHub anmelden beside the message", async () => {
+  const backend = musterhausBackend({ signedIn: true, interval: 60 });
+  await connectOnGithub(backend);
+  backend.expireGithubToken();
+
+  fireEvent.click(within(gitPanel()).getByRole("button", { name: "Push" }));
+
+  expect(await within(gitPanel()).findByRole("alert")).toHaveTextContent(
+    "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.",
+  );
+  fireEvent.click(within(gitPanel()).getByRole("button", { name: "Bei GitHub anmelden" }));
+  const dialog = await screen.findByRole("dialog", { name: "Bei GitHub anmelden" });
+  expect(within(dialog).getByText("WDJB-MJHT")).toBeInTheDocument();
+});
+
+test("a token GitHub refuses in the tab Issues offers Bei GitHub anmelden there as well", async () => {
+  const backend = musterhausBackend({
+    signedIn: true,
+    interval: 60,
+    issues: { "https://github.com/octocat/musterhaus.git": [{ number: 1, title: "Dach" }] },
+  });
+  await connectOnGithub(backend);
+  fireEvent.click(await screen.findByRole("tab", { name: "Issues" }));
+  const panel = screen.getByRole("region", { name: "Issues" });
+  await within(panel).findByRole("list", { name: "Issues" });
+  backend.expireGithubToken();
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Neu laden" }));
+
+  expect(await within(panel).findByRole("alert")).toHaveTextContent(
+    "Dein Zugang zu GitHub ist abgelaufen. Melde dich neu an.",
+  );
+  fireEvent.click(within(panel).getByRole("button", { name: "Bei GitHub anmelden" }));
+  expect(await screen.findByRole("dialog", { name: "Bei GitHub anmelden" })).toBeInTheDocument();
 });

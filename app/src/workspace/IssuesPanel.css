@@ -48,6 +48,12 @@
   color: var(--danger);
 }
 
+/* „Bei GitHub anmelden“ under a refusal when the access expired (Story 7). */
+.issues-sign-in-again {
+  margin: 0 12px 12px;
+  align-self: flex-start;
+}
+
 .issues-list {
   flex: 1 1 auto;
   min-height: 0;

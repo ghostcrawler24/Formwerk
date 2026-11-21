@@ -384,6 +384,19 @@ export class MockGithub {
     return [...issues.filter(({ open }) => open), ...issues.filter(({ open }) => !open)];
   }
 
+  /**
+   * Why Push, Fetch, Pull, cloning or connecting cannot go to the Remote at `address`: on
+   * GitHub, signed in with a token GitHub no longer takes (HTTP 401, Story 7); `null` else.
+   */
+  remoteRefusal(address: string | null): string | null {
+    return this.onGithub(address) && this.#signedIn && this.#tokenExpired ? ACCESS_EXPIRED : null;
+  }
+
+  /** For tests (Story 7): GitHub no longer takes the token of the account, e.g. withdrawn. */
+  expireToken(): void {
+    this.#tokenExpired = true;
+  }
+
   /** For tests: someone opens `issue` in the repository at `address` on GitHub. */
   openIssue(address: string, issue: MockGithubIssue): void {
     this.#issues.set(address, [issue, ...(this.#issues.get(address) ?? [])]);

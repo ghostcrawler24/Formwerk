@@ -9,7 +9,6 @@ import {
 
 import type {
   ErrorMessage,
-  GithubSignIn,
   MergeState,
   ModelBranch,
   ProjectRemote,
@@ -18,13 +17,13 @@ import type {
   SwitchChoice,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
+import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { useStoredSize } from "../layout/storedSize";
 import { SymbolButton } from "../layout/SymbolButton";
 import { GitBranches, NEW_BRANCH_DIALOG, SwitchChangesDialog } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
 import { GitRemote } from "./GitRemote";
-import { GITHUB_SIGN_IN_DIALOG } from "./GithubAccount";
+import { SignInAgain, useStartGithubSignIn } from "./GithubAccount";
 import { GitWorkingChanges } from "./GitWorkingChanges";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 import type { SelectionTargets } from "./SelectionTarget";
@@ -90,7 +89,8 @@ type Exchange = keyof typeof EXCHANGES;
  * Remote. Connecting, Fetch and Push go to the Remote outside the lock of the core, so the
  * user goes on drawing; meanwhile both icons are greyed out, the one running turns, and a
  * line says what runs. Afterwards every part loads anew (↑/↓ at the branch button,
- * `origin/<Branch>` in the history); a refusal of the core stands under the head instead.
+ * `origin/<Branch>` in the history); a refusal of the core stands under the head instead,
+ * with „Bei GitHub anmelden“ beside it when GitHub no longer takes the token (Story 7).
  *
  * Between them, „Pull“ (#406) brings the commits of the Upstream into the current branch:
  * without commits of its own the branch fast-forwards, and the new state goes to `onChanged`
@@ -159,17 +159,15 @@ export function GitPanel({
     }
   }
 
-  const openSignIn = useOpenDialog<GithubSignIn>(GITHUB_SIGN_IN_DIALOG);
+  const startSignIn = useStartGithubSignIn();
 
-  /** „Bei GitHub anmelden“ (#410): the core starts the sign-in, its dialog shows the code. */
+  /**
+   * „Bei GitHub anmelden“ (#410, after an expired access too, Story 7): the core starts the
+   * sign-in, its dialog shows the code.
+   */
   async function signIn() {
     setRefusal(null);
-    const answer = await backend.startGithubSignIn();
-    if (answer.status === "ok") {
-      openSignIn(answer.data);
-    } else {
-      setRefusal(answer.error.message);
-    }
+    setRefusal(await startSignIn());
   }
 
   const openModelCommit = useOpenModelCommit();
@@ -329,6 +327,7 @@ export function GitPanel({
             {refusal}
           </p>
         )}
+        <SignInAgain refusal={refusal} className="git-sign-in-again" onSignIn={() => void signIn()} />
         <div className="git-section-body" hidden={!historyOpen} style={{ height }}>
           <GitHistory project={project} onChanged={onChanged} onCompare={onCompare} />
         </div>

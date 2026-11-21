@@ -889,6 +889,10 @@ export class MockBackendClient implements BackendClient {
     if (contents !== undefined && ("project" in contents || contents.files.length > 0)) {
       return error(folderNotEmpty(folder));
     }
+    const expired = this.#github.remoteRefusal(address.trim());
+    if (expired !== null) {
+      return error(expired);
+    }
     const repository = this.#remotes.get(address.trim());
     if (repository === undefined) {
       return error(REMOTE_UNREACHABLE);
@@ -928,6 +932,10 @@ export class MockBackendClient implements BackendClient {
       if (this.#offline) {
         return failure(REMOTE_UNREACHABLE);
       }
+      const expired = this.#github.remoteRefusal(address.trim());
+      if (expired !== null) {
+        return failure(expired);
+      }
       const repository = this.#remotes.get(address.trim()) ?? emptyRemote<MockCommit>();
       const branches = project.connectRemote(address.trim(), repository);
       if (typeof branches === "string") {
@@ -940,12 +948,24 @@ export class MockBackendClient implements BackendClient {
 
   /** Fetch (#405), see {@link MockProject.fetch}. */
   fetchRemote(): Promise<Result<ModelBranch[], ErrorMessage>> {
-    return this.#query((project) => orFailure(this.#offline ? REMOTE_UNREACHABLE : project.fetch()));
+    return this.#query((project) =>
+      orFailure(this.#remoteRefusal(project) ?? project.fetch()),
+    );
   }
 
   /** Push (#405), see {@link MockProject.push}. */
   pushRemote(): Promise<Result<ModelBranch[], ErrorMessage>> {
-    return this.#query((project) => orFailure(this.#offline ? REMOTE_UNREACHABLE : project.push()));
+    return this.#query((project) => orFailure(this.#remoteRefusal(project) ?? project.push()));
+  }
+
+  /**
+   * Why the Remote of `project` cannot be reached now: without network, or on GitHub with a
+   * token GitHub no longer takes (Story 7); `null` if it can.
+   */
+  #remoteRefusal(project: MockProject): string | null {
+    return this.#offline
+      ? REMOTE_UNREACHABLE
+      : this.#github.remoteRefusal(project.remote()?.address ?? null);
   }
 
   /**
@@ -969,8 +989,9 @@ export class MockBackendClient implements BackendClient {
           }
         }
       }
-      if (this.#offline && !project.hasWorkingChanges()) {
-        return failure(REMOTE_UNREACHABLE);
+      const unreachable = this.#remoteRefusal(project);
+      if (unreachable !== null && !project.hasWorkingChanges()) {
+        return failure(unreachable);
       }
       const pulled = project.pull();
       if (typeof pulled === "string") {
@@ -1780,6 +1801,11 @@ export class MockBackendClient implements BackendClient {
       return created;
     }
     return this.connectRemote(created.data.address);
+  }
+
+  /** For tests (Story 7): GitHub no longer takes the token of the account. */
+  expireGithubToken(): void {
+    this.#github.expireToken();
   }
 
   /** For tests (#409): the pages of GitHub opened in the browser so far. */
