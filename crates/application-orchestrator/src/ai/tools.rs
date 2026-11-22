@@ -61,8 +61,8 @@ fn reading_tools() -> Vec<AiTool> {
         AiTool {
             name: OVERVIEW.to_string(),
             description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
-                          Typ, Name, Beschreibung, Host-Baum und Kennwerten (alle Parameter: \
-                          read_component)."
+                          Typ, Name, Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
+                          (findings; alle Parameter: read_component)."
                 .to_string(),
             input_schema: json!({
                 "type": "object",
@@ -210,7 +210,12 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
     let outcome = match call.name.as_str() {
         OVERVIEW => orchestrator
             .current_project()
-            .map(|project| (overview(&project.snapshot), "Übersicht gelesen".to_string()))
+            .map(|project| {
+                (
+                    overview(&project.snapshot, &project.report),
+                    "Übersicht gelesen".to_string(),
+                )
+            })
             .map_err(|error| error.to_string()),
         READ_COMPONENT => read_component(orchestrator, &call.arguments),
         SELECT_BY_CRITERIA => {

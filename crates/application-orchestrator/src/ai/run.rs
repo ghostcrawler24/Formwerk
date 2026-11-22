@@ -145,7 +145,7 @@ fn run_order(
                 }),
             store: orchestrator.ai.secret_store(),
             fetcher: orchestrator.page_fetcher(),
-            system: system_text(&open.snapshot, order.mode, &offered)
+            system: system_text(&open.snapshot, &open.report, order.mode, &offered)
                 + &references::details(&orchestrator, &order.text),
             project: orchestrator.ai.project,
             offered,

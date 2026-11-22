@@ -224,3 +224,124 @@ fn the_tool_overview_gives_the_same_overview() {
     assert!(result.contains("keyValues"), "{result}");
     assert!(system.contains("Südwand mit Putz"), "{system}");
 }
+
+/// The overview of the project `valid-wall-hosted-opening` as the tool `overview` gives it,
+/// after `change` on the project folder.
+fn overview_after(change: impl FnOnce(&ProjectFixture)) -> serde_json::Value {
+    let user_data = UserDataFolder::new();
+    let provider = Arc::new(
+        ScriptedProvider::from_json(
+            r#"[
+                { "toolCalls": [{ "name": "overview", "arguments": {} }] },
+                { "text": "Ok." }
+            ]"#,
+        )
+        .unwrap(),
+    );
+    let project = support::fixture_project("valid-wall-hosted-opening");
+    change(&project);
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let orchestrator = Mutex::new(orchestrator);
+
+    run_ai_order(&orchestrator, &ask("Übersicht?"), &AiCancel::new());
+
+    let requests = provider.requests();
+    let AiMessage::ToolResults { results } = requests[1].messages.last().unwrap() else {
+        panic!("the last message should hold tool results");
+    };
+    serde_json::from_str(&results[0].content).unwrap()
+}
+
+fn find<'a>(overview: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+    let wall = &overview["components"][0];
+    std::iter::once(wall)
+        .chain(wall["subblocks"].as_array().unwrap())
+        .find(|component| component["id"] == id)
+        .unwrap_or_else(|| panic!("no {id} in {overview}"))
+}
+
+#[test]
+fn the_overview_names_the_findings_of_the_panel_check_on_the_component_with_them() {
+    let overview = overview_after(|project| {
+        // A door narrower than the minimum clear width: a warning with a code.
+        let door =
+            std::fs::read_to_string(project.path().join("objects/wall-001/door-001.json")).unwrap();
+        project.write(
+            "objects/wall-001/door-001.json",
+            door.replacen("\"width\": 0.9", "\"width\": 0.7", 1),
+        );
+        // A second window on the first one: an error on both.
+        let window =
+            std::fs::read_to_string(project.path().join("objects/wall-001/window-001.json"))
+                .unwrap();
+        project.write(
+            "objects/wall-001/window-002.json",
+            window.replace("window-001", "window-002"),
+        );
+    });
+
+    let door = &find(&overview, "door-001")["findings"];
+    assert_eq!(door[0]["severity"], "warning", "{overview}");
+    assert_eq!(door[0]["code"], "narrowDoor", "{overview}");
+    assert!(
+        !door[0]["message"].as_str().unwrap().is_empty(),
+        "{overview}"
+    );
+    let window = &find(&overview, "window-002")["findings"];
+    assert_eq!(window[0]["severity"], "error", "{overview}");
+    assert_eq!(window[0]["code"], "openingsOverlap", "{overview}");
+    assert!(
+        !window[0]["message"].as_str().unwrap().is_empty(),
+        "{overview}"
+    );
+    assert!(
+        find(&overview, "wall-001").get("findings").is_none(),
+        "{overview}"
+    );
+}
+
+#[test]
+fn the_overview_has_no_findings_field_on_components_without_a_message() {
+    let overview = overview_after(|project| {
+        // The door of the fixture is just below the minimum clear width; a wider one is fine.
+        let door =
+            std::fs::read_to_string(project.path().join("objects/wall-001/door-001.json")).unwrap();
+        project.write(
+            "objects/wall-001/door-001.json",
+            door.replacen("\"width\": 0.9", "\"width\": 1.0", 1),
+        );
+    });
+
+    assert!(
+        find(&overview, "door-001").get("findings").is_none(),
+        "{overview}"
+    );
+    assert!(
+        find(&overview, "window-001").get("findings").is_none(),
+        "{overview}"
+    );
+}
+
+#[test]
+fn the_tool_and_the_system_text_name_the_findings() {
+    let user_data = UserDataFolder::new();
+    let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }]"#).unwrap());
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    run_ai_order(&orchestrator, &ask("Übersicht?"), &AiCancel::new());
+
+    let request = &provider.requests()[0];
+    assert!(request.system.contains("findings"), "{}", request.system);
+    let tool = request
+        .tools
+        .iter()
+        .find(|tool| tool.name == "overview")
+        .unwrap();
+    assert!(
+        tool.description.contains("findings"),
+        "{}",
+        tool.description
+    );
+}
