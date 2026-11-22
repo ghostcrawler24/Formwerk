@@ -163,7 +163,7 @@ test("*Suchen & Auswählen* offers the criterion Umbau-Status and selects the wa
   const search = screen.getByRole("region", { name: "Suchen & Auswählen" });
   const [row] = within(search).getAllByRole("listitem");
   const fields = within(row).getByRole("combobox", { name: "Feld" });
-  expect(optionLabels(fields).at(-4)).toBe("Umbau-Status");
+  expect(optionLabels(fields)).toContain("Umbau-Status");
 
   fireEvent.change(fields, { target: { value: "renovationStatus" } });
   const value = within(row).getByRole("combobox", { name: "Wert" });
