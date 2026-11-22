@@ -12,8 +12,8 @@ use serde_json::Value;
 
 use super::schema::json_schema;
 use crate::{
-    CornerMove, NewWall, NewWindow, ObjectTransform, ParameterSetting, StoreyEntry, WallAdjust,
-    WallChain, WallCurve, WallSplit, WallTrim,
+    CornerMove, NewSlab, NewWall, NewWindow, ObjectTransform, ParameterSetting, SlabFromWalls,
+    StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -134,6 +134,20 @@ pub enum ProposedChange {
     /// outside its bounds, or the window overlaps another opening of the wall or breaks
     /// another rule of the window.
     CreateWindow(NewWindow),
+    /// „Decke anlegen“: a new slab on `baseStorey` with the outline `outline`. Parameters by
+    /// the keys of the slab's parameter list (read_component shows them), e.g. thickness or
+    /// assemblyRef, referenceSide, baseOffset, layerRef; a Layer or Assembly the project lacks
+    /// falls back as in the UI. Blocked when the Storey is unknown or the slab breaks a rule
+    /// of the slab, e.g. an outline that crosses itself, of fewer than three points or
+    /// without area, or a thickness not greater than zero.
+    CreateSlab(NewSlab),
+    /// „Decke aus Wänden“ (Zauberstab): a new slab on the area round `point` that the walls
+    /// of `baseStorey` enclose, its outline along their inside, axes or outside (`edge`);
+    /// with `slabId` the area is cut out of that slab instead („Aussparung aus Wänden“).
+    /// Parameters as with createSlab, falling back the same. Blocked when the Storey is
+    /// unknown, the point lies in a wall or in no area the walls enclose, or the slab breaks
+    /// a rule of the slab.
+    CreateSlabFromWalls(SlabFromWalls),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -230,6 +244,10 @@ impl ProposedChange {
             }
             Self::CreateWindow(window) => {
                 ProjectChange::CreateWindow(window.for_kernel(snapshot).0)
+            }
+            Self::CreateSlab(slab) => ProjectChange::CreateSlab(slab.for_kernel(snapshot).0),
+            Self::CreateSlabFromWalls(wand) => {
+                ProjectChange::CreateSlabFromWalls(wand.for_kernel(snapshot).0)
             }
         }
     }

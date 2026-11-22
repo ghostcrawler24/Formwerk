@@ -5,18 +5,15 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::ProjectSnapshot;
-use crate::cad_attributes::CadAttributeKind;
 use crate::component::shape::{
     aabb_from_points, normalized_vector, offset_point, plan_point, round_length, round_quantity,
 };
-use crate::component::thickness::object_thickness;
+use crate::component::thickness::{object_thickness, thickness_or_assembly};
 use crate::connection::{WallEnd, wall_connections};
-use crate::derivation::{
-    WallLayer, cad_attribute, faces_across_axis, total_thickness, wall_layers,
-};
+use crate::derivation::{WallLayer, faces_across_axis, total_thickness, wall_layers};
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::{
-    lean_across_axis, number_field, resolved_wall_height, wall_arc_angle, wall_axis, wall_axis_arc,
+    lean_across_axis, resolved_wall_height, wall_arc_angle, wall_axis, wall_axis_arc,
     wall_axis_length, wall_inclination, wall_reference_side,
 };
 use crate::polygon::{Vertex, reversed, signed_area};
@@ -147,19 +144,8 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
             values.push(("arcAngle", json!(angle)));
         }
     }
+    values.extend(thickness_or_assembly(snapshot, json));
     let parameters = json.get("parameters");
-    if let Some(thickness) = parameters.and_then(|parameters| number_field(parameters, "thickness"))
-    {
-        values.push(("thickness", json!(round_length(thickness))));
-    } else if let Some(assembly) = parameters
-        .and_then(|parameters| string_field(parameters, "assemblyRef"))
-        .and_then(|id| cad_attribute(snapshot, CadAttributeKind::Assembly, id))
-    {
-        values.push((
-            "assembly",
-            json!({ "id": assembly.id(), "name": assembly.name() }),
-        ));
-    }
     values.push((
         "referenceSide",
         json!(

@@ -21,11 +21,11 @@ pub(crate) mod typed;
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::ComponentModule;
-use super::shape::aabb_from_points;
-use super::thickness::{object_thickness, validate_thickness};
+use super::shape::{aabb_from_points, plan_point, round_length};
+use super::thickness::{object_thickness, thickness_or_assembly, validate_thickness};
 use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
 use crate::derived_outputs::BoundingBox;
@@ -34,11 +34,27 @@ use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 use crate::polygon::outer_points;
-use cutouts::validate_cutouts;
+use cutouts::{slab_cutouts, validate_cutouts};
 use edge_angle::{ring_at_depth, validate_edge_angles};
-use outline::{outline_extent, slab_outline, validate_outline, vertices};
+use outline::{OutlinePoint, outline_extent, slab_outline, validate_outline, vertices};
 pub(crate) use parameters::write_new_slab;
+use slopes::slab_slopes;
 use typed::slab_top;
+
+/// The outline `outline` for the Kennwerte: each point `[x, y]`, one where an arc starts
+/// `{ "point": [x, y], "bulge": b }`.
+fn outline_key_value(outline: &[OutlinePoint]) -> Value {
+    outline
+        .iter()
+        .map(|point| {
+            if point.bulge == 0.0 {
+                plan_point(point.point)
+            } else {
+                json!({ "point": plan_point(point.point), "bulge": point.bulge })
+            }
+        })
+        .collect()
+}
 
 pub(super) struct Slab;
 
@@ -54,6 +70,7 @@ impl ComponentModule for Slab {
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.",
+            "Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys).",
             "Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.",
             "Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.",
             "Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.",
@@ -65,14 +82,41 @@ impl ComponentModule for Slab {
         ]
     }
 
-    /// The net area and the net volume of the slab (#318), what the overview of the AI names
-    /// of it: the AI reads the quantities this way, nothing of it is stored.
+    /// What the overview of the AI names of the slab (#435): its outline, each point `[x, y]`,
+    /// one where an arc starts `{ point, bulge }`; the number of its cut-outs; its thickness
+    /// or Assembly; the height of its top above the project zero without slope (`top`); its
+    /// slopes with ratio and direction, only if it has any; and its net area and net volume
+    /// (#318). Lengths rounded to the millimetre; nothing of it is stored.
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+        let mut values = Vec::new();
+        if let Some(outline) = slab_outline(json) {
+            values.push(("outline", outline_key_value(&outline)));
+        }
+        if let Some(cutouts) = slab_cutouts(json) {
+            values.push(("cutouts", json!(cutouts.len())));
+        }
+        values.extend(thickness_or_assembly(snapshot, json));
+        values.push(("top", json!(round_length(slab_top(snapshot, json)))));
+        let slopes: Vec<Value> = slab_slopes(json)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|slope| {
+                Some(json!({
+                    "direction": plan_point(slope.unit_direction()?),
+                    "slope": slope.slope,
+                }))
+            })
+            .collect();
+        if !slopes.is_empty() {
+            values.push(("slopes", Value::Array(slopes)));
+        }
         let quantities = quantities::slab_quantities(snapshot, json);
-        ["areaNet", "volumeNet"]
-            .into_iter()
-            .filter_map(|name| Some((name, serde_json::json!(*quantities.get(name)?))))
-            .collect()
+        values.extend(
+            ["areaNet", "volumeNet"]
+                .into_iter()
+                .filter_map(|name| Some((name, json!(*quantities.get(name)?)))),
+        );
+        values
     }
 
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {

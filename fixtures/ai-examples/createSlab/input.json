@@ -1,0 +1,16 @@
+{
+  "change": {
+    "type": "createSlab",
+    "baseStorey": "storey-ground",
+    "outline": [
+      { "point": [-0.12, -0.12], "bulge": 0 },
+      { "point": [8.12, -0.12], "bulge": 0 },
+      { "point": [8.12, 6.12], "bulge": 0 },
+      { "point": [-0.12, 6.12], "bulge": 0 }
+    ],
+    "parameters": [
+      { "key": "thickness", "value": 0.2 },
+      { "key": "baseOffset", "value": 3.0 }
+    ]
+  }
+}

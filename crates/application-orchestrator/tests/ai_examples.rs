@@ -60,17 +60,22 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::AdjustWalls(_) => "adjustWalls",
         ProposedChange::ChangeStoreys { .. } => "changeStoreys",
         ProposedChange::CreateWindow(_) => "createWindow",
+        ProposedChange::CreateSlab(_) => "createSlab",
+        ProposedChange::CreateSlabFromWalls(_) => "createSlabFromWalls",
     }
 }
 
-/// The names of the commands, one per variant of [`ProposedChange`], a new one at the end; the
-/// folders of the examples must be exactly these (see [`every_command_has_an_example`]).
+/// The names of the commands, one per variant of [`ProposedChange`], sorted; the folders of the
+/// examples must be exactly these (see [`every_command_has_an_example`]).
 const COMMANDS: &[&str] = &[
     "adjustWalls",
     "changeObjectParameters",
     "changeStoreys",
+    "createSlab",
+    "createSlabFromWalls",
     "createWall",
     "createWalls",
+    "createWindow",
     "curveWall",
     "deleteObjects",
     "joinCorners",
@@ -83,7 +88,6 @@ const COMMANDS: &[&str] = &[
     "switchReferenceSides",
     "transformObjects",
     "trimWall",
-    "createWindow",
 ];
 
 fn examples_folder() -> PathBuf {

@@ -6,10 +6,10 @@
 
 use project_kernel::ProjectSnapshot;
 
-use crate::tool_presets::{new_parameters, new_wall_parameters};
+use crate::tool_presets::{new_parameters, new_slab_parameters, new_wall_parameters};
 use crate::{
-    CadAttributeEdit, CornerMove, NewWall, NewWindow, ObjectTransform, StoreyEntry, WallAdjust,
-    WallCurve, WallSplit, WallTrim,
+    CadAttributeEdit, CornerMove, NewSlab, NewWall, NewWindow, ObjectTransform, SlabFromWalls,
+    StoreyEntry, WallAdjust, WallCurve, WallSplit, WallTrim,
 };
 
 impl NewWall {
@@ -47,6 +47,45 @@ impl NewWindow {
             parameters: parameters.into_iter().map(Into::into).collect(),
         };
         (window, notice)
+    }
+}
+
+impl NewSlab {
+    /// This slab for the kernel and the notice of its parameters that fell back: a reference
+    /// the `snapshot` lacks is replaced as for „Decke anlegen“.
+    pub(crate) fn for_kernel(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> (project_kernel::NewSlab, Option<String>) {
+        let (parameters, notice) = new_slab_parameters(snapshot, &self.parameters);
+        let slab = project_kernel::NewSlab {
+            base_storey: self.base_storey.clone(),
+            outline: self.outline.iter().map(Into::into).collect(),
+            parameters: parameters.into_iter().map(Into::into).collect(),
+        };
+        (slab, notice)
+    }
+}
+
+impl SlabFromWalls {
+    /// This „Decke aus Wänden“ for the kernel and the notice of its parameters that fell
+    /// back, as for „Decke anlegen“; a cut-out (`slabId`) takes no parameters.
+    pub(crate) fn for_kernel(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> (project_kernel::SlabFromWalls, Option<String>) {
+        let (parameters, notice) = match self.slab_id {
+            None => new_slab_parameters(snapshot, &self.parameters),
+            Some(_) => (Vec::new(), None),
+        };
+        let wand = project_kernel::SlabFromWalls {
+            base_storey: self.base_storey.clone(),
+            point: self.point,
+            edge: self.edge.into(),
+            slab_id: self.slab_id.clone(),
+            parameters: parameters.into_iter().map(Into::into).collect(),
+        };
+        (wand, notice)
     }
 }
 

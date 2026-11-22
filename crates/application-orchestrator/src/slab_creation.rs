@@ -6,7 +6,6 @@
 use project_kernel::ProjectChange;
 use serde::{Deserialize, Serialize};
 
-use crate::tool_presets::new_slab_parameters;
 use crate::{ChangeResult, Orchestrator, OrchestratorError, ParameterSetting};
 
 /// One point of the outline of a slab (ADR 0013): where it lies in plan and the bulge of the
@@ -74,13 +73,8 @@ impl Orchestrator {
     /// An error means there is no open project, a parameter is unknown or of the wrong kind,
     /// or the kernel could not read or write the project folder.
     pub fn create_slab(&mut self, slab: &NewSlab) -> Result<ChangeResult, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let (parameters, notice) = new_slab_parameters(snapshot, &slab.parameters);
-        let change = ProjectChange::CreateSlab(project_kernel::NewSlab {
-            base_storey: slab.base_storey.clone(),
-            outline: slab.outline.iter().map(Into::into).collect(),
-            parameters: parameters.into_iter().map(Into::into).collect(),
-        });
+        let (slab, notice) = slab.for_kernel(&self.current_project()?.snapshot);
+        let change = ProjectChange::CreateSlab(slab);
         let mut result = self.apply(&change)?;
         result.add_notice(notice);
         Ok(result)

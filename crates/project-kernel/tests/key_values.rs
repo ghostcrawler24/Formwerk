@@ -203,13 +203,88 @@ fn the_centre_of_an_opening_in_a_curved_wall_lies_on_the_arc() {
 }
 
 #[test]
-fn a_slab_gives_its_net_area_and_net_volume_for_the_overview_of_the_ai() {
-    // 1 × 1 m, 0.3 m thick (#318).
+fn a_slab_gives_its_outline_thickness_top_net_area_and_net_volume_for_the_overview_of_the_ai() {
+    // 1 × 1 m from the origin (no outline in the file), 0.3 m thick (#318), on the ground
+    // Storey at 0.
     let snapshot =
         load_project("../../fixtures/valid-thickness-rules").expect("fixture should load");
 
     assert_eq!(
         key_values(&snapshot, "slab-direct-001"),
-        json!({ "areaNet": 1.0, "volumeNet": 0.3 })
+        json!({
+            "outline": [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            "cutouts": 0,
+            "thickness": 0.3,
+            "top": 0.0,
+            "areaNet": 1.0,
+            "volumeNet": 0.3,
+        })
     );
+}
+
+#[test]
+fn a_slab_with_an_assembly_gives_the_assembly_instead_of_a_thickness() {
+    let snapshot =
+        load_project("../../fixtures/valid-thickness-rules").expect("fixture should load");
+
+    let values = key_values(&snapshot, "slab-assembly-001");
+
+    assert_eq!(
+        values["assembly"],
+        json!({ "id": "assembly-floor-slab", "name": "Bodenplatte" })
+    );
+    assert!(values.get("thickness").is_none(), "{values}");
+}
+
+#[test]
+fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_its_top_without_the_slope() {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "objects/slab-001/object.json",
+        json!({
+            "id": "slab-001",
+            "recordSchemaVersion": 1,
+            "type": "slab",
+            "role": "block",
+            "layerRef": "layer-001",
+            "references": { "baseStorey": "storey-ground" },
+            "placement": {
+                "coordinateFrame": "project",
+                "outline": [
+                    { "point": [0.0, 0.0], "bulge": 0.0 },
+                    { "point": [4.0, 0.0], "bulge": 0.5 },
+                    { "point": [4.0, 2.0], "bulge": 0.0 },
+                    { "point": [0.0, 2.0], "bulge": 0.0 }
+                ],
+                "cutouts": [[
+                    { "point": [1.0, 0.5], "bulge": 0.0 },
+                    { "point": [2.0, 0.5], "bulge": 0.0 },
+                    { "point": [2.0, 1.5], "bulge": 0.0 },
+                    { "point": [1.0, 1.5], "bulge": 0.0 }
+                ]]
+            },
+            "parameters": {
+                "thickness": 0.2,
+                "baseOffset": 2.8,
+                "slopes": [{ "start": [0.0, 0.0], "direction": [2.0, 0.0], "slope": 0.02 }]
+            }
+        })
+        .to_string(),
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+
+    let values = key_values(&snapshot, "slab-001");
+
+    assert_eq!(
+        values["outline"],
+        json!([[0.0, 0.0], { "point": [4.0, 0.0], "bulge": 0.5 }, [4.0, 2.0], [0.0, 2.0]])
+    );
+    assert_eq!(values["cutouts"], 1);
+    assert_eq!(values["thickness"], 0.2);
+    assert_eq!(values["top"], 2.8);
+    assert_eq!(
+        values["slopes"],
+        json!([{ "direction": [1.0, 0.0], "slope": 0.02 }])
+    );
+    assert!(values["areaNet"].is_number() && values["volumeNet"].is_number());
 }

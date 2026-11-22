@@ -186,6 +186,16 @@ const EXAMPLES: &[Example] = &[
         after: ["id-counters.json", "objects/wall-001/window-001.json"],
         changed: ["id-counters.json"]
     ),
+    example!(
+        "createSlab",
+        after: ["id-counters.json", "objects/slab-001/object.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "createSlabFromWalls",
+        after: ["id-counters.json", "objects/slab-001/object.json"],
+        changed: ["id-counters.json"]
+    ),
 ];
 
 /// All examples, one per command.

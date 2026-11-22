@@ -102,6 +102,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 ### Regeln
 
 - Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.
+- Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys).
 - Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.
 - Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.
 - Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.
@@ -2523,6 +2524,213 @@ Dateien nachher (neue und geänderte, vollständig):
       "thickness": 0.024,
       "panes": 2
     }
+  }
+}
+```
+
+### `createSlab`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createSlab",
+    "baseStorey": "storey-ground",
+    "outline": [
+      { "point": [-0.12, -0.12], "bulge": 0 },
+      { "point": [8.12, -0.12], "bulge": 0 },
+      { "point": [8.12, 6.12], "bulge": 0 },
+      { "point": [-0.12, 6.12], "bulge": 0 }
+    ],
+    "parameters": [
+      { "key": "thickness", "value": 0.2 },
+      { "key": "baseOffset", "value": 3.0 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "slab": 1
+  }
+}
+```
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          -0.12,
+          -0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.12,
+          -0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.12,
+          6.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          -0.12,
+          6.12
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+### `createSlabFromWalls`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createSlabFromWalls",
+    "baseStorey": "storey-ground",
+    "point": [4.0, 3.0],
+    "edge": "inside",
+    "slabId": null,
+    "parameters": [{ "key": "thickness", "value": 0.2 }]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "slab": 1
+  }
+}
+```
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2
   }
 }
 ```

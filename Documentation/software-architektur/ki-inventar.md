@@ -31,6 +31,8 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 | --- | --- |
 | `createWall` | Wand anlegen |
 | `createWalls` | Wände anlegen (Reihe, Ring oder einzeln) |
+| `createSlab` | Decke anlegen ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435)) |
+| `createSlabFromWalls` | Decke aus Wänden (Zauberstab; mit `slabId` Aussparung aus Wänden) |
 | `moveObjects` | Verschieben |
 | `moveCorner` | Ecke verschieben, mit Verknüpfung am Ziel |
 | `splitWall` | Wand teilen (neue Ecke auf der Achse) |

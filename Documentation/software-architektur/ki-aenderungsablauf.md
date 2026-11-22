@@ -151,6 +151,7 @@ Gebaut mit [#284](https://github.com/ghostcrawler24/Formwerk/issues/284): Jedes 
 
 | Art | Kennwerte (`keyValues`) |
 | --- | --- |
+| Decke ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435)) | `outline` (je Punkt `[x, y]`, wo ein Bogen beginnt `{ point, bulge }`), `cutouts` (Anzahl), `thickness` oder `assembly` (`{id, name}`), `top` (Oberkante über Projektnull, ohne Gefälle), `slopes` (nur wenn vorhanden, je `{ direction, slope }`), `areaNet`, `volumeNet` (#318) |
 | Wand | `start`, `end` (`[x, y]` in Metern, auf mm gerundet; [#293](https://github.com/ghostcrawler24/Formwerk/issues/293)), bei einem Bogen `arcAngle`, `length`, `height`, `thickness` oder `assembly` (`{id, name}`), `referenceSide` (`center` ohne Angabe), `connectedAtStart` / `connectedAtEnd` (IDs der verbundenen Wände, auch wo der Anfang bzw. das Ende an den Körper einer Wand stößt; fehlt, wo es keine gibt) |
 | Fenster, Tür | `width`, `height`, `center` (`[x, y]`, #293), `centerDistanceFromWallStart` (Abstand der Mitte vom Anfang der Wand); beim Fenster `sillHeight`. Ab [#433](https://github.com/ghostcrawler24/Formwerk/issues/433): `type` (`{id, code}` des Fenster- bzw. Türtyps, nur mit Typ), `overrides` (Anzahl der überschriebenen Typwerte, nur wenn > 0), `shape` (wie mit dem Typ aufgelöst, nur wenn nicht `rectangle`); beim Fenster `exteriorDirection` (Einheitsvektor `[x, y]` im Grundriss von der Wand zur Außenseite `exteriorSide`, auf mm gerundet, bei der Bogenwand an der Mitte des Fensters) |
 | andere Arten | keine (`keyValues` fehlt) |
