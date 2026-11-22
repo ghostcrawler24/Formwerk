@@ -220,7 +220,7 @@ fn bottom_key(kind: OpeningKind) -> &'static str {
 }
 
 /// `parameters.exteriorSide` of the window `json`; `left` without one or for another value.
-pub(super) fn exterior_side(json: &Value) -> WallSide {
+pub(in crate::component) fn exterior_side(json: &Value) -> WallSide {
     json.pointer("/parameters/exteriorSide")
         .and_then(Value::as_str)
         .and_then(WallSide::from_value)

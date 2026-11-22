@@ -1,0 +1,14 @@
+{
+  "change": {
+    "type": "createWindow",
+    "hostRef": "wall-001",
+    "distance": 4.0,
+    "anchor": "center",
+    "exteriorSide": "right",
+    "parameters": [
+      { "key": "width", "value": 1.25 },
+      { "key": "height", "value": 1.25 },
+      { "key": "sillHeight", "value": 0.9 }
+    ]
+  }
+}

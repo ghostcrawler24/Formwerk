@@ -6,7 +6,6 @@
 use project_kernel::ProjectChange;
 use serde::{Deserialize, Serialize};
 
-use crate::tool_presets::new_parameters;
 use crate::{ChangeResult, Orchestrator, OrchestratorError, ParameterSetting};
 
 /// Which point of a window or door its distance along the wall gives: its edge nearer the
@@ -88,16 +87,8 @@ impl Orchestrator {
     /// parameter is unknown or of the wrong kind, or the kernel could not read or write the
     /// project folder.
     pub fn create_window(&mut self, window: &NewWindow) -> Result<ChangeResult, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let (parameters, notice) = new_parameters(snapshot, "window", &window.parameters);
-        let change = ProjectChange::CreateWindow(project_kernel::NewWindow {
-            host_ref: window.host_ref.clone(),
-            distance: window.distance,
-            anchor: window.anchor.into(),
-            exterior_side: window.exterior_side.into(),
-            parameters: parameters.into_iter().map(Into::into).collect(),
-        });
-        let mut result = self.apply(&change)?;
+        let (window, notice) = window.for_kernel(&self.current_project()?.snapshot);
+        let mut result = self.apply(&ProjectChange::CreateWindow(window))?;
         result.add_notice(notice);
         Ok(result)
     }

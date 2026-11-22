@@ -1,0 +1,558 @@
+//! KI legt Fenster an (#433) at Seam B (ADR 0001): the AI proposes „Fenster anlegen“ with
+//! `propose_change` (`createWindow`, the input the UI sends) to a scripted fake provider's
+//! script ([`ScriptedProvider`]) on the project `ai-example-projects/raum`, a room of four
+//! walls counter-clockwise (wall-001 south from (0, 0) to (8, 0), wall-002 east, wall-003
+//! north, wall-004 west). In Approval the window shows in the preview, marked created, and
+//! accepting it is one Undo Step „KI: …“; one over another opening is blocked with an AI
+//! Repair Attempt; a locked Layer blocks it. The overview names a window under its wall with
+//! the direction of its exterior side, its type and how many values of the type it overrides;
+//! `describe_type` names `createWindow` and the rule of inside and outside.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use ai_provider::{AiMessage, AiProvider, AiRequest, ScriptedProvider};
+use application_orchestrator::ai::{
+    AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiMode, AiOpenSet, AiOrder, AiOrderEnd,
+    AiOrderStatus, AiProposed, AiSetEntry, run_ai_order,
+};
+use application_orchestrator::{
+    CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeStatus, NewWindow, OpeningAnchor,
+    Orchestrator, ParameterSetting, ParameterValue, WallSide,
+};
+use serde_json::{Value, json};
+
+mod support;
+use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
+
+/// The room of four walls counter-clockwise, without openings.
+const ROOM: &str = "ai-example-projects/raum";
+
+/// The project [`ROOM`] open in a new orchestrator whose only AI provider is `provider`.
+fn open_with(
+    user_data: &UserDataFolder,
+    provider: Arc<dyn AiProvider>,
+) -> (Mutex<Orchestrator>, ProjectFixture) {
+    let project = support::fixture_project(ROOM);
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider);
+    (Mutex::new(orchestrator), project)
+}
+
+fn scripted(script: &str) -> Arc<ScriptedProvider> {
+    Arc::new(ScriptedProvider::from_json(script).unwrap())
+}
+
+fn order(text: &str, mode: AiMode) -> AiOrder {
+    AiOrder {
+        text: text.to_string(),
+        mode,
+        provider: None,
+        model: None,
+    }
+}
+
+/// Runs `order`; it must come to an answer.
+fn run(orchestrator: &Mutex<Orchestrator>, order: &AiOrder) -> AiOrderEnd {
+    let end = run_ai_order(orchestrator, order, &AiCancel::new());
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    end
+}
+
+/// The script of an AI that proposes `calls` in one round, then answers.
+fn proposing(calls: &[String]) -> String {
+    format!(
+        r#"[ {{ "toolCalls": [{}] }}, {{ "text": "Vorschlag fertig." }} ]"#,
+        calls.join(", ")
+    )
+}
+
+/// „Änderung vorschlagen“ of „Fenster anlegen“: a window 1.25 m wide and high with a sill
+/// height of 0.9 m, its centre `distance` metres along the wall `host_ref`, its exterior side
+/// right (outside in a room counter-clockwise), with the further `parameters`; as JSON for
+/// the script.
+fn propose_window(host_ref: &str, distance: f64, parameters: &[(&str, Value)]) -> String {
+    let mut settings = vec![
+        json!({ "key": "width", "value": 1.25 }),
+        json!({ "key": "height", "value": 1.25 }),
+        json!({ "key": "sillHeight", "value": 0.9 }),
+    ];
+    settings.extend(
+        parameters
+            .iter()
+            .map(|(key, value)| json!({ "key": key, "value": value })),
+    );
+    json!({
+        "name": "propose_change",
+        "arguments": { "change": {
+            "type": "createWindow",
+            "hostRef": host_ref,
+            "distance": distance,
+            "anchor": "center",
+            "exteriorSide": "right",
+            "parameters": settings,
+        } }
+    })
+    .to_string()
+}
+
+/// `call` as the AI Repair Attempt of the entry `number`.
+fn replacing(number: u32, call: &str) -> String {
+    call.replacen(
+        r#""arguments":{"#,
+        &format!(r#""arguments":{{"replaces":{number},"#),
+        1,
+    )
+}
+
+fn open_set(orchestrator: &Mutex<Orchestrator>) -> Option<AiOpenSet> {
+    orchestrator.lock().unwrap().ai_open_set()
+}
+
+/// The AI Change Set the summary in `end` shows.
+fn summary(end: &AiOrderEnd) -> Vec<AiSetEntry> {
+    end.lines
+        .iter()
+        .find_map(|line| match line {
+            AiChatLine::ChangeSet { entries } => Some(entries.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("a summary of the AI Change Set: {:?}", end.lines))
+}
+
+/// The results of the tools the provider called, in `request`, one after the other.
+fn tool_results(request: &AiRequest) -> String {
+    match request.messages.last() {
+        Some(AiMessage::ToolResults { results }) => results
+            .iter()
+            .map(|result| result.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        other => panic!("the last message should hold tool results, is {other:?}"),
+    }
+}
+
+/// The records of the windows of the wall `wall` in the folder `project`.
+fn windows_of(project: &Path, wall: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(project.join("objects").join(wall))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("window-"))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_proposed_window_shows_in_the_preview_marked_created_and_accepting_it_is_one_undo_step() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing(&[propose_window("wall-001", 2.0, &[])]));
+    let (orchestrator, project) = open_with(&user_data, provider);
+    let before = folder_contents(project.path());
+
+    run(
+        &orchestrator,
+        &order("Setz ein Fenster in die Südwand", AiMode::Approval),
+    );
+
+    assert_eq!(
+        folder_contents(project.path()),
+        before,
+        "the proposal is no Working Change"
+    );
+    let set = open_set(&orchestrator).expect("an open AI Change Set");
+    assert_eq!(set.entries[0].title, "Fenster anlegen");
+    assert_eq!(set.entries[0].changes[0].entity_id, "window-001");
+    assert_eq!(
+        set.entries[0].changes[0].operation,
+        ChangeOperation::Created
+    );
+    // In plan: the outline of its hole, nothing else of the Storey.
+    let plan = &set.preview.scenes[0];
+    assert_eq!(
+        plan.outlines
+            .iter()
+            .map(|outline| outline.entity_id.as_str())
+            .collect::<Vec<_>>(),
+        ["window-001"]
+    );
+    // In 3D: its body, marked created.
+    let marked: Vec<(&str, Option<AiProposed>)> = set
+        .preview
+        .all_storeys_scene
+        .meshes
+        .iter()
+        .map(|mesh| (mesh.entity_id.as_str(), mesh.proposed))
+        .collect();
+    assert!(!marked.is_empty(), "the window has a mesh");
+    assert!(
+        marked
+            .iter()
+            .all(|mark| *mark == ("window-001", Some(AiProposed::Created))),
+        "{marked:?}"
+    );
+
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+
+    assert_eq!(
+        accepted.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        accepted.message
+    );
+    assert_eq!(
+        accepted.state.undo_steps,
+        ["KI: Setz ein Fenster in die Südwand"]
+    );
+    assert_eq!(windows_of(project.path(), "wall-001"), ["window-001.json"]);
+    orchestrator.lock().unwrap().undo().unwrap();
+    assert!(windows_of(project.path(), "wall-001").is_empty());
+}
+
+#[test]
+fn a_window_in_a_proposed_wall_depends_on_the_entry_of_that_wall() {
+    let user_data = UserDataFolder::new();
+    let wall = json!({
+        "name": "propose_change",
+        "arguments": { "change": {
+            "type": "createWall", "baseStorey": "storey-ground",
+            "start": [8.0, 6.0], "end": [12.0, 6.0],
+            "parameters": [
+                { "key": "height", "value": 2.8 },
+                { "key": "thickness", "value": 0.24 }
+            ]
+        } }
+    })
+    .to_string();
+    let provider = scripted(&proposing(&[wall, propose_window("wall-005", 2.0, &[])]));
+    let (orchestrator, _project) = open_with(&user_data, provider);
+
+    run(
+        &orchestrator,
+        &order("Bau einen Anbau mit Fenster", AiMode::Approval),
+    );
+
+    let set = open_set(&orchestrator).expect("an open AI Change Set");
+    let entries: Vec<(u32, &str, bool, Vec<u32>)> = set
+        .entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.number,
+                entry.title.as_str(),
+                entry.acceptable,
+                entry.depends_on.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            (1, "Wand anlegen", true, vec![]),
+            (2, "Fenster anlegen", false, vec![1])
+        ]
+    );
+}
+
+#[test]
+fn a_window_over_another_opening_is_invalid_and_its_replacement_beside_it_is_applied() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&format!(
+        r#"[
+            {{ "toolCalls": [{}, {}] }},
+            {{ "toolCalls": [{}] }},
+            {{ "text": "Zwei Fenster gesetzt." }}
+        ]"#,
+        propose_window("wall-001", 2.0, &[]),
+        propose_window("wall-001", 2.5, &[]),
+        replacing(2, &propose_window("wall-001", 6.0, &[])),
+    ));
+    let (orchestrator, project) = open_with(&user_data, provider.clone());
+
+    let end = run(
+        &orchestrator,
+        &order("Setz zwei Fenster in die Südwand", AiMode::FullAccess),
+    );
+
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 3);
+    let report = tool_results(&requests[1]);
+    assert!(report.contains("Eintrag 1 gültig"), "{report}");
+    assert!(report.contains("Eintrag 2 ist ungültig"), "{report}");
+    assert!(
+        report.contains("overlaps window opening window-001"),
+        "the kernel's message: {report}"
+    );
+    let replaced = tool_results(&requests[2]);
+    assert!(replaced.contains("Eintrag 2 gültig"), "{replaced}");
+    assert_eq!(
+        summary(&end)
+            .iter()
+            .map(|entry| entry.status)
+            .collect::<Vec<_>>(),
+        [AiEntryStatus::Accepted, AiEntryStatus::Accepted]
+    );
+    assert_eq!(
+        windows_of(project.path(), "wall-001"),
+        ["window-001.json", "window-002.json"]
+    );
+}
+
+#[test]
+fn a_window_on_a_locked_layer_is_blocked_without_a_repair() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&format!(
+        r#"[
+            {{ "toolCalls": [{}] }},
+            {{ "text": "Der Layer ist gesperrt." }}
+        ]"#,
+        propose_window("wall-001", 2.0, &[("layerRef", json!("layer-001"))]),
+    ));
+    let (orchestrator, project) = open_with(&user_data, provider.clone());
+    let locked = orchestrator
+        .lock()
+        .unwrap()
+        .change_cad_attributes(&[CadAttributeEdit::Change {
+            id: "layer-001".to_string(),
+            settings: vec![ParameterSetting {
+                key: "locked".to_string(),
+                value: Some(ParameterValue::Switch(true)),
+            }],
+        }])
+        .unwrap();
+    assert_eq!(
+        locked.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        locked.message
+    );
+
+    let end = run(
+        &orchestrator,
+        &order("Setz ein Fenster in die Südwand", AiMode::FullAccess),
+    );
+
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2, "the lock is no case for a repair");
+    let result = tool_results(&requests[1]);
+    assert!(!result.contains("replaces"), "{result}");
+    let entries = summary(&end);
+    assert_eq!(entries[0].status, AiEntryStatus::Blocked);
+    assert_eq!(
+        entries[0].message.as_deref(),
+        Some("Das Fenster window-001 liegt auf dem gesperrten Layer „Wand“")
+    );
+    assert!(windows_of(project.path(), "wall-001").is_empty());
+}
+
+/// The Kennwerte of the Subblock `id` of the wall `wall` in the overview of the system text
+/// of `request`.
+fn key_values_in_overview(request: &AiRequest, wall: &str, id: &str) -> Value {
+    let (_, overview) = request
+        .system
+        .split_once("Übersicht des Modells (JSON):\n")
+        .expect("the overview");
+    let overview: Value = serde_json::from_str(overview).unwrap();
+    let host = overview["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|component| component["id"] == wall)
+        .unwrap_or_else(|| panic!("{wall} in {overview}"));
+    host["subblocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|subblock| subblock["id"] == id)
+        .unwrap_or_else(|| panic!("{id} is a subblock of {wall}: {host}"))["keyValues"]
+        .clone()
+}
+
+#[test]
+fn the_overview_names_a_window_under_its_wall_with_its_exterior_direction_type_and_overrides() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(r#"[{ "text": "Ok." }]"#);
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+    let text = |text: &str| Some(ParameterValue::Text(text.to_string()));
+    let number = |number: f64| Some(ParameterValue::Number(number));
+    let set = |key: &str, value: Option<ParameterValue>| ParameterSetting {
+        key: key.to_string(),
+        value,
+    };
+    let type_id = {
+        let mut orchestrator = orchestrator.lock().unwrap();
+        let created = orchestrator
+            .change_cad_attributes(&[CadAttributeEdit::Create {
+                kind: CadAttributeKind::WindowType,
+                settings: vec![
+                    set("code", text("F04")),
+                    set("name", text("Holz-Metall")),
+                    set("frame.depth", number(0.09)),
+                ],
+            }])
+            .unwrap();
+        assert_eq!(
+            created.status,
+            ChangeStatus::Accepted,
+            "{:?}",
+            created.message
+        );
+        let type_id = created.entries[0].entity_id.clone();
+        // In the south wall, outside to the right: south; its frame overrides the type.
+        let south = orchestrator
+            .create_window(&NewWindow {
+                host_ref: "wall-001".to_string(),
+                distance: 2.0,
+                anchor: OpeningAnchor::Center,
+                exterior_side: WallSide::Right,
+                parameters: vec![set("typeRef", text(&type_id))],
+            })
+            .unwrap();
+        assert_eq!(south.status, ChangeStatus::Accepted, "{:?}", south.message);
+        let overridden = orchestrator
+            .change_object_parameters(
+                &["window-001".to_string()],
+                &[set("frame.depth", number(0.07))],
+            )
+            .unwrap();
+        assert_eq!(
+            overridden.status,
+            ChangeStatus::Accepted,
+            "{:?}",
+            overridden.message
+        );
+        // In the east wall, from (8, 0) to (8, 6), the wrong way round: left is west.
+        let east = orchestrator
+            .create_window(&NewWindow {
+                host_ref: "wall-002".to_string(),
+                distance: 3.0,
+                anchor: OpeningAnchor::Center,
+                exterior_side: WallSide::Left,
+                parameters: vec![],
+            })
+            .unwrap();
+        assert_eq!(east.status, ChangeStatus::Accepted, "{:?}", east.message);
+        type_id
+    };
+
+    run(&orchestrator, &order("Wo sind die Fenster?", AiMode::Ask));
+
+    let request = &provider.requests()[0];
+    let south = key_values_in_overview(request, "wall-001", "window-001");
+    assert_eq!(south["exteriorDirection"], json!([0.0, -1.0]), "{south}");
+    assert_eq!(
+        south["type"],
+        json!({ "id": type_id, "code": "F04" }),
+        "{south}"
+    );
+    assert_eq!(south["overrides"], 1, "{south}");
+    assert!(south.get("shape").is_none(), "a rectangle: {south}");
+    let east = key_values_in_overview(request, "wall-002", "window-002");
+    assert_eq!(east["exteriorDirection"], json!([-1.0, 0.0]), "{east}");
+    assert!(east.get("type").is_none(), "{east}");
+    assert!(east.get("overrides").is_none(), "{east}");
+}
+
+#[test]
+fn on_an_arc_wall_the_exterior_direction_is_square_to_the_arc_at_the_centre_of_the_window() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(r#"[{ "text": "Ok." }]"#);
+    let (orchestrator, project) = open_with(&user_data, provider.clone());
+    // The south wall bulges to its right, to the south, on a quarter circle round (4, 4).
+    let wall = std::fs::read_to_string(project.path().join("objects/wall-001/object.json"))
+        .unwrap()
+        .replacen(
+            r#""coordinateFrame": "project","#,
+            r#""coordinateFrame": "project", "arcAngle": -90.0,"#,
+            1,
+        );
+    project.write("objects/wall-001/object.json", wall);
+    let mut opened = orchestrator.lock().unwrap();
+    opened.open_project(project.path()).unwrap();
+    // A quarter along the arc of 8.886 m: 22.5° on from its start at -135°.
+    let window = opened
+        .create_window(&NewWindow {
+            host_ref: "wall-001".to_string(),
+            distance: 2.221,
+            anchor: OpeningAnchor::Center,
+            exterior_side: WallSide::Right,
+            parameters: vec![],
+        })
+        .unwrap();
+    assert_eq!(
+        window.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        window.message
+    );
+    drop(opened);
+
+    run(
+        &orchestrator,
+        &order("Wohin zeigt das Fenster?", AiMode::Ask),
+    );
+
+    let window = key_values_in_overview(&provider.requests()[0], "wall-001", "window-001");
+    // Away from the centre at -112.5°: (cos, sin).
+    assert_eq!(
+        window["exteriorDirection"],
+        json!([-0.383, -0.924]),
+        "{window}"
+    );
+}
+
+/// What `describe_type` gives for each of `names`, asked in one round in Ask Mode.
+fn describe(names: &[&str]) -> Vec<String> {
+    let calls: Vec<Value> = names
+        .iter()
+        .map(|name| json!({ "name": "describe_type", "arguments": { "name": name } }))
+        .collect();
+    let provider = scripted(&json!([{ "toolCalls": calls }, { "text": "Fertig." }]).to_string());
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    run(&orchestrator, &order("Wie geht das?", AiMode::Ask));
+
+    match provider.requests()[1].messages.last() {
+        Some(AiMessage::ToolResults { results }) => results
+            .iter()
+            .map(|result| {
+                assert!(!result.is_error, "{}", result.content);
+                result.content.clone()
+            })
+            .collect(),
+        other => panic!("the last message should hold tool results, is {other:?}"),
+    }
+}
+
+#[test]
+fn describe_type_names_create_window_with_its_fields_and_the_rule_of_inside_and_outside() {
+    let results = describe(&["createWindow", "wall", "window"]);
+    let [command, wall, window] = results.as_slice() else {
+        panic!("three results: {results:?}");
+    };
+
+    assert!(command.contains("„Fenster anlegen“"), "{command}");
+    for field in [
+        "hostRef",
+        "distance",
+        "anchor",
+        "exteriorSide",
+        "parameters",
+    ] {
+        assert!(
+            command.contains(&format!("`{field}`")),
+            "{field}:\n{command}"
+        );
+    }
+    assert!(command.contains("counter-clockwise"), "{command}");
+    for rules in [wall, window] {
+        assert!(rules.contains("gegen den Uhrzeigersinn"), "{rules}");
+        assert!(rules.contains("exteriorDirection"), "{rules}");
+    }
+}

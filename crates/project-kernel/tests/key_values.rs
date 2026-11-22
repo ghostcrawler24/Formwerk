@@ -89,6 +89,7 @@ fn a_window_and_a_door_give_width_height_and_the_distance_of_their_centre_from_t
             "centerDistanceFromWallStart": 2.0,
             "center": [2.0, 0.0],
             "sillHeight": 0.9,
+            "exteriorDirection": [0.0, 1.0],
         })
     );
     let door = key_values(&snapshot, "door-001");

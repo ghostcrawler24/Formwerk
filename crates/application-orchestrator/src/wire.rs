@@ -1,15 +1,15 @@
 //! The wire types of the commands and their twins in the Project Kernel: for each pair
 //! exactly one conversion, which the commands of the [`crate::Orchestrator`] and the AI's
 //! proposals ([`crate::ai`]) share. The kernel does not know the wire types (nor specta),
-//! so the conversions live here. What does not fit into a plain `From` – a new wall, whose
-//! parameters fall back on the project – is a method of its own.
+//! so the conversions live here. What does not fit into a plain `From` – a new wall or
+//! window, whose parameters fall back on the project – is a method of its own.
 
 use project_kernel::ProjectSnapshot;
 
-use crate::tool_presets::new_wall_parameters;
+use crate::tool_presets::{new_parameters, new_wall_parameters};
 use crate::{
-    CadAttributeEdit, CornerMove, NewWall, ObjectTransform, StoreyEntry, WallAdjust, WallCurve,
-    WallSplit, WallTrim,
+    CadAttributeEdit, CornerMove, NewWall, NewWindow, ObjectTransform, StoreyEntry, WallAdjust,
+    WallCurve, WallSplit, WallTrim,
 };
 
 impl NewWall {
@@ -28,6 +28,25 @@ impl NewWall {
             connections: (&self.connections).into(),
         };
         (wall, notice)
+    }
+}
+
+impl NewWindow {
+    /// This window for the kernel and the notice of its parameters that fell back: a Layer
+    /// or type the `snapshot` lacks is replaced as for „Fenster anlegen“.
+    pub(crate) fn for_kernel(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> (project_kernel::NewWindow, Option<String>) {
+        let (parameters, notice) = new_parameters(snapshot, "window", &self.parameters);
+        let window = project_kernel::NewWindow {
+            host_ref: self.host_ref.clone(),
+            distance: self.distance,
+            anchor: self.anchor.into(),
+            exterior_side: self.exterior_side.into(),
+            parameters: parameters.into_iter().map(Into::into).collect(),
+        };
+        (window, notice)
     }
 }
 

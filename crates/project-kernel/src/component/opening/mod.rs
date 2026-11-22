@@ -402,8 +402,8 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
 
 /// Width, height, the distance of the centre of the opening `json` from the start of its
 /// wall and the centre itself (`center` as `[x, y]`, on the arc of a curved wall), and the
-/// height above the floor of the wall if the opening has one (`sillHeight`, a window), for
-/// the overview of the AI.
+/// height above the floor of the wall if the opening has one (`sillHeight`, a window), then
+/// those from its type ([`type_key_values`]), for the overview of the AI.
 pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
     let Some(placement) = OpeningPlacement::of(json) else {
         return Vec::new();
@@ -425,7 +425,64 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
     {
         values.push(("sillHeight", json!(round_length(sill_height))));
     }
+    values.extend(type_key_values(snapshot, json));
     values
+}
+
+/// The Kennwerte of the opening `json` from its type (#433): `type`, the ID and code of its
+/// type if it has one; `overrides`, how many values of the type it overrides, if any; and
+/// `shape`, as it resolves with the type, if it is not a rectangle.
+fn type_key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+    let mut values = Vec::new();
+    if let Some(entry) = types::type_of(snapshot, json) {
+        let code = entry.json().get("code").cloned().unwrap_or(Value::Null);
+        values.push(("type", json!({ "id": entry.id(), "code": code })));
+    }
+    let overrides = string_field(json, "id")
+        .and_then(|id| types::parameter_origins(snapshot, id).ok())
+        .map_or(0, |origins| {
+            origins
+                .iter()
+                .filter(|(_, origin)| *origin == types::ValueOrigin::Override)
+                .count()
+        });
+    if overrides > 0 {
+        values.push(("overrides", json!(overrides)));
+    }
+    let resolved = types::resolved(snapshot, json);
+    if let Some(shape) = resolved
+        .pointer("/parameters/shape")
+        .and_then(Value::as_str)
+        .filter(|shape| *shape != "rectangle")
+    {
+        values.push(("shape", json!(shape)));
+    }
+    values
+}
+
+/// The unit vector in plan from the wall of the opening `json` towards its side `side`, seen
+/// from the start of the axis to its end, for the Kennwert `exteriorDirection` (#433): on an
+/// arc wall at the centre of the opening; `None` if the opening or its host is unreadable.
+pub(super) fn exterior_direction(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    side: typed::WallSide,
+) -> Option<Value> {
+    let placement = OpeningPlacement::of(json)?;
+    let host = snapshot.first_object(object_host_reference(json)?)?;
+    let host_json = snapshot.record(host.record_path())?.json()?;
+    let left = match wall_axis_arc(host_json)? {
+        Some(arc) => arc.left_at(placement.center_distance),
+        None => {
+            let [start, end] = wall_axis(host_json)?;
+            let direction = normalized_vector(start, end)?;
+            [-direction[1], direction[0]]
+        }
+    };
+    Some(plan_point(match side {
+        typed::WallSide::Left => left,
+        typed::WallSide::Right => left.map(|component| -component),
+    }))
 }
 
 /// The centre of the opening `json` in plan, `center_distance` metres along the axis of its

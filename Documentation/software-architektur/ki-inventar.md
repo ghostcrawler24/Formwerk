@@ -46,6 +46,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 | `curveWall` | Kante krümmen |
 | `adjustWalls` | Anpassen |
 | `changeStoreys` | Geschosse ändern |
+| `createWindow` | Fenster anlegen (Wand, Abstand mit Anker, Außenseite, Parameter inkl. `typeRef`; [#433](https://github.com/ghostcrawler24/Formwerk/issues/433)) |
 
 ### Kontext eines Auftrags
 

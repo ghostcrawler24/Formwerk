@@ -62,8 +62,8 @@ macro_rules! example {
     };
 }
 
-/// The examples, one per command of `propose_change`: the files after, of those the ones
-/// that were there before (`changed`), and the deleted ones.
+/// The examples, one per command of `propose_change`, a new one at the end: the files after,
+/// of those the ones that were there before (`changed`), and the deleted ones.
 const EXAMPLES: &[Example] = &[
     example!(
         "adjustWalls",
@@ -180,6 +180,11 @@ const EXAMPLES: &[Example] = &[
             "objects/wall-001/object.json",
             "objects/wall-002/object.json"
         ]
+    ),
+    example!(
+        "createWindow",
+        after: ["id-counters.json", "objects/wall-001/window-001.json"],
+        changed: ["id-counters.json"]
     ),
 ];
 

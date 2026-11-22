@@ -59,12 +59,13 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::CurveWall(_) => "curveWall",
         ProposedChange::AdjustWalls(_) => "adjustWalls",
         ProposedChange::ChangeStoreys { .. } => "changeStoreys",
+        ProposedChange::CreateWindow(_) => "createWindow",
     }
 }
 
-/// The names of the commands, one per variant of [`ProposedChange`]; the folders of the
-/// examples must be exactly these (see [`every_command_has_an_example`]).
-const COMMANDS: [&str; 17] = [
+/// The names of the commands, one per variant of [`ProposedChange`], a new one at the end; the
+/// folders of the examples must be exactly these (see [`every_command_has_an_example`]).
+const COMMANDS: &[&str] = &[
     "adjustWalls",
     "changeObjectParameters",
     "changeStoreys",
@@ -82,6 +83,7 @@ const COMMANDS: [&str; 17] = [
     "switchReferenceSides",
     "transformObjects",
     "trimWall",
+    "createWindow",
 ];
 
 fn examples_folder() -> PathBuf {
@@ -293,8 +295,10 @@ fn every_example_gives_the_files_after() {
 #[test]
 fn every_command_has_an_example() {
     let names = example_names();
+    let mut commands = COMMANDS.to_vec();
+    commands.sort_unstable();
     assert_eq!(
-        names, COMMANDS,
+        names, commands,
         "there is one example for each command of propose_change, and no other folder"
     );
     for name in names {

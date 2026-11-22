@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::ComponentModule;
-use super::opening::{self, types};
+use super::opening::{self, typed, types};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
@@ -39,7 +39,7 @@ impl ComponentModule for Window {
             "Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das ein Validation Error (Code openingDoesNotFit), der jede Änderung blockiert, nach der sie nicht passt.",
             "Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.",
             "Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber. Mit heightReference (wallBase, storey oder projectZero) misst der Wert stattdessen von der Wandunterkante, der Höhe (elevation) des Base Storey oder von Projektnull, und mit heightAnchor top fixiert headHeight die Oberkante; die Höhe ändern verschiebt dann die Unterkante.",
-            "Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.",
+            "Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left. Sie zeigt vom umschlossenen Bereich weg: in einem geschlossenen Wandzug gegen den Uhrzeigersinn ist sie right, im Uhrzeigersinn left. Die Übersicht nennt sie als exteriorDirection, einen Einheitsvektor im Grundriss von der Wand nach außen, bei der Bogenwand an der Mitte des Fensters.",
             "Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.",
             "Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.",
             "Die Teilung (division, nur beim Fenster standard) teilt den Rahmen mit Pfosten (division.mullions, Lage der Mitte von links von außen gesehen) und Kämpfern (division.transoms, Lage der Mitte von unten), je mit Breite größer als 0, im Rahmenmaß gemessen und ganz in der lichten Rahmenöffnung; jedes Feld dazwischen ist breiter als 0. Die Felder (division.fields) sind ein Raster: die Reihen zwischen den Kämpfern von unten, in jeder ein Feld je Platz zwischen den Pfosten von links, je mit Öffnungsart (operation fixed, turn, tiltTurn, tilt) und Anschlag (hinge left oder right); ohne Raster ist jedes Feld fest.",
@@ -102,8 +102,15 @@ impl ComponentModule for Window {
         Ok(records)
     }
 
+    /// The Kennwerte of an opening and `exteriorDirection`, the direction of its exterior
+    /// side (#433).
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
-        opening::key_values(snapshot, json)
+        let mut values = opening::key_values(snapshot, json);
+        let side = typed::exterior_side(json);
+        if let Some(direction) = opening::exterior_direction(snapshot, json, side) {
+            values.push(("exteriorDirection", direction));
+        }
+        values
     }
 
     fn validate(

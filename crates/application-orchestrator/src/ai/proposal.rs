@@ -12,8 +12,8 @@ use serde_json::Value;
 
 use super::schema::json_schema;
 use crate::{
-    CornerMove, NewWall, ObjectTransform, ParameterSetting, StoreyEntry, WallAdjust, WallChain,
-    WallCurve, WallSplit, WallTrim,
+    CornerMove, NewWall, NewWindow, ObjectTransform, ParameterSetting, StoreyEntry, WallAdjust,
+    WallChain, WallCurve, WallSplit, WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -122,6 +122,18 @@ pub enum ProposedChange {
     /// blank, a height is not greater than zero or a deleted Storey is still the Base or Top
     /// Storey of a component.
     ChangeStoreys { storeys: Vec<StoreyEntry> },
+    /// „Fenster anlegen“: a new window in the wall `hostRef`, its point `anchor` (its edge
+    /// nearer the start of the axis, its centre or its edge nearer the end) `distance` metres
+    /// along the axis from its start. `exteriorSide` is the side of the wall that faces
+    /// outside, left or right seen from the start of the axis to its end; in a closed chain
+    /// of walls it is the side away from the enclosed area, right where the chain runs
+    /// counter-clockwise. Parameters by the keys of the window's parameter list
+    /// (describe_type window), e.g. width, height, sillHeight, layerRef and typeRef, a Window
+    /// Type of the project; a type the project lacks gives none, a Layer it lacks the first
+    /// Layer. Blocked when the host is no wall, a parameter is unknown, of the wrong kind or
+    /// outside its bounds, or the window overlaps another opening of the wall or breaks
+    /// another rule of the window.
+    CreateWindow(NewWindow),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -215,6 +227,9 @@ impl ProposedChange {
             Self::AdjustWalls(adjust) => ProjectChange::AdjustWalls(adjust.into()),
             Self::ChangeStoreys { storeys } => {
                 ProjectChange::ChangeStoreys(storeys.iter().map(Into::into).collect())
+            }
+            Self::CreateWindow(window) => {
+                ProjectChange::CreateWindow(window.for_kernel(snapshot).0)
             }
         }
     }
