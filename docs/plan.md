@@ -66,7 +66,13 @@ Einmal pro Rechner, bevor M0 beginnt:
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M22`, `M3.1`…`M3.8`, `M5.1`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M23`, `M3.1`…`M3.8`, `M5.1`, `M4L`, `P1`, `P2`.
+- **KI-Werkzeuge je Werkzeug** (Beschluss 22.11.2026): Jeder Meilenstein, der ein Werkzeug oder eine Bauteilart bringt, macht sie im selben Meilenstein auch für die KI voll nutzbar. Das gehört zum Werkzeug, nicht zu den Verbesserungen der KI:
+  - **Nutzung:** Die KI legt das Bauteil über einen eigenen Befehl an (wie `CreateWall` für die Wand), mit allen Werten, die das Werkzeug in der UI setzt.
+  - **Bearbeitung:** Die KI ändert Parameter und Geometrie über dieselben Befehle wie die UI (Verschieben, Umriss, Typ, Bezugsgeschoss …), im Approval Mode mit Vorschau wie bei der Wand.
+  - **Erkennung:** Die Übersicht nennt das Bauteil mit Kennwerten und Lage (Koordinaten, Geschoss, Host), `read_component` und `select_by_criteria` finden es.
+  - **Verständnis:** Begriffe, Regeln und Felder stehen in `describe_type` und der erzeugten `AGENTS.md`, mit einem Golden Test je Werkzeug (Projekt vorher, Befehl, Projekt nachher); dazu der Bezug zur Arbeits- und Modellumgebung (Geschoss, Host, Ebene, innen und aussen).
+  - **Struktur bleibt:** Agent-Loop, Memory, Aufbau von Kontext und Übersicht, AI Change Set sowie die Testaufträge und ihr Lauf ändern sich dabei nicht. Sie gehören zum AI Harness (M23, Beschluss 02.11.2026). Geprüft wird mit Tests ohne Netz (vorgegebene Antwort des Modells) und von Pascal im echten Fenster.
 - **Layout-Vertrag:** Jede UI-Komponente (Panel, Dialog, Popup) meldet sich nur über den Layout-Vertrag aus M1 an und kennt ihren Platz im Layout nicht. So lässt sich M4L durch M4 ersetzen, ohne die Komponenten anzufassen.
 
 ## Übersicht
@@ -84,7 +90,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M4L | Minimal-Shell | M1 | UI | Pascal | fertig | [#81](https://github.com/ghostcrawler24/Formwerk/issues/81) |
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3.7 | Werkzeuge | Pascal | fertig | [#301](https://github.com/ghostcrawler24/Formwerk/issues/301) (A Decke, Tickets #303–#320), [#302](https://github.com/ghostcrawler24/Formwerk/issues/302) (B Fenster und Tür, Tickets #330–#350), PR [#321](https://github.com/ghostcrawler24/Formwerk/pull/321) |
-| M5.1 | Fenster- und Türformen | M5 | Werkzeuge | Pascal | offen | |
+| M5.1 | Fenster- und Türformen, KI für Decke, Fenster und Tür | M5 | Werkzeuge | Pascal | offen | |
 | M6 | Treppe | M5 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5 | Werkzeuge | Pascal | offen | |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | fertig | [#351](https://github.com/ghostcrawler24/Formwerk/issues/351) (Prototyp, [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)) |
@@ -112,6 +118,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M20 | Verschneidung und Öffnung | M12 | Werkzeuge | Pascal | offen | |
 | M21 | BIM-Daten und Listen | M14, M19 | BIM | Pascal | offen | |
 | M22 | Gruppen und Module | M7, M3.3 | Werkzeuge | Pascal | offen | |
+| M23 | AI Harness | – | KI | Pascal | offen | |
 
 ```mermaid
 ---
@@ -129,33 +136,33 @@ flowchart TB
     M4L --> M33 & M8
     M33 --> M35["M3.5 Nachbesserungen"] --> M36["M3.6 Struktur verbessern"] --> M37["M3.7 Bedienung mit Symbolen"] --> M5["M5 Decke, Fenster, Tür"]
     M10 & M37 --> M38["M3.8 KI: Gesprächsarchiv und Projektverständnis"]
-    M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"] & M51["M5.1 Fenster- und Türformen"]
+    M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"] & M51["M5.1 Fenster- und Türformen<br/>KI für Decke, Fenster, Tür"]
     P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"] --> M91["M9.1 Anmeldung im Browser"] --> M17
     M91 --> M92["M9.2 Nachbesserungen"]
-    M4L --> M17
     M5 & M11 --> M12["M12 Dach und Objekt"]
     M33 & M34 & M11 --> M18["M18 Arbeiten im 3D"]
     M7 & M33 --> M22["M22 Gruppen und Module"]
     M7 & M12 --> M16["M16 Import"]
     M12 --> M20["M20 Verschneidung und Öffnung"]
-    M3 & M13 & M8 --> M14["M14 Pläne"]
+    M13 & M8 --> M14["M14 Pläne"]
     M12 & M14 --> M15["M15 Export"]
     M14 & M19 --> M21["M21 BIM-Daten und Listen"]
     M4["M4 UI-Grundanordnung<br/>Partner, unabhängig"]
+    M23["M23 AI Harness<br/>unabhängig"]
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
     class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,P2,M8,M9,M91,M92 done
-    class M4,M51,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22 open
+    class M4,M51,M6,M7,M11,M12,M13,M14,M15,M16,M17,M18,M19,M20,M21,M22,M23 open
 ```
 
-**Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
+**Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut; M23 steht allein, weil der AI Harness die fertige KI aus M10 und M3.8 ersetzt und kein Meilenstein auf ihn wartet. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M3 → M14 über M8).
 
 *Als Datei: [SVG](diagramme/svg/plan-abhaengigkeiten.svg) · [PNG](diagramme/png/plan-abhaengigkeiten.png)*
 
 **Parallel möglich:** Ab M1 laufen **UI** (M4L) und **Werkzeuge** (M2 →) nebeneinander; **M4** baut der Partner unabhängig von allen Meilensteinen. Ab M2 kommt **2D** (M13) dazu, ab M5 **Git** (P2 → M8 → M9), ab M3 + M4L **KI** (M10) und **Nodes** (M11). M4 blockiert nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
-**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M3.8 setzt auf den Chat und die Werkzeuge der KI aus M10 und auf die Shell nach M3.7 und blockiert nichts; M5 wartet auf M3.5–M3.7, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M5.1 baut die Sonderformen von Fenster und Tür auf Teilung, Laibung und Typen aus M5 und blockiert nichts. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
+**Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M11 braucht einen Platz für die Node View (M4L). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel; M18 braucht Bearbeiten, Attribute (Oberfläche pro Seite) und Freiform (M11) für Push/Pull; M19 braucht Wände und Decken (M5); M20 braucht das Dach (M12); M21 braucht Layouts (M14) und Zonen (M19) für Listen; M22 braucht Verschachtelung (M7) und Bearbeiten (M3.3). M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M3.8 setzt auf den Chat und die Werkzeuge der KI aus M10 und auf die Shell nach M3.7 und blockiert nichts; M5 wartet auf M3.5–M3.7, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M5.1 baut die Sonderformen von Fenster und Tür auf Teilung, Laibung und Typen aus M5, holt die KI-Werkzeuge für Decke, Fenster und Tür nach und blockiert nichts. M12 braucht die Aussparungen der Decke für Ausschnitte in Dachflächen und die Wand für das Verschneiden am Dach (M5) sowie den Node *Objekt* (M11). M14 braucht Schnitt und Ansicht aus 3D (M3), Annotationen (M13) und Git-Tags für den Planindex (M8). M16 parametrisiert in alle Bauteilarten (M12) und legt verschachtelte Blöcke an (M7). M17 hängt das Formwerk-Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und braucht die Startseite in der Shell (M4L).
 
 ## Meilensteine
 
@@ -298,6 +305,7 @@ flowchart TB
 - **Doku:** [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [KI-Chat](../Documentation/ui/ui-README.md#ki-chat), [Bauteil-Datei](../Documentation/text-basiertes-speichern/bauteil-datei.md), `GLOSSARY.md`
 - **Stand 02.11.2026: fertig** – Nachtrag „KI-Testaufträge je Meilenstein“ mit Tickets #293–#297, #299 und #300 (#298 entfällt). Testaufträge prüfen nur Funktionen der aktuellen App, also keine Fenster und Türen. Lauf der 15 neuen Aufträge am 02.11.2026: 15 von 15 erreicht für 0,99 USD (`claude-sonnet-5-5`, Variante `lesen`). Die geänderten Aufträge liefen mit Kommentar der KI. Die Gespräche lassen sich im Verlauf des Testprojekts lesen, die Kommentare liegen unter `ai/tests/kommentare/`.
 - **Beschluss 02.11.2026:** An der KI wird ausserhalb des AI Harness nichts mehr geändert; weitere Verbesserungen der KI kommen mit dem Harness. Er ersetzt die heutige Struktur (Kontext und Übersicht, Werkzeuge, AI Change Set, Testaufträge und ihr Lauf). Was M10 und M3.8 gebaut haben, dient ihm nur noch als Referenz und zur Optimierung. Offene KI-Punkte (u. a. Regel der Reparaturversuche, `baseOffset`/`topOffset` in den Kennwerten, Rolle einer Wand, Kontext der Nachfrage) stehen im [KI-Inventar](../Documentation/software-architektur/ki-inventar.md#folgerungen-für-den-ai-harness) und gehen an den Harness.
+- **Präzisiert 22.11.2026:** Der Beschluss gilt weiter für die **Struktur** der KI (Agent-Loop, Memory, Kontext, AI Change Set, Testaufträge). Die **Werkzeugnutzung** ist davon ausgenommen: Jedes Werkzeug bringt seine KI-Befehle in seinem eigenen Meilenstein mit (Regel *KI-Werkzeuge je Werkzeug*); Decke, Fenster und Tür holt M5.1 nach. Der Harness ist jetzt der eigene Meilenstein M23.
 - **Stand 01.11.2026: fertig** (Tickets #280–#291, Spec [#279](https://github.com/ghostcrawler24/Formwerk/issues/279), PR [#292](https://github.com/ghostcrawler24/Formwerk/pull/292)); im End-to-End-Test `demo-m3-8` ([#291](https://github.com/ghostcrawler24/Formwerk/issues/291)) durchgespielt. Testaufträge gegen `claude-sonnet-5-5`: vorher 8 von 10, nachher 9 von 10 (`heute`, `lesen`) und 7 von 10 (`patch`); Entscheid in [ADR 0012](adr/0012-lesen-direkt-schreiben-ueber-befehle.md): lesen direkt, schreiben über Befehle, Patch bleibt Prototyp. Zahlen und Folgerungen für den AI Harness im [KI-Inventar](../Documentation/software-architektur/ki-inventar.md).
 
 ### M4L – Minimal-Shell
@@ -333,28 +341,36 @@ flowchart TB
 - **Kernel anpassen:** Fenster oder Tür, die nicht in die Wand passen, sind eine Validation Warning statt eines Validation Error (betroffene Tests anpassen); Decke als Polygon mit Aussparungen statt Rechteck aus `size`, dazu Kantenwinkel, Gefälle und Teilungslinien; Fenster- und Türtypen unter `cad/` mit `typeRef` und überschriebenen Werten; Körper von Rahmen, Glas, Türblatt und Zarge und das Loch in der Wand über `Difference` der `GeometryEngine`. Die ADRs 0022, 0074 und 0080 des alten Repos gelten nicht mehr; die neuen Entscheidungen kommen als ADRs aus den Specs.
 - **Nachtrag 04.11.2026** (aus `verbesserungen_PW.md`, *Verbesserungen M5 A*; vor Teil B zu bauen): gebundene Wand setzt Versatz und Versatz oben auf 0 ([#323](https://github.com/ghostcrawler24/Formwerk/issues/323)); Bezugsgeschoss von Wand und Decke einstellbar, das Bauteil wandert mit ([#324](https://github.com/ghostcrawler24/Formwerk/issues/324)); Kopieren und Einfügen mit Strg+C/Strg+V an gleicher Stelle auf dem offenen Geschoss ([#325](https://github.com/ghostcrawler24/Formwerk/issues/325)); **aus M14 vorgezogen:** Umbau-Filter „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ für die Sitzung in 2D und 3D ([#326](https://github.com/ghostcrawler24/Formwerk/issues/326)) und Stiftset „Umbau“ mit Neu rot, Abbruch gelb, Bestand schwarz ([#327](https://github.com/ghostcrawler24/Formwerk/issues/327)).
 - **Zwei Specs:** A Decke ([#301](https://github.com/ghostcrawler24/Formwerk/issues/301), mit Umbau-Status, Deckschraffur und der neuen Operation „Schnitt mit einer Ebene“ der `GeometryEngine`), B Fenster und Tür ([#302](https://github.com/ghostcrawler24/Formwerk/issues/302), mit Typen, dem Ausbau des Panels *Prüfung* und der Demo `demo-m5`).
-- **Nicht drin:** Eckfenster, Rund- und Bogenfenster, Schiebetür und Türblatt mit Füllung (M5.1); Randabschluss, Unterzug, Laibungsbekleidung, Storen, Sturz, Oberlicht und Seitenteil als Ergänzungs-Nodes (M11); einfachere Darstellungsstufen und Öffnungslinien in Ansicht und Schnitt (M14); der übrige Zauberstab (M13). **Keine Änderung an der KI** (Beschluss vom 02.11.2026, siehe [Workflow](agents/workflow.md#ki-testaufträge)): Testaufträge für Decke, Fenster und Tür kommen mit dem AI Harness.
+- **Nicht drin:** Eckfenster, Rund- und Bogenfenster, Schiebetür und Türblatt mit Füllung (M5.1); Randabschluss, Unterzug, Laibungsbekleidung, Storen, Sturz, Oberlicht und Seitenteil als Ergänzungs-Nodes (M11); einfachere Darstellungsstufen und Öffnungslinien in Ansicht und Schnitt (M14); der übrige Zauberstab (M13). **Keine Änderung an der KI** (Beschluss vom 02.11.2026, siehe [Workflow](agents/workflow.md#ki-testaufträge)): Testaufträge für Decke, Fenster und Tür kommen mit dem AI Harness (M23). Die KI kann darum heute weder Decken noch Fenster oder Türen anlegen; die KI-Werkzeuge dafür holt M5.1 nach (Beschluss 22.11.2026).
 - **Fertig, wenn:** Eine Decke mit Aussparung und zwei Gefälleflächen und eine Wand mit Fenster und Tür; die Wand wird so gekürzt, dass das Fenster herausragt, und das Fenster ist mit Warnung markiert und steht im Panel *Prüfung*, wo *In Wand einpassen* sie behebt. Eine Änderung am Fenstertyp ändert alle Fenster dieses Typs, und der Diff zeigt nur die Datei der Typen.
 - **Doku:** [Decke](../Documentation/zeichenwerkzeuge/decke.md), [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md), [Fenster- und Türtypen](../Documentation/zeichenwerkzeuge/cad-attribute.md#fenster--und-türtypen), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
 
-### M5.1 – Fenster- und Türformen
+### M5.1 – Fenster- und Türformen, KI für Decke, Fenster und Tür
 
-- **Ziel:** Die Sonderformen von Fenster und Tür, die in der Fragerunde vom 02.11.2026 ins MVP kamen und M5 zu groß machen würden. Zwischenmeilenstein, beschlossen am 02.11.2026.
-- **Umfang:** **Eckfenster** über eine verknüpfte Wandecke (mit Eckpfosten oder Ganzglasecke); **Rund- und Bogenfenster** (oberer Abschluss als Bogen oder ganz rund); **Schiebetür** vor der Wand laufend und in die Wand laufend; **Türblatt mit Füllung/Kassetten**.
-- **Fertig, wenn:** Ein Eckfenster läuft über eine verknüpfte Wandecke und passt sich an, wenn eine der beiden Wände dicker wird; ein Rundbogenfenster und eine in die Wand laufende Schiebetür erscheinen in Grundriss und 3D.
-- **Doku:** [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md#beschlossen-für-m5)
+- **Ziel:** Die Sonderformen von Fenster und Tür, die in der Fragerunde vom 02.11.2026 ins MVP kamen und M5 zu groß machen würden. Dazu holt M5.1 die KI-Werkzeuge für Decke, Fenster und Tür nach: Heute kann die KI nur Wände anlegen (`CreateWall`, `CreateWalls`), ein Auftrag für eine Decke, ein Fenster oder eine Tür scheitert (Beobachtung von Pascal, 22.11.2026). Zwischenmeilenstein, beschlossen am 02.11.2026, erweitert am 22.11.2026.
+- **Umfang:**
+  - **Formen:** **Eckfenster** über eine verknüpfte Wandecke (mit Eckpfosten oder Ganzglasecke); **Rund- und Bogenfenster** (oberer Abschluss als Bogen oder ganz rund); **Schiebetür** vor der Wand laufend und in die Wand laufend; **Türblatt mit Füllung/Kassetten**.
+  - **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*), für Decke, Fenster und Tür samt den neuen Formen:
+    - **Nutzung:** Decke anlegen mit Umriss (Polygon mit Bögen), Aussparungen, Dicke oder Aufbau, Bezugsgeschoss und Reference Side, auch über den Zauberstab aus den Wänden; Fenster und Tür in eine Wand setzen mit Wand, Lage entlang der Wand, Seite, Höhenbezug und Anker, Breite und Höhe als Rohbaumaß, Typ oder eigene Werte, Aufschlag und Drehrichtung.
+    - **Bearbeitung:** Umriss der Decke (Punkt einfügen, verschieben, löschen, Polygon addieren und abziehen), Kantenwinkel, Gefälle mit Teilungslinien; Fenster und Tür entlang der Wand verschieben, in eine andere Wand ziehen, entlang der Wand multiplizieren, *In Wand einpassen*, Typ wechseln oder Werte überschreiben; Fenster- und Türtypen unter `cad/` ändern.
+    - **Erkennung:** Die Übersicht nennt Decken mit Umriss, Fläche, Dicke, Gefälle und Geschoss und Fenster und Türen mit Wand, Lage entlang der Wand, Brüstung, Breite, Höhe, Typ und Aufschlag sowie die Warnungen aus dem Panel *Prüfung*; `select_by_criteria` findet sie nach Bauteilart, Typ, Wand und Geschoss.
+    - **Verständnis:** `describe_type` und `AGENTS.md` erklären Decke, Fenster, Tür und ihre Typen (Begriffe, Felder, Regeln wie „überlappende Öffnungen sind ein Validation Error“ und „ein Fenster, das aus der Wand ragt, ist eine Warnung“); Golden Test je Werkzeug; die KI weiß, welche Seite einer Wand innen und aussen ist und auf welchem Geschoss eine Decke liegt.
+- **Fertig, wenn:** Ein Eckfenster läuft über eine verknüpfte Wandecke und passt sich an, wenn eine der beiden Wände dicker wird; ein Rundbogenfenster und eine in die Wand laufende Schiebetür erscheinen in Grundriss und 3D. Im Approval Mode legt die KI (Test ohne Netz) über einem Raum aus vier Wänden eine Decke an, setzt in die Südwand ein Fenster und in die Ostwand eine Tür, macht das Fenster breiter und verschiebt die Tür; die Übersicht nennt danach Fenster und Tür mit ihrer Wand und Lage. Im echten Fenster gelingt Pascal derselbe Auftrag im Chat.
+- **Doku:** [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md#beschlossen-für-m5), [Decke](../Documentation/zeichenwerkzeuge/decke.md), [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md)
 
 ### M6 – Treppe
 
 - **Kernel anpassen:** Die feste Typliste (wall, slab, column, beam, window, door, genericObject) und die Rollen-Regel durch eine Tabelle pro Typ ersetzen; Treppe eintragen.
-- **Fertig, wenn:** Eine Treppe verbindet zwei Storeys, ihre Parameter sind im Einstellungsdialog änderbar, und Grundriss und 3D zeigen sie.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Treppe anlegen zwischen zwei Geschossen (Form, Lauf, Steigung, Breite, Antritt), Parameter ändern; die Übersicht nennt Geschosse, Lauflinie und Steigungsverhältnis; `describe_type` erklärt die Treppe mit ihren Regeln.
+- **Fertig, wenn:** Eine Treppe verbindet zwei Storeys, ihre Parameter sind im Einstellungsdialog änderbar, und Grundriss und 3D zeigen sie. Die KI legt im Test ohne Netz eine Treppe vom Erdgeschoss ins Obergeschoss an und ändert ihre Breite.
 - **Doku:** [Treppe](../Documentation/zeichenwerkzeuge/treppe.md), [Nodes der Werkzeuge](../Documentation/node-flow/werkzeug-nodes.md)
 
 ### M7 – Blöcke und Verschachtelung
 
 - **Ziel:** Blöcke und Subblocks beliebig tief, flach im Ordner des Blocks abgelegt, mit Promotion bei Bedarf.
 - **Kernel anpassen:** Ein Subblock darf Host sein (heute nur ein Block); die Regel „nur window und door sind Subblock“ für Promotion öffnen; prüfen, dass alle Subblocks im Ordner ihres obersten Blocks liegen und `hostRef` keine Zyklen bildet; Löschen über alle Ebenen; Cache-Key über die ganze Host-Kette.
-- **Fertig, wenn:** Ein Fensterrahmen bekommt einen eigenen Subblock (Promotion), die Dateien liegen flach im Ordner der Wand, und Löschen der Wand löscht alles darunter.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Block anlegen, Subblock fördern (Promotion), Bauteile in einen Block nehmen; die Übersicht zeigt die Host-Kette, `read_component` und `select_by_criteria` gehen über alle Ebenen; `describe_type` erklärt Block, Subblock und `hostRef`.
+- **Fertig, wenn:** Ein Fensterrahmen bekommt einen eigenen Subblock (Promotion), die Dateien liegen flach im Ordner der Wand, und Löschen der Wand löscht alles darunter. Die KI fördert im Test ohne Netz denselben Fensterrahmen und nennt danach seine Host-Kette.
 - **Doku:** [Verschachtelung](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung), [Ordnerstruktur](../Documentation/text-basiertes-speichern/ordnerstruktur.md)
 
 ### P2 – Prototyp: Merge pro Bauteil
@@ -419,7 +435,8 @@ flowchart TB
 - **Ziel:** Der Node-Graph eines Bauteils ist in der Node View sichtbar, bearbeitbar und rechnet live neu; Freeform als eigenes Element mit Node Workflow in ihrer Datei.
 - **Umfang (auch):** [Vorschau-Fenster](../Documentation/node-flow/node-flow-README.md#vorschau) in der Node View: in eine der 4 Ecken snappbar, frei vergrößerbar, 2D/3D umschaltbar, einfach schattiert; Fokus und Ebenen darüber (fest oder „folgt automatisch“), Rest ausgeblendet; ausgewählter Node wird hervorgehoben.
 - **Kernel anpassen:** Typ `freeform` mit Node-Graph in der Datei; `genericObject` mit `kind: primitive` entfernen (Fixture und Tests).
-- **Fertig, wenn:** Ein Supplementary Node an einer Wand ändert ihre Geometrie live, und eine Freeform aus Basic Nodes wird gespeichert und nach Neustart neu berechnet. Die Vorschau zeigt beim Fenster mit 1 Ebene darüber Fenster und Wand ohne den Rest des Modells, und ein ausgewählter Node ist darin hervorgehoben.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Node-Graph eines Bauteils lesen; Supplementary Nodes anhängen, Nodes verbinden und Werte ändern; Freiform aus Basic Nodes anlegen; `describe_type` erklärt die Node-Arten mit Ein- und Ausgängen.
+- **Fertig, wenn:** Ein Supplementary Node an einer Wand ändert ihre Geometrie live, und eine Freeform aus Basic Nodes wird gespeichert und nach Neustart neu berechnet. Die Vorschau zeigt beim Fenster mit 1 Ebene darüber Fenster und Wand ohne den Rest des Modells, und ein ausgewählter Node ist darin hervorgehoben. Die KI hängt im Test ohne Netz einer Wand einen Supplementary Node an und legt eine Freiform aus Basic Nodes an.
 - **Doku:** [Node-Flow](../Documentation/node-flow/node-flow-README.md), [Freiform](../Documentation/zeichenwerkzeuge/freiform.md)
 
 ### M12 – Dach und Objekt
@@ -428,21 +445,24 @@ flowchart TB
 - **Umfang:** Einzeldachfläche mit Neigung in Grad, Ortgang senkrecht, Traufwinkel einstellbar; verknüpfte Dachflächen (Standard: Traufen fest, pro Verknüpfung umstellbar); Assistent Sattel-/Walm-/Pultdach aus Umriss; Ausschnitte in Dachflächen; Verschneidungswerkzeug (Wand an Dachunterseite abschneiden); Mehrflächendach **experimentell**. Objekt-Werkzeug zum Platzieren und Skalieren von Bibliotheksobjekten.
 - **Kernel anpassen:** Typ für das Dach eintragen (ein heutiger CLI-Test nutzt ausgerechnet `roof` als ungültigen Typ); „Dicke oder Aufbau“ auch für das Dach; column und beam aus der Typliste nehmen.
 - **Hinweis:** Groß genug für zwei Specs (Dach / Objekt), falls `/to-tickets` zu viele Tickets erzeugt.
-- **Fertig, wenn:** Ein Satteldach aus dem Assistenten; die Neigung einer Seite ändern, der First wandert und die andere Seite passt sich an; eine Giebelwand wird am Dach abgeschnitten; ein Objekt wird platziert und skaliert; alles ist im Einstellungsdialog änderbar und erscheint in Grundriss und 3D.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Dachfläche und Dach aus dem Assistenten (Sattel, Walm, Pult) aus einem Umriss oder aus den Wänden anlegen, Neigung, Traufe und Ausschnitte ändern, Wand am Dach abschneiden; Objekt aus der Bibliothek platzieren, drehen und skalieren; die Übersicht nennt Neigung, First, Traufhöhe und die Objekte mit Lage; `describe_type` erklärt Dach und Objekt.
+- **Fertig, wenn:** Ein Satteldach aus dem Assistenten; die Neigung einer Seite ändern, der First wandert und die andere Seite passt sich an; eine Giebelwand wird am Dach abgeschnitten; ein Objekt wird platziert und skaliert; alles ist im Einstellungsdialog änderbar und erscheint in Grundriss und 3D. Die KI legt im Test ohne Netz auf vier Wänden ein Satteldach an, ändert eine Neigung und platziert ein Objekt.
 - **Doku:** [Dach](../Documentation/zeichenwerkzeuge/dach.md), [Objekt](../Documentation/zeichenwerkzeuge/objekt.md), [Wand: Verschneidungswerkzeug](../Documentation/zeichenwerkzeuge/wand.md), [Zurückgestellte Werkzeuge](../Documentation/zeichenwerkzeuge/zurueckgestellt.md)
 
 ### M13 – 2D-Werkzeuge
 
 - **Ziel:** Linie, Polylinie, Kreis, Schraffur, Bemaßung (Maß und Kote), Text, 2D-Freeform als Annotation Objects einer View.
 - **Kernel anpassen:** Bemaßungen beim Ändern ihres Bauteils als stale markieren (heute liest der Kernel stale nur aus dem `status` der Datei; orphaned erkennt er schon selbst).
-- **Fertig, wenn:** Jedes Werkzeug legt ein Annotation Object an, das sich mit der Mechanik aus M2 auswählen, verschieben und löschen lässt.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Linie, Polylinie, Kreis, Schraffur, Maß, Kote und Text in einer View anlegen und ändern, Bemaßung an Bauteile hängen; die Übersicht nennt die Annotationen je View und stale oder orphaned Bemaßungen; `describe_type` erklärt die Annotation Objects.
+- **Fertig, wenn:** Jedes Werkzeug legt ein Annotation Object an, das sich mit der Mechanik aus M2 auswählen, verschieben und löschen lässt. Die KI bemaßt im Test ohne Netz eine Wand und beschriftet einen Raum mit Text.
 - **Doku:** [2D-Annotationen](../Documentation/zeichenwerkzeuge/2d-annotationen.md)
 
 ### M14 – Pläne: Views, Layouts, Plansets
 
 - **Ziel:** Views (Grundriss, Schnitt, Ansicht, 3D), Saved Views, Layouts A4–A0 mit Title Block, Plansets, Layout Revision als Model Commit mit Git-Tag.
 - **Kernel anpassen:** `saved-views/`, `layouts/` (mit eigenen `annotations/`) und `plansets/` als Project Records erkennen (heute nur auf gültiges JSON geprüft); die Darstellung (`display.style`, Filter) wandert von der View in die Saved View; View Overrides nur für die Darstellung zulassen.
-- **Fertig, wenn:** Ein Layout A3 mit Grundriss und Schnitt als Saved Views und ausgefülltem Title Block; „Neuer Index“ erzeugt Tag `layout-01/A`, und die Historie lässt sich auf Index-Commits filtern.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Views, Schnitte und Ansichten anlegen, Saved Views speichern, Layouts mit Format und Title Block anlegen und Views darauf platzieren, Plansets zusammenstellen, „Neuer Index“ auslösen; die Übersicht nennt Views, Layouts und Plansets; `describe_type` erklärt sie.
+- **Fertig, wenn:** Ein Layout A3 mit Grundriss und Schnitt als Saved Views und ausgefülltem Title Block; „Neuer Index“ erzeugt Tag `layout-01/A`, und die Historie lässt sich auf Index-Commits filtern. Die KI legt im Test ohne Netz dasselbe Layout A3 mit Grundriss und Schnitt an und füllt den Title Block.
 - **Doku:** [Views, Layouts und Plansets](../Documentation/plaene/plaene-README.md)
 
 ### M15 – Export
@@ -455,7 +475,8 @@ flowchart TB
 ### M16 – Import
 
 - **Ziel:** DWG, DXF, IFC und OBJ werden ins Textformat umgewandelt und, wo möglich, in Formwerk-Bauteile parametrisiert.
-- **Fertig, wenn:** Die IFC-Datei aus M15 wird wieder importiert, Wände kommen als Wand-Bauteile zurück, Unbekanntes als Freeform oder Objekt.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Import einer Datei auslösen und das Ergebnis erkennen (welche Bauteile parametrisiert sind und welche als Freiform oder Objekt kamen); die KI kann ein importiertes Bauteil, wo möglich, in ein Formwerk-Bauteil umwandeln lassen.
+- **Fertig, wenn:** Die IFC-Datei aus M15 wird wieder importiert, Wände kommen als Wand-Bauteile zurück, Unbekanntes als Freeform oder Objekt. Die KI nennt im Test ohne Netz nach dem Import, welche Bauteile als Wand und welche als Freiform kamen.
 - **Doku:** [Import](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#import), [Import-Dialog](../Documentation/ui/ui-README.md#import-dialog)
 
 ### M17 – Formwerk-Konto, Installer und Updates
@@ -484,30 +505,51 @@ flowchart TB
 
 - **Ziel:** Auswählen, Zeichnen und Bearbeiten auch in der 3D-View (E1), mit den Funktionen, die es brauchen.
 - **Umfang:** Treffer im 3D mit benannten Seiten ([Rendering](../Documentation/software-architektur/rendering-export.md#darstellungsarten-der-3d-view)); Arbeitsebene, 3D-Fang, Hilfsebenen; Zeichnen von Wänden zuerst auf der Grundebene des Storeys; Markierungsbereich als 3D-Ausschnitt; Oberflächen-Maler und Textur ausrichten ([Oberfläche](../Documentation/zeichenwerkzeuge/cad-attribute.md#oberfläche)); Push/Pull an Freiform und Werkzeug-Bauteilen ([Freiform](../Documentation/zeichenwerkzeuge/freiform.md)).
-- **Fertig, wenn:** Im 3D eine Wand anklicken, ihre Außenseite mit Holz bemalen und die Textur dort neu ausrichten; eine Fläche einer Freiform per Push/Pull ziehen, und die Node-Ansicht zeigt den geänderten bzw. neuen Node.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Oberfläche je benannter Seite setzen und Textur ausrichten, Push/Pull an einer Fläche, Arbeitsebene und Hilfsebenen setzen; die Übersicht nennt die Seiten eines Bauteils mit ihrer Oberfläche.
+- **Fertig, wenn:** Im 3D eine Wand anklicken, ihre Außenseite mit Holz bemalen und die Textur dort neu ausrichten; eine Fläche einer Freiform per Push/Pull ziehen, und die Node-Ansicht zeigt den geänderten bzw. neuen Node. Die KI bemalt im Test ohne Netz die Außenseite einer Wand mit Holz und zieht eine Fläche einer Freiform.
 
 ### M19 – Zone und Raum
 
 - **Umfang:** [Zone](../Documentation/zeichenwerkzeuge/zone.md) automatisch (Innenpunkt) und manuell, Zonenkategorien mit Flächenart nach SIA 416, Raumstempel, Flächen berechnet; Zauberstab für Zonen und Wände aus Konturen.
 - **Kernel anpassen:** Typ `zone` eintragen; Warnung, wenn der Innenpunkt in keinem Raum liegt.
-- **Fertig, wenn:** Klick in einen Raum aus vier Wänden ergibt eine Zone mit richtiger Nettofläche im Raumstempel; eine Wand verschieben ändert die Fläche, aber keine Zonen-Datei.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Zone über einen Innenpunkt oder manuell anlegen, Name, Nummer und Kategorie ändern, Zonen aus Konturen; die Übersicht nennt Räume mit Fläche nach SIA 416 und angrenzenden Wänden; die KI erkennt Räume aus Wänden auch ohne Zone.
+- **Fertig, wenn:** Klick in einen Raum aus vier Wänden ergibt eine Zone mit richtiger Nettofläche im Raumstempel; eine Wand verschieben ändert die Fläche, aber keine Zonen-Datei. Die KI legt im Test ohne Netz für jeden Raum aus Wänden eine Zone an und nennt ihre Nettoflächen.
 
 ### M20 – Verschneidung und Öffnung
 
 - **Umfang:** [Verschneidung](../Documentation/zeichenwerkzeuge/verschneidung.md) mit allen Operationen und *Wand an Dach anpassen* (ersetzt das Verschneidungswerkzeug aus M12); [Öffnung](../Documentation/zeichenwerkzeuge/oeffnung.md) auch über mehrere Bauteile; Node *Element-Verweis*; Schnittmenge als allgemeine Operation der `GeometryEngine`.
 - **Kernel anpassen:** Verschneidung beim Ziel speichern und prüfen (Zyklen), Operator löschen entfernt Einträge; Typ `opening` als Subblock von Wand, Decke und Dach.
-- **Fertig, wenn:** Eine Giebelwand wird an zwei Dachflächen abgeschnitten und passt sich an, wenn die Neigung sich ändert; eine Schacht-Öffnung schneidet drei Decken; die Node-Ansicht der Wand zeigt den Boolean.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Verschneidung zwischen Bauteilen anlegen und lösen, *Wand an Dach anpassen*, Öffnung über ein oder mehrere Bauteile anlegen; die Übersicht nennt Verschneidungen und Öffnungen je Bauteil.
+- **Fertig, wenn:** Eine Giebelwand wird an zwei Dachflächen abgeschnitten und passt sich an, wenn die Neigung sich ändert; eine Schacht-Öffnung schneidet drei Decken; die Node-Ansicht der Wand zeigt den Boolean. Die KI legt im Test ohne Netz dieselbe Schacht-Öffnung durch drei Decken an.
 
 ### M21 – BIM-Daten und Listen
 
 - **Umfang:** [BIM-Daten](../Documentation/bim-daten/bim-daten-README.md): Eigenschaften mit Formeln, Klassifizierung IFC + eBKP-H, Nummerierung mit Mustern, Listen als View (auf dem Layout platzierbar, Werte änderbar, Export CSV/Excel), mitgelieferte Raum-, Tür-, Fenster- und Bauteilliste.
-- **Fertig, wenn:** Eine Türliste auf einem Layout zeigt Nummer, Breite und die Eigenschaft *Brandschutz*; ein Wert darin geändert ändert die Tür (Undo-Schritt); die Raumliste summiert die Flächen nach SIA 416 und lässt sich als Excel exportieren.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Eigenschaften und Formeln setzen, Klassifizierung (IFC, eBKP-H) zuweisen, nach Muster nummerieren, Listen anlegen und lesen; die Übersicht nennt die Eigenschaften und die Klassifizierung je Bauteil.
+- **Fertig, wenn:** Eine Türliste auf einem Layout zeigt Nummer, Breite und die Eigenschaft *Brandschutz*; ein Wert darin geändert ändert die Tür (Undo-Schritt); die Raumliste summiert die Flächen nach SIA 416 und lässt sich als Excel exportieren. Die KI nummeriert im Test ohne Netz alle Türen nach Muster und setzt bei zwei Türen *Brandschutz*.
 
 ### M22 – Gruppen und Module
 
 - **Umfang:** [Gruppen und Module](../Documentation/text-basiertes-speichern/text-basiertes-speichern-README.md#gruppen-und-module): Gruppieren, auflösen, aussetzen; Module mit Original und Instanzen (Lage, Drehung, Spiegeln), Instanz auflösen.
 - **Kernel anpassen:** `groups/` und `modules/` als Project Records; Bauteile einer Instanz berechnen und als `<instanz-id>/<id>` ansprechen; Zyklen prüfen.
-- **Fertig, wenn:** Ein Wohnungstyp als Modul dreimal platziert; eine Wand im Original verschoben, alle drei Instanzen folgen, und der Diff zeigt nur die Wand im Original.
+- **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): gruppieren, auflösen und aussetzen; Modul aus Bauteilen anlegen, Instanzen platzieren, drehen und spiegeln, Instanz auflösen; die KI erkennt, ob ein Bauteil im Original oder in einer Instanz liegt, und ändert immer das Original.
+- **Fertig, wenn:** Ein Wohnungstyp als Modul dreimal platziert; eine Wand im Original verschoben, alle drei Instanzen folgen, und der Diff zeigt nur die Wand im Original. Die KI platziert im Test ohne Netz das Modul ein viertes Mal und verschiebt eine Wand, die sie in einer Instanz gefunden hat, im Original.
+
+### M23 – AI Harness
+
+- **Ziel:** Der AI Harness ersetzt die heutige Struktur der KI aus M10 und M3.8 (Beschluss 02.11.2026); was dort gebaut ist, dient als Referenz und zur Optimierung. **Unabhängig von allen Meilensteinen** (beschlossen am 22.11.2026): Er wartet auf keinen, und keiner wartet auf ihn. Die Werkzeuge bringen ihre KI-Befehle in ihren eigenen Meilensteinen mit (Regel *KI-Werkzeuge je Werkzeug*); der Harness übernimmt sie, ohne sie neu zu bauen.
+- **Umfang:**
+  - **Agent-Loop:** Planen, Werkzeuge aufrufen, Ergebnis prüfen; die Regel der Reparaturversuche lässt einen Ersatz zu, der gesperrte Bauteile herausnimmt.
+  - **Memory:** Gedächtnis zwischen Aufträgen und Gesprächen (heute geht das Archiv nicht an die KI).
+  - **Kontext und Übersicht:** neu aufgebaut, mit Katalogen der CAD-Attribute und Kriterien mit Lage und Verbindungen.
+  - **Werkzeug-Register:** eine feste Schnittstelle, über die jedes Werkzeug seine Befehle, Kennwerte und seine Doku für die KI anmeldet; die Befehle aus den Werkzeug-Meilensteinen laufen ohne Änderung darüber.
+  - **AI Change Set:** der volle Schreibweg über Patches für Felder ohne eigenen Befehl, mit Approval-Vorschau, AI Access, Undo und Provenance ([ADR 0012](adr/0012-lesen-direkt-schreiben-ueber-befehle.md)).
+  - **Testaufträge und ihr Lauf:** neu aufgebaut, auch für Doku und Format; dazu die Aufträge für Decke, Fenster und Tür, die M5 zurückgestellt hat.
+  - **Offene Punkte aus M10:** Fragen zur Software aus der Doku ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)); ein Eintrag der KI rückt das Bauteil ins Bild ([#234](https://github.com/ghostcrawler24/Formwerk/issues/234)).
+- **Vorher entscheiden:** eigener Loop oder ein Agent-SDK; Form und Ort des Gedächtnisses (Benutzerordner oder Projekt, nie in Git ohne Zustimmung); ob ein MCP-Server oder ein Plugin für Claude Code und OpenAI dazugehört.
+- **Nicht drin:** neue Befehle für Werkzeuge (kommen mit ihren Meilensteinen).
+- **Fertig, wenn:** Die bisherigen Testaufträge laufen über den Harness mindestens so gut wie nach M3.8 (Erfolg und Tokens im KI-Inventar); die KI hält in einem neuen Gespräch eine Vorgabe aus einem früheren ein; ein Patch für ein Feld ohne Befehl erscheint in der Approval-Vorschau und lässt sich rückgängig machen; alle Werkzeug-Befehle aus den Meilensteinen laufen ohne Änderung weiter.
+- **Doku:** [KI-Inventar: Folgerungen für den AI Harness](../Documentation/software-architektur/ki-inventar.md#folgerungen-für-den-ai-harness), [KI-Änderungsablauf](../Documentation/software-architektur/ki-aenderungsablauf.md), [ADR 0012](adr/0012-lesen-direkt-schreiben-ueber-befehle.md)
 
 ### Erweiterungen bestehender Meilensteine (seit 21.10.2026)
 

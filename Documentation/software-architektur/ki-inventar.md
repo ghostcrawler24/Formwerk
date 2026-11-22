@@ -356,6 +356,8 @@ Was die Kommentare schon zeigen (gesammelt, ausgewertet erst im AI Harness):
 
 **Beschluss 02.11.2026:** An der KI wird ausserhalb des AI Harness nichts mehr geändert; weitere Verbesserungen der KI kommen mit dem Harness. Er ersetzt die heutige Struktur (Kontext und Übersicht, Werkzeuge, AI Change Set, Testaufträge und ihr Lauf). Was M10 und M3.8 gebaut haben, dient ihm nur noch als Referenz und zur Optimierung. Die Punkte unten sind darum Material für den Harness, keine Aufgaben für einen Meilenstein davor.
 
+**Präzisiert 22.11.2026:** Der Harness ist der eigene, unabhängige Meilenstein M23 ([Plan](../../docs/plan.md#m23--ai-harness)). Der Beschluss gilt für die Struktur der KI (Agent-Loop, Memory, Kontext, AI Change Set, Testaufträge). Die Werkzeugnutzung ist ausgenommen: Jeder Werkzeug-Meilenstein macht sein Werkzeug für die KI nutzbar (anlegen, bearbeiten, erkennen, verstehen). Den Punkt „Fenster und Türen anlegen“ unter *Weiter offen* holt M5.1 nach, zusammen mit der Decke.
+
 Der Entscheid zum Schreibweg steht in [ADR 0012](../../docs/adr/0012-lesen-direkt-schreiben-ueber-befehle.md): lesen direkt, schreiben über Befehle, der Patch bleibt Prototyp. Aus den Läufen folgt für den AI Harness:
 
 - **Die Regel der Reparaturversuche** muss einen Ersatz zulassen, der aus einem blockierten Eintrag die gesperrten Bauteile herausnimmt (`gesperrte-wand`). Heute verliert die KI damit einen Auftrag, den sie vorher mit mehr Aufrufen schaffte.
