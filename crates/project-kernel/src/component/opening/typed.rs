@@ -19,6 +19,7 @@ use super::slab_below::slab_below_derivation_input;
 use super::types::{resolved, type_derivation_input};
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::door::fields as door_fields;
+use crate::component::door::sliding;
 use crate::component::wall::wall_faces;
 use crate::component::window::fields::{
     FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, division_bars, division_grid, frame_size, is_divided,
@@ -889,15 +890,35 @@ pub struct DoorParts {
     leaf: DoorLeaf,
     frame: DoorFrame,
     swing_symbol: SwingSymbol,
+    sliding: Option<Sliding>,
 }
 
-/// Whether a door has one leaf or two (`parameters.doorKind`).
+/// Whether a door has one leaf or two, or one that slides (`parameters.doorKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DoorKind {
     Single,
     /// An active leaf (Gangflügel) at the hinge side and a standing leaf (Standflügel) at the
     /// other jamb, both opening to the swing side.
     Double,
+    /// A sliding door (Schiebetür, #442): one leaf that runs ([`DoorParts::sliding`]) instead
+    /// of swinging; it has no hinge side, no direction after DIN and no swing symbol.
+    Sliding,
+}
+
+/// How a sliding door runs (`parameters.slidingKind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlidingKind {
+    /// Vor der Wand: the leaf runs on the face of the wall on the swing side of the door, in
+    /// front of the opening, and does not touch the wall.
+    Surface,
+}
+
+/// The slide of a sliding door (`parameters.slidingKind`, `slideTo`, `overlap`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sliding {
+    kind: SlidingKind,
+    slide_to: WallSide,
+    overlap: f64,
 }
 
 /// What a leaf is made of (`parameters.leaf.kind`).
@@ -1025,6 +1046,7 @@ impl DoorParts {
         Self {
             kind: match text(door_fields::DOOR_KIND).as_str() {
                 "double" => DoorKind::Double,
+                door_fields::SLIDING => DoorKind::Sliding,
                 _ => DoorKind::Single,
             },
             hinge_side: side(door_fields::HINGE_SIDE),
@@ -1051,6 +1073,11 @@ impl DoorParts {
                 surface: material_surface(snapshot, frame_material.as_deref()),
                 material: frame_material,
             },
+            sliding: (text(door_fields::DOOR_KIND) == door_fields::SLIDING).then(|| Sliding {
+                kind: SlidingKind::Surface,
+                slide_to: side(door_fields::SLIDE_TO),
+                overlap: length(door_fields::OVERLAP),
+            }),
             swing_symbol: SwingSymbol {
                 angle: length("swingSymbol.angle"),
                 arc: match text("swingSymbol.arc").as_str() {
@@ -1132,6 +1159,35 @@ impl DoorParts {
 
     pub fn swing_symbol(&self) -> &SwingSymbol {
         &self.swing_symbol
+    }
+
+    /// How a sliding door runs; `None` for a hinged door (#442).
+    pub fn sliding(&self) -> Option<&Sliding> {
+        self.sliding.as_ref()
+    }
+}
+
+impl Sliding {
+    pub fn kind(&self) -> SlidingKind {
+        self.kind
+    }
+
+    /// The direction the leaf runs to (`slideTo`): `Left` to the start of the axis of the
+    /// wall, `Right` to its end.
+    pub fn slide_to(&self) -> WallSide {
+        self.slide_to
+    }
+
+    /// How far the leaf covers the rough opening beyond either edge (metres).
+    pub fn overlap(&self) -> f64 {
+        self.overlap
+    }
+
+    /// How far the leaf runs from the closed position to the open one for a rough opening
+    /// `opening_width` wide (metres, rounded to 1e-9 m): its width, the opening and the
+    /// overlap, so that it leaves the opening free.
+    pub fn travel(&self, opening_width: f64) -> f64 {
+        sliding::travel(opening_width, self.overlap)
     }
 }
 

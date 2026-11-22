@@ -330,3 +330,134 @@ fn a_panelled_leaf_leaves_the_floor_plan_as_it_is() {
     }
     assert_eq!(names(&mesh(&panelled)), ["door-frame", "leaf"]);
 }
+
+/// The body of a sliding door (#442) of [`body_with`], running to `slide_to` in front of the
+/// face of the wall on `swing`, with `more` besides.
+fn sliding(slide_to: &str, swing: &str, more: serde_json::Value) -> DoorBody {
+    let mut parameters = json!({
+        "doorKind": "sliding", "slideTo": slide_to, "swingSide": swing
+    });
+    for (key, value) in more.as_object().unwrap() {
+        parameters[key] = value.clone();
+    }
+    body_with(parameters)
+}
+
+#[test]
+fn a_sliding_door_is_one_leaf_without_a_frame_in_front_of_the_face_of_the_wall() {
+    // The wall is 0.24 m thick round its axis: its faces lie at y = 0.12 and y = -0.12. The leaf
+    // 4 cm thick stands 6 cm from the face on the swing side, as wide as the opening 0.9 m and
+    // 5 cm of overlap on either side, from the floor to the top of the opening.
+    let left = mesh(&sliding("left", "left", json!({})));
+    let right = mesh(&sliding("left", "right", json!({})));
+
+    assert_eq!(names(&left), ["leaf"]);
+    assert_eq!(bounds(&left, "leaf"), [[1.5, 0.18, 0.0], [2.5, 0.22, 2.1]]);
+    assert_eq!(
+        bounds(&right, "leaf"),
+        [[1.5, -0.22, 0.0], [2.5, -0.18, 2.1]]
+    );
+}
+
+#[test]
+fn the_leaf_of_a_sliding_door_has_the_kinds_of_a_hinged_one_and_its_handle_where_it_runs_to() {
+    let to_left = mesh(&sliding(
+        "left",
+        "left",
+        json!({ "leaf": { "kind": "glazedCutout" }, "handle": true, "undercut": 0.02 }),
+    ));
+    let to_right = mesh(&sliding(
+        "right",
+        "left",
+        json!({ "leaf": { "kind": "glazedCutout" }, "handle": true }),
+    ));
+
+    assert_eq!(names(&to_left), ["leaf", "leaf-glass", "handle"]);
+    // The cutout 0.2 m from the edge away from the way the leaf runs, 0.4 m wide.
+    assert_eq!(bounds(&to_left, "leaf-glass")[0][0..2], [1.9, 0.195]);
+    assert_eq!(bounds(&to_right, "leaf-glass")[0][0..2], [1.7, 0.195]);
+    // The handle 4 cm from the edge it runs to, 12 cm long, standing off either face.
+    assert_eq!(
+        bounds(&to_left, "handle"),
+        [[1.54, 0.13, 1.04], [1.66, 0.27, 1.06]]
+    );
+    assert_eq!(bounds(&to_right, "handle")[0][0], 2.34);
+    assert_eq!(bounds(&to_left, "leaf")[0][2], 0.02);
+    let glass = mesh(&sliding(
+        "left",
+        "left",
+        json!({ "leaf": { "kind": "allGlass" } }),
+    ));
+    assert_eq!(names(&glass), ["leaf-glass"]);
+}
+
+#[test]
+fn in_plan_a_sliding_door_shows_its_closed_leaf_cut_and_where_it_runs_to_dashed_with_an_arrow() {
+    let body = sliding("left", "left", json!({}));
+
+    let lines = body.plan_lines(1.1);
+
+    let contours = of_kind(&lines, PlanLineKind::Contour);
+    let [leaf] = contours.as_slice() else {
+        panic!("the cut leaf alone: {lines:?}");
+    };
+    assert_eq!(
+        points(leaf),
+        [
+            [1.5, 0.18],
+            [2.5, 0.18],
+            [2.5, 0.22],
+            [1.5, 0.22],
+            [1.5, 0.18]
+        ]
+    );
+    assert!(of_kind(&lines, PlanLineKind::View).is_empty());
+    // The leaf runs the opening's width and the overlap, 0.95 m, to the start of the axis: its
+    // dashes lie from 0.55 to 1.55 m, the arrow from the middle of the leaf to its middle there.
+    let symbols = of_kind(&lines, PlanLineKind::Symbol);
+    let [dashes @ .., shaft, head] = symbols.as_slice() else {
+        panic!("dashes and an arrow: {lines:?}");
+    };
+    assert!(dashes.len() > 10, "{}", dashes.len());
+    let xs: Vec<f64> = dashes
+        .iter()
+        .flat_map(|dash| points(dash))
+        .map(|[x, _]| x)
+        .collect();
+    assert_eq!(xs.iter().copied().fold(f64::INFINITY, f64::min), 0.55);
+    assert_eq!(xs.iter().copied().fold(f64::NEG_INFINITY, f64::max), 1.55);
+    assert!(dashes.iter().all(|dash| dash.points.len() == 2));
+    assert_eq!(points(shaft), [[2.0, 0.2], [1.05, 0.2]]);
+    assert_eq!(points(head), [[1.17, 0.25], [1.05, 0.2], [1.17, 0.15]]);
+}
+
+#[test]
+fn the_plan_of_a_sliding_door_follows_the_direction_and_shows_its_leaf_seen_below_the_plane() {
+    let body = sliding("right", "right", json!({}));
+
+    let seen = body.plan_lines(2.5);
+    let cut = body.plan_lines(1.1);
+
+    // Above the top of the leaf only a view line is left, and no symbol: the plane lies above
+    // the opening.
+    assert_eq!(of_kind(&seen, PlanLineKind::View).len(), 1);
+    assert!(of_kind(&seen, PlanLineKind::Symbol).is_empty());
+    let symbols = of_kind(&cut, PlanLineKind::Symbol);
+    let shaft = symbols[symbols.len() - 2];
+    assert_eq!(points(shaft), [[2.0, -0.2], [2.95, -0.2]]);
+    // The leaf open lies from 2.45 to 3.45 m.
+    let xs: Vec<f64> = symbols[..symbols.len() - 2]
+        .iter()
+        .flat_map(|line| points(line))
+        .map(|[x, _]| x)
+        .collect();
+    assert_eq!(xs.iter().copied().fold(f64::INFINITY, f64::min), 2.45);
+    assert_eq!(xs.iter().copied().fold(f64::NEG_INFINITY, f64::max), 3.45);
+}
+
+#[test]
+fn a_hinged_door_has_no_sliding_leaf() {
+    let body = body("left", "left");
+
+    assert_eq!(body.sliding, None);
+}

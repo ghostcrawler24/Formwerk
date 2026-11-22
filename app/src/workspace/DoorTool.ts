@@ -48,6 +48,7 @@ const STANDARD_DOOR = {
   "doorFrame.depth": 0.1,
   "leaf.thickness": 0.04,
   insetOffset: 0,
+  overlap: 0.05,
 } as const;
 
 /** The hinge side and the swing side of a door, the quadrant of the second click. */
@@ -146,6 +147,9 @@ function useDoorInstance({ scene, handleChange, selection, active }: ToolContext
     return typeof found === "number" ? found : STANDARD_DOOR[key];
   };
   const insetReference = presets?.find((setting) => setting.key === "insetReference")?.value;
+  // A sliding door (#442) shows where its leaf runs to instead of a swing symbol.
+  const sliding = presets?.find((setting) => setting.key === "doorKind")?.value === "sliding";
+  const overlap = value("overlap");
   const width = value("width");
   /** The centre of the door whose anchor point lies `distance` along its wall. */
   const centreOf = (distance: number) =>
@@ -337,12 +341,14 @@ function useDoorInstance({ scene, handleChange, selection, active }: ToolContext
             ...(shown.snap === undefined || placed !== null ? [] : [snapMarker(shown.wall, shown.snap)]),
             ...(placed === null
               ? []
-              : swingSymbol(placed.wall, centreOf(placed.distance), {
-                  width,
-                  border: value("installationGap") + value("doorFrame.width"),
-                  faces: frameFaces(placed.wall),
-                  quadrant,
-                })),
+              : sliding
+                ? slidingSymbol(placed.wall, centreOf(placed.distance), { width, overlap, quadrant })
+                : swingSymbol(placed.wall, centreOf(placed.distance), {
+                    width,
+                    border: value("installationGap") + value("doorFrame.width"),
+                    faces: frameFaces(placed.wall),
+                    quadrant,
+                  })),
           ]
         : [],
     hint,
@@ -433,6 +439,33 @@ function swingSymbol(
       end: point(hinge + closed * radius, face),
       arcAngle: 90 * closed * opened,
     },
+  ];
+}
+
+/**
+ * The direction of the sliding door `width` wide with its centre `centre` along `wall` (#442):
+ * an arrow along the face of the wall on the swing side, from the middle of the closed leaf as
+ * far as the leaf runs (its width and its overlap) towards the side of the hinge quadrant, the
+ * start of the axis for `left`.
+ */
+function slidingSymbol(
+  wall: SceneWall,
+  centre: number,
+  { width, overlap, quadrant }: { width: number; overlap: number; quadrant: Quadrant },
+): PreviewShape[] {
+  const [right, left] = facesAcrossAxis(wall);
+  const [face, opened] = quadrant.swing === "left" ? [left + 0.1, 1] : [right - 0.1, -1];
+  const way = quadrant.hinge === "left" ? -1 : 1;
+  const point = (along: number, across: number) => {
+    const [x, y] = pointBeside(wall, along, across);
+    return { x, y };
+  };
+  const tip = centre + way * (width + overlap);
+  const head = 0.12 * way;
+  return [
+    { kind: "line", start: point(centre, face), end: point(tip, face) },
+    { kind: "line", start: point(tip, face), end: point(tip - head, face + 0.05 * opened) },
+    { kind: "line", start: point(tip, face), end: point(tip - head, face - 0.05 * opened) },
   ];
 }
 

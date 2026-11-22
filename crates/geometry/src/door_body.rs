@@ -6,7 +6,11 @@
 //! hole it sits in is the wall's ([`crate::WallOpening`]). #336 adds the second leaf of a
 //! double door, the leaf all of glass and the leaf with a glazed cutout, the undercut, the
 //! handle, and the swing arc dashed or left out. #444 sinks the panels of a panelled leaf
-//! into either face.
+//! into either face. #442 adds the sliding door in front of the wall (`door_body/sliding.rs`):
+//! its closed leaf stands beside the wall without a frame, and its plan shows the leaf where
+//! it runs to.
+
+mod sliding;
 
 use project_kernel::{LeafKind, OpeningParameters, SwingArc, WallSide};
 
@@ -86,6 +90,25 @@ pub struct DoorBody {
     pub swing_angle: f64,
     /// How the swing arc is drawn.
     pub swing_arc: SwingArc,
+    /// Where the long faces of the wall lie at the opening across the axis towards its left
+    /// (metres), the left one first; a sliding door stands in front of one of them.
+    pub wall_faces: [f64; 2],
+    /// How a sliding door runs (#442); `None` for a hinged door, whose frame and leaves the
+    /// other fields describe.
+    pub sliding: Option<SlidingLeaf>,
+}
+
+/// The leaf of a sliding door in front of its wall (Schiebetür vor der Wand, #442), on the swing
+/// side of the door; it has no frame and does not touch the wall.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SlidingLeaf {
+    /// The direction the leaf runs to: `Left` towards the first end of the opening, the one
+    /// nearer the start of the axis of the wall, `Right` towards the second.
+    pub slide_to: WallSide,
+    /// How far the leaf covers the rough opening beyond either edge (metres).
+    pub overlap: f64,
+    /// How far it runs from its closed position to its open one (metres).
+    pub travel: f64,
 }
 
 impl From<&OpeningParameters> for DoorBody {
@@ -120,6 +143,14 @@ impl From<&OpeningParameters> for DoorBody {
             }),
             swing_angle: parts.map_or(90.0, |parts| parts.swing_symbol().angle()),
             swing_arc: parts.map_or(SwingArc::Solid, |parts| parts.swing_symbol().arc()),
+            wall_faces: opening.wall_faces(),
+            sliding: parts
+                .and_then(|parts| parts.sliding())
+                .map(|sliding| SlidingLeaf {
+                    slide_to: sliding.slide_to(),
+                    overlap: sliding.overlap(),
+                    travel: sliding.travel(opening.width()),
+                }),
         }
     }
 }
@@ -210,6 +241,9 @@ impl DoorBody {
     /// leaf all of glass; and the handle (`handle`) of the active leaf on either face, near its
     /// edge away from the hinge.
     fn parts(&self) -> Vec<Part> {
+        if let Some(sliding) = &self.sliding {
+            return self.sliding_parts(sliding);
+        }
         let length = self.chord_length();
         let [gap, width] = [self.installation_gap, self.frame_width];
         let [bottom, top] = [self.floor + self.bottom, self.floor + self.top - gap];
@@ -390,6 +424,9 @@ impl DoorBody {
     /// in dashes of 5 cm with 5 cm between them from the opened leaf, each a line of its own;
     /// no arc for `None`. The closed leaves are not drawn.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        if let Some(sliding) = &self.sliding {
+            return self.sliding_plan_lines(sliding, cut_z);
+        }
         let parts = self.parts();
         let mut lines: Vec<PlanLine> = parts
             .iter()

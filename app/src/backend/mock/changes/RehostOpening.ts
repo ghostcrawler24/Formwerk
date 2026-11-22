@@ -43,6 +43,7 @@ export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningReho
     const old = walls.find((candidate) => candidate.entityId === found.opening.hostId);
     const swap = old !== undefined && old !== target && runOppositely(old, target);
     const { exteriorSide, hingeSide, swingSide } = found.opening;
+    const sliding = openingParameters(state, entityId)?.doorKind === "sliding";
     // The sides of a window, and the hinge side and swing side of a door (#335), swap.
     const swapped = (side: WallSide | null | undefined) =>
       swap && side !== undefined && side !== null ? (side === "left" ? "right" : "left") : side;
@@ -52,7 +53,10 @@ export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningReho
       centerDistance: centre,
       ends: openingEnds(target, centre, found.opening.width),
       exteriorSide: swapped(exteriorSide) ?? null,
-      ...(hingeSide === undefined ? {} : { hingeSide: swapped(hingeSide) }),
+      // A sliding door (#442) has no stored hinge side to swap.
+      ...(hingeSide === undefined
+        ? {}
+        : { hingeSide: sliding ? hingeSide : swapped(hingeSide) }),
       ...(swingSide === undefined ? {} : { swingSide: swapped(swingSide) }),
     };
     const errors = lockErrors(state, [[moved, openingParameters(state, entityId)?.layerRef]]);
@@ -79,6 +83,13 @@ export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningReho
     if (errors.length > 0) {
       return blockedBy(errors, { ...state, project: { ...state.project, scenes } });
     }
-    return changedTo({ ...state, project: { ...state.project, scenes } });
+    // The direction of a sliding door (#442) is a side too; it stands among the values.
+    const own = state.parameters.get(entityId);
+    const slideTo = own?.slideTo;
+    const parameters =
+      swap && own !== undefined && (slideTo === "left" || slideTo === "right")
+        ? new Map(state.parameters).set(entityId, { ...own, slideTo: slideTo === "left" ? "right" : "left" })
+        : state.parameters;
+    return changedTo({ ...state, project: { ...state.project, scenes }, parameters });
   };
 }

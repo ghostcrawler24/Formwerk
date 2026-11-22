@@ -26,6 +26,7 @@ import type { MockProjectState } from "./MockProject";
 import { detachedErrors, openingsOf, withOpenings } from "./Openings";
 import {
   narrowDoorHints,
+  slideBeyondWallHints,
   openingOutline,
   openingParameters,
   openingsOnLayers,
@@ -622,7 +623,7 @@ export function derivedState(
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state)],
     scenes: shown
       .map((scene, index) =>
         withMockPlan(

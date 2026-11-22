@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::component_module;
-use crate::component::door::fields::{self as door, HINGE_SIDE, SWING_SIDE};
+use crate::component::door::fields::{self as door, HINGE_SIDE, SLIDE_TO, SWING_SIDE};
 use crate::component::window::fields::{self as window, EXTERIOR_SIDE};
 use crate::component_kind::ComponentKind;
 use crate::object_parameters::{
@@ -29,7 +29,7 @@ use crate::{CadAttribute, ProjectKernelError, ProjectSnapshot};
 pub(crate) const TYPE_REF: &str = "typeRef";
 
 /// The keys of the sides of a window or door, which stay with it.
-const SIDES: [&str; 3] = [EXTERIOR_SIDE, HINGE_SIDE, SWING_SIDE];
+const SIDES: [&str; 4] = [EXTERIOR_SIDE, HINGE_SIDE, SWING_SIDE, SLIDE_TO];
 
 /// The groups of the fields that stay with a window or door: its position (with the
 /// installation position), its size (with the installation gap), its height, its Layer and the

@@ -226,12 +226,15 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `heightAnchor` (Anker der Höhe), im Record `parameters.heightAnchor`: eins von `bottom` (Unterkante fest), `top` (Oberkante fest)
 - `thresholdHeight` (Schwellenhöhe), im Record `parameters.thresholdHeight`: Länge in m; nur mit heightAnchor ≠ top
 - `headHeight` (Sturzhöhe), im Record `parameters.headHeight`: Länge in m; nur mit heightAnchor = top
-- `hingeSide` (Bandseite), im Record `parameters.hingeSide`: eins von `left` (Links), `right` (Rechts)
+- `doorKind` (Art der Tür), im Record `parameters.doorKind`: eins von `single` (Einflügelig), `double` (Zweiflügelig), `sliding` (Schiebetür)
+- `slidingKind` (Laufart), im Record `parameters.slidingKind`: eins von `surface` (Vor der Wand); nur mit doorKind = sliding
+- `slideTo` (Schieberichtung), im Record `parameters.slideTo`: eins von `left` (Zum Anfang), `right` (Zum Ende); nur mit doorKind = sliding
+- `overlap` (Überdeckung), im Record `parameters.overlap`: Länge in m; Grenzen: ≥ 0; nur mit doorKind = sliding
+- `hingeSide` (Bandseite), im Record `parameters.hingeSide`: eins von `left` (Links), `right` (Rechts); nur mit doorKind ≠ sliding
 - `swingSide` (Aufschlagseite), im Record `parameters.swingSide`: eins von `left` (Links), `right` (Rechts)
-- `handing` (Drehrichtung), kein Feld des Records (folgt aus anderen Feldern): eins von `dinLeft` (DIN links), `dinRight` (DIN rechts)
+- `handing` (Drehrichtung), kein Feld des Records (folgt aus anderen Feldern): eins von `dinLeft` (DIN links), `dinRight` (DIN rechts); nur mit doorKind ≠ sliding
 - `insetReference` (Einbauposition), im Record `parameters.insetReference`: eins von `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht)
 - `insetOffset` (Abstand zur Einbauposition), im Record `parameters.insetOffset`: Länge in m
-- `doorKind` (Art der Tür), im Record `parameters.doorKind`: eins von `single` (Einflügelig), `double` (Zweiflügelig)
 - `activeLeafShare` (Anteil Gangflügel), im Record `parameters.activeLeafShare`: Zahl; Grenzen: > 0, < 1; nur mit doorKind = double
 - `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten)
 - `leaf.thickness` (Blattdicke), im Record `parameters.leaf.thickness`: Länge in m; Grenzen: > 0
@@ -251,9 +254,9 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `doorFrame.width` (Ansichtsbreite), im Record `parameters.doorFrame.width`: Länge in m; Grenzen: > 0
 - `doorFrame.depth` (Zargentiefe), im Record `parameters.doorFrame.depth`: Länge in m; Grenzen: > 0; nur mit doorFrame.kind = block
 - `doorFrame.materialRef` (Baustoff Zarge), im Record `parameters.doorFrame.materialRef`: ID eines Eintrags Building Material; darf leer sein
-- `swingSymbol.angle` (Öffnungswinkel), im Record `parameters.swingSymbol.angle`: Winkel in Grad; Grenzen: > 0, ≤ 180
-- `swingSymbol.arc` (Aufschlagbogen), im Record `parameters.swingSymbol.arc`: eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus)
-- `swingSymbol.pen` (Stift des Symbols), im Record `parameters.swingSymbol.pen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `swingSymbol.angle` (Öffnungswinkel), im Record `parameters.swingSymbol.angle`: Winkel in Grad; Grenzen: > 0, ≤ 180; nur mit doorKind ≠ sliding
+- `swingSymbol.arc` (Aufschlagbogen), im Record `parameters.swingSymbol.arc`: eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); nur mit doorKind ≠ sliding
+- `swingSymbol.pen` (Stift des Symbols), im Record `parameters.swingSymbol.pen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255; nur mit doorKind ≠ sliding
 - `interiorAngle` (Winkel innen), im Record `parameters.reveal.interiorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
 - `exteriorAngle` (Winkel außen), im Record `parameters.reveal.exteriorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
 - `headAngle` (Winkel Sturz), im Record `parameters.reveal.headAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
@@ -271,7 +274,9 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Die Öffnung darf über Länge und Höhe ihrer Wand hinausragen; das ist weder Fehler noch Warnung, nur der abgeleitete Wert protrudes (Richtungen top, bottom, start, end) und nichts, das zu reparieren ist. Ein Validation Error (Code subblockDetached), der jede Änderung blockiert, nach der er auftritt, ist nur eine Öffnung, deren Rohbaumaß (Länge entlang der Achse, Höhe über der Wandunterkante) keinen Punkt mit der Wand gemeinsam hat; Berühren an einer Kante oder Ecke genügt.
 - Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
 - Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
-- Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double): die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.
+- Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double), oder eine Schiebetür (doorKind sliding, siehe unten); bei der Drehflügeltür ist die Bandseite (hingeSide) die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.
+- Die Schiebetür (doorKind sliding) hat ein Blatt, das vor der Wand läuft (slidingKind surface): auf der Wandseite swingSide, ohne die Wand zu berühren, in die Richtung slideTo (left zum Anfang der Wandachse, right zu ihrem Ende) und mit der Überdeckung overlap (ab 0, Standard 0,05 m) des Blatts über beide Ränder der Öffnung; Blattarten, Zarge, Bodenluft und Griff wie bei der Drehflügeltür. Bandseite (hingeSide), Drehrichtung nach DIN (handing), Aufschlag-Symbol (swingSymbol) und Öffnungswinkel gelten nicht, slidingKind, slideTo und overlap nur bei der Schiebetür.
+- Läuft das Blatt einer Schiebetür aus seiner geschlossenen Lage in die Richtung slideTo über das Ende der Wand hinaus, ist das nur eine Warnung (Code slideBeyondWall), keine Sperre; das lichte Maß rechnet wie bei der Drehflügeltür, der Hinweis narrowDoor gilt.
 - Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.
 - Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.
 - Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts), ist ganz aus Glas (allGlass) oder hat Kassetten (panelled); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.
@@ -545,7 +550,9 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 
 - `code` (Kürzel): Text
 - `name` (Name): Text
-- `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig); darf leer sein
+- `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig), `sliding` (Schiebetür); darf leer sein
+- `slidingKind` (Laufart): eins von `surface` (Vor der Wand); darf leer sein; nur mit doorKind = sliding
+- `overlap` (Überdeckung): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit doorKind = sliding
 - `activeLeafShare` (Anteil Gangflügel): Zahl; darf leer sein; Grenzen: > 0, < 1; nur mit doorKind = double
 - `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten); darf leer sein
 - `leaf.thickness` (Blattdicke): Länge in m; darf leer sein; Grenzen: > 0
@@ -565,9 +572,9 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 - `doorFrame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0
 - `doorFrame.depth` (Zargentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit doorFrame.kind = block
 - `doorFrame.materialRef` (Baustoff Zarge): ID eines Eintrags Building Material; darf leer sein
-- `swingSymbol.angle` (Öffnungswinkel): Winkel in Grad; darf leer sein; Grenzen: > 0, ≤ 180
-- `swingSymbol.arc` (Aufschlagbogen): eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); darf leer sein
-- `swingSymbol.pen` (Stift des Symbols): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `swingSymbol.angle` (Öffnungswinkel): Winkel in Grad; darf leer sein; Grenzen: > 0, ≤ 180; nur mit doorKind ≠ sliding
+- `swingSymbol.arc` (Aufschlagbogen): eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); darf leer sein; nur mit doorKind ≠ sliding
+- `swingSymbol.pen` (Stift des Symbols): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255; nur mit doorKind ≠ sliding
 - `interiorAngle` (Winkel innen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
 - `exteriorAngle` (Winkel außen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
 - `headAngle` (Winkel Sturz): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
@@ -3247,11 +3254,11 @@ Dateien nachher (neue und geänderte, vollständig):
     "installationGap": 0.01,
     "heightReference": "slabTop",
     "thresholdHeight": 0.0,
+    "doorKind": "single",
     "hingeSide": "left",
     "swingSide": "left",
     "insetReference": "center",
     "insetOffset": 0.0,
-    "doorKind": "single",
     "leaf": {
       "kind": "plain",
       "thickness": 0.04
@@ -4314,6 +4321,10 @@ _Avoid_: Favorit, Vorlage
 
 **Layer Kind (Schichtart)**:
 Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`other`) oder Endbearbeitung (`finish`). An Anschlüssen gewinnt ein Kern gegen eine Endbearbeitung, sonst entscheidet die Verschneidungspriorität des Building Material.
+
+**Sliding Door (Schiebetür)**:
+Tür (`doorKind` `sliding`) mit einem Blatt, das nicht aufschlägt, sondern läuft: vor der Wand auf der Wandseite `swingSide` (`slidingKind` `surface`), in die Richtung `slideTo` (zum Anfang oder Ende der Wandachse), mit der Überdeckung `overlap` an den Rändern der Öffnung. Bandseite, Drehrichtung nach DIN und Aufschlag-Symbol hat sie nicht. Läuft das Blatt über das Wandende, ist das eine Warnung (`slideBeyondWall`).
+_Avoid_: Schiebefenster (anderes Bauteil), Schiebetor
 
 **Line Type (Linientyp)**:
 CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.

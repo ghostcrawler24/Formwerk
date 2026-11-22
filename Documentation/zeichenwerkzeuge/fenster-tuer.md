@@ -136,7 +136,7 @@ Die älteren Schlüssel `width`, `height`, `openingArea` und `hostCount` bleiben
 
 ### Tür
 
-- **Türarten:** einflügelige und **zweiflügelige** Drehflügeltür (gleich oder ungleich breit, Stand- und Gangflügel) in M5; **Schiebetür** (vor der Wand laufend und in die Wand laufend) mit M5.1. Falt- und Pendeltür bleiben später.
+- **Türarten:** einflügelige und **zweiflügelige** Drehflügeltür (gleich oder ungleich breit, Stand- und Gangflügel) in M5; **Schiebetür** (vor der Wand laufend gebaut mit [#442](https://github.com/ghostcrawler24/Formwerk/issues/442), siehe [Gebaut in M5.1](#gebaut-in-m51); in die Wand laufend mit [#443](https://github.com/ghostcrawler24/Formwerk/issues/443)) in M5.1. Falt- und Pendeltür bleiben später.
 - **Türblatt:** glatt, mit **Glasausschnitt** (Lage, Größe, Verglasung wie beim Fenster) oder **Ganzglas** in M5; **Füllung/Kassetten** mit M5.1.
 - **Bodenluft** (Unterschnitt, z. B. 7 mm) und ein **einfacher Griff** in 3D (Seite aus der Bandseite, später durch einen Node *Objekt* ersetzbar).
 - **Aufschlag-Symbol wählbar:** Bogen voll, gestrichelt oder aus, dazu das geöffnete Blatt als Linie im Öffnungswinkel; Stift wählbar.
@@ -332,6 +332,24 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **Körper:** In jedem Blatt sitzen die Kassetten in Zeilen von unten nach oben und Spalten entlang der Wand, zwischen Friesen der Friesbreite, als Vertiefungen auf beiden Seiten (`Difference` je Kassette und Seite, 1 mm über die Blattfläche hinaus, damit OpenCascade sauber schneidet); die Flächen der Vertiefungen heißen wie das Blatt (`leaf`) und tragen dessen Oberfläche. Ein Blatt, in das die Kassetten nicht passen, bleibt glatt. **Grundriss unverändert** (das geschlossene Blatt wird nicht gezeichnet).
 - **UI:** Einstellungsdialog generisch aus der Parameterliste (alle vier Felder), Infobox mit Blattart, Friesbreite und Kassettentiefe (Zeilen und Spalten als ganze Zahlen nur im Dialog, wie die Scheiben des Fensters).
 - **Mock:** `mock/Doors.ts` mit den Feldern, Standardwerten und der Prüfung `panelsDoNotFit` wie im Kernel. Parität `tuer-kassetten.json`.
+
+**Schiebetür vor der Wand** ([#442](https://github.com/ghostcrawler24/Formwerk/issues/442)); Feldnamen nach [#431](https://github.com/ghostcrawler24/Formwerk/issues/431), *Further Notes* (bestätigt am 22.11.2026):
+
+| Feld (`parameters.…`) | Werte | Gilt bei | Gruppe | Typwert |
+| --- | --- | --- | --- | --- |
+| `doorKind` | `single`, `double`, `sliding` | immer | Türblatt | ja |
+| `slidingKind` | `surface` (vor der Wand; `pocket` kommt mit #443) | `doorKind` = `sliding` | Türblatt | ja |
+| `slideTo` | `left` (zum Anfang der Wandachse), `right` (zum Ende) | `doorKind` = `sliding` | Aufschlag | nein (eine Seite, bleibt an der Tür) |
+| `overlap` | Länge ab 0, Standard 0,05 m aus der Werkzeug-Voreinstellung | `doorKind` = `sliding` | Türblatt | ja |
+| `hingeSide`, `handing` (berechnet), `swingSymbol.angle`, `.arc`, `.pen` | wie bisher | `doorKind` ≠ `sliding` | Aufschlag | wie bisher |
+
+- **Modell:** Ein Blatt, das **vor der Wand** auf der Wandseite `swingSide` läuft, ohne die Wand zu berühren (6 cm Abstand zur Wandfläche), in die Richtung `slideTo`. Es deckt die Öffnung an beiden Rändern um `overlap` ab: Das Blatt ist so breit wie das Rohbaumaß plus zweimal `overlap` und reicht vom Boden (plus Bodenluft) bis zur Oberkante der Öffnung. Es hat **keine Zarge**; das Loch in der Wand bleibt das der Wand. Blattarten (glatt, Glasausschnitt, Ganzglas), Bodenluft und Griff wie bei der Drehflügeltür, der Glasausschnitt misst von der Kante, von der das Blatt wegläuft, der Griff sitzt an der Kante, zu der es läuft. Bandseite, Drehrichtung nach DIN, Aufschlag-Symbol und Öffnungswinkel gelten nicht und fehlen in der Parameterliste (Bedingung `doorKind` ≠ `sliding`); eine Einstellung, die nicht gilt, ist eine ungültige Änderung („hingeSide does not apply …“). „Tür anlegen“ schreibt für eine Schiebetür kein `hingeSide`: die Seite der Bandseite aus dem zweiten Klick des Werkzeugs ist die Schieberichtung.
+- **Läuft über das Wandende:** Läuft das Blatt aus seiner geschlossenen Lage (Rohbaumaß plus `overlap` je Rand) um seine Laufstrecke (Breite der Öffnung plus `overlap`) in Richtung `slideTo` über das Ende der Wandachse (auf der Bogenwand der Bogenlänge) hinaus, gibt es die **Warnung `slideBeyondWall`** („door door-001 slides beyond its wall wall-001: its leaf runs from -0.85 m to 1.1 m of 4 m“), keine Sperre; sie erscheint wie `narrowDoor` nur, solange die Tür sonst gültig ist.
+- **Lichtes Maß** wie bisher (Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links und rechts); der Hinweis `narrowDoor` gilt.
+- **Spiegeln** („Links/rechts spiegeln“) tauscht `slideTo`, „Aufschlag wechseln“ die Wandseite `swingSide`; *In andere Wand* tauscht `slideTo` mit den anderen Seiten, wenn die Wände gegeneinander laufen.
+- **Grundriss** (`geometry/src/door_body/sliding.rs`): das geschlossene Blatt als Kontur, wo die Schnittebene es schneidet, sonst als Ansichtslinie; das Blatt in der Endlage **gestrichelt** (Striche von 5 cm mit 5 cm Lücke, Symbollinien) und ein **Pfeil** von der Mitte des geschlossenen zur Mitte des offenen Blatts. Kein Aufschlagbogen. **3D:** das Blatt geschlossen (`leaf`, `leaf-glass`, `handle`).
+- **UI:** Die Türart *Schiebetür* steht in der Werkzeug-Voreinstellung *Tür* (Feld *Art der Tür*) und im Einstellungsdialog; *Laufart*, *Schieberichtung* und *Überdeckung* erscheinen nur bei dieser Türart, *Bandseite*, *Drehrichtung* und das Aufschlag-Symbol nur bei den anderen. Die Vorschau des Türwerkzeugs zeigt statt des Aufschlagbogens einen Pfeil in Schieberichtung.
+- **Mock:** `mock/Doors.ts` (Parameter, Bedingungen), `slideBeyondWallHints` in `mock/OpeningSettings.ts`, Anlegen, Spiegeln und *In andere Wand* in `mock/changes/`. Parität `schiebetuer.json`.
 
 ## Offen
 

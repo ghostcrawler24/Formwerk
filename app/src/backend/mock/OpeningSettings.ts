@@ -13,7 +13,7 @@ import type {
   SceneWall,
   StoreyScene,
 } from "../BackendClient";
-import { facesAcrossAxis, roundCoordinate } from "../../plan/WallPlan";
+import { facesAcrossAxis, roundCoordinate, wallLength } from "../../plan/WallPlan";
 import type { MockAttributeEntry } from "./Attributes";
 import { blockedBy, changedTo, invalid, noChange, type MockChange, type MockProjectState } from "./MockProject";
 import {
@@ -41,6 +41,8 @@ import {
   MOCK_DOOR_PRESET_PARAMETERS,
   MOCK_DOOR_PRESETS,
   NARROW_DOOR,
+  SLIDE_BEYOND_WALL,
+  slideTravel,
   withDoorValue,
 } from "./Doors";
 import { MOCK_MINIMUM_DOOR_CLEAR_WIDTH } from "./ProjectSettings";
@@ -162,6 +164,43 @@ export function narrowDoorHints(state: MockProjectState): ProjectDiagnostic[] {
               recordPath: openingRecordPath(opening),
               message: `door ${opening.entityId} has a clear width of ${clearWidth} m, below the minimum of ${minimum} m`,
               code: NARROW_DOOR,
+            },
+          ]
+        : [];
+    }),
+  );
+}
+
+/**
+ * The kernel's warnings „Schiebetür läuft über das Wandende“ (#442) of every sliding door of
+ * `state`: its leaf, from where it is closed (the rough opening and the overlap on either side) to
+ * where it has run to, leaves the length of its wall; a warning, no block.
+ */
+export function slideBeyondWallHints(state: MockProjectState): ProjectDiagnostic[] {
+  return state.project.scenes.flatMap((scene) =>
+    openingsOf(scene).flatMap((opening) => {
+      const values = openingParameters(state, opening.entityId);
+      const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
+      if (opening.kind !== "door" || values?.doorKind !== "sliding" || wall === undefined) {
+        return [];
+      }
+      const overlap = Number(values.overlap ?? 0);
+      const closed = [
+        opening.centerDistance - opening.width / 2 - overlap,
+        opening.centerDistance + opening.width / 2 + overlap,
+      ];
+      const shift = slideTravel(opening.width, overlap) * (values.slideTo === "right" ? 1 : -1);
+      const from = roundCoordinate(Math.min(closed[0], closed[0] + shift));
+      const to = roundCoordinate(Math.max(closed[1], closed[1] + shift));
+      const length = roundCoordinate(wallLength(wall));
+      return from < -1e-9 || to > length + 1e-9
+        ? [
+            {
+              severity: "warning" as const,
+              entityId: opening.entityId,
+              recordPath: openingRecordPath(opening),
+              message: `door ${opening.entityId} slides beyond its wall ${opening.hostId}: its leaf runs from ${from} m to ${to} m of ${length} m`,
+              code: SLIDE_BEYOND_WALL,
             },
           ]
         : [];

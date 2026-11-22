@@ -26,7 +26,7 @@ pub struct OpeningRehost {
 }
 
 /// The parameters that name a side of the wall, as `left` or `right`.
-const SIDES: [&str; 3] = ["exteriorSide", "hingeSide", "swingSide"];
+const SIDES: [&str; 4] = ["exteriorSide", "hingeSide", "swingSide", "slideTo"];
 
 /// The records of „In andere Wand verschieben“ `rehost`: the opening in the folder of the new
 /// wall, its old record deleted.

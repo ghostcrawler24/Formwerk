@@ -100,7 +100,10 @@ export function flipOpenings({ entityIds, flip }: OpeningFlip): MockChange {
         opening.kind === "window"
           ? mirroringSettings(current, entityId)
           : flip === "hinge"
-            ? [{ key: "hingeSide", value: otherSide(opening.hingeSide) }]
+            ? openingParameters(current, entityId)?.doorKind === "sliding"
+              ? // A sliding door has no hinge: mirroring swaps its direction (#442).
+                [{ key: "slideTo", value: otherSide(openingParameters(current, entityId)?.slideTo) }]
+              : [{ key: "hingeSide", value: otherSide(opening.hingeSide) }]
             : [{ key: "swingSide", value: otherSide(opening.swingSide) }];
       if (settings.length === 0) {
         continue;

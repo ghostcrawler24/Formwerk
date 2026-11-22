@@ -43,7 +43,7 @@ mod wall_body;
 mod wall_opening;
 mod window_body;
 
-pub use door_body::DoorBody;
+pub use door_body::{DoorBody, SlidingLeaf};
 pub use plan_lines::{PlanLine, PlanLineKind};
 pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};

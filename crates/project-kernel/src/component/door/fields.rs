@@ -19,6 +19,12 @@
 //! the record of an older door lacks, one with only `opening` and `thresholdHeight`, reads as
 //! its standard value: such a door has no handle and no undercut, a new one has both. #444
 //! adds the panelled leaf with its panels (rows, columns, stile width, depth).
+//!
+//! #442 adds the sliding door in front of the wall: `doorKind` `sliding` with its kind
+//! (`slidingKind`), its direction (`slideTo`, a side that stays with the door) and the overlap
+//! of its leaf. What applies only to it carries the condition `doorKind` is `sliding`; the hinge
+//! side, the direction after DIN and the swing symbol the condition that it is not. `doorKind`
+//! comes before the sides so that a field is written after the one its condition reads.
 
 use serde_json::Value;
 
@@ -67,8 +73,27 @@ const NEW_UNDERCUT: f64 = 0.01;
 /// The opening angle of the swing symbol without one (degrees).
 const STANDARD_SWING_ANGLE: f64 = 90.0;
 
-/// Key of the kind of the door, `parameters.doorKind`: `single` or `double`.
-pub(in crate::component) const DOOR_KIND: &str = "doorKind";
+/// The overlap of the leaf of a sliding door without one (metres): how far it covers the
+/// rough opening beyond either edge.
+const STANDARD_OVERLAP: f64 = 0.05;
+
+/// Key of the kind of the door, `parameters.doorKind`: `single`, `double` or `sliding`.
+pub(crate) const DOOR_KIND: &str = "doorKind";
+
+/// The value of `parameters.doorKind` of a sliding door (Schiebetür, #442).
+pub(crate) const SLIDING: &str = "sliding";
+
+/// Key of the kind of a sliding door, `parameters.slidingKind`: `surface`, running on the face
+/// of the wall on its swing side.
+pub(in crate::component) const SLIDING_KIND: &str = "slidingKind";
+
+/// Key of the direction of a sliding door, `parameters.slideTo` (Schieberichtung): `left` to
+/// the start of the axis of the wall, `right` to its end. A side like the hinge side, so it
+/// stays with the door and is no value of its type.
+pub(crate) const SLIDE_TO: &str = "slideTo";
+
+/// Key of the overlap of the leaf of a sliding door, `parameters.overlap` (Überdeckung).
+pub(in crate::component) const OVERLAP: &str = "overlap";
 
 /// Key of the kind of the leaf, `parameters.leaf.kind`: `plain`, `glazedCutout`, `allGlass` or
 /// `panelled` (#444).
@@ -155,7 +180,7 @@ pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSettin
 
 /// The value of the door parameter `key` in the record `json`, `None` for none and for a key
 /// that is no field of the door.
-pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
+pub(crate) fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
     let field = field(key)?;
     (field.read)(&field.field, json)
 }
@@ -207,6 +232,13 @@ fn fields() -> Vec<DoorField> {
         })
     };
     let left = ParameterValue::Text("left".to_string());
+    // What applies only to a sliding door (#442), and what only to a door that is none.
+    let sliding = only_with(DOOR_KIND, SLIDING);
+    let hinged = Some(ParameterCondition {
+        key: DOOR_KIND.to_string(),
+        values: vec![Some(text(SLIDING))],
+        negated: true,
+    });
     let [width, height] = STANDARD_DOOR_SIZE;
     let [frame_width, frame_depth] = STANDARD_DOOR_FRAME;
     // A length greater than zero at `parameters.<key>` with its standard value `standard`.
@@ -322,26 +354,69 @@ fn fields() -> Vec<DoorField> {
         DoorField::new(anchor),
         DoorField::new(threshold_height),
         DoorField::new(head_height).read_by(|_, json| head_height_of(json).map(number)),
-        side(HINGE_SIDE, "Bandseite", ["Links", "Rechts"]),
-        side(SWING_SIDE, "Aufschlagseite", ["Links", "Rechts"]),
-        computed(
-            "handing",
-            "Drehrichtung",
-            ParameterGroup::Swing,
-            ParameterKind::Choice(vec![
-                ParameterOption::new("dinLeft", "DIN links"),
-                ParameterOption::new("dinRight", "DIN rechts"),
-            ]),
-            |_, json| Some(ParameterValue::Text(handing(json).to_string())),
-        ),
-        DoorField::new(inset_reference),
-        DoorField::new(inset_offset),
+        // The kind of the door comes first, so that what applies only to a hinged or only to
+        // a sliding door is written after it (#442).
         choice(
             DOOR_KIND,
             "Art der Tür",
             ParameterGroup::Leaf,
-            &[("single", "Einflügelig"), ("double", "Zweiflügelig")],
+            &[
+                ("single", "Einflügelig"),
+                ("double", "Zweiflügelig"),
+                (SLIDING, "Schiebetür"),
+            ],
         ),
+        applying(
+            choice(
+                SLIDING_KIND,
+                "Laufart",
+                ParameterGroup::Leaf,
+                &[("surface", "Vor der Wand")],
+            ),
+            &sliding,
+        ),
+        applying(
+            side(SLIDE_TO, "Schieberichtung", ["Zum Anfang", "Zum Ende"]),
+            &sliding,
+        ),
+        applying(
+            DoorField::new(
+                SchemaField::new(ParameterDefinition {
+                    min: Some(ParameterBound {
+                        value: 0.0,
+                        inclusive: true,
+                    }),
+                    ..parameter(
+                        OVERLAP,
+                        "Überdeckung",
+                        ParameterGroup::Leaf,
+                        ParameterKind::Length,
+                    )
+                })
+                .at("parameters.overlap")
+                .standard(number(STANDARD_OVERLAP))
+                .initial(InitialValue::Value(number(STANDARD_OVERLAP))),
+            ),
+            &sliding,
+        ),
+        // The hinge, the direction after DIN and the swing symbol are those of a hinged door.
+        applying(side(HINGE_SIDE, "Bandseite", ["Links", "Rechts"]), &hinged),
+        side(SWING_SIDE, "Aufschlagseite", ["Links", "Rechts"]),
+        applying(
+            computed(
+                "handing",
+                "Drehrichtung",
+                ParameterGroup::Swing,
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("dinLeft", "DIN links"),
+                    ParameterOption::new("dinRight", "DIN rechts"),
+                ]),
+                |_, json| Some(ParameterValue::Text(handing(json).to_string())),
+            ),
+            &hinged,
+        ),
+        DoorField::new(inset_reference),
+        DoorField::new(inset_offset),
         // Of the width between the jambs.
         DoorField::new(
             SchemaField::new(ParameterDefinition {
@@ -527,42 +602,51 @@ fn fields() -> Vec<DoorField> {
             "Baustoff Zarge",
             ParameterGroup::DoorFrame,
         ),
-        DoorField::new(
-            SchemaField::new(ParameterDefinition {
-                min: greater_than_zero,
-                max: Some(ParameterBound {
-                    value: 180.0,
-                    inclusive: true,
-                }),
-                ..parameter(
-                    "swingSymbol.angle",
-                    "Öffnungswinkel",
-                    ParameterGroup::Swing,
-                    ParameterKind::Angle,
-                )
-            })
-            .at("parameters.swingSymbol.angle")
-            .standard(number(STANDARD_SWING_ANGLE))
-            .initial(InitialValue::Value(number(STANDARD_SWING_ANGLE))),
+        applying(
+            DoorField::new(
+                SchemaField::new(ParameterDefinition {
+                    min: greater_than_zero,
+                    max: Some(ParameterBound {
+                        value: 180.0,
+                        inclusive: true,
+                    }),
+                    ..parameter(
+                        "swingSymbol.angle",
+                        "Öffnungswinkel",
+                        ParameterGroup::Swing,
+                        ParameterKind::Angle,
+                    )
+                })
+                .at("parameters.swingSymbol.angle")
+                .standard(number(STANDARD_SWING_ANGLE))
+                .initial(InitialValue::Value(number(STANDARD_SWING_ANGLE))),
+            ),
+            &hinged,
         ),
-        choice(
-            "swingSymbol.arc",
-            "Aufschlagbogen",
-            ParameterGroup::Swing,
-            &[
-                ("solid", "Voll"),
-                ("dashed", "Gestrichelt"),
-                ("none", "Aus"),
-            ],
+        applying(
+            choice(
+                "swingSymbol.arc",
+                "Aufschlagbogen",
+                ParameterGroup::Swing,
+                &[
+                    ("solid", "Voll"),
+                    ("dashed", "Gestrichelt"),
+                    ("none", "Aus"),
+                ],
+            ),
+            &hinged,
         ),
         // Without one the pen of the contour of the wall.
-        DoorField::new(
-            SchemaField::new(ParameterDefinition {
-                group: ParameterGroup::Swing,
-                optional: true,
-                ..pen("swingSymbol.pen", "Stift des Symbols")
-            })
-            .at("parameters.swingSymbol.pen"),
+        applying(
+            DoorField::new(
+                SchemaField::new(ParameterDefinition {
+                    group: ParameterGroup::Swing,
+                    optional: true,
+                    ..pen("swingSymbol.pen", "Stift des Symbols")
+                })
+                .at("parameters.swingSymbol.pen"),
+            ),
+            &hinged,
         ),
     ]);
     fields.extend(reveal_fields().into_iter().map(DoorField::new));

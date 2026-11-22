@@ -4391,3 +4391,48 @@ fn kommentar_mit_issue_verknuepfen() {
         ],
     );
 }
+
+/// `door` as a sliding door (#442): the tool's hinge quadrant gives the direction.
+fn sliding_door(wall: &str, distance: f64, hinge: &str, swing: &str) -> serde_json::Value {
+    let mut door = door(wall, distance, hinge, swing);
+    door["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "doorKind", "value": "sliding" }));
+    door
+}
+
+#[test]
+fn schiebetuer() {
+    check_parity(
+        "schiebetuer",
+        "Schiebetür vor der Wand (#442): eine Schiebetür nach links und eine nach rechts über          das Wandende (Warnung slideBeyondWall), Überdeckung ändern, Bandseite und Aufschlag-         symbol gelten nicht (ungültig), Spiegeln tauscht die Richtung, Aufschlag wechseln die          Wandseite, eine Schiebetür in eine gegenläufige Wand (Richtung tauscht), wieder          Drehflügeltür mit einer Schieberichtung (ungültig), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWall", json!([wall([6.0, 3.0], [0.0, 3.0])])),
+            call(
+                "createDoor",
+                json!([sliding_door("wall-001", 3.0, "left", "left")]),
+            ),
+            call(
+                "createDoor",
+                json!([sliding_door("wall-001", 5.0, "right", "right")]),
+            ),
+            change_door(json!([{ "key": "overlap", "value": 0.1 }])),
+            change_door(json!([{ "key": "hingeSide", "value": "right" }])),
+            change_door(json!([{ "key": "swingSymbol.angle", "value": 45.0 }])),
+            flip_openings(&["door-001"], "hinge"),
+            flip_openings(&["door-001", "door-002"], "swing"),
+            call(
+                "rehostOpening",
+                json!([{ "entityId": "door-002", "hostRef": "wall-002", "centerDistance": 3.0 }]),
+            ),
+            change_door(json!([
+                { "key": "doorKind", "value": "single" },
+                { "key": "slideTo", "value": "right" }
+            ])),
+            change_door(json!([{ "key": "doorKind", "value": "single" }])),
+            call("undo", json!([])),
+        ],
+    );
+}

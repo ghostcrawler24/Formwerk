@@ -1409,6 +1409,32 @@ fn a_leaf_with_a_glazed_cutout_holds_its_glass_and_the_handle_stands_on_either_f
 }
 
 #[test]
+fn a_sliding_door_in_front_of_the_wall_is_one_closed_mesh_of_its_leaf_with_cutout_and_handle() {
+    // #442: the leaf 1.0 m wide (the opening 0.9 m and 5 cm of overlap on either side), from
+    // 2 cm of undercut up to 2.1 m, 4 cm thick, 6 cm from the wall; less the cutout of
+    // 0.4 × 0.8 m, with its glass 1 cm thick and the handle of two boxes of 12 × 5 × 2 cm.
+    let mesh = door_mesh(
+        r#""doorKind":"sliding","slideTo":"left","swingSide":"left","undercut":0.02,"handle":true,"leaf":{"kind":"glazedCutout"}"#,
+    );
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["leaf", "leaf-glass", "handle"]);
+    let leaf = (1.0 * 2.08 - 0.4 * 0.8) * 0.04;
+    let glass = 0.4 * 0.8 * 0.01;
+    let handle = 2.0 * 0.12 * 0.05 * 0.02;
+    let expected = leaf + glass + handle;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
 fn a_double_door_of_glass_in_a_wraparound_frame_as_deep_as_the_wall() {
     // #336: the frame 0.24 m deep like the wall, two leaves of glass side by side filling it.
     let mesh = door_mesh(

@@ -64,6 +64,9 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
   const glazedCutout = onlyWith("leaf.kind", "glazedCutout");
   const panelled = onlyWith("leaf.kind", "panelled");
   const atLeastOne = { min: { value: 1, inclusive: true } };
+  // What applies only to a sliding door (#442), and what only to a door that is none.
+  const sliding = onlyWith("doorKind", "sliding");
+  const hinged = { condition: { key: "doorKind", values: ["sliding"], negated: true } };
   return [
     parameter("width", "Breite", "dimensions", "length", greaterThanZero),
     parameter("height", "Höhe", "dimensions", "length", greaterThanZero),
@@ -92,7 +95,24 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("headHeight", "Sturzhöhe", "height", "length", {
       condition: { key: "heightAnchor", values: ["top"], negated: false },
     }),
-    parameter("hingeSide", "Bandseite", "swing", "choice", { options: sides }),
+    // #442: the kind of the door comes first, so that what applies only to a hinged or only to a
+    // sliding door is written after it.
+    parameter("doorKind", "Art der Tür", "leaf", "choice", {
+      ...options(["single", "Einflügelig"], ["double", "Zweiflügelig"], ["sliding", "Schiebetür"]),
+    }),
+    parameter("slidingKind", "Laufart", "leaf", "choice", {
+      ...options(["surface", "Vor der Wand"]),
+      ...sliding,
+    }),
+    parameter("slideTo", "Schieberichtung", "swing", "choice", {
+      ...options(["left", "Zum Anfang"], ["right", "Zum Ende"]),
+      ...sliding,
+    }),
+    parameter("overlap", "Überdeckung", "leaf", "length", {
+      min: { value: 0, inclusive: true },
+      ...sliding,
+    }),
+    parameter("hingeSide", "Bandseite", "swing", "choice", { options: sides, ...hinged }),
     parameter("swingSide", "Aufschlagseite", "swing", "choice", { options: sides }),
     parameter("handing", "Drehrichtung", "swing", "choice", {
       options: [
@@ -100,6 +120,7 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
         { value: "dinRight", label: "DIN rechts" },
       ],
       readOnly: true,
+      ...hinged,
     }),
     parameter("insetReference", "Einbauposition", "placement", "choice", {
       options: [
@@ -112,9 +133,6 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("insetOffset", "Abstand zur Einbauposition", "placement", "length"),
     // #336: one or two leaves, the kind of the leaf with its cutout, undercut, handle, the
     // kind of the frame and the swing symbol.
-    parameter("doorKind", "Art der Tür", "leaf", "choice", {
-      ...options(["single", "Einflügelig"], ["double", "Zweiflügelig"]),
-    }),
     parameter("activeLeafShare", "Anteil Gangflügel", "leaf", "number", {
       ...greaterThanZero,
       max: { value: 1, inclusive: false },
@@ -160,14 +178,17 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("swingSymbol.angle", "Öffnungswinkel", "swing", "angle", {
       ...greaterThanZero,
       max: { value: 180, inclusive: true },
+      ...hinged,
     }),
     parameter("swingSymbol.arc", "Aufschlagbogen", "swing", "choice", {
       ...options(["solid", "Voll"], ["dashed", "Gestrichelt"], ["none", "Aus"]),
+      ...hinged,
     }),
     parameter("swingSymbol.pen", "Stift des Symbols", "swing", "pen", {
       optional: true,
       min: { value: 1, inclusive: true },
       max: { value: 255, inclusive: true },
+      ...hinged,
     }),
     ...MOCK_REVEAL_PARAMETERS,
     parameter("layerRef", "Layer", "display", "cadAttribute", {
@@ -200,6 +221,17 @@ export const NARROW_DOOR = "narrowDoor";
 /** The code of the error that the panels of a panelled leaf do not fit in it (#444). */
 export const PANELS_DO_NOT_FIT = "panelsDoNotFit";
 
+/** The code of the warning „Schiebetür läuft über das Wandende“ (#442). */
+export const SLIDE_BEYOND_WALL = "slideBeyondWall";
+
+/**
+ * How far the leaf of a sliding door runs for a rough opening `width` wide and an `overlap`, like
+ * the kernel (`sliding::travel`): the width and the overlap.
+ */
+export function slideTravel(width: number, overlap: number): number {
+  return roundCoordinate(width + overlap);
+}
+
 /** The standard values of the Werkzeug-Voreinstellungen of the door, as in the core. */
 export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   width: 1,
@@ -215,6 +247,9 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   insetReference: "center",
   insetOffset: 0,
   doorKind: "single",
+  slidingKind: "surface",
+  slideTo: "left",
+  overlap: 0.05,
   activeLeafShare: 0.5,
   "leaf.kind": "plain",
   "leaf.thickness": 0.04,

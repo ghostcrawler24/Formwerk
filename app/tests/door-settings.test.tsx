@@ -152,3 +152,33 @@ test("a panelled leaf shows its rows, columns, stile width and depth, and panels
   expect(refused.status === "ok" && refused.data.status).toBe("blocked");
   expect(refused.status === "ok" && refused.data.report.map(({ code }) => code)).toEqual(["panelsDoNotFit"]);
 });
+
+test("the kind of door Schiebetür shows its direction, its overlap and its kind and takes the fields of a hinged door away (#442)", async () => {
+  const backend = musterhausBackend();
+  const dialog = await doorSettings(backend);
+  const swing = within(dialog).getByRole("group", { name: "Aufschlag" });
+  expect(within(swing).getByRole("combobox", { name: "Bandseite" })).toBeVisible();
+  expect(within(dialog).queryByRole("combobox", { name: "Schieberichtung" })).toBeNull();
+  expect(within(dialog).queryByRole("textbox", { name: "Überdeckung (m)" })).toBeNull();
+
+  choose(dialog, "Art der Tür", "sliding");
+
+  expect(within(dialog).getByRole("combobox", { name: "Laufart" })).toHaveValue("surface");
+  expect(within(swing).getByRole("combobox", { name: "Schieberichtung" })).toHaveValue("left");
+  expect(within(dialog).getByRole("textbox", { name: "Überdeckung (m)" })).toHaveValue("0.05");
+  // The wall side stays, what belongs to a swing goes.
+  expect(within(swing).getByRole("combobox", { name: "Aufschlagseite" })).toBeVisible();
+  expect(within(swing).queryByRole("combobox", { name: "Bandseite" })).toBeNull();
+  expect(within(swing).queryByText("Drehrichtung")).toBeNull();
+  expect(within(swing).queryByRole("combobox", { name: "Aufschlagbogen" })).toBeNull();
+  expect(within(swing).queryByRole("textbox", { name: "Öffnungswinkel (°)" })).toBeNull();
+
+  choose(dialog, "Schieberichtung", "right");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const values = await backend.objectParameters(["door-001"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+  expect(value("doorKind")).toBe("sliding");
+  expect(value("slideTo")).toBe("right");
+});

@@ -20,11 +20,11 @@
     "installationGap": 0.01,
     "heightReference": "slabTop",
     "thresholdHeight": 0.0,
+    "doorKind": "single",
     "hingeSide": "left",
     "swingSide": "left",
     "insetReference": "center",
     "insetOffset": 0.0,
-    "doorKind": "single",
     "leaf": {
       "kind": "plain",
       "thickness": 0.04
