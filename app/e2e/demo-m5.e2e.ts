@@ -186,7 +186,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
 
   await step("„Gefälle“ from the Pet Palette in each slope area, 2 % towards the divider: two arrows, the halves meet at it", async () => {
     const plan = await floorPlan();
-    for (const slope of SLOPES) {
+    for (const [index, slope] of SLOPES.entries()) {
       await openPetPalette(plan, IN_SLAB, SLAB_ID);
       await petPalette().$('button[aria-label="Gefälle"]').click();
       await expectHint("Startpunkt des Gefälles klicken, Escape bricht ab.");
@@ -199,6 +199,10 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
       await browser().keys("Enter");
       await expectHistory({ undo: "Gefälle setzen", redo: null });
       await field.waitForExist({ reverse: true });
+      // The second slope has the Undo Step of the first: the file tells.
+      await expect
+        .poll(() => slabRecord().parameters.slopes?.length, { timeout: WAIT_TIMEOUT_MS })
+        .toBe(index + 1);
     }
     expect(slabRecord().parameters.slopes).toEqual([
       { start: [-4.5, 1.8], direction: [1, 0], slope: 0.02 },
@@ -266,10 +270,12 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     // The window reaches 0.3 m beyond the new end: no error and no warning, only the note in
     // its settings dialog.
     await expectHistory({ undo: "Ecke verschieben", redo: null });
-    expect(axisOf(WALL_ID)).toEqual([
-      [-2, -2],
-      [3.2, -2],
-    ]);
+    // The start stays; the new end snaps onto the axis rather than the grid, within a pixel
+    // of the click (as in #350).
+    const [start, end] = axisOf(WALL_ID);
+    expect(start).toEqual([-2, -2]);
+    expect(end![1]).toBeCloseTo(-2, 9);
+    expectNear(end![0], 3.2);
     expectNear(centreOf(WINDOWS[0].id), 1.5);
     expectNear(centreOf(WINDOWS[1].id), 5);
     await expectCounters("0 Fehler · 0 Warnungen");

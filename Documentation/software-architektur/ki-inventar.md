@@ -18,9 +18,9 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 
 | Werkzeug | Was es tut |
 | --- | --- |
-| `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Storeys und Host-Baum, **ohne Parameter**. Dieselbe Übersicht steht schon im Systemtext. |
+| `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Beschreibung, Storeys, Host-Baum (Fenster und Türen unter ihrer Wand) und Kennwerten (`keyValues`, siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#kennwerte-und-beschreibung-in-der-übersicht)), dazu je Bauteil die Meldungen des Validation Report (`findings` mit `severity`, `code`, `message`, nur wenn vorhanden; [#437](https://github.com/ghostcrawler24/Formwerk/issues/437)). Alle Parameter liefert `read_component`. Dieselbe Übersicht steht schon im Systemtext. |
 | `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); bei Fenster und Tür mit Typ die mit dem Typ aufgelösten Werte und dazu `fromType` (Schlüssel der Werte aus dem Typ) und `overridden` (Schlüssel der überschriebenen Typwerte; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)). |
-| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey`, `height`, `thickness`, `name`; Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
+| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey` (bei Fenster und Tür das Base Storey der Wand), `height`, `thickness`, `name`, `renovationStatus`, `function`, `windowType`, `doorType` und seit [#438](https://github.com/ghostcrawler24/Formwerk/issues/438) `typeRef` (Fenster- oder Türtyp, `null` für ohne Typ) und `host` (Wand eines Fensters oder einer Tür); Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
 | `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt). |
 
 ### Befehle, die die KI vorschlagen kann
@@ -88,7 +88,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 - **Keine Kataloge:** Kein Werkzeug listet Layer, Assemblies, Building Materials oder Surfaces; die KI kennt deren IDs nur, wenn ein Bauteil sie nennt.
 - **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge, Lage, Verbindungen noch ID; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Parametern selbst ableiten.
 - **Felder ohne eigenen Befehl** (z. B. eine Beschreibung oder einzelne Felder der Bauteil-Datei) kann die KI nicht ändern; einen Schreibweg über Patches gibt es nicht.
-- **Fenster und Türen anlegen** kann die KI nicht: Einen Befehl dafür gibt es noch nicht (M5).
+- **Fenster und Türen** legt die KI seit M5.1 an und bearbeitet sie samt ihren Typen und Formen ([#433](https://github.com/ghostcrawler24/Formwerk/issues/433), [#434](https://github.com/ghostcrawler24/Formwerk/issues/434), [#445](https://github.com/ghostcrawler24/Formwerk/issues/445)); die Decke ebenso ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435), [#436](https://github.com/ghostcrawler24/Formwerk/issues/436)). Das „Fertig, wenn“ von M5.1 prüft es als Szenario ohne Netz ([#446](https://github.com/ghostcrawler24/Formwerk/issues/446), siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#prüfen-im-modell)).
 - **Fragen zur Software** aus der Doku von Formwerk beantwortet die KI nicht ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
 
 ## Testaufträge und Lauf
