@@ -124,6 +124,13 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M9 5.5V9l2.5 1.5" />
     </>
   ),
+  // An arrow that runs round in a circle (Höchstens Runden des KI-Chats, #452).
+  "ai-rounds": (
+    <>
+      <path d="M14.5 9A5.5 5.5 0 1 1 12.9 5.1" />
+      <path d="M13.5 2.5v3h-3" />
+    </>
+  ),
   // A window with a bar at its side (a panel without a symbol of its own).
   panel: <path d="M2.5 3.5h13v11h-13zM7 3.5v11" strokeLinejoin="round" />,
   // Four corners pointing outwards (Vollbild, #378).

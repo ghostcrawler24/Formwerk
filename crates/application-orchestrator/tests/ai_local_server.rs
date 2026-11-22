@@ -54,6 +54,7 @@ fn open_with_local_server(
 
 fn ask_local(model: Option<&str>) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: "Hallo?".to_string(),
         mode: AiMode::Ask,
         provider: Some("local".to_string()),

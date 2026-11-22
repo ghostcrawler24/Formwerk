@@ -35,6 +35,7 @@ fn open_with(
 
 fn run(orchestrator: &Mutex<Orchestrator>, mode: AiMode) -> AiOrderEnd {
     let order = AiOrder {
+        max_rounds: None,
         text: "Ändere die Wand.".to_string(),
         mode,
         provider: None,

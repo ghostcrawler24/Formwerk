@@ -36,6 +36,7 @@ fn scripted(script: &str) -> Arc<ScriptedProvider> {
 /// Runs the order `text` in `mode`; it must come to an answer.
 fn order(orchestrator: &Mutex<Orchestrator>, text: &str, mode: AiMode) -> AiOrderEnd {
     let order = AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode,
         provider: None,

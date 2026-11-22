@@ -1058,6 +1058,14 @@ backend_commands! {
     fn set_default_model(provider: String, model: Option<String>)
         -> Result<AiProviderInfo, ErrorMessage> => set_default_model(&provider, model.as_deref());
 
+    /// The most rounds an order to the AI may take (#452), as the user set it, else 10; it lies
+    /// in the user-local folder, never in the project.
+    fn ai_max_rounds() -> u32 => ai_max_rounds();
+
+    /// Sets the most rounds an order may take (#452), 1 to 100, and answers with it. An error for
+    /// another number, which changes nothing.
+    fn set_ai_max_rounds(rounds: u32) -> Result<u32, ErrorMessage> => set_ai_max_rounds(rounds);
+
     /// The current conversation of the open project (#220, #281): its lines and the provider
     /// and model chosen, empty if there is none. Every conversation lies as a file of its own
     /// in the user-local folder, never in the project. An error without an open project.

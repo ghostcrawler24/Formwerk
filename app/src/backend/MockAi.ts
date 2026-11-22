@@ -102,6 +102,9 @@ export interface MockAiReply {
 }
 
 /** The core's end of an order without a provider. */
+/** The most rounds of an order when the user set no number (#452), as in the core. */
+const DEFAULT_MAX_ROUNDS = 10;
+
 const NO_PROVIDER: AiOrderEnd = {
   status: "failed",
   lines: [{ kind: "system", ok: false, text: "Es ist kein KI-Anbieter eingerichtet." }],
@@ -134,6 +137,7 @@ export class MockAi {
   // The standard models the user set, by provider (#220), and the conversations, by project
   // folder (#281): the archive, and which of it is current (`null`: a new one, still empty).
   readonly #defaultModels = new Map<string, string>();
+  #maxRounds = DEFAULT_MAX_ROUNDS;
   readonly #chats = new Map<string, { archive: AiChatRecord[]; current: number | null }>();
 
   constructor(state: MockAiState = {}) {
@@ -203,6 +207,23 @@ export class MockAi {
       this.#defaultModels.set(provider, name);
     }
     return { status: "ok", data: this.#shownProvider(known) };
+  }
+
+  /** The most rounds an order may take, as the user set it (#452); 10 until they did. */
+  maxRounds(): number {
+    return this.#maxRounds;
+  }
+
+  /** Sets the most rounds of an order, 1 to 100; another number is refused, nothing changes. */
+  setMaxRounds(rounds: number): Result<number, ErrorMessage> {
+    if (!Number.isInteger(rounds) || rounds < 1 || rounds > 100) {
+      return {
+        status: "error",
+        error: { message: "Die Höchstzahl der Runden liegt zwischen 1 und 100." },
+      };
+    }
+    this.#maxRounds = rounds;
+    return { status: "ok", data: rounds };
   }
 
   /** The saved chat of the project in `folder`; an empty one if there is none. */

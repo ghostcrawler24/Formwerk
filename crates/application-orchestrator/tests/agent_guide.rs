@@ -45,6 +45,7 @@ fn generated(path: &str) -> String {
     let provider = Arc::new(ScriptedProvider::from_json(&script).unwrap());
     orchestrator.add_ai_provider("fake", "Fake", provider.clone());
     let order = AiOrder {
+        max_rounds: None,
         text: "Lies die Datei.".to_string(),
         mode: AiMode::Ask,
         provider: None,
@@ -327,6 +328,7 @@ fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_cha
     orchestrator.add_ai_provider("fake", "Fake", provider.clone());
     let orchestrator = Mutex::new(orchestrator);
     let order = AiOrder {
+        max_rounds: None,
         text: "Lies die Agent-Doku.".to_string(),
         mode: AiMode::Ask,
         provider: None,

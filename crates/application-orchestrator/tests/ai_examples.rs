@@ -192,6 +192,7 @@ fn play(name: &str) -> Played {
     let before = project_files(project.path());
     let orchestrator = Mutex::new(orchestrator);
     let order = AiOrder {
+        max_rounds: None,
         text: format!("Beispiel {name}"),
         mode: AiMode::FullAccess,
         provider: None,
@@ -362,6 +363,7 @@ fn descriptions() -> Vec<String> {
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.add_ai_provider("fake", "Fake", provider.clone());
     let order = AiOrder {
+        max_rounds: None,
         text: "Wie gehen die Befehle?".to_string(),
         mode: AiMode::Ask,
         provider: None,

@@ -36,6 +36,7 @@ fn open_with(
 
 fn order(text: &str, mode: AiMode) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode,
         provider: None,

@@ -72,7 +72,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 
 ### Grenzen
 
-- **Höchstens 10 Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, dann endet er als fehlgeschlagen.
+- **Höchstens so viele Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, wie eingestellt sind (1 bis 100, Standard 10; seit [#452](https://github.com/ghostcrawler24/Formwerk/issues/452), Feld `maxRounds` des Auftrags, Einstellung des Nutzers im Chat), dann endet er als fehlgeschlagen („Die KI hat nach 15 Runden noch keine Antwort gegeben.“).
 - **Ein AI Repair Attempt** je ungültigem Eintrag; ein Verstoß gegen AI Access oder einen gesperrten Layer geht nicht an die Reparatur, sondern an die Nachfrage beim Nutzer.
 - **Gesperrte Bauteile** (AI Access `locked`, gesperrter Layer) ändert die KI nicht, auch nicht indirekt; lesen darf sie sie.
 - **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* (außer für Fenster- und Türtypen, `changeOpeningTypes`) und die Projekt-Einstellungen.

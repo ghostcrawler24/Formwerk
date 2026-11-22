@@ -1921,6 +1921,25 @@ async setDefaultModel(provider: string, model: string | null) : Promise<Result<A
 }
 },
 /**
+ * The most rounds an order to the AI may take (#452), as the user set it, else 10; it lies
+ * in the user-local folder, never in the project.
+ */
+async aiMaxRounds() : Promise<number> {
+    return await TAURI_INVOKE("ai_max_rounds");
+},
+/**
+ * Sets the most rounds an order may take (#452), 1 to 100, and answers with it. An error for
+ * another number, which changes nothing.
+ */
+async setAiMaxRounds(rounds: number) : Promise<Result<number, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_max_rounds", { rounds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The current conversation of the open project (#220, #281): its lines and the provider
  * and model chosen, empty if there is none. Every conversation lies as a file of its own
  * in the user-local folder, never in the project. An error without an open project.
@@ -2435,7 +2454,12 @@ provider?: string | null;
 /**
  * The model by the provider's ID; left out: the provider's standard model.
  */
-model?: string | null }
+model?: string | null; 
+/**
+ * The most rounds (request → tools → results) the order may take, 1 to 100 (#452); left
+ * out: [`super::DEFAULT_MAX_ROUNDS`]. The UI sends the setting of the user.
+ */
+maxRounds?: number | null }
 /**
  * The files and links of an order, as the UI sends them next to the [`super::AiOrder`].
  */

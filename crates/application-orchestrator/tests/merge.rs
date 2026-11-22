@@ -193,6 +193,7 @@ fn the_log_of_a_lapsed_ai_change_set_blocks_no_merge_and_comes_into_its_commit()
     let end = run_ai_order(
         &orchestrator,
         &AiOrder {
+            max_rounds: None,
             text: "Lege eine Wand an".to_string(),
             mode: AiMode::Approval,
             provider: None,
@@ -368,6 +369,7 @@ fn finishing_a_merge_lets_an_open_ai_change_set_lapse_with_merge_abgeschlossen()
     let end = run_ai_order(
         &orchestrator,
         &AiOrder {
+            max_rounds: None,
             text: "Lege eine Wand an".to_string(),
             mode: AiMode::Approval,
             provider: None,

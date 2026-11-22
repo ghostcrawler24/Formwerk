@@ -31,6 +31,7 @@ fn open_with(
 
 fn order(mode: AiMode) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: "Lies die Datei.".to_string(),
         mode,
         provider: None,

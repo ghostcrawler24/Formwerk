@@ -1916,6 +1916,14 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.setDefaultModel(provider, model));
   }
 
+  aiMaxRounds(): Promise<number> {
+    return Promise.resolve(this.#ai.maxRounds());
+  }
+
+  setAiMaxRounds(rounds: number): Promise<Result<number, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setMaxRounds(rounds));
+  }
+
   aiChat(): Promise<Result<AiChatRecord, ErrorMessage>> {
     return Promise.resolve(this.#ai.chat(this.#project?.folder ?? null));
   }

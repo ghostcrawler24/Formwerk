@@ -38,6 +38,7 @@ fn scripted(script: &str) -> Arc<ScriptedProvider> {
 
 fn full_access(text: &str) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode: AiMode::FullAccess,
         provider: None,

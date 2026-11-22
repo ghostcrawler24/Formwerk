@@ -58,6 +58,7 @@ fn context_of(
     text: &str,
 ) -> String {
     let order = AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode: AiMode::Ask,
         provider: None,

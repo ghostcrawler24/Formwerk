@@ -299,6 +299,7 @@ export type ActionIcon =
   | "component-list"
   | "ai-chat"
   | "history"
+  | "ai-rounds"
   | "panel"
   // A view to full screen and back to the splitscreen (Merge, #378).
   | "full-screen"

@@ -833,6 +833,7 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
     let before = project_files(project.path());
     let orchestrator = Mutex::new(orchestrator);
     let order = AiOrder {
+        max_rounds: None,
         text: task.text.clone(),
         mode: task.mode,
         provider: None,
@@ -964,6 +965,7 @@ fn ask_comment(
     drop(calls);
     let orchestrator = Mutex::new(orchestrator);
     let order = AiOrder {
+        max_rounds: None,
         text: text.clone(),
         mode: AiMode::Ask,
         provider: None,
