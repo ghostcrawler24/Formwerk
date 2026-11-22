@@ -2488,7 +2488,7 @@ _Avoid_: Kommentar, Notiz
 _Avoid_: Host Object
 
 **Subblock**:
-3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung.
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung. Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
