@@ -13,9 +13,9 @@ import {
 import { findToolButton } from "./shellButtons";
 
 // Ergebnis prüfen und nachbessern (#369): ein Fenster, das main ans Wandende schiebt, während
-// variante die Wand kürzt, ragt im Ergebnis heraus. Die Prüfung im Ergebnis nennt den Fehler
-// mit „Einpassen“, „Verschieben…“ und „Weglassen“; „Merge abschließen“ bleibt ausgegraut, bis
-// eine Nachbesserung ihn behebt.
+// variante die Wand kürzt, berührt sie im Ergebnis nicht mehr (`subblockDetached`, ADR 0018).
+// Die Prüfung im Ergebnis nennt den Fehler mit „Einpassen“, „Verschieben…“ und „Weglassen“;
+// „Merge abschließen“ bleibt ausgegraut, bis eine Nachbesserung ihn behebt.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -38,10 +38,10 @@ function musterhaus(): ProjectState {
 
 /**
  * Musterhaus with the 1.2 m wide window-001 at 2 m in wall-001, committed; on `variante` the
- * wall ends at (3.5, 0), on `main` the window moves to 3.2 m, each committed. Then „In main
- * mergen“ with every change kept and taken: the result shown, the window beyond the wall.
+ * wall ends at (2.5, 0), on `main` the window moves to 3.2 m, each committed. Then „In main
+ * mergen“ with every change kept and taken: the result shown, the window off the wall.
  */
-async function resultWithAWindowBeyondItsWall(backend: MockBackendClient): Promise<HTMLElement> {
+async function resultWithAWindowOffItsWall(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findToolButton("Wand");
@@ -67,7 +67,7 @@ async function resultWithAWindowBeyondItsWall(backend: MockBackendClient): Promi
   await accepted(
     backend.moveCorner({
       corner: { wallId: "wall-001", end: "end" },
-      target: [3.5, 0],
+      target: [2.5, 0],
       connections: [],
       bodies: [],
       staying: [],
@@ -106,7 +106,7 @@ test("an error in the result offers „Einpassen“, „Verschieben…“ and �
     folders: { [FOLDER]: { project: musterhaus() } },
   });
   const fix = vi.spyOn(backend, "mergeFix");
-  const tab = await resultWithAWindowBeyondItsWall(backend);
+  const tab = await resultWithAWindowOffItsWall(backend);
 
   const check = within(tab).getByRole("list", { name: "Prüfung des Ergebnisses" });
   expect(within(check).getByText(/^window-001: .*window-001/)).toBeInTheDocument();
@@ -135,7 +135,7 @@ test("„Verschieben…“ asks for the distance along the wall and moves the wi
     folders: { [FOLDER]: { project: musterhaus() } },
   });
   const fix = vi.spyOn(backend, "mergeFix");
-  const tab = await resultWithAWindowBeyondItsWall(backend);
+  const tab = await resultWithAWindowOffItsWall(backend);
 
   fireEvent.click(within(repairs(tab)).getByRole("button", { name: "Verschieben…" }));
   const form = within(tab).getByRole("form", { name: "window-001 verschieben" });
@@ -155,7 +155,7 @@ test("„Weglassen“ takes the window out of the result", async () => {
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: { [FOLDER]: { project: musterhaus() } },
   });
-  const tab = await resultWithAWindowBeyondItsWall(backend);
+  const tab = await resultWithAWindowOffItsWall(backend);
 
   fireEvent.click(within(repairs(tab)).getByRole("button", { name: "Weglassen" }));
 
