@@ -6,8 +6,7 @@ import type { MergeEntry, MergeState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import {
   branchMenu,
-  NEW_BRANCH,
-  openBranchList,
+  newBranchButton,
   switchToBranch,
 } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
@@ -37,7 +36,7 @@ async function withVariante(backend: MockBackendClient): Promise<void> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await findToolButton("Wand");
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },

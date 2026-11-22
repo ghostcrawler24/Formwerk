@@ -174,7 +174,7 @@ export function PreviewSelect({
         <ul
           ref={list}
           id={listId}
-          className="preview-list"
+          className="preview-list popup"
           style={{ ...place, maxHeight: LIST_HEIGHT }}
           role="listbox"
           aria-label={label}

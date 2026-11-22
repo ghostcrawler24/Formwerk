@@ -122,6 +122,12 @@ const UNDERLAY_LINE_OPACITY = 0.5;
 const UNDERLAY_ORDER = -0.5;
 /** The overlaid branches (#392) are drawn over the underlay, still before the scene. */
 const OVERLAY_ORDER = -0.4;
+/**
+ * Added to the render order of the tint and the lines of a highlighted component in the plan:
+ * they are drawn after every part of the others (0 to 0.75), also of an original its pasted
+ * copy lies exactly on (#426), and still before the preview (2).
+ */
+const HIGHLIGHTED_ORDER = 1;
 /** How opaque the lines of an overlaid branch are: thin lines like a tracing. */
 const OVERLAY_LINE_OPACITY = 0.85;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
@@ -138,6 +144,21 @@ export function viewportContent(element: Element): ViewportContent | undefined {
   for (const [host, viewport] of live) {
     if (element.contains(host)) {
       return viewport.content();
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The three.js scene of the viewport in `element` (or `element` itself); `undefined` if there
+ * is no viewport in it. For tests of what WebGL draws over what, which `viewportContent`
+ * cannot tell: the preview lies in the group named `"preview"`, the reference lines in
+ * `"referenceLines"`, a component in the group named by its ID.
+ */
+export function viewportScene(element: Element): Scene | undefined {
+  for (const [host, viewport] of live) {
+    if (element.contains(host)) {
+      return viewport.scene;
     }
   }
   return undefined;
@@ -251,6 +272,13 @@ export class Viewport {
   #reportedView: ViewportCamera | null = null;
   #width = 0;
   #height = 0;
+  /**
+   * The project point of the last click that was not the second of a double click, for the
+   * second one (`detail` 2) and the double click after it; `null` before the first click.
+   */
+  #firstClick: ProjectPoint | null = null;
+  /** Whether the last click was the second of a double click, see {@link #firstClick}. */
+  #secondClick = false;
   /** {@link showAll} waits for the element to get a size. */
   #showAllPending = false;
   /** The pointer the view draws itself, on its layer over the canvas. */
@@ -297,8 +325,13 @@ export class Viewport {
       color: colour("--accent", "#0a84ff"),
       depthTest: false,
     });
+    // The preview, the reference lines and their handles are transparent, though fully
+    // opaque to the eye: WebGL draws all opaque objects first and the transparent ones after,
+    // `renderOrder` sorts only within each list. The floor plan is transparent, so in the
+    // opaque list the fill of a wall would cover them (#401).
     this.#previewMaterial = new LineBasicMaterial({
       color: colour("--accent", "#0a84ff"),
+      transparent: true,
       depthTest: false,
     });
     this.#areaMaterial = new MeshBasicMaterial({
@@ -311,6 +344,7 @@ export class Viewport {
     });
     this.#dashedPreviewMaterial = new LineDashedMaterial({
       color: colour("--accent", "#0a84ff"),
+      transparent: true,
       depthTest: false,
     });
     this.#guideMaterial = new LineBasicMaterial({
@@ -328,6 +362,7 @@ export class Viewport {
       color: colour("--accent", "#0a84ff"),
       size: HANDLE_PIXELS,
       sizeAttenuation: false,
+      transparent: true,
       depthTest: false,
     });
     // The grid in the colour of borders, its minor lines paler; it neither hides nor is hit.
@@ -361,6 +396,8 @@ export class Viewport {
       colour("--dim", "#86868b").getStyle(),
     );
     this.#marks = new MarkShapes(markColours(host));
+    this.#previewShapes.name = "preview";
+    this.#referenceShapes.name = "referenceLines";
     this.#scene.add(
       this.#gridShapes,
       this.#underlay,
@@ -714,6 +751,11 @@ export class Viewport {
     this.#updateCamera();
   }
 
+  /** The three.js scene it draws, for tests; see {@link viewportScene}. */
+  get scene(): Scene {
+    return this.#scene;
+  }
+
   /** What the viewport shows, as plain data. */
   content(): ViewportContent {
     return {
@@ -863,15 +905,25 @@ export class Viewport {
       });
     host.addEventListener("pointerup", release, options);
     host.addEventListener("pointercancel", release, options);
+    // The second click of a double click is at the same place on the screen as the first, but
+    // the view may have moved between them, e.g. as the infobox comes with the selection of the
+    // first (#430): it and the double click take the point of the first, which the user aimed at.
     host.addEventListener(
       "click",
-      (event) =>
+      (event) => {
+        const point = this.#toProject(event);
+        const second = event.detail === 2 && this.#firstClick !== null;
+        this.#secondClick = second;
+        if (!second) {
+          this.#firstClick = point;
+        }
         this.#follow(event, {
           kind: "click",
           button: event.button,
-          point: this.#toProject(event),
+          point: second ? this.#firstClick : point,
           ...keys(event),
-        }),
+        });
+      },
       options,
     );
     host.addEventListener(
@@ -884,12 +936,11 @@ export class Viewport {
     );
     host.addEventListener(
       "dblclick",
-      (event) =>
-        this.#follow(event, {
-          kind: "doubleClick",
-          button: event.button,
-          point: this.#toProject(event),
-        }),
+      (event) => {
+        const point = this.#secondClick ? this.#firstClick : this.#toProject(event);
+        this.#secondClick = false;
+        this.#follow(event, { kind: "doubleClick", button: event.button, point });
+      },
       options,
     );
     host.addEventListener(
@@ -1217,8 +1268,10 @@ export class Viewport {
         const role: PlanRole | undefined = part.userData.role;
         if (role === "pick" && part instanceof Mesh) {
           part.material = highlighted ? this.#highlightPickMaterial : this.#pickMaterial;
+          part.renderOrder = part.userData.order + (highlighted ? HIGHLIGHTED_ORDER : 0);
         } else if (role === "line" && part instanceof Mesh) {
           part.material = highlighted ? this.#highlightLineMaterial : part.userData.material;
+          part.renderOrder = part.userData.order + (highlighted ? HIGHLIGHTED_ORDER : 0);
         } else if (role !== undefined) {
           // Fills and hatch lines keep their pens.
         } else if (part instanceof Mesh) {
@@ -1661,8 +1714,9 @@ type PlanRole = "fill" | "pick" | "line" | "outline";
 /** `part` as a part of the floor plan in the role `role`, drawn in the order `order`. */
 function planPart<T extends Mesh | LineSegments>(part: T, role: PlanRole, order: number): T {
   part.userData.role = role;
-  // The material when not highlighted.
+  // The material and the render order when not highlighted.
   part.userData.material = part.material;
+  part.userData.order = order;
   part.renderOrder = order;
   return part;
 }

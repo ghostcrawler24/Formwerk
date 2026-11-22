@@ -334,3 +334,163 @@ test("in a text field Strg+C, Strg+X and Strg+V stay the field's own", async () 
   expect(deleteObjects).not.toHaveBeenCalled();
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-003"]);
 });
+
+/** The status bar of the window. */
+function statusbar(): HTMLElement {
+  return screen.getByRole("contentinfo");
+}
+
+/** Ctrl+C, then waits until the menu offers Einfügen, so the Zwischenablage holds the copy. */
+async function copyThenWait(): Promise<void> {
+  ctrl("c");
+  await waitFor(() => {
+    const menu = editMenu();
+    expect(within(menu).getByRole("menuitem", { name: "Einfügen" })).toBeEnabled();
+    fireEvent.keyDown(menu, { key: "Escape" });
+  });
+}
+
+test("Einfügen on the Storey of the copy says in the status bar that the copies lie exactly on their originals, and selects them", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  selectAll(plan);
+  await copyThenWait();
+
+  ctrl("v");
+
+  await waitFor(() =>
+    expect(statusbar()).toHaveTextContent(
+      "2 Elemente eingefügt. Sie liegen genau auf ihren Originalen.",
+    ),
+  );
+  expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004", "wall-005"]);
+  expect(viewportContent(plan)?.objectIds).toEqual([
+    "wall-001",
+    "wall-003",
+    "wall-004",
+    "wall-005",
+  ]);
+
+  // The next action takes the text away, like every other hint.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(statusbar()).not.toHaveTextContent("eingefügt"));
+});
+
+test("Einfügen of one component on its own Storey says „1 Element eingefügt. Es liegt genau auf seinem Original.“", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  await copyThenWait();
+
+  ctrl("v");
+
+  await waitFor(() =>
+    expect(statusbar()).toHaveTextContent(
+      "1 Element eingefügt. Es liegt genau auf seinem Original.",
+    ),
+  );
+});
+
+test("a click on the spot selects the copy, which lies on top of its original", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  await copyThenWait();
+  ctrl("v");
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: 1.2 }, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual([]));
+
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+});
+
+test("Einfügen on another Storey says only how many were pasted", async () => {
+  const backend = musterhausBackend();
+  const ground = await openPlan(backend);
+  selectAll(ground);
+  await copyThenWait();
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Geschoss wechseln" })).getByRole("button", {
+      name: "Obergeschoss",
+    }),
+  );
+  const upper = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
+
+  ctrl("v");
+
+  await waitFor(() => expect(viewportContent(upper)?.highlightedIds).toEqual(["wall-004", "wall-005"]));
+  await waitFor(() => expect(statusbar()).toHaveTextContent("2 Elemente eingefügt."));
+  expect(statusbar()).not.toHaveTextContent("Originalen");
+});
+
+test("after Ausschneiden, Einfügen says only how many were pasted: the originals are gone", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  ctrl("x");
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-003"]));
+
+  ctrl("v");
+
+  await waitFor(() => expect(statusbar()).toHaveTextContent("1 Element eingefügt."));
+  expect(statusbar()).not.toHaveTextContent("Original");
+});
+
+test("in 3D, Einfügen on the Storey the components lie on says it as well", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  fireEvent.keyDown(document.body, { key: "F3" });
+  const view = await screen.findByRole("img", { name: "3D" });
+  ctrl("a");
+  expect(modelViewportContent(view)?.highlightedIds).toEqual(["wall-001", "wall-003"]);
+  await copyThenWait();
+
+  ctrl("v");
+
+  await waitFor(() =>
+    expect(statusbar()).toHaveTextContent(
+      "2 Elemente eingefügt. Sie liegen genau auf ihren Originalen.",
+    ),
+  );
+});
+
+test("when the original was deleted after Kopieren, Einfügen says only how many were pasted", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  await copyThenWait();
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-003"]));
+
+  ctrl("v");
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+  await waitFor(() => expect(statusbar()).toHaveTextContent("1 Element eingefügt."));
+  expect(statusbar()).not.toHaveTextContent("Original");
+});
+
+test("when the original was moved after Kopieren, Einfügen says only how many were pasted", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  await copyThenWait();
+  // A click on the selected body starts „Verschieben“, the next one moves it 1 m down.
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
+  fireEvent.click(plan, clientPoint(plan, { x: 2, y: -1.04 }, PLAN_CENTRE));
+  await waitFor(async () =>
+    expect((await wallsByStorey(backend))["storey-ground"][0].axis[0][1]).toBeCloseTo(-1, 1),
+  );
+
+  ctrl("v");
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-004"]));
+  await waitFor(() => expect(statusbar()).toHaveTextContent("1 Element eingefügt."));
+  expect(statusbar()).not.toHaveTextContent("Original");
+});

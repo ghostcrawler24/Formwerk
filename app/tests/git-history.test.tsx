@@ -1,4 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -109,13 +114,40 @@ test("every commit is a row with title, author and the names of the branches at 
 
   await waitFor(async () =>
     expect(await listedCommits()).toEqual([
-      expect.stringMatching(/^Merge variante in mainmainErika Mustermann, /),
-      expect.stringMatching(/^Auf main weiterErika Mustermann, /),
-      expect.stringMatching(/^Variante gezeichnetvarianteErika Mustermann, /),
-      expect.stringMatching(/^Erste WandErika Mustermann, /),
-      expect.stringMatching(/^Projekt angelegtErika Mustermann, /),
+      expect.stringMatching(/^Merge variante in mainmainErika Mustermann · /),
+      expect.stringMatching(/^Auf main weiterErika Mustermann · /),
+      expect.stringMatching(/^Variante gezeichnetvarianteErika Mustermann · /),
+      expect.stringMatching(/^Erste WandErika Mustermann · /),
+      expect.stringMatching(/^Projekt angelegtErika Mustermann · /),
     ]),
   );
+});
+
+test("a commit is two lines: the title with its branches, below it „Autor · Zeit“ (#425)", async () => {
+  await openPlan(backendWith(MERGED));
+  const title = await within(historyPart()).findByRole("button", { name: "Variante gezeichnet" });
+  const row = title.closest("li");
+  if (row === null) {
+    throw new Error("Der Commit steht in keiner Zeile.");
+  }
+
+  // The first line holds the title and the branch names beside it, the second author and time.
+  const first = title.parentElement;
+  expect(first).toHaveTextContent(/^Variante gezeichnetvariante$/);
+  const second = within(row).getByText(/^Erika Mustermann · \d/);
+  expect(first).not.toContainElement(second);
+  expect(second).not.toContainElement(title);
+});
+
+test("the title stays on one line and ends with „…“ where it is too long (#425)", () => {
+  const css = readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/workspace/GitPanel.css"),
+    "utf8",
+  );
+  const head = /\.git-commit-head\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  expect(head).toMatch(/white-space:\s*nowrap/);
+  expect(head).toMatch(/text-overflow:\s*ellipsis/);
+  expect(head).toMatch(/overflow:\s*hidden/);
 });
 
 test("a click unfolds the description and the warnings of a commit, and folds them again", async () => {
@@ -321,4 +353,222 @@ test("long histories load page by page", async () => {
   expect(
     within(historyPart()).queryByRole("button", { name: "Weitere Commits laden" }),
   ).toBeNull();
+});
+
+// Das Hover-Popup (#425) wie im Graph von VS Code: Zeigen auf einen Commit öffnet es nach rund
+// 500 ms, der Tastatur-Fokus auf seinem Titel sofort; es nennt Autor, Zeit (relativ und mit
+// Datum), Titel, Beschreibung, Warnungen, Branches und die Kurz-ID mit „ID kopieren“ und, mit
+// einem Remote auf GitHub, „Auf GitHub öffnen“.
+
+/** The ID of the described commit, and its Kurz-ID. */
+const DESCRIBED_ID = "3f9a2c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f";
+const DESCRIBED_SHORT_ID = "3f9a2c1";
+
+/** 21.11.2026, 19:27 on the local clock, so the test does not depend on the time zone. */
+const DESCRIBED_AT = new Date(2026, 10, 21, 19, 27).getTime() / 1000;
+
+/** A history with a commit that has all there is to show, above its parent. */
+const DESCRIBED: HistoryCommit[] = [
+  commit(DESCRIBED_ID, "Variante gezeichnet", ["b"], {
+    description: "Die Wand ist höher.\nDas Fenster rückt.",
+    warnings: ["window-001: reicht über die Wand"],
+    time: DESCRIBED_AT,
+    branches: ["variante"],
+    remoteBranches: ["origin/variante"],
+  }),
+  commit("b", "Erste Wand", [], { author: "Max Muster", branches: ["main"] }),
+];
+
+/** The row of the commit titled `title` in the history. */
+async function commitRow(title: string): Promise<HTMLElement> {
+  const head = await within(historyPart()).findByRole("button", { name: title });
+  const row = head.closest<HTMLElement>(".git-commit-row");
+  if (row === null) {
+    throw new Error(`Der Commit „${title}“ steht in keiner Zeile.`);
+  }
+  return row;
+}
+
+/** Lets the clock of the page run on by `ms`. */
+function wait(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+/** From now on the timers are fake, and it is 19:32 on the day of {@link DESCRIBED_AT}. */
+function fiveMinutesLater(): void {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime((DESCRIBED_AT + 5 * 60) * 1000);
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("pointing at a commit for half a second shows all there is to know about it (#425)", async () => {
+  await openPlan(backendWith(DESCRIBED));
+  const row = await commitRow("Variante gezeichnet");
+  fiveMinutesLater();
+
+  fireEvent.mouseEnter(row);
+  wait(400);
+  expect(screen.queryByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` })).toBeNull();
+  wait(100);
+
+  const hover = screen.getByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` });
+  expect(within(hover).getByText("Erika Mustermann")).toBeInTheDocument();
+  expect(within(hover).getByText("vor 5 Minuten (21.11.2026, 19:27)")).toBeInTheDocument();
+  expect(within(hover).getByText("Variante gezeichnet")).toBeInTheDocument();
+  // The whole description, its line breaks kept.
+  expect(
+    within(hover).getByText("Die Wand ist höher.\nDas Fenster rückt.", {
+      normalizer: (text) => text,
+    }),
+  ).toBeInTheDocument();
+  const warnings = within(hover).getByRole("list", { name: "Warnungen" });
+  expect(warnings).toHaveTextContent("window-001: reicht über die Wand");
+  expect(within(hover).getByText("variante")).toBeInTheDocument();
+  expect(within(hover).getByText("origin/variante")).toBeInTheDocument();
+  expect(within(hover).getByText(DESCRIBED_SHORT_ID)).toBeInTheDocument();
+  expect(within(hover).getByRole("button", { name: "ID kopieren" })).toBeInTheDocument();
+  // The title of the row refers to it while it is open.
+  const title = within(row).getByRole("button", { name: "Variante gezeichnet" });
+  expect(title).toHaveAttribute("aria-describedby", hover.id);
+});
+
+test("the keyboard focus on the title shows the hover at once, the pointer's click does not (#425)", async () => {
+  await openPlan(backendWith(DESCRIBED));
+  const row = await commitRow("Variante gezeichnet");
+  const title = within(row).getByRole("button", { name: "Variante gezeichnet" });
+
+  // A click focuses the title too, but only unfolds the commit.
+  fireEvent.mouseDown(title);
+  act(() => title.focus());
+  expect(screen.queryByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` })).toBeNull();
+  act(() => title.blur());
+
+  act(() => title.focus());
+
+  const hover = screen.getByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` });
+  expect(title).toHaveAttribute("aria-describedby", hover.id);
+});
+
+test("Escape closes the hover (#425)", async () => {
+  await openPlan(backendWith(DESCRIBED));
+  const title = within(await commitRow("Variante gezeichnet")).getByRole("button", {
+    name: "Variante gezeichnet",
+  });
+  act(() => title.focus());
+  expect(screen.getByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` })).toBeInTheDocument();
+
+  fireEvent.keyDown(title, { key: "Escape" });
+
+  expect(screen.queryByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` })).toBeNull();
+  expect(title).not.toHaveAttribute("aria-describedby");
+});
+
+test("the hover stays while the pointer is on it and closes when the pointer leaves (#425)", async () => {
+  await openPlan(backendWith(DESCRIBED));
+  const row = await commitRow("Variante gezeichnet");
+  fiveMinutesLater();
+  fireEvent.mouseEnter(row);
+  wait(500);
+  const hover = screen.getByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` });
+
+  // From the row onto the hover: it stays.
+  fireEvent.mouseLeave(row);
+  wait(50);
+  fireEvent.mouseEnter(hover);
+  wait(1000);
+  expect(hover).toBeInTheDocument();
+
+  // Away from the hover: it closes after a moment.
+  fireEvent.mouseLeave(hover);
+  wait(1000);
+  expect(screen.queryByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` })).toBeNull();
+});
+
+test("scrolling closes the hover (#425)", async () => {
+  await openPlan(backendWith(DESCRIBED));
+  const title = within(await commitRow("Variante gezeichnet")).getByRole("button", {
+    name: "Variante gezeichnet",
+  });
+  act(() => title.focus());
+
+  fireEvent.scroll(within(historyPart()).getByRole("list", { name: "Verlauf" }));
+
+  expect(screen.queryByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` })).toBeNull();
+});
+
+test("there is only ever one hover: pointing at another commit replaces it (#425)", async () => {
+  await openPlan(backendWith(DESCRIBED));
+  const described = await commitRow("Variante gezeichnet");
+  const parent = await commitRow("Erste Wand");
+  fiveMinutesLater();
+  fireEvent.mouseEnter(described);
+  wait(500);
+
+  fireEvent.mouseLeave(described);
+  fireEvent.mouseEnter(parent);
+  wait(500);
+
+  const hovers = screen.getAllByRole("dialog", { name: /^Commit / });
+  expect(hovers).toHaveLength(1);
+  expect(hovers[0]).toHaveAccessibleName("Commit b");
+  expect(within(hovers[0]!).getByText("Max Muster")).toBeInTheDocument();
+});
+
+test("„ID kopieren“ puts the Kurz-ID on the clipboard (#425)", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  await openPlan(backendWith(DESCRIBED));
+  const title = within(await commitRow("Variante gezeichnet")).getByRole("button", {
+    name: "Variante gezeichnet",
+  });
+  act(() => title.focus());
+  const hover = screen.getByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` });
+
+  fireEvent.click(within(hover).getByRole("button", { name: "ID kopieren" }));
+
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(DESCRIBED_SHORT_ID);
+  expect(await within(hover).findByRole("status")).toHaveTextContent("Kopiert");
+});
+
+test("„Auf GitHub öffnen“ is there only with a Remote on GitHub, and opens the commit's page (#425)", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(), history: DESCRIBED } },
+    github: { signedIn: true },
+  });
+  await openPlan(backend);
+  const showHover = async () => {
+    const title = within(await commitRow("Variante gezeichnet")).getByRole("button", {
+      name: "Variante gezeichnet",
+    });
+    act(() => title.focus());
+    return screen.getByRole("dialog", { name: `Commit ${DESCRIBED_SHORT_ID}` });
+  };
+  // Without a Remote there is no page to open.
+  expect(within(await showHover()).queryByRole("button", { name: "Auf GitHub öffnen" })).toBeNull();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  const section = await within(screen.getByRole("region", { name: "Git" })).findByRole("region", {
+    name: "Mit Remote verbinden",
+  });
+  const address = within(section).getByRole("textbox", { name: "Adresse" });
+  act(() => address.focus());
+  fireEvent.change(address, { target: { value: "https://github.com/octocat/musterhaus.git" } });
+  fireEvent.click(within(section).getByRole("button", { name: "Verbinden" }));
+  await within(screen.getByRole("region", { name: "Git" })).findByRole("link", {
+    name: "octocat/musterhaus",
+  });
+
+  fireEvent.click(within(await showHover()).getByRole("button", { name: "Auf GitHub öffnen" }));
+
+  await waitFor(() =>
+    expect(backend.openedGithubPages()).toEqual([
+      `https://github.com/octocat/musterhaus/commit/${DESCRIBED_ID}`,
+    ]),
+  );
 });

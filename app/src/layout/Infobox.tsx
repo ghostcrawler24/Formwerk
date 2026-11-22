@@ -18,13 +18,14 @@ import "./Infobox.css";
 
 /**
  * The infobox: the fields offered with `useInfobox`, side by side, like the info box of
- * ArchiCAD. Without fields its row stays, empty (see `Shell`). Keys typed into a field stay
- * there: no shortcut of a view acts in it (see `leavesKeysAlone`).
+ * ArchiCAD, on a surface of its own (see `Shell`). Without fields it is empty and takes no
+ * space (#430, see `Infobox.css`). Keys typed into a field stay there: no shortcut of a view acts
+ * in it (see `leavesKeysAlone`).
  */
 export function Infobox() {
   const fields = useInfoboxFields();
   return (
-    <div className="infobox" role="group" aria-label="Infobox">
+    <div className="infobox shell-surface" role="group" aria-label="Infobox">
       {fields.map((field) => {
         const View = FIELD_VIEWS[field.kind] as ComponentType<{ field: InfoboxField }>;
         const override = "override" in field ? field.override : undefined;

@@ -8,8 +8,7 @@ import { modelViewportContent, viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
 import {
   branchMenu,
-  NEW_BRANCH,
-  openBranchList,
+  newBranchButton,
   switchToBranch,
 } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
@@ -96,7 +95,7 @@ async function mergeOfTwoBranches(
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   let plan = await findPlan();
   await findToolButton("Wand");
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },

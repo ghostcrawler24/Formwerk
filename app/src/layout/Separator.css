@@ -1,0 +1,71 @@
+/* The separator (#376, #424, #429): room to take hold of and, in its middle, a grip of three
+   dots (⋮ standing, ⋯ lying). The grip turns to the accent colour on hover, on keyboard focus
+   and while dragging. */
+.separator {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  touch-action: none;
+  --separator-line: var(--line);
+  --separator-grip: var(--dim);
+}
+
+.separator:hover,
+.separator:focus-visible,
+.separator:active {
+  --separator-line: var(--accent);
+  --separator-grip: var(--accent);
+}
+
+.separator:focus-visible {
+  outline: none;
+}
+
+.separator-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.separator-grip > span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--separator-grip);
+}
+
+/* A horizontal separator inside a surface (the history of the panel Git): 5 px of room, a line
+   of 1 px through it and the dots side by side on it, with room of the panel around them. */
+.separator--horizontal {
+  height: 5px;
+  margin: -2px 0;
+  cursor: row-resize;
+}
+
+.separator--horizontal::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  background: var(--separator-line);
+}
+
+.separator--horizontal .separator-grip {
+  z-index: 1;
+  padding: 0 3px;
+  background: var(--panel);
+}
+
+/* A vertical separator in the gap between two surfaces (the side panels): as wide as the gap,
+   without a line of its own (the edges of the surfaces are the lines), the dots one below the
+   other. */
+.separator--vertical {
+  min-height: 0;
+  cursor: col-resize;
+}
+
+.separator--vertical .separator-grip {
+  flex-direction: column;
+}

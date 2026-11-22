@@ -95,7 +95,7 @@ test("Verbinden zeigt die Adresse statt des Abschnitts, ein neuer Commit ist ↑
 
   // Without ↑ and ↓ the button keeps only its tooltip as description.
   await waitFor(async () =>
-    expect(await findBranchButton()).toHaveAccessibleDescription("Branch wechseln oder anlegen"),
+    expect(await findBranchButton()).toHaveAccessibleDescription("Branch wechseln"),
   );
   expect(within(await findBranchButton()).queryByText(/↑|↓/)).toBeNull();
   expect(await findBranchButton()).toHaveAccessibleName("Aktueller Branch: main");

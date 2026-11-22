@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { branchMenu, NEW_BRANCH, openBranchList, switchToBranch } from "./branchSupport";
+import { branchMenu, newBranchButton, switchToBranch } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Kommentare im Merge (#395): ein Comment Thread ist eine Zeile ohne Host („Kommentar
@@ -48,7 +48,7 @@ test("a Comment Thread both branches replied to is one row without host and come
   await findToolButton("Wand");
   await accepted(backend.createComment(["wall-001"], "Brüstung prüfen"));
   await accepted(backend.modelCommit("Kommentar", ""));
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },

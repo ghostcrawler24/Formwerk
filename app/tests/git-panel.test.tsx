@@ -148,6 +148,22 @@ test("the panel Git stands at the left in its tab „Git“, chosen first, and t
   expect(screen.getByRole("region", { name: "Ebenen" })).toBeVisible();
 });
 
+test("a panel alone in its tab shows no head but keeps its name; panels sharing a tab keep theirs (#427)", async () => {
+  await openPlan(musterhausBackend());
+
+  const git = screen.getByRole("region", { name: "Git" });
+  expect(within(git).queryByRole("heading", { name: "Git" })).toBeNull();
+  expect(git).toHaveAccessibleName("Git");
+
+  const left = screen.getByRole("complementary", { name: "Linkes Panel" });
+  fireEvent.click(within(left).getByRole("tab", { name: "Panels" }));
+  expect(within(screen.getByRole("region", { name: "Ebenen" })).getByRole("heading", { name: "Ebenen" })).toBeVisible();
+
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  expect(within(right).getByRole("tab", { name: "KI", selected: true })).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "KI" })).getByRole("heading", { name: "KI" })).toBeVisible();
+});
+
 test("the Working Changes list each component with its parameters before → after and the check, and a click selects it in the view", async () => {
   const backend = musterhausBackend();
   vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: WORKING_CHANGES });
@@ -538,6 +554,12 @@ test("the head „Verlauf“ folds the history in and out like „Changes“, an
   const list = await within(historySection()).findByRole("list", { name: "Verlauf" });
   expect(head).toHaveClass("git-section-head");
   expect(within(panel).getByRole("separator", { name: "Höhe des Verlaufs" })).toBeVisible();
+  // The same grip of three dots as the separators of the side panels (#429).
+  expect(
+    within(panel)
+      .getByRole("separator", { name: "Höhe des Verlaufs" })
+      .querySelectorAll(".separator-grip > span"),
+  ).toHaveLength(3);
 
   fireEvent.click(head);
 

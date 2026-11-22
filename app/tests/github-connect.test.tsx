@@ -103,7 +103,7 @@ test("ein neues Repository heißt wie das Projekt, ist privat, wird angelegt, ve
   });
   // Pushed: the branch is neither ahead nor behind its Upstream.
   await waitFor(async () =>
-    expect(await findBranchButton()).toHaveAccessibleDescription("Branch wechseln oder anlegen"),
+    expect(await findBranchButton()).toHaveAccessibleDescription("Branch wechseln"),
   );
   fireEvent.click(link);
   await waitFor(() =>

@@ -425,4 +425,24 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     <path d="M4 2.5h7l3 3v10H4zM11 2.5v3h3M9 7.5v5M6.5 10h5" strokeLinejoin="round" />
   ),
   "new-issue": <path d="M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM9 6v6M6 9h6" />,
+  // Two sheets, one over the other (ID kopieren, #425).
+  copy: <path d="M6.5 6.5h8v8h-8zM11.5 6.5v-3h-8v8h3" strokeLinejoin="round" />,
+  // A box with an arrow out of its corner (Auf GitHub öffnen, #425).
+  "open-external": (
+    <path d="M8 3.5H3.5v11h11V10M10.5 3h4.5v4.5M15 3 8.5 9.5" strokeLinejoin="round" />
+  ),
+  // The Auswahlmethode (#430), like the rectangle of „Auswahl“ in the plan: dashed across a
+  // component that sticks out of it (berührt), solid around one inside it (vollständig enthalten).
+  "selection-touched": (
+    <>
+      <rect x="2.5" y="2.5" width="10" height="10" strokeDasharray="2.2 1.6" />
+      <rect x="9.5" y="9.5" width="6" height="6" />
+    </>
+  ),
+  "selection-contained": (
+    <>
+      <rect x="2.5" y="2.5" width="13" height="13" />
+      <rect x="6.5" y="6.5" width="5" height="5" />
+    </>
+  ),
 };

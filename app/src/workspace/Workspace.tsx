@@ -844,6 +844,7 @@ function workspaceRegistrations({
         onChanged={onChanged}
         handleChange={handleChange}
         pasteStoreyId={lastStoreyId ?? project.storeys[0]?.id ?? null}
+        storeyScenes={project.scenes}
         selectionTargets={selectionTargets}
         marked={markedInThreeD}
         onRemoveMarquee={removeThreeDMarquee}

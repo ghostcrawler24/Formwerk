@@ -18,34 +18,6 @@
   overflow: auto;
 }
 
-/* The separator (#376): a thin line with room around it to take hold of. */
-.git-separator {
-  flex: none;
-  height: 5px;
-  margin: -2px 0;
-  position: relative;
-  z-index: 1;
-  cursor: row-resize;
-  touch-action: none;
-}
-
-.git-separator::after {
-  content: "";
-  position: absolute;
-  inset: 2px 0;
-  background: var(--line);
-}
-
-.git-separator:hover::after,
-.git-separator:focus-visible::after {
-  inset: 1px 0;
-  background: var(--accent);
-}
-
-.git-separator:focus-visible {
-  outline: none;
-}
-
 .git-history-part {
   display: flex;
   flex: none;
@@ -67,14 +39,17 @@
 
 /* A head with its icons at the right, as VS Code shows them on a section. */
 .git-section-bar {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   padding-right: 6px;
 }
 
-.git-section-head {
-  flex: 1;
+/* The head only as wide as its text; the branch button (#427) takes the rest. */
+.git-section-bar .git-section-head {
+  flex: none;
+  width: auto;
 }
 
 .git-section-action {
@@ -285,10 +260,11 @@
 /* The branch button (#376): „⎇ main ▾“ at the top of the panel, its list below it over the
    Working Changes, like the Quick Pick of VS Code: one slim line per entry, the one of the
    keyboard or the pointer in --line, the current branch with a dot. */
+/* The branch button in the head of the history (#427); its list stands under the whole head. */
 .git-branch-bar {
-  position: relative;
-  flex: none;
-  padding: 6px 12px 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
 }
 
 .git-branch-button {
@@ -314,6 +290,7 @@
 }
 
 .git-branch-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -333,7 +310,7 @@
   max-height: 240px;
   margin: 0;
   padding: 3px 0;
-  overflow: auto;
+  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--panel);
@@ -365,8 +342,15 @@
   color: var(--accent);
 }
 
+/* A refusal or load failure under the head, over the history. */
 .git-branch-bar .git-message {
-  padding: 4px 0 0;
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  left: 8px;
+  z-index: 10;
+  padding: 4px 6px;
+  background: var(--panel);
 }
 
 .git-refusal {
@@ -384,7 +368,7 @@
 }
 
 /* The history (#362): one row per commit, the lane graph at the left, the commit at the
-   right. The lanes are coloured one after the other; the Working Changes stand as an open
+   right in two lines (#425). The lanes are coloured one after the other; the Working Changes stand as an open
    node on a dashed line above the newest commit of the current branch. */
 .git-history {
   margin: 0;
@@ -399,7 +383,7 @@
   align-items: flex-start;
   gap: 4px;
   padding: 0 12px 0 calc(8px + var(--graph-width, 0px) + 4px);
-  min-height: 30px;
+  min-height: 40px;
 }
 
 /* The graph fills the row's whole height, so the lines of the rows join without a gap. */
@@ -411,28 +395,51 @@
   overflow: visible;
 }
 
+/* A commit is two lines of the same height (#425): the title with the branch names beside
+   it, below it author and time. Nothing wraps; what does not fit ends with „…“. The fixed
+   heights of the two lines and the padding make the 40 px of the row; only the details a
+   click on the title unfolds make it higher. */
 .git-commit-text {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
-  padding: 6px 0;
-  overflow-wrap: anywhere;
+  padding: 4px 0;
+}
+
+.git-commit-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+  height: 18px;
+}
+
+/* The Working Changes are one line. */
+.git-working-changes-mark {
+  min-height: 26px;
 }
 
 .git-working-changes-mark .git-commit-text {
+  line-height: 18px;
   color: var(--dim);
   font-style: italic;
 }
 
 .git-commit-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   padding: 0;
   border: 0;
   border-radius: var(--radius-s);
   background: none;
   font: inherit;
+  line-height: 18px;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text);
   cursor: pointer;
 }
@@ -442,24 +449,45 @@
   color: var(--accent);
 }
 
+/* The branch names keep to the line: they shrink and end with „…“ rather than wrap. */
+.git-branch-tags {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  max-width: 60%;
+  min-width: 0;
+}
+
 .git-branch-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   font-family: var(--mono);
   font-size: 10px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--dim);
 }
 
 .git-commit-meta {
-  flex-basis: 100%;
+  flex: none;
+  overflow: hidden;
+  height: 14px;
   font-size: 11px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--dim);
 }
 
 .git-commit-details {
-  flex-basis: 100%;
+  padding-top: 2px;
   font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .git-commit-details p {

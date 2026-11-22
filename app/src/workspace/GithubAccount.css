@@ -1,6 +1,7 @@
-/* GitHub-Konto (#409): der Dialog, der auf die Anmeldung im Browser wartet (#419). */
-.github-sign-in {
-  min-width: 320px;
+/* GitHub-Konto (#409): der Dialog, der auf die Anmeldung im Browser wartet (#419), ohne
+   seitlich zu scrollen (#400). */
+.dialog:has(.github-sign-in) {
+  width: 380px;
 }
 
 .github-sign-in p {

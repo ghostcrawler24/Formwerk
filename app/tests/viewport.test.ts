@@ -1,8 +1,24 @@
 import { fireEvent } from "@testing-library/react";
+import {
+  Group,
+  Line,
+  Mesh,
+  OrthographicCamera,
+  Points,
+  type Camera,
+  type Material,
+  type Object3D,
+  type Scene,
+} from "three";
+import {
+  WebGLRenderList,
+  type RenderItem,
+} from "three/src/renderers/webgl/WebGLRenderLists.js";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { mockSceneWall, mockStoreyScene, mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
+import { viewportScene } from "../src/viewport/Viewport";
 import { clientPoint } from "./planSupport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
@@ -631,6 +647,26 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   expectPointer(pointerAt(500, 200), "move", { x: 4, y: 3 });
 });
 
+test("the second click of a double click and the double click take the point of the first, though the view moved down between them, e.g. as the infobox comes (#430)", () => {
+  const onPick = vi.fn();
+  const onDoublePick = vi.fn();
+  const { viewport, host } = openViewport({ onPick, onDoublePick });
+  viewport.setScene({ meshes: [wall001, wall002] });
+  // (2, 0), on wall-001, at (500, 300) px; then the view moves 38 px down, and the same pixel
+  // shows (2, 0.76), beside every wall.
+  fireEvent.click(host, { clientX: 500, clientY: 300, detail: 1 });
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 38, 800, 600));
+  fireEvent.click(host, { clientX: 500, clientY: 300, detail: 2 });
+  fireEvent.dblClick(host, { clientX: 500, clientY: 300, detail: 2 });
+
+  expect(onPick.mock.calls.map((call) => call[0])).toEqual(["wall-001", "wall-001"]);
+  expect(onDoublePick).toHaveBeenCalledExactlyOnceWith("wall-001");
+
+  // A click of its own, not the second of two, takes its own point: beside every wall.
+  fireEvent.click(host, { clientX: 500, clientY: 300, detail: 1 });
+  expect(onPick.mock.lastCall?.[0]).toBeNull();
+});
+
 test("the scale goes to onScale when the viewport opens and after each zoom; moving the view keeps it and reports nothing (#87)", () => {
   const onScale = vi.fn();
   const { host } = openViewport({ onScale });
@@ -997,4 +1033,157 @@ test("the grid follows the view, and zoomed out the minor lines vanish first, th
   content = viewportContent(host);
   expect(content?.pixelsPerMetre).toBeCloseTo(3.4, 1);
   expect(content?.grid).toEqual({ major: [], minor: [] });
+});
+
+/*
+ * Die Vorschau über dem Grundriss (#401): WebGL zeichnet erst alle opaken, dann alle
+ * transparenten Objekte, `renderOrder` sortiert nur innerhalb dieser Listen. Die
+ * Zeichenreihenfolge stammt hier aus der Render-Liste von three.js selbst.
+ */
+
+/** What WebGL draws for `scene`, in the order it draws it, as three.js sorts its render list. */
+function drawOrder(scene: Scene): Object3D[] {
+  const list = new WebGLRenderList(null as never) as unknown as {
+    readonly opaque: readonly RenderItem[];
+    readonly transmissive: readonly RenderItem[];
+    readonly transparent: readonly RenderItem[];
+    init(): void;
+    push(...item: [Object3D, unknown, Material, number, number, null, Camera]): void;
+    sort(): void;
+  };
+  const camera = new OrthographicCamera();
+  list.init();
+  // As `WebGLRenderer` projects the scene: a group sets the group order of what lies in it;
+  // all of the plan lies in the plane z = 0.
+  const project = (object: Object3D, groupOrder: number) => {
+    if (!object.visible) {
+      return;
+    }
+    const order = object instanceof Group ? object.renderOrder : groupOrder;
+    if (object instanceof Mesh || object instanceof Line || object instanceof Points) {
+      const material = object.material as Material;
+      if (material.visible) {
+        list.push(object, object.geometry, material, order, 0, null, camera);
+      }
+    }
+    for (const child of object.children) {
+      project(child, order);
+    }
+  };
+  project(scene, 0);
+  list.sort();
+  return [...list.opaque, ...list.transmissive, ...list.transparent].map(({ object }) => object);
+}
+
+/** The name of the group named `names` that `object` lies in; `null`: none. */
+function layerOf(object: Object3D, names: readonly string[]): string | null {
+  for (let parent: Object3D | null = object; parent !== null; parent = parent.parent) {
+    if (names.includes(parent.name)) {
+      return parent.name;
+    }
+  }
+  return null;
+}
+
+test("the preview and the reference lines are drawn after the fills and outlines of the floor plan, so a wall never covers them", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  );
+  viewport.setHighlighted(new Set(["wall-001"]));
+  // The window of 1 m across the wall, as the tool „Fenster“ shows it after its first click.
+  viewport.setPreview([
+    {
+      kind: "polygon",
+      points: [
+        { x: 1, y: -0.12 },
+        { x: 2, y: -0.12 },
+        { x: 2, y: 0.12 },
+        { x: 1, y: 0.12 },
+      ],
+    },
+  ]);
+
+  const layers = drawOrder(viewportScene(host)!).map((object) =>
+    layerOf(object, ["wall-001", "preview", "referenceLines"]),
+  );
+  const plan = layers.lastIndexOf("wall-001");
+  expect(plan).toBeGreaterThanOrEqual(0);
+  for (const layer of ["preview", "referenceLines"]) {
+    expect(layers.indexOf(layer), layer).toBeGreaterThan(plan);
+  }
+});
+
+test("the highlight of a copy lying exactly on its original is drawn after every part of the original, whichever comes first in the scene", () => {
+  const { viewport, host } = openViewport();
+  const original = { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } };
+  const copy = { ...original, entityId: "wall-004" };
+  for (const walls of [
+    [original, copy],
+    [copy, original],
+  ]) {
+    viewport.setScene(mockStoreyScene("storey-ground", walls));
+    viewport.setHighlighted(new Set(["wall-004"]));
+
+    const drawn = drawOrder(viewportScene(host)!);
+    const layers = drawn.map((object) => layerOf(object, ["wall-001", "wall-004"]));
+    // The highlight: tint and outline of the copy; its hatch keeps its pens.
+    const highlight = drawn.flatMap((object, index) =>
+      layers[index] === "wall-004" && object.userData.role !== "fill" ? [index] : [],
+    );
+    expect(highlight.length).toBeGreaterThan(0);
+    expect(Math.min(...highlight), walls[0].entityId).toBeGreaterThan(
+      layers.lastIndexOf("wall-001"),
+    );
+  }
+});
+
+test("every part of every kind of preview is drawn after the floor plan, its highlighted components included", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+    ]),
+  );
+  viewport.setHighlighted(new Set(["wall-001"]));
+  // What the tools show: a wall, an arc wall, a rectangle and a window, the moved outlines of
+  // the selection, a snap marker, a guide line, a dimension, the user origin and an area.
+  viewport.setPreview([
+    { kind: "line", start: { x: 0, y: 0 }, end: { x: 4, y: 3 } },
+    { kind: "line", start: { x: 0, y: 3 }, end: { x: 4, y: 0 }, arcAngle: 30 },
+    { kind: "rectangle", corners: [{ x: 0, y: 0 }, { x: 4, y: 3 }], dashed: true },
+    {
+      kind: "polygon",
+      points: [
+        { x: 1, y: -0.12 },
+        { x: 2, y: -0.12 },
+        { x: 2, y: 0.12 },
+        { x: 1, y: 0.12 },
+      ],
+    },
+    { kind: "outlines", entityIds: ["wall-001"], offset: { x: 0.5, y: 0.5 } },
+    { kind: "snapMarker", snap: "endpoint", point: { x: 4, y: 0 }, text: "Endpunkt" },
+    { kind: "guideLine", point: { x: 4, y: 0 }, direction: { x: 0, y: 1 }, text: "Senkrecht" },
+    { kind: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, text: "4.00" },
+    { kind: "userOrigin", point: { x: 2, y: 1.5 } },
+    {
+      kind: "area",
+      points: [
+        { x: 0, y: 0 },
+        { x: 4, y: 0 },
+        { x: 4, y: 3 },
+      ],
+    },
+  ]);
+
+  const layers = drawOrder(viewportScene(host)!).map((object) =>
+    layerOf(object, ["wall-001", "wall-002", "preview"]),
+  );
+  const plan = Math.max(layers.lastIndexOf("wall-001"), layers.lastIndexOf("wall-002"));
+  const preview = layers.flatMap((layer, index) => (layer === "preview" ? [index] : []));
+  expect(preview.length).toBeGreaterThanOrEqual(10);
+  expect(Math.min(...preview)).toBeGreaterThan(plan);
 });

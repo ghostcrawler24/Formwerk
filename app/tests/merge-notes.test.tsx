@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { branchMenu, NEW_BRANCH, openBranchList, switchToBranch } from "./branchSupport";
+import { branchMenu, newBranchButton, switchToBranch } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Notizen im Merge (#384): eine Notiz ist eine Zeile ohne Host („Notiz note-002 …“); legen beide
@@ -48,7 +48,7 @@ test("a new note on each branch with the same ID keeps both notes, the incoming 
   await findToolButton("Wand");
   await accepted(backend.createNote("Start", ""));
   await accepted(backend.modelCommit("Start", ""));
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const dialog = await screen.findByRole("dialog", { name: "Neuer Branch" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },

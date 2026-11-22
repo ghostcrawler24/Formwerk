@@ -76,7 +76,8 @@ export async function chooseTool(label: ToolName): Promise<void> {
 /**
  * Clicks `offset` px from the middle of `plan` (into the middle without one) with „Auswahl“
  * until the hint text shows `entityId`, the component selected: the new scene comes from the
- * backend a moment after a change.
+ * backend a moment after a change. Then waits up to a second for the infobox the selection may
+ * bring (#430).
  */
 export async function selectAt(
   plan: WebdriverIO.Element,
@@ -91,6 +92,12 @@ export async function selectAt(
     },
     { timeoutMsg: `a click into the floor plan does not show ${entityId} in the status bar` },
   );
+  // A selection with fields brings the infobox a moment later, from the backend, and the plan
+  // moves down with it (#430): the next click goes to where it is then.
+  await browser()
+    .$('[role="group"][aria-label="Infobox"]')
+    .waitForDisplayed({ timeout: 1_000 })
+    .catch(() => undefined);
 }
 
 /** Waits until the hint text of the status bar is `text`, or matches it. */

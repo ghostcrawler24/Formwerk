@@ -3,7 +3,9 @@ import { useRef } from "react";
 import { useBackend } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
+import type { ProjectPoint } from "../viewport";
 import { createdIds, type ChangeHandler } from "./Changes";
+import { placeOf, type PlacingScene } from "./CommentBubbles";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { Selection } from "./Selection";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
@@ -14,6 +16,78 @@ import { sessionSetting, useSessionSetting } from "./SessionSettings";
  * of Storey; it is empty again when a project is opened.
  */
 export const CLIPBOARD_FILLED = sessionSetting<boolean>(false);
+
+/**
+ * Where the originals of the components in the Zwischenablage lay when they were copied
+ * (#426): the Storey they all lie on, and where each stood there (see {@link placeOf}).
+ */
+export interface ClipboardOrigin {
+  readonly storeyId: string;
+  readonly places: readonly { readonly entityId: string; readonly point: ProjectPoint }[];
+}
+
+/**
+ * Where the originals of the Zwischenablage lay; `null` when they come from several Storeys,
+ * from a view of a branch or from „Ausschneiden“ (the originals are gone), and while it is
+ * empty (#426).
+ */
+export const CLIPBOARD_ORIGIN = sessionSetting<ClipboardOrigin | null>(null);
+
+/** A scene of a Storey of the project, as far as the Zwischenablage needs it. */
+export type ClipboardScene = PlacingScene & { readonly storeyId: string };
+
+/**
+ * What the hint text says after „Einfügen“ put `count` copies on a Storey (#426): with
+ * `onOriginals`, where their originals still lie as they did when copied, that they lie
+ * exactly on them.
+ */
+export function pastedHint(count: number, onOriginals: boolean): string {
+  if (count === 1) {
+    return onOriginals
+      ? "1 Element eingefügt. Es liegt genau auf seinem Original."
+      : "1 Element eingefügt.";
+  }
+  return onOriginals
+    ? `${count} Elemente eingefügt. Sie liegen genau auf ihren Originalen.`
+    : `${count} Elemente eingefügt.`;
+}
+
+/** Where `entityIds` lie in `scenes`, if all on one Storey; `null` otherwise. */
+function originOf(
+  scenes: readonly ClipboardScene[],
+  entityIds: readonly string[],
+): ClipboardOrigin | null {
+  for (const scene of scenes) {
+    const places = entityIds.flatMap((entityId) => {
+      const point = placeOf(scene, entityId);
+      return point === null ? [] : [{ entityId, point }];
+    });
+    if (places.length === entityIds.length) {
+      return { storeyId: scene.storeyId, places };
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether the originals of `origin` still lie on the Storey `storeyId` of `scenes`, each where
+ * it stood when copied: neither deleted nor moved since.
+ */
+function onOriginals(
+  origin: ClipboardOrigin | null,
+  storeyId: string,
+  scenes: readonly ClipboardScene[],
+): boolean {
+  const scene = scenes.find((candidate) => candidate.storeyId === storeyId);
+  return (
+    origin?.storeyId === storeyId &&
+    scene !== undefined &&
+    origin.places.every(({ entityId, point }) => {
+      const now = placeOf(scene, entityId);
+      return now !== null && now.x === point.x && now.y === point.y;
+    })
+  );
+}
 
 /**
  * Kopieren, Ausschneiden and Einfügen (#325) of the floor plan of the Storey `storeyId` or of
@@ -30,23 +104,33 @@ export const CLIPBOARD_FILLED = sessionSetting<boolean>(false);
  * first calls `before` (e.g. back to „Auswahl“, so an input begun stops), then puts the copies
  * on this Storey with `pasteFromClipboard`, at the same place and with the same offset from
  * the Storey, as the Undo Step „Einfügen“; afterwards exactly the pasted components are
- * selected, to be moved at once. Every answer of the backend goes to `handleChange`, which
- * shows a message as a toast; while one waits, the same key sends nothing again.
+ * selected, to be moved at once, and the hint text says how many were pasted, and when it was
+ * on the Storey they were copied from and the originals still lie in `scenes` where they
+ * stood then, that they lie exactly on their originals (#426). Every answer of the backend
+ * goes to `handleChange`, which shows a message as a toast; while one waits, the same key
+ * sends nothing again.
  */
 export function useClipboardActions({
   storeyId,
+  scenes,
   selection,
   before,
   handleChange,
 }: {
   /** The Storey to paste on; `null` without one, then Einfügen stays greyed out. */
   storeyId: string | null;
+  /**
+   * The scenes of the Storeys the view shows, as they are now: where the selection lies when
+   * it is copied, and whether its originals still lie there at Einfügen.
+   */
+  scenes: readonly ClipboardScene[];
   selection: Selection;
   before: () => void;
   handleChange: ChangeHandler;
 }): readonly ContextMenuItem[] {
   const backend = useBackend();
   const [clipboardFilled, setFilled] = useSessionSetting(CLIPBOARD_FILLED);
+  const [origin, setOrigin] = useSessionSetting(CLIPBOARD_ORIGIN);
   const filled = clipboardFilled && storeyId !== null;
   const busy = useRef(false);
 
@@ -61,21 +145,26 @@ export function useClipboardActions({
     });
   };
 
-  /** Copies `entityIds` into the Zwischenablage; whether it holds them now. */
-  const copyIds = async (entityIds: string[]) => {
+  /**
+   * Copies `entityIds` into the Zwischenablage, whose originals lie at `origin` (`null` with
+   * „Ausschneiden“: they go); whether it holds them now.
+   */
+  const copyIds = async (entityIds: string[], origin: ClipboardOrigin | null) => {
     const result = await backend.copyToClipboard(entityIds);
     if (result.status === "error") {
       handleChange(result);
       return false;
     }
     setFilled(true);
+    setOrigin(origin);
     return true;
   };
 
   const selected = selection.ids.size > 0;
   const copy = () => {
     if (selected) {
-      once(async () => void (await copyIds([...selection.ids])));
+      const entityIds = [...selection.ids];
+      once(async () => void (await copyIds(entityIds, originOf(scenes, entityIds))));
     }
   };
   const cut = () => {
@@ -85,7 +174,7 @@ export function useClipboardActions({
     const entityIds = [...selection.ids];
     once(async () => {
       before();
-      if (!(await copyIds(entityIds))) {
+      if (!(await copyIds(entityIds, null))) {
         return;
       }
       if (handleChange(await backend.deleteObjects(entityIds)) === "accepted") {
@@ -101,7 +190,11 @@ export function useClipboardActions({
       before();
       const result = await backend.pasteFromClipboard(storeyId);
       if (handleChange(result) === "accepted") {
-        selection.selectNew(createdIds(result));
+        const created = createdIds(result);
+        selection.selectNew(
+          created,
+          pastedHint(created.length, onOriginals(origin, storeyId, scenes)),
+        );
       }
     });
   };

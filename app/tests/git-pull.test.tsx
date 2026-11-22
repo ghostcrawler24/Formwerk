@@ -114,7 +114,7 @@ test("Pull ohne eigene Commits spult vor: der Commit vom Remote steht an main, o
   const theirs = await findCommit("Wand von Max");
   await waitFor(() => expect(within(theirs).getByText("main")).toBeInTheDocument());
   expect(within(theirs).getByText("origin/main")).toBeInTheDocument();
-  expect(await findBranchButton()).toHaveAccessibleDescription("Branch wechseln oder anlegen");
+  expect(await findBranchButton()).toHaveAccessibleDescription("Branch wechseln");
   expect(pull).toHaveBeenCalledExactlyOnceWith(null);
   expect(within(gitPanel()).queryByRole("alert")).toBeNull();
 });

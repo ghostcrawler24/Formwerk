@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import type {
   HistoryCommit,
@@ -9,6 +9,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { CHANGES_PANEL } from "./ChangesPanel";
+import { CommitHover, useCommitHover } from "./CommitHover";
 import { ContextMenu } from "./ContextMenu";
 import { NewBranchDialog, SwitchChangesDialog } from "./GitBranches";
 import { historyLanes, type HistoryRow } from "./HistoryLanes";
@@ -23,9 +24,15 @@ export const NEW_BRANCH_AT_CHANGES_DIALOG = "new-branch-at-with-changes";
 /** How many commits the history loads at once; more load while the list is scrolled. */
 export const HISTORY_PAGE_SIZE = 50;
 
-/** The width of a lane, the height of a row (at least) and the radius of a node in the graph, in px. */
+/**
+ * The width of a lane, the height of the node below the top of a row (the middle of the first
+ * line of text), the depth at which a line that changes lane runs straight again, and the
+ * radius of a node in the graph, in px. A commit is two lines of text, 40 px high, the row of
+ * the Working Changes one line, 26 px (`GitPanel.css`); the curves stay in the upper part.
+ */
 const LANE_WIDTH = 12;
-const ROW_HEIGHT = 30;
+const NODE_Y = 13;
+const CURVE_END = 30;
 const NODE_RADIUS = 3;
 
 /** The classes that colour the lanes one after the other (`GitPanel.css`). */
@@ -61,6 +68,11 @@ type Loaded =
  * plan into the Compare Mode against it and answers with the ID of its tab (`null` without
  * one); the tab and the panel „Änderungen“ are shown once they are there.
  *
+ * A commit is two lines (#425): its title, cut off with „…“, with the names of its branches
+ * beside it, and below it author and time. Resting the pointer on a commit opens its hover
+ * ({@link CommitHover}), the keyboard focus on its title at once; `github` is the page of the
+ * repository on GitHub, for „Auf GitHub öffnen“ there, `null` without one.
+ *
  * The first {@link HISTORY_PAGE_SIZE} commits load with every new `project` (so after every
  * change, switch and new branch) and after every Model Commit; further pages load when the
  * end of the list comes into view, or with „Weitere Commits laden“.
@@ -69,10 +81,12 @@ export function GitHistory({
   project,
   onChanged,
   onCompare,
+  github,
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
   onCompare: (commitId: string) => string | null;
+  github: string | null;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -93,6 +107,10 @@ export function GitHistory({
   const [menu, setMenu] = useState<{ x: number; y: number; commit: HistoryCommit } | null>(null);
   // Whether a page is on its way, so the end of the list does not ask twice.
   const loading = useRef(false);
+  const hover = useCommitHover();
+  const hoverId = useId();
+  // Whether the focus comes from the pointer, which opens no hover at once.
+  const pressed = useRef(false);
 
   useEffect(() => {
     // Only the answer for the newest state counts.
@@ -250,37 +268,45 @@ export function GitHistory({
               <div
                 className="git-commit-row"
                 style={graphWidth}
+                onMouseEnter={(event) => hover.point(commit, event.currentTarget)}
+                onMouseLeave={hover.leave}
                 onContextMenu={(event) => {
                   event.preventDefault();
+                  hover.close();
                   setMenu({ x: event.clientX, y: event.clientY, commit });
                 }}
               >
                 <LaneGraph row={row} laneCount={laneCount} />
                 <div className="git-commit-text">
-                  <button
-                    type="button"
-                    className="git-commit-head"
-                    aria-expanded={open}
-                    onClick={() => toggle(commit.id)}
-                  >
-                    {commit.title}
-                  </button>
-                  {commit.branches.map((name) => (
-                    <span key={name} className="git-branch-tag">
-                      {name}
-                    </span>
-                  ))}
-                  {commit.remoteBranches?.map((name) => (
-                    <span
-                      key={name}
-                      className="git-branch-tag git-remote-branch-tag"
-                      title="Stand auf dem Remote"
+                  <div className="git-commit-line">
+                    <button
+                      type="button"
+                      className="git-commit-head"
+                      aria-expanded={open}
+                      aria-describedby={hover.shown?.commit.id === commit.id ? hoverId : undefined}
+                      onMouseDown={() => {
+                        pressed.current = true;
+                      }}
+                      onFocus={(event) => {
+                        const row = event.currentTarget.closest<HTMLElement>(".git-commit-row");
+                        if (!pressed.current && row !== null) {
+                          hover.focus(commit, row);
+                        }
+                        pressed.current = false;
+                      }}
+                      onBlur={(event) => {
+                        if (!document.getElementById(hoverId)?.contains(event.relatedTarget)) {
+                          hover.close();
+                        }
+                      }}
+                      onClick={() => toggle(commit.id)}
                     >
-                      {name}
-                    </span>
-                  ))}
+                      {commit.title}
+                    </button>
+                    <BranchTags commit={commit} />
+                  </div>
                   <span className="git-commit-meta">
-                    {`${commit.author}, ${formatTime(commit.time)}`}
+                    {`${commit.author} · ${formatTime(commit.time)}`}
                   </span>
                   {open ? (
                     <div className="git-commit-details">
@@ -304,6 +330,19 @@ export function GitHistory({
         })}
       </ol>
       {loaded.complete ? null : <MoreCommits onMore={() => void loadMore()} />}
+      {hover.shown === null ? null : (
+        <CommitHover
+          id={hoverId}
+          hovered={hover.shown}
+          tags={
+            hasBranches(hover.shown.commit) ? <BranchTags commit={hover.shown.commit} /> : null
+          }
+          github={github}
+          onEnter={hover.stay}
+          onLeave={hover.leave}
+          onClose={hover.close}
+        />
+      )}
       {menu === null ? null : (
         <ContextMenu
           x={menu.x}
@@ -326,6 +365,36 @@ export function GitHistory({
       )}
     </>
   );
+}
+
+/**
+ * The names of the branches at `commit`, the local ones first, then the remote-tracking ones
+ * (`origin/main`, #405) drawn apart from them; nothing without any.
+ */
+function BranchTags({ commit }: { commit: HistoryCommit }) {
+  if (!hasBranches(commit)) {
+    return null;
+  }
+  const remote = commit.remoteBranches ?? [];
+  return (
+    <span className="git-branch-tags">
+      {commit.branches.map((name) => (
+        <span key={name} className="git-branch-tag">
+          {name}
+        </span>
+      ))}
+      {remote.map((name) => (
+        <span key={name} className="git-branch-tag git-remote-branch-tag" title="Stand auf dem Remote">
+          {name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Whether a branch, local or remote-tracking, stands at `commit`. */
+function hasBranches(commit: HistoryCommit): boolean {
+  return commit.branches.length > 0 || (commit.remoteBranches?.length ?? 0) > 0;
 }
 
 /**
@@ -362,11 +431,11 @@ function MoreCommits({ onMore }: { onMore: () => void }) {
  * The lanes of one row as an SVG: the lines that pass, those that join the node from above,
  * the node, and the lines to the parents below. The SVG fills the whole row, which is taller
  * when a commit is unfolded: lines that go on below end at the bottom edge (`100%`), so the
- * lines of the rows join into one line from node to node. A line that changes lane is a curve
- * within the first {@link ROW_HEIGHT} px (at the node it leaves, or ends in), then runs
- * straight. With `mark` the row stands above a commit and shows the Working Changes: an open
- * node in the lane of the commit, with a dashed line down to it, and the other lanes pass
- * through.
+ * lines of the rows join into one line from node to node. The node stands beside the first
+ * line of text ({@link NODE_Y}). A line that changes lane is a curve within the first
+ * {@link CURVE_END} px (at the node it leaves, or ends in), then runs straight. With `mark`
+ * the row stands above a commit and shows the Working Changes: an open node in the lane of
+ * the commit, with a dashed line down to it, and the other lanes pass through.
  */
 function LaneGraph({
   row,
@@ -378,7 +447,7 @@ function LaneGraph({
   mark?: boolean;
 }) {
   const x = (lane: number) => LANE_WIDTH * lane + LANE_WIDTH / 2;
-  const middle = ROW_HEIGHT / 2;
+  const middle = NODE_Y;
   const colour = (lane: number) => `git-lane git-lane-${lane % LANE_COLOURS}`;
   /** A straight line in `lane` from `fromY` to `toY`, `null` for the bottom edge of the row. */
   const line = (lane: number, fromY: number, toY: number | null, key = "") => (
@@ -434,8 +503,8 @@ function LaneGraph({
             lane === row.lane
               ? line(lane, middle, null, "out-")
               : [
-                  curve(`fork-${lane}`, lane, x(row.lane), middle, x(lane), ROW_HEIGHT),
-                  line(lane, ROW_HEIGHT, null, "on-"),
+                  curve(`fork-${lane}`, lane, x(row.lane), middle, x(lane), CURVE_END),
+                  line(lane, CURVE_END, null, "on-"),
                 ],
           )}
           <circle

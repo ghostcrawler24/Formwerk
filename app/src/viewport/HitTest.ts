@@ -150,17 +150,37 @@ export function hitInRectangle(
   };
 }
 
-/** The IDs of the components whose body lies under `point`, the topmost first. */
+/**
+ * The IDs of the components whose body lies under `point`, the topmost first: the highest
+ * body first, among bodies at the same height the first in the scene, except that a body of
+ * exactly the same shape as one before it, e.g. a copy pasted onto its original, comes before
+ * it: what is added last lies on top, and a click on the spot takes the copy.
+ */
 function bodiesAt(bodies: readonly HitBody[], point: Point): string[] {
-  const hits: [number, string][] = [];
+  const hits: { height: number; entityId: string; shape: string; index: number }[] = [];
   for (const body of bodies) {
     const height = body.kind === "mesh" ? meshHeightAt(body, point) : polygonHeightAt(body, point);
     if (height !== null) {
-      hits.push([height, body.entityId]);
+      hits.push({ height, entityId: body.entityId, shape: shapeOf(body), index: hits.length });
     }
   }
-  // The sort keeps the order of the scene among bodies at the same height.
-  return [...new Set(hits.sort(([a], [b]) => b - a).map(([, entityId]) => entityId))];
+  // Where the first body of each shape stands among the hits.
+  const first = new Map<string, number>();
+  for (const hit of hits) {
+    if (!first.has(hit.shape)) {
+      first.set(hit.shape, hit.index);
+    }
+  }
+  const order = (hit: (typeof hits)[number]) => first.get(hit.shape) ?? hit.index;
+  hits.sort((a, b) => b.height - a.height || order(a) - order(b) || b.index - a.index);
+  return [...new Set(hits.map((hit) => hit.entityId))];
+}
+
+/** What makes two bodies the same shape: their corners, and for a mesh its triangles. */
+function shapeOf(body: HitBody): string {
+  return body.kind === "polygon"
+    ? `p${body.points.join(";")}`
+    : `m${body.positions.join(",")}|${body.indices.join(",")}`;
 }
 
 /** 0, the height of the polygon `body`, if `point` lies in it or on its edge; else `null`. */

@@ -117,7 +117,7 @@ export async function chooseLeftTab(
 }
 
 /** The menus in the title bar at the top of the window (#206). */
-export type MenuName = "Projekt" | "Attribute" | "Einstellungen";
+export type MenuName = "Projekt" | "Bearbeiten" | "Attribute" | "Einstellungen";
 
 /** The title bar at the top of the window, with the menus and the window buttons (#206). */
 export function titleBar(browser: WebdriverIO.Browser) {

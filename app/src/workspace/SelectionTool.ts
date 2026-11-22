@@ -1,3 +1,4 @@
+import { useAction, type ActionIcon } from "../layout/contract";
 import { actedHotspot } from "./HotspotActions";
 import { useMarquee } from "./Marquee";
 import { SELECTION_METHOD, SELECTION_METHODS, type SelectionMethod } from "./Selection";
@@ -8,8 +9,8 @@ import { useTrim } from "./Trim";
 
 /**
  * The tool „Auswahl“ of the Tool Registry, on at the start: a click or a rectangle selects
- * (see `useSelection`), by the method of the field „Auswahlmethode“ of the infobox, which holds
- * for the session ({@link SELECTION_METHOD}). The Edit Actions of the selection start under
+ * (see `useSelection`), by the Auswahlmethode of the button in the topbar, which holds for the
+ * session ({@link SELECTION_METHOD}, see {@link useSelectionMethodAction}). The Edit Actions of the selection start under
  * it (see `useTools`): like in ArchiCAD, a click without Shift on a selected component starts
  * the first action of the hotspot it hits directly, unless it is not possible there (see
  * {@link actedHotspot}), and opens the Pet Palette; while one is on, its clicks are its points
@@ -39,7 +40,6 @@ function useSelectionInstance({
   scene,
   handleChange,
   selection,
-  on,
   active,
   settingOrigin,
   edits,
@@ -48,7 +48,6 @@ function useSelectionInstance({
   clearTrack,
   openSettings,
 }: ToolContext): ToolInstance {
-  const [method, setMethod] = useSessionSetting(SELECTION_METHOD);
   const [marquee, setMarquee] = useMarquee(storeyId);
   const { editing } = edits;
   // Tab and „Stutzen“ while „Auswahl“ takes the clicks itself.
@@ -80,18 +79,7 @@ function useSelectionInstance({
     hint: editing?.hint ?? trim.hint ?? stepThrough.hint ?? selection.hint,
     live: editing?.live ?? null,
     field: editing?.field ?? null,
-    infobox: on
-      ? [
-          {
-            kind: "choice",
-            id: "selection-method",
-            label: "Auswahlmethode",
-            value: method,
-            options: SELECTION_METHODS,
-            onChoose: (value) => setMethod(value as SelectionMethod),
-          },
-        ]
-      : [],
+    infobox: [],
     // What a click would do on the component under the pointer (#199).
     pointerTool: active && editing === undefined ? eyedropper.actionFor(hovered) : null,
     onPointer: (pointer) => {
@@ -144,3 +132,28 @@ function useSelectionInstance({
     cancel: edits.cancel,
   };
 }
+
+/**
+ * The button „Auswahlmethode“ in the topbar (#430) while the calling component is mounted: its
+ * symbol and name show the Auswahlmethode of the session ({@link SELECTION_METHOD}), e.g.
+ * „Auswahlmethode: berührt“ with a dashed rectangle, and a click switches to the other one.
+ */
+export function useSelectionMethodAction(): void {
+  const [method, setMethod] = useSessionSetting(SELECTION_METHOD);
+  const shown = SELECTION_METHODS.find(({ value }) => value === method) ?? SELECTION_METHODS[0];
+  const other = SELECTION_METHODS.find(({ value }) => value !== method) ?? SELECTION_METHODS[0];
+  const label = `Auswahlmethode: ${shown.label}`;
+  useAction({
+    id: "selection-method",
+    label,
+    title: label,
+    icon: SELECTION_METHOD_ICONS[shown.value],
+    run: () => setMethod(other.value),
+  });
+}
+
+/** The symbol of each Auswahlmethode, like the rectangle of „Auswahl“ in the plan. */
+const SELECTION_METHOD_ICONS: Readonly<Record<SelectionMethod, ActionIcon>> = {
+  touched: "selection-touched",
+  contained: "selection-contained",
+};

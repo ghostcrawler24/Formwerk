@@ -98,31 +98,31 @@ test("the toggle at the top right hides the panel „Prüfung“ and shows it ag
   expect(within(right).getByRole("heading", { name: "Prüfung" })).toBeInTheDocument();
 });
 
-test("the infobox is a row of its own at the end of the topbar, after the panel toggles, there with fields and without, so that the topbar keeps its height", async () => {
+test("the infobox shows only with fields (#430): a surface of its own at the end of the topbar, after the panel toggles, with „Wand“ on, and empty, so without room (see `Infobox.css`), with „Auswahl“ and nothing selected", async () => {
   render(<App backend={musterhausBackend()} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const topbar = await screen.findByRole("banner");
   const infobox = within(topbar).getByRole("group", { name: "Infobox" });
   const rightToggle = within(topbar).getByRole("button", { name: "Rechtes Panel" });
-
-  // Last in the topbar, below the commands and the toggles; with „Auswahl“ on, it has the
-  // field „Auswahlmethode“.
-  expect(infobox).toHaveClass("infobox");
+  expect(infobox).toHaveClass("infobox", "shell-surface");
   expect(topbar.lastElementChild).toBe(infobox);
   expect(rightToggle.compareDocumentPosition(infobox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(
-    await within(infobox).findByRole("combobox", { name: "Auswahlmethode" }),
-  ).toBeInTheDocument();
 
-  // „Wand“ fills it in the same place: the same row, not one more.
+  // „Auswahl“ on, nothing selected: no fields; the Auswahlmethode is a button in the row of
+  // the commands.
+  expect(
+    await within(topbar).findByRole("button", { name: "Auswahlmethode: berührt" }),
+  ).toBeInTheDocument();
+  expect(infobox).toBeEmptyDOMElement();
+
+  // „Wand“ fills it in the same place.
   fireEvent.click(await findToolButton("Wand"));
   expect(await within(infobox).findByRole("textbox", { name: "Höhe" })).toBeInTheDocument();
-  expect(within(infobox).queryByRole("combobox", { name: "Auswahlmethode" })).toBeNull();
   expect(within(topbar).getByRole("group", { name: "Infobox" })).toBe(infobox);
-  expect(topbar.lastElementChild).toBe(infobox);
 
-  // The 3D view offers no field: empty, but there.
+  // Back at „Auswahl“, and in the 3D view, which offers no field, it is empty again.
   fireEvent.click(toolButton("Auswahl"));
+  await waitFor(() => expect(infobox).toBeEmptyDOMElement());
   fireEvent.click(within(topbar).getByRole("button", { name: "3D" }));
   await waitFor(() => expect(infobox).toBeEmptyDOMElement());
   expect(topbar.lastElementChild).toBe(infobox);

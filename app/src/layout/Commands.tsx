@@ -99,7 +99,7 @@ function CommandMenu({
       {open ? (
         <div
           id={menuId}
-          className="topbar-menu-list"
+          className="topbar-menu-list popup"
           role="menu"
           aria-label={label}
           onKeyDown={(event) => {

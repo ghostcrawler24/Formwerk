@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
@@ -110,6 +111,27 @@ test("two clicks set a window: its place in the wall, then its exterior side; on
   });
   await waitFor(() =>
     expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Fenster anlegen (Strg+Z)"),
+  );
+});
+
+test("after the first click on a wall without an opening the preview shows the window across the wall (#401)", async () => {
+  const plan = await openWindowTool(musterhausBackend());
+  await findAnchorGroup();
+
+  click(plan, 1.5, 0);
+  move(plan, 1.5, -0.6);
+
+  // The window of 1 m with its centre at 1.5 m, across the wall of 0.24 m.
+  await waitFor(() =>
+    expect(viewportContent(plan)?.preview).toContainEqual({
+      kind: "polygon",
+      points: [
+        { x: 1, y: -0.12 },
+        { x: 2, y: -0.12 },
+        { x: 2, y: 0.12 },
+        { x: 1, y: 0.12 },
+      ],
+    }),
   );
 });
 

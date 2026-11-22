@@ -1,19 +1,30 @@
-/* The infobox: a row of its own at the bottom of the topbar, 32px high with fields or
-   without, so the topbar keeps its height when it fills or empties. Label, field and unit
-   side by side, the lengths in mono type like the coordinates of the status bar; an invalid
-   field gets the border of `.field-input[aria-invalid]`, a read-only one no frame. Too many
-   fields for the width scroll sideways rather than wrap. */
+/* The infobox: a narrow surface of its own (`shell-surface`, #430) at the bottom of the topbar,
+   with the gap of the surfaces around it like the row of the commands; shown only with fields.
+   Label, field and unit side by side, the lengths in mono type like the coordinates of the
+   status bar; an invalid field gets the border of `.field-input[aria-invalid]`, a read-only one
+   no frame. Too many fields for the width scroll sideways rather than wrap. */
 .infobox {
   display: flex;
-  flex: 0 0 100%;
+  flex: 1 1 100%;
   gap: 12px;
   align-items: center;
+  min-width: 0;
   height: 32px;
+  margin: var(--shell-gap) var(--shell-gap) 0;
   padding: 0 12px;
+  white-space: nowrap;
+}
+
+/* Without fields it takes no space: the panels and the middle lie right below the row of the
+   commands, with the gap. */
+.infobox:empty {
+  display: none;
+}
+
+/* The surface hides what sticks out; the fields scroll sideways instead. */
+.infobox.shell-surface {
   overflow-x: auto;
   overflow-y: hidden;
-  border-top: 1px solid var(--line);
-  white-space: nowrap;
 }
 
 .infobox-field {

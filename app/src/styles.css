@@ -2,7 +2,8 @@
  * Colours and fonts come from the UI template (Documentation/Refernez/formwerk-ui.html);
  * the own palette is chosen at the end. Corner radii follow "Eckradien" in
  * Documentation/ui/ui-README.md: nothing is rounded by more than 8px, and panels and bars
- * that touch the window edge or each other are not rounded at all. No Inter, no glow,
+ * that touch the window edge or each other are not rounded at all; the surfaces of the shell
+ * lie apart with a gap and are rounded a little (#429). No Inter, no glow,
  * no frosted glass, no gradients (see "Gestaltung: was vermeiden" there).
  */
 :root {
@@ -10,6 +11,8 @@
   --panel: #ffffff;
   --panel2: #f1f1f4;
   --line: #e3e3e9;
+  /* The gap between the surfaces of the shell and around them (#429). */
+  --shell-gap: 6px;
   --text: #1d1d1f;
   --dim: #86868b;
   --accent: #0a84ff;
@@ -130,28 +133,42 @@ body {
   opacity: 0.6;
 }
 
-/* Shell of M4L: topbar 44px and status bar 26px like the template; the left and the right
-   panel beside the middle. A hidden or empty side panel takes no space: its column goes.
-   When the window is too narrow for everything in the topbar, the topbar grows by a
-   further row of 44px rather than letting its parts overlap. Bars, panels and the view
-   touch the window edge or each other, so none of them is rounded. */
+/* Shell of M4L: topbar and status bar 26px like the template; the left and the right panel
+   beside the middle. A hidden or empty side panel takes no space: its column goes, and with it
+   one gap. When the window is too narrow for everything in the topbar, the topbar grows by a
+   further row of 44px rather than letting its parts overlap. Like VS Code (#429), the row of
+   the commands, the side panels and the middle are surfaces of their own (`shell-surface`)
+   with a gap of `--shell-gap` between them and to the window edge. The gap has the background
+   of the surfaces (white in the light theme): only their border and their rounded corners set
+   them apart, no colour of its own. The separators of the side panels lie in the gaps beside
+   the middle.
+   The columns: gap, surface, gap, …, surface, gap; the rows: topbar, surfaces, gap, status
+   bar. */
 .shell {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) 26px;
-  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  grid-template-rows: auto minmax(0, 1fr) var(--shell-gap) 26px;
+  grid-template-columns:
+    var(--shell-gap) [left-start] var(--shell-left-width, 240px) [left-end] var(--shell-gap)
+    [center-start] minmax(0, 1fr) [center-end] var(--shell-gap)
+    [right-start] var(--shell-right-width, 300px) [right-end] var(--shell-gap);
   height: 100%;
+  background: var(--panel);
 }
 
 .shell.shell--no-left {
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns:
+    var(--shell-gap) [center-start] minmax(0, 1fr) [center-end] var(--shell-gap)
+    [right-start] var(--shell-right-width, 300px) [right-end] var(--shell-gap);
 }
 
 .shell.shell--no-right {
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns:
+    var(--shell-gap) [left-start] var(--shell-left-width, 240px) [left-end] var(--shell-gap)
+    [center-start] minmax(0, 1fr) [center-end] var(--shell-gap);
 }
 
 .shell.shell--no-left.shell--no-right {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: var(--shell-gap) [center-start] minmax(0, 1fr) [center-end] var(--shell-gap);
 }
 
 /* An action that is switched on, like the active tool of the template; also the chosen
@@ -180,6 +197,24 @@ body {
   background: var(--panel);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
   color: var(--text);
+}
+
+/* No dialog and no popup scrolls sideways (#400): the dialogs, and every popup with the class
+   `popup` (context menus, the menus of the title bar, the lists of the branch button and of a
+   choice with preview, the suggestions of a reference, the palettes of the tools). Its content
+   has to fit: its children shrink and are never wider than it, long words and paths break
+   anywhere. `overflow-x: hidden` is only the net; scrolling up and down stays allowed. A dialog too narrow for its content gets
+   a width of its own with `.dialog:has(.<its form>)`, not a `min-width` on its form. */
+.dialog,
+.popup {
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+}
+
+.dialog > *,
+.popup > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dialog::backdrop {

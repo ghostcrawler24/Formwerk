@@ -52,7 +52,7 @@ export function PetPalette({
 
   return (
     <div
-      className="pet-palette"
+      className="pet-palette popup"
       role="toolbar"
       aria-label="Pet Palette"
       style={at === null ? undefined : { left: `${at.left}px`, top: `${at.top}px` }}

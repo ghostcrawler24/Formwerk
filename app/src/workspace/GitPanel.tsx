@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type RefObject,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   ErrorMessage,
@@ -18,6 +11,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
+import { Separator } from "../layout/Separator";
 import { useStoredSize } from "../layout/storedSize";
 import { SymbolButton } from "../layout/SymbolButton";
 import { GitBranches, NEW_BRANCH_DIALOG, SwitchChangesDialog } from "./GitBranches";
@@ -47,10 +41,9 @@ export const GIT_TITLE = "Git";
  */
 export const GIT_TAB = "Git";
 
-/** The height of the history at first, its least height and the step of a key, in px (#376). */
+/** The height of the history at first and its least height, in px (#376). */
 const HISTORY_HEIGHT = 240;
 const HISTORY_MIN_HEIGHT = 60;
-const HISTORY_KEY_STEP = 10;
 
 /** What stays above the history at the least when the separator is dragged up, in px. */
 const ABOVE_HISTORY_MIN_HEIGHT = 160;
@@ -132,6 +125,12 @@ export function GitPanel({
   const panel = useRef<HTMLDivElement>(null);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [height, setHeight] = useStoredSize("git-history", HISTORY_HEIGHT);
+  // The history keeps at most what the panel leaves above it; without a layout (no height
+  // yet) there is no upper bound.
+  const historyMax = () => {
+    const room = panel.current?.clientHeight ?? 0;
+    return room > 0 ? room - ABOVE_HISTORY_MIN_HEIGHT : Infinity;
+  };
   const remote = useRemote(project);
   const current = useCurrentBranch(project);
   // The call to the Remote that runs, and why the last one was refused.
@@ -258,12 +257,6 @@ export function GitPanel({
 
   return (
     <div ref={panel} className="git-panel">
-      <GitBranches
-        project={project}
-        onChanged={onChanged}
-        onMergeStarted={onMergeStarted}
-        onOpenView={onOpenView}
-      />
       <GitRemote
         remote={remote}
         busy={running !== null}
@@ -278,11 +271,13 @@ export function GitPanel({
         <GitWorkingChanges project={project} targets={targets} />
       </div>
       {historyOpen ? (
-        <HeightSeparator
+        <Separator
           label="Höhe des Verlaufs"
-          height={height}
-          onHeight={setHeight}
-          panel={panel}
+          size={height}
+          onSize={setHeight}
+          min={HISTORY_MIN_HEIGHT}
+          max={historyMax}
+          grow="up"
         />
       ) : null}
       <section className="git-history-part" aria-label="Verlauf">
@@ -295,6 +290,12 @@ export function GitPanel({
           >
             Verlauf
           </button>
+          <GitBranches
+            project={project}
+            onChanged={onChanged}
+            onMergeStarted={onMergeStarted}
+            onOpenView={onOpenView}
+          />
           <SymbolButton
             icon="fetch"
             name="Fetch"
@@ -346,7 +347,12 @@ export function GitPanel({
         )}
         <SignInAgain refusal={refusal} className="git-sign-in-again" onSignIn={() => void signIn()} />
         <div className="git-section-body" hidden={!historyOpen} style={{ height }}>
-          <GitHistory project={project} onChanged={onChanged} onCompare={onCompare} />
+          <GitHistory
+            project={project}
+            onChanged={onChanged}
+            onCompare={onCompare}
+            github={remote?.page?.url ?? null}
+          />
         </div>
       </section>
     </div>
@@ -397,71 +403,4 @@ function useCurrentBranch(project: ProjectState): ModelBranch | null | undefined
     };
   }, [backend, project]);
   return current;
-}
-
-/**
- * The separator above the history (#376): dragging it up makes the history (below it) higher
- * by as much, down lower; the arrow keys do the same in steps of {@link HISTORY_KEY_STEP}. The
- * history keeps at least {@link HISTORY_MIN_HEIGHT}, and the part above it at least
- * {@link ABOVE_HISTORY_MIN_HEIGHT} of the height of `panel`.
- */
-function HeightSeparator({
-  label,
-  height,
-  onHeight,
-  panel,
-}: {
-  label: string;
-  height: number;
-  onHeight: (height: number) => void;
-  panel: RefObject<HTMLDivElement | null>;
-}) {
-  const fitted = (wanted: number) => {
-    const room = panel.current?.clientHeight ?? 0;
-    // Without a layout (no height yet) there is no upper bound.
-    const highest = room > 0 ? room - ABOVE_HISTORY_MIN_HEIGHT : Infinity;
-    return Math.round(Math.max(HISTORY_MIN_HEIGHT, Math.min(wanted, highest)));
-  };
-
-  function onPointerDown(event: PointerEvent) {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    const start = { y: event.clientY, height };
-    const move = (moved: globalThis.PointerEvent) =>
-      onHeight(fitted(start.height + start.y - moved.clientY));
-    const end = () => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", end);
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", end);
-  }
-
-  function onKeyDown(event: KeyboardEvent) {
-    const steps: Readonly<Record<string, number>> = {
-      ArrowUp: HISTORY_KEY_STEP,
-      ArrowDown: -HISTORY_KEY_STEP,
-    };
-    if (event.key in steps) {
-      event.preventDefault();
-      event.stopPropagation();
-      onHeight(fitted(height + steps[event.key]));
-    }
-  }
-
-  return (
-    <div
-      className="git-separator"
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label={label}
-      aria-valuenow={height}
-      aria-valuemin={HISTORY_MIN_HEIGHT}
-      tabIndex={0}
-      onPointerDown={onPointerDown}
-      onKeyDown={onKeyDown}
-    />
-  );
 }

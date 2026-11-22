@@ -564,6 +564,7 @@ export function useTools({
   // Kopieren, Ausschneiden and Einfügen (#325), with „Auswahl“, which takes the pasted ones.
   const clipboard = useClipboardActions({
     storeyId,
+    scenes: [{ ...scene, storeyId }],
     selection,
     before: () => switchTo(DEFAULT_TOOL),
     handleChange,

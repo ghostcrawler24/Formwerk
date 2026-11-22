@@ -18,8 +18,15 @@ import { ModalDialog } from "./ModalDialog";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { PanelSwitches, PanelVisibilityProvider, usePanelVisibility } from "./PanelSwitches";
 import { TitleBar } from "./TitleBar";
+import { Separator } from "./Separator";
+import { useStoredSize } from "./storedSize";
 import { Toolbar } from "./Toolbar";
 import "./Shell.css";
+
+/** The width of the side panels at first, their limits and what the middle keeps, in px (#424). */
+const LEFT_WIDTH = { initial: 240, min: 180, max: 480 };
+const RIGHT_WIDTH = { initial: 300, min: 220, max: 560 };
+const CENTER_MIN_WIDTH = 320;
 
 /**
  * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the
@@ -54,14 +61,20 @@ import "./Shell.css";
  * wraps onto a further row instead of letting parts overlap.
  *
  * The infobox (`Infobox`, the fields offered with `useInfobox`) has a row of its own at the
- * bottom of the topbar, below the commands. The row is there
- * with fields or without, so the topbar keeps its height when the infobox fills or empties
- * (a selection, another tool) and the middle does not move, e.g. between the two clicks of
- * a double click.
+ * bottom of the topbar, below the commands, but only with fields (#430): without, e.g. with
+ * „Auswahl“ and nothing selected, it takes no space and the panels and the middle lie right
+ * below the commands.
  *
  * Above everything stands the title bar (`TitleBar`, #206) as the first row of the topbar:
  * logo, the menus (`Menus`, the actions that name a menu), `title` (the name of the open
  * project) and the window buttons.
+ *
+ * Like VS Code (#429), the row of the commands, the side panels and the middle are surfaces of
+ * their own (`shell-surface`), apart with a gap, and so is the infobox while it has fields (#430);
+ * the title bar and the status bar are none, and no line runs across between topbar and panels. A separator in the gap beside the middle sets the width of each visible side panel
+ * (#424, see `Separator`): between the left panel and the toolbar, between the view and the
+ * right panel. The widths (240 and 300 px at first, left 180 to 480, right 220 to 560) are kept
+ * over a restart (`useStoredSize`), and the middle keeps at least 320 px.
  *
  * Every registration is placed at its preferred place. Throws if two registrations have
  * the same id.
@@ -79,6 +92,9 @@ export function Shell({
   // The ids of the tabs closed with their ×, as long as they are registered.
   const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const panels = usePanelVisibility(byId);
+  const [leftWidth, setLeftWidth] = useStoredSize("left-panel", LEFT_WIDTH.initial);
+  const [rightWidth, setRightWidth] = useStoredSize("right-panel", RIGHT_WIDTH.initial);
+  const shellElement = useRef<HTMLDivElement>(null);
   const { show: showPanel, hide: hidePanel } = panels;
   // The dialogs the components register themselves (`useDialog`).
   const [dialogs] = useState(() => new DialogRegistry());
@@ -154,6 +170,14 @@ export function Shell({
   };
   const dialog = openDialogId === null ? undefined : byId.get(openDialogId);
   const onDialogClosed = (id: string) => setOpenDialogId((open) => (open === id ? null : open));
+  // What a panel may take: its limit, and what the shell leaves besides the other panel and the
+  // middle; without a layout (no width yet) there is no such bound.
+  const widthMax = (limit: number, other: number) => () => {
+    const room = shellElement.current?.clientWidth ?? 0;
+    return room > 0 ? Math.min(limit, room - other - CENTER_MIN_WIDTH) : limit;
+  };
+  const leftMax = widthMax(LEFT_WIDTH.max, panels.sides.right ? rightWidth : 0);
+  const rightMax = widthMax(RIGHT_WIDTH.max, panels.sides.left ? leftWidth : 0);
   const shellClass = [
     "shell",
     panels.sides.left ? "" : "shell--no-left",
@@ -165,13 +189,24 @@ export function Shell({
   return (
     <LayoutContractProvider navigation={navigation} dialogs={dialogs}>
       <PanelVisibilityProvider value={panels}>
-        <div className={shellClass}>
+        <div
+          className={shellClass}
+          ref={shellElement}
+          style={
+            {
+              "--shell-left-width": `${leftWidth}px`,
+              "--shell-right-width": `${rightWidth}px`,
+            } as CSSProperties
+          }
+        >
           <header className="shell-topbar">
             <TitleBar title={title} menus={<Menus />} panels={<PanelSwitches />} />
-            {at("topbar").map((registration) => (
-              <BarItem key={registration.id} registration={registration} />
-            ))}
-            <Commands />
+            <div className="shell-commandbar shell-surface">
+              {at("topbar").map((registration) => (
+                <BarItem key={registration.id} registration={registration} />
+              ))}
+              <Commands />
+            </div>
             <Infobox />
           </header>
           <SidePanel
@@ -182,7 +217,19 @@ export function Shell({
             hiddenIds={panels.hidden}
             focused={panels.focused}
           />
-          <main className="shell-center">
+          {panels.sides.left ? (
+            <Separator
+              className="separator--left"
+              label="Breite des linken Panels"
+              size={leftWidth}
+              onSize={setLeftWidth}
+              min={LEFT_WIDTH.min}
+              max={leftMax}
+              grow="right"
+              reset={LEFT_WIDTH.initial}
+            />
+          ) : null}
+          <main className="shell-center shell-surface">
             <Toolbar />
             <div className="shell-views">
               <Tabs
@@ -195,6 +242,18 @@ export function Shell({
               />
             </div>
           </main>
+          {panels.sides.right ? (
+            <Separator
+              className="separator--right"
+              label="Breite des rechten Panels"
+              size={rightWidth}
+              onSize={setRightWidth}
+              min={RIGHT_WIDTH.min}
+              max={rightMax}
+              grow="left"
+              reset={RIGHT_WIDTH.initial}
+            />
+          ) : null}
           <SidePanel
             className="shell-right"
             label="Rechtes Panel"
@@ -294,16 +353,23 @@ function SidePanel({
     }
   }
   const active = chosen !== null && tabs.includes(chosen) ? chosen : tabs[0];
+  // A panel alone in its named tab needs no head when the tab names it already (#427); the
+  // title of the merge differs from its tab and stays visible.
+  const alone = (registration: Registration) =>
+    registration.tab !== undefined &&
+    registration.tab === registration.title &&
+    registrations.filter(({ tab }) => tab === registration.tab).length === 1;
   const section = (registration: Registration) => (
     <PanelSection
       key={registration.id}
       registration={registration}
+      headless={alone(registration)}
       hidden={hiddenIds.has(registration.id)}
       focused={focused?.id === registration.id ? focused : null}
     />
   );
   return (
-    <aside className={`shell-side ${className}`} aria-label={label} hidden={hidden}>
+    <aside className={`shell-side shell-surface ${className}`} aria-label={label} hidden={hidden}>
       {hasTabs ? (
         <>
           <div className="shell-side-tabs" role="tablist" aria-label={`${label}: Tabs`}>
@@ -347,10 +413,13 @@ const FOCUSABLE = "input, select, textarea, button, [tabindex]";
 
 function PanelSection({
   registration,
+  headless,
   hidden,
   focused,
 }: {
   registration: Registration;
+  /** No visible head; the region keeps its name for screen readers. */
+  headless: boolean;
   hidden: boolean;
   focused: { readonly id: string } | null;
 }) {
@@ -365,10 +434,18 @@ function PanelSection({
     }
   }, [focused]);
   return (
-    <section ref={section} className="shell-panel" aria-labelledby={headingId} hidden={hidden}>
-      <h2 id={headingId} className="shell-panel-head">
-        {registration.title}
-      </h2>
+    <section
+      ref={section}
+      className="shell-panel"
+      aria-label={headless ? registration.title : undefined}
+      aria-labelledby={headless ? undefined : headingId}
+      hidden={hidden}
+    >
+      {headless ? null : (
+        <h2 id={headingId} className="shell-panel-head">
+          {registration.title}
+        </h2>
+      )}
       <div className="shell-panel-body">{registration.component}</div>
     </section>
   );

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -12,7 +14,8 @@ import {
   findBranchButton,
   gitPanel,
   listedBranches,
-  NEW_BRANCH,
+  historyRegion,
+  newBranchButton,
   openBranchList,
   switchToBranch,
 } from "./branchSupport";
@@ -79,7 +82,7 @@ function statusbarBranch(): HTMLElement {
 /** „Wechseln“ to the branch `name`: a click on it in the list of the branch button (#376). */
 const switchTo = switchToBranch;
 
-test("the branch button names the current branch and folds out „Neuer Branch…“ and the branches, the current one marked; the part Branches is gone", async () => {
+test("the branch button stands in the head of the history, also folded in, and folds out the branches, the current one marked, without „Neuer Branch…“ (#427)", async () => {
   await openPlan(musterhausBackend());
 
   const button = await findBranchButton();
@@ -94,13 +97,47 @@ test("the branch button names the current branch and folds out „Neuer Branch�
 
   expect(button).toHaveAttribute("aria-expanded", "true");
   expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual([
-    NEW_BRANCH,
     "main",
   ]);
   expect(await listedBranches()).toEqual(["main (aktuell)"]);
 
   fireEvent.click(button);
   expect(within(gitPanel()).queryByRole("listbox")).toBeNull();
+});
+
+test("the branch button is in the region „Verlauf“ between the head and the symbol buttons, and stays when the history is folded in (#427)", async () => {
+  await openPlan(musterhausBackend());
+  const button = await findBranchButton();
+
+  const region = historyRegion();
+  expect(region).toContainElement(button);
+  const bar = button.closest(".git-section-bar") as HTMLElement;
+  const order = [...bar.querySelectorAll("button")].map(
+    (each) => each.getAttribute("aria-label") ?? each.textContent,
+  );
+  expect(order.slice(0, 3)).toEqual(["Verlauf", "Aktueller Branch: main", "Fetch"]);
+
+  fireEvent.click(within(region).getByRole("button", { name: "Verlauf" }));
+
+  expect(button).toBeVisible();
+  const list = await openBranchList();
+  expect(list).toBeVisible();
+  expect(button).toHaveAttribute("aria-expanded", "true");
+});
+
+test("a long branch name is cut by the button with „…“ instead of widening the head (#427)", async () => {
+  await openPlan(musterhausBackend());
+  await createBranch("ein-sehr-langer-name-fuer-einen-branch-der-nicht-passt");
+
+  const button = await findBranchButton();
+  await waitFor(() =>
+    expect(button).toHaveTextContent("ein-sehr-langer-name-fuer-einen-branch-der-nicht-passt"),
+  );
+  expect(button.querySelector(".git-branch-name")).toHaveClass("git-branch-name");
+  const stylesheet = readFileSync("src/workspace/GitPanel.css", "utf8");
+  expect(stylesheet).toMatch(/\.git-branch-name\s*\{[^}]*text-overflow:\s*ellipsis/);
+  // The list never scrolls sideways: it is a popup, and the popup rule (#400) hides overflow-x.
+  expect(readFileSync("src/workspace/GitBranches.tsx", "utf8")).toContain("git-branch-list popup");
 });
 
 test("the keys move through the list: Enter switches to the branch the arrows are on, Escape folds it in", async () => {
@@ -144,11 +181,14 @@ test("the keys move through the list: Enter switches to the branch the arrows ar
   expect(within(gitPanel()).queryByRole("listbox")).toBeNull();
   await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]));
 
-  // Enter on „Neuer Branch…“ opens its dialog.
+  // The list starts on the current branch and Home goes to the first branch, not to a „Neuer Branch…“.
   list = await openBranchList();
   fireEvent.keyDown(list, { key: "Home" });
-  fireEvent.keyDown(list, { key: "Enter" });
-  expect(await screen.findByRole("dialog", { name: "Neuer Branch" })).toBeInTheDocument();
+  expect(list).toHaveAttribute(
+    "aria-activedescendant",
+    within(list).getAllByRole("option")[0].id,
+  );
+  expect(within(list).queryByRole("option", { name: "Neuer Branch…" })).toBeNull();
 });
 
 test("the context menu of a branch in the list offers „View auf Branch öffnen“ (#385), „In <aktuell> mergen“ and „Löschen“", async () => {
@@ -168,7 +208,7 @@ test("the context menu of a branch in the list offers „View auf Branch öffnen
   ]);
 });
 
-test("„Neuer Branch…“ creates a branch from the current state, which becomes the current one", async () => {
+test("„Neuer Branch…“ in the head of the history creates a branch from the current state, which becomes the current one", async () => {
   const backend = musterhausBackend();
   const create = vi.spyOn(backend, "createBranch");
   await openPlan(backend);
@@ -188,7 +228,7 @@ test("an invalid name keeps the dialog open with the core's message, and „Anle
   await openPlan(musterhausBackend());
   await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)"]));
 
-  fireEvent.click(within(await openBranchList()).getByRole("option", { name: NEW_BRANCH }));
+  fireEvent.click(newBranchButton());
   const empty = await screen.findByRole("dialog", { name: "Neuer Branch" });
   expect(within(empty).getByRole("button", { name: "Anlegen" })).toBeDisabled();
   fireEvent.click(within(empty).getByRole("button", { name: "Abbrechen" }));
@@ -421,6 +461,8 @@ test("the branch in the status bar shows the panel Git with the list of the bran
   await showLeftPanels();
   expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
   await waitFor(() => expect(statusbarBranch()).toHaveTextContent("main"));
+  // The list only switches, a new branch comes from the head of the history (#427).
+  expect(statusbarBranch()).toHaveAccessibleDescription("Branch wechseln");
 
   fireEvent.click(statusbarBranch());
 
@@ -429,7 +471,6 @@ test("the branch in the status bar shows the panel Git with the list of the bran
   expect(await findBranchButton()).toHaveAttribute("aria-expanded", "true");
   await waitFor(() => expect(list).toHaveFocus());
   expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual([
-    NEW_BRANCH,
     "main",
   ]);
 });

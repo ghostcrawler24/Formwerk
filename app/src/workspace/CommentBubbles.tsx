@@ -4,7 +4,9 @@ import type {
   CommentThread,
   ProjectState,
   ProjectStorey,
+  SceneOpening,
   SceneSlab,
+  SceneWall,
   StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -107,12 +109,19 @@ function bubblesOf(
   });
 }
 
+/** What {@link placeOf} needs of a scene: its walls, windows and doors and slabs. */
+export interface PlacingScene {
+  readonly walls: readonly SceneWall[];
+  readonly openings?: readonly SceneOpening[] | null;
+  readonly slabs?: readonly SceneSlab[] | null;
+}
+
 /**
  * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
  * the ends of a window or door, of the axis of a wall, the centre of the area of a slab;
  * `null` for another component or one the scene lacks.
  */
-export function placeOf(scene: StoreyScene, entityId: string): ProjectPoint | null {
+export function placeOf(scene: PlacingScene, entityId: string): ProjectPoint | null {
   const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
   const ends =
     opening?.ends ?? scene.walls.find((candidate) => candidate.entityId === entityId)?.axis;
