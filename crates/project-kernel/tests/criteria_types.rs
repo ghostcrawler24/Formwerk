@@ -187,3 +187,95 @@ fn the_type_criteria_have_only_is_and_is_not_and_a_text_or_null_value() {
         "criterion 1: the value of \"doorType\" needs to be an ID or null, not 1"
     );
 }
+
+#[test]
+fn the_type_ref_selects_windows_and_doors_by_their_type() {
+    let fixture = project();
+
+    assert_eq!(
+        selected(
+            &fixture,
+            &[criterion("typeRef", "is", json!("window-type-001"))]
+        ),
+        ["window-001"]
+    );
+    assert_eq!(
+        selected(
+            &fixture,
+            &[criterion("typeRef", "is", json!("door-type-001"))]
+        ),
+        ["door-001"]
+    );
+    // „Kein Typ“ hits the windows and doors without one, not the wall.
+    assert_eq!(
+        selected(
+            &fixture,
+            &[
+                criterion("typeRef", "is", Value::Null),
+                criterion("type", "isNot", json!("wall")),
+            ]
+        ),
+        ["door-002", "window-003"]
+    );
+    assert_eq!(
+        selected(
+            &fixture,
+            &[
+                criterion("type", "is", json!("window")),
+                criterion("typeRef", "isNot", json!("window-type-001")),
+            ]
+        ),
+        ["window-002", "window-003"]
+    );
+}
+
+#[test]
+fn the_host_selects_the_windows_and_doors_of_a_wall() {
+    let fixture = project();
+
+    assert_eq!(
+        selected(&fixture, &[criterion("host", "is", json!("wall-001"))]),
+        [
+            "door-001",
+            "door-002",
+            "window-001",
+            "window-002",
+            "window-003"
+        ]
+    );
+    assert_eq!(
+        selected(
+            &fixture,
+            &[
+                criterion("type", "is", json!("door")),
+                criterion("host", "isNot", json!("wall-001")),
+            ]
+        ),
+        Vec::<String>::new()
+    );
+    // A wall that does not exist is no error: it hits nothing.
+    assert_eq!(
+        selected(&fixture, &[criterion("host", "is", json!("wall-009"))]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_storey_of_a_window_or_door_is_the_storey_of_its_wall() {
+    let fixture = project();
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    let ids = select_by_criteria(&snapshot, &[], Some("storey-ground")).unwrap();
+    assert!(ids.contains(&"window-001".to_string()), "{ids:?}");
+    assert!(ids.contains(&"door-002".to_string()), "{ids:?}");
+    assert_eq!(
+        selected(
+            &fixture,
+            &[
+                criterion("type", "is", json!("window")),
+                criterion("storey", "is", json!("storey-ground")),
+            ]
+        ),
+        ["window-001", "window-002", "window-003"]
+    );
+}

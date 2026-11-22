@@ -24,6 +24,8 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   function: ["is", "isNot"],
   windowType: ["is", "isNot"],
   doorType: ["is", "isNot"],
+  typeRef: ["is", "isNot"],
+  host: ["is", "isNot"],
 };
 
 /** Why `criterion` is invalid, in the core's words; `null` if it is valid. */
@@ -56,7 +58,9 @@ export function criterionProblem({ field, operator, value }: Criterion): string 
     field === "assembly" ||
     field === "buildingMaterial" ||
     field === "windowType" ||
-    field === "doorType"
+    field === "doorType" ||
+    field === "typeRef" ||
+    field === "host"
   ) {
     return typeof value === "string" || value === null
       ? null

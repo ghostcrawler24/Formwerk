@@ -1452,7 +1452,8 @@ export class MockBackendClient implements BackendClient {
                 })
                 .map((slab) => slab.entityId),
             )
-            // Windows and doors (#346): by the type they name; no height, thickness or name.
+            // Windows and doors (#346, #438): by the type they name and their wall; no height,
+            // thickness or name.
             .concat(
               openingsOf(scene)
                 .filter((opening) => !lockedOpenings.has(opening.entityId))
@@ -1473,6 +1474,8 @@ export class MockBackendClient implements BackendClient {
                     function: null,
                     windowType: opening.kind === "window" ? type : null,
                     doorType: opening.kind === "door" ? type : null,
+                    typeRef: type,
+                    host: opening.hostId,
                   };
                   return criteria.every((criterion) => criterionHolds(criterion, properties));
                 })

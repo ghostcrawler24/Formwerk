@@ -150,11 +150,16 @@ fn select_by_criteria_tool() -> AiTool {
                       auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
                       Felder: type (Objekttyp, z. B. wall), layer (Layer-ID), assembly \
                       (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
-                      storey (ID des Base Storey), height und thickness (Gesamtdicke, beide in \
-                      Metern), name. Vergleiche: is und isNot; für height und thickness auch \
+                      storey (ID des Base Storey; bei Fenstern und Türen das der Wand), height \
+                      und thickness (Gesamtdicke, beide in Metern), name, renovationStatus \
+                      (existing, demolish oder new), function (Funktion einer Decke, z. B. \
+                      floor), windowType und doorType (ID des Fenster- bzw. Türtyps), typeRef \
+                      (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID der Wand, \
+                      in der ein Fenster oder eine Tür steht). Vergleiche: is und isNot; für height und thickness auch \
                       lessThan und greaterThan; für name auch contains (ohne Groß-/Kleinschreibung). \
-                      Der Wert ist Text für type, storey und name, eine ID für layer, assembly \
-                      und buildingMaterial, eine Zahl für height und thickness."
+                      Der Wert ist Text für type, storey, name, renovationStatus und function, \
+                      eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
+                      typeRef und host, eine Zahl für height und thickness."
             .to_string(),
         input_schema: json!({
             "type": "object",
@@ -169,7 +174,8 @@ fn select_by_criteria_tool() -> AiTool {
                                 "type": "string",
                                 "enum": [
                                     "type", "layer", "assembly", "buildingMaterial", "storey",
-                                    "height", "thickness", "name"
+                                    "height", "thickness", "name", "renovationStatus", "function",
+                                    "windowType", "doorType", "typeRef", "host"
                                 ],
                             },
                             "operator": {

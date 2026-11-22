@@ -314,7 +314,7 @@ test("Layer, Aufbau, Baustoff and Geschoss take their value from the entries of 
     within(within(row).getByRole("combobox", { name: "Feld" }))
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion", "Fenstertyp", "Türtyp"]);
+  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion", "Fenstertyp", "Türtyp", "Fenster-/Türtyp", "Wand"]);
 
   chooseField(row, "layer");
   await waitFor(() => expect(valueOptions(row)).toEqual(["Wand", "keiner"]));
@@ -364,5 +364,35 @@ test("a value that is no length is marked and sends nothing", async () => {
       { field: "height", operator: "lessThan", value: 3.5 },
     ],
     "storey-ground",
+  );
+});
+
+test("Fenster-/Türtyp and Wand offer the types and the walls of the project and send them as criteria (#438)", async () => {
+  const backend = musterhausBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  await openPlan(backend);
+  const [row] = within(panel()).getAllByRole("listitem");
+
+  chooseField(row, "host");
+  expect(valueOptions(row)).toEqual(["wall-001", "wall-002", "wall-003", "wall-004"]);
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+  await waitFor(() =>
+    expect(selectByCriteria).toHaveBeenLastCalledWith(
+      [{ field: "host", operator: "is", value: "wall-001" }],
+      "storey-ground",
+    ),
+  );
+
+  chooseField(row, "typeRef");
+  await waitFor(() => expect(valueOptions(row).at(-1)).toBe("keiner"));
+  fireEvent.change(within(row).getByRole("combobox", { name: "Wert" }), {
+    target: { value: "" },
+  });
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+  await waitFor(() =>
+    expect(selectByCriteria).toHaveBeenLastCalledWith(
+      [{ field: "typeRef", operator: "is", value: null }],
+      "storey-ground",
+    ),
   );
 });
