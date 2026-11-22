@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use super::fields::{self, OVERLAP, SLIDE_TO, SLIDING};
+use super::fields::{self, OVERLAP, POCKET, SLIDE_TO, SLIDING, SLIDING_KIND};
 use crate::numerical_interpretation::{number_field, round_coordinate, wall_axis_length};
 use crate::object_parameters::ParameterValue;
 use crate::representation::{object_host_reference, string_field};
@@ -30,7 +30,8 @@ pub(in crate::component) fn travel(opening_width: f64, overlap: f64) -> f64 {
 
 /// The warning `slideBeyondWall` for the sliding door `json` if its leaf, from where it is
 /// closed to where it has run, leaves the length of the axis of its wall (on an arc wall along
-/// the arc); none for another door and one without a readable wall or rough opening.
+/// the arc); none for another door, a pocket door (#443) and one without a readable wall or
+/// rough opening.
 pub(super) fn beyond_wall(
     snapshot: &ProjectSnapshot,
     record: &ProjectRecord,
@@ -38,6 +39,11 @@ pub(super) fn beyond_wall(
 ) -> Option<ValidationDiagnostic> {
     if fields::value_of(fields::DOOR_KIND, json) != Some(ParameterValue::Text(SLIDING.to_string()))
     {
+        return None;
+    }
+    // The leaf of a pocket door runs into its pocket, which reaches beyond the wall like the
+    // door (#443).
+    if fields::value_of(SLIDING_KIND, json) == Some(ParameterValue::Text(POCKET.to_string())) {
         return None;
     }
     let opening = json.pointer("/parameters/opening")?;

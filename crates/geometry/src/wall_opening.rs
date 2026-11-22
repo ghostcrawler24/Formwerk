@@ -6,13 +6,14 @@
 //! the arc. In the floor plan the same opening is a notch through every layer where the cut
 //! plane passes through it. An arched or round window (#439) cuts a hole of its outline,
 //! upright in the wall, with a straight reveal or a rebate; in the floor plan its notch is as
-//! wide as the outline at the cut plane.
+//! wide as the outline at the cut plane. The pocket of a pocket door (#443, `wall_pocket.rs`)
+//! is cut out with the hole.
 
 use project_kernel::{OpeningParameters, OpeningReveal, OutlineKind, ShapeOutline, WallSide};
 
 use crate::corner::{self, Bend, Body, RevealSide};
 use crate::shaped::{self, OutlineSide};
-use crate::{FaceNames, Plane, Profile, Segment, Solid, WallBody};
+use crate::{FaceNames, OpeningPocket, Plane, Profile, Segment, Solid, WallBody};
 
 /// How far the hole reaches beyond the faces of the wall, and below its bottom or above its
 /// top where the opening reaches them (metres), so that no face of the hole lies on a face
@@ -42,6 +43,9 @@ pub struct WallOpening {
     /// and up from the axis of the wall; `None` for a rectangle, the one between the ends, the
     /// bottom and the top.
     pub outline: Option<ShapeOutline>,
+    /// The pocket of a pocket door beside the hole (#443), cut out with it; `None` for any
+    /// other opening.
+    pub pocket: Option<OpeningPocket>,
 }
 
 /// The reveal of a [`WallOpening`] (#343), as `project_kernel::OpeningReveal`. Its sides and
@@ -116,6 +120,11 @@ impl From<&OpeningParameters> for WallOpening {
             },
             outline: Some(opening.outline())
                 .filter(|outline| outline.kind() != OutlineKind::Rectangle),
+            pocket: opening
+                .door()
+                .and_then(|door| door.sliding())
+                .and_then(|sliding| sliding.pocket())
+                .map(OpeningPocket::from),
         }
     }
 }
@@ -180,11 +189,35 @@ impl WallOpening {
         let Some(hole) = Hole::of(self, wall, body, z) else {
             return solid;
         };
-        let cut = Solid::Difference(Box::new(solid), Box::new(hole.solid(layer)));
+        let cut = Solid::Difference(
+            Box::new(solid),
+            Box::new(self.with_pocket(&hole, wall, layer)),
+        );
         match hole.wrap_strip(layer) {
             Some(strip) => Solid::Union(Box::new(cut), Box::new(strip)),
             None => cut,
         }
+    }
+
+    /// The hole in the layer `layer` of `wall`, with the pocket of a pocket door beside it
+    /// (#443) as one cavity ([`Solid::Union`]).
+    fn with_pocket(&self, hole: &Hole, wall: &WallBody, layer: usize) -> Solid {
+        let Some(pocket) = &self.pocket else {
+            return hole.solid(layer);
+        };
+        // Where the wall begins and ends along the chord, if it runs along it.
+        let ends = (wall.arc_angle == 0.0).then(|| {
+            [wall.axis_start, wall.axis_end].map(|[x, y, _]| {
+                (x - hole.from[0]) * hole.along[0] + (y - hole.from[1]) * hole.along[1]
+            })
+        });
+        let cut = pocket.cut(
+            |along, across| hole.point(along, across),
+            hole.width,
+            [hole.bottom, hole.top],
+            ends,
+        );
+        Solid::Union(Box::new(hole.solid(layer)), Box::new(cut))
     }
 
     /// The two reveals of the opening in the layer `layer` of `wall` in plan, at the end

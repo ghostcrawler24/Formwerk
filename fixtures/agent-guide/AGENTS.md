@@ -236,7 +236,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `thresholdHeight` (Schwellenhöhe), im Record `parameters.thresholdHeight`: Länge in m; nur mit heightAnchor ≠ top
 - `headHeight` (Sturzhöhe), im Record `parameters.headHeight`: Länge in m; nur mit heightAnchor = top
 - `doorKind` (Art der Tür), im Record `parameters.doorKind`: eins von `single` (Einflügelig), `double` (Zweiflügelig), `sliding` (Schiebetür)
-- `slidingKind` (Laufart), im Record `parameters.slidingKind`: eins von `surface` (Vor der Wand); nur mit doorKind = sliding
+- `slidingKind` (Laufart), im Record `parameters.slidingKind`: eins von `surface` (Vor der Wand), `pocket` (In die Wand); nur mit doorKind = sliding
 - `slideTo` (Schieberichtung), im Record `parameters.slideTo`: eins von `left` (Zum Anfang), `right` (Zum Ende); nur mit doorKind = sliding
 - `overlap` (Überdeckung), im Record `parameters.overlap`: Länge in m; Grenzen: ≥ 0; nur mit doorKind = sliding
 - `hingeSide` (Bandseite), im Record `parameters.hingeSide`: eins von `left` (Links), `right` (Rechts); nur mit doorKind ≠ sliding
@@ -284,8 +284,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
 - Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
 - Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double), oder eine Schiebetür (doorKind sliding, siehe unten); bei der Drehflügeltür ist die Bandseite (hingeSide) die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.
-- Die Schiebetür (doorKind sliding) hat ein Blatt, das vor der Wand läuft (slidingKind surface): auf der Wandseite swingSide, ohne die Wand zu berühren, in die Richtung slideTo (left zum Anfang der Wandachse, right zu ihrem Ende) und mit der Überdeckung overlap (ab 0, Standard 0,05 m) des Blatts über beide Ränder der Öffnung; Blattarten, Zarge, Bodenluft und Griff wie bei der Drehflügeltür. Bandseite (hingeSide), Drehrichtung nach DIN (handing), Aufschlag-Symbol (swingSymbol) und Öffnungswinkel gelten nicht, slidingKind, slideTo und overlap nur bei der Schiebetür.
+- Die Schiebetür (doorKind sliding) hat ein Blatt, das vor der Wand läuft (slidingKind surface, siehe unten für pocket): auf der Wandseite swingSide, ohne die Wand zu berühren, in die Richtung slideTo (left zum Anfang der Wandachse, right zu ihrem Ende) und mit der Überdeckung overlap (ab 0, Standard 0,05 m) des Blatts über beide Ränder der Öffnung; Blattarten, Zarge, Bodenluft und Griff wie bei der Drehflügeltür. Bandseite (hingeSide), Drehrichtung nach DIN (handing), Aufschlag-Symbol (swingSymbol) und Öffnungswinkel gelten nicht, slidingKind, slideTo und overlap nur bei der Schiebetür.
 - Läuft das Blatt einer Schiebetür aus seiner geschlossenen Lage in die Richtung slideTo über das Ende der Wand hinaus, ist das nur eine Warnung (Code slideBeyondWall), keine Sperre; das lichte Maß rechnet wie bei der Drehflügeltür, der Hinweis narrowDoor gilt.
+- Die Schiebetür, die in die Wand läuft (slidingKind pocket), hat eine Wandtasche: einen Hohlraum in der Mitte der Wand neben der Öffnung auf der Seite slideTo, so hoch wie die Öffnung, so lang wie das Blatt (Öffnungsbreite plus overlap; das geschlossene Blatt schließt an der anderen Kante der Öffnung und steckt um overlap in der Tasche) und so dick wie das Blatt plus pocketClearance der Projekt-Einstellungen (Standard 0,01 m) auf jeder Seite. Die Tasche gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus (protrudes, keine Warnung slideBeyondWall), und In Wand einpassen holt auch die Tasche ganz in die Wand.
+- Überschneidet die Wandtasche eine andere Öffnung derselben Wand oder deren Tasche (Fehler, Code pocketOverlap) oder ist die Wand nicht dicker als die Tasche (Fehler, Code wallTooThinForPocket), ist die Änderung blockiert.
 - Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.
 - Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.
 - Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts), ist ganz aus Glas (allGlass) oder hat Kassetten (panelled); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.
@@ -562,7 +564,7 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 - `code` (Kürzel): Text
 - `name` (Name): Text
 - `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig), `sliding` (Schiebetür); darf leer sein
-- `slidingKind` (Laufart): eins von `surface` (Vor der Wand); darf leer sein; nur mit doorKind = sliding
+- `slidingKind` (Laufart): eins von `surface` (Vor der Wand), `pocket` (In die Wand); darf leer sein; nur mit doorKind = sliding
 - `overlap` (Überdeckung): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit doorKind = sliding
 - `activeLeafShare` (Anteil Gangflügel): Zahl; darf leer sein; Grenzen: > 0, < 1; nur mit doorKind = double
 - `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten); darf leer sein
@@ -621,6 +623,7 @@ Die Felder stehen in `project.json`, unter `settings`, ausser `name` oben.
 - `referenceElevation` (Bezugshöhe ±0.00 über Meer): Länge in m
 - `minimumSlope` (Mindestgefälle Flachdach (%)): Zahl; Grenzen: ≥ 0
 - `minimumDoorClearWidth` (Mindestbreite Tür, lichtes Maß): Länge in m; Grenzen: ≥ 0
+- `pocketClearance` (Spiel Wandtasche je Seite): Länge in m; Grenzen: ≥ 0
 
 ## `storeys`: Storeys
 
@@ -4340,6 +4343,10 @@ Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`o
 **Sliding Door (Schiebetür)**:
 Tür (`doorKind` `sliding`) mit einem Blatt, das nicht aufschlägt, sondern läuft: vor der Wand auf der Wandseite `swingSide` (`slidingKind` `surface`), in die Richtung `slideTo` (zum Anfang oder Ende der Wandachse), mit der Überdeckung `overlap` an den Rändern der Öffnung. Bandseite, Drehrichtung nach DIN und Aufschlag-Symbol hat sie nicht. Läuft das Blatt über das Wandende, ist das eine Warnung (`slideBeyondWall`).
 _Avoid_: Schiebefenster (anderes Bauteil), Schiebetor
+
+**Wall Pocket (Wandtasche)**:
+Hohlraum in der Mitte einer Wand neben der Öffnung einer Schiebetür, die in die Wand läuft (`slidingKind` `pocket`): so hoch wie die Öffnung, so lang wie das Blatt und so dick wie das Blatt plus das Spiel `pocketClearance` der Projekt-Einstellungen auf jeder Seite. Sie gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus. Überschneidet sie eine andere Öffnung oder deren Tasche (`pocketOverlap`) oder ist die Wand nicht dicker als sie (`wallTooThinForPocket`), ist das ein Fehler.
+_Avoid_: Schiebetürkasten, Laufkasten
 
 **Line Type (Linientyp)**:
 CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.

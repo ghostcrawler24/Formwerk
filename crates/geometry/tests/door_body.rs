@@ -4,8 +4,8 @@
 //! from the rough opening, the installation gap and position, and its lines in the floor
 //! plan: the cut frame, the opened leaf and its swing arc on the swing side.
 
-use geometry::{DisplayMesh, DoorBody, PlanLine, PlanLineKind};
-use project_kernel::{derive_opening_parameters, load_project};
+use geometry::{DisplayMesh, DoorBody, OpeningPocket, PlanLine, PlanLineKind, WallOpening};
+use project_kernel::{OpeningParameters, derive_opening_parameters, load_project};
 use serde_json::json;
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -26,6 +26,11 @@ fn body(hinge: &str, swing: &str) -> DoorBody {
 /// The body of the door of [`body`] with its hinge on the left, swinging to the left, and the
 /// parameters `more` in its record besides its rough opening and threshold height (#336).
 fn body_with(more: serde_json::Value) -> DoorBody {
+    DoorBody::from(&opening_with(more))
+}
+
+/// The typed opening parameters of the door of [`body_with`].
+fn opening_with(more: serde_json::Value) -> OpeningParameters {
     let fixture = ProjectFixture::empty_project();
     let mut parameters = json!({
         "opening": { "centerDistanceAlongHost": 2.0, "width": 0.9, "height": 2.1 },
@@ -59,7 +64,7 @@ fn body_with(more: serde_json::Value) -> DoorBody {
         .to_string(),
     );
     let snapshot = load_project(fixture.path()).unwrap();
-    DoorBody::from(&derive_opening_parameters(&snapshot)[0])
+    derive_opening_parameters(&snapshot).remove(0)
 }
 
 /// The display mesh of `body` by the engine without OpenCascade.
@@ -460,4 +465,115 @@ fn a_hinged_door_has_no_sliding_leaf() {
     let body = body("left", "left");
 
     assert_eq!(body.sliding, None);
+}
+
+/// The body of a pocket door (#443) of [`sliding`], running to `slide_to` into its wall, with
+/// `more` besides; the door centred `center` along the wall.
+fn pocket(slide_to: &str, center: f64) -> DoorBody {
+    sliding(
+        slide_to,
+        "left",
+        json!({
+            "slidingKind": "pocket",
+            "opening": { "centerDistanceAlongHost": center, "width": 0.9, "height": 2.1 }
+        }),
+    )
+}
+
+#[test]
+fn the_leaf_of_a_pocket_door_closes_at_the_far_edge_in_the_middle_of_the_wall() {
+    // The leaf 4 cm thick in the middle of the wall, from the edge of the opening at 1.55 m
+    // 0.95 m long, 5 cm into the pocket; the handle near the edge away from the pocket.
+    let to_end = mesh(&body_pocket_with_handle("right"));
+    let to_start = mesh(&pocket("left", 2.0));
+
+    assert_eq!(
+        bounds(&to_end, "leaf"),
+        [[1.55, -0.02, 0.0], [2.5, 0.02, 2.1]]
+    );
+    assert_eq!(
+        bounds(&to_end, "handle"),
+        [[1.59, -0.07, 1.04], [1.71, 0.07, 1.06]]
+    );
+    assert_eq!(
+        bounds(&to_start, "leaf"),
+        [[1.5, -0.02, 0.0], [2.45, 0.02, 2.1]]
+    );
+}
+
+/// The body of a pocket door of [`sliding`] centred 2 m along the wall, with a handle.
+fn body_pocket_with_handle(slide_to: &str) -> DoorBody {
+    sliding(
+        slide_to,
+        "left",
+        json!({ "slidingKind": "pocket", "handle": true }),
+    )
+}
+
+#[test]
+fn in_plan_a_pocket_door_shows_its_leaf_cut_the_lines_of_its_pocket_and_an_arrow_into_it() {
+    let lines = pocket("right", 2.0).plan_lines(1.1);
+
+    // The leaf, then the two faces of the pocket from the opening at 2.45 m to its end at
+    // 3.4 m, 6 cm apart (the leaf and 1 cm on either side), and its end.
+    let contours = of_kind(&lines, PlanLineKind::Contour);
+    let contours: Vec<Vec<[f64; 2]>> = contours.iter().map(|line| points(line)).collect();
+    assert_eq!(
+        contours,
+        [
+            vec![
+                [1.55, -0.02],
+                [2.5, -0.02],
+                [2.5, 0.02],
+                [1.55, 0.02],
+                [1.55, -0.02]
+            ],
+            vec![[2.45, -0.03], [3.4, -0.03]],
+            vec![[2.45, 0.03], [3.4, 0.03]],
+            vec![[3.4, -0.03], [3.4, 0.03]],
+        ]
+    );
+    // No dashed end position, which the pocket shows; the arrow runs the width of the opening.
+    let symbols = of_kind(&lines, PlanLineKind::Symbol);
+    let [shaft, head] = symbols.as_slice() else {
+        panic!("only an arrow: {lines:?}");
+    };
+    assert_eq!(points(shaft), [[2.025, 0.0], [2.925, 0.0]]);
+    assert_eq!(points(head)[1], [2.925, 0.0]);
+}
+
+#[test]
+fn the_lines_of_a_pocket_beyond_the_wall_end_at_the_end_of_the_wall() {
+    // The pocket from 3.45 to 4.4 m, the wall ends at 4 m: open there, without a line across.
+    let lines = pocket("right", 3.0).plan_lines(1.1);
+
+    let contours = of_kind(&lines, PlanLineKind::Contour);
+    let pocket: Vec<Vec<[f64; 2]>> = contours[1..].iter().map(|line| points(line)).collect();
+    assert_eq!(
+        pocket,
+        [
+            vec![[3.45, -0.03], [4.0, -0.03]],
+            vec![[3.45, 0.03], [4.0, 0.03]]
+        ]
+    );
+}
+
+#[test]
+fn the_hole_of_a_pocket_door_and_its_leaf_carry_its_pocket() {
+    let opening = opening_with(json!({
+        "doorKind": "sliding", "slidingKind": "pocket", "slideTo": "right"
+    }));
+    let pocket = Some(OpeningPocket {
+        along: [0.9, 1.85],
+        along_in_wall: Some([0.9, 1.85]),
+        across: [-0.03, 0.03],
+    });
+
+    assert_eq!(WallOpening::from(&opening).pocket, pocket);
+    let sliding = DoorBody::from(&opening).sliding.unwrap();
+    assert_eq!(sliding.pocket, pocket);
+    assert_eq!(sliding.travel, 0.9);
+    // A sliding door in front of the wall has none.
+    let surface = opening_with(json!({ "doorKind": "sliding" }));
+    assert_eq!(WallOpening::from(&surface).pocket, None);
 }

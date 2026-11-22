@@ -84,8 +84,12 @@ pub(crate) const DOOR_KIND: &str = "doorKind";
 pub(crate) const SLIDING: &str = "sliding";
 
 /// Key of the kind of a sliding door, `parameters.slidingKind`: `surface`, running on the face
-/// of the wall on its swing side.
+/// of the wall on its swing side, or `pocket`, running into its wall (#443).
 pub(in crate::component) const SLIDING_KIND: &str = "slidingKind";
+
+/// The value of `parameters.slidingKind` of a sliding door that runs into a pocket inside its
+/// wall (Wandtasche, #443).
+pub(in crate::component) const POCKET: &str = "pocket";
 
 /// Key of the direction of a sliding door, `parameters.slideTo` (Schieberichtung): `left` to
 /// the start of the axis of the wall, `right` to its end. A side like the hinge side, so it
@@ -371,7 +375,7 @@ fn fields() -> Vec<DoorField> {
                 SLIDING_KIND,
                 "Laufart",
                 ParameterGroup::Leaf,
-                &[("surface", "Vor der Wand")],
+                &[("surface", "Vor der Wand"), (POCKET, "In die Wand")],
             ),
             &sliding,
         ),

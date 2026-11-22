@@ -101,7 +101,7 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       ...options(["single", "Einflügelig"], ["double", "Zweiflügelig"], ["sliding", "Schiebetür"]),
     }),
     parameter("slidingKind", "Laufart", "leaf", "choice", {
-      ...options(["surface", "Vor der Wand"]),
+      ...options(["surface", "Vor der Wand"], ["pocket", "In die Wand"]),
       ...sliding,
     }),
     parameter("slideTo", "Schieberichtung", "swing", "choice", {

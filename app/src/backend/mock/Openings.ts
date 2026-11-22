@@ -751,8 +751,16 @@ function alongWall(opening: SceneOpening): [number, number] {
  * The directions in which `opening` reaches beyond `wall`, like the kernel derives them (ADR
  * 0018): in the order top, bottom, start, end; empty for one that lies whole in it.
  */
-function protrusions(opening: SceneOpening, wall: SceneWall): Protrusion[] {
-  const [from, to] = alongWall(opening);
+function protrusions(
+  opening: SceneOpening,
+  wall: SceneWall,
+  pocket?: [number, number],
+): Protrusion[] {
+  // The pocket of a pocket door reaches beyond the wall like the door (#443).
+  const [from, to] =
+    pocket === undefined
+      ? alongWall(opening)
+      : [Math.min(alongWall(opening)[0], pocket[0]), Math.max(alongWall(opening)[1], pocket[1])];
   const beyond: [boolean, Protrusion][] = [
     [opening.top > wall.height + FIT_TOLERANCE, "top"],
     [opening.bottom < -FIT_TOLERANCE, "bottom"],
@@ -850,9 +858,13 @@ export function overlapErrors(
  * `scene` of the open project in `state` with each opening where its wall puts it now, like
  * the kernel derives it after every change: its ends from the axis of the wall, and the
  * directions in which it reaches beyond it (`protrudes`, ADR 0018), left out while it lies
- * whole in it. An opening without its wall stays as it is.
+ * whole in it, with the pocket of a pocket door where `pocketOf` gives it (#443). An opening
+ * without its wall stays as it is.
  */
-export function withOpenings(scene: StoreyScene): StoreyScene {
+export function withOpenings(
+  scene: StoreyScene,
+  pocketOf: (opening: SceneOpening) => [number, number] | undefined = () => undefined,
+): StoreyScene {
   if (scene.openings === undefined || scene.openings === null) {
     return scene;
   }
@@ -864,7 +876,7 @@ export function withOpenings(scene: StoreyScene): StoreyScene {
         return opening;
       }
       const { protrudes: _, ...rest } = opening;
-      const directions = protrusions(opening, wall);
+      const directions = protrusions(opening, wall, pocketOf(opening));
       return {
         ...rest,
         ends: openingEnds(wall, opening.centerDistance, opening.width),

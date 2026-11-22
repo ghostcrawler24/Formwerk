@@ -4,11 +4,13 @@
 //! of rotation after DIN computed from them, their bounds checked here; #336: one or two
 //! leaves, the kind of the leaf with its glazed cutout, undercut, handle, block or wraparound
 //! frame, swing symbol), the panels of a panelled leaf (`panels.rs`, #444), the sliding door
-//! in front of the wall with its warning `slideBeyondWall` (`sliding.rs`, #442) and „Tür
-//! anlegen“ (`door_creation.rs`).
+//! in front of the wall with its warning `slideBeyondWall` (`sliding.rs`, #442), the sliding
+//! door into the wall with its pocket and the errors `pocketOverlap` and `wallTooThinForPocket`
+//! (`pocket.rs`, #443) and „Tür anlegen“ (`door_creation.rs`).
 
 pub(crate) mod fields;
 mod panels;
+pub(crate) mod pocket;
 pub(in crate::component) mod sliding;
 
 use std::collections::BTreeMap;
@@ -56,8 +58,10 @@ impl ComponentModule for Door {
             "Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.",
             "Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.",
             "Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double), oder eine Schiebetür (doorKind sliding, siehe unten); bei der Drehflügeltür ist die Bandseite (hingeSide) die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.",
-            "Die Schiebetür (doorKind sliding) hat ein Blatt, das vor der Wand läuft (slidingKind surface): auf der Wandseite swingSide, ohne die Wand zu berühren, in die Richtung slideTo (left zum Anfang der Wandachse, right zu ihrem Ende) und mit der Überdeckung overlap (ab 0, Standard 0,05 m) des Blatts über beide Ränder der Öffnung; Blattarten, Zarge, Bodenluft und Griff wie bei der Drehflügeltür. Bandseite (hingeSide), Drehrichtung nach DIN (handing), Aufschlag-Symbol (swingSymbol) und Öffnungswinkel gelten nicht, slidingKind, slideTo und overlap nur bei der Schiebetür.",
+            "Die Schiebetür (doorKind sliding) hat ein Blatt, das vor der Wand läuft (slidingKind surface, siehe unten für pocket): auf der Wandseite swingSide, ohne die Wand zu berühren, in die Richtung slideTo (left zum Anfang der Wandachse, right zu ihrem Ende) und mit der Überdeckung overlap (ab 0, Standard 0,05 m) des Blatts über beide Ränder der Öffnung; Blattarten, Zarge, Bodenluft und Griff wie bei der Drehflügeltür. Bandseite (hingeSide), Drehrichtung nach DIN (handing), Aufschlag-Symbol (swingSymbol) und Öffnungswinkel gelten nicht, slidingKind, slideTo und overlap nur bei der Schiebetür.",
             "Läuft das Blatt einer Schiebetür aus seiner geschlossenen Lage in die Richtung slideTo über das Ende der Wand hinaus, ist das nur eine Warnung (Code slideBeyondWall), keine Sperre; das lichte Maß rechnet wie bei der Drehflügeltür, der Hinweis narrowDoor gilt.",
+            "Die Schiebetür, die in die Wand läuft (slidingKind pocket), hat eine Wandtasche: einen Hohlraum in der Mitte der Wand neben der Öffnung auf der Seite slideTo, so hoch wie die Öffnung, so lang wie das Blatt (Öffnungsbreite plus overlap; das geschlossene Blatt schließt an der anderen Kante der Öffnung und steckt um overlap in der Tasche) und so dick wie das Blatt plus pocketClearance der Projekt-Einstellungen (Standard 0,01 m) auf jeder Seite. Die Tasche gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus (protrudes, keine Warnung slideBeyondWall), und In Wand einpassen holt auch die Tasche ganz in die Wand.",
+            "Überschneidet die Wandtasche eine andere Öffnung derselben Wand oder deren Tasche (Fehler, Code pocketOverlap) oder ist die Wand nicht dicker als die Tasche (Fehler, Code wallTooThinForPocket), ist die Änderung blockiert.",
             "Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.",
             "Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.",
             "Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts), ist ganz aus Glas (allGlass) oder hat Kassetten (panelled); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.",
@@ -184,6 +188,7 @@ impl ComponentModule for Door {
                 .into_iter()
                 .map(|message| error(format!("door {id} {message}"))),
         );
+        diagnostics.extend(pocket::errors(snapshot, record, &resolved));
         // A door that is no valid Subblock of a wall gets the hint only once that is mended.
         if !diagnostics
             .iter()

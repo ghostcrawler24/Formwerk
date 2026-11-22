@@ -540,6 +540,7 @@ fn the_lines_draw_the_same_as_the_outlines_of_the_cut_areas() {
         exterior_side: None,
         reveal: Default::default(),
         outline: None,
+        pocket: None,
     };
     assert_draws_like_the_cut_areas(&WallBody {
         openings: vec![window([[1.0, 0.0], [2.2, 0.0]])],
@@ -571,6 +572,7 @@ fn a_splayed_reveal_bends_in_contour_and_a_rebate_shows_its_step_on_the_boundary
                 ..Reveal::default()
             },
             outline: None,
+            pocket: None,
         }],
         ..layered(
             "wall-a",
@@ -622,6 +624,7 @@ fn the_strip_of_a_wrapped_layer_on_a_splayed_reveal_is_contour() {
                 ..Reveal::default()
             },
             outline: None,
+            pocket: None,
         }],
         ..layered(
             "wall-a",
@@ -679,6 +682,7 @@ fn a_window_the_plane_passes_through_ends_the_layers_at_its_reveals_in_contour()
             exterior_side: None,
             reveal: Default::default(),
             outline: None,
+            pocket: None,
         }],
         ..layered("wall-a", [0.0, 0.0], [4.0, 0.0], &[(0.24, 100)])
     };

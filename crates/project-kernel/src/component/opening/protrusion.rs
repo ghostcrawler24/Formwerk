@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::Coverage;
 use crate::ProjectSnapshot;
+use crate::component::door::pocket;
 use crate::numerical_interpretation::{resolved_wall_height, wall_axis_length};
 use crate::representation::object_host_reference;
 
@@ -88,8 +89,8 @@ impl HostArea {
 }
 
 /// The directions in which the opening `json` reaches beyond its host wall, in the order top,
-/// bottom, start, end; empty for one that lies whole in it and for one whose wall or rough
-/// opening is unreadable.
+/// bottom, start, end, with those of the pocket of a pocket door (#443); empty for one that lies
+/// whole in it and for one whose wall or rough opening is unreadable.
 pub(crate) fn protrudes(snapshot: &ProjectSnapshot, json: &Value) -> Vec<Protrusion> {
     let host_json = object_host_reference(json)
         .and_then(|host| snapshot.first_object(host))
@@ -98,7 +99,15 @@ pub(crate) fn protrudes(snapshot: &ProjectSnapshot, json: &Value) -> Vec<Protrus
     host_json
         .and_then(|host_json| {
             let area = HostArea::of(snapshot, host_json)?;
-            Some(area.protrusions(&Coverage::of(snapshot, host_json, json)?))
+            let coverage = Coverage::of(snapshot, host_json, json)?;
+            let mut directions = area.protrusions(&coverage);
+            // The pocket of a pocket door reaches beyond the wall like the door (#443).
+            if let Some(pocket) = pocket::coverage(snapshot, json, &coverage) {
+                directions.extend(area.protrusions(&pocket));
+                directions.sort();
+                directions.dedup();
+            }
+            Some(directions)
         })
         .unwrap_or_default()
 }

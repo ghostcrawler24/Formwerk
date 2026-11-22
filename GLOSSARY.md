@@ -174,6 +174,10 @@ Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`o
 Tür (`doorKind` `sliding`) mit einem Blatt, das nicht aufschlägt, sondern läuft: vor der Wand auf der Wandseite `swingSide` (`slidingKind` `surface`), in die Richtung `slideTo` (zum Anfang oder Ende der Wandachse), mit der Überdeckung `overlap` an den Rändern der Öffnung. Bandseite, Drehrichtung nach DIN und Aufschlag-Symbol hat sie nicht. Läuft das Blatt über das Wandende, ist das eine Warnung (`slideBeyondWall`).
 _Avoid_: Schiebefenster (anderes Bauteil), Schiebetor
 
+**Wall Pocket (Wandtasche)**:
+Hohlraum in der Mitte einer Wand neben der Öffnung einer Schiebetür, die in die Wand läuft (`slidingKind` `pocket`): so hoch wie die Öffnung, so lang wie das Blatt und so dick wie das Blatt plus das Spiel `pocketClearance` der Projekt-Einstellungen auf jeder Seite. Sie gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus. Überschneidet sie eine andere Öffnung oder deren Tasche (`pocketOverlap`) oder ist die Wand nicht dicker als sie (`wallTooThinForPocket`), ist das ein Fehler.
+_Avoid_: Schiebetürkasten, Laufkasten
+
 **Line Type (Linientyp)**:
 CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.
 _Avoid_: Linienart, Line Style

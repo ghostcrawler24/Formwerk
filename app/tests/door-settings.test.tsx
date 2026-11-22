@@ -182,3 +182,20 @@ test("the kind of door Schiebetür shows its direction, its overlap and its kind
   expect(value("doorKind")).toBe("sliding");
   expect(value("slideTo")).toBe("right");
 });
+
+test("a sliding door runs into the wall with the kind of running In die Wand (#443)", async () => {
+  const backend = musterhausBackend();
+  const dialog = await doorSettings(backend);
+
+  choose(dialog, "Art der Tür", "sliding");
+  const kind = within(dialog).getByRole("combobox", { name: "Laufart" });
+  expect(within(kind).getByRole("option", { name: "In die Wand" })).toBeInTheDocument();
+  choose(dialog, "Laufart", "pocket");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const values = await backend.objectParameters(["door-001"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+  expect(value("slidingKind")).toBe("pocket");
+});

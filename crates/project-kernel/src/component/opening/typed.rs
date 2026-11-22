@@ -23,7 +23,7 @@ use super::slab_below::slab_below_derivation_input;
 use super::types::{resolved, type_derivation_input};
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::door::fields as door_fields;
-use crate::component::door::sliding;
+use crate::component::door::{pocket, sliding};
 use crate::component::wall::wall_faces;
 use crate::component::window::fields::{
     FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, division_bars, division_grid, frame_size, is_divided,
@@ -34,7 +34,9 @@ use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_attribute, met_derivation_input,
     wall_layers,
 };
-use crate::numerical_interpretation::{round_coordinate, wall_axis, wall_axis_arc};
+use crate::numerical_interpretation::{
+    round_coordinate, wall_axis, wall_axis_arc, wall_axis_length,
+};
 use crate::object_parameters::ParameterValue;
 use crate::representation::{Object3d, ProjectSnapshot, object_host_reference, string_field};
 
@@ -194,6 +196,12 @@ fn parameters_in_wall(
     if let Some(door) = wraparound {
         door.frame.depth = round_coordinate((wall_faces[0] - wall_faces[1]).abs());
     }
+    // The pocket of a pocket door lies in its wall (#443).
+    if let Some(sliding) = door.as_mut().and_then(|door| door.sliding.as_mut()) {
+        sliding.pocket = pocket::of(snapshot, host_json, json).map(|(along, across)| {
+            WallPocket::new(along, across, center_distance - width / 2.0, host_json)
+        });
+    }
     let depth = window
         .as_ref()
         .and_then(|window| window.frame.as_ref())
@@ -252,12 +260,13 @@ fn parameters_in_wall(
             object.id(),
             DerivedOutputKind::OpeningParameters,
             &format!(
-                "{}{}{}{}{}",
+                "{}{}{}{}{}{}",
                 record.text(),
                 type_derivation_input(snapshot, own),
                 met_derivation_input(snapshot, &[host_id.to_string()]),
                 materials_derivation_input(snapshot, &materials),
                 slab_below_derivation_input(snapshot, host_json, json),
+                pocket::derivation_input(snapshot, json),
             ),
         ),
         reveal: OpeningReveal::of(json),
@@ -540,10 +549,11 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
                 format!(
                     "
 # hosts {}
-{}{}{slab}",
+{}{}{slab}{}",
                     object.id(),
                     record.text(),
-                    type_derivation_input(snapshot, json)
+                    type_derivation_input(snapshot, json),
+                    pocket::derivation_input(snapshot, json),
                 )
             })
         })
@@ -1048,6 +1058,9 @@ pub enum SlidingKind {
     /// Vor der Wand: the leaf runs on the face of the wall on the swing side of the door, in
     /// front of the opening, and does not touch the wall.
     Surface,
+    /// In die Wand (#443): the leaf runs into a pocket inside the wall beside the opening
+    /// ([`Sliding::pocket`]).
+    Pocket,
 }
 
 /// The slide of a sliding door (`parameters.slidingKind`, `slideTo`, `overlap`).
@@ -1056,6 +1069,20 @@ pub struct Sliding {
     kind: SlidingKind,
     slide_to: WallSide,
     overlap: f64,
+    pocket: Option<WallPocket>,
+}
+
+/// The wall pocket (Wandtasche, #443) of a pocket door: a cavity inside its wall beside the
+/// opening on the side its leaf runs to, as high as the opening, as long as the leaf (the
+/// opening and the overlap) and as thick as the leaf and the clearance of the Project Settings
+/// on either side, round the middle of the wall. Positions along run along the chord of the
+/// opening from its end nearer the start of the axis of the wall (metres), across like
+/// [`OpeningParameters::wall_faces`] towards the left of the axis.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WallPocket {
+    along: [f64; 2],
+    along_in_wall: Option<[f64; 2]>,
+    across: [f64; 2],
 }
 
 /// What a leaf is made of (`parameters.leaf.kind`).
@@ -1211,9 +1238,14 @@ impl DoorParts {
                 material: frame_material,
             },
             sliding: (text(door_fields::DOOR_KIND) == door_fields::SLIDING).then(|| Sliding {
-                kind: SlidingKind::Surface,
+                kind: match text(door_fields::SLIDING_KIND).as_str() {
+                    door_fields::POCKET => SlidingKind::Pocket,
+                    _ => SlidingKind::Surface,
+                },
                 slide_to: side(door_fields::SLIDE_TO),
                 overlap: length(door_fields::OVERLAP),
+                // Set with the wall (`opening_parameters_of`).
+                pocket: None,
             }),
             swing_symbol: SwingSymbol {
                 angle: length("swingSymbol.angle"),
@@ -1321,10 +1353,56 @@ impl Sliding {
     }
 
     /// How far the leaf runs from the closed position to the open one for a rough opening
-    /// `opening_width` wide (metres, rounded to 1e-9 m): its width, the opening and the
-    /// overlap, so that it leaves the opening free.
+    /// `opening_width` wide (metres, rounded to 1e-9 m): in front of the wall the opening and
+    /// the overlap, so that it leaves the opening free; into the wall the opening, from the
+    /// far edge of the opening into its pocket (#443).
     pub fn travel(&self, opening_width: f64) -> f64 {
-        sliding::travel(opening_width, self.overlap)
+        match self.kind {
+            SlidingKind::Surface => sliding::travel(opening_width, self.overlap),
+            SlidingKind::Pocket => round_coordinate(opening_width),
+        }
+    }
+
+    /// The pocket in the wall of a door that runs into it; `None` for one in front of the
+    /// wall and for one whose wall has no readable faces (#443).
+    pub fn pocket(&self) -> Option<&WallPocket> {
+        self.pocket.as_ref()
+    }
+}
+
+impl WallPocket {
+    /// The pocket from and to `along` the axis of the wall `host_json` (metres from its start)
+    /// and from and to `across`, for an opening whose end nearer the start lies `from` along
+    /// the axis.
+    fn new(along: [f64; 2], across: [f64; 2], from: f64, host_json: &Value) -> Self {
+        let relative = |[start, end]: [f64; 2]| [start - from, end - from].map(round_coordinate);
+        let along_in_wall = wall_axis_length(host_json).and_then(|length| {
+            let [start, end] = [along[0].max(0.0), along[1].min(length)];
+            (end - start > 1e-9).then(|| relative([start, end]))
+        });
+        Self {
+            along: relative(along),
+            along_in_wall,
+            across,
+        }
+    }
+
+    /// From and to where the pocket lies along the chord of the opening, from its end nearer
+    /// the start of the axis (metres): past its other end, or before this one.
+    pub fn along(&self) -> [f64; 2] {
+        self.along
+    }
+
+    /// The part of [`Self::along`] within the length of the wall, where the pocket is a cavity
+    /// in it; `None` for a pocket wholly beyond the wall (ADR 0018).
+    pub fn along_in_wall(&self) -> Option<[f64; 2]> {
+        self.along_in_wall
+    }
+
+    /// Its faces across the axis towards its left (metres), the one nearer the right face of
+    /// the wall first.
+    pub fn across(&self) -> [f64; 2] {
+        self.across
     }
 }
 

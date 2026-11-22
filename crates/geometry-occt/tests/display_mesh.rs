@@ -12,9 +12,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, Placement, Plane,
-    Profile, Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody,
-    contract, slab_meshes, wall_meshes,
+    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, OpeningPocket,
+    Placement, Plane, Profile, Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody,
+    WallOpening, WindowBody, contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
@@ -948,6 +948,7 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
             exterior_side: Some(WallSide::Left),
             reveal: Reveal::default(),
             outline: None,
+            pocket: None,
         }],
         ..second_wall("wall-window")
     };
@@ -991,6 +992,7 @@ fn a_window_that_reaches_beyond_its_wall_cuts_only_the_part_in_the_wall() {
             exterior_side: Some(WallSide::Left),
             reveal: Reveal::default(),
             outline: None,
+            pocket: None,
         }],
         ..second_wall("wall-window")
     };
@@ -1133,6 +1135,7 @@ fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {
         exterior_side: Some(side),
         reveal,
         outline: None,
+        pocket: None,
     }
 }
 
@@ -1420,6 +1423,7 @@ fn a_door_cuts_its_rough_opening_from_the_bottom_of_every_layer() {
             exterior_side: None,
             reveal: Reveal::default(),
             outline: None,
+            pocket: None,
         }],
         ..second_wall("wall-door")
     };
@@ -1439,6 +1443,90 @@ fn a_door_cuts_its_rough_opening_from_the_bottom_of_every_layer() {
             "volume {volume} should be the layer's without the door, {expected}"
         );
     }
+}
+
+/// A door of 0.9 × 2.1 m on the floor of a wall of 0.1 + 0.14 m like [`second_wall`], from
+/// `from` along it, with a pocket (#443) from and to `along` the chord from the end of the
+/// door nearer the start and from and to `across` the axis.
+fn wall_with_pocket(from: f64, along: [f64; 2], across: [f64; 2]) -> WallBody {
+    WallBody {
+        layer_thicknesses: vec![0.1, 0.14],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+        openings: vec![WallOpening {
+            entity_id: "door-001".to_string(),
+            ends: [[from, 3.0], [from + 0.9, 3.0]],
+            bottom: 0.0,
+            top: 2.1,
+            exterior_side: None,
+            reveal: Reveal::default(),
+            outline: None,
+            pocket: Some(OpeningPocket {
+                along,
+                along_in_wall: Some(along),
+                across,
+            }),
+        }],
+        ..second_wall("wall-pocket")
+    }
+}
+
+#[test]
+fn a_wall_with_a_pocket_is_one_closed_body_per_layer_less_the_hole_and_the_pocket() {
+    // #443: the door from 1.55 to 2.45 m, its pocket 6 cm thick round the axis from 2.45 to
+    // 3.4 m and as high as the door: 1 cm of it lies in the left layer (0.02 to 0.12 m across
+    // the axis), 5 cm in the right one; the pocket opens into the hole of the door.
+    let wall = wall_with_pocket(1.55, [0.9, 1.85], [-0.03, 0.03]);
+
+    let meshes = layer_volumes(&wall);
+
+    assert_eq!(meshes.len(), 2, "one mesh per layer");
+    for ((mesh, volume), [thickness, in_pocket]) in meshes.iter().zip([[0.1, 0.01], [0.14, 0.05]]) {
+        assert_volume(
+            *volume,
+            (4.0 * 2.8 - 0.9 * 2.1) * thickness - 0.95 * 2.1 * in_pocket,
+            "the layer's without the door and the pocket",
+        );
+        assert!(
+            group_names(mesh).contains(&"pocket"),
+            "{:?}",
+            group_names(mesh)
+        );
+    }
+}
+
+#[test]
+fn a_pocket_up_to_the_end_of_its_wall_or_beyond_it_cuts_the_wall_open_there() {
+    // The door from 2.15 to 3.05 m, its pocket from 3.05 m to the end of the wall at 4 m, as
+    // „In Wand einpassen“ leaves it, and one 0.3 m beyond it: both open the end of the wall.
+    for along in [[0.9, 1.85], [0.9, 2.15]] {
+        let wall = wall_with_pocket(2.15, along, [-0.03, 0.03]);
+
+        let meshes = layer_volumes(&wall);
+
+        for ((_, volume), [thickness, in_pocket]) in meshes.iter().zip([[0.1, 0.01], [0.14, 0.05]])
+        {
+            assert_volume(
+                *volume,
+                (4.0 * 2.8 - 0.9 * 2.1) * thickness - 0.95 * 2.1 * in_pocket,
+                "the layer's without the door and the part of the pocket in the wall",
+            );
+        }
+    }
+}
+
+#[test]
+fn a_pocket_without_thickness_is_reported_before_open_cascade() {
+    let wall = wall_with_pocket(1.55, [0.9, 1.85], [0.0, 0.0]);
+
+    assert_eq!(
+        wall.display_meshes(&OpenCascadeEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "wall-pocket".to_string(),
+            defect: SolidDefect::Degenerate,
+        })
+    );
 }
 
 #[test]
@@ -1546,6 +1634,22 @@ fn a_sliding_door_in_front_of_the_wall_is_one_closed_mesh_of_its_leaf_with_cutou
     assert!(
         (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
         "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_pocket_door_is_one_closed_mesh_of_its_leaf_in_the_middle_of_the_wall() {
+    // #443: the leaf 0.95 m long (the opening 0.9 m and 5 cm into the pocket), up to 2.1 m and
+    // 4 cm thick, with the handle near the edge away from the pocket.
+    let mesh =
+        door_mesh(r#""doorKind":"sliding","slidingKind":"pocket","slideTo":"right","handle":true"#);
+
+    assert_eq!(group_names(&mesh), ["leaf", "handle"]);
+    let expected = 0.95 * 2.1 * 0.04 + 2.0 * 0.12 * 0.05 * 0.02;
+    assert_volume(
+        signed_volume(&mesh),
+        expected,
+        "that of the leaf and the handle",
     );
 }
 

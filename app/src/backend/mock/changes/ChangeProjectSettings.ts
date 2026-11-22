@@ -35,7 +35,9 @@ export function changeProjectSettings(settings: ParameterSetting[]): MockChange 
           ? [settingsError("settings.minimumSlope must be a number of at least 0")]
           : key === "minimumDoorClearWidth" && !atLeastZero(value)
             ? [settingsError("settings.minimumDoorClearWidth must be a number of at least 0")]
-            : [],
+            : key === "pocketClearance" && !atLeastZero(value)
+              ? [settingsError("settings.pocketClearance must be a number of at least 0")]
+              : [],
     );
     if (errors.length > 0) {
       return blockedBy(errors);

@@ -42,6 +42,7 @@ mod slab_joint;
 mod solid;
 mod wall_body;
 mod wall_opening;
+mod wall_pocket;
 mod window_body;
 
 pub use door_body::{DoorBody, SlidingLeaf};
@@ -50,6 +51,7 @@ pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Placement, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 pub use wall_opening::{Reveal, WallOpening};
+pub use wall_pocket::OpeningPocket;
 pub use window_body::{CornerBody, DivisionBody, FieldBody, SillBody, WindowBody};
 
 /// Height of the floor plan's cut plane above the elevation of its Storey (metres); fixed

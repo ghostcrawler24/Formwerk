@@ -182,7 +182,13 @@ export function slideBeyondWallHints(state: MockProjectState): ProjectDiagnostic
     openingsOf(scene).flatMap((opening) => {
       const values = openingParameters(state, opening.entityId);
       const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
-      if (opening.kind !== "door" || values?.doorKind !== "sliding" || wall === undefined) {
+      // The leaf of a pocket door runs into its pocket (#443).
+      if (
+        opening.kind !== "door" ||
+        values?.doorKind !== "sliding" ||
+        values.slidingKind === "pocket" ||
+        wall === undefined
+      ) {
         return [];
       }
       const overlap = Number(values.overlap ?? 0);

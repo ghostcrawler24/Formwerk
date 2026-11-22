@@ -8,7 +8,8 @@
 //! handle, and the swing arc dashed or left out. #444 sinks the panels of a panelled leaf
 //! into either face. #442 adds the sliding door in front of the wall (`door_body/sliding.rs`):
 //! its closed leaf stands beside the wall without a frame, and its plan shows the leaf where
-//! it runs to.
+//! it runs to; #443 the sliding door into the wall, whose leaf stands in its pocket and whose
+//! plan shows the pocket.
 
 mod sliding;
 
@@ -16,8 +17,8 @@ use project_kernel::{LeafKind, OpeningParameters, SwingArc, WallSide};
 
 use crate::contract::CHORD_TOLERANCE;
 use crate::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Profile,
-    Segment, Solid,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, OpeningPocket, PlanLine, PlanLineKind,
+    Profile, Segment, Solid,
 };
 
 /// The thickness of the glass in a glazed cutout, in the middle of the leaf (metres); at most
@@ -109,6 +110,10 @@ pub struct SlidingLeaf {
     pub overlap: f64,
     /// How far it runs from its closed position to its open one (metres).
     pub travel: f64,
+    /// The pocket in the wall the leaf runs into (#443): then the leaf stands in the middle of
+    /// the pocket, closes against the far edge of the opening and stays by its overlap in the
+    /// pocket. `None` for a leaf in front of the wall.
+    pub pocket: Option<OpeningPocket>,
 }
 
 impl From<&OpeningParameters> for DoorBody {
@@ -150,6 +155,7 @@ impl From<&OpeningParameters> for DoorBody {
                     slide_to: sliding.slide_to(),
                     overlap: sliding.overlap(),
                     travel: sliding.travel(opening.width()),
+                    pocket: sliding.pocket().map(OpeningPocket::from),
                 }),
         }
     }

@@ -1,6 +1,7 @@
 //! The Project Settings (Projekt-Einstellungen) in `project.json`: the project name `name`
 //! and the object `settings` with `units`, `projectInfo`, `referenceElevation` and
-//! `minimumSlope` (#314, the least slope of a flat roof in per cent), and
+//! `minimumSlope` (#314, the least slope of a flat roof in per cent), `minimumDoorClearWidth`
+//! (#347) and `pocketClearance` (#443, the clearance of a wall pocket), and
 //! „Projekt-Einstellungen ändern“ (`ChangeProjectSettings`).
 //!
 //! Missing fields take the defaults (m, m², m³ with 2 decimals, degrees with 1, reference
@@ -44,6 +45,10 @@ pub struct ProjectSettings {
     /// `settings.minimumDoorClearWidth` (#347): the least clear width of a door in metres
     /// below which validation gives the hint „schmale Tür“; 0.80 by default.
     pub minimum_door_clear_width: f64,
+    /// `settings.pocketClearance` (#443): the clearance of a wall pocket on either side of the
+    /// leaf of a pocket door in metres, by which the pocket is thicker than the leaf; 0.01 by
+    /// default.
+    pub pocket_clearance: f64,
 }
 
 /// The default of `settings.minimumSlope`, in per cent.
@@ -51,6 +56,9 @@ const MINIMUM_SLOPE: f64 = 1.5;
 
 /// The default of `settings.minimumDoorClearWidth`, in metres.
 const MINIMUM_DOOR_CLEAR_WIDTH: f64 = 0.8;
+
+/// The default of `settings.pocketClearance`, in metres.
+const POCKET_CLEARANCE: f64 = 0.01;
 
 /// `settings.units`: the units lengths, areas, volumes and angles are entered and shown
 /// in, each with its decimals. Stored is always m, m², m³ and degrees.
@@ -253,6 +261,18 @@ fn project_settings_definitions() -> Vec<ParameterDefinition> {
                 ParameterKind::Length,
             )
         },
+        ParameterDefinition {
+            min: Some(ParameterBound {
+                value: 0.0,
+                inclusive: true,
+            }),
+            ..parameter(
+                "pocketClearance",
+                "Spiel Wandtasche je Seite",
+                ParameterGroup::General,
+                ParameterKind::Length,
+            )
+        },
     ]
 }
 
@@ -293,6 +313,7 @@ impl ProjectSettings {
                 "minimumDoorClearWidth",
                 number(self.minimum_door_clear_width),
             ),
+            ("pocketClearance", number(self.pocket_clearance)),
         ]
         .into_iter()
         .map(|(key, value)| ParameterSetting {
@@ -364,6 +385,10 @@ pub fn project_settings(snapshot: &ProjectSnapshot) -> ProjectSettings {
         minimum_door_clear_width: match read("minimumDoorClearWidth") {
             Some(ParameterValue::Number(number)) if number >= 0.0 && number.is_finite() => number,
             _ => MINIMUM_DOOR_CLEAR_WIDTH,
+        },
+        pocket_clearance: match read("pocketClearance") {
+            Some(ParameterValue::Number(number)) if number >= 0.0 && number.is_finite() => number,
+            _ => POCKET_CLEARANCE,
         },
     }
 }
@@ -477,6 +502,14 @@ pub(crate) fn validate_project_settings(
             .is_some_and(|number| number >= 0.0 && number.is_finite())
     }) {
         error("settings.minimumDoorClearWidth must be a number of at least 0".to_string());
+    }
+
+    if settings.get("pocketClearance").is_some_and(|value| {
+        !value
+            .as_f64()
+            .is_some_and(|number| number >= 0.0 && number.is_finite())
+    }) {
+        error("settings.pocketClearance must be a number of at least 0".to_string());
     }
 }
 

@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use super::door::pocket;
 use super::placement::CoordinateFrame;
 use super::shape::{
     aabb_from_points, normalized_vector, offset_point, plan_point, round_length, round_quantity,
@@ -241,13 +242,15 @@ pub(super) fn validate(
         along: [center_distance - width / 2.0, center_distance + width / 2.0],
         up: [offset, offset + height],
     };
-    // An opening without a size greater than zero has an error of its own.
+    // An opening without a size greater than zero has an error of its own. A pocket door
+    // touches its wall also with its pocket alone (#443).
     let sized = width > 0.0 && height > 0.0;
+    let pocket = pocket::coverage(snapshot, json, &coverage);
+    let touches = |area: protrusion::HostArea| {
+        area.touches(&coverage) || pocket.as_ref().is_some_and(|pocket| area.touches(pocket))
+    };
     // A corner window touches as a whole, by either leg (#440).
-    if sized
-        && area.is_some_and(|area| !area.touches(&coverage))
-        && !corner::leg_touches(snapshot, json)
-    {
+    if sized && area.is_some_and(|area| !touches(area)) && !corner::leg_touches(snapshot, json) {
         diagnostics.push(
             error(format!(
                 "{object_type} opening {id} does not touch its host wall {host_ref}"
@@ -260,16 +263,21 @@ pub(super) fn validate(
 }
 
 /// The area an opening covers in the unrolled side of its wall: from and to along the axis,
-/// from and to above the floor of the wall (metres).
-struct Coverage {
-    along: [f64; 2],
-    up: [f64; 2],
+/// from and to above the floor of the wall (metres). A part of it, e.g. the pocket of a pocket
+/// door (`door/pocket.rs`, #443), covers an area of its own.
+pub(in crate::component) struct Coverage {
+    pub(in crate::component) along: [f64; 2],
+    pub(in crate::component) up: [f64; 2],
 }
 
 impl Coverage {
     /// What the opening `json` covers; `None` if a field is missing or its size is not
     /// greater than zero (a Validation Error of its own).
-    fn of(snapshot: &ProjectSnapshot, host_json: &Value, json: &Value) -> Option<Self> {
+    pub(in crate::component) fn of(
+        snapshot: &ProjectSnapshot,
+        host_json: &Value,
+        json: &Value,
+    ) -> Option<Self> {
         let OpeningPlacement {
             center_distance,
             width,
@@ -283,7 +291,7 @@ impl Coverage {
         })
     }
 
-    fn overlaps(&self, other: &Self) -> bool {
+    pub(in crate::component) fn overlaps(&self, other: &Self) -> bool {
         let overlap = |a: [f64; 2], b: [f64; 2]| {
             a[0] < b[1] - OVERLAP_TOLERANCE && b[0] < a[1] - OVERLAP_TOLERANCE
         };

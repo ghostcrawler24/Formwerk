@@ -111,7 +111,7 @@ pub use component::opening::shape::{OpeningShape, OutlineKind, ShapeOutline};
 pub use component::opening::typed::{
     DivisionBar, DivisionField, DoorFrame, DoorFrameKind, DoorKind, DoorLeaf, DoorParts,
     FieldHinge, FieldOperation, LeafCutout, LeafKind, LeafPanels, OpeningKind, OpeningParameters,
-    Sliding, SlidingKind, SwingArc, SwingSymbol, WallSide, WindowDivision, WindowFrame,
+    Sliding, SlidingKind, SwingArc, SwingSymbol, WallPocket, WallSide, WindowDivision, WindowFrame,
     WindowGlazing, WindowParts, WindowSill, derive_opening_parameters,
 };
 pub use component::opening::types::{ValueOrigin, parameter_origins};

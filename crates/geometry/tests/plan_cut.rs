@@ -143,6 +143,7 @@ fn window(bottom: f64, top: f64) -> WallOpening {
         exterior_side: None,
         reveal: Default::default(),
         outline: None,
+        pocket: None,
     }
 }
 

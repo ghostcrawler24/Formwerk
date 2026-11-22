@@ -53,6 +53,7 @@ import { noteRecordPath, notes } from "./Notes";
 import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { detachedErrors } from "./Openings";
+import { pocketErrors } from "./Pockets";
 import {
   NO_REMOTE,
   noUpstream,
@@ -1265,7 +1266,9 @@ export class MockProject {
         // An opening that does not touch its wall is a Validation Error (ADR 0018), which
         // blocks the change like any other. The changes that mend it only refuse a new one.
         const known = new Set(detachedErrors(before).map(errorKey));
-        const detached = detachedErrors(outcome.state).filter(
+        // The errors of the pockets of pocket doors (#443) block every change after which
+        // they are.
+        const detached = [...detachedErrors(outcome.state), ...pocketErrors(outcome.state)].filter(
           (error) => !MENDING_STEPS.has(stepName) || !known.has(errorKey(error)),
         );
         if (detached.length > 0) {

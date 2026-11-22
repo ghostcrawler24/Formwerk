@@ -24,6 +24,7 @@ import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { detachedErrors, openingsOf, withOpenings } from "./Openings";
+import { pocketErrors, pocketOf } from "./Pockets";
 import {
   narrowDoorHints,
   slideBeyondWallHints,
@@ -620,7 +621,7 @@ export function derivedState(
       .map((slab) => withAiAccess(withLock(slab, locked), state.lockedForAi)),
     // Each window and door where its wall puts it now, with where it reaches beyond it (#331,
     // ADR 0018).
-    openings: withOpenings(scene)
+    openings: withOpenings(scene, (opening) => pocketOf(state, opening))
       .openings?.filter((opening) => !hidden.has(opening.entityId))
       .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
   }));
@@ -628,7 +629,7 @@ export function derivedState(
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state)],
     scenes: shown
       .map((scene, index) =>
         withMockPlan(

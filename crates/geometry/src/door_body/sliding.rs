@@ -4,6 +4,11 @@
 //! the rough opening and the overlap on either side. It has no frame; the hole in the wall is
 //! the wall's. In the plan the closed leaf is drawn as the cut leaf of a window is, and the
 //! leaf where it has run to dashed, with an arrow from the one to the other.
+//!
+//! The sliding door into the wall (#443) stands with its leaf in the middle of its pocket
+//! (`SlidingLeaf::pocket`), from the far edge of the opening into the pocket by its overlap,
+//! its handle near that edge; its plan shows the lines of the pocket instead of the dashed
+//! leaf.
 
 use project_kernel::{LeafKind, WallSide};
 
@@ -34,19 +39,32 @@ impl DoorBody {
             self.wall_faces[0].min(self.wall_faces[1]),
             self.wall_faces[0].max(self.wall_faces[1]),
         ];
-        let across = match self.swing_side {
-            WallSide::Left => [high + STANDOFF, high + STANDOFF + self.leaf_thickness],
-            WallSide::Right => [low - STANDOFF - self.leaf_thickness, low - STANDOFF],
+        let across = match (&sliding.pocket, self.swing_side) {
+            // In the middle of its pocket (#443).
+            (Some(pocket), _) => {
+                let middle = (pocket.across[0] + pocket.across[1]) / 2.0;
+                [
+                    middle - self.leaf_thickness / 2.0,
+                    middle + self.leaf_thickness / 2.0,
+                ]
+            }
+            (None, WallSide::Left) => [high + STANDOFF, high + STANDOFF + self.leaf_thickness],
+            (None, WallSide::Right) => [low - STANDOFF - self.leaf_thickness, low - STANDOFF],
         };
         let up = [bottom + self.undercut, top];
         // The hinge of the other kinds of leaf is the edge away from the way it runs.
-        let leaf = Leaf {
-            along: [-sliding.overlap, length + sliding.overlap],
-            closing: match sliding.slide_to {
-                WallSide::Left => -1.0,
-                WallSide::Right => 1.0,
-            },
+        let closing = match sliding.slide_to {
+            WallSide::Left => -1.0,
+            WallSide::Right => 1.0,
         };
+        // Into the wall it closes against the far edge of the opening and stays by its
+        // overlap in the pocket (#443).
+        let along = match (&sliding.pocket, sliding.slide_to) {
+            (None, _) => [-sliding.overlap, length + sliding.overlap],
+            (Some(_), WallSide::Left) => [-sliding.overlap, length],
+            (Some(_), WallSide::Right) => [0.0, length + sliding.overlap],
+        };
+        let leaf = Leaf { along, closing };
         let cutout = self.cutout.map(|[x, y, width, height]| {
             let along = if leaf.closing > 0.0 {
                 [leaf.along[0] + x, leaf.along[0] + x + width]
@@ -85,15 +103,21 @@ impl DoorBody {
             });
         }
         if self.handle {
-            // At the edge the leaf runs towards, which a hand takes hold of.
-            let edge = if leaf.closing > 0.0 {
+            // At the edge the leaf runs towards, which a hand takes hold of; into the wall at
+            // the edge that closes the opening, the other one being in the pocket (#443).
+            let toward = if sliding.pocket.is_some() {
+                -leaf.closing
+            } else {
+                leaf.closing
+            };
+            let edge = if toward > 0.0 {
                 leaf.along[1]
             } else {
                 leaf.along[0]
             };
             let ends = [
-                edge - leaf.closing * HANDLE_FROM_EDGE,
-                edge - leaf.closing * (HANDLE_FROM_EDGE + HANDLE_LENGTH),
+                edge - toward * HANDLE_FROM_EDGE,
+                edge - toward * (HANDLE_FROM_EDGE + HANDLE_LENGTH),
             ];
             let along = [ends[0].min(ends[1]), ends[0].max(ends[1])];
             let height = bottom + HANDLE_HEIGHT;
@@ -123,7 +147,9 @@ impl DoorBody {
     /// below the plane, nothing above it; then, while the plane passes through the opening,
     /// the symbol (`Symbol`): the leaf where it has run to as dashes of 5 cm with 5 cm
     /// between them along its outline, and an arrow along the middle of the leaf from the
-    /// middle of the closed one to that of the open one, its head of two lines in one.
+    /// middle of the closed one to that of the open one, its head of two lines in one. A leaf
+    /// that runs into the wall shows the lines of its pocket in the wall (`Contour`) instead of
+    /// the dashed leaf (#443).
     pub(super) fn sliding_plan_lines(&self, sliding: &SlidingLeaf, cut_z: f64) -> Vec<PlanLine> {
         let parts = self.sliding_parts(sliding);
         let Some(leaf) = parts
@@ -154,7 +180,14 @@ impl DoorBody {
             WallSide::Right => 1.0,
         };
         let shift = way * sliding.travel;
-        let open = self.closed_outline(leaf, shift);
+        // The lines of the pocket in the wall show where the leaf runs to (#443).
+        let open = match &sliding.pocket {
+            Some(pocket) => {
+                lines.extend(pocket.plan_lines(|along, across| self.point(along, across)));
+                Vec::new()
+            }
+            None => self.closed_outline(leaf, shift),
+        };
         let [dash, gap] = ARC_DASH;
         for edge in open.windows(2) {
             let [from, to] = [edge[0], edge[1]];

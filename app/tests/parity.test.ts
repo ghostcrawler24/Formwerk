@@ -226,6 +226,14 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       "Schichten als eigene Schnittfläche (#302); der Mock zeigt ihn nicht. Schnittflächen und " +
       "Linien vergleicht die Parität nicht, den Umriss der Wand ändert er nicht.",
   },
+  {
+    name: "Taschentür, die ihre Wand nur mit der Tasche berührt",
+    why:
+      "Der Kern zählt die Wandtasche einer Schiebetür in die Wand zur Tür: liegt die Öffnung " +
+      "ganz neben der Wand, berührt die Tür sie mit der Tasche allein, ohne subblockDetached " +
+      "(#443). Der Mock prüft das Berühren nur mit dem Rohbaumaß, weil detachedErrors die " +
+      "Parameter der Tür nicht liest. Kein Golden spielt eine solche Tür.",
+  },
 ];
 
 /** A scene as the Golden Files hold it, for {@link KNOWN_DIFFERENCES}. */

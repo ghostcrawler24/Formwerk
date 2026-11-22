@@ -4539,3 +4539,52 @@ fn schiebetuer() {
         ],
     );
 }
+
+/// `sliding_door` running into its wall (#443).
+fn pocket_door(wall: &str, distance: f64, hinge: &str) -> serde_json::Value {
+    let mut door = sliding_door(wall, distance, hinge, "left");
+    door["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "key": "slidingKind", "value": "pocket" }));
+    door
+}
+
+#[test]
+fn taschenschiebetuer() {
+    let mut thin = wall([0.0, 3.0], [6.0, 3.0]);
+    thin["parameters"][1]["value"] = json!(0.05);
+    check_parity(
+        "taschenschiebetuer",
+        "Schiebetür in die Wand (#443): eine Schiebetür vor der Wand wird zur Taschentür, ihre \
+         Tasche überschneidet nach dem Verschieben ein Fenster (pocketOverlap, blockiert), die \
+         Richtung zum Anfang, die Tasche ragt über den Wandanfang (protrudes, keine Warnung \
+         slideBeyondWall), In Wand einpassen holt sie hinein, eine Taschentür in einer zu dünnen \
+         Wand (wallTooThinForPocket, blockiert), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call("createWall", json!([thin])),
+            call(
+                "createDoor",
+                json!([sliding_door("wall-001", 2.0, "right", "left")]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 4.5, "center", "left")]),
+            ),
+            change_door(json!([{ "key": "slidingKind", "value": "pocket" }])),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "door-001", "centerDistance": 3.0 }]]),
+            ),
+            change_door(json!([{ "key": "slideTo", "value": "left" }])),
+            call(
+                "moveOpenings",
+                json!([[{ "entityId": "door-001", "centerDistance": 0.8 }]]),
+            ),
+            call("fitOpenings", json!([["door-001"]])),
+            call("createDoor", json!([pocket_door("wall-002", 3.0, "right")])),
+            call("undo", json!([])),
+        ],
+    );
+}

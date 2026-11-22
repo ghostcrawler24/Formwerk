@@ -23,6 +23,9 @@ export const MOCK_MINIMUM_SLOPE = 1.5;
 /** The least clear width of a door in metres of a project that names none, as in the core (#347). */
 export const MOCK_MINIMUM_DOOR_CLEAR_WIDTH = 0.8;
 
+/** The clearance of a wall pocket on either side of its leaf in metres of a project that names none, as in the core (#443). */
+export const MOCK_POCKET_CLEARANCE = 0.01;
+
 /**
  * The project info of a project the mock was given: no address, no client, ±0.00 at 0 m, the
  * standard minimum slope of a flat roof.
@@ -33,6 +36,7 @@ export const NO_PROJECT_INFO: MockProjectInfo = {
   referenceElevation: 0,
   minimumSlope: MOCK_MINIMUM_SLOPE,
   minimumDoorClearWidth: MOCK_MINIMUM_DOOR_CLEAR_WIDTH,
+  pocketClearance: MOCK_POCKET_CLEARANCE,
 };
 
 /** The parameter list of the Project Settings, as the kernel describes it. */
@@ -91,6 +95,9 @@ export const MOCK_PROJECT_SETTINGS_PARAMETERS: ParameterDefinition[] = (() => {
       min: { value: 0, inclusive: true },
     }),
     parameter("minimumDoorClearWidth", "Mindestbreite Tür, lichtes Maß", "general", "length", {
+      min: { value: 0, inclusive: true },
+    }),
+    parameter("pocketClearance", "Spiel Wandtasche je Seite", "general", "length", {
       min: { value: 0, inclusive: true },
     }),
   ];
