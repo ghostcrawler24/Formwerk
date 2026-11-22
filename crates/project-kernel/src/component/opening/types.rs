@@ -32,12 +32,14 @@ pub(crate) const TYPE_REF: &str = "typeRef";
 const SIDES: [&str; 3] = [EXTERIOR_SIDE, HINGE_SIDE, SWING_SIDE];
 
 /// The groups of the fields that stay with a window or door: its position (with the
-/// installation position), its size (with the installation gap), its height and its Layer.
-const OWN_GROUPS: [ParameterGroup; 4] = [
+/// installation position), its size (with the installation gap), its height, its Layer and the
+/// corner of a corner window (M5.1).
+const OWN_GROUPS: [ParameterGroup; 5] = [
     ParameterGroup::Placement,
     ParameterGroup::Dimensions,
     ParameterGroup::Height,
     ParameterGroup::Display,
+    ParameterGroup::Corner,
 ];
 
 /// The schema of the fields of the window or door `kind`.

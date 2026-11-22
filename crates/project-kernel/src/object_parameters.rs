@@ -71,6 +71,12 @@ pub enum ParameterGroup {
     DoorFrame,
     /// „Aufschlag“ of a door.
     Swing,
+    /// „Form“ of a window or door: rectangle, arches, round (M5.1); its values are values of
+    /// the type.
+    Shape,
+    /// „Eckfenster“ of a window (M5.1): its corner, which stays with the window and is no
+    /// value of the type.
+    Corner,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.

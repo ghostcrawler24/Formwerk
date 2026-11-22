@@ -48,8 +48,11 @@ export function isNarrowDoorHint(diagnostic: ProjectDiagnostic): boolean {
   return diagnostic.severity === "warning" && diagnostic.code === NARROW_DOOR_CODE;
 }
 
-/** The code of the warning that an opening does not fit its wall, as the kernel gives it (#330). */
-export const OPENING_DOES_NOT_FIT_CODE = "openingDoesNotFit";
+/**
+ * The code of the error that an opening does not touch its wall, as the kernel gives it (ADR
+ * 0018). An opening that only reaches beyond its wall has no row in the panel.
+ */
+export const SUBBLOCK_DETACHED_CODE = "subblockDetached";
 
 /**
  * The panel „Prüfung“: the Validation Errors and Warnings of the project with level, ID of
@@ -61,7 +64,7 @@ export const OPENING_DOES_NOT_FIT_CODE = "openingDoesNotFit";
  *
  * A hint (see {@link isSmallSlopeHint}, {@link isNarrowDoorHint}) has the level „Hinweis“. A
  * click on a row with the ID of a component selects it in the view shown and moves the view
- * to it (#347); a row „passt nicht in die Wand“ (see {@link OPENING_DOES_NOT_FIT_CODE}) has
+ * to it (#347); a row „berührt die Wand nicht“ (see {@link SUBBLOCK_DETACHED_CODE}) has
  * the button „In Wand einpassen“, which sends that change for the opening and gives the
  * answer to `handleChange`.
  */
@@ -116,7 +119,7 @@ export function ValidationPanel({
                 // Without an ID, the Project Record says where.
                 <span className="validation-record">{diagnostic.recordPath}</span>
               ) : null}
-              {diagnostic.entityId !== null && diagnostic.code === OPENING_DOES_NOT_FIT_CODE ? (
+              {diagnostic.entityId !== null && diagnostic.code === SUBBLOCK_DETACHED_CODE ? (
                 <button
                   type="button"
                   className="btn validation-fit"

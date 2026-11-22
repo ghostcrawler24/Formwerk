@@ -1,5 +1,5 @@
 {
-  "about": "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, eines auf das andere (blockiert), eines über das Wandende hinaus (blockiert, ADR 0016), dieselbe Mitte (kein Schritt), Rückgängig.",
+  "about": "„Öffnung verschieben“ (#337): ein Fenster entlang der Wand, zwei Fenster zusammen, eines auf das andere (blockiert), eines ganz über das Wandende hinaus (berührt die Wand nicht mehr, blockiert, ADR 0018), dieselbe Mitte (kein Schritt), Rückgängig.",
   "folder": "oeffnung-verschieben",
   "start": {
     "status": "ok",
@@ -345,8 +345,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -587,8 +586,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -608,8 +606,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -833,8 +830,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -854,8 +850,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1089,8 +1084,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1110,8 +1104,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1338,8 +1331,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1359,8 +1351,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1375,7 +1366,7 @@
         [
           {
             "entityId": "window-002",
-            "centerDistance": 5.8
+            "centerDistance": 7.0
           }
         ]
       ],
@@ -1388,11 +1379,11 @@
               "severity": "error",
               "entityId": "window-002",
               "recordPath": "objects/wall-001/window-002.json",
-              "message": "window opening window-002 extends beyond host wall length 6",
-              "code": "openingDoesNotFit"
+              "message": "window opening window-002 does not touch its host wall wall-001",
+              "code": "subblockDetached"
             }
           ],
-          "message": "Die Öffnung wurde nicht verschoben: window opening window-002 extends beyond host wall length 6.",
+          "message": "Die Öffnung wurde nicht verschoben: window opening window-002 does not touch its host wall wall-001.",
           "entries": [],
           "state": {
             "name": "oeffnung-verschieben",
@@ -1587,8 +1578,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1608,8 +1598,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1828,8 +1817,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1849,8 +1837,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -2072,8 +2059,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -2093,8 +2079,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }

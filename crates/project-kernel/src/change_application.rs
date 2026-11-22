@@ -173,8 +173,8 @@ pub enum ProjectChange {
     /// of the old end go over to the last part, windows and doors go into the part in which
     /// their centre lies. A wall the line does not cross stays. No ID, an ID that is no wall,
     /// a line of two same points and a line that crosses none of the walls are an invalid
-    /// change; an opening that no longer fits into its part is a Validation Error that blocks
-    /// it (ADR 0016).
+    /// change; an opening that no longer touches its part is a Validation Error that blocks
+    /// it, one that reaches beyond it is allowed (ADR 0018).
     SplitObjects {
         entity_ids: Vec<String>,
         line: [[f64; 2]; 2],
@@ -276,40 +276,43 @@ pub enum ProjectChange {
     /// [`crate::NewWindow`]), in one file in the folder of the wall, with a new ID in
     /// [`ChangeOutcome::new_entity_ids`]. A host that is no wall, an unknown key or a value of
     /// the wrong kind is an invalid change; an overlap with another opening of the wall is a
-    /// Validation Error that blocks it, and so is a window reaching beyond the wall (ADR 0016).
+    /// Validation Error that blocks it, and so is a window that does not touch the wall; one
+    /// reaching beyond it is allowed (ADR 0018).
     CreateWindow(crate::NewWindow),
     /// „Öffnung verschieben“ (#337): the windows and doors of the moves get a new centre along
     /// their wall, in one change; only `parameters.opening.centerDistanceAlongHost` of their
     /// files changes. An ID that is no window or door, a centre that is not finite and no move
-    /// at all are an invalid change; a new Validation Error blocks it, an opening that reaches
-    /// beyond its wall or overlaps another opening (ADR 0016). An error the project already
-    /// has does not, so that an opening that does not fit can be moved back into its wall.
+    /// at all are an invalid change; a new Validation Error blocks it, an opening that no
+    /// longer touches its wall or overlaps another opening; one that reaches beyond it is
+    /// allowed (ADR 0018). An error the project already has does not, so that an opening that
+    /// does not touch its wall can be moved back into it.
     MoveOpenings(Vec<OpeningMove>),
     /// „Öffnung multiplizieren“ (#339): `count` copies of a window or door along its wall at
     /// `distance` from each other, each a file of its own with a new ID in the folder of the
     /// wall (in [`ChangeOutcome::new_entity_ids`]); only the centre differs from the original.
     /// An ID that is no window or door, no copy at all and a distance that is not finite are
-    /// an invalid change; a copy that reaches beyond the wall or overlaps another opening is a
-    /// Validation Error that blocks the whole change (ADR 0016).
+    /// an invalid change; a copy that does not touch the wall or overlaps another opening is a
+    /// Validation Error that blocks the whole change, one that reaches beyond it is allowed
+    /// (ADR 0018).
     MultiplyOpening(MultiplyOpening),
     /// „In andere Wand verschieben“ (#338): a window or door goes into another wall and keeps
     /// its ID and values. `references.hostRef` names the new wall, its file goes into the
     /// folder of that wall (the old file is gone) and its centre along the new wall is given.
     /// A wall running the other way swaps the sides, so that the side in the room stays. An ID
     /// that is no window or door, a host that is no wall and a centre that is not finite are an
-    /// invalid change; a new Validation Error blocks it, an opening reaching beyond the new
-    /// wall or overlapping another opening of it (ADR 0016).
+    /// invalid change; a new Validation Error blocks it, an opening not touching the new wall
+    /// or overlapping another opening of it; one reaching beyond it is allowed (ADR 0018).
     RehostOpening(OpeningRehost),
     /// „Tür anlegen“ (#335): a new door in a wall, at the distance of its anchor point along
     /// the axis, with its hinge side and swing side from the quadrant of the second click and
     /// the values of the presets (see [`crate::NewDoor`]), in one file in the folder of the
     /// wall, with a new ID in [`ChangeOutcome::new_entity_ids`]. A host that is no wall, an
     /// unknown key or a value of the wrong kind is an invalid change; an overlap with another
-    /// opening of the wall is a Validation Error that blocks it, and so is a door reaching
-    /// beyond the wall (ADR 0016).
+    /// opening of the wall is a Validation Error that blocks it, and so is a door that does not
+    /// touch the wall; one reaching beyond it is allowed (ADR 0018).
     CreateDoor(crate::NewDoor),
     /// „In Wand einpassen“ (#347): the windows and doors with these IDs that reach beyond their
-    /// wall are brought into it, in one change: the centre is shifted into the wall, and the
+    /// wall (ADR 0018) or no longer touch it are brought into it, in one change: the centre is shifted into the wall, and the
     /// width or the height is shrunk only where the opening is wider or taller than the wall,
     /// the anchor stays. An opening that fits stays as it is. No ID and an ID that is no
     /// window or door are an invalid change; an overlap with another opening afterwards is a

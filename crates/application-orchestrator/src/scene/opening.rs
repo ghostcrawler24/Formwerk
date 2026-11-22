@@ -163,7 +163,13 @@ impl ComponentSource for OpeningSource {
             exterior_side: opening.exterior_side().map(Into::into),
             hinge_side: opening.door().map(|door| door.hinge_side().into()),
             swing_side: opening.door().map(|door| door.swing_side().into()),
-            warning: opening.has_warning(),
+            protrudes: (!opening.protrudes().is_empty()).then(|| {
+                opening
+                    .protrudes()
+                    .iter()
+                    .map(|&direction| direction.into())
+                    .collect()
+            }),
             locked: false,
             ai_access: AiAccess::Free,
             reveal: scene_reveal(opening.reveal()),

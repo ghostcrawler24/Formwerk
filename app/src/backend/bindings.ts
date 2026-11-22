@@ -1271,9 +1271,9 @@ async createSlabFromWalls(wand: SlabFromWalls) : Promise<Result<ChangeResult, Er
  * `right`), with the parameters `window.parameters` of its Main Node, e.g. the
  * Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
  * lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
- * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One reaching beyond the
- * wall or over another opening of it is `blocked` (ADR 0016), nothing is
- * written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
+ * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One not touching the
+ * wall or over another opening of it is `blocked`, one reaching beyond it is allowed
+ * (ADR 0018); nothing is written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
  * there is no open project, the host is no wall, a parameter is unknown or of the wrong
  * kind, or the project folder could not be read or written.
  */
@@ -1289,8 +1289,8 @@ async createWindow(window: NewWindow) : Promise<Result<ChangeResult, ErrorMessag
  * „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
  * walls (`centerDistance`, metres from the start of the axis), in one change; only the
  * centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“. An
- * opening reaching beyond its wall or overlapping another one is `blocked` (ADR 0016),
- * unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
+ * opening no longer touching its wall or overlapping another one is `blocked`, one
+ * reaching beyond it is allowed (ADR 0018), unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
  * verschoben: …“. An ID that is no window or door, a centre that is not finite and no
  * move at all are an error with the kernel's text.
  */
@@ -1307,8 +1307,8 @@ async moveOpenings(moves: OpeningMove[]) : Promise<Result<ChangeResult, ErrorMes
  * `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
  * from the original to the first copy; negative towards the start of the axis). Each copy
  * gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
- * Step „Öffnung multiplizieren“. A copy reaching beyond its wall or overlapping another
- * opening is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
+ * Step „Öffnung multiplizieren“. A copy not touching its wall or overlapping another
+ * opening is `blocked`, one reaching beyond it is allowed (ADR 0018); nothing is written, and `message` reads „Die
  * Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
  * and a distance that is not finite are an error with the kernel's text.
  */
@@ -1325,8 +1325,9 @@ async multiplyOpening(multiplyOpening: MultiplyOpening) : Promise<Result<ChangeR
  * `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
  * axis); it keeps ID and values, its file goes into the folder of the new wall, and a
  * wall running the other way swaps the sides so that outside stays outside. Accepted, it
- * is the Undo Step „Öffnung in andere Wand verschieben“. One reaching beyond the wall or
- * overlapping another opening is `blocked` (ADR 0016), nothing is written,
+ * is the Undo Step „Öffnung in andere Wand verschieben“. One not touching the wall or
+ * overlapping another opening is `blocked`, one reaching beyond it is allowed (ADR 0018);
+ * nothing is written,
  * and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
  * that is no window or door, a host that is no wall and a centre that is not finite are an
  * error with the kernel's text.
@@ -1363,8 +1364,8 @@ async flipOpenings(flip: OpeningFlip) : Promise<Result<ChangeResult, ErrorMessag
  * parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
  * the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
  * `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
- * `objects/<wall>/<door>.json`. One reaching beyond the wall or over another opening of
- * it is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
+ * `objects/<wall>/<door>.json`. One not touching the wall or over another opening of
+ * it is `blocked`, one reaching beyond it is allowed (ADR 0018); nothing is written, and `message` reads „Die
  * Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
  * wall, a parameter is unknown or of the wrong kind, or the project folder could not be
  * read or written.
@@ -4281,9 +4282,10 @@ readOnly?: boolean }
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
  * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
  * window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
- * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“.
+ * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“, and since M5.1 „Form“ and
+ * „Eckfenster“.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing" | "shape" | "corner"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
@@ -4459,6 +4461,11 @@ height: number }
  * decimals. Stored is always m, m², m³ and degrees.
  */
 export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
+/**
+ * A direction in which an opening reaches beyond its wall (ADR 0018): above its top, below
+ * its bottom, before the start or past the end of its axis.
+ */
+export type Protrusion = "top" | "bottom" | "start" | "end"
 /**
  * What a Pull did (#406).
  */
@@ -4824,10 +4831,11 @@ hingeSide?: WallSide | null;
  */
 swingSide?: WallSide | null; 
 /**
- * Whether the kernel's check gives it a Validation Warning or the Validation Error that
- * it reaches beyond its wall (`openingDoesNotFit`, ADR 0016): what the plan marks.
+ * The directions in which its rough opening reaches beyond its wall, in the order top,
+ * bottom, start, end (ADR 0018): a derived value, no Validation Error or Warning, which
+ * the settings dialog notes. Left out (`None`) while it lies whole in its wall.
  */
-warning: boolean; 
+protrudes?: Protrusion[] | null; 
 /**
  * Whether its Layer is locked (#171).
  */

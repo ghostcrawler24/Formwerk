@@ -1,12 +1,13 @@
+import type { SceneOpening } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { doneAtOnce } from "./ChangeAction";
 import type { EditActionContext, EditActionDescription, EditActionInstance } from "./EditActions";
 
 /**
  * The Edit Action „In Wand einpassen“ (#347), done at once, on the body of a selected window
- * or door and in the context menu of an opening; refused for an opening that fits its wall
- * (it carries no warning, see `SceneOpening.warning`). It stands last among the actions of
- * openings (see {@link useFitAction}).
+ * or door and in the context menu of an opening; refused (greyed out) for an opening that lies
+ * whole in its wall (it has no `SceneOpening.protrudes`, ADR 0018). It stands last among the
+ * actions of openings (see {@link useFitAction}).
  */
 export const FIT_ACTION: EditActionDescription = {
   id: "fit",
@@ -17,14 +18,21 @@ export const FIT_ACTION: EditActionDescription = {
   forOpenings: true,
   contextMenu: true,
   refusal: (selection, _walls, place) =>
-    (place?.openings ?? []).some(({ entityId, warning }) => selection.has(entityId) && warning)
+    (place?.openings ?? []).some(
+      (opening) => selection.has(opening.entityId) && protrudes(opening),
+    )
       ? null
       : "Die Öffnung passt in ihre Wand.",
   use: useFitAction,
 };
 
+/** Whether `opening` reaches beyond its wall in any direction (ADR 0018). */
+export function protrudes(opening: Pick<SceneOpening, "protrudes">): boolean {
+  return (opening.protrudes ?? []).length > 0;
+}
+
 /**
- * „In Wand einpassen“ of the openings selected in a view: those that do not fit their walls
+ * „In Wand einpassen“ of the openings selected in a view: those that reach beyond their walls
  * are shifted into them and shrunk only where shifting does not reach, the anchor staying,
  * through `BackendClient` in one change. It first calls `before`, so an input begun on the
  * selection stops; the answer of the backend goes to `handleCommand`, and the selection stays.
@@ -38,7 +46,7 @@ function useFitAction({
 }: EditActionContext): EditActionInstance {
   const backend = useBackend();
   const ids = openings
-    .filter(({ entityId, warning }) => warning && selection.ids.has(entityId))
+    .filter((opening) => protrudes(opening) && selection.ids.has(opening.entityId))
     .map(({ entityId }) => entityId);
   return doneAtOnce(() => {
     if (ids.length === 0) {

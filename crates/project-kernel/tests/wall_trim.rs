@@ -425,6 +425,7 @@ fn a_window_in_the_cut_off_part_blocks_the_trim() {
 
     let outcome = apply_change(fixture.path(), &trim_wall("wall-001", [3.0, 0.0])).unwrap();
 
+    // Wholly in the part cut off, it no longer touches the wall (ADR 0018).
     assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
     assert!(outcome.changed_records().is_empty());
     let errors = outcome
@@ -433,10 +434,8 @@ fn a_window_in_the_cut_off_part_blocks_the_trim() {
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
     assert!(
-        errors
-            .iter()
-            .any(|error| error
-                .starts_with("window opening window-001 extends beyond host wall length")),
+        errors.iter().any(|error| error
+            .starts_with("window opening window-001 does not touch its host wall wall-001")),
         "{errors:?}"
     );
 }

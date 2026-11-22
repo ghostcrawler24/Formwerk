@@ -38,7 +38,6 @@ function opening(entityId: string, kind: "window" | "door", centre: number): Sce
       [centre + 0.5, 0],
     ],
     exteriorSide: "left",
-    warning: false,
     locked: false,
     aiAccess: "free",
   };

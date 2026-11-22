@@ -6,6 +6,7 @@ import type {
   ObjectParameter,
   ParameterDefinition,
   ProjectState,
+  Protrusion,
   Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -13,6 +14,7 @@ import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { ProtrusionNote } from "./ProtrusionNote";
 import { changedAngles, edgeRows, initialEdgeTexts, SlabEdgeAngles, type EdgeRow, type EdgeTexts } from "./SlabEdgeAngles";
 import { useUnits } from "./Units";
 
@@ -100,7 +102,9 @@ interface Loaded {
  *
  * For one window or door with a type (#345) a value it overrides is marked, with „In Typ
  * übernehmen“ and „Auf Typ zurücksetzen“ at the field (see {@link ParameterList}), each done at
- * once as its own Undo Step.
+ * once as its own Undo Step. One window or door that reaches beyond its wall (ADR 0018) has the
+ * small note of {@link ProtrusionNote} above its fields, whose „In Wand einpassen“ is done at
+ * once as its own Undo Step and loads the values anew.
  */
 export function ObjectSettingsDialog({
   target,
@@ -120,6 +124,8 @@ export function ObjectSettingsDialog({
   // The edges of the one slab selected (#322): their rows and what the fields hold.
   const [edges, setEdges] = useState<readonly EdgeRow[]>([]);
   const [edgeTexts, setEdgeTexts] = useState<EdgeTexts>({});
+  // Where the one window or door selected reaches beyond its wall (ADR 0018).
+  const [protrusions, setProtrusions] = useState<readonly Protrusion[]>([]);
   const presets = target.entityIds.length === 0;
   const close = () => contract.closeDialog(presets ? TOOL_PRESETS_DIALOG : OBJECT_SETTINGS_DIALOG);
 
@@ -137,8 +143,12 @@ export function ObjectSettingsDialog({
         !presets && tool === "slab" && target.entityIds.length === 1
           ? slabRows(backend, target.entityIds[0])
           : [],
+        // So does reaching beyond the wall to a single window or door.
+        !presets && OPENING_TOOLS.includes(tool) && target.entityIds.length === 1
+          ? openingProtrusions(backend, target.entityIds[0])
+          : [],
       ]);
-    })().then(([parameters, values, rows]) => {
+    })().then(([parameters, values, rows, directions]) => {
       if (!current) {
         return;
       }
@@ -155,6 +165,7 @@ export function ObjectSettingsDialog({
         setForm(initialForm(fields, shown, units));
         setEdges(rows);
         setEdgeTexts(initialEdgeTexts(rows));
+        setProtrusions(directions);
       }
     });
     return () => {
@@ -245,8 +256,41 @@ export function ObjectSettingsDialog({
     }
   }
 
+  // „In Wand einpassen“ of the one window or door at the note (ADR 0018): its own Undo Step at
+  // once; the values and the note load anew, the fields keep nothing typed into them.
+  async function fit() {
+    if (busy || loaded === null) {
+      return;
+    }
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const [entityId] = target.entityIds;
+      const result = await backend.fitOpenings([entityId]);
+      if (changeHandler(onChanged, setRefusal)(result) !== "accepted") {
+        return;
+      }
+      const [values, directions] = await Promise.all([
+        backend.objectParameters([...target.entityIds]),
+        openingProtrusions(backend, entityId),
+      ]);
+      setProtrusions(directions);
+      if (values.status === "error") {
+        setRefusal(values.error.message);
+        return;
+      }
+      setLoaded({ parameters: loaded.parameters, values: values.data });
+      setForm(initialForm(loaded.parameters, values.data, units));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <form className="dialog-form settings-form" onSubmit={(event) => void confirm(event)}>
+      {protrusions.length === 0 ? null : (
+        <ProtrusionNote directions={protrusions} disabled={busy} onFit={() => void fit()} />
+      )}
       {loaded === null ? null : (
         <ParameterList
           parameters={loaded.parameters}
@@ -290,6 +334,9 @@ export function ObjectSettingsDialog({
 /** The kinds of the Bauteil-Liste with a parameter list of their own besides the wall. */
 const TOOLS_OF_KINDS: readonly string[] = ["slab", "window", "door"];
 
+/** The kinds that are openings of a wall, which may reach beyond it (ADR 0018). */
+const OPENING_TOOLS: readonly string[] = ["window", "door"];
+
 /**
  * The tool whose parameter list the components `entityIds` have: `slab` if the first one is
  * a slab of the Bauteil-Liste (#305), `window` for a window (#332), `door` for a door (#335),
@@ -312,6 +359,24 @@ async function slabRows(backend: BackendClient, slabId: string): Promise<EdgeRow
       ? state.data.scenes.flatMap((scene) => scene.slabs ?? []).find((candidate) => candidate.entityId === slabId)
       : undefined;
   return slab === undefined ? [] : edgeRows(slab);
+}
+
+/**
+ * The directions in which the window or door `entityId` reaches beyond its wall, as the scene
+ * of the project has them (ADR 0018); none if it lies whole in it or has no scene.
+ */
+async function openingProtrusions(
+  backend: BackendClient,
+  entityId: string,
+): Promise<readonly Protrusion[]> {
+  const state = await backend.projectState();
+  const opening =
+    state.status === "ok"
+      ? state.data.scenes
+          .flatMap((scene) => scene.openings ?? [])
+          .find((candidate) => candidate.entityId === entityId)
+      : undefined;
+  return opening?.protrudes ?? [];
 }
 
 /** The Werkzeug-Voreinstellungen of `tool` as the values of the dialog, never „verschieden“. */

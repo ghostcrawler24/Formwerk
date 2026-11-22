@@ -1,0 +1,14 @@
+/* The note of the settings dialog that a window or door reaches beyond its wall (ADR 0018):
+   one small line in the dim text colour, the button „In Wand einpassen“ at its end. */
+.protrusion-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  color: var(--dim);
+  font-size: 12px;
+}

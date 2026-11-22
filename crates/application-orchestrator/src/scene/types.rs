@@ -84,6 +84,28 @@ pub enum OpeningKind {
     Door,
 }
 
+/// A direction in which an opening reaches beyond its wall (ADR 0018): above its top, below
+/// its bottom, before the start or past the end of its axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Protrusion {
+    Top,
+    Bottom,
+    Start,
+    End,
+}
+
+impl From<project_kernel::Protrusion> for Protrusion {
+    fn from(direction: project_kernel::Protrusion) -> Self {
+        match direction {
+            project_kernel::Protrusion::Top => Self::Top,
+            project_kernel::Protrusion::Bottom => Self::Bottom,
+            project_kernel::Protrusion::Start => Self::Start,
+            project_kernel::Protrusion::End => Self::End,
+        }
+    }
+}
+
 /// A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
 /// with it, e.g. to refuse a window over another one.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -116,9 +138,12 @@ pub struct SceneOpening {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub swing_side: Option<WallSide>,
-    /// Whether the kernel's check gives it a Validation Warning or the Validation Error that
-    /// it reaches beyond its wall (`openingDoesNotFit`, ADR 0016): what the plan marks.
-    pub warning: bool,
+    /// The directions in which its rough opening reaches beyond its wall, in the order top,
+    /// bottom, start, end (ADR 0018): a derived value, no Validation Error or Warning, which
+    /// the settings dialog notes. Left out (`None`) while it lies whole in its wall.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub protrudes: Option<Vec<Protrusion>>,
     /// Whether its Layer is locked (#171).
     pub locked: bool,
     /// Whether the AI may change it (#225).

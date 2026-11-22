@@ -16,7 +16,8 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 /// already change no record. Not exactly two different walls, an ID that is no wall with an axis
 /// in plan and parallel axes are a [`ProjectKernelError::InvalidChange`]. A wall that
 /// becomes zero long is up to validation, which
-/// blocks it; an opening that no longer fits its wall is a Validation Error that blocks it (ADR 0016).
+/// blocks it; an opening that no longer touches its wall is a Validation Error that blocks it,
+/// one that reaches beyond it is allowed (ADR 0018).
 pub(crate) fn join_corners(
     snapshot: &ProjectSnapshot,
     wall_ids: &[String],

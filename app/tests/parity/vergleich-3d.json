@@ -814,8 +814,7 @@
                         3.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1114,8 +1113,7 @@
                         3.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }

@@ -349,7 +349,7 @@ fn an_unknown_wall_a_distance_that_is_not_finite_and_an_arc_offset_onto_its_cent
 }
 
 #[test]
-fn a_window_that_no_longer_fits_the_wall_its_neighbour_dragged_shorter_blocks_the_change() {
+fn a_window_reaching_beyond_the_wall_its_neighbour_dragged_shorter_does_not_block_the_change() {
     // wall-001 from (0, 0) to (4, 0) hosts window-001 from 1.5 to 2.5 m; offsetting wall-002
     // by 2 m to the left, to x = 2, takes the end of wall-001 to (2, 0).
     let fixture = project_with_two_corners();
@@ -361,16 +361,17 @@ fn a_window_that_no_longer_fits_the_wall_its_neighbour_dragged_shorter_blocks_th
     );
     let outcome = apply_change(fixture.path(), &offset_wall("wall-002", 2.0)).unwrap();
 
-    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
-    assert!(outcome.changed_records().is_empty());
+    // Reaching beyond the wall is allowed (ADR 0018).
+    assert_eq!(
+        outcome.status(),
+        project_kernel::ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
     let errors = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert!(
-        errors.iter().any(|error| error
-            .starts_with("window opening window-001 extends beyond host wall length 2")),
-        "{errors:?}"
-    );
+    assert_eq!(errors, Vec::<String>::new());
 }

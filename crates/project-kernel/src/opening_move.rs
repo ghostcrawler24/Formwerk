@@ -1,8 +1,8 @@
 //! „Öffnung verschieben“ (#337): the centre of windows and doors moves along their wall.
 //! Only `parameters.opening.centerDistanceAlongHost` of each file changes, rounded to 1e-9 m;
-//! the side, the heights and the host stay. An opening that reaches beyond its wall after the
-//! move or overlaps another opening is a Validation Error that blocks the change (ADR 0016);
-//! the validation of the project does both.
+//! the side, the heights and the host stay. An opening that no longer touches its wall after
+//! the move or overlaps another opening is a Validation Error that blocks the change; one
+//! that reaches beyond it is allowed (ADR 0018). The validation of the project does both.
 
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::{json_number, round_coordinate};

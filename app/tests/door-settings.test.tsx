@@ -36,7 +36,6 @@ const DOOR: SceneOpening = {
   exteriorSide: null,
   hingeSide: "left",
   swingSide: "left",
-  warning: false,
   locked: false,
   aiAccess: "free",
 };

@@ -12,7 +12,7 @@ import { rebuiltMesh } from "../Scene";
  * further part is a new wall with its measures and its share of the arc angle, the parts
  * are connected, and the connections of the old end go over to the last part, in the
  * partners as well; its windows and doors go into the part their centre lies in (see
- * `withOpeningsInParts`), one that no longer fits blocks the change. A wall the line does not
+ * `withOpeningsInParts`), one that no longer touches its part blocks the change. A wall the line does not
  * cross stays. No ID, an unknown one, a line of
  * two same points and a line that crosses none are the kernel's errors.
  */

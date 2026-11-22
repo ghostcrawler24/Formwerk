@@ -10,13 +10,14 @@
 use serde_json::Value;
 
 use super::OpeningPlacement;
+use super::Protrusion;
 use super::fields::{installation_gap, installation_position};
 use super::height::bottom_above_floor;
+use super::protrusion::protrudes;
 use super::reveal::OpeningReveal;
 use super::slab_below::slab_below_derivation_input;
 use super::types::{resolved, type_derivation_input};
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
-use crate::component::component_module;
 use crate::component::door::fields as door_fields;
 use crate::component::wall::wall_faces;
 use crate::component::window::fields::{
@@ -31,7 +32,6 @@ use crate::derivation::{
 use crate::numerical_interpretation::{round_coordinate, wall_axis, wall_axis_arc};
 use crate::object_parameters::ParameterValue;
 use crate::representation::{Object3d, ProjectSnapshot, object_host_reference, string_field};
-use crate::validation::ValidationSeverity;
 
 /// Which kind of opening: a window or a door, both hosted by a wall.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,8 +71,8 @@ impl WallSide {
 /// (`references.hostRef`) is a wall with a readable axis, its rough opening
 /// `parameters.opening` with a width and height greater than zero, and its height above the
 /// floor of the wall (`parameters.sillHeight` of a window, `parameters.thresholdHeight` of a
-/// door). Validity is not required: an opening that reaches beyond its wall keeps its
-/// parameters, with its error (ADR 0016).
+/// door). Validity is not required: an opening that does not touch its wall keeps its
+/// parameters, with its error (ADR 0018).
 pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParameters> {
     snapshot
         .objects()
@@ -180,18 +180,7 @@ pub(crate) fn opening_parameters_of(
         window,
         door,
         ends: ends_in_plan(host_json, center_distance, width)?,
-        has_warning: component_module(object.kind()).is_some_and(|module| {
-            module
-                .validate(snapshot, record, own)
-                .iter()
-                .any(|diagnostic| {
-                    // The hint „schmale Tür“ depends on the Project Settings, not on
-                    // the opening and its wall, and is no misfit.
-                    (diagnostic.severity() == ValidationSeverity::Warning
-                        && diagnostic.code() != Some("narrowDoor"))
-                        || diagnostic.code() == Some("openingDoesNotFit")
-                })
-        }),
+        protrudes: protrudes(snapshot, json),
         metadata: DerivedOutputMetadata::new(
             object.id(),
             DerivedOutputKind::OpeningParameters,
@@ -280,7 +269,7 @@ pub struct OpeningParameters {
     window: Option<WindowParts>,
     door: Option<DoorParts>,
     ends: [[f64; 2]; 2],
-    has_warning: bool,
+    protrudes: Vec<Protrusion>,
     metadata: DerivedOutputMetadata,
     reveal: OpeningReveal,
 }
@@ -388,10 +377,11 @@ impl OpeningParameters {
         self.ends
     }
 
-    /// Whether the check of the opening gives it a Validation Warning or the error that it
-    /// reaches beyond its wall (code `openingDoesNotFit`, ADR 0016): what the scene marks.
-    pub fn has_warning(&self) -> bool {
-        self.has_warning
+    /// The directions in which the rough opening reaches beyond its wall, in the order top,
+    /// bottom, start, end; empty while it lies whole in it (ADR 0018). Derived, never stored,
+    /// and no Validation Error or Warning: what the settings dialog of the opening notes.
+    pub fn protrudes(&self) -> &[Protrusion] {
+        &self.protrudes
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

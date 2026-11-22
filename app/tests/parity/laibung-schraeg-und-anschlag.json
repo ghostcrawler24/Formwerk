@@ -345,8 +345,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -543,7 +542,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 30.0,
                       "exteriorAngle": 45.0,
@@ -745,7 +743,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 30.0,
                       "exteriorAngle": 45.0,
@@ -954,7 +951,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 30.0,
                       "exteriorAngle": 45.0,
@@ -1153,7 +1149,6 @@
                       ]
                     ],
                     "exteriorSide": "right",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 30.0,
                       "exteriorAngle": 45.0,
@@ -1341,7 +1336,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 30.0,
                       "exteriorAngle": 45.0,

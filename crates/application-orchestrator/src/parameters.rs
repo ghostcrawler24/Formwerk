@@ -81,7 +81,8 @@ pub struct TableGrid {
 /// for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
 /// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
 /// window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
-/// „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“.
+/// „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“, and since M5.1 „Form“ and
+/// „Eckfenster“.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -106,6 +107,8 @@ pub enum ParameterGroup {
     Leaf,
     DoorFrame,
     Swing,
+    Shape,
+    Corner,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
@@ -558,6 +561,8 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::Leaf => ParameterGroup::Leaf,
             project_kernel::ParameterGroup::DoorFrame => ParameterGroup::DoorFrame,
             project_kernel::ParameterGroup::Swing => ParameterGroup::Swing,
+            project_kernel::ParameterGroup::Shape => ParameterGroup::Shape,
+            project_kernel::ParameterGroup::Corner => ParameterGroup::Corner,
         },
         kind,
         attribute_kind,

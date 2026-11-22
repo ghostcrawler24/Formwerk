@@ -242,7 +242,7 @@ fn joins_to_walls_the_current_branch_lacks_fall_away() {
 }
 
 /// Story 31: the kernel checks the state after the take-over like after any change; a window
-/// that does not fit into the shorter wall of the current branch blocks it.
+/// that does not touch the shorter wall of the current branch (ADR 0018) blocks it.
 #[test]
 fn a_validation_error_after_taking_over_blocks_it() {
     let project = side_copy("einzeln-passend-zusammen-nicht", "incoming");

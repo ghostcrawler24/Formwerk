@@ -183,7 +183,7 @@ fn the_wall_has_its_bounding_box_and_quantities() {
 }
 
 #[test]
-fn a_window_has_a_parameter_list_and_checks_that_it_fits_into_its_wall() {
+fn a_window_has_a_parameter_list_and_checks_that_it_touches_its_wall() {
     let window = module(ComponentKind::Window);
     // Since #331 the window has fields of its own, beginning with its rough opening.
     let keys: Vec<String> = window
@@ -197,23 +197,29 @@ fn a_window_has_a_parameter_list_and_checks_that_it_fits_into_its_wall() {
     let (_fixture, snapshot) = project(WALL, WINDOW, DOOR);
     assert!(messages(window, &snapshot, "window-001").is_empty());
 
+    // Reaching beyond the height or the length of the wall is allowed (ADR 0018).
     let too_high = WINDOW.replace("\"sillHeight\": 0.9", "\"sillHeight\": 2.0");
     let beyond_the_end = WINDOW.replace(
         "\"centerDistanceAlongHost\": 2.0",
         "\"centerDistanceAlongHost\": 3.8",
     );
-    for (record, message) in [
-        (
-            too_high,
-            "window opening window-001 extends beyond host wall height 2.8",
-        ),
-        (
-            beyond_the_end,
-            "window opening window-001 extends beyond host wall length 4",
-        ),
-    ] {
+    for record in [too_high, beyond_the_end] {
         let (_fixture, snapshot) = project(WALL, &record, DOOR);
-        assert_eq!(messages(window, &snapshot, "window-001"), [message]);
+        assert!(messages(window, &snapshot, "window-001").is_empty());
+    }
+
+    // Wholly above or beyond it, it no longer touches the wall.
+    let above = WINDOW.replace("\"sillHeight\": 0.9", "\"sillHeight\": 3.0");
+    let past_the_end = WINDOW.replace(
+        "\"centerDistanceAlongHost\": 2.0",
+        "\"centerDistanceAlongHost\": 5.0",
+    );
+    for record in [above, past_the_end] {
+        let (_fixture, snapshot) = project(WALL, &record, DOOR);
+        assert_eq!(
+            messages(window, &snapshot, "window-001"),
+            ["window opening window-001 does not touch its host wall wall-001"]
+        );
     }
 }
 
@@ -324,5 +330,9 @@ fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
     let wall = module(ComponentKind::Wall).rules().join(" ");
     assert!(wall.contains("Base Storey"), "{wall}");
     let window = module(ComponentKind::Window).rules().join(" ");
-    assert!(window.contains("ganz in ihrer Wand"), "{window}");
+    assert!(
+        window.contains("darf über Länge und Höhe ihrer Wand hinausragen"),
+        "{window}"
+    );
+    assert!(window.contains("subblockDetached"), "{window}");
 }

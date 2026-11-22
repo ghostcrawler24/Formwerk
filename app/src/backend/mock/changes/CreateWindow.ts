@@ -82,7 +82,6 @@ export function createWindow(window: NewWindow): MockChange {
       top: roundCoordinate(bottom + Number(values.height)),
       ends: openingEnds(wall, centre, width),
       exteriorSide: window.exteriorSide,
-      warning: false,
       locked: false,
       aiAccess: "free",
       ...(reveal === undefined ? {} : { reveal }),

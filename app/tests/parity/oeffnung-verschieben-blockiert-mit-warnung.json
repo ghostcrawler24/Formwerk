@@ -1,5 +1,5 @@
 {
-  "about": "„Öffnung verschieben“, blockiert (#337, #302): ein Fenster über das Wandende hinaus und eines auf ein anderes; der Bericht trägt beide Fehler, dann eines nur über das Wandende hinaus (blockiert, ADR 0016) und zurück.",
+  "about": "„Öffnung verschieben“, blockiert (#337, #302): ein Fenster ganz über das Wandende hinaus (berührt die Wand nicht mehr) und eines auf ein anderes; der Bericht trägt beide Fehler, dann eines nur ganz über das Wandende hinaus (blockiert, ADR 0018) und zurück.",
   "folder": "oeffnung-verschieben-blockiert-mit-warnung",
   "start": {
     "status": "ok",
@@ -345,8 +345,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -587,8 +586,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -608,8 +606,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -897,8 +894,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -918,8 +914,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -939,8 +934,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -955,7 +949,7 @@
         [
           {
             "entityId": "window-003",
-            "centerDistance": 5.8
+            "centerDistance": 7.0
           },
           {
             "entityId": "window-001",
@@ -979,11 +973,11 @@
               "severity": "error",
               "entityId": "window-003",
               "recordPath": "objects/wall-001/window-003.json",
-              "message": "window opening window-003 extends beyond host wall length 6",
-              "code": "openingDoesNotFit"
+              "message": "window opening window-003 does not touch its host wall wall-001",
+              "code": "subblockDetached"
             }
           ],
-          "message": "Die Öffnung wurde nicht verschoben: window opening window-002 overlaps window opening window-001; window opening window-003 extends beyond host wall length 6.",
+          "message": "Die Öffnung wurde nicht verschoben: window opening window-002 overlaps window opening window-001; window opening window-003 does not touch its host wall wall-001.",
           "entries": [],
           "state": {
             "name": "oeffnung-verschieben-blockiert-mit-warnung",
@@ -1223,8 +1217,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1244,8 +1237,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -1265,8 +1257,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1281,7 +1272,7 @@
         [
           {
             "entityId": "window-003",
-            "centerDistance": 5.8
+            "centerDistance": 7.0
           }
         ]
       ],
@@ -1294,11 +1285,11 @@
               "severity": "error",
               "entityId": "window-003",
               "recordPath": "objects/wall-001/window-003.json",
-              "message": "window opening window-003 extends beyond host wall length 6",
-              "code": "openingDoesNotFit"
+              "message": "window opening window-003 does not touch its host wall wall-001",
+              "code": "subblockDetached"
             }
           ],
-          "message": "Die Öffnung wurde nicht verschoben: window opening window-003 extends beyond host wall length 6.",
+          "message": "Die Öffnung wurde nicht verschoben: window opening window-003 does not touch its host wall wall-001.",
           "entries": [],
           "state": {
             "name": "oeffnung-verschieben-blockiert-mit-warnung",
@@ -1538,8 +1529,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1559,8 +1549,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -1580,8 +1569,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1853,8 +1841,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1874,8 +1861,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -1895,8 +1881,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -2160,8 +2145,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -2181,8 +2165,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -2202,8 +2185,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }

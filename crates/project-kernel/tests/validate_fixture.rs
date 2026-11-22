@@ -174,11 +174,7 @@ fn validation_reports_invalid_hosted_subblocks() {
     )));
     assert!(messages.contains(&(
         Some(PathBuf::from("objects/wall-001/window-outside-wall.json")),
-        "window opening window-outside-wall extends beyond host wall length 4".to_string(),
-    )));
-    assert!(messages.contains(&(
-        Some(PathBuf::from("objects/wall-001/window-outside-wall.json")),
-        "window opening window-outside-wall extends beyond host wall height 2.8".to_string(),
+        "window opening window-outside-wall does not touch its host wall wall-001".to_string(),
     )));
 }
 

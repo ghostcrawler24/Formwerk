@@ -2,9 +2,10 @@
  * The windows and doors of the mock (#331): the parameter list and the presets of the window
  * as the kernel describes them, where an opening sits in its wall (`scene.openings`, the place
  * the mock keeps them), and the kernel's checks of them in its wording: the Validation
- * Error „Öffnung passt nicht in die Wand“ (`openingDoesNotFit`, #330, ADR 0016), which every
- * change of a wall makes anew, and the Validation Error of two openings of a wall that overlap
- * (`openingsOverlap`). The hole in the wall is the geometry's: the mock's wall keeps its mesh;
+ * Error „Öffnung berührt ihre Wand nicht“ (`subblockDetached`, ADR 0018), which every change
+ * of a wall makes anew, and the Validation Error of two openings of a wall that overlap
+ * (`openingsOverlap`). Reaching beyond the wall is no error but the derived value
+ * `protrudes` of the scene. The hole in the wall is the geometry's: the mock's wall keeps its mesh;
  * its plan is cut where the cut plane passes through an opening (`withMockPlan`, #332).
  */
 
@@ -13,6 +14,7 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  Protrusion,
   SceneOpening,
   SceneWall,
   StoreyScene,
@@ -23,13 +25,16 @@ import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 import { MOCK_REVEAL_PARAMETERS } from "./Reveal";
 
-/** The code of the error „Öffnung passt nicht in die Wand“, as the kernel gives it. */
-export const OPENING_DOES_NOT_FIT = "openingDoesNotFit";
+/** The code of the error „Öffnung berührt ihre Wand nicht“, as the kernel gives it. */
+export const SUBBLOCK_DETACHED = "subblockDetached";
 
 /** The code of the Validation Error „Öffnungen überschneiden sich“, as the kernel gives it. */
 export const OPENINGS_OVERLAP = "openingsOverlap";
 
-/** An opening reaches beyond its wall only by more than this many metres, as in the core. */
+/**
+ * An opening reaches beyond its wall, and does not touch it, only by more than this many
+ * metres, as in the core.
+ */
 const FIT_TOLERANCE = 1e-9;
 
 /** The parameter values of a window in the mock, by key of {@link MOCK_WINDOW_PARAMETERS}. */
@@ -725,25 +730,40 @@ function typeOf(opening: SceneOpening): string {
   return opening.kind;
 }
 
+/** Where `opening` lies along the axis of its wall: from and to (metres). */
+function alongWall(opening: SceneOpening): [number, number] {
+  return [opening.centerDistance - opening.width / 2, opening.centerDistance + opening.width / 2];
+}
+
 /**
- * The kernel's errors „Öffnung passt nicht in die Wand“ of `opening` in `wall`, in its order:
- * beyond the length, then beyond the height.
+ * The directions in which `opening` reaches beyond `wall`, like the kernel derives them (ADR
+ * 0018): in the order top, bottom, start, end; empty for one that lies whole in it.
  */
-function fitMessages(opening: SceneOpening, wall: SceneWall): string[] {
-  const length = wallLength(wall);
-  const name = `${typeOf(opening)} opening ${opening.entityId}`;
-  const messages: string[] = [];
-  const [from, to] = [
-    opening.centerDistance - opening.width / 2,
-    opening.centerDistance + opening.width / 2,
+function protrusions(opening: SceneOpening, wall: SceneWall): Protrusion[] {
+  const [from, to] = alongWall(opening);
+  const beyond: [boolean, Protrusion][] = [
+    [opening.top > wall.height + FIT_TOLERANCE, "top"],
+    [opening.bottom < -FIT_TOLERANCE, "bottom"],
+    [from < -FIT_TOLERANCE, "start"],
+    [to > wallLength(wall) + FIT_TOLERANCE, "end"],
   ];
-  if (from < -FIT_TOLERANCE || to > length + FIT_TOLERANCE) {
-    messages.push(`${name} extends beyond host wall length ${length}`);
-  }
-  if (opening.bottom < -FIT_TOLERANCE || opening.top > wall.height + FIT_TOLERANCE) {
-    messages.push(`${name} extends beyond host wall height ${wall.height}`);
-  }
-  return messages;
+  return beyond.filter(([is]) => is).map(([, direction]) => direction);
+}
+
+/**
+ * The kernel's error „Öffnung berührt ihre Wand nicht“ of `opening` in `wall` (ADR 0018): its
+ * rough opening has no point in common with the wall, touching at an edge or a corner is
+ * enough; none for one that touches it.
+ */
+function detachedMessages(opening: SceneOpening, wall: SceneWall): string[] {
+  const [from, to] = alongWall(opening);
+  const common = (a: number, b: number, extent: number) =>
+    a <= extent + FIT_TOLERANCE && b >= -FIT_TOLERANCE;
+  return common(from, to, wallLength(wall)) && common(opening.bottom, opening.top, wall.height)
+    ? []
+    : [
+        `${typeOf(opening)} opening ${opening.entityId} does not touch its host wall ${wall.entityId}`,
+      ];
 }
 
 /** The record path of `opening`, in the folder of its wall. */
@@ -764,19 +784,18 @@ function openingsWithWalls(
 }
 
 /**
- * The kernel's Validation Errors „Öffnung passt nicht in die Wand“ of every opening of
- * `state` (an error since #352, ADR 0016), as it validates the project anew after every
- * change.
+ * The kernel's Validation Errors „Öffnung berührt ihre Wand nicht“ of every opening of `state`
+ * (ADR 0018), as it validates the project anew after every change.
  */
-export function openingMisfitErrors(state: MockProjectState): ProjectDiagnostic[] {
+export function detachedErrors(state: MockProjectState): ProjectDiagnostic[] {
   return openingsWithWalls(state).flatMap(({ opening, wall }) =>
-    fitMessages(opening, wall).map(
+    detachedMessages(opening, wall).map(
       (message): ProjectDiagnostic => ({
         severity: "error",
         entityId: opening.entityId,
         recordPath: openingRecordPath(opening),
         message,
-        code: OPENING_DOES_NOT_FIT,
+        code: SUBBLOCK_DETACHED,
       }),
     ),
   );
@@ -794,10 +813,7 @@ export function overlapErrors(
 ): ProjectDiagnostic[] {
   const overlap = (a: [number, number], b: [number, number]) =>
     a[0] < b[1] - 1e-9 && b[0] < a[1] - 1e-9;
-  const along = (opening: SceneOpening): [number, number] => [
-    opening.centerDistance - opening.width / 2,
-    opening.centerDistance + opening.width / 2,
-  ];
+  const along = alongWall;
   return openings
     .filter(
       (other) =>
@@ -820,9 +836,9 @@ export function overlapErrors(
 
 /**
  * `scene` of the open project in `state` with each opening where its wall puts it now, like
- * the kernel derives it after every change: its ends from the axis of the wall, and whether it
- * carries the error „Öffnung passt nicht in die Wand“ (`warning` marks it in the plan). An opening without its wall stays as
- * it is.
+ * the kernel derives it after every change: its ends from the axis of the wall, and the
+ * directions in which it reaches beyond it (`protrudes`, ADR 0018), left out while it lies
+ * whole in it. An opening without its wall stays as it is.
  */
 export function withOpenings(scene: StoreyScene): StoreyScene {
   if (scene.openings === undefined || scene.openings === null) {
@@ -832,13 +848,16 @@ export function withOpenings(scene: StoreyScene): StoreyScene {
     ...scene,
     openings: scene.openings.map((opening) => {
       const wall = scene.walls.find((candidate) => candidate.entityId === opening.hostId);
-      return wall === undefined
-        ? opening
-        : {
-            ...opening,
-            ends: openingEnds(wall, opening.centerDistance, opening.width),
-            warning: fitMessages(opening, wall).length > 0,
-          };
+      if (wall === undefined) {
+        return opening;
+      }
+      const { protrudes: _, ...rest } = opening;
+      const directions = protrusions(opening, wall);
+      return {
+        ...rest,
+        ends: openingEnds(wall, opening.centerDistance, opening.width),
+        ...(directions.length > 0 ? { protrudes: directions } : {}),
+      };
     }),
   };
 }

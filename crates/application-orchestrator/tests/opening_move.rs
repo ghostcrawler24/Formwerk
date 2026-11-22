@@ -104,16 +104,17 @@ fn an_overlap_and_a_window_beyond_the_wall_are_blocked_with_the_kernels_text() {
     );
     assert_eq!(centres(&blocked.state)[0].1, 1.5);
 
-    // A window that reaches beyond the wall is no warning since #352 but an error.
+    // A window that only reaches beyond the wall is allowed (ADR 0018), one off it is an
+    // error.
     let beyond = orchestrator
-        .move_openings(&[opening_move("window-002", 5.8)])
+        .move_openings(&[opening_move("window-002", 7.0)])
         .unwrap();
 
     assert_eq!(beyond.status, ChangeStatus::Blocked);
     assert_eq!(
         beyond.message.as_deref(),
         Some(
-            "Die Öffnung wurde nicht verschoben: window opening window-002 extends beyond host wall length 6."
+            "Die Öffnung wurde nicht verschoben: window opening window-002 does not touch its host wall wall-001."
         )
     );
     assert_eq!(centres(&beyond.state)[1].1, 4.5);

@@ -1,19 +1,24 @@
 //! The check of a merge result and its repairs (#369, ADR 0016) at Seam A: the case
 //! `fixtures/merge/einzeln-passend-zusammen-nicht/`, a window the target moves to the end of
-//! its 6 m wall (centre 5.2, width 1.2) while the incoming branch shortens the wall to 5 m.
-//! Each side alone is valid, together the window reaches beyond its wall: a Validation Error
-//! that blocks the finish until „Einpassen“, „Verschieben…“ or „Weglassen“ repairs it.
+//! its 6 m wall (centre 5.2, width 1.2) while the incoming branch shortens the wall to 4.5 m.
+//! Each side alone is valid, together the window no longer touches its wall (ADR 0018): a
+//! Validation Error that blocks the finish until „Einpassen“, „Verschieben…“ or „Weglassen“
+//! repairs it. A window that only reaches beyond its wall is no error of the result.
 
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeOutcome, MergeResultOperation, MergeSession,
-    ValidationSeverity, load_project,
+    ProjectSnapshot, ValidationSeverity, load_project,
 };
 use serde_json::{Value, json};
 
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
+
 #[test]
-fn a_window_that_fits_on_each_side_but_not_together_is_an_error_of_the_result() {
+fn a_window_that_fits_on_each_side_but_does_not_touch_its_wall_together_is_an_error() {
     let session = answered();
 
     let state = session.state();
@@ -22,7 +27,7 @@ fn a_window_that_fits_on_each_side_but_not_together_is_an_error_of_the_result() 
         errors(&state),
         [(
             "window-001".to_string(),
-            Some("openingDoesNotFit".to_string())
+            Some("subblockDetached".to_string())
         )]
     );
     assert_eq!(result.fixable(), ["window-001".to_string()]);
@@ -44,7 +49,7 @@ fn fitting_the_window_into_its_wall_repairs_the_result() {
     assert_eq!(result.fixes(), [("window-001".to_string(), MergeFix::Fit)]);
 
     let outcome = session.finish(TIME, "k3f9").expect("the error is repaired");
-    assert_eq!(centre(&outcome), Some(4.4));
+    assert_eq!(centre(&outcome), Some(3.9));
     assert_eq!(
         fixes(&outcome),
         json!([{ "entityId": "window-001", "fix": "fit" }])
@@ -59,12 +64,12 @@ fn fitting_the_window_into_its_wall_repairs_the_result() {
 fn moving_the_window_along_its_wall_repairs_the_result() {
     let mut session = answered();
 
-    // Still beyond the wall: the error stays, and the next repair replaces this one.
+    // Still off the wall: the error stays, and the next repair replaces this one.
     session
         .fix(
             "window-001",
             MergeFix::Move {
-                center_distance: 4.8,
+                center_distance: 5.4,
             },
         )
         .unwrap();
@@ -169,6 +174,31 @@ fn a_repair_waits_for_the_result_and_needs_an_error() {
     );
 }
 
+#[test]
+fn a_window_that_only_reaches_beyond_its_wall_together_is_no_error_of_the_result() {
+    // The incoming branch shortens the wall to 5 m only: the window from 4.6 to 5.8 m reaches
+    // beyond it and still touches it.
+    let incoming = side_copy("incoming");
+    let wall = "objects/wall-001/object.json";
+    let mut record: Value =
+        serde_json::from_str(&std::fs::read_to_string(incoming.path().join(wall)).unwrap())
+            .unwrap();
+    record["placement"]["axis"][1][0] = Value::from(5.0);
+    incoming.write(wall, serde_json::to_string_pretty(&record).unwrap());
+    let mut session = start_with(load_project(incoming.path()).unwrap());
+    session.keep_all();
+    session.take_all_without_conflict();
+
+    let state = session.state();
+    let result = state.result().expect("both steps are done");
+    assert!(result.report().is_success(), "{:?}", result.report());
+    assert!(result.fixable().is_empty());
+    let outcome = session.finish(TIME, "k3f9").expect("nothing to repair");
+    // The target keeps its window at 5.2 m as it is, so the finish writes no window.
+    assert_eq!(centre(&outcome), None);
+    assert_eq!(fixes(&outcome), json!([]));
+}
+
 const TIME: &str = "2026-11-19T10:12:00Z";
 const WINDOW: &str = "objects/wall-001/window-001.json";
 
@@ -181,13 +211,21 @@ fn answered() -> MergeSession {
 }
 
 fn start() -> MergeSession {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/merge/einzeln-passend-zusammen-nicht");
-    let load = |side: &str| load_project(folder.join(side)).expect("fixture should load");
+    start_with(load_project(folder().join("incoming")).expect("fixture should load"))
+}
+
+fn folder() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/merge/einzeln-passend-zusammen-nicht")
+}
+
+/// The merge of the case with `incoming` as the incoming branch.
+fn start_with(incoming: ProjectSnapshot) -> MergeSession {
+    let load = |side: &str| load_project(folder().join(side)).expect("fixture should load");
     MergeSession::start(
         load("base"),
         load("target"),
-        load("incoming"),
+        incoming,
         MergeInfo {
             target: "main".to_string(),
             source: "variante".to_string(),
@@ -234,6 +272,25 @@ fn fixes(outcome: &MergeOutcome) -> Value {
         .expect("the finish writes a Provenance file");
     let json: Value = serde_json::from_str(record.after().unwrap()).unwrap();
     json["answers"]["fixes"].clone()
+}
+
+/// A copy of the side `side` of the case in a folder of its own.
+fn side_copy(side: &str) -> ProjectFixture {
+    fn copy(fixture: &ProjectFixture, root: &Path, folder: &Path) {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                copy(fixture, root, &path);
+            } else {
+                let relative = path_text(path.strip_prefix(root).unwrap());
+                fixture.write(&relative, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let fixture = ProjectFixture::empty_folder("projekt");
+    let root = folder().join(side);
+    copy(&fixture, &root, &root);
+    fixture
 }
 
 fn path_text(path: &Path) -> String {

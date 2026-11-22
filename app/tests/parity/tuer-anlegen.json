@@ -344,8 +344,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -585,8 +584,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -608,8 +606,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "right",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -896,8 +893,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -919,8 +915,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "right",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-003",
@@ -942,8 +937,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "right",
-                    "warning": false
+                    "swingSide": "right"
                   }
                 ]
               }
@@ -1277,8 +1271,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -1300,8 +1293,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "right",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-003",
@@ -1323,8 +1315,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "right",
-                    "warning": false
+                    "swingSide": "right"
                   },
                   {
                     "entityId": "door-004",
@@ -1346,8 +1337,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "right",
-                    "swingSide": "right",
-                    "warning": false
+                    "swingSide": "right"
                   }
                 ]
               }
@@ -1683,8 +1673,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -1706,8 +1695,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "right",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-003",
@@ -1729,8 +1717,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "right",
-                    "warning": false
+                    "swingSide": "right"
                   },
                   {
                     "entityId": "door-004",
@@ -1752,8 +1739,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "right",
-                    "swingSide": "right",
-                    "warning": false
+                    "swingSide": "right"
                   }
                 ]
               }
@@ -2018,8 +2004,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -2041,8 +2026,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "right",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-003",
@@ -2064,8 +2048,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "right",
-                    "warning": false
+                    "swingSide": "right"
                   }
                 ]
               }

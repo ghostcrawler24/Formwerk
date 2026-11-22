@@ -26,7 +26,7 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// The code of the hint „schmale Tür“ (#347): the clear width of the door is below
 /// `minimumDoorClearWidth` of the Project Settings. A warning of its own kind, which the UI
-/// tells apart from a misfit by this code.
+/// tells apart from an error by this code.
 const NARROW_DOOR: &str = "narrowDoor";
 
 /// A tolerance for the comparison of the clear width with the minimum, in metres: a door of
@@ -47,7 +47,7 @@ impl ComponentModule for Door {
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
-            "Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das ein Validation Error (Code openingDoesNotFit), der jede Änderung blockiert, nach der sie nicht passt.",
+            "Die Öffnung darf über Länge und Höhe ihrer Wand hinausragen; das ist weder Fehler noch Warnung, nur der abgeleitete Wert protrudes (Richtungen top, bottom, start, end) und nichts, das zu reparieren ist. Ein Validation Error (Code subblockDetached), der jede Änderung blockiert, nach der er auftritt, ist nur eine Öffnung, deren Rohbaumaß (Länge entlang der Achse, Höhe über der Wandunterkante) keinen Punkt mit der Wand gemeinsam hat; Berühren an einer Kante oder Ecke genügt.",
             "Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.",
             "Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.",
             "Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double): die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.",

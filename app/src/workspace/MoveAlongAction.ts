@@ -72,8 +72,8 @@ export interface MoveAlongAction extends EditActionInstance {
  * same gaps and edges of the openings that stay and to their flushes (see `OpeningSnap.ts`),
  * and the others keep their way relative to it. Typing a distance (and an angle) opens the Eingabefeld am Zeiger (see
  * {@link usePointerField}), and Enter moves there. Afterwards the Edit Action is off and the
- * selection stays; an opening that then reaches beyond its wall gets the warning, an overlap
- * is blocked, and the answer of the backend goes to `handleChange`, which shows the message.
+ * selection stays; an opening that then reaches beyond its wall is allowed (ADR 0018), one off
+ * its wall and an overlap are blocked, and the answer of the backend goes to `handleChange`, which shows the message.
  */
 function useMoveAlongAction({
   selection,

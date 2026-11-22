@@ -147,18 +147,22 @@ fn write_window(fixture: &ProjectFixture, centre: f64, width: f64) {
 }
 
 #[test]
-fn an_opening_fits_into_an_arc_wall_by_the_length_of_the_arc() {
+fn an_opening_touches_an_arc_wall_by_the_length_of_the_arc() {
     // The half circle is 2π ≈ 6.28 m long, the chord only 4 m.
     let fixture = project_with_arc_wall("180");
     write_window(&fixture, 5.5, 1.0);
     assert_eq!(error_messages(&fixture), Vec::<String>::new());
 
-    // Beyond the end it is a Validation Error (#352).
+    // Reaching beyond the end is allowed (ADR 0018) …
     write_window(&fixture, 6.0, 1.0);
+    assert_eq!(error_messages(&fixture), Vec::<String>::new());
+
+    // … but wholly beyond it, it no longer touches the wall: a Validation Error.
+    write_window(&fixture, 7.0, 1.0);
     let errors = error_messages(&fixture);
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(
-        errors[0].starts_with("window opening window-001 extends beyond host wall length 6.28"),
+        errors[0].starts_with("window opening window-001 does not touch its host wall wall-001"),
         "{errors:?}"
     );
 }

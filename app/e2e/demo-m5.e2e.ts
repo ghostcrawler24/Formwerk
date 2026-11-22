@@ -4,8 +4,8 @@
  * in it with the tool „Decke“ again, a „Teilungslinie“ across it and in each of its two slope
  * areas a „Gefälle“ of 2 % towards it → a wall with two windows and a door between them, both
  * windows given the type F01 of the standard set in the infobox → the end of the wall pulled
- * back until the second window would jut out of it: the change is blocked (a window that does
- * not fit its wall is a Validation Error, #352) and nothing changes → a Model Commit, then the
+ * back until the second window juts out of it: allowed since ADR 0018 (#432), the change goes
+ * through without error or warning → a Model Commit, then the
  * frame depth of F01 changed in the editor „Attribute › Fenstertypen“: both windows have the
  * new depth, and `git status` shows the file of the window types and nothing else.
  *
@@ -123,7 +123,7 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two windows of type F01 and a door, shortened until a window juts out, which warns and is fitted back; a change of F01 changes both windows and only the file of the window types", async () => {
+test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two windows of type F01 and a door, shortened until a window juts out, which is allowed; a change of F01 changes both windows and only the file of the window types", async () => {
   await step("„Neues Projekt“ and „Rasterfang“ on: every click lands on the grid", async () => {
     await browser().$("button=Neues Projekt").click();
     await titleBar(browser()).$(`h1=${PROJECT_NAME}`).waitForDisplayed();
@@ -257,18 +257,18 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     }
   });
 
-  await step("the end of the wall pulled back from 6 to 5.2 m: the second window would jut out of it, so the change is blocked (#352), the wall, the windows and the Undo Step stay and nothing is reported", async () => {
+  await step("the end of the wall pulled back from 6 to 5.2 m: the second window juts out of it, which is allowed (ADR 0018), so the change goes through, the windows stay and nothing is reported", async () => {
     const plan = await floorPlan();
     await selectAt(plan, ON_WALL, WALL_ID);
     await plan.click(WALL.end);
     await expectHint("Neues Ende klicken, Escape bricht ab.");
     await plan.click(NEW_END);
-    // The window would reach 0.3 m beyond the new end: a Validation Error, which blocks the
-    // change like any other. Nothing changes, and no Undo Step is made.
-    await expectHistory({ undo: "Einstellungen ändern", redo: null });
+    // The window reaches 0.3 m beyond the new end: no error and no warning, only the note in
+    // its settings dialog.
+    await expectHistory({ undo: "Ecke verschieben", redo: null });
     expect(axisOf(WALL_ID)).toEqual([
       [-2, -2],
-      [4, -2],
+      [3.2, -2],
     ]);
     expectNear(centreOf(WINDOWS[0].id), 1.5);
     expectNear(centreOf(WINDOWS[1].id), 5);

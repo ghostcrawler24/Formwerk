@@ -314,27 +314,26 @@ fn what_sits_in_a_window_that_goes_into_the_new_wall_goes_into_its_folder_as_wel
 }
 
 #[test]
-fn a_window_over_the_new_point_that_no_longer_fits_into_its_half_blocks_the_split() {
+fn a_window_over_the_new_point_that_reaches_beyond_its_half_does_not_block_the_split() {
     let fixture = project_with_hosted_openings();
 
     // The window from 1.5 to 2.5 m: its centre at 2.0 m goes into the new wall, where it
     // would begin 0.5 m before its start.
     let outcome = apply_change(fixture.path(), &split_wall("wall-001", 2.0, [2.0, 1.0])).unwrap();
 
-    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
-    assert!(outcome.changed_records().is_empty());
+    // Reaching beyond the wall is allowed (ADR 0018).
+    assert_eq!(
+        outcome.status(),
+        project_kernel::ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
     let errors = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert!(
-        errors
-            .iter()
-            .any(|error| error
-                .starts_with("window opening window-001 extends beyond host wall length")),
-        "{errors:?}"
-    );
+    assert_eq!(errors, Vec::<String>::new());
 }
 
 #[test]

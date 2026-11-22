@@ -249,7 +249,7 @@ fn hosted_openings_keep_their_distance_from_the_start_and_their_files_stay_uncha
 }
 
 #[test]
-fn a_corner_move_after_which_an_opening_no_longer_fits_is_blocked() {
+fn a_corner_move_after_which_an_opening_reaches_beyond_its_wall_goes_through() {
     let fixture = project_with_hosted_openings();
 
     // The window reaches 2.5 m from the start; the wall would be 2.4 m long.
@@ -259,20 +259,19 @@ fn a_corner_move_after_which_an_opening_no_longer_fits_is_blocked() {
     )
     .unwrap();
 
-    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
-    assert!(outcome.changed_records().is_empty());
+    // Reaching beyond the wall is allowed (ADR 0018).
+    assert_eq!(
+        outcome.status(),
+        project_kernel::ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
     let errors = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert!(
-        errors
-            .iter()
-            .any(|error| error
-                .starts_with("window opening window-001 extends beyond host wall length")),
-        "{errors:?}"
-    );
+    assert_eq!(errors, Vec::<String>::new());
 }
 
 #[test]

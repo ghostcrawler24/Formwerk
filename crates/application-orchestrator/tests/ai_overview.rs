@@ -154,6 +154,66 @@ fn the_system_text_names_the_position_of_a_window_and_the_elevation_of_the_store
 }
 
 #[test]
+fn the_overview_names_where_a_window_reaches_beyond_its_wall_and_nothing_for_one_within_it() {
+    let user_data = UserDataFolder::new();
+    let provider =
+        Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }, { "text": "Ok." }]"#).unwrap());
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+    let window_of = |request: usize| {
+        let context = &provider.requests()[request].system;
+        let (_, overview) = context
+            .split_once(
+                "Übersicht des Modells (JSON):
+",
+            )
+            .expect("the overview");
+        let overview: serde_json::Value = serde_json::from_str(overview).unwrap();
+        overview["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|component| component["id"] == "wall-001")
+            .and_then(|wall| {
+                wall["subblocks"]
+                    .as_array()?
+                    .iter()
+                    .find(|subblock| subblock["id"] == "window-001")
+                    .cloned()
+            })
+            .expect("the window is a subblock of the wall")
+    };
+    run_ai_order(&orchestrator, &ask("Hallo"), &AiCancel::new());
+    assert!(
+        window_of(0)["keyValues"].get("protrudes").is_none(),
+        "{}",
+        window_of(0)
+    );
+
+    // Its head at 3.2 m above the floor of the 2.8 m wall: allowed, a key value (ADR 0018).
+    let raised = orchestrator
+        .lock()
+        .unwrap()
+        .change_object_parameters(
+            &["window-001".to_string()],
+            &[application_orchestrator::ParameterSetting::number(
+                "sillHeight",
+                2.0,
+            )],
+        )
+        .unwrap();
+    assert_eq!(
+        raised.status,
+        application_orchestrator::ChangeStatus::Accepted
+    );
+    run_ai_order(&orchestrator, &ask("Hallo"), &AiCancel::new());
+
+    assert_eq!(
+        window_of(1)["keyValues"]["protrudes"],
+        serde_json::json!(["top"])
+    );
+}
+
+#[test]
 fn the_system_text_explains_the_coordinate_system() {
     let user_data = UserDataFolder::new();
     let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }]"#).unwrap());

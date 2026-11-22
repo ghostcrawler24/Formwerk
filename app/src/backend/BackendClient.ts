@@ -50,6 +50,7 @@ export type {
   ProjectState,
   ProjectStorey,
   ProjectUnits,
+  Protrusion,
   RecentProject,
   Result,
   SceneMesh,

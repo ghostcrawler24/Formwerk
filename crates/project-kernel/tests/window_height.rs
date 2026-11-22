@@ -5,8 +5,8 @@
 
 use project_kernel::{
     ChangeOutcome, ChangeStatus, NewWall, NewWindow, OpeningAnchor, OpeningParameters,
-    ParameterGroup, ParameterSetting, ParameterValue, ProjectChange, StoreyEntry, WallSide,
-    apply_change, derive_opening_parameters, load_project, parameter_list,
+    ParameterGroup, ParameterSetting, ParameterValue, ProjectChange, Protrusion, StoreyEntry,
+    WallSide, apply_change, derive_opening_parameters, load_project, parameter_list,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -240,16 +240,21 @@ fn setting_the_anchor_back_to_the_bottom_keeps_the_bottom_edge() {
 }
 
 #[test]
-fn a_change_after_which_the_opening_no_longer_fits_the_wall_is_blocked() {
-    // 2.2 m above the Storey is 1.7 m above the floor; plus 1.4 m is above the 2.8 m wall.
+fn a_change_after_which_the_opening_reaches_beyond_the_wall_goes_through_but_off_it_is_blocked() {
+    // 2.2 m above the Storey is 1.7 m above the floor; plus 1.4 m is above the 2.8 m wall,
+    // which is allowed (ADR 0018).
     let fixture = with_window(vec![
         text("heightReference", "storey"),
         number("sillHeight", 1.5),
     ]);
-    assert!(!the_window(&fixture).has_warning());
-    let outcome = apply_change(fixture.path(), &change(vec![number("sillHeight", 2.2)])).unwrap();
+    assert!(the_window(&fixture).protrudes().is_empty());
+    accepted(&fixture, change(vec![number("sillHeight", 2.2)]));
+    assert_eq!(the_window(&fixture).protrudes(), [Protrusion::Top]);
+
+    // 3.5 m above the Storey is 3.0 m above the floor, above the top of the wall.
+    let outcome = apply_change(fixture.path(), &change(vec![number("sillHeight", 3.5)])).unwrap();
     assert_eq!(outcome.status(), ChangeStatus::Blocked);
-    assert!(!the_window(&fixture).has_warning());
+    assert_eq!(the_window(&fixture).protrudes(), [Protrusion::Top]);
 }
 
 #[test]

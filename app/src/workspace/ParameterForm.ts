@@ -101,7 +101,9 @@ export const PARAMETER_GROUPS: readonly {
   { group: "structure", label: "Aufbau" },
   // Of a window or door (#331).
   { group: "placement", label: "Lage" },
+  { group: "corner", label: "Eckfenster" },
   { group: "dimensions", label: "Maße" },
+  { group: "shape", label: "Form" },
   { group: "height", label: "Höhe" },
   { group: "frame", label: "Rahmen" },
   { group: "division", label: "Teilung" },

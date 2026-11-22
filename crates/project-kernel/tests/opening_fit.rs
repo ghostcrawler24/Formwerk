@@ -1,10 +1,11 @@
 //! „In Wand einpassen“ (#347) at Seam A (ADR 0001): an opening that reaches beyond its wall
-//! is shifted into it, and shrunk only where shifting does not reach; the hint „schmale Tür“
-//! reports a clear width below `minimumDoorClearWidth` of the Project Settings.
+//! (ADR 0018) is shifted into it, and shrunk only where shifting does not reach; the hint
+//! „schmale Tür“ reports a clear width below `minimumDoorClearWidth` of the Project Settings.
 
 use project_kernel::{
     ChangeOutcome, ChangeStatus, NewDoor, NewWall, NewWindow, OpeningAnchor, ParameterSetting,
-    ParameterValue, ProjectChange, ValidationSeverity, WallSide, apply_change,
+    ParameterValue, ProjectChange, Protrusion, ValidationSeverity, WallSide, apply_change,
+    derive_opening_parameters, load_project,
 };
 use serde_json::Value;
 
@@ -50,8 +51,7 @@ fn one_wall() -> ProjectFixture {
     fixture
 }
 
-/// Writes `values` (JSON pointer, value) into the record at `path`, as a hand edit does:
-/// since #352 no change creates an opening that reaches beyond its wall.
+/// Writes `values` (JSON pointer, value) into the record at `path`, as a hand edit does.
 fn patch(fixture: &ProjectFixture, path: &str, values: &[(&str, f64)]) {
     let mut record = json(fixture, path);
     for (pointer, value) in values {
@@ -73,9 +73,8 @@ fn next_path(fixture: &ProjectFixture, kind: &str) -> String {
 }
 
 /// A window with its centre at `centre` in `wall-001`, `width` wide and `height` high, its
-/// sill at `sill`; it may reach beyond the wall (written by hand, see [`patch`]).
+/// sill at `sill`; it may reach beyond the wall (ADR 0018).
 fn add_window(fixture: &ProjectFixture, centre: f64, width: f64, height: f64, sill: f64) {
-    let path = next_path(fixture, "window");
     let exact = ProjectChange::CreateWindow(NewWindow {
         host_ref: "wall-001".to_string(),
         distance: centre,
@@ -87,68 +86,13 @@ fn add_window(fixture: &ProjectFixture, centre: f64, width: f64, height: f64, si
             ParameterSetting::number("sillHeight", sill),
         ],
     });
-    if apply_change(fixture.path(), &exact).unwrap().status() == ChangeStatus::Accepted {
-        return;
-    }
-    // An opening that does not fit is no change since #352. Another one that is there already
-    // (and does not fit) is the template, else a small window in a free place is made first.
-    let template = "objects/wall-001/window-001.json";
-    if fixture.path().join(template).exists() {
-        let mut record = json(fixture, template);
-        record["id"] = Value::from(format!("window-{:03}", next_number(&path)));
-        std::fs::write(
-            fixture.path().join(&path),
-            serde_json::to_string_pretty(&record).unwrap(),
-        )
-        .unwrap();
-    } else {
-        let created = (1..12).map(|step| f64::from(step) * 0.5).any(|free| {
-            let outcome = apply_change(fixture.path(), &create_window_at(free)).unwrap();
-            outcome.status() == ChangeStatus::Accepted
-        });
-        assert!(created, "a free place in the wall");
-    }
-    patch(
-        fixture,
-        &path,
-        &[
-            ("/parameters/opening/centerDistanceAlongHost", centre),
-            ("/parameters/opening/width", width),
-            ("/parameters/opening/height", height),
-            ("/parameters/sillHeight", sill),
-        ],
-    );
-}
-
-/// The number in a path like `objects/wall-001/window-002.json`.
-fn next_number(path: &str) -> u32 {
-    path.trim_end_matches(".json")
-        .rsplit('-')
-        .next()
-        .unwrap()
-        .parse()
-        .unwrap()
-}
-
-fn create_window_at(centre: f64) -> ProjectChange {
-    ProjectChange::CreateWindow(NewWindow {
-        host_ref: "wall-001".to_string(),
-        distance: centre,
-        anchor: OpeningAnchor::Center,
-        exterior_side: WallSide::Left,
-        parameters: vec![
-            ParameterSetting::number("width", 0.2),
-            ParameterSetting::number("height", 0.2),
-            ParameterSetting::number("sillHeight", 0.1),
-        ],
-    })
+    accept(fixture, &exact);
 }
 
 /// A door 2.1 m high with its centre at `centre` in `wall-001` and `width` wide, with the
-/// standard frame (5 cm) and installation gap (1 cm); it may reach beyond the wall (see
-/// [`patch`]). The outcome is that of the change that created it.
+/// standard frame (5 cm) and installation gap (1 cm); it may reach beyond the wall (ADR
+/// 0018). The outcome is that of the change that created it.
 fn add_door(fixture: &ProjectFixture, centre: f64, width: f64) -> ChangeOutcome {
-    let path = next_path(fixture, "door");
     let create = |distance: f64, width: f64| {
         ProjectChange::CreateDoor(NewDoor {
             host_ref: "wall-001".to_string(),
@@ -162,20 +106,7 @@ fn add_door(fixture: &ProjectFixture, centre: f64, width: f64) -> ChangeOutcome 
             ],
         })
     };
-    let fits = centre - width / 2.0 >= 0.0 && centre + width / 2.0 <= 6.0;
-    if fits {
-        return accept(fixture, &create(centre, width));
-    }
-    let outcome = accept(fixture, &create(3.0, 0.5));
-    patch(
-        fixture,
-        &path,
-        &[
-            ("/parameters/opening/centerDistanceAlongHost", centre),
-            ("/parameters/opening/width", width),
-        ],
-    );
-    outcome
+    accept(fixture, &create(centre, width))
 }
 
 fn fit(ids: &[&str]) -> ProjectChange {
@@ -194,6 +125,16 @@ fn window_values(fixture: &ProjectFixture, path: &str) -> [f64; 4] {
     ]
 }
 
+/// The directions in which the opening `id` reaches beyond its wall.
+fn protrusions(fixture: &ProjectFixture, id: &str) -> Vec<Protrusion> {
+    derive_opening_parameters(&load_project(fixture.path()).unwrap())
+        .into_iter()
+        .find(|opening| opening.entity_id() == id)
+        .unwrap()
+        .protrudes()
+        .to_vec()
+}
+
 fn warnings_of(outcome: &ChangeOutcome, code: &str) -> usize {
     outcome
         .report()
@@ -210,7 +151,7 @@ fn a_window_beyond_the_end_of_the_wall_is_shifted_and_keeps_its_size() {
     let outcome = accept(&fixture, &fit(&["window-001"]));
 
     assert_eq!(window_values(&fixture, WINDOW_001), [5.5, 1.0, 1.2, 0.9]);
-    assert_eq!(warnings_of(&outcome, "openingDoesNotFit"), 0);
+    assert_eq!(protrusions(&fixture, "window-001"), []);
     assert_eq!(outcome.changed_records().len(), 1);
 }
 
@@ -229,10 +170,10 @@ fn a_window_wider_than_the_wall_is_shrunk_to_it_round_the_middle_of_the_wall() {
     let fixture = one_wall();
     add_window(&fixture, 5.0, 7.0, 1.2, 0.9);
 
-    let outcome = accept(&fixture, &fit(&["window-001"]));
+    accept(&fixture, &fit(&["window-001"]));
 
     assert_eq!(window_values(&fixture, WINDOW_001), [3.0, 6.0, 1.2, 0.9]);
-    assert_eq!(warnings_of(&outcome, "openingDoesNotFit"), 0);
+    assert_eq!(protrusions(&fixture, "window-001"), []);
 }
 
 #[test]
@@ -241,11 +182,12 @@ fn a_window_too_high_for_the_wall_is_shifted_down_and_one_taller_than_it_is_shru
     add_window(&fixture, 1.5, 1.0, 2.2, 0.9);
     add_window(&fixture, 4.5, 1.0, 3.5, 0.5);
 
-    let outcome = accept(&fixture, &fit(&["window-001", "window-002"]));
+    accept(&fixture, &fit(&["window-001", "window-002"]));
 
     assert_eq!(window_values(&fixture, WINDOW_001), [1.5, 1.0, 2.2, 0.6]);
     assert_eq!(window_values(&fixture, WINDOW_002), [4.5, 1.0, 2.8, 0.0]);
-    assert_eq!(warnings_of(&outcome, "openingDoesNotFit"), 0);
+    assert_eq!(protrusions(&fixture, "window-001"), []);
+    assert_eq!(protrusions(&fixture, "window-002"), []);
 }
 
 /// A window 1.0 m wide at 3.0 m with the anchor at the top: `headHeight` fixes it, its height
@@ -285,13 +227,13 @@ fn with_the_anchor_at_the_top_the_head_height_is_shifted_down_and_the_anchor_sta
     let fixture = one_wall();
     add_window_anchored_at_top(&fixture, 3.1, 1.2);
 
-    let outcome = accept(&fixture, &fit(&["window-001"]));
+    accept(&fixture, &fit(&["window-001"]));
 
     let window = json(&fixture, WINDOW_001);
     assert_eq!(window["parameters"]["heightAnchor"], "top");
     assert_eq!(window["parameters"]["headHeight"], 2.8);
     assert_eq!(window["parameters"]["opening"]["height"], 1.2);
-    assert_eq!(warnings_of(&outcome, "openingDoesNotFit"), 0);
+    assert_eq!(protrusions(&fixture, "window-001"), []);
 }
 
 #[test]
@@ -299,12 +241,12 @@ fn with_the_anchor_at_the_top_a_window_taller_than_the_wall_is_shrunk_to_the_wal
     let fixture = one_wall();
     add_window_anchored_at_top(&fixture, 3.5, 3.4);
 
-    let outcome = accept(&fixture, &fit(&["window-001"]));
+    accept(&fixture, &fit(&["window-001"]));
 
     let window = json(&fixture, WINDOW_001);
     assert_eq!(window["parameters"]["headHeight"], 2.8);
     assert_eq!(window["parameters"]["opening"]["height"], 2.8);
-    assert_eq!(warnings_of(&outcome, "openingDoesNotFit"), 0);
+    assert_eq!(protrusions(&fixture, "window-001"), []);
 }
 
 #[test]
@@ -393,11 +335,17 @@ fn the_minimum_clear_width_comes_from_the_project_settings_and_equal_is_enough()
 }
 
 #[test]
-fn the_hint_is_a_warning_of_its_own_kind_and_not_a_misfit() {
+fn the_hint_is_a_warning_of_its_own_kind_and_no_error() {
     let fixture = one_wall();
 
     let outcome = add_door(&fixture, 3.0, 0.9);
 
     assert_eq!(warnings_of(&outcome, "narrowDoor"), 1);
-    assert_eq!(warnings_of(&outcome, "openingDoesNotFit"), 0);
+    assert_eq!(
+        outcome
+            .report()
+            .diagnostics_of(ValidationSeverity::Error)
+            .count(),
+        0
+    );
 }

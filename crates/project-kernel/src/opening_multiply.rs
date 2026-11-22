@@ -1,9 +1,9 @@
 //! „Öffnung multiplizieren“ (#339): `n` copies of a window or door along its wall. Each copy
 //! is a Subblock of its own with a new ID, in the folder of the wall; only its centre
 //! (`parameters.opening.centerDistanceAlongHost`) differs from the original, copy `i` lies at
-//! `i` spacings. A copy that reaches beyond its wall or overlaps another opening is a
-//! Validation Error that blocks the whole change (ADR 0016); the validation of the project
-//! does both.
+//! `i` spacings. A copy that does not touch its wall or overlaps another opening is a
+//! Validation Error that blocks the whole change; one that reaches beyond it is allowed
+//! (ADR 0018). The validation of the project does both.
 
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate};

@@ -2,7 +2,7 @@ import type { OpeningMove, SceneOpening } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
-import { openingEnds, openingMisfitErrors, openingsOf, overlapErrors } from "../Openings";
+import { detachedErrors, openingEnds, openingsOf, overlapErrors } from "../Openings";
 
 /**
  * „Öffnung verschieben“ (#337) like the core: the windows and doors `moves` get new centres
@@ -10,7 +10,8 @@ import { openingEnds, openingMisfitErrors, openingsOf, overlapErrors } from "../
  * the centre an opening has is no change; no move, an ID that is no window or door and a
  * centre that is not finite are the kernel's errors. An opening on a locked Layer and one that
  * then overlaps another opening of its wall block the change in the kernel's wording; one that
- * reaches beyond its wall is an error as well (#352).
+ * no longer touches its wall is an error as well, one that reaches beyond it is allowed (ADR
+ * 0018).
  */
 export function moveOpenings(moves: OpeningMove[]): MockChange {
   return (state) => {
@@ -67,10 +68,10 @@ export function moveOpenings(moves: OpeningMove[]): MockChange {
     }
     const next = { ...state, project: { ...state.project, scenes } };
     if (errors.length > 0) {
-      // The kernel names every new error of the change, an opening that no longer fits (#352)
-      // after the overlaps.
-      const known = new Set(openingMisfitErrors(state).map(({ message }) => message));
-      for (const error of openingMisfitErrors(next)) {
+      // The kernel names every new error of the change, an opening that no longer touches its
+      // wall (ADR 0018) after the overlaps.
+      const known = new Set(detachedErrors(state).map(({ message }) => message));
+      for (const error of detachedErrors(next)) {
         if (!known.has(error.message) && !errors.some(({ message }) => message === error.message)) {
           errors.push(error);
         }

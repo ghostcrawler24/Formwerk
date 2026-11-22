@@ -25,9 +25,9 @@ impl Orchestrator {
     /// each copy gets a new ID and a file of its own in the folder of the wall. One change and
     /// one Undo Step.
     ///
-    /// A copy that reaches beyond its wall or overlaps another opening is a Validation Error
-    /// (ADR 0016) and a result with [`crate::ChangeStatus::Blocked`] („Die Öffnung wurde nicht
-    /// multipliziert: …“). An error means there is no open project, the
+    /// A copy that does not touch its wall or overlaps another opening is a Validation Error
+    /// and a result with [`crate::ChangeStatus::Blocked`] („Die Öffnung wurde nicht
+    /// multipliziert: …“); one that reaches beyond it is allowed (ADR 0018). An error means there is no open project, the
     /// ID names no window or door, there is no copy, the distance is not finite, or the kernel
     /// could not read or write the project folder.
     pub fn multiply_opening(

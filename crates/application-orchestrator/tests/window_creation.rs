@@ -89,7 +89,7 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
             exterior_side: Some(WallSide::Left),
             hinge_side: None,
             swing_side: None,
-            warning: false,
+            protrudes: None,
             locked: false,
             ai_access: Default::default(),
             reveal: None,
@@ -104,7 +104,7 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
 }
 
 #[test]
-fn a_window_that_reaches_beyond_its_wall_is_blocked_with_the_kernels_text() {
+fn a_window_that_does_not_touch_its_wall_is_blocked_with_the_kernels_text() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
@@ -114,7 +114,8 @@ fn a_window_that_reaches_beyond_its_wall_is_blocked_with_the_kernels_text() {
         .unwrap();
     let presets = orchestrator.tool_presets("window").unwrap();
 
-    let result = orchestrator.create_window(&window(3.8, presets)).unwrap();
+    // Wholly beyond the end of the 4 m wall; one only reaching beyond it is allowed (ADR 0018).
+    let result = orchestrator.create_window(&window(5.0, presets)).unwrap();
 
     assert_eq!(
         result.status,
@@ -123,7 +124,7 @@ fn a_window_that_reaches_beyond_its_wall_is_blocked_with_the_kernels_text() {
     assert_eq!(
         result.message.as_deref(),
         Some(
-            "Das Fenster wurde nicht angelegt: window opening window-001 extends beyond host wall length 4."
+            "Das Fenster wurde nicht angelegt: window opening window-001 does not touch its host wall wall-001."
         )
     );
     assert!(openings(&result.state).is_empty());

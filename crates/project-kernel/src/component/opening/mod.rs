@@ -1,13 +1,14 @@
 //! What window and door share: an opening hosted by a wall, a Subblock in the coordinate
-//! frame of its host, and the check „Öffnung passt in die Wand“. Where it sits in the wall is
-//! read typed, once, as [`OpeningPlacement`]; the two kinds differ only in the field of the
-//! height above the floor of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds
-//! share stand in `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal
-//! and its check in `reveal.rs` (#343), the Window and Door Types with their values in
-//! `types.rs` (#344).
+//! frame of its host, and the check that it touches its wall, beyond which it may reach (ADR
+//! 0018, `protrusion.rs`). Where it sits in the wall is read typed, once, as
+//! [`OpeningPlacement`]; the two kinds differ only in the field of the height above the floor
+//! of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds share stand in
+//! `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal and its check in
+//! `reveal.rs` (#343), the Window and Door Types with their values in `types.rs` (#344).
 
 pub(in crate::component) mod fields;
 pub(crate) mod height;
+mod protrusion;
 mod quantities;
 pub(crate) mod reveal;
 mod slab_below;
@@ -33,18 +34,18 @@ use crate::representation::{EntityKind, object_host_reference, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
 
-/// The code of the Validation Error „Öffnung passt nicht in die Wand“ (#330, an error since
-/// #352, ADR 0016): the opening reaches beyond the length or the height of its wall. Formwerk
-/// moves and shrinks nothing by itself, so the change that caused it is blocked.
-const OPENING_DOES_NOT_FIT: &str = "openingDoesNotFit";
+pub use protrusion::Protrusion;
+pub(crate) use protrusion::protrudes;
+
+/// The code of the Validation Error „Öffnung berührt ihre Wand nicht“ (ADR 0018, #432): the
+/// rough opening has no point in common with the area of its wall. Reaching beyond the wall is
+/// allowed (`protrusion.rs`); Formwerk moves and shrinks nothing by itself, so the change that
+/// detaches an opening is blocked.
+const SUBBLOCK_DETACHED: &str = "subblockDetached";
 
 /// The code of the Validation Error „Öffnungen überschneiden sich“ (#330): two openings of
 /// one wall cover a common area of it.
 const OPENINGS_OVERLAP: &str = "openingsOverlap";
-
-/// An opening reaches beyond its wall only by more than this many metres, so that one brought
-/// exactly to the edge by „In Wand einpassen“ (#347) does not, also after rounding.
-const FIT_TOLERANCE: f64 = 1e-9;
 
 /// Two openings count as overlapping only by more than this many metres, so that openings
 /// which touch, also after rounding, do not.
@@ -101,10 +102,10 @@ impl OpeningPlacement {
     }
 }
 
-/// „Öffnung passt in die Wand“ for `record`, an opening of the kind `kind` whose height above
-/// the floor of its wall is `parameters.<vertical_offset>`: a Subblock of a wall, in the
-/// coordinate frame `host`, with its opening declared, of a width and height greater than
-/// zero, within the length and the height of the wall.
+/// The check of `record`, an opening of the kind `kind` whose height above the floor of its
+/// wall is `parameters.<vertical_offset>`: a Subblock of a wall, in the coordinate frame
+/// `host`, with its opening declared, of a width and height greater than zero, touching the
+/// area of the wall at least at a point (ADR 0018); it may reach beyond it.
 pub(super) fn validate(
     snapshot: &ProjectSnapshot,
     record: &ProjectRecord,
@@ -119,10 +120,6 @@ pub(super) fn validate(
     let object_type = kind.record_text();
     let error = |message: String| {
         ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
-    };
-    let misfit = |message: String| {
-        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
-            .with_code(OPENING_DOES_NOT_FIT)
     };
 
     let id = string_field(json, "id").unwrap_or("<unknown>");
@@ -190,18 +187,6 @@ pub(super) fn validate(
     let host_json = snapshot
         .record(host.record_path())
         .and_then(ProjectRecord::json);
-    if let Some(wall_length) = host_json.and_then(wall_axis_length) {
-        let left_edge = center_distance - width / 2.0;
-        let right_edge = center_distance + width / 2.0;
-        if left_edge < -FIT_TOLERANCE || right_edge > wall_length + FIT_TOLERANCE {
-            diagnostics.push(misfit(format!(
-                "{object_type} opening {id} extends beyond host wall length {wall_length}"
-            )));
-        }
-    }
-    // Without a length, the host's axis or arc angle is unreadable, which is a Validation
-    // Error of the host wall itself (see `wall/validation.rs`), so the check is never skipped
-    // silently.
     diagnostics.extend(reveal::reveal_errors(
         snapshot,
         record,
@@ -240,10 +225,28 @@ pub(super) fn validate(
         return diagnostics;
     };
 
-    if offset < -FIT_TOLERANCE || offset + height > wall_height + FIT_TOLERANCE {
-        diagnostics.push(misfit(format!(
-            "{object_type} opening {id} extends beyond host wall height {wall_height}"
-        )));
+    // Without a length, the host's axis or arc angle is unreadable, which is a Validation
+    // Error of the host wall itself (see `wall/validation.rs`), so the check is never skipped
+    // silently.
+    let area = host_json
+        .and_then(wall_axis_length)
+        .map(|length| protrusion::HostArea {
+            length,
+            height: wall_height,
+        });
+    let coverage = Coverage {
+        along: [center_distance - width / 2.0, center_distance + width / 2.0],
+        up: [offset, offset + height],
+    };
+    // An opening without a size greater than zero has an error of its own.
+    let sized = width > 0.0 && height > 0.0;
+    if sized && area.is_some_and(|area| !area.touches(&coverage)) {
+        diagnostics.push(
+            error(format!(
+                "{object_type} opening {id} does not touch its host wall {host_ref}"
+            ))
+            .with_code(SUBBLOCK_DETACHED),
+        );
     }
     diagnostics.extend(overlap_errors(snapshot, record, json, host_ref));
     diagnostics
@@ -403,7 +406,8 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
 /// Width, height, the distance of the centre of the opening `json` from the start of its
 /// wall and the centre itself (`center` as `[x, y]`, on the arc of a curved wall), and the
 /// height above the floor of the wall if the opening has one (`sillHeight`, a window), then
-/// those from its type ([`type_key_values`]), for the overview of the AI.
+/// those from its type ([`type_key_values`]), for the overview of the AI; then `protrudes`,
+/// the directions in which it reaches beyond its wall (ADR 0018), only if it does.
 pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
     let Some(placement) = OpeningPlacement::of(json) else {
         return Vec::new();
@@ -426,6 +430,11 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
         values.push(("sillHeight", json!(round_length(sill_height))));
     }
     values.extend(type_key_values(snapshot, json));
+    let protrusions = protrudes(snapshot, json);
+    if !protrusions.is_empty() {
+        let directions: Vec<&str> = protrusions.into_iter().map(Protrusion::value).collect();
+        values.push(("protrudes", json!(directions)));
+    }
     values
 }
 

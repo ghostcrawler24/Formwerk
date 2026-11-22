@@ -17,7 +17,8 @@ function runOppositely(a: SceneWall, b: SceneWall): boolean {
  * running the other way swaps the side of the window, so that outside stays outside. An ID
  * that is no window or door, a host that is no wall and a centre that is not finite are the
  * kernel's errors; the same host and centre is no change. A locked Layer, an overlap with an
- * opening of the new wall and reaching beyond it block the change in the kernel's wording.
+ * opening of the new wall and not touching it block the change in the kernel's wording;
+ * reaching beyond it is allowed (ADR 0018).
  */
 export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningRehost): MockChange {
   return (state) => {

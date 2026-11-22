@@ -90,7 +90,7 @@ fn a_door_created_through_the_orchestrator_stands_in_the_scene_with_its_body_and
             exterior_side: None,
             hinge_side: Some(WallSide::Left),
             swing_side: Some(WallSide::Right),
-            warning: false,
+            protrudes: None,
             locked: false,
             ai_access: Default::default(),
             reveal: None,

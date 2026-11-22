@@ -87,7 +87,6 @@ export function createDoor(door: NewDoor): MockChange {
       exteriorSide: null,
       hingeSide: door.hingeSide,
       swingSide: door.swingSide,
-      warning: false,
       locked: false,
       aiAccess: "free",
       ...(reveal === undefined ? {} : { reveal }),

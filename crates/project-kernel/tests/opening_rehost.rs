@@ -135,10 +135,12 @@ fn an_overlap_with_an_opening_of_the_new_wall_is_blocked_and_the_files_stay() {
 }
 
 #[test]
-fn a_window_reaching_beyond_the_new_wall_is_blocked_and_the_files_stay() {
+fn a_window_not_touching_the_new_wall_is_blocked_and_the_files_stay() {
     let fixture = project(([0.0, 3.0], [6.0, 3.0]));
 
-    let outcome = apply_change(fixture.path(), &rehost("window-001", "wall-002", 5.8)).unwrap();
+    // From 6.5 to 7.5 m along the new wall of 6 m; one that only reaches beyond it is allowed
+    // (ADR 0018).
+    let outcome = apply_change(fixture.path(), &rehost("window-001", "wall-002", 7.0)).unwrap();
 
     assert_eq!(outcome.status(), ChangeStatus::Blocked);
     assert!(exists(&fixture, OLD));
@@ -147,7 +149,7 @@ fn a_window_reaching_beyond_the_new_wall_is_blocked_and_the_files_stay() {
         outcome
             .report()
             .diagnostics_of(ValidationSeverity::Error)
-            .any(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
+            .any(|diagnostic| diagnostic.code() == Some("subblockDetached"))
     );
 }
 

@@ -1,5 +1,6 @@
-//! „In Wand einpassen“ (#347): a window or door that reaches beyond its wall (the Validation
-//! Error `openingDoesNotFit`, ADR 0016) is brought into it. Its centre is shifted into the range where
+//! „In Wand einpassen“ (#347): a window or door that reaches beyond its wall (allowed, the
+//! derived value `protrudes`, ADR 0018) or no longer touches it (the Validation Error
+//! `subblockDetached`) is brought into it. Its centre is shifted into the range where
 //! the opening lies within the length of the wall, and its height above the floor into the
 //! range within the height of the wall (at the fixed edge of its anchor and measured from its
 //! reference, `height.rs`); only an opening wider or taller than the wall is

@@ -976,6 +976,39 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
     }
 }
 
+#[test]
+fn a_window_that_reaches_beyond_its_wall_cuts_only_the_part_in_the_wall() {
+    // ADR 0018 (#432): a window of 1.2 × 1.2 m from 3.4 to 4.6 m along the 4 m wall and from
+    // 2.0 to 3.2 m above its axis reaches beyond its end and its top; the hole is the corner
+    // of 0.6 × 0.8 m that lies in the wall, and the wall stays a closed body.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[3.4, 3.0], [4.6, 3.0]],
+            bottom: 2.0,
+            top: 3.2,
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal::default(),
+        }],
+        ..second_wall("wall-window")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall with a window reaching beyond it should become display meshes");
+
+    assert_eq!(meshes.len(), 1, "one mesh for the one layer");
+    let mesh = &meshes[0];
+    assert_valid_buffers(mesh);
+    assert_closed_and_outward(mesh);
+    let expected = (4.0 * 2.8 - 0.6 * 0.8) * 0.24;
+    let volume = signed_volume(mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be the wall's without the part of the window in it, {expected}"
+    );
+}
+
 /// The window of 1.2 × 1.2 m from 0.9 m above the axis of [`second_wall`], round 2 m along
 /// it, outside on `side`, with the reveal `reveal` (#343).
 fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {

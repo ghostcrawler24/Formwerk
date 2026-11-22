@@ -47,11 +47,12 @@ pub enum ProposedChange {
     },
     /// „Ecke verschieben“: one end of a wall's axis goes to a target point in plan. Blocked
     /// when the ID is no wall, the wall gets a length of zero, a window or door no longer
-    /// fits into it or a wall end to connect to does not lie at the target.
+    /// touches it or a wall end to connect to does not lie at the target; a window or door
+    /// reaching beyond it is allowed.
     MoveCorner(CornerMove),
     /// „Wand teilen“: a new corner on a wall's axis. Blocked when the ID is no straight
     /// wall, the distance is not between its ends, the target lies on the line of the axis,
-    /// an opening no longer fits into its half or a wall end to connect to does not lie at
+    /// an opening no longer touches its half or a wall end to connect to does not lie at
     /// the target.
     SplitWall(WallSplit),
     /// „Löschen“: the components `entityIds` with everything hosted in them; walls connected
@@ -103,7 +104,7 @@ pub enum ProposedChange {
     TrimWall(WallTrim),
     /// „Teilen“: the walls `entityIds` are split where the line through the two points of
     /// `line` crosses them. Blocked when no ID is given, an ID is no wall, the two points
-    /// are the same, the line crosses none of the walls or an opening no longer fits into
+    /// are the same, the line crosses none of the walls or an opening no longer touches
     /// its part.
     #[serde(rename_all = "camelCase")]
     SplitObjects {
@@ -112,11 +113,11 @@ pub enum ProposedChange {
     },
     /// „Kante krümmen“: the wall runs on the arc through its ends and a point. Blocked when
     /// the ID is no wall, its axis has a length of zero, the point lies on the line of the
-    /// axis outside its ends or an opening no longer fits.
+    /// axis outside its ends or an opening no longer touches its wall.
     CurveWall(WallCurve),
     /// „Anpassen“: straight walls are lengthened or shortened up to a target wall. Blocked
     /// when no wall is given, the target is among them, an ID is no straight wall or a
-    /// window or door no longer fits into its wall.
+    /// window or door no longer touches its wall.
     AdjustWalls(WallAdjust),
     /// „Geschosse ändern“: the complete new list of Storeys; one without ID is new, one
     /// missing is deleted. Blocked when an ID names no Storey, the list is empty, a name is

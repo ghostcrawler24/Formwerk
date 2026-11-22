@@ -12,17 +12,19 @@ import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
 import { chooseFromMenu, findToolButton, showOtherPanels } from "./shellButtons";
 
-// „In Wand einpassen“, Hinweis schmale Tür und Sprung aus dem Panel „Prüfung“ (#347): Eine
-// Zeile „passt nicht in die Wand“ wählt die Öffnung aus, zeigt sie und passt sie mit einem
-// Knopf ein (auch im Rechtsklick-Menü); ein Warnsymbol steht an ihr im Grundriss; eine schmale
-// Tür ist ein Hinweis, den die Arbeitsumgebung ausblenden kann.
+// „In Wand einpassen“, Hinweis schmale Tür und Sprung aus dem Panel „Prüfung“ (#347), mit
+// ADR 0018: Eine Öffnung, die aus ihrer Wand ragt, hat keine Zeile im Panel, keinen Zähler und
+// kein Warnsymbol, nur eine Benachrichtigung im Einstellungsdialog mit „In Wand einpassen“
+// (auch im Rechtsklick-Menü). Eine Zeile „berührt die Wand nicht“ wählt die Öffnung aus, zeigt
+// sie und passt sie mit einem Knopf ein; eine schmale Tür ist ein Hinweis, den die
+// Arbeitsumgebung ausblenden kann.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
 /** The middle of the view: the middle of wall-001. */
 const CENTRE: Metres = { x: 3, y: 0 };
 
-/** In the holes of window-001 (5.8 m, beyond the wall) and window-002 (2 m, fits). */
+/** In the holes of window-001 (5.8 m, reaching beyond the wall) and window-002 (2 m, in it). */
 const ON_WINDOW_001: Metres = { x: 5.8, y: 0.05 };
 const ON_WINDOW_002: Metres = { x: 2, y: 0.05 };
 
@@ -50,7 +52,6 @@ function opening(
       [centre + width / 2, 0],
     ],
     exteriorSide: "left",
-    warning: false,
     locked: false,
     aiAccess: "free",
     ...more,
@@ -128,8 +129,17 @@ async function centres(backend: MockBackendClient): Promise<Record<string, numbe
   );
 }
 
-test("a window beyond the end of its wall has a row in the panel „Prüfung“ with the button „In Wand einpassen“, which shifts it into the wall and takes the row away", async () => {
-  const backend = musterhausBackend([opening("window-001", 5.8)]);
+test("a window that reaches beyond its wall has no row in the panel „Prüfung“, no count in the status bar and no sign in the plan", async () => {
+  const backend = musterhausBackend([opening("window-001", 5.8), opening("window-002", 2)]);
+  const plan = await openPlan(backend);
+
+  expect(levels()).toEqual([]);
+  expect(counters()).toBe("0 Fehler · 0 Warnungen");
+  expect(viewportContent(plan)?.preview.filter((shape) => shape.kind !== "outlines")).toEqual([]);
+});
+
+test("a window that does not touch its wall has a row in the panel „Prüfung“ with the button „In Wand einpassen“, which shifts it into the wall and takes the row away", async () => {
+  const backend = musterhausBackend([opening("window-001", 7)]);
   const fit = vi.spyOn(backend, "fitOpenings");
   await openPlan(backend);
   expect(levels()).toEqual([["Fehler", "window-001"]]);
@@ -143,31 +153,49 @@ test("a window beyond the end of its wall has a row in the panel „Prüfung“ 
 });
 
 test("a click on a row of the panel selects the component and moves the plan to it", async () => {
-  const backend = musterhausBackend([opening("window-001", 5.8)]);
+  const backend = musterhausBackend([opening("window-001", 7)]);
   const plan = await openPlan(backend);
-  expect(viewportContent(plan)?.centre).not.toEqual({ x: 5.8, y: 0 });
+  expect(viewportContent(plan)?.centre).not.toEqual({ x: 7, y: 0 });
 
   fireEvent.click(within(rowOf("window-001")).getByText("window-001"));
 
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["window-001"]));
-  expect(viewportContent(plan)?.centre).toEqual({ x: 5.8, y: 0 });
+  expect(viewportContent(plan)?.centre).toEqual({ x: 7, y: 0 });
 });
 
-test("a window that does not fit carries a warning sign in the plan, one that fits does not, and it goes with the fit", async () => {
+/** Opens the settings dialog of the opening at `point` with a double click. */
+async function settingsOf(plan: HTMLElement, point: Metres): Promise<HTMLElement> {
+  fireEvent.pointerMove(plan, { ...at(plan, point), pointerId: 1 });
+  fireEvent.click(plan, at(plan, point));
+  fireEvent.dblClick(plan, at(plan, point));
+  const dialog = await screen.findByRole("dialog", { name: "Einstellungen" });
+  await within(dialog).findByRole("textbox", { name: "Breite (m)" });
+  return dialog;
+}
+
+test("the settings dialog of a window that reaches beyond its wall notes it with the direction, and „In Wand einpassen“ there fits it", async () => {
+  const backend = musterhausBackend([opening("window-001", 5.8, { top: 3.1 })]);
+  const fit = vi.spyOn(backend, "fitOpenings");
+  const plan = await openPlan(backend);
+
+  const dialog = await settingsOf(plan, ON_WINDOW_001);
+
+  const note = await within(dialog).findByRole("status");
+  expect(note).toHaveTextContent("ragt aus der Wand heraus (oben, Ende)");
+  fireEvent.click(within(note).getByRole("button", { name: "In Wand einpassen" }));
+
+  await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull());
+  expect(fit).toHaveBeenCalledExactlyOnceWith(["window-001"]);
+  expect(await centres(backend)).toEqual({ "window-001": 5.5 });
+});
+
+test("the settings dialog of a window that lies whole in its wall has no note", async () => {
   const backend = musterhausBackend([opening("window-001", 5.8), opening("window-002", 2)]);
   const plan = await openPlan(backend);
 
-  expect(viewportContent(plan)?.preview.filter((shape) => shape.kind === "warningSign")).toEqual([
-    { kind: "warningSign", point: { x: 5.8, y: 0 }, text: "window-001 passt nicht in die Wand" },
-  ]);
+  const dialog = await settingsOf(plan, ON_WINDOW_002);
 
-  fireEvent.click(within(rowOf("window-001")).getByRole("button", { name: "In Wand einpassen" }));
-
-  await waitFor(() =>
-    expect(viewportContent(plan)?.preview.filter((shape) => shape.kind === "warningSign")).toEqual(
-      [],
-    ),
-  );
+  expect(within(dialog).queryByRole("status")).toBeNull();
 });
 
 test("„In Wand einpassen“ stands in the context menu of an opening, greyed out where it fits, and fits the selected window", async () => {
@@ -235,7 +263,7 @@ test("a door whose clear width is below the minimum is a hint of its own level, 
 
 test("one switch of the working environment hides every hint, and the errors stay", async () => {
   const backend = musterhausBackend([
-    opening("window-001", 5.8),
+    opening("window-001", 7),
     opening("door-001", 2, { kind: "door", width: 0.9, bottom: 0, top: 2.1 }),
   ]);
   await openPlan(backend);

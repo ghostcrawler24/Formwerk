@@ -345,8 +345,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -555,8 +554,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -798,8 +796,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -819,8 +816,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -988,8 +984,7 @@
                       0.0
                     ]
                   ],
-                  "exteriorSide": "left",
-                  "warning": false
+                  "exteriorSide": "left"
                 }
               ]
             }
@@ -1808,8 +1803,7 @@
                       0.0
                     ]
                   ],
-                  "exteriorSide": "left",
-                  "warning": false
+                  "exteriorSide": "left"
                 },
                 {
                   "entityId": "window-002",
@@ -1829,8 +1823,7 @@
                       0.0
                     ]
                   ],
-                  "exteriorSide": "left",
-                  "warning": false
+                  "exteriorSide": "left"
                 }
               ]
             }

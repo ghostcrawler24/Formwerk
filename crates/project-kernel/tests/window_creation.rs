@@ -7,7 +7,7 @@ use std::path::Path;
 
 use project_kernel::{
     ChangeOutcome, ChangeStatus, NewWall, NewWindow, OpeningAnchor, OpeningKind, ParameterSetting,
-    ParameterValue, ProjectChange, ValidationStatus, WallSide, apply_change,
+    ParameterValue, ProjectChange, Protrusion, ValidationStatus, WallSide, apply_change,
     derive_opening_parameters, derive_wall_parameters, load_project, parameter_list,
     validate_project,
 };
@@ -340,21 +340,36 @@ fn the_typed_opening_parameters_give_the_place_of_the_window_in_its_wall() {
     assert_eq!(window.exterior_side(), Some(WallSide::Left));
     assert_eq!(window.ends(), [[1.0, 0.0], [2.2, 0.0]]);
     assert!(window.metadata().cache_key().contains("opening-parameters"));
-    assert!(!window.has_warning());
+    assert!(window.protrudes().is_empty());
 }
 
 #[test]
-fn a_window_that_reaches_beyond_its_wall_is_blocked() {
+fn a_window_that_reaches_beyond_its_wall_is_created_and_one_off_it_is_blocked() {
     let fixture = two_walls();
+    // Reaching beyond the wall is allowed (ADR 0018).
     let outcome = apply_change(
         fixture.path(),
         &create_window("wall-001", 3.8, OpeningAnchor::Center, presets()),
     )
     .unwrap();
-    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
     let snapshot = load_project(fixture.path()).unwrap();
+    assert_eq!(
+        derive_opening_parameters(&snapshot)[0].protrudes(),
+        [Protrusion::End]
+    );
 
-    assert!(derive_opening_parameters(&snapshot).is_empty());
+    // Wholly beyond the end, it no longer touches the wall.
+    let outcome = apply_change(
+        fixture.path(),
+        &create_window("wall-001", 6.0, OpeningAnchor::Center, presets()),
+    )
+    .unwrap();
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert_eq!(
+        derive_opening_parameters(&load_project(fixture.path()).unwrap()).len(),
+        1
+    );
 }
 
 #[test]
