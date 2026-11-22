@@ -340,11 +340,11 @@ impl Orchestrator {
     /// between the ends of the crossing wall is connected to it as a T. An accepted trim is
     /// the Undo Step „Stutzen“.
     ///
-    /// A trim the kernel blocks (a window or door in the part cut off) is a result with
-    /// [`ChangeStatus::Blocked`] („Die Wand wurde nicht gestutzt: …“). An error means there is
-    /// no open project, the ID names no straight wall, the point does not lie between its
-    /// ends, no other wall crosses it, or the kernel could not read or write the project
-    /// folder.
+    /// A trim the kernel blocks (a window or door that no longer touches the wall) is a
+    /// result with [`ChangeStatus::Blocked`] („Die Wand wurde nicht gestutzt: …“). An error
+    /// means there is no open project, the ID names no straight wall, the point does not lie
+    /// between its ends, no other wall crosses it, or the kernel could not read or write the
+    /// project folder.
     pub fn trim_wall(&mut self, trim: &WallTrim) -> Result<ChangeResult, OrchestratorError> {
         let change = ProjectChange::TrimWall(trim.into());
         self.apply(&change)

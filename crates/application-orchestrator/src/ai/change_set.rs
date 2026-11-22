@@ -200,11 +200,12 @@ impl ChangeSet {
                 Err(error) => return result(error.to_string(), true),
             }
         }
-        let index = match input.replaces {
+        let (index, notice) = match input.replaces {
             None => {
                 let allowed = self.allowed_once.clone();
                 let state = self.state();
                 let checked = check(&state.snapshot, &state.report, &input.change, &allowed);
+                let notice = checked.notice;
                 self.entries.push(SetEntry {
                     proposal: input.change,
                     change: checked.change,
@@ -215,7 +216,7 @@ impl ChangeSet {
                 if let Some(after) = checked.after {
                     self.state = Some(after);
                 }
-                self.entries.len() - 1
+                (self.entries.len() - 1, notice)
             }
             Some(number) => {
                 let index = (number as usize).wrapping_sub(1);
@@ -236,8 +237,8 @@ impl ChangeSet {
                         );
                     }
                 }
-                self.recheck();
-                index
+                let mut notices = self.recheck();
+                (index, notices.swap_remove(index))
             }
         };
         self.find_dependencies();
@@ -253,6 +254,9 @@ impl ChangeSet {
                     content.push_str(&format!(" ({})", done.join(", ")));
                 }
                 content.push('.');
+                if let Some(notice) = notice {
+                    content.push_str(&format!("\nHinweis: {notice}"));
+                }
                 for warning in warnings {
                     content.push_str(&format!("\nWarnung (nicht reparieren): {warning}"));
                 }
@@ -353,10 +357,12 @@ impl ChangeSet {
     }
 
     /// Checks every entry again in order, from the base: after a replacement, the entries
-    /// after it are checked on the state the replacement leaves.
-    fn recheck(&mut self) {
+    /// after it are checked on the state the replacement leaves. The notice of each entry
+    /// ([`ProposedChange::notice`]), in their order.
+    fn recheck(&mut self) -> Vec<Option<String>> {
         self.state = None;
         let allowed = self.allowed_once.clone();
+        let mut notices = Vec::new();
         for index in 0..self.entries.len() {
             let proposal = self.entries[index].proposal.clone();
             let state = self.state();
@@ -364,10 +370,12 @@ impl ChangeSet {
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.check = checked.check;
+            notices.push(checked.notice);
             if let Some(after) = checked.after {
                 self.state = Some(after);
             }
         }
+        notices
     }
 
     /// Sets [`SetEntry::depends_on`] of every entry: an earlier valid entry it depends on
@@ -489,6 +497,8 @@ fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
 struct Checked {
     change: ProjectChange,
     check: EntryCheck,
+    /// The notice of its parameters that fell back ([`ProposedChange::notice`]).
+    notice: Option<String>,
     /// The state after it, when it is valid.
     after: Option<CheckedState>,
 }
@@ -502,6 +512,7 @@ fn check(
     allowed: &[String],
 ) -> Checked {
     let change = proposal.kernel_change(snapshot);
+    let notice = proposal.notice(snapshot);
     let source = ChangeSource::Ai {
         allowed_once: allowed.to_vec(),
     };
@@ -513,6 +524,7 @@ fn check(
                 check: EntryCheck::Invalid {
                     message: error.to_string(),
                 },
+                notice,
                 after: None,
             };
         }
@@ -522,6 +534,7 @@ fn check(
         return Checked {
             change,
             check: blocked(&outcome),
+            notice,
             after: None,
         };
     };
@@ -538,6 +551,7 @@ fn check(
             changes,
             warnings,
         },
+        notice,
         after: Some(CheckedState {
             snapshot: after,
             report: outcome.report().clone(),

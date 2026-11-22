@@ -65,26 +65,31 @@ pub enum OpeningShape {
     Round,
 }
 
+/// Each shape with its name in a record and its label in the dialog, in the order of the
+/// choice.
+const SHAPES: [(OpeningShape, &str, &str); 4] = [
+    (OpeningShape::Rectangle, "rectangle", "Rechteck"),
+    (OpeningShape::SegmentalArch, "segmentalArch", "Stichbogen"),
+    (OpeningShape::RoundArch, "roundArch", "Rundbogen"),
+    (OpeningShape::Round, "round", "Rund"),
+];
+
 impl OpeningShape {
     /// The shape named so in a record: `rectangle`, `segmentalArch`, `roundArch` or `round`.
     pub fn from_value(value: &str) -> Option<Self> {
-        match value {
-            "rectangle" => Some(Self::Rectangle),
-            "segmentalArch" => Some(Self::SegmentalArch),
-            "roundArch" => Some(Self::RoundArch),
-            "round" => Some(Self::Round),
-            _ => None,
-        }
+        SHAPES
+            .iter()
+            .find(|(_, name, _)| *name == value)
+            .map(|(shape, _, _)| *shape)
     }
 
     /// The name of the shape in a record.
     pub fn value(self) -> &'static str {
-        match self {
-            Self::Rectangle => "rectangle",
-            Self::SegmentalArch => "segmentalArch",
-            Self::RoundArch => "roundArch",
-            Self::Round => "round",
-        }
+        SHAPES
+            .iter()
+            .find(|(shape, _, _)| *shape == self)
+            .map(|(_, name, _)| *name)
+            .expect("every shape stands in the table")
     }
 
     /// The shape of the window `json` as its values resolve; a rectangle without one and for
@@ -106,12 +111,12 @@ pub(in crate::component) fn shape_fields() -> Vec<SchemaField> {
             SHAPE,
             "Form",
             ParameterGroup::Shape,
-            ParameterKind::Choice(vec![
-                ParameterOption::new("rectangle", "Rechteck"),
-                ParameterOption::new("segmentalArch", "Stichbogen"),
-                ParameterOption::new("roundArch", "Rundbogen"),
-                ParameterOption::new("round", "Rund"),
-            ]),
+            ParameterKind::Choice(
+                SHAPES
+                    .iter()
+                    .map(|(_, name, label)| ParameterOption::new(name, label))
+                    .collect(),
+            ),
         ))
         .at("parameters.shape")
         .standard(rectangle),

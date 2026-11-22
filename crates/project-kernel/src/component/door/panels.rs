@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use super::fields::{LEAF_KIND, leaf_height, leaf_widths, length_of, value_of};
+use super::fields::{LEAF_KIND, PANELLED, leaf_height, leaf_widths, length_of, value_of};
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::ParameterValue;
 
@@ -27,7 +27,7 @@ fn panel_size(leaf: [f64; 2], [rows, columns]: [f64; 2], stile_width: f64) -> [f
 /// thickness of the leaf. `None` for another kind of leaf, for panels that fit and for fewer
 /// than one row or column, which is an error of their bounds; also without a rough opening.
 pub(super) fn panels_error(json: &Value) -> Option<String> {
-    if value_of(LEAF_KIND, json) != Some(ParameterValue::Text("panelled".to_string())) {
+    if value_of(LEAF_KIND, json) != Some(ParameterValue::Text(PANELLED.to_string())) {
         return None;
     }
     let grid = ["rows", "columns"].map(|key| length_of(&format!("leaf.panels.{key}"), json));

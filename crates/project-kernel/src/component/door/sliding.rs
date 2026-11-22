@@ -6,7 +6,8 @@
 
 use serde_json::Value;
 
-use super::fields::{self, OVERLAP, POCKET, SLIDE_TO, SLIDING, SLIDING_KIND};
+use super::fields::{self, OVERLAP, SLIDE_TO};
+use crate::component::opening::typed::SlidingKind;
 use crate::numerical_interpretation::{number_field, round_coordinate, wall_axis_length};
 use crate::object_parameters::ParameterValue;
 use crate::representation::{object_host_reference, string_field};
@@ -37,13 +38,9 @@ pub(super) fn beyond_wall(
     record: &ProjectRecord,
     json: &Value,
 ) -> Option<ValidationDiagnostic> {
-    if fields::value_of(fields::DOOR_KIND, json) != Some(ParameterValue::Text(SLIDING.to_string()))
-    {
-        return None;
-    }
     // The leaf of a pocket door runs into its pocket, which reaches beyond the wall like the
     // door (#443).
-    if fields::value_of(SLIDING_KIND, json) == Some(ParameterValue::Text(POCKET.to_string())) {
+    if fields::sliding_kind(json) != Some(SlidingKind::Surface) {
         return None;
     }
     let opening = json.pointer("/parameters/opening")?;

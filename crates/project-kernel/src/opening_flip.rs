@@ -8,7 +8,8 @@
 
 use serde_json::Value;
 
-use crate::component::door::fields::{self as door_fields, DOOR_KIND, SLIDE_TO, SLIDING};
+use crate::component::door::fields::{self as door_fields, SLIDE_TO};
+use crate::component::opening::typed::DoorKind;
 use crate::component::opening::types;
 use crate::component::window::fields::mirror;
 use crate::connection::RecordEdits;
@@ -113,7 +114,7 @@ fn swap_side(json: &mut Value, entity_id: &str, key: &str) -> Result<(), Project
 
 /// Whether the door `json` is a sliding door, with the values of its type.
 fn sliding(snapshot: &ProjectSnapshot, json: &Value) -> bool {
-    door_value(snapshot, json, DOOR_KIND) == Some(ParameterValue::Text(SLIDING.to_string()))
+    door_fields::door_kind(&types::resolved(snapshot, json)) == DoorKind::Sliding
 }
 
 /// The value of the door parameter `key` of `json` with the values of its type.

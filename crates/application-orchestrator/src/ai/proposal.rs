@@ -68,8 +68,10 @@ pub enum ProposedChange {
     /// none, keeping the values it had); a value of its type that it is given is overridden
     /// (read_component names its values from the type and those it overrides). Blocked when
     /// a component has no parameter list, a key is unknown, a value is of the wrong kind or
-    /// outside the bounds of its parameter, or a parameter does not apply afterwards (its
-    /// condition, e.g. thickness only without an Assembly).
+    /// outside the bounds of its parameter, a parameter does not apply afterwards (its
+    /// condition, e.g. thickness only without an Assembly) or a component breaks a rule
+    /// afterwards, e.g. a window or door that no longer touches its wall; reaching beyond it
+    /// is allowed (ADR 0018).
     #[serde(rename_all = "camelCase")]
     ChangeObjectParameters {
         entity_ids: Vec<String>,
@@ -105,7 +107,8 @@ pub enum ProposedChange {
     TransformObjects(ObjectTransform),
     /// „Stutzen“: the part of a straight wall around a point on it is cut off up to the
     /// nearest crossing walls. Blocked when the ID is no straight wall, the point is not
-    /// between its ends, no wall crosses it or a window or door lies in the part cut off.
+    /// between its ends, no wall crosses it or a window or door in the part cut off no
+    /// longer touches the wall; reaching beyond it is allowed (ADR 0018).
     TrimWall(WallTrim),
     /// „Teilen“: the walls `entityIds` are split where the line through the two points of
     /// `line` crosses them. Blocked when no ID is given, an ID is no wall, the two points
@@ -143,8 +146,9 @@ pub enum ProposedChange {
     /// an arched or round window; a corner window with corner true, corner.end (start or end
     /// of the axis, at an L corner) and corner.legWidth, its own leg ending at the crossing of
     /// the axes. Blocked when the host is no wall, a parameter is unknown, of the wrong kind
-    /// or outside its bounds, or the window overlaps another opening of the wall or breaks
-    /// another rule of the window.
+    /// or outside its bounds, or the window does not touch the wall, overlaps another opening
+    /// of it or breaks another rule of the window; reaching beyond the wall is allowed
+    /// (ADR 0018).
     CreateWindow(NewWindow),
     /// „Decke anlegen“: a new slab on `baseStorey` with the outline `outline`. Parameters by
     /// the keys of the slab's parameter list (read_component shows them), e.g. thickness or
@@ -192,9 +196,9 @@ pub enum ProposedChange {
     /// doorKind, leaf.kind, layerRef and typeRef, a Door Type of the project, from which then
     /// every value of the type comes; a type the project lacks gives none, a Layer it lacks
     /// the first Layer. A sliding door has doorKind sliding with slidingKind surface (in front
-    /// of the wall, on the side swingSide) or pocket (into the wall), and no hinge: its
-    /// `hingeSide` is the direction it slides to (slideTo). A leaf with panels has leaf.kind
-    /// panelled. Blocked when the host is no wall, a parameter is unknown, of the wrong kind
+    /// of the wall, on the side swingSide) or pocket (into the wall, without a swing side, so
+    /// its `swingSide` does not count), and no hinge: its `hingeSide` is the direction it
+    /// slides to (slideTo). A leaf with panels has leaf.kind panelled. Blocked when the host is no wall, a parameter is unknown, of the wrong kind
     /// or outside its bounds, or the door does not touch the wall, overlaps another opening of
     /// it or breaks another rule of the door; reaching beyond the wall is allowed (ADR 0018).
     CreateDoor(NewDoor),
@@ -291,6 +295,23 @@ pub(crate) fn read(arguments: &Value) -> Result<ProposalInput, String> {
 }
 
 impl ProposedChange {
+    /// The notice of the parameters of a new component that fell back where the project
+    /// `snapshot` lacks a reference (e.g. a Layer), as the UI gives it after the same command;
+    /// of several walls the first, once. `None` for the other changes.
+    pub(crate) fn notice(&self, snapshot: &ProjectSnapshot) -> Option<String> {
+        match self {
+            Self::CreateWall(wall) => wall.for_kernel(snapshot).1,
+            Self::CreateWalls { walls, .. } => {
+                walls.iter().find_map(|wall| wall.for_kernel(snapshot).1)
+            }
+            Self::CreateWindow(window) => window.for_kernel(snapshot).1,
+            Self::CreateSlab(slab) => slab.for_kernel(snapshot).1,
+            Self::CreateSlabFromWalls(slab_from_walls) => slab_from_walls.for_kernel(snapshot).1,
+            Self::CreateDoor(door) => door.for_kernel(snapshot).1,
+            _ => None,
+        }
+    }
+
     /// The change of the Project Kernel for it on the project `snapshot`. The parameters of
     /// a new wall fall back like those of „Wand anlegen“ where `snapshot` lacks a reference.
     /// Its name for the user is the title of the kernel's description of that change
@@ -352,8 +373,8 @@ impl ProposedChange {
                 ProjectChange::CreateWindow(window.for_kernel(snapshot).0)
             }
             Self::CreateSlab(slab) => ProjectChange::CreateSlab(slab.for_kernel(snapshot).0),
-            Self::CreateSlabFromWalls(wand) => {
-                ProjectChange::CreateSlabFromWalls(wand.for_kernel(snapshot).0)
+            Self::CreateSlabFromWalls(slab_from_walls) => {
+                ProjectChange::CreateSlabFromWalls(slab_from_walls.for_kernel(snapshot).0)
             }
             Self::CreateSlabCutout(cutout) => ProjectChange::CreateSlabCutout(cutout.for_kernel()),
             Self::EditSlabOutline(edit) => ProjectChange::EditSlabOutline(edit.for_kernel()),

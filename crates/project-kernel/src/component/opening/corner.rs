@@ -161,6 +161,22 @@ impl<'s> Corner<'s> {
         end_index(self.partner_end)
     }
 
+    /// How the own leg meets the corner.
+    pub(super) fn own_leg(&self) -> LegAtCorner {
+        LegAtCorner {
+            at: self.own_at(),
+            post: self.post(),
+        }
+    }
+
+    /// How the second leg meets the corner.
+    pub(super) fn second_leg(&self) -> LegAtCorner {
+        LegAtCorner {
+            at: self.leg_at(),
+            post: self.post(),
+        }
+    }
+
     /// The width of the corner post; `None` for a corner all of glass.
     pub(super) fn post(&self) -> Option<f64> {
         self.spec.post
@@ -395,11 +411,20 @@ impl OpeningCorner {
     }
 }
 
-/// The window `json` of the leg whose end `at` lies at the corner, read for its parts (frame,
-/// glass, division): its frame runs from its installation gap at the far end to the crossing
-/// of the axes, where it ends with half the corner post `post` (`frame.widths` on that side,
+/// How a leg of a corner window meets the corner: which of its ends lies there, as an index
+/// into [`OpeningParameters::ends`], and the width of the corner post, `None` for a corner all
+/// of glass.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct LegAtCorner {
+    pub(super) at: usize,
+    pub(super) post: Option<f64>,
+}
+
+/// The window `json` of the leg that meets the corner as `leg` says, read for its parts
+/// (frame, glass, division): its frame runs from its installation gap at the far end to the
+/// crossing of the axes, where it ends with half the corner post (`frame.widths` on that side,
 /// seen from outside), or with nothing for a corner all of glass.
-pub(super) fn parts_json(json: &Value, at: usize, post: Option<f64>) -> Value {
+pub(super) fn parts_json(json: &Value, LegAtCorner { at, post }: LegAtCorner) -> Value {
     let mut parts = json.clone();
     let side = match (at, exterior_side(json)) {
         (1, WallSide::Left) | (0, WallSide::Right) => "left",

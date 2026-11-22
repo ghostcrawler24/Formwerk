@@ -1,6 +1,7 @@
 import type { OpeningRehost, SceneOpening, SceneWall, WallSide } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
+import { doorKind } from "../Doors";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
 import { openingEnds, openingsOf, overlapErrors } from "../Openings";
 
@@ -43,7 +44,7 @@ export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningReho
     const old = walls.find((candidate) => candidate.entityId === found.opening.hostId);
     const swap = old !== undefined && old !== target && runOppositely(old, target);
     const { exteriorSide, hingeSide, swingSide } = found.opening;
-    const sliding = openingParameters(state, entityId)?.doorKind === "sliding";
+    const sliding = doorKind(openingParameters(state, entityId)) === "sliding";
     // The sides of a window, and the hinge side and swing side of a door (#335), swap.
     const swapped = (side: WallSide | null | undefined) =>
       swap && side !== undefined && side !== null ? (side === "left" ? "right" : "left") : side;

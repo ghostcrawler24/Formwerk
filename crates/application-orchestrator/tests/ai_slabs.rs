@@ -342,6 +342,7 @@ fn describe_type_slab_says_on_which_storey_the_slab_over_a_room_lies() {
         "top",
         "baseOffset",
         "Geschosshöhe",
+        "Übersicht",
     ] {
         assert!(rule.contains(part), "the rule should say {part}: {rule}");
     }

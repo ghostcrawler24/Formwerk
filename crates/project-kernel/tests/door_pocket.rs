@@ -344,3 +344,37 @@ fn fitting_a_pocket_door_into_its_wall_brings_its_pocket_into_it() {
         0.3625
     );
 }
+
+#[test]
+fn a_pocket_door_has_no_swing_side() {
+    let fixture = wall(0.24);
+    accepted(add_pocket_door(&fixture, 1.5, WallSide::Right));
+    let change_to = |settings: Vec<ParameterSetting>| ProjectChange::ChangeObjectParameters {
+        entity_ids: vec!["door-001".to_string()],
+        settings,
+    };
+
+    // It runs inside the wall and opens to neither side of it.
+    let error = apply_change(fixture.path(), &change_to(vec![text("swingSide", "right")]))
+        .expect_err("the swing side does not apply to a pocket door");
+    assert!(
+        error.to_string().contains("swingSide does not apply"),
+        "{error}"
+    );
+
+    // In front of the wall it runs on its swing side again.
+    accepted(
+        apply_change(
+            fixture.path(),
+            &change_to(vec![
+                text("slidingKind", "surface"),
+                text("swingSide", "right"),
+            ]),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        door_record(&fixture, "door-001")["parameters"]["swingSide"],
+        "right"
+    );
+}

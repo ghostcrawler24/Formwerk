@@ -196,29 +196,53 @@ fn a_proposed_window_shows_in_the_preview_marked_created_and_accepting_it_is_one
         set.entries[0].changes[0].operation,
         ChangeOperation::Created
     );
-    // In plan: the outline of its hole, nothing else of the Storey.
+    // In plan: the outline of its hole and its wall as it would be, with the new hole in it
+    // (Story 32), nothing else of the Storey.
     let plan = &set.preview.scenes[0];
+    let mut outlined: Vec<&str> = plan
+        .outlines
+        .iter()
+        .map(|outline| outline.entity_id.as_str())
+        .collect();
+    outlined.sort();
+    outlined.dedup();
+    assert_eq!(outlined, ["wall-001", "window-001"]);
     assert_eq!(
-        plan.outlines
+        plan.walls
             .iter()
-            .map(|outline| outline.entity_id.as_str())
+            .map(|wall| (wall.entity_id.as_str(), wall.proposed))
             .collect::<Vec<_>>(),
-        ["window-001"]
+        [("wall-001", Some(AiProposed::Updated))]
     );
-    // In 3D: its body, marked created.
-    let marked: Vec<(&str, Option<AiProposed>)> = set
+    let outline_of = |outlines: &[application_orchestrator::SceneOutline]| -> Vec<Vec<[f64; 2]>> {
+        outlines
+            .iter()
+            .filter(|outline| outline.entity_id == "wall-001")
+            .map(|outline| outline.points.clone())
+            .collect()
+    };
+    let now = orchestrator.lock().unwrap().project_state().unwrap();
+    assert_ne!(
+        outline_of(&plan.outlines),
+        outline_of(&now.scenes[0].outlines),
+        "the wall of the preview has the hole of the window"
+    );
+    // In 3D: its body, marked created, and its wall, marked changed.
+    let mut marked: Vec<(&str, Option<AiProposed>)> = set
         .preview
         .all_storeys_scene
         .meshes
         .iter()
         .map(|mesh| (mesh.entity_id.as_str(), mesh.proposed))
         .collect();
-    assert!(!marked.is_empty(), "the window has a mesh");
-    assert!(
-        marked
-            .iter()
-            .all(|mark| *mark == ("window-001", Some(AiProposed::Created))),
-        "{marked:?}"
+    marked.sort_by_key(|mark| mark.0);
+    marked.dedup();
+    assert_eq!(
+        marked,
+        [
+            ("wall-001", Some(AiProposed::Updated)),
+            ("window-001", Some(AiProposed::Created))
+        ]
     );
 
     let accepted = orchestrator
@@ -1083,6 +1107,9 @@ fn the_ai_creates_the_new_shapes_in_approval_and_the_overview_names_their_key_va
     // A sliding door has neither hinge nor DIN handing.
     assert!(pocket.get("hingeSide").is_none(), "{pocket}");
     assert!(pocket.get("handing").is_none(), "{pocket}");
+    // A door into the wall opens to no side of it: no swing side, no exterior direction.
+    assert!(pocket.get("swingSide").is_none(), "{pocket}");
+    assert!(pocket.get("exteriorDirection").is_none(), "{pocket}");
     let panelled = key_values_in_overview(request, "wall-004", "door-002");
     assert_eq!(panelled["leafKind"], "panelled", "{panelled}");
     // Hinge and swing on the same side: DIN rechts.
@@ -1164,4 +1191,30 @@ fn describe_type_names_the_fields_rules_and_terms_of_the_new_shapes() {
     for ((name, heading), text) in terms.iter().zip(&results[4..]) {
         assert!(text.starts_with(heading), "{name}:\n{text}");
     }
+}
+
+#[test]
+fn a_layer_the_project_lacks_falls_back_and_the_result_of_the_proposal_says_so_like_the_ui() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing(&[propose_window(
+        "wall-001",
+        2.0,
+        &[("layerRef", json!("layer-fehlt"))],
+    )]));
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    run(
+        &orchestrator,
+        &order("Setz ein Fenster in die Südwand", AiMode::Approval),
+    );
+
+    let result = tool_results(&provider.requests()[1]);
+    assert!(
+        result.starts_with("Eintrag 1 gültig: Fenster anlegen"),
+        "{result}"
+    );
+    assert!(
+        result.contains("\nHinweis: Den Layer „layer-fehlt“ der Voreinstellung gibt es im Projekt nicht; das Fenster liegt auf"),
+        "{result}"
+    );
 }

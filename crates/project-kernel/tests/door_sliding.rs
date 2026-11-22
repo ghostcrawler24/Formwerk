@@ -143,8 +143,16 @@ fn the_fields_of_a_sliding_door_apply_only_to_it_and_those_of_a_hinged_door_not_
     ] {
         assert_eq!(condition(key), sliding(true), "{key}");
     }
-    // The wall side stays: the leaf runs on the one it is given.
-    assert_eq!(condition("swingSide"), None);
+    // The wall side stays: the leaf runs on the one it is given; only a door into the wall
+    // (#443) opens to neither side of it (Review M5.1).
+    assert_eq!(
+        condition("swingSide"),
+        Some(ParameterCondition {
+            key: "slidingKind".to_string(),
+            values: vec![Some(ParameterValue::Text("pocket".to_string()))],
+            negated: true,
+        })
+    );
     assert_eq!(condition("leaf.kind"), None);
 }
 

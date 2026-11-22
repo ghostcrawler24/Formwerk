@@ -26,9 +26,12 @@ export const FIT_ACTION: EditActionDescription = {
   use: useFitAction,
 };
 
-/** Whether `opening` reaches beyond its wall in any direction (ADR 0018). */
+/**
+ * Whether `opening` reaches beyond its wall in any direction (ADR 0018): the scene names the
+ * directions only then, never none.
+ */
 export function protrudes(opening: Pick<SceneOpening, "protrudes">): boolean {
-  return (opening.protrudes ?? []).length > 0;
+  return opening.protrudes != null;
 }
 
 /**

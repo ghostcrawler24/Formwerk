@@ -60,7 +60,7 @@ impl ComponentModule for Door {
             "Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double), oder eine Schiebetür (doorKind sliding, siehe unten); bei der Drehflügeltür ist die Bandseite (hingeSide) die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.",
             "Die Schiebetür (doorKind sliding) hat ein Blatt, das vor der Wand läuft (slidingKind surface, siehe unten für pocket): auf der Wandseite swingSide, ohne die Wand zu berühren, in die Richtung slideTo (left zum Anfang der Wandachse, right zu ihrem Ende) und mit der Überdeckung overlap (ab 0, Standard 0,05 m) des Blatts über beide Ränder der Öffnung; Blattarten, Zarge, Bodenluft und Griff wie bei der Drehflügeltür. Bandseite (hingeSide), Drehrichtung nach DIN (handing), Aufschlag-Symbol (swingSymbol) und Öffnungswinkel gelten nicht, slidingKind, slideTo und overlap nur bei der Schiebetür.",
             "Läuft das Blatt einer Schiebetür aus seiner geschlossenen Lage in die Richtung slideTo über das Ende der Wand hinaus, ist das nur eine Warnung (Code slideBeyondWall), keine Sperre; das lichte Maß rechnet wie bei der Drehflügeltür, der Hinweis narrowDoor gilt.",
-            "Die Schiebetür, die in die Wand läuft (slidingKind pocket), hat eine Wandtasche: einen Hohlraum in der Mitte der Wand neben der Öffnung auf der Seite slideTo, so hoch wie die Öffnung, so lang wie das Blatt (Öffnungsbreite plus overlap; das geschlossene Blatt schließt an der anderen Kante der Öffnung und steckt um overlap in der Tasche) und so dick wie das Blatt plus pocketClearance der Projekt-Einstellungen (Standard 0,01 m) auf jeder Seite. Die Tasche gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus (protrudes, keine Warnung slideBeyondWall), und In Wand einpassen holt auch die Tasche ganz in die Wand.",
+            "Die Schiebetür, die in die Wand läuft (slidingKind pocket), hat eine Wandtasche: einen Hohlraum in der Mitte der Wand neben der Öffnung auf der Seite slideTo, so hoch wie die Öffnung, so lang wie das Blatt (Öffnungsbreite plus overlap; das geschlossene Blatt schließt an der anderen Kante der Öffnung und steckt um overlap in der Tasche) und so dick wie das Blatt plus pocketClearance der Projekt-Einstellungen (Standard 0,01 m) auf jeder Seite. Sie geht zu keiner Wandseite auf: die Aufschlagseite (swingSide) gilt für sie nicht. Die Tasche gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus (protrudes, keine Warnung slideBeyondWall), und In Wand einpassen holt auch die Tasche ganz in die Wand.",
             "Überschneidet die Wandtasche eine andere Öffnung derselben Wand oder deren Tasche (Fehler, Code pocketOverlap) oder ist die Wand nicht dicker als die Tasche (Fehler, Code wallTooThinForPocket), ist die Änderung blockiert.",
             "Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.",
             "Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.",
@@ -69,7 +69,7 @@ impl ComponentModule for Door {
             "Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.",
             "Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.",
             "Die Tür liegt auf einem Layer des Projekts (layerRef).",
-            "Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.",
+            "Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür; bei der Schiebetür in die Wand (pocket) fehlen swingSide und exteriorDirection. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.",
         ]
     }
 
@@ -130,7 +130,8 @@ impl ComponentModule for Door {
     /// `doorKind`, `swingSide` and `hingeSide` as they resolve with its type, `handing` of a
     /// door with hinges (single or double) and `exteriorDirection`, the direction of its
     /// swing side. A sliding door has `slidingKind` and `slideTo` instead of the hinge, and
-    /// every door `leafKind`, the kind of its leaf (#445).
+    /// every door `leafKind`, the kind of its leaf (#445). A door into the wall (`pocket`)
+    /// opens to neither side of it: no `swingSide`, no `exteriorDirection`.
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         let mut values = opening::key_values(snapshot, json);
         let resolved = types::resolved(snapshot, json);
@@ -138,19 +139,21 @@ impl ComponentModule for Door {
         {
             values.push(("thresholdHeight", json!(round_length(height))));
         }
-        let kind = match fields::value_of(fields::DOOR_KIND, &resolved) {
-            Some(ParameterValue::Text(kind)) => Some(kind),
+        let text = |key: &str| match fields::value_of(key, &resolved) {
+            Some(ParameterValue::Text(text)) => Some(text),
             _ => None,
         };
-        if let Some(kind) = &kind {
+        if let Some(kind) = text(fields::DOOR_KIND) {
             values.push(("doorKind", json!(kind)));
         }
+        let sliding_kind = fields::sliding_kind(&resolved);
+        let into_wall = sliding_kind == Some(typed::SlidingKind::Pocket);
         let swing_side = fields::side_of(fields::SWING_SIDE, &resolved);
-        values.push(("swingSide", json!(swing_side)));
-        if kind.as_deref() == Some(fields::SLIDING) {
-            if let Some(ParameterValue::Text(sliding_kind)) =
-                fields::value_of(fields::SLIDING_KIND, &resolved)
-            {
+        if !into_wall {
+            values.push(("swingSide", json!(swing_side)));
+        }
+        if sliding_kind.is_some() {
+            if let Some(sliding_kind) = text(fields::SLIDING_KIND) {
                 values.push(("slidingKind", json!(sliding_kind)));
             }
             values.push((
@@ -162,8 +165,6 @@ impl ComponentModule for Door {
                 "hingeSide",
                 json!(fields::side_of(fields::HINGE_SIDE, &resolved)),
             ));
-        }
-        if matches!(kind.as_deref(), Some("single" | "double")) {
             values.push(("handing", json!(fields::handing(&resolved))));
         }
         if let Some(ParameterValue::Text(leaf_kind)) =
@@ -171,7 +172,8 @@ impl ComponentModule for Door {
         {
             values.push(("leafKind", json!(leaf_kind)));
         }
-        if let Some(side) = typed::WallSide::from_value(swing_side)
+        if !into_wall
+            && let Some(side) = typed::WallSide::from_value(swing_side)
             && let Some(direction) = opening::exterior_direction(snapshot, json, side)
         {
             values.push(("exteriorDirection", direction));

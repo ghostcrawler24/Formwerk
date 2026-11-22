@@ -46,6 +46,7 @@ import {
   NARROW_DOOR,
   SLIDE_BEYOND_WALL,
   slideTravel,
+  slidingKind,
   withDoorValue,
 } from "./Doors";
 import { MOCK_MINIMUM_DOOR_CLEAR_WIDTH } from "./ProjectSettings";
@@ -175,6 +176,22 @@ export function narrowDoorHints(state: MockProjectState): ProjectDiagnostic[] {
 }
 
 /**
+ * The kernel's Validation Errors of the corners of every corner window of `state` (#440, see
+ * `cornerErrors`), as it validates the project anew after every change: deleting, curving or
+ * moving away its partner wall takes the L corner and is blocked (Review M5.1).
+ */
+export function cornerWindowErrors(state: MockProjectState): ProjectDiagnostic[] {
+  const walls = state.project.scenes.flatMap((scene) => scene.walls);
+  return state.project.scenes.flatMap((scene) =>
+    openingsOf(scene).flatMap((opening) =>
+      opening.kind === "window"
+        ? cornerErrors(opening, openingParameters(state, opening.entityId) ?? {}, walls)
+        : [],
+    ),
+  );
+}
+
+/**
  * The kernel's warnings „Schiebetür läuft über das Wandende“ (#442) of every sliding door of
  * `state`: its leaf, from where it is closed (the rough opening and the overlap on either side) to
  * where it has run to, leaves the length of its wall; a warning, no block.
@@ -187,8 +204,8 @@ export function slideBeyondWallHints(state: MockProjectState): ProjectDiagnostic
       // The leaf of a pocket door runs into its pocket (#443).
       if (
         opening.kind !== "door" ||
-        values?.doorKind !== "sliding" ||
-        values.slidingKind === "pocket" ||
+        values === null ||
+        slidingKind(values) !== "surface" ||
         wall === undefined
       ) {
         return [];

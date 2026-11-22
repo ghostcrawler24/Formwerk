@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::OpeningPlacement;
 use super::Protrusion;
-use super::corner::{self, Corner, OpeningCorner, legs_in};
+use super::corner::{self, Corner, LegAtCorner, OpeningCorner, legs_in};
 use super::fields::{installation_gap, installation_position};
 use super::height::bottom_above_floor;
 use super::protrusion::protrudes;
@@ -114,23 +114,10 @@ pub(crate) fn opening_parameters_of(
     };
     // A corner window (#440): its own leg in its wall, the second leg in the partner wall,
     // each with its frame ending at the corner.
-    let mut opening = parameters_in_wall(
-        snapshot,
-        object,
-        kind,
-        own,
-        json,
-        Some((corner.own_at(), corner.post())),
-    )?;
+    let mut opening =
+        parameters_in_wall(snapshot, object, kind, own, json, Some(corner.own_leg()))?;
     let leg = corner.leg_json(snapshot, json).and_then(|leg| {
-        parameters_in_wall(
-            snapshot,
-            object,
-            kind,
-            own,
-            &leg,
-            Some((corner.leg_at(), corner.post())),
-        )
+        parameters_in_wall(snapshot, object, kind, own, &leg, Some(corner.second_leg()))
     });
     if let Some(leg) = leg {
         opening.corner = Some(corner.openings(&opening, leg));
@@ -140,15 +127,15 @@ pub(crate) fn opening_parameters_of(
 
 /// The typed opening parameters of the 3D Object `object` of the kind `kind`, from its record
 /// `own` and its values `json` resolved with its type (for a corner window one of its legs);
-/// `corner` gives which end of the leg lies at the corner and the width of the corner post,
-/// so that its frame ends there ([`corner::parts_json`]).
+/// `corner` gives how the leg meets the corner, so that its frame ends there
+/// ([`corner::parts_json`]).
 fn parameters_in_wall(
     snapshot: &ProjectSnapshot,
     object: &Object3d,
     kind: OpeningKind,
     own: &Value,
     json: &Value,
-    corner: Option<(usize, Option<f64>)>,
+    corner: Option<LegAtCorner>,
 ) -> Option<OpeningParameters> {
     let record = snapshot.record(object.record_path())?;
     if string_field(json, "role") != Some("subblock") {
@@ -174,10 +161,9 @@ fn parameters_in_wall(
         OpeningKind::Door => None,
     };
     let window = match (kind, corner) {
-        (OpeningKind::Window, Some((at, post))) => Some(WindowParts::of(
-            snapshot,
-            &corner::parts_json(json, at, post),
-        )),
+        (OpeningKind::Window, Some(leg)) => {
+            Some(WindowParts::of(snapshot, &corner::parts_json(json, leg)))
+        }
         (OpeningKind::Window, None) => Some(WindowParts::of(snapshot, json)),
         (OpeningKind::Door, _) => None,
     };
@@ -1185,7 +1171,7 @@ impl DoorParts {
         let leaf_kind = match text(door_fields::LEAF_KIND).as_str() {
             "glazedCutout" => LeafKind::GlazedCutout,
             "allGlass" => LeafKind::AllGlass,
-            "panelled" => LeafKind::Panelled,
+            door_fields::PANELLED => LeafKind::Panelled,
             _ => LeafKind::Plain,
         };
         let cutout = (leaf_kind == LeafKind::GlazedCutout).then(|| {
@@ -1208,11 +1194,7 @@ impl DoorParts {
             depth: length("leaf.panels.depth"),
         });
         Self {
-            kind: match text(door_fields::DOOR_KIND).as_str() {
-                "double" => DoorKind::Double,
-                door_fields::SLIDING => DoorKind::Sliding,
-                _ => DoorKind::Single,
-            },
+            kind: door_fields::door_kind(json),
             hinge_side: side(door_fields::HINGE_SIDE),
             swing_side: side(door_fields::SWING_SIDE),
             clear_size: door_fields::clear_size(json).unwrap_or([0.0, 0.0]),
@@ -1237,11 +1219,8 @@ impl DoorParts {
                 surface: material_surface(snapshot, frame_material.as_deref()),
                 material: frame_material,
             },
-            sliding: (text(door_fields::DOOR_KIND) == door_fields::SLIDING).then(|| Sliding {
-                kind: match text(door_fields::SLIDING_KIND).as_str() {
-                    door_fields::POCKET => SlidingKind::Pocket,
-                    _ => SlidingKind::Surface,
-                },
+            sliding: door_fields::sliding_kind(json).map(|kind| Sliding {
+                kind,
                 slide_to: side(door_fields::SLIDE_TO),
                 overlap: length(door_fields::OVERLAP),
                 // Set with the wall (`opening_parameters_of`).

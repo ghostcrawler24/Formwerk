@@ -1,5 +1,6 @@
 import type { ProjectDiagnostic, SceneOpening } from "../BackendClient";
 import { roundCoordinate } from "../../plan/WallPlan";
+import { slidingKind } from "./Doors";
 import type { MockProjectState } from "./MockProject";
 import { openingParameters } from "./OpeningSettings";
 import { openingRecordPath, openingsOf, type MockWindowParameters } from "./Openings";
@@ -27,7 +28,7 @@ export interface MockPocketLeaf {
 
 /** The leaf of the door with the values `values`, if it is a pocket door. */
 export function pocketLeaf(values: MockWindowParameters | null | undefined): MockPocketLeaf | undefined {
-  return values?.doorKind === "sliding" && values.slidingKind === "pocket"
+  return values != null && slidingKind(values) === "pocket"
     ? { toEnd: values.slideTo === "right", overlap: Number(values.overlap ?? 0) }
     : undefined;
 }

@@ -186,11 +186,16 @@ test("the kind of door Schiebetür shows its direction, its overlap and its kind
 test("a sliding door runs into the wall with the kind of running In die Wand (#443)", async () => {
   const backend = musterhausBackend();
   const dialog = await doorSettings(backend);
+  const swing = within(dialog).getByRole("group", { name: "Aufschlag" });
+  expect(within(swing).getByRole("combobox", { name: "Aufschlagseite" })).toBeVisible();
 
   choose(dialog, "Art der Tür", "sliding");
   const kind = within(dialog).getByRole("combobox", { name: "Laufart" });
   expect(within(kind).getByRole("option", { name: "In die Wand" })).toBeInTheDocument();
   choose(dialog, "Laufart", "pocket");
+  // Into the wall the door opens to neither side of it: no swing side (Review M5.1).
+  expect(within(swing).queryByRole("combobox", { name: "Aufschlagseite" })).toBeNull();
+  expect(within(swing).getByRole("combobox", { name: "Schieberichtung" })).toBeVisible();
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -198,4 +203,7 @@ test("a sliding door runs into the wall with the kind of running In die Wand (#4
   const value = (key: string) =>
     values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
   expect(value("slidingKind")).toBe("pocket");
+  // Like the kernel, the swing side does not apply to it.
+  const refused = await backend.changeObjectParameters(["door-001"], [{ key: "swingSide", value: "right" }]);
+  expect(refused.status === "error" && refused.error.message).toMatch(/swingSide does not apply/);
 });

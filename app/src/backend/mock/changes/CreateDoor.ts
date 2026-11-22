@@ -11,6 +11,7 @@ import {
 } from "../MockProject";
 import {
   doorBoundErrors,
+  doorKind,
   inDoorFieldOrder,
   MOCK_DOOR_PARAMETERS,
   MOCK_DOOR_PRESETS,
@@ -55,7 +56,7 @@ export function createDoor(door: NewDoor): MockChange {
     // the side of the tool's hinge is the direction it runs to.
     merged.hingeSide = door.hingeSide;
     merged.swingSide = door.swingSide;
-    if (merged.doorKind === "sliding") {
+    if (doorKind(merged) === "sliding") {
       merged.slideTo = door.hingeSide;
     }
     let values: MockDoorParameters = {};

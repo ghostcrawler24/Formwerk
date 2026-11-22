@@ -4672,3 +4672,50 @@ fn eckfenster() {
         ],
     );
 }
+
+#[test]
+fn eckfenster_partnerwand() {
+    check_parity(
+        "eckfenster-partnerwand",
+        "Eckfenster und Partnerwand (Review M5.1): die Partnerwand löschen, krümmen und von der \
+         Ecke lösen ist blockiert, weil das Eckfenster seine Ecke verlöre \
+         (cornerWithoutConnection); eine Partnerwand ohne Eckfenster lässt sich löschen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([4.0, 0.0], [4.0, 3.0]),
+                    json!({ "start": [{ "wallId": "wall-001", "end": "end" }], "end": [] }),
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([corner_window(
+                    "wall-001",
+                    3.5,
+                    json!([
+                        { "key": "corner", "value": true },
+                        { "key": "corner.end", "value": "end" },
+                        { "key": "corner.legWidth", "value": 0.8 }
+                    ])
+                )]),
+            ),
+            call("deleteObjects", json!([["wall-002"]])),
+            call(
+                "curveWall",
+                json!([{ "wallId": "wall-002", "through": [4.5, 1.5] }]),
+            ),
+            call(
+                "moveCorner",
+                json!([{
+                    "corner": { "wallId": "wall-002", "end": "start" },
+                    "target": [5.0, 0.5],
+                    "staying": ["wall-001"]
+                }]),
+            ),
+            call("deleteObjects", json!([["window-001"]])),
+            call("deleteObjects", json!([["wall-002"]])),
+        ],
+    );
+}

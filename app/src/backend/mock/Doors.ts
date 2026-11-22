@@ -16,6 +16,32 @@ import { MOCK_REVEAL_PARAMETERS } from "./Reveal";
 /** The parameter values of a door in the mock, by key of {@link MOCK_DOOR_PARAMETERS}. */
 export type MockDoorParameters = MockWindowParameters;
 
+/** The value of `leaf.kind` of a leaf with panels (#444). */
+const PANELLED = "panelled";
+
+/** The value of `slidingKind` of a sliding door on the face of its wall (#442). */
+const SURFACE = "surface";
+
+/** The value of `slidingKind` of a sliding door into its wall (#443). */
+const POCKET = "pocket";
+
+/** The kind of the door with the values `values` (`doorKind`), like the kernel: single without one. */
+export function doorKind(values: MockDoorParameters | null | undefined): "single" | "double" | "sliding" {
+  const kind = values?.doorKind;
+  return kind === "double" || kind === "sliding" ? kind : "single";
+}
+
+/**
+ * How the door with the values `values` slides (`slidingKind`), like the kernel: on the face of its
+ * wall without a value; `null` for a door that does not slide.
+ */
+export function slidingKind(values: MockDoorParameters | null | undefined): "surface" | "pocket" | null {
+  if (doorKind(values) !== "sliding") {
+    return null;
+  }
+  return values?.slidingKind === POCKET ? POCKET : SURFACE;
+}
+
 /** The parameter list of the door, as the kernel describes it, with the mock's Layers. */
 export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
   const parameter = (
@@ -67,6 +93,8 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
   // What applies only to a sliding door (#442), and what only to a door that is none.
   const sliding = onlyWith("doorKind", "sliding");
   const hinged = { condition: { key: "doorKind", values: ["sliding"], negated: true } };
+  // A door into the wall (#443) opens to neither side of it.
+  const notIntoWall = { condition: { key: "slidingKind", values: [POCKET], negated: true } };
   return [
     parameter("width", "Breite", "dimensions", "length", greaterThanZero),
     parameter("height", "Höhe", "dimensions", "length", greaterThanZero),
@@ -101,7 +129,7 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       ...options(["single", "Einflügelig"], ["double", "Zweiflügelig"], ["sliding", "Schiebetür"]),
     }),
     parameter("slidingKind", "Laufart", "leaf", "choice", {
-      ...options(["surface", "Vor der Wand"], ["pocket", "In die Wand"]),
+      ...options([SURFACE, "Vor der Wand"], [POCKET, "In die Wand"]),
       ...sliding,
     }),
     parameter("slideTo", "Schieberichtung", "swing", "choice", {
@@ -113,7 +141,7 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       ...sliding,
     }),
     parameter("hingeSide", "Bandseite", "swing", "choice", { options: sides, ...hinged }),
-    parameter("swingSide", "Aufschlagseite", "swing", "choice", { options: sides }),
+    parameter("swingSide", "Aufschlagseite", "swing", "choice", { options: sides, ...notIntoWall }),
     parameter("handing", "Drehrichtung", "swing", "choice", {
       options: [
         { value: "dinLeft", label: "DIN links" },
@@ -143,7 +171,7 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
         ["plain", "Glatt"],
         ["glazedCutout", "Mit Glasausschnitt"],
         ["allGlass", "Ganzglas"],
-        ["panelled", "Kassetten"],
+        [PANELLED, "Kassetten"],
       ),
     }),
     parameter("leaf.thickness", "Blattdicke", "leaf", "length", greaterThanZero),
@@ -290,7 +318,7 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
 function leafWidths(values: MockDoorParameters): number[] {
   const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
   const between = roundCoordinate(Number(values.width) - 2 * border);
-  if (values.doorKind !== "double") {
+  if (doorKind(values) !== "double") {
     return [between];
   }
   const active = roundCoordinate(between * Number(values.activeLeafShare ?? 0.5));
@@ -387,7 +415,7 @@ export function doorBoundErrors(
   const leafWidth = Math.min(...leafWidths(values));
   const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
   const leafHeight = roundCoordinate(Number(values.height) - border - Number(values.undercut ?? 0));
-  if (values["leaf.kind"] === "panelled" && !panelsFit(values, leafWidth, leafHeight)) {
+  if (values["leaf.kind"] === PANELLED && !panelsFit(values, leafWidth, leafHeight)) {
     const thickness = Number(values["leaf.thickness"] ?? 0.04);
     errors.push({
       ...error(`leaf.panels do not fit in the leaf ${leafWidth} × ${leafHeight} × ${thickness}`),

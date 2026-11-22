@@ -80,14 +80,14 @@ impl SlabFromWalls {
             None => new_slab_parameters(snapshot, &self.parameters),
             Some(_) => (Vec::new(), None),
         };
-        let wand = project_kernel::SlabFromWalls {
+        let slab_from_walls = project_kernel::SlabFromWalls {
             base_storey: self.base_storey.clone(),
             point: self.point,
             edge: self.edge.into(),
             slab_id: self.slab_id.clone(),
             parameters: parameters.into_iter().map(Into::into).collect(),
         };
-        (wand, notice)
+        (slab_from_walls, notice)
     }
 }
 

@@ -14,12 +14,12 @@
 
 use serde_json::Value;
 
-use super::fields::{self, DOOR_KIND, OVERLAP, POCKET, SLIDE_TO, SLIDING, SLIDING_KIND};
+use super::fields::{self, OVERLAP, SLIDE_TO};
+use crate::component::opening::typed::SlidingKind;
 use crate::component::opening::{Coverage, types};
 use crate::component::wall::wall_faces;
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::{number_field, round_coordinate};
-use crate::object_parameters::ParameterValue;
 use crate::project_settings::project_settings;
 use crate::representation::{object_host_reference, string_field};
 use crate::validation::ValidationDiagnostic;
@@ -52,9 +52,7 @@ impl PocketLeaf {
     /// rough opening.
     pub(crate) fn of(snapshot: &ProjectSnapshot, json: &Value) -> Option<Self> {
         let json = types::resolved(snapshot, json);
-        let text = |key: &str| fields::value_of(key, &json);
-        let is = |value: &str| Some(ParameterValue::Text(value.to_string()));
-        if text(DOOR_KIND) != is(SLIDING) || text(SLIDING_KIND) != is(POCKET) {
+        if fields::sliding_kind(&json) != Some(SlidingKind::Pocket) {
             return None;
         }
         let opening = json.pointer("/parameters/opening")?;

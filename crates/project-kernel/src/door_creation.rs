@@ -4,12 +4,10 @@
 //! the second click as hinge side and swing side; only the centre and the two sides are
 //! stored.
 
-use crate::component::door::fields::{
-    self, HINGE_SIDE, SLIDE_TO, SLIDING, SWING_SIDE, door_fields,
-};
-use crate::component::opening::typed::WallSide;
+use crate::component::door::fields::{self, HINGE_SIDE, SLIDE_TO, SWING_SIDE, door_fields};
+use crate::component::opening::typed::{DoorKind, WallSide};
 use crate::component_kind::ComponentKind;
-use crate::object_parameters::{ParameterSetting, ParameterValue};
+use crate::object_parameters::ParameterSetting;
 use crate::opening_creation::{NewOpening, OpeningAnchor, create_opening, side_setting};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -46,11 +44,12 @@ pub(crate) fn create_door(
     snapshot: &ProjectSnapshot,
     door: &NewDoor,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
-    let sliding = door
+    let kind = door
         .parameters
         .iter()
         .rfind(|setting| setting.key == fields::DOOR_KIND)
-        .is_some_and(|setting| setting.value == Some(ParameterValue::Text(SLIDING.to_string())));
+        .and_then(|setting| setting.value.as_ref());
+    let sliding = fields::door_kind_of(kind) == DoorKind::Sliding;
     let mut sides = vec![
         side_setting(HINGE_SIDE, door.hinge_side.value()),
         side_setting(SWING_SIDE, door.swing_side.value()),

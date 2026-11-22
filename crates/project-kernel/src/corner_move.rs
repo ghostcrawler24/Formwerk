@@ -3,8 +3,8 @@
 //! everything else in the record stay as they were, fields the kernel does not know and
 //! their order included. Windows and doors in the wall keep their distance from the start of
 //! the axis, since they lie in the coordinate frame of their host; one that no longer
-//! fits into the wall is a Validation Error that blocks it (ADR 0016); a wall of length zero in plan is
-//! blocked by validation.
+//! touches the wall is a Validation Error that blocks it, one that reaches beyond it is
+//! allowed (ADR 0018); a wall of length zero in plan is blocked by validation.
 //!
 //! The wall ends connected to the moved end (Verknüpfung, see `connection.rs`) go to the
 //! target with it, and so do the ends connected to those, so the connection stays; each of

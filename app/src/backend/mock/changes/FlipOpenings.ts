@@ -1,6 +1,7 @@
 import type { OpeningFlip, ParameterSetting, ParameterValue } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { invalid, noChange, changedTo, type MockChange, type MockProjectState } from "../MockProject";
+import { doorKind } from "../Doors";
 import { changeOpenings, findOpening, openingParameters } from "../OpeningSettings";
 
 /** `left` for `right` and `right` for `left`. */
@@ -100,7 +101,7 @@ export function flipOpenings({ entityIds, flip }: OpeningFlip): MockChange {
         opening.kind === "window"
           ? mirroringSettings(current, entityId)
           : flip === "hinge"
-            ? openingParameters(current, entityId)?.doorKind === "sliding"
+            ? doorKind(openingParameters(current, entityId)) === "sliding"
               ? // A sliding door has no hinge: mirroring swaps its direction (#442).
                 [{ key: "slideTo", value: otherSide(openingParameters(current, entityId)?.slideTo) }]
               : [{ key: "hingeSide", value: otherSide(opening.hingeSide) }]
