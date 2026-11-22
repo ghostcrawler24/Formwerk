@@ -369,6 +369,18 @@ Was die Kommentare schon zeigen (gesammelt, ausgewertet erst im AI Harness):
 - **Kontext der Nachfrage:** Die Ergebnisse der Werkzeugaufrufe (z. B. die Antwort von `propose_change`) und der Stand vor dem Auftrag fehlen der Nachfrage. Ein echtes Fortsetzen des Gesprächs beim Anbieter gibt es im Orchestrator nicht; das gehört zum Harness.
 - **Schema der Befehle:** Das Format von `changeObjectParameters` leitete die KI aus dem Muster ab, statt es mit `describe_type` nachzuschlagen.
 
+## Lauf M5.1 (Haiku 5.5)
+
+Erster Lauf nach dem Beschluss vom 22.11.2026 (echte KI-Tests nur mit echten API-Aufrufen und nur mit Haiku 5.5). Der neue Auftrag von M5.1, `decke-fenster-tuer`, ausgewählt über `FORMWERK_AI_TASKS_MILESTONE=M5.1`, Variante `lesen`, Modell `claude-haiku-5-5`, Datum: 22.11.2026, Lauf `lauf-1795369458`, Stand des Codes: `m5.1-formen-ki` bei `fa280339` (alle Tickets #432–#446 und die Review-Befunde). Der Koordinator hat den Lauf gestartet; Ergebnis: **1 von 1 erreicht, 0,024 USD** (Grenze 5 USD), 10 Werkzeugaufrufe (4 × `describe_type`, 6 × `propose_change`), 194 708 Tokens ein, 3 978 aus, **ein Reparaturversuch**. Das Gespräch liegt im Archiv des Testprojekts (`ai/tests/project/` im Benutzerordner der App), der Kommentar in `ai/tests/kommentare/lauf-1795369458.md`.
+
+Die KI legte die Decke über den Achsen (0, 0)–(8, 6) an (20 cm, Oberkante 3,00 m), das Fenster in die Südwand (später 2,00 m breit) und die Tür in die Ostwand (danach mit der Mitte bei 4,50 m).
+
+**Befunde des Laufs** (für Folgetickets):
+
+- **Höhenbezug der Tür:** Der Standardbezug der Tür ist die Oberkante der Decke. Mit der eben angelegten Decke *über* dem Raum (Oberkante 3,00 m) läge die Tür über der Wand (2,80 m) und wäre losgelöst; die KI hat sie deshalb von sich aus auf das Geschoss bezogen (Schwelle 0 m) – daher der Reparaturversuch. Gemeint ist laut Spec (Story 18) die Decke *unter* der Tür, auf deren Fertigboden die Schwelle liegt; welche Decke der Bezug wählt, ist zu prüfen.
+- **`exteriorDirection` der Tür:** Bei der Tür kommt sie aus der Aufschlagseite (`swingSide`); die KI las [-1, 0] (Westen) als „Außenseite“ und wunderte sich, dass eine Ostwand außen nach Westen zeigt. Name oder Erklärung in `describe_type door` schärfen.
+- **Vorschläge der KI:** Außenrichtung je Wand in der Übersicht; nach Änderungen `read_component` für die Endwerte; Bedeutung von `swingSide` (links/rechts, innen/außen) eindeutig erklären.
+
 ## Folgerungen für den AI Harness
 
 **Beschluss 02.11.2026:** An der KI wird ausserhalb des AI Harness nichts mehr geändert; weitere Verbesserungen der KI kommen mit dem Harness. Er ersetzt die heutige Struktur (Kontext und Übersicht, Werkzeuge, AI Change Set, Testaufträge und ihr Lauf). Was M10 und M3.8 gebaut haben, dient ihm nur noch als Referenz und zur Optimierung. Die Punkte unten sind darum Material für den Harness, keine Aufgaben für einen Meilenstein davor.
