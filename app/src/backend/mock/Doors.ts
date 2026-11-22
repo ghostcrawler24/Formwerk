@@ -62,6 +62,8 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     options: pairs.map(([value, label]) => ({ value, label })),
   });
   const glazedCutout = onlyWith("leaf.kind", "glazedCutout");
+  const panelled = onlyWith("leaf.kind", "panelled");
+  const atLeastOne = { min: { value: 1, inclusive: true } };
   return [
     parameter("width", "Breite", "dimensions", "length", greaterThanZero),
     parameter("height", "Höhe", "dimensions", "length", greaterThanZero),
@@ -119,7 +121,12 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       ...onlyWith("doorKind", "double"),
     }),
     parameter("leaf.kind", "Blattart", "leaf", "choice", {
-      ...options(["plain", "Glatt"], ["glazedCutout", "Mit Glasausschnitt"], ["allGlass", "Ganzglas"]),
+      ...options(
+        ["plain", "Glatt"],
+        ["glazedCutout", "Mit Glasausschnitt"],
+        ["allGlass", "Ganzglas"],
+        ["panelled", "Kassetten"],
+      ),
     }),
     parameter("leaf.thickness", "Blattdicke", "leaf", "length", greaterThanZero),
     material("leaf.materialRef", "Baustoff Türblatt", "leaf"),
@@ -134,6 +141,11 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       ...glazedCutout,
     }),
     material("leaf.cutout.glazing", "Verglasung Ausschnitt", "leaf", glazedCutout),
+    // #444: the panels of a panelled leaf.
+    parameter("leaf.panels.rows", "Kassettenzeilen", "leaf", "integer", { ...atLeastOne, ...panelled }),
+    parameter("leaf.panels.columns", "Kassettenspalten", "leaf", "integer", { ...atLeastOne, ...panelled }),
+    parameter("leaf.panels.stileWidth", "Friesbreite", "leaf", "length", { ...greaterThanZero, ...panelled }),
+    parameter("leaf.panels.depth", "Kassettentiefe", "leaf", "length", { ...greaterThanZero, ...panelled }),
     parameter("undercut", "Bodenluft", "leaf", "length", { min: { value: 0, inclusive: true } }),
     parameter("handle", "Griff", "leaf", "switch"),
     parameter("doorFrame.kind", "Zargenart", "doorFrame", "choice", {
@@ -185,6 +197,9 @@ export const MOCK_DOOR_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_DOOR_PARA
 /** The code of the hint „schmale Tür“, as the kernel gives it (#347). */
 export const NARROW_DOOR = "narrowDoor";
 
+/** The code of the error that the panels of a panelled leaf do not fit in it (#444). */
+export const PANELS_DO_NOT_FIT = "panelsDoNotFit";
+
 /** The standard values of the Werkzeug-Voreinstellungen of the door, as in the core. */
 export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   width: 1,
@@ -209,6 +224,10 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   "leaf.cutout.width": 0.4,
   "leaf.cutout.height": 0.8,
   "leaf.cutout.glazing": null,
+  "leaf.panels.rows": 2,
+  "leaf.panels.columns": 1,
+  "leaf.panels.stileWidth": 0.12,
+  "leaf.panels.depth": 0.01,
   undercut: 0.01,
   handle: true,
   "doorFrame.kind": "block",
@@ -324,17 +343,43 @@ export function doorBoundErrors(
     const below = max === null || value < max.value || (max.inclusive && value === max.value);
     return above && below ? [] : [error(`${key} must be ${boundsText(parameter)}`)];
   });
+  const leafWidth = Math.min(...leafWidths(values));
+  const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
+  const leafHeight = roundCoordinate(Number(values.height) - border - Number(values.undercut ?? 0));
+  if (values["leaf.kind"] === "panelled" && !panelsFit(values, leafWidth, leafHeight)) {
+    const thickness = Number(values["leaf.thickness"] ?? 0.04);
+    errors.push({
+      ...error(`leaf.panels do not fit in the leaf ${leafWidth} × ${leafHeight} × ${thickness}`),
+      code: PANELS_DO_NOT_FIT,
+    });
+  }
   if (values["leaf.kind"] !== "glazedCutout") {
     return errors;
   }
   const [x, y, width, height] = ["x", "y", "width", "height"].map((key) =>
     Number(values[`leaf.cutout.${key}`] ?? 0),
   );
-  const leafWidth = Math.min(...leafWidths(values));
-  const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
-  const leafHeight = roundCoordinate(Number(values.height) - border - Number(values.undercut ?? 0));
   if (width > 0 && height > 0 && !(x > 0 && y > 0 && x + width < leafWidth && y + height < leafHeight)) {
     errors.push(error(`leaf.cutout must lie inside the leaf ${leafWidth} × ${leafHeight}`));
   }
   return errors;
+}
+
+/**
+ * Whether the panels of a panelled leaf with `values` fit in its leaf `leafWidth` × `leafHeight`
+ * (of a double door the narrower one), like the core (#444): each panel wider and higher than 0
+ * between the stiles, and twice their depth less than the thickness of the leaf. Rows or columns
+ * below 1 are an error of their bounds, not this one.
+ */
+function panelsFit(values: MockDoorParameters, leafWidth: number, leafHeight: number): boolean {
+  const [rows, columns, stile, depth] = ["rows", "columns", "stileWidth", "depth"].map((key) =>
+    Number(values[`leaf.panels.${key}`] ?? 0),
+  );
+  if (rows < 1 || columns < 1) {
+    return true;
+  }
+  const thickness = Number(values["leaf.thickness"] ?? 0.04);
+  const panelWidth = roundCoordinate((leafWidth - (columns + 1) * stile) / columns);
+  const panelHeight = roundCoordinate((leafHeight - (rows + 1) * stile) / rows);
+  return panelWidth > 0 && panelHeight > 0 && 2 * depth < thickness;
 }

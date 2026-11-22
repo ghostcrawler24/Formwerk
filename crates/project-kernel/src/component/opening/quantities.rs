@@ -99,7 +99,7 @@ fn glass_area(opening: &OpeningParameters) -> f64 {
 fn door_glass(door: &DoorParts) -> f64 {
     let leaves = door.leaf_widths();
     match door.leaf().kind() {
-        LeafKind::Plain => 0.0,
+        LeafKind::Plain | LeafKind::Panelled => 0.0,
         LeafKind::GlazedCutout => door.leaf().cutout().map_or(0.0, |cutout| {
             leaves.len() as f64 * cutout.width() * cutout.height()
         }),

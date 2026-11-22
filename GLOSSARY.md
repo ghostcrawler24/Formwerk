@@ -123,6 +123,10 @@ _Avoid_: Hole, Aussparung
 Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Keine Opening: Es sitzt nur in einer Wand und hat die Rechteckform eines Fensters.
 _Avoid_: Leere Öffnung
 
+**Panelled Leaf (Kassettentürblatt)**:
+Türblatt mit Kassetten: rechteckige Vertiefungen auf beiden Seiten in Zeilen und Spalten, getrennt von Friesen gleicher Breite am Rand und zwischen den Kassetten. Blattart `panelled` mit `leaf.panels`; ohne Glas.
+_Avoid_: Füllungstür (für das Blatt), Paneel
+
 **Slope Area (Gefällefläche)**:
 Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe. Gespeichert werden nur die Teilungslinien und je Gefällefläche ein Pfeil, nie die Fläche selbst; ohne Pfeil liegt sie eben.
 _Avoid_: Gefällezone

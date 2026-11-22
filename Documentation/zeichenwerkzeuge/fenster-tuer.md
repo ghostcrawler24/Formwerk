@@ -296,6 +296,17 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 
 ## Gebaut in M5.1
 
+**Feldnamen** (Spec [#431](https://github.com/ghostcrawler24/Formwerk/issues/431), *Further Notes*, bestätigt am 22.11.2026; Regel *Feldnamen* in `docs/plan.md`):
+
+| Bereich | Felder und Werte |
+| --- | --- |
+| Eckfenster | `parameters.corner` mit `end`, `legWidth`, `post` (`{ width }` oder `null`), `division` |
+| Form | `parameters.shape` (`rectangle`, `segmentalArch`, `roundArch`, `round`) mit `archRise` |
+| Schiebetür | `parameters.doorKind` `sliding` mit `slidingKind` (`surface`, `pocket`), `slideTo` (`left`, `right`), `overlap` |
+| Kassetten | `leaf.kind` `panelled` mit `leaf.panels` (`rows`, `columns`, `stileWidth`, `depth`) |
+| KI | Befehl `changeOpeningTypes`; Kriterienfelder `typeRef`, `host`; Kennwerte `exteriorDirection`, `top`, `outline`, `findings`, `cornerPartner`, `cornerLegWidth`, `slideTo`, `protrudes` |
+| Codes | `cornerWithoutConnection`, `cornerWindowNotAtCorner`, `shapeInvalid`, `shapeWithoutDivision`, `revealNotForShape`, `subblockDetached`, `pocketOverlap`, `wallTooThinForPocket`, `slideBeyondWall`, `panelsDoNotFit` |
+
 **Subblock darf herausragen, muss seine Wand berühren** ([#432](https://github.com/ghostcrawler24/Formwerk/issues/432), [ADR 0018](../../docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)):
 
 - **Kernel** (`component/opening/mod.rs`, `component/opening/protrusion.rs`): Der Validation Error `openingDoesNotFit` ist weg. Neu ist der Validation Error **`subblockDetached`** („window opening window-001 does not touch its host wall wall-001“, an der Öffnung), wenn das Rohbaumaß (entlang der Achse bzw. des Bogens von `Mitte − Breite/2` bis `Mitte + Breite/2`, über der Wandunterkante von Unterkante bis Oberkante) keinen Punkt mit der Wandfläche `[0, Länge] × [0, Wandhöhe]` gemeinsam hat; Berühren an einer Kante oder Ecke genügt (Toleranz 1e-9 m). Er blockiert wie jeder Fehler die Änderung, den Model Commit und den Abschluss eines Merge; Verschieben, Einpassen und Löschen der Öffnung bleiben erlaubt, wenn der Fehler schon da war.
@@ -306,6 +317,21 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **Merge:** Herausragen ist kein Fehler im Ergebnis; *Einpassen*, *Verschieben…*, *Weglassen* gibt es nur noch für Fehler (`openingsOverlap`, `subblockDetached`). Das Beispiel `fixtures/merge/einzeln-passend-zusammen-nicht/` kürzt die Wand jetzt auf 4,5 m, so dass das Fenster sie im Ergebnis nicht mehr berührt.
 - **Mock** (`mock/Openings.ts`): rechnet `protrudes` und `subblockDetached` wie der Kernel (`detachedErrors`).
 - **Feldgruppen vorab für M5.1:** `ParameterGroup` hat die Gruppen *Form* (`shape`, Werte des Typs) und *Eckfenster* (`corner`, bleibt beim Fenster, kein Wert des Typs); beide sind noch leer und daher im Dialog unsichtbar.
+
+**Türblatt mit Kassetten** ([#444](https://github.com/ghostcrawler24/Formwerk/issues/444)):
+
+- **Feld:** neue Blattart `leaf.kind` = `panelled` (*Kassetten*) neben `plain`, `glazedCutout`, `allGlass`, für jede Tür (ein- und zweiflügelig; die Schiebetür bekommt dieselben Blattarten). Nur bei `panelled` gelten und werden geschrieben (Gruppe *Türblatt*, Kernel `door/fields.rs`):
+  - `leaf.panels.rows` (*Kassettenzeilen*, ganze Zahl ab 1, Standard 2) und `leaf.panels.columns` (*Kassettenspalten*, ganze Zahl ab 1, Standard 1),
+  - `leaf.panels.stileWidth` (*Friesbreite*, > 0, Standard 12 cm): Breite der Friese am Rand des Blatts und zwischen den Kassetten, waagrecht und senkrecht gleich,
+  - `leaf.panels.depth` (*Kassettentiefe*, > 0, Standard 1 cm): Tiefe jeder Kassette auf **jeder** Seite des Blatts.
+  - Im Datensatz `parameters.leaf.panels = { "rows": 2, "columns": 1, "stileWidth": 0.12, "depth": 0.01 }`. Die Werkzeug-Voreinstellung *Tür* hat die Standardwerte; eine Tür ohne `leaf.panels` liest sie.
+- **Typ:** Die Gruppe *Türblatt* gehört zum Türtyp, also auch Blattart und Kassetten (`values.leaf.panels` im Eintrag von `cad/door-types.json`); eine Tür überschreibt sie einzeln wie die anderen Typwerte.
+- **Prüfung:** Validation Error mit dem Code **`panelsDoNotFit`**, wenn die Friese das Blatt ausfüllen (Kassettenbreite = (Blattbreite − (Spalten + 1) × Friesbreite) / Spalten oder Kassettenhöhe = (Blatthöhe − (Zeilen + 1) × Friesbreite) / Zeilen nicht größer als 0; bei zweiflügeligen zählt das schmalere Blatt) oder wenn `2 × depth` nicht kleiner als die Blattdicke ist: „door opening door-001 leaf.panels do not fit in the leaf 0.78 × 2.03 × 0.04“ (Breite × Höhe × Dicke des Blatts). Zeilen und Spalten unter 1 sind Grenzfehler wie bei den anderen Feldern („leaf.panels.rows must be of at least 1“).
+- **Typisiert:** `DoorLeaf::panels() -> Option<&LeafPanels>` mit `rows()`, `columns()`, `stile_width()`, `depth()`; `LeafKind::Panelled`.
+- **Mengen:** Glasfläche (`glassArea`) 0, Rahmenanteil wie beim glatten Blatt.
+- **Körper:** In jedem Blatt sitzen die Kassetten in Zeilen von unten nach oben und Spalten entlang der Wand, zwischen Friesen der Friesbreite, als Vertiefungen auf beiden Seiten (`Difference` je Kassette und Seite, 1 mm über die Blattfläche hinaus, damit OpenCascade sauber schneidet); die Flächen der Vertiefungen heißen wie das Blatt (`leaf`) und tragen dessen Oberfläche. Ein Blatt, in das die Kassetten nicht passen, bleibt glatt. **Grundriss unverändert** (das geschlossene Blatt wird nicht gezeichnet).
+- **UI:** Einstellungsdialog generisch aus der Parameterliste (alle vier Felder), Infobox mit Blattart, Friesbreite und Kassettentiefe (Zeilen und Spalten als ganze Zahlen nur im Dialog, wie die Scheiben des Fensters).
+- **Mock:** `mock/Doors.ts` mit den Feldern, Standardwerten und der Prüfung `panelsDoNotFit` wie im Kernel. Parität `tuer-kassetten.json`.
 
 ## Offen
 

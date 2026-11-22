@@ -1432,6 +1432,32 @@ fn a_double_door_of_glass_in_a_wraparound_frame_as_deep_as_the_wall() {
 }
 
 #[test]
+fn a_panelled_leaf_is_one_closed_body_with_its_panels_sunk_into_either_face() {
+    // #444: the leaf 0.78 × 2.04 m, 4 cm thick, with 2 × 2 panels between stiles of 10 cm:
+    // each panel (0.78 − 3 × 0.1) / 2 = 0.24 m wide and (2.04 − 3 × 0.1) / 2 = 0.87 m high,
+    // 1 cm deep on either face.
+    let mesh = door_mesh(
+        r#""leaf":{"kind":"panelled","panels":{"rows":2,"columns":2,"stileWidth":0.1,"depth":0.01}}"#,
+    );
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.1;
+    let panels = 2.0 * 4.0 * 0.24 * 0.87 * 0.01;
+    let leaf = 0.78 * 2.04 * 0.04 - panels;
+    let expected = frame + leaf;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts less the panels, {expected}"
+    );
+}
+
+#[test]
 fn a_window_in_an_arc_wall_stays_flat_on_its_chord() {
     // #331: a window of 1.2 × 1.2 m in the middle of a half circle of radius 2 round (2, 0),
     // 0.24 m thick around the axis. Its reveals stand square to the chord between its ends,

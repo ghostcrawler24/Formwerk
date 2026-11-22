@@ -908,6 +908,8 @@ pub enum LeafKind {
     GlazedCutout,
     /// All of glass, its Building Material that of the leaf.
     AllGlass,
+    /// With panels sunk into either face ([`DoorLeaf::panels`], #444).
+    Panelled,
 }
 
 /// The kind of the frame of a door (`parameters.doorFrame.kind`).
@@ -935,6 +937,18 @@ pub struct DoorLeaf {
     material: Option<String>,
     surface: Option<String>,
     cutout: Option<LeafCutout>,
+    panels: Option<LeafPanels>,
+}
+
+/// The panels of a panelled leaf (`parameters.leaf.panels`, #444), in each leaf alike: in rows
+/// and columns between stiles (Friese) of one width round and between them, each sunk as deep
+/// into either face.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeafPanels {
+    rows: u32,
+    columns: u32,
+    stile_width: f64,
+    depth: f64,
 }
 
 /// The glazed cutout of a leaf (`parameters.leaf.cutout`), in each leaf alike from its hinge
@@ -986,6 +1000,7 @@ impl DoorParts {
         let leaf_kind = match text(door_fields::LEAF_KIND).as_str() {
             "glazedCutout" => LeafKind::GlazedCutout,
             "allGlass" => LeafKind::AllGlass,
+            "panelled" => LeafKind::Panelled,
             _ => LeafKind::Plain,
         };
         let cutout = (leaf_kind == LeafKind::GlazedCutout).then(|| {
@@ -998,6 +1013,14 @@ impl DoorParts {
                 surface: material_surface(snapshot, material.as_deref()),
                 material,
             }
+        });
+        // Rows and columns are whole numbers; fewer than 1 is an error of their bounds.
+        let count = |key: &str| length(key).max(0.0) as u32;
+        let panels = (leaf_kind == LeafKind::Panelled).then(|| LeafPanels {
+            rows: count("leaf.panels.rows"),
+            columns: count("leaf.panels.columns"),
+            stile_width: length("leaf.panels.stileWidth"),
+            depth: length("leaf.panels.depth"),
         });
         Self {
             kind: match text(door_fields::DOOR_KIND).as_str() {
@@ -1016,6 +1039,7 @@ impl DoorParts {
                 surface: material_surface(snapshot, leaf_material.as_deref()),
                 material: leaf_material,
                 cutout,
+                panels,
             },
             frame: DoorFrame {
                 kind: match text(door_fields::FRAME_KIND).as_str() {
@@ -1137,11 +1161,17 @@ impl DoorLeaf {
         self.cutout.as_ref()
     }
 
+    /// The panels; `None` for another kind of leaf (#444).
+    pub fn panels(&self) -> Option<&LeafPanels> {
+        self.panels.as_ref()
+    }
+
     /// ID of the Surface of the glass of the leaf: of the glazing of its cutout, of the
-    /// Building Material of a leaf all of glass; `None` for a plain leaf and without one.
+    /// Building Material of a leaf all of glass; `None` for a plain or panelled leaf and
+    /// without one.
     pub fn glass_surface(&self) -> Option<&str> {
         match self.kind {
-            LeafKind::Plain => None,
+            LeafKind::Plain | LeafKind::Panelled => None,
             LeafKind::GlazedCutout => self.cutout.as_ref()?.surface(),
             LeafKind::AllGlass => self.surface(),
         }
@@ -1176,6 +1206,28 @@ impl LeafCutout {
     /// exist.
     pub fn surface(&self) -> Option<&str> {
         self.surface.as_deref()
+    }
+}
+
+impl LeafPanels {
+    /// How many rows of panels, from the bottom of the leaf up.
+    pub fn rows(&self) -> u32 {
+        self.rows
+    }
+
+    /// How many columns of panels, along the leaf.
+    pub fn columns(&self) -> u32 {
+        self.columns
+    }
+
+    /// The width of the stiles (Friese) round and between the panels (metres).
+    pub fn stile_width(&self) -> f64 {
+        self.stile_width
+    }
+
+    /// How deep each panel is sunk into either face of the leaf (metres).
+    pub fn depth(&self) -> f64 {
+        self.depth
     }
 }
 

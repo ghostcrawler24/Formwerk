@@ -108,9 +108,9 @@ pub use component::opening::Protrusion;
 pub use component::opening::reveal::OpeningReveal;
 pub use component::opening::typed::{
     DivisionBar, DivisionField, DoorFrame, DoorFrameKind, DoorKind, DoorLeaf, DoorParts,
-    FieldHinge, FieldOperation, LeafCutout, LeafKind, OpeningKind, OpeningParameters, SwingArc,
-    SwingSymbol, WallSide, WindowDivision, WindowFrame, WindowGlazing, WindowParts, WindowSill,
-    derive_opening_parameters,
+    FieldHinge, FieldOperation, LeafCutout, LeafKind, LeafPanels, OpeningKind, OpeningParameters,
+    SwingArc, SwingSymbol, WallSide, WindowDivision, WindowFrame, WindowGlazing, WindowParts,
+    WindowSill, derive_opening_parameters,
 };
 pub use component::opening::types::{ValueOrigin, parameter_origins};
 pub use component::renovation::{

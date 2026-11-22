@@ -312,3 +312,21 @@ fn the_swing_symbol_opens_by_its_angle_with_a_dashed_arc_or_none() {
         }
     }
 }
+
+#[test]
+fn a_panelled_leaf_leaves_the_floor_plan_as_it_is() {
+    // #444: the panels are recesses in either face of the closed leaf, which the plan does not
+    // draw.
+    let plain = body_with(json!({}));
+    let panelled = body_with(json!({
+        "leaf": {
+            "kind": "panelled",
+            "panels": { "rows": 3, "columns": 2, "stileWidth": 0.1, "depth": 0.01 }
+        }
+    }));
+
+    for cut_z in [0.5, 1.1] {
+        assert_eq!(panelled.plan_lines(cut_z), plain.plan_lines(cut_z));
+    }
+    assert_eq!(names(&mesh(&panelled)), ["door-frame", "leaf"]);
+}

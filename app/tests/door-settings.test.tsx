@@ -118,3 +118,37 @@ test("the clear width of a double door is that of its active leaf", async () => 
   // 0.88 m between the jambs, 60 % of it.
   expect(value("clearWidth")).toBe(0.528);
 });
+
+test("a panelled leaf shows its rows, columns, stile width and depth, and panels that do not fit are refused", async () => {
+  // #444: the Blattart Kassetten with its fields, only while it is chosen.
+  const backend = musterhausBackend();
+  const dialog = await doorSettings(backend);
+  const leaf = within(dialog).getByRole("group", { name: "Türblatt" });
+  expect(within(leaf).queryByRole("textbox", { name: "Friesbreite (m)" })).toBeNull();
+
+  choose(dialog, "Blattart", "panelled");
+
+  expect(within(leaf).getByRole("combobox", { name: "Blattart" })).toHaveDisplayValue("Kassetten");
+  expect(within(leaf).getByRole("textbox", { name: "Kassettenzeilen" })).toHaveValue("2");
+  expect(within(leaf).getByRole("textbox", { name: "Kassettenspalten" })).toHaveValue("1");
+  expect(within(leaf).getByRole("textbox", { name: "Friesbreite (m)" })).toHaveValue("0.12");
+  expect(within(leaf).getByRole("textbox", { name: "Kassettentiefe (m)" })).toHaveValue("0.01");
+  const columns = within(leaf).getByRole("textbox", { name: "Kassettenspalten" });
+  fireEvent.change(columns, { target: { value: "2" } });
+  fireEvent.blur(columns);
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  const values = await backend.objectParameters(["door-001"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+  expect(value("leaf.kind")).toBe("panelled");
+  expect(value("leaf.panels.columns")).toBe(2);
+  // 0.88 m between the jambs: five stiles of 0.2 m leave no panel.
+  const refused = await backend.changeObjectParameters(["door-001"], [
+    { key: "leaf.panels.columns", value: 4 },
+    { key: "leaf.panels.stileWidth", value: 0.2 },
+  ]);
+  expect(refused.status === "ok" && refused.data.status).toBe("blocked");
+  expect(refused.status === "ok" && refused.data.report.map(({ code }) => code)).toEqual(["panelsDoNotFit"]);
+});

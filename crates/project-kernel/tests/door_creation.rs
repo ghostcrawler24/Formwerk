@@ -298,6 +298,11 @@ fn the_door_has_a_parameter_list_with_its_leaf_frame_and_swing() {
             "leaf.cutout.width",
             "leaf.cutout.height",
             "leaf.cutout.glazing",
+            // The panels of a panelled leaf (#444).
+            "leaf.panels.rows",
+            "leaf.panels.columns",
+            "leaf.panels.stileWidth",
+            "leaf.panels.depth",
             "undercut",
             "handle",
             "doorFrame.kind",

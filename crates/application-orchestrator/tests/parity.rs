@@ -428,6 +428,39 @@ fn tuer_blattarten() {
 }
 
 #[test]
+fn tuer_kassetten() {
+    check_parity(
+        "tuer-kassetten",
+        "Türblatt mit Kassetten (#444): ein Kassettenblatt mit den Standardwerten, 3 × 2 \
+         Kassetten, Friese, die das Blatt ausfüllen, und Kassetten tiefer als das halbe Blatt \
+         (beide blockiert, panelsDoNotFit), null Zeilen (blockiert), dann glatt mit einer \
+         Kassettenzahl (gilt nicht).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door_with(
+                    "wall-001",
+                    2.0,
+                    json!([{ "key": "leaf.kind", "value": "panelled" }])
+                )]),
+            ),
+            change_door(json!([
+                { "key": "leaf.panels.rows", "value": 3 },
+                { "key": "leaf.panels.columns", "value": 2 }
+            ])),
+            change_door(json!([{ "key": "leaf.panels.stileWidth", "value": 0.3 }])),
+            change_door(json!([{ "key": "leaf.panels.depth", "value": 0.02 }])),
+            change_door(json!([{ "key": "leaf.panels.rows", "value": 0 }])),
+            change_door(json!([
+                { "key": "leaf.kind", "value": "plain" },
+                { "key": "leaf.panels.rows", "value": 4 }
+            ])),
+        ],
+    );
+}
+
+#[test]
 fn tuer_zargenarten() {
     check_parity(
         "tuer-zargenarten",

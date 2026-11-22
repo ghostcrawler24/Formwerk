@@ -233,7 +233,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `insetOffset` (Abstand zur Einbauposition), im Record `parameters.insetOffset`: Länge in m
 - `doorKind` (Art der Tür), im Record `parameters.doorKind`: eins von `single` (Einflügelig), `double` (Zweiflügelig)
 - `activeLeafShare` (Anteil Gangflügel), im Record `parameters.activeLeafShare`: Zahl; Grenzen: > 0, < 1; nur mit doorKind = double
-- `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas)
+- `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten)
 - `leaf.thickness` (Blattdicke), im Record `parameters.leaf.thickness`: Länge in m; Grenzen: > 0
 - `leaf.materialRef` (Baustoff Türblatt), im Record `parameters.leaf.materialRef`: ID eines Eintrags Building Material; darf leer sein
 - `leaf.cutout.x` (Ausschnitt ab Bandkante), im Record `parameters.leaf.cutout.x`: Länge in m; nur mit leaf.kind = glazedCutout
@@ -241,6 +241,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `leaf.cutout.width` (Breite Ausschnitt), im Record `parameters.leaf.cutout.width`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.height` (Höhe Ausschnitt), im Record `parameters.leaf.cutout.height`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.glazing` (Verglasung Ausschnitt), im Record `parameters.leaf.cutout.glazing`: ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.panels.rows` (Kassettenzeilen), im Record `parameters.leaf.panels.rows`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.columns` (Kassettenspalten), im Record `parameters.leaf.panels.columns`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.stileWidth` (Friesbreite), im Record `parameters.leaf.panels.stileWidth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
+- `leaf.panels.depth` (Kassettentiefe), im Record `parameters.leaf.panels.depth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
 - `undercut` (Bodenluft), im Record `parameters.undercut`: Länge in m; Grenzen: ≥ 0
 - `handle` (Griff), im Record `parameters.handle`: true oder false
 - `doorFrame.kind` (Zargenart), im Record `parameters.doorFrame.kind`: eins von `block` (Blockzarge), `wraparound` (Umfassungszarge)
@@ -270,7 +274,8 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double): die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.
 - Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.
 - Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.
-- Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts) oder ist ganz aus Glas (allGlass); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.
+- Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts), ist ganz aus Glas (allGlass) oder hat Kassetten (panelled); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.
+- Ein Türblatt mit Kassetten (leaf.kind panelled) hat leaf.panels: rows Zeilen und columns Spalten (ganze Zahlen ab 1) zwischen Friesen der Breite stileWidth am Rand und zwischen den Kassetten, je depth tief auf beiden Seiten des Blatts. Füllen die Friese das Blatt aus (keine Kassette breiter oder höher als 0, bei zweiflügeligen im schmaleren Blatt) oder ist 2 × depth nicht kleiner als leaf.thickness, ist das ein Validation Error (Code panelsDoNotFit).
 - Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.
 - Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
@@ -490,7 +495,7 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 - `name` (Name): Text
 - `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig); darf leer sein
 - `activeLeafShare` (Anteil Gangflügel): Zahl; darf leer sein; Grenzen: > 0, < 1; nur mit doorKind = double
-- `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas); darf leer sein
+- `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten); darf leer sein
 - `leaf.thickness` (Blattdicke): Länge in m; darf leer sein; Grenzen: > 0
 - `leaf.materialRef` (Baustoff Türblatt): ID eines Eintrags Building Material; darf leer sein
 - `leaf.cutout.x` (Ausschnitt ab Bandkante): Länge in m; darf leer sein; nur mit leaf.kind = glazedCutout
@@ -498,6 +503,10 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 - `leaf.cutout.width` (Breite Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.height` (Höhe Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.glazing` (Verglasung Ausschnitt): ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.panels.rows` (Kassettenzeilen): ganze Zahl; darf leer sein; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.columns` (Kassettenspalten): ganze Zahl; darf leer sein; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.stileWidth` (Friesbreite): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = panelled
+- `leaf.panels.depth` (Kassettentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = panelled
 - `undercut` (Bodenluft): Länge in m; darf leer sein; Grenzen: ≥ 0
 - `handle` (Griff): true oder false; darf leer sein
 - `doorFrame.kind` (Zargenart): eins von `block` (Blockzarge), `wraparound` (Umfassungszarge); darf leer sein
@@ -3214,6 +3223,10 @@ _Avoid_: Hole, Aussparung
 **Empty Window (leeres Fenster)**:
 Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Keine Opening: Es sitzt nur in einer Wand und hat die Rechteckform eines Fensters.
 _Avoid_: Leere Öffnung
+
+**Panelled Leaf (Kassettentürblatt)**:
+Türblatt mit Kassetten: rechteckige Vertiefungen auf beiden Seiten in Zeilen und Spalten, getrennt von Friesen gleicher Breite am Rand und zwischen den Kassetten. Blattart `panelled` mit `leaf.panels`; ohne Glas.
+_Avoid_: Füllungstür (für das Blatt), Paneel
 
 **Slope Area (Gefällefläche)**:
 Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe. Gespeichert werden nur die Teilungslinien und je Gefällefläche ein Pfeil, nie die Fläche selbst; ohne Pfeil liegt sie eben.

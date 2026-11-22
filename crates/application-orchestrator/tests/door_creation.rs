@@ -197,6 +197,11 @@ fn the_presets_of_the_door_start_with_the_standard_values_and_live_in_the_user_f
             set("leaf.cutout.width", number(0.4)),
             set("leaf.cutout.height", number(0.8)),
             set("leaf.cutout.glazing", None),
+            // The panels of a panelled leaf (#444).
+            set("leaf.panels.rows", number(2.0)),
+            set("leaf.panels.columns", number(1.0)),
+            set("leaf.panels.stileWidth", number(0.12)),
+            set("leaf.panels.depth", number(0.01)),
             set("undercut", number(0.01)),
             set("handle", Some(ParameterValue::Switch(true))),
             set("doorFrame.kind", text("block")),
