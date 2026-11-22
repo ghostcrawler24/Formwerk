@@ -143,9 +143,10 @@ test("the dialog moves the selection to the Storey chosen, the Undo Step „Auf 
     "storey-upper": ["wall-001", "wall-003"],
     "storey-roof": [],
   });
-  expect(
-    await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
-  ).toBe("Rückgängig: Auf Geschoss verschieben (Strg+Z)");
+  const undoButton = await actionWhen("Rückgängig", true);
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Auf Geschoss verschieben (Strg+Z)"),
+  );
 });
 
 test("with „Kopieren“ the dialog copies the selection to every Storey ticked, the Undo Step „Auf Geschoss kopieren“", async () => {
@@ -174,9 +175,10 @@ test("with „Kopieren“ the dialog copies the selection to every Storey ticked
     "storey-upper": ["wall-004", "wall-005"],
     "storey-roof": ["wall-006", "wall-007"],
   });
-  expect(
-    await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
-  ).toBe("Rückgängig: Auf Geschoss kopieren (Strg+Z)");
+  const undoButton = await actionWhen("Rückgängig", true);
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Auf Geschoss kopieren (Strg+Z)"),
+  );
 });
 
 test("„Abbrechen“ closes the dialog without a change", async () => {

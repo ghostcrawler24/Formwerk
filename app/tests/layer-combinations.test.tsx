@@ -171,7 +171,7 @@ test("„Anwenden“ gives exactly the layers that differ their values as „Lay
     "aria-pressed",
     "true",
   );
-  expect(undoTitle()).toBe("Rückgängig: Layer-Kombination anwenden (Strg+Z)");
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Layer-Kombination anwenden (Strg+Z)"));
 
   // Applied again, nothing differs: nothing is sent.
   fireEvent.click(apply);
@@ -229,7 +229,7 @@ test("„Als Kombination speichern…“ asks for the name and saves the state o
   );
   expect(fitting(part)).toHaveTextContent("Möblierung");
   expect(within(part).queryByRole("textbox", { name: "Name der Layer-Kombination" })).toBeNull();
-  expect(undoTitle()).toBe("Rückgängig: Layer-Kombination speichern (Strg+Z)");
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Layer-Kombination speichern (Strg+Z)"));
 });
 
 test("„Aktualisieren“ overwrites the chosen combination with the layers as they are", async () => {

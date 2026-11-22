@@ -76,9 +76,9 @@ test("Strg+Z and Strg+Shift+Z undo and redo through the backend; the titles name
   expect(await action("Wiederholen")).toHaveAttribute("title", "Wiederholen (Strg+Shift+Z)");
 
   await drawWall(plan);
-  expect(await action("Rückgängig")).toHaveAttribute(
-    "title",
-    "Rückgängig: Wand anlegen (Strg+Z)",
+  const undoButton = await action("Rückgängig");
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Wand anlegen (Strg+Z)"),
   );
   expect(await action("Wiederholen")).toBeDisabled();
 

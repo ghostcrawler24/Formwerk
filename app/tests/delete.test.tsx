@@ -98,9 +98,9 @@ test("Entf and Backspace delete all selected walls in one call, without asking, 
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
   await waitFor(() => expect(screen.getByRole("contentinfo")).toHaveTextContent("Bereit."));
   // Deleting is one Undo Step.
-  expect(await actionWhen("Rückgängig", true)).toHaveAttribute(
-    "title",
-    "Rückgängig: Löschen (Strg+Z)",
+  const undoButton = await actionWhen("Rückgängig", true);
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Löschen (Strg+Z)"),
   );
 
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });

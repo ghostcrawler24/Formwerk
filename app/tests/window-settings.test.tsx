@@ -214,9 +214,12 @@ test("a double click on a window opens its settings in the groups Lage, Eckfenst
   expect((await openings(backend)).find(({ entityId }) => entityId === "window-001")?.width).toBe(
     1.1,
   );
-  expect(command("Rückgängig")).toHaveAttribute(
-    "title",
-    "Rückgängig: Einstellungen ändern (Strg+Z)",
+  // The title of the action follows the state one effect later than the plan (`useAction`).
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute(
+      "title",
+      "Rückgängig: Einstellungen ändern (Strg+Z)",
+    ),
   );
 });
 

@@ -139,9 +139,11 @@ test("Polygon addieren draws a polygon and widens the outline of the slab in the
       { x: 1, y: 1.5 },
     ]),
   );
-  expect(
-    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-  ).toHaveAttribute("title", "Rückgängig: Polygon addieren (Strg+Z)");
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", "Rückgängig: Polygon addieren (Strg+Z)"),
+  );
 });
 
 test("Polygon abziehen wholly inside makes a cut-out in the mock", async () => {

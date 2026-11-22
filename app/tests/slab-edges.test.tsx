@@ -146,7 +146,7 @@ test("Kante versetzen moves an edge of the outline as far as the next click lies
       { x: 1, y: 3 },
     ]),
   );
-  expect(undoTitle()).toBe("Rückgängig: Kante versetzen (Strg+Z)");
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Kante versetzen (Strg+Z)"));
 });
 
 test("Alle Kanten versetzen at an edge of the cut-out lets the whole cut-out grow", async () => {
@@ -171,7 +171,7 @@ test("Alle Kanten versetzen at an edge of the cut-out lets the whole cut-out gro
       { x: 1.75, y: 2.75 },
     ]),
   );
-  expect(undoTitle()).toBe("Rückgängig: Alle Kanten versetzen (Strg+Z)");
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Alle Kanten versetzen (Strg+Z)"));
 });
 
 test("Kante krümmen bends an edge of the outline through the next click", async () => {

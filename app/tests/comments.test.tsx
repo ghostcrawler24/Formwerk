@@ -99,7 +99,9 @@ test("„Kommentar…“ at a wall opens a dialog; „Anlegen“ attaches the te
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Kommentar" })).toBeNull());
   expect(createComment).toHaveBeenCalledExactlyOnceWith(["wall-001"], "Brüstung prüfen");
   const undo = within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
-  expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar anlegen (Strg+Z)");
+  await waitFor(() =>
+    expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar anlegen (Strg+Z)"),
+  );
   const panel = await commentsPanel();
   const thread = await within(panel).findByRole("listitem", { name: "comment-001" });
   expect(within(thread).getByRole("button", { name: "comment-001 · wall-001" })).toBeVisible();
@@ -188,7 +190,7 @@ test("a reply goes to the core with the thread, stands below the first entry by 
   expect(second).toHaveTextContent("Ja, 2.60");
   expect(within(item).getByRole("textbox", { name: "Antwort" })).toHaveValue("");
   const undo = within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
-  expect(undo).toHaveAttribute("title", "Rückgängig: Antworten (Strg+Z)");
+  await waitFor(() => expect(undo).toHaveAttribute("title", "Rückgängig: Antworten (Strg+Z)"));
 
   fireEvent.click(undo);
   await waitFor(() => expect(within(item).getAllByRole("article")).toHaveLength(1));
@@ -217,13 +219,17 @@ test("„Erledigt“ marks the thread as done and „Wieder öffnen“ takes it 
     expect(within(item).getByRole("button", { name: "Wieder öffnen" })).toBeVisible(),
   );
   expect(within(item).getByText("Erledigt", { selector: "p" })).toBeVisible();
-  expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar erledigen (Strg+Z)");
+  await waitFor(() =>
+    expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar erledigen (Strg+Z)"),
+  );
 
   fireEvent.click(within(item).getByRole("button", { name: "Wieder öffnen" }));
 
   await waitFor(() => expect(within(item).getByRole("button", { name: "Erledigt" })).toBeVisible());
   expect(within(item).queryByText("Erledigt", { selector: "p" })).toBeNull();
-  expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar wieder öffnen (Strg+Z)");
+  await waitFor(() =>
+    expect(undo).toHaveAttribute("title", "Rückgängig: Kommentar wieder öffnen (Strg+Z)"),
+  );
 });
 
 test("the filter shows the open, the done or all threads", async () => {

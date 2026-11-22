@@ -165,9 +165,11 @@ test("the pen set chosen at the floor plan draws it with its pens, for the sessi
     status: "error",
     error: { message: "Keine Änderungen" },
   });
-  expect(
-    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-  ).toHaveAttribute("title", "Rückgängig: Attribute ändern (Strg+Z)");
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", "Rückgängig: Attribute ändern (Strg+Z)"),
+  );
 
   fireEvent.change(penSetChoice(), { target: { value: "pen-set-001" } });
 

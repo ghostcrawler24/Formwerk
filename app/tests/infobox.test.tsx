@@ -237,7 +237,12 @@ test("the button of „Bezugsseite“ switches the selected wall in one change a
   expect(await within(infobox()).findByText("Rechts")).toBeInTheDocument();
   expect(switchReferenceSides).toHaveBeenCalledOnce();
   expect(switchReferenceSides).toHaveBeenCalledWith(["wall-002"]);
-  expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Bezugsseite ändern (Strg+Z)");
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute(
+      "title",
+      "Rückgängig: Bezugsseite ändern (Strg+Z)",
+    ),
+  );
 
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
   expect(await within(infobox()).findByText("Mitte")).toBeInTheDocument();

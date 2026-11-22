@@ -245,7 +245,9 @@ test("„Polywand“ draws point by point and ends with Enter: the walls go as o
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
   );
-  expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)");
+  await waitFor(() =>
+    expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)"),
+  );
 
   // One step takes back both walls.
   fireEvent.click(undoCommand());
@@ -381,7 +383,9 @@ test("„Rechteck“ makes four walls from two opposite corners, connected all r
     { start: [{ wallId: "wall-002", end: "end" }], end: [{ wallId: "wall-004", end: "start" }] },
     { start: [{ wallId: "wall-003", end: "end" }], end: [{ wallId: "wall-001", end: "start" }] },
   ]);
-  expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)");
+  await waitFor(() =>
+    expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)"),
+  );
 
   fireEvent.click(undoCommand());
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
@@ -500,7 +504,9 @@ test("„Gedrehtes Rechteck“ takes a side from two clicks and its depth from a
     { start: [{ wallId: "wall-002", end: "end" }], end: [{ wallId: "wall-004", end: "start" }] },
     { start: [{ wallId: "wall-003", end: "end" }], end: [{ wallId: "wall-001", end: "start" }] },
   ]);
-  expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)");
+  await waitFor(() =>
+    expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)"),
+  );
   // Ready for the next rectangle.
   expect(statusbar()).toHaveTextContent("Anfangspunkt klicken.");
   expect(screen.queryByRole("toolbar", { name: "Methode" })).toBeNull();

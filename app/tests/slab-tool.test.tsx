@@ -116,7 +116,9 @@ test("„Polygon“ sets point by point and closes on the first point: one slab 
     ]),
   );
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["slab-001"]));
-  expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Decke anlegen (Strg+Z)");
+  await waitFor(() =>
+    expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Decke anlegen (Strg+Z)"),
+  );
 
   fireEvent.click(undoCommand());
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));

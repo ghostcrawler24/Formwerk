@@ -113,9 +113,9 @@ test("„Bezugsseite“ is greyed out without a selection and switches all selec
     ]),
   );
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]);
-  expect(await actionWhen("Rückgängig", true)).toHaveAttribute(
-    "title",
-    "Rückgängig: Bezugsseite ändern (Strg+Z)",
+  const undoButton = await actionWhen("Rückgängig", true);
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Bezugsseite ändern (Strg+Z)"),
   );
 
   fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
