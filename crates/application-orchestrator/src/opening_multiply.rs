@@ -34,11 +34,6 @@ impl Orchestrator {
         &mut self,
         multiply: &MultiplyOpening,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::MultiplyOpening(project_kernel::MultiplyOpening {
-            entity_id: multiply.entity_id.clone(),
-            count: multiply.count,
-            distance: multiply.distance,
-        });
-        self.apply(&change)
+        self.apply(&ProjectChange::MultiplyOpening(multiply.into()))
     }
 }

@@ -1,0 +1,11 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "storeyCollection",
+  "storeys": [
+    {
+      "id": "storey-ground",
+      "name": "Erdgeschoss",
+      "elevation": 0.0
+    }
+  ]
+}

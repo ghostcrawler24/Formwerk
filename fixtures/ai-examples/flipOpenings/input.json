@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "flipOpenings",
+    "entityIds": ["door-001"],
+    "flip": "swing"
+  }
+}

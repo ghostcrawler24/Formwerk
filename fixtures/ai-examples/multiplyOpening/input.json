@@ -1,0 +1,8 @@
+{
+  "change": {
+    "type": "multiplyOpening",
+    "entityId": "window-001",
+    "count": 1,
+    "distance": 2.0
+  }
+}

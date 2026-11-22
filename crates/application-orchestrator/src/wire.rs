@@ -8,9 +8,10 @@ use project_kernel::ProjectSnapshot;
 
 use crate::tool_presets::{new_parameters, new_slab_parameters, new_wall_parameters};
 use crate::{
-    CadAttributeEdit, CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform,
-    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust, WallCurve, WallSplit,
-    WallTrim,
+    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
+    NewWindow, ObjectTransform, OpeningFlip, OpeningFlipKind, OpeningMove, OpeningRehost,
+    OpeningTypeSave, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust,
+    WallCurve, WallSplit, WallTrim,
 };
 
 impl NewWall {
@@ -121,6 +122,26 @@ impl SlabSlopeEdit {
     }
 }
 
+impl NewDoor {
+    /// This door for the kernel and the notice of its parameters that fell back: a Layer or
+    /// type the `snapshot` lacks is replaced as for „Tür anlegen“.
+    pub(crate) fn for_kernel(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> (project_kernel::NewDoor, Option<String>) {
+        let (parameters, notice) = new_parameters(snapshot, "door", &self.parameters);
+        let door = project_kernel::NewDoor {
+            host_ref: self.host_ref.clone(),
+            distance: self.distance,
+            anchor: self.anchor.into(),
+            hinge_side: self.hinge_side.into(),
+            swing_side: self.swing_side.into(),
+            parameters: parameters.into_iter().map(Into::into).collect(),
+        };
+        (door, notice)
+    }
+}
+
 impl From<&CornerMove> for project_kernel::CornerMove {
     fn from(corner_move: &CornerMove) -> Self {
         Self {
@@ -207,6 +228,56 @@ impl From<&CadAttributeEdit> for project_kernel::CadAttributeEdit {
                 settings: settings(s),
             },
             CadAttributeEdit::Delete { id } => Self::Delete { id: id.clone() },
+        }
+    }
+}
+
+impl From<&OpeningMove> for project_kernel::OpeningMove {
+    fn from(opening: &OpeningMove) -> Self {
+        Self {
+            entity_id: opening.entity_id.clone(),
+            center_distance: opening.center_distance,
+        }
+    }
+}
+
+impl From<&MultiplyOpening> for project_kernel::MultiplyOpening {
+    fn from(multiply: &MultiplyOpening) -> Self {
+        Self {
+            entity_id: multiply.entity_id.clone(),
+            count: multiply.count,
+            distance: multiply.distance,
+        }
+    }
+}
+
+impl From<&OpeningRehost> for project_kernel::OpeningRehost {
+    fn from(rehost: &OpeningRehost) -> Self {
+        Self {
+            entity_id: rehost.entity_id.clone(),
+            host_ref: rehost.host_ref.clone(),
+            center_distance: rehost.center_distance,
+        }
+    }
+}
+
+impl From<&OpeningFlip> for project_kernel::OpeningFlip {
+    fn from(flip: &OpeningFlip) -> Self {
+        Self {
+            entity_ids: flip.entity_ids.clone(),
+            flip: match flip.flip {
+                OpeningFlipKind::Hinge => project_kernel::OpeningFlipKind::Hinge,
+                OpeningFlipKind::Swing => project_kernel::OpeningFlipKind::Swing,
+            },
+        }
+    }
+}
+
+impl From<&OpeningTypeSave> for project_kernel::OpeningTypeSave {
+    fn from(save: &OpeningTypeSave) -> Self {
+        Self {
+            entity_id: save.entity_id.clone(),
+            name: save.name.clone(),
         }
     }
 }

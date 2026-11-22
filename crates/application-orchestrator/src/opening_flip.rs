@@ -36,13 +36,6 @@ impl Orchestrator {
     /// An error means there is no open project, an ID names no window or door, the swing of a
     /// window is asked for, or the kernel could not read or write the project folder.
     pub fn flip_openings(&mut self, flip: &OpeningFlip) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::FlipOpenings(project_kernel::OpeningFlip {
-            entity_ids: flip.entity_ids.clone(),
-            flip: match flip.flip {
-                OpeningFlipKind::Hinge => project_kernel::OpeningFlipKind::Hinge,
-                OpeningFlipKind::Swing => project_kernel::OpeningFlipKind::Swing,
-            },
-        });
-        self.apply(&change)
+        self.apply(&ProjectChange::FlipOpenings(flip.into()))
     }
 }

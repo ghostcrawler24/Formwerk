@@ -211,6 +211,64 @@ const EXAMPLES: &[Example] = &[
         after: ["objects/slab-001/object.json"],
         changed: ["objects/slab-001/object.json"]
     ),
+    example!(
+        "createDoor",
+        after: ["id-counters.json", "objects/wall-004/door-002.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "moveOpenings",
+        after: ["objects/wall-002/door-001.json"],
+        changed: ["objects/wall-002/door-001.json"]
+    ),
+    example!(
+        "multiplyOpening",
+        after: ["id-counters.json", "objects/wall-001/window-003.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "rehostOpening",
+        after: ["objects/wall-004/window-002.json"],
+        deleted: ["objects/wall-001/window-002.json"]
+    ),
+    example!(
+        "fitOpenings",
+        after: ["objects/wall-001/window-002.json"],
+        changed: ["objects/wall-001/window-002.json"]
+    ),
+    example!(
+        "flipOpenings",
+        after: ["objects/wall-002/door-001.json"],
+        changed: ["objects/wall-002/door-001.json"]
+    ),
+    example!(
+        "resetToType",
+        after: ["objects/wall-001/window-001.json"],
+        changed: ["objects/wall-001/window-001.json"]
+    ),
+    example!(
+        "takeIntoType",
+        after: ["cad/window-types.json", "objects/wall-001/window-001.json"],
+        changed: ["cad/window-types.json", "objects/wall-001/window-001.json"]
+    ),
+    example!(
+        "saveAsType",
+        after: [
+            "cad/window-types.json",
+            "id-counters.json",
+            "objects/wall-001/window-001.json"
+        ],
+        changed: [
+            "cad/window-types.json",
+            "id-counters.json",
+            "objects/wall-001/window-001.json"
+        ]
+    ),
+    example!(
+        "changeOpeningTypes",
+        after: ["cad/window-types.json"],
+        changed: ["cad/window-types.json"]
+    ),
 ];
 
 /// All examples, one per command.

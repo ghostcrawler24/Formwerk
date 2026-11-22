@@ -35,11 +35,6 @@ impl Orchestrator {
         &mut self,
         rehost: &OpeningRehost,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::RehostOpening(project_kernel::OpeningRehost {
-            entity_id: rehost.entity_id.clone(),
-            host_ref: rehost.host_ref.clone(),
-            center_distance: rehost.center_distance,
-        });
-        self.apply(&change)
+        self.apply(&ProjectChange::RehostOpening(rehost.into()))
     }
 }

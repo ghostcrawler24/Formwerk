@@ -73,11 +73,6 @@ impl Orchestrator {
         &mut self,
         save: &OpeningTypeSave,
     ) -> Result<ChangeResult, OrchestratorError> {
-        self.apply(&ProjectChange::SaveAsType(
-            project_kernel::OpeningTypeSave {
-                entity_id: save.entity_id.clone(),
-                name: save.name.clone(),
-            },
-        ))
+        self.apply(&ProjectChange::SaveAsType(save.into()))
     }
 }

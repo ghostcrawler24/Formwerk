@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "takeIntoType",
+    "entityId": "window-001",
+    "key": "frame.depth"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "change": {
+    "type": "fitOpenings",
+    "entityIds": ["window-002"]
+  }
+}

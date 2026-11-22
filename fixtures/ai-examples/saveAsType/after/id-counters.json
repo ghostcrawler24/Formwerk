@@ -1,0 +1,11 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 2
+  }
+}

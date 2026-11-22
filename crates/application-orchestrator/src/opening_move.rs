@@ -31,15 +31,8 @@ impl Orchestrator {
         &mut self,
         moves: &[OpeningMove],
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::MoveOpenings(
-            moves
-                .iter()
-                .map(|opening| project_kernel::OpeningMove {
-                    entity_id: opening.entity_id.clone(),
-                    center_distance: opening.center_distance,
-                })
-                .collect(),
-        );
-        self.apply(&change)
+        self.apply(&ProjectChange::MoveOpenings(
+            moves.iter().map(Into::into).collect(),
+        ))
     }
 }

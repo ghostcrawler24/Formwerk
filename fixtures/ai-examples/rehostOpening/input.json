@@ -1,0 +1,8 @@
+{
+  "change": {
+    "type": "rehostOpening",
+    "entityId": "window-002",
+    "hostRef": "wall-004",
+    "centerDistance": 3.0
+  }
+}

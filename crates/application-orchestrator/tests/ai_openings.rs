@@ -7,7 +7,18 @@
 //! Repair Attempt; a locked Layer blocks it. The overview names a window under its wall with
 //! the direction of its exterior side, its type and how many values of the type it overrides;
 //! `describe_type` names `createWindow` and the rule of inside and outside.
+//!
+//! KI legt Türen an und bearbeitet Fenster, Türen und ihre Typen (#434), on the project
+//! `ai-example-projects/raum-mit-oeffnungen`, the same room with the Window Type F01 (frame
+//! 8 cm deep), the windows window-001 (overriding the depth with 7 cm) and window-002 of it
+//! in the south wall and the door door-001 of the Door Type T01 in the east wall, opening
+//! outwards: `changeOpeningTypes` changes a type and so all its windows, and refuses another
+//! kind of CAD Attribute; AI Access and a locked Layer block the commands that edit windows
+//! and doors; the overview names a door with its wall, place, swing and DIN handing;
+//! `read_component` names the values of the type and those overridden; a window created with
+//! a type takes every value of the type.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -17,8 +28,8 @@ use application_orchestrator::ai::{
     AiOrderStatus, AiProposed, AiSetEntry, run_ai_order,
 };
 use application_orchestrator::{
-    CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeStatus, NewWindow, OpeningAnchor,
-    Orchestrator, ParameterSetting, ParameterValue, WallSide,
+    AiAccess, CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeStatus, NewWindow,
+    OpeningAnchor, Orchestrator, ParameterSetting, ParameterValue, ValueOrigin, WallSide,
 };
 use serde_json::{Value, json};
 
@@ -28,12 +39,24 @@ use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orche
 /// The room of four walls counter-clockwise, without openings.
 const ROOM: &str = "ai-example-projects/raum";
 
+/// The room with two windows of the Window Type F01 and a door of the Door Type T01.
+const ROOM_WITH_OPENINGS: &str = "ai-example-projects/raum-mit-oeffnungen";
+
 /// The project [`ROOM`] open in a new orchestrator whose only AI provider is `provider`.
 fn open_with(
     user_data: &UserDataFolder,
     provider: Arc<dyn AiProvider>,
 ) -> (Mutex<Orchestrator>, ProjectFixture) {
-    let project = support::fixture_project(ROOM);
+    open_fixture_with(ROOM, user_data, provider)
+}
+
+/// The project `fixture` open in a new orchestrator whose only AI provider is `provider`.
+fn open_fixture_with(
+    fixture: &str,
+    user_data: &UserDataFolder,
+    provider: Arc<dyn AiProvider>,
+) -> (Mutex<Orchestrator>, ProjectFixture) {
+    let project = support::fixture_project(fixture);
     let mut orchestrator = orchestrator_with(FakeEngine::new(), user_data);
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.add_ai_provider("fake", "Fake", provider);
@@ -555,4 +578,382 @@ fn describe_type_names_create_window_with_its_fields_and_the_rule_of_inside_and_
         assert!(rules.contains("gegen den Uhrzeigersinn"), "{rules}");
         assert!(rules.contains("exteriorDirection"), "{rules}");
     }
+}
+
+/// „Änderung vorschlagen“ of `change`, as JSON for the script.
+fn propose(change: Value) -> String {
+    json!({ "name": "propose_change", "arguments": { "change": change } }).to_string()
+}
+
+/// The value of `key` of the window or door `id` and where it comes from.
+fn value_of(
+    orchestrator: &Mutex<Orchestrator>,
+    id: &str,
+    key: &str,
+) -> (Option<ParameterValue>, Option<ValueOrigin>) {
+    let parameters = orchestrator
+        .lock()
+        .unwrap()
+        .object_parameters(&[id.to_string()])
+        .unwrap();
+    let parameter = parameters
+        .into_iter()
+        .find(|parameter| parameter.key == key)
+        .unwrap_or_else(|| panic!("{key} is a parameter of {id}"));
+    (parameter.value, parameter.origin)
+}
+
+/// The files of the project outside its repository and Provenance Log.
+fn model_files(project: &Path) -> BTreeMap<String, Vec<u8>> {
+    folder_contents(project)
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".git/") && !path.starts_with("provenance/"))
+        .collect()
+}
+
+#[test]
+fn change_opening_types_changes_a_window_type_all_its_windows_and_only_the_file_of_the_types() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing(&[propose(json!({
+        "type": "changeOpeningTypes",
+        "edits": [{
+            "action": "change",
+            "id": "window-type-001",
+            "settings": [{ "key": "frame.width", "value": 0.1 }]
+        }]
+    }))]));
+    let (orchestrator, project) = open_fixture_with(ROOM_WITH_OPENINGS, &user_data, provider);
+    for window in ["window-001", "window-002"] {
+        assert_ne!(
+            value_of(&orchestrator, window, "frame.width").0,
+            Some(ParameterValue::Number(0.1))
+        );
+    }
+    let before = model_files(project.path());
+
+    let end = run(
+        &orchestrator,
+        &order("Mach die Rahmen von F01 10 cm breit", AiMode::FullAccess),
+    );
+
+    let entries = summary(&end);
+    assert_eq!(entries[0].title, "Attribute ändern");
+    assert_eq!(entries[0].status, AiEntryStatus::Accepted, "{entries:?}");
+    for window in ["window-001", "window-002"] {
+        assert_eq!(
+            value_of(&orchestrator, window, "frame.width"),
+            (Some(ParameterValue::Number(0.1)), Some(ValueOrigin::Type)),
+            "{window}"
+        );
+    }
+    let after = model_files(project.path());
+    let changed: Vec<&String> = after
+        .iter()
+        .filter(|(path, text)| before.get(*path) != Some(*text))
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(changed, ["cad/window-types.json"]);
+}
+
+#[test]
+fn change_opening_types_with_an_entry_of_another_kind_is_blocked_with_the_reason() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing(&[propose(json!({
+        "type": "changeOpeningTypes",
+        "edits": [
+            {
+                "action": "change",
+                "id": "window-type-001",
+                "settings": [{ "key": "frame.width", "value": 0.1 }]
+            },
+            {
+                "action": "change",
+                "id": "layer-001",
+                "settings": [{ "key": "name", "value": "Öffnungen" }]
+            }
+        ]
+    }))]));
+    let (orchestrator, project) =
+        open_fixture_with(ROOM_WITH_OPENINGS, &user_data, provider.clone());
+    let before = model_files(project.path());
+
+    let end = run(
+        &orchestrator,
+        &order("Benenn den Layer um", AiMode::FullAccess),
+    );
+
+    let result = tool_results(&provider.requests()[1]);
+    assert!(result.contains("Eintrag 1 ist ungültig"), "{result}");
+    assert!(
+        result.contains("layer-001 is of the kind Layer, not a Window Type or Door Type"),
+        "{result}"
+    );
+    assert_eq!(summary(&end)[0].status, AiEntryStatus::Blocked);
+    assert_eq!(model_files(project.path()), before);
+}
+
+#[test]
+fn the_overview_names_a_door_with_its_wall_place_swing_hinge_and_din_handing() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(r#"[{ "text": "Ok." }]"#);
+    let (orchestrator, _project) =
+        open_fixture_with(ROOM_WITH_OPENINGS, &user_data, provider.clone());
+
+    run(&orchestrator, &order("Wie geht die Tür auf?", AiMode::Ask));
+
+    let door = key_values_in_overview(&provider.requests()[0], "wall-002", "door-001");
+    assert_eq!(door["centerDistanceFromWallStart"], 3.0, "{door}");
+    assert_eq!(door["center"], json!([8.0, 3.0]), "{door}");
+    assert_eq!(door["thresholdHeight"], 0.0, "{door}");
+    assert_eq!(door["doorKind"], "single", "{door}");
+    // The east wall runs north, from (8, 0) to (8, 6): its right side is the east, outside.
+    assert_eq!(door["swingSide"], "right", "{door}");
+    assert_eq!(door["exteriorDirection"], json!([1.0, 0.0]), "{door}");
+    assert_eq!(door["hingeSide"], "left", "{door}");
+    // Hinge and swing on different sides: DIN links.
+    assert_eq!(door["handing"], "dinLeft", "{door}");
+    assert_eq!(door["type"]["code"], "T01", "{door}");
+}
+
+#[test]
+fn proposals_that_edit_a_door_locked_for_the_ai_are_blocked() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing(&[
+        propose(json!({
+            "type": "moveOpenings",
+            "moves": [{ "entityId": "door-001", "centerDistance": 4.5 }]
+        })),
+        propose(json!({ "type": "flipOpenings", "entityIds": ["door-001"], "flip": "swing" })),
+        propose(json!({
+            "type": "multiplyOpening", "entityId": "door-001", "count": 1, "distance": 1.5
+        })),
+        propose(json!({
+            "type": "rehostOpening", "entityId": "door-001",
+            "hostRef": "wall-004", "centerDistance": 3.0
+        })),
+        propose(json!({ "type": "saveAsType", "entityId": "door-001", "name": "Haustür" })),
+    ]));
+    let (orchestrator, project) = open_fixture_with(ROOM_WITH_OPENINGS, &user_data, provider);
+    let locked = orchestrator
+        .lock()
+        .unwrap()
+        .change_ai_access(&["door-001".to_string()], AiAccess::Locked)
+        .unwrap();
+    assert_eq!(
+        locked.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        locked.message
+    );
+    let before = model_files(project.path());
+
+    let end = run(&orchestrator, &order("Ändere die Tür", AiMode::FullAccess));
+
+    let entries = summary(&end);
+    assert_eq!(entries.len(), 5, "{entries:?}");
+    for entry in &entries {
+        assert_eq!(entry.status, AiEntryStatus::Blocked, "{entry:?}");
+    }
+    let messages: Vec<Option<&str>> = entries
+        .iter()
+        .map(|entry| entry.message.as_deref())
+        .collect();
+    let locked = Some("Die Tür door-001 ist für die KI gesperrt");
+    // The copy is locked as its original is.
+    let copy = Some("Die Tür door-002 ist für die KI gesperrt");
+    assert_eq!(messages, [locked, locked, copy, locked, locked]);
+    assert_eq!(model_files(project.path()), before);
+}
+
+#[test]
+fn on_a_locked_layer_the_type_commands_that_change_a_window_are_blocked_a_change_of_a_type_not() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing(&[
+        propose(json!({ "type": "resetToType", "entityId": "window-001", "key": "frame.depth" })),
+        propose(json!({ "type": "takeIntoType", "entityId": "window-001", "key": "frame.depth" })),
+        // Deleting the type gives its values to its windows.
+        propose(json!({
+            "type": "changeOpeningTypes",
+            "edits": [{ "action": "delete", "id": "window-type-001" }]
+        })),
+        propose(json!({
+            "type": "changeOpeningTypes",
+            "edits": [{
+                "action": "change",
+                "id": "window-type-001",
+                "settings": [{ "key": "frame.width", "value": 0.1 }]
+            }]
+        })),
+    ]));
+    let (orchestrator, _project) = open_fixture_with(ROOM_WITH_OPENINGS, &user_data, provider);
+    let locked = orchestrator
+        .lock()
+        .unwrap()
+        .change_cad_attributes(&[CadAttributeEdit::Change {
+            id: "layer-001".to_string(),
+            settings: vec![ParameterSetting {
+                key: "locked".to_string(),
+                value: Some(ParameterValue::Switch(true)),
+            }],
+        }])
+        .unwrap();
+    assert_eq!(
+        locked.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        locked.message
+    );
+
+    let end = run(
+        &orchestrator,
+        &order("Arbeite mit dem Typ F01", AiMode::FullAccess),
+    );
+
+    let entries: Vec<(AiEntryStatus, Option<String>)> = summary(&end)
+        .into_iter()
+        .map(|entry| (entry.status, entry.message))
+        .collect();
+    let locked = |message: &str| (AiEntryStatus::Blocked, Some(message.to_string()));
+    let first = "Das Fenster window-001 liegt auf dem gesperrten Layer „Wand“";
+    let second = "Das Fenster window-002 liegt auf dem gesperrten Layer „Wand“";
+    assert_eq!(
+        entries[..3],
+        [
+            locked(first),
+            locked(first),
+            locked(&format!("{first}; {second}"))
+        ]
+    );
+    assert_eq!(entries[3].0, AiEntryStatus::Accepted, "{entries:?}");
+}
+
+/// What `read_component` gives for `id` on the project `fixture`, as JSON.
+fn read_component(fixture: &str, id: &str) -> Value {
+    let provider = scripted(
+        &json!([
+            { "toolCalls": [{ "name": "read_component", "arguments": { "id": id } }] },
+            { "text": "Gelesen." }
+        ])
+        .to_string(),
+    );
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_fixture_with(fixture, &user_data, provider.clone());
+
+    run(&orchestrator, &order("Lies das Bauteil", AiMode::Ask));
+
+    serde_json::from_str(&tool_results(&provider.requests()[1])).unwrap()
+}
+
+#[test]
+fn read_component_names_the_values_of_the_type_and_those_the_window_overrides() {
+    let overriding = read_component(ROOM_WITH_OPENINGS, "window-001");
+    let of_the_type = read_component(ROOM_WITH_OPENINGS, "window-002");
+    let wall = read_component(ROOM_WITH_OPENINGS, "wall-001");
+
+    assert_eq!(
+        overriding["parameters"]["frame.depth"], 0.07,
+        "{overriding}"
+    );
+    assert_eq!(
+        overriding["overridden"],
+        json!(["frame.depth"]),
+        "{overriding}"
+    );
+    let from_type = overriding["fromType"].as_array().unwrap();
+    assert!(from_type.contains(&json!("frame.width")), "{overriding}");
+    assert!(!from_type.contains(&json!("frame.depth")), "{overriding}");
+    assert!(
+        !from_type.contains(&json!("width")),
+        "its own: {overriding}"
+    );
+    assert_eq!(
+        of_the_type["parameters"]["frame.depth"], 0.08,
+        "{of_the_type}"
+    );
+    assert_eq!(of_the_type["overridden"], json!([]), "{of_the_type}");
+    assert!(
+        of_the_type["fromType"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("frame.depth")),
+        "{of_the_type}"
+    );
+    assert!(wall.get("overridden").is_none(), "{wall}");
+    assert!(wall.get("fromType").is_none(), "{wall}");
+}
+
+#[test]
+fn a_window_created_with_a_type_takes_every_value_of_the_type_also_one_given_beside_it() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing(&[propose_window(
+        "wall-003",
+        4.0,
+        &[
+            ("typeRef", json!("window-type-001")),
+            ("frame.depth", json!(0.05)),
+        ],
+    )]));
+    let (orchestrator, _project) = open_fixture_with(ROOM_WITH_OPENINGS, &user_data, provider);
+
+    let end = run(
+        &orchestrator,
+        &order("Setz ein F01 in die Nordwand", AiMode::FullAccess),
+    );
+
+    assert_eq!(summary(&end)[0].status, AiEntryStatus::Accepted);
+    assert_eq!(
+        value_of(&orchestrator, "window-003", "frame.depth"),
+        (Some(ParameterValue::Number(0.08)), Some(ValueOrigin::Type))
+    );
+}
+
+#[test]
+fn describe_type_names_the_new_commands_the_door_and_the_types_with_fields_rules_and_examples() {
+    let commands = [
+        "createDoor",
+        "moveOpenings",
+        "multiplyOpening",
+        "rehostOpening",
+        "fitOpenings",
+        "flipOpenings",
+        "resetToType",
+        "takeIntoType",
+        "saveAsType",
+        "changeOpeningTypes",
+    ];
+    let mut names = commands.to_vec();
+    names.extend(["door", "windowType", "doorType", "changeObjectParameters"]);
+    let results = describe(&names);
+
+    for (name, text) in commands.iter().zip(&results) {
+        assert!(text.contains("## Felder"), "{name}:\n{text}");
+        assert!(text.contains("## Beispiel"), "{name}:\n{text}");
+    }
+    let [door, window_type, door_type, change_parameters] = &results[commands.len()..] else {
+        panic!("four more results: {results:?}");
+    };
+    for field in ["thresholdHeight", "hingeSide", "swingSide"] {
+        assert!(door.contains(&format!("`{field}`")), "{field}:\n{door}");
+    }
+    assert!(door.contains("## Regeln"), "{door}");
+    assert!(door.contains("exteriorDirection"), "{door}");
+    for (types, label, value) in [
+        (window_type, "Window Type", "`frame.depth`"),
+        (door_type, "Door Type", "`leaf.thickness`"),
+    ] {
+        assert!(types.contains(&format!("({label})")), "{types}");
+        assert!(types.contains(value), "{value}:\n{types}");
+        // What a type holds, and overriding, resetting and taking over, from the glossary.
+        for word in ["überschreibt", "Auf Typ zurücksetzen", "In Typ übernehmen"] {
+            assert!(types.contains(word), "{word}:\n{types}");
+        }
+    }
+    assert!(
+        change_parameters.contains("`typeRef`"),
+        "{change_parameters}"
+    );
+    assert!(
+        change_parameters.contains("`baseStorey`"),
+        "{change_parameters}"
+    );
 }

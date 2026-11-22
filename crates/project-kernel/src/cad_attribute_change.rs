@@ -325,6 +325,38 @@ pub(crate) fn change_cad_attributes(
     Ok((new_ids, records))
 }
 
+/// „Attribute ändern“ of Window and Door Types only (`ChangeOpeningTypes`, #434), as the AI
+/// proposes it: the same as [`change_cad_attributes`], but an edit of an entry of another
+/// kind (a new one of that kind, or an existing one by its ID) is an invalid change that
+/// names the kind.
+pub(crate) fn change_opening_types(
+    snapshot: &ProjectSnapshot,
+    edits: &[CadAttributeEdit],
+) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
+    for edit in edits {
+        let kind = match edit {
+            CadAttributeEdit::Create { kind, .. } => *kind,
+            CadAttributeEdit::Change { id, .. } | CadAttributeEdit::Delete { id } => {
+                kind_of(snapshot, id)?
+            }
+        };
+        if !matches!(
+            kind,
+            CadAttributeKind::WindowType | CadAttributeKind::DoorType
+        ) {
+            let entry = match edit {
+                CadAttributeEdit::Create { .. } => "a new entry".to_string(),
+                CadAttributeEdit::Change { id, .. } | CadAttributeEdit::Delete { id } => id.clone(),
+            };
+            return Err(ProjectKernelError::invalid_change(format!(
+                "{entry} is of the kind {}, not a Window Type or Door Type",
+                kind.label()
+            )));
+        }
+    }
+    change_cad_attributes(snapshot, edits)
+}
+
 /// Deleting the Window or Door Type `type_id` (#346): each window or door that names it gets
 /// the values it resolved to into its own record and loses `typeRef`, as „Kein Typ“ does
 /// (`assign`), so that deleting a used type breaks nothing. Nothing for another kind.

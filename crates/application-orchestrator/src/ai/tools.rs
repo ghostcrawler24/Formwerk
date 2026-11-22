@@ -9,7 +9,7 @@ use super::context::overview;
 use super::docs::describe;
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
 use super::{AiChatLine, AiMode};
-use crate::{Criterion, Orchestrator};
+use crate::{Criterion, Orchestrator, ValueOrigin};
 
 /// „Übersicht“: the overview of the model, as in the system text, but as it is now.
 const OVERVIEW: &str = "overview";
@@ -72,7 +72,9 @@ fn reading_tools() -> Vec<AiTool> {
         },
         AiTool {
             name: READ_COMPONENT.to_string(),
-            description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad)."
+            description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); \
+                          bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
+                          (fromType) und welche es überschreibt (overridden)."
                 .to_string(),
             input_schema: json!({
                 "type": "object",
@@ -251,7 +253,9 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
 }
 
 /// „Bauteil lesen“: the ID, type and parameters of the component `arguments.id` as JSON,
-/// and the line „Bauteil … gelesen“.
+/// and the line „Bauteil … gelesen“. The parameters of a window or door with a type are the
+/// values as they resolve with it; `fromType` names the keys whose value comes from the type,
+/// `overridden` those whose value of the type it overrides (Story 43).
 fn read_component(
     orchestrator: &Orchestrator,
     arguments: &Value,
@@ -272,12 +276,30 @@ fn read_component(
         .iter()
         .find(|object| object.id() == id)
         .map(|object| object.object_type());
-    let values: Map<String, Value> = parameters
-        .into_iter()
-        .map(|parameter| (parameter.key, json!(parameter.value)))
-        .collect();
-    let content = json!({ "id": id, "type": object_type, "parameters": values }).to_string();
-    Ok((content, format!("Bauteil {id} gelesen")))
+    // The values of the type of a window or door with a type (#434): which come from the type
+    // and which it overrides.
+    let keys_from = |origin: ValueOrigin| -> Vec<&str> {
+        parameters
+            .iter()
+            .filter(|parameter| parameter.origin == Some(origin))
+            .map(|parameter| parameter.key.as_str())
+            .collect()
+    };
+    let from_type = keys_from(ValueOrigin::Type);
+    let overridden = keys_from(ValueOrigin::Override);
+    let mut content = json!({
+        "id": id,
+        "type": object_type,
+        "parameters": parameters
+            .iter()
+            .map(|parameter| (parameter.key.clone(), json!(parameter.value)))
+            .collect::<Map<String, Value>>(),
+    });
+    if !from_type.is_empty() || !overridden.is_empty() {
+        content["fromType"] = json!(from_type);
+        content["overridden"] = json!(overridden);
+    }
+    Ok((content.to_string(), format!("Bauteil {id} gelesen")))
 }
 
 /// „Projektdatei lesen“: the text of the file `arguments.path` from the snapshot of the

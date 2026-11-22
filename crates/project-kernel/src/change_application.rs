@@ -387,6 +387,12 @@ pub enum ProjectChange {
     /// the user („Wand wall-003 fehlt in main; übernimm sie mit“, see
     /// [`ProjectKernelError::Refused`]); any Validation Error afterwards blocks it.
     TakeOverFromBranch(Box<crate::TakeOver>),
+    /// „Attribute ändern“ of Window and Door Types only (#434), the command of the AI for
+    /// them: the edits as with [`ProjectChange::ChangeCadAttributes`], but an edit of an entry
+    /// of another kind is an invalid change. Unlike „Attribute ändern“ the locks apply: a
+    /// change of a type touches no 3D Object, deleting a type gives its values to the windows
+    /// and doors that name it, and a locked one of them blocks it.
+    ChangeOpeningTypes(Vec<CadAttributeEdit>),
 }
 
 /// Input of „Wand anlegen“, in metres.

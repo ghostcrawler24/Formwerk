@@ -6,9 +6,9 @@
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, NewDoor, NewWall, NewWindow,
     OpeningAnchor, OpeningParameters, ParameterSetting, ParameterValue, ProjectChange,
-    ValidationSeverity, WallSide, apply_change, cad_attribute_parameter_list, cad_attribute_usages,
-    derive_opening_parameters, derive_wall_parameters, load_project, new_cad_attribute_values,
-    object_parameters, validate_project,
+    ProjectKernelError, ValidationSeverity, WallSide, apply_change, cad_attribute_parameter_list,
+    cad_attribute_usages, derive_opening_parameters, derive_wall_parameters, load_project,
+    new_cad_attribute_values, object_parameters, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -729,4 +729,85 @@ fn a_type_ref_to_a_missing_type_and_wrong_values_of_a_type_are_validation_errors
         "{:?}",
         errors(&fixture)
     );
+}
+
+#[test]
+fn changing_opening_types_changes_window_and_door_types_like_attribute_aendern_and_no_other_kind() {
+    let fixture = project();
+    accepted(
+        &fixture,
+        change_window(vec![text("typeRef", "window-type-001")]),
+    );
+
+    let outcome = accepted(
+        &fixture,
+        ProjectChange::ChangeOpeningTypes(vec![
+            CadAttributeEdit::Change {
+                id: "window-type-001".to_string(),
+                settings: vec![ParameterSetting::number("frame.depth", 0.12)],
+            },
+            CadAttributeEdit::Create {
+                kind: CadAttributeKind::DoorType,
+                settings: vec![text("name", "Innentür")],
+            },
+        ]),
+    );
+
+    assert_eq!(outcome.new_entity_ids(), ["door-type-001"]);
+    let paths: Vec<String> = outcome
+        .changed_records()
+        .iter()
+        .map(|record| record.path().to_string_lossy().replace('\\', "/"))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "cad/window-types.json",
+            "cad/door-types.json",
+            "id-counters.json"
+        ]
+    );
+    assert_eq!(value(&fixture, "frame.depth"), number(0.12));
+
+    for (edit, reason) in [
+        (
+            CadAttributeEdit::Change {
+                id: "layer-001".to_string(),
+                settings: vec![text("name", "Öffnungen")],
+            },
+            "layer-001 is of the kind Layer, not a Window Type or Door Type",
+        ),
+        (
+            CadAttributeEdit::Delete {
+                id: "layer-001".to_string(),
+            },
+            "layer-001 is of the kind Layer, not a Window Type or Door Type",
+        ),
+        (
+            CadAttributeEdit::Create {
+                kind: CadAttributeKind::Assembly,
+                settings: Vec::new(),
+            },
+            "a new entry is of the kind Assembly, not a Window Type or Door Type",
+        ),
+    ] {
+        let window_types = read(&fixture, "cad/window-types.json");
+        let error = apply_change(
+            fixture.path(),
+            &ProjectChange::ChangeOpeningTypes(vec![
+                CadAttributeEdit::Change {
+                    id: "window-type-001".to_string(),
+                    settings: vec![ParameterSetting::number("frame.depth", 0.06)],
+                },
+                edit,
+            ]),
+        )
+        .unwrap_err();
+
+        match error {
+            ProjectKernelError::InvalidChange { reason: given } => assert_eq!(given, reason),
+            other => panic!("expected an invalid change, got {other:?}"),
+        }
+        assert_eq!(read(&fixture, "cad/window-types.json"), window_types);
+    }
 }

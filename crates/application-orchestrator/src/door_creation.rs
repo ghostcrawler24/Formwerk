@@ -7,7 +7,6 @@
 use project_kernel::ProjectChange;
 use serde::Deserialize;
 
-use crate::tool_presets::new_parameters;
 use crate::{
     ChangeResult, OpeningAnchor, Orchestrator, OrchestratorError, ParameterSetting, WallSide,
 };
@@ -48,17 +47,8 @@ impl Orchestrator {
     /// error means there is no open project, the host is no wall, a parameter is unknown or
     /// of the wrong kind, or the kernel could not read or write the project folder.
     pub fn create_door(&mut self, door: &NewDoor) -> Result<ChangeResult, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let (parameters, notice) = new_parameters(snapshot, "door", &door.parameters);
-        let change = ProjectChange::CreateDoor(project_kernel::NewDoor {
-            host_ref: door.host_ref.clone(),
-            distance: door.distance,
-            anchor: door.anchor.into(),
-            hinge_side: door.hinge_side.into(),
-            swing_side: door.swing_side.into(),
-            parameters: parameters.into_iter().map(Into::into).collect(),
-        });
-        let mut result = self.apply(&change)?;
+        let (door, notice) = door.for_kernel(&self.current_project()?.snapshot);
+        let mut result = self.apply(&ProjectChange::CreateDoor(door))?;
         result.add_notice(notice);
         Ok(result)
     }

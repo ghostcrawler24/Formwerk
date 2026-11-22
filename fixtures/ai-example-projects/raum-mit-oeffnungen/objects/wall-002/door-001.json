@@ -1,0 +1,29 @@
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}

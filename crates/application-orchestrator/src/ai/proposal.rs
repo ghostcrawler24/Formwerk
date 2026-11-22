@@ -2,8 +2,8 @@
 //! project, offered in Approval and Full Access. A proposal is one of the changes the user
 //! makes with a command, with the same input types the UI sends; its JSON Schema comes from
 //! those serde/specta types ([`super::schema`]). Nothing else: not AI Access, which only the
-//! user changes, nor Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern and the
-//! Project Settings.
+//! user changes, nor Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern (but of
+//! Window and Door Types, `changeOpeningTypes`, #434) and the Project Settings.
 
 use ai_provider::AiTool;
 use project_kernel::{ProjectChange, ProjectSnapshot};
@@ -12,9 +12,10 @@ use serde_json::Value;
 
 use super::schema::json_schema;
 use crate::{
-    CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform, ParameterSetting,
-    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust, WallChain, WallCurve,
-    WallSplit, WallTrim,
+    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
+    NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
+    OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
+    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -61,7 +62,11 @@ pub enum ProposedChange {
     #[serde(rename_all = "camelCase")]
     DeleteObjects { entity_ids: Vec<String> },
     /// „Einstellungen ändern“: the components `entityIds` get the values of `settings`, by
-    /// the keys of their parameter list, e.g. thickness, height, referenceSide. Blocked when
+    /// the keys of their parameter list, e.g. thickness, height, referenceSide. With it a
+    /// component goes to another Base Storey (`baseStorey`, the ID of a Storey) and a window
+    /// or door to another type (`typeRef`, a Window or Door Type of the project, `null` for
+    /// none, keeping the values it had); a value of its type that it is given is overridden
+    /// (read_component names its values from the type and those it overrides). Blocked when
     /// a component has no parameter list, a key is unknown, a value is of the wrong kind or
     /// outside the bounds of its parameter, or a parameter does not apply afterwards (its
     /// condition, e.g. thickness only without an Assembly).
@@ -132,9 +137,11 @@ pub enum ProposedChange {
     /// counter-clockwise. Parameters by the keys of the window's parameter list
     /// (describe_type window), e.g. width, height, sillHeight, layerRef and typeRef, a Window
     /// Type of the project; a type the project lacks gives none, a Layer it lacks the first
-    /// Layer. Blocked when the host is no wall, a parameter is unknown, of the wrong kind or
-    /// outside its bounds, or the window overlaps another opening of the wall or breaks
-    /// another rule of the window.
+    /// Layer. With `typeRef` every value of the type comes from the type, also one given
+    /// beside it; to override one, change it afterwards (changeObjectParameters). Blocked
+    /// when the host is no wall, a parameter is unknown, of the wrong kind or outside its
+    /// bounds, or the window overlaps another opening of the wall or breaks another rule of
+    /// the window.
     CreateWindow(NewWindow),
     /// „Decke anlegen“: a new slab on `baseStorey` with the outline `outline`. Parameters by
     /// the keys of the slab's parameter list (read_component shows them), e.g. thickness or
@@ -172,6 +179,76 @@ pub enum ProposedChange {
     /// slopes break a rule of the slab, e.g. slope areas that do not meet. A small slope is a
     /// warning, not a reason to repair.
     EditSlabSlope(SlabSlopeEdit),
+    /// „Tür anlegen“: a new door in the wall `hostRef`, its point `anchor` `distance` metres
+    /// along the axis from its start, as with createWindow. `hingeSide` is the edge with the
+    /// hinge, left the one nearer the start of the axis; `swingSide` the side of the wall the
+    /// leaf opens to, left or right seen from the start of the axis to its end, in a closed
+    /// chain of walls counter-clockwise right to the outside. The door stands on the top of
+    /// the slab (heightReference slabTop, thresholdHeight 0) as with the tool. Parameters by
+    /// the keys of the door's parameter list (describe_type door), e.g. width, height,
+    /// doorKind, leaf.kind, layerRef and typeRef, a Door Type of the project, from which then
+    /// every value of the type comes; a type the project lacks gives none, a Layer it lacks
+    /// the first Layer. Blocked when the host is no wall, a parameter is unknown, of the
+    /// wrong kind or outside its bounds, or the door does not touch the wall, overlaps
+    /// another opening of it or breaks another rule of the door; reaching beyond the wall is
+    /// allowed (ADR 0018).
+    CreateDoor(NewDoor),
+    /// „Öffnung verschieben“: each window or door of `moves` gets a new centre along its
+    /// wall, `centerDistance` metres from the start of the axis; nothing else changes.
+    /// Blocked when an ID is no window or door, a centre is not finite or an opening no
+    /// longer touches its wall or overlaps another one afterwards; reaching beyond the wall
+    /// is allowed (ADR 0018).
+    MoveOpenings { moves: Vec<OpeningMove> },
+    /// „Öffnung multiplizieren“: `count` copies of the window or door `entityId` along its
+    /// wall, each `distance` metres after the one before (negative towards the start of the
+    /// axis), each with a new ID. Blocked when the ID is no window or door, there is no copy,
+    /// the distance is not finite or a copy does not touch the wall, overlaps another
+    /// opening or breaks another rule; reaching beyond the wall is allowed (ADR 0018).
+    MultiplyOpening(MultiplyOpening),
+    /// „Öffnung in andere Wand verschieben“: the window or door `entityId` goes into the
+    /// wall `hostRef` with its centre `centerDistance` metres along its axis and keeps its ID
+    /// and values; if the new wall runs against the old one (their axes point apart by more
+    /// than a right angle), exteriorSide, hingeSide and swingSide swap. Into the opposite wall
+    /// of a room that swaps outside to inside: set the side again with changeObjectParameters.
+    /// Blocked when the ID is no window or door, the host no wall, the centre not finite or
+    /// the opening does not touch the new wall or overlaps another one of it; reaching beyond
+    /// the wall is allowed (ADR 0018).
+    RehostOpening(OpeningRehost),
+    /// „In Wand einpassen“, only on the user's wish: the windows and doors `entityIds` that
+    /// reach beyond their wall are brought into it, the centre shifted into the wall, width
+    /// and height shrunk only where shifting does not reach; one that fits stays. Blocked
+    /// when no ID is given, an ID is no window or door or an opening overlaps another one
+    /// afterwards.
+    #[serde(rename_all = "camelCase")]
+    FitOpenings { entity_ids: Vec<String> },
+    /// „Links/rechts spiegeln“ (`flip` hinge: a door swaps its hinge side, a window mirrors
+    /// its division) or „Aufschlag wechseln“ (`flip` swing: a door opens to the other side of
+    /// the wall) of the windows and doors `entityIds`; the direction after DIN follows. The
+    /// exterior side of a window changes with changeObjectParameters (exteriorSide). Blocked
+    /// when an ID is no window or door or the swing of a window is asked for.
+    FlipOpenings(OpeningFlip),
+    /// „Auf Typ zurücksetzen“: the window or door `entityId` no longer overrides the value
+    /// `key` of its type and reads it from the type again. Blocked when the ID is no window
+    /// or door, it has no type or the key is no value of a type.
+    ResetToType(OpeningTypeValue),
+    /// „In Typ übernehmen“: the value `key` of the window or door `entityId` goes into its
+    /// type, and every window or door of the type that does not override the value gets it.
+    /// Blocked when the ID is no window or door, it has no type, the key is no value of a
+    /// type or the value does not apply to the type.
+    TakeIntoType(OpeningTypeValue),
+    /// „Als Typ speichern“: a new Window or Door Type named `name` with the next code, of the
+    /// values of the window or door `entityId`, which then names it and looks as before.
+    /// Blocked when the ID is no window or door.
+    SaveAsType(OpeningTypeSave),
+    /// „Attribute ändern“ of Window and Door Types only (describe_type windowType,
+    /// doorType): each edit creates a type (`action` create, `kind` windowType or doorType),
+    /// changes values of one by its ID (change) or deletes one (delete; its windows and doors
+    /// keep the values they had). A changed value of a type changes every window or door of
+    /// the type that does not override it; only the file of the types changes. Blocked when
+    /// an edit concerns another kind of CAD Attribute, an ID or key is unknown, a value is of
+    /// the wrong kind or outside its bounds, or deleting a type changes a window or door
+    /// that is locked.
+    ChangeOpeningTypes { edits: Vec<CadAttributeEdit> },
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -276,6 +353,20 @@ impl ProposedChange {
             Self::CreateSlabCutout(cutout) => ProjectChange::CreateSlabCutout(cutout.for_kernel()),
             Self::EditSlabOutline(edit) => ProjectChange::EditSlabOutline(edit.for_kernel()),
             Self::EditSlabSlope(edit) => ProjectChange::EditSlabSlope(edit.for_kernel()),
+            Self::CreateDoor(door) => ProjectChange::CreateDoor(door.for_kernel(snapshot).0),
+            Self::MoveOpenings { moves } => {
+                ProjectChange::MoveOpenings(moves.iter().map(Into::into).collect())
+            }
+            Self::MultiplyOpening(multiply) => ProjectChange::MultiplyOpening(multiply.into()),
+            Self::RehostOpening(rehost) => ProjectChange::RehostOpening(rehost.into()),
+            Self::FitOpenings { entity_ids } => ProjectChange::FitOpenings(ids(entity_ids)),
+            Self::FlipOpenings(flip) => ProjectChange::FlipOpenings(flip.into()),
+            Self::ResetToType(value) => ProjectChange::ResetToType(value.into()),
+            Self::TakeIntoType(value) => ProjectChange::TakeIntoType(value.into()),
+            Self::SaveAsType(save) => ProjectChange::SaveAsType(save.into()),
+            Self::ChangeOpeningTypes { edits } => {
+                ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
+            }
         }
     }
 }

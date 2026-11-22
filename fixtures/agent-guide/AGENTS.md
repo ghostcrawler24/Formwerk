@@ -279,6 +279,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.
 - Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
+- Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, hingeSide, die Drehrichtung nach DIN (handing) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.
 
 ## Bauteilart `genericObject`
 
@@ -323,6 +324,12 @@ Die Einträge stehen in `cad/pen-sets.json`, unter `entries`, mit IDs wie `pen-s
   - `width` (Dicke (mm)): Zahl; Grenzen: > 0
   - `description` (Beschreibung): Text; darf leer sein
 
+### Begriff
+
+**Pen Set (Stiftset)**:
+Benannte Zuordnung aller Stiftnummern zu Farbe und Dicke.
+_Avoid_: Pen Table
+
 ## Attributart `hatchPattern` (Hatch Pattern)
 
 Die Einträge stehen in `cad/hatch-patterns.json`, unter `entries`, mit IDs wie `hatch-001`.
@@ -343,6 +350,11 @@ Die Einträge stehen in `cad/hatch-patterns.json`, unter `entries`, mit IDs wie 
 - `useWith.cut` (Verwenden mit Schnittschraffur): true oder false
 - `useWith.cover` (Verwenden mit Deckschraffur): true oder false
 
+### Begriff
+
+**Hatch Pattern (Schraffur-Muster)**:
+Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
+
 ## Attributart `surface` (Surface)
 
 Die Einträge stehen in `cad/surfaces.json`, unter `entries`, mit IDs wie `surface-001`.
@@ -361,6 +373,11 @@ Die Einträge stehen in `cad/surfaces.json`, unter `entries`, mit IDs wie `surfa
 - `emission.color` (Leuchtfarbe): Farbe `#rrggbb`; darf leer sein
 - `emission.strength` (Leuchtstärke): Zahl; darf leer sein; Grenzen: ≥ 0
 
+### Begriff
+
+**Surface (Oberfläche)**:
+Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten); Transparenz auch aus dem Alphakanal der Textur.
+
 ## Attributart `buildingMaterial` (Building Material)
 
 Die Einträge stehen in `cad/building-materials.json`, unter `entries`, mit IDs wie `material-001`.
@@ -378,6 +395,12 @@ Die Einträge stehen in `cad/building-materials.json`, unter `entries`, mit IDs 
 - `physical.heatCapacity` (Wärmekapazität (J/kgK)): Zahl; darf leer sein; Grenzen: ≥ 0
 - `environmental.embodiedEnergy` (Graue Energie (MJ/kg)): Zahl; darf leer sein; Grenzen: ≥ 0
 - `environmental.embodiedCarbon` (CO₂-Äquivalent (kg CO₂-eq/kg)): Zahl; darf leer sein; Grenzen: ≥ 0
+
+### Begriff
+
+**Building Material (Baustoff)**:
+CAD Attribute, das 2D und 3D verbindet: Schnittschraffur, Stifte der Schnittfläche, Surface, Verschneidungspriorität. Ist ein Parameter im Node, kein eigener Node.
+_Avoid_: Material
 
 ## Attributart `assembly` (Assembly)
 
@@ -399,6 +422,12 @@ Die Einträge stehen in `cad/assemblies.json`, unter `entries`, mit IDs wie `ass
 - `useWith.slab` (Verwenden mit Decke): true oder false
 - `useWith.roof` (Verwenden mit Dach): true oder false
 
+### Begriff
+
+**Assembly (Aufbau)**:
+CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
+_Avoid_: Composite, Mehrschichtaufbau
+
 ## Attributart `lineType` (Line Type)
 
 Die Einträge stehen in `cad/line-types.json`, unter `entries`, mit IDs wie `line-type-001`.
@@ -412,6 +441,12 @@ Die Einträge stehen in `cad/line-types.json`, unter `entries`, mit IDs wie `lin
   - `gap` (Lücke): Zahl; Grenzen: > 0
 - `scale` (Gebunden an): eins von `paper` (Papier (mm)), `model` (Modell (m))
 
+### Begriff
+
+**Line Type (Linientyp)**:
+CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.
+_Avoid_: Linienart, Line Style
+
 ## Attributart `criteriaSet` (Criteria Set)
 
 Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `criteria-001`.
@@ -423,6 +458,12 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
   - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Wand)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
+
+### Begriff
+
+**Criteria Set (Kriterien-Set)**:
+Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden Wände im EG“.
+_Avoid_: Filter, Query
 
 ## Attributart `layerCombination` (Layer Combination)
 
@@ -437,6 +478,11 @@ Die Einträge stehen in `cad/layer-combinations.json`, unter `entries`, mit IDs 
   - `locked` (Gesperrt): true oder false
   - `wireframe` (Drahtmodell): true oder false
   - `intersectionGroup` (Verschneidungsgruppe): ganze Zahl; Grenzen: ≥ 0
+
+### Begriff
+
+**Layer Combination (Layer-Kombination)**:
+Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt.
 
 ## Attributart `windowType` (Window Type)
 
@@ -485,6 +531,12 @@ Die Einträge stehen in `cad/window-types.json`, unter `entries`, mit IDs wie `w
 - `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
 - `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
 
+### Begriff
+
+**Window Type / Door Type (Fenstertyp, Türtyp)**:
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
+_Avoid_: Favorit, Vorlage
+
 ## Attributart `doorType` (Door Type)
 
 Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `door-type-001`.
@@ -522,6 +574,12 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 - `sillAngle` (Winkel Brüstung): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
 - `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
 - `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
+
+### Begriff
+
+**Window Type / Door Type (Fenstertyp, Türtyp)**:
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
+_Avoid_: Favorit, Vorlage
 
 ## Projekt-Dateien
 
@@ -3105,6 +3163,998 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `createDoor`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createDoor",
+    "hostRef": "wall-004",
+    "distance": 3.0,
+    "anchor": "center",
+    "hingeSide": "left",
+    "swingSide": "left",
+    "parameters": [
+      { "key": "width", "value": 1.01 },
+      { "key": "height", "value": 2.135 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 2,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-004/door-002.json`
+
+```json
+{
+  "id": "door-002",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-004"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.01,
+      "height": 2.135
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "left",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "doorKind": "single",
+    "leaf": {
+      "kind": "plain",
+      "thickness": 0.04
+    },
+    "undercut": 0.01,
+    "handle": true,
+    "doorFrame": {
+      "kind": "block",
+      "width": 0.05,
+      "depth": 0.1
+    },
+    "swingSymbol": {
+      "angle": 90.0,
+      "arc": "solid"
+    }
+  }
+}
+```
+
+### `moveOpenings`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveOpenings",
+    "moves": [{ "entityId": "door-001", "centerDistance": 4.5 }]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 4.5,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `multiplyOpening`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "multiplyOpening",
+    "entityId": "window-001",
+    "count": 1,
+    "distance": 2.0
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 3,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/window-003.json`
+
+```json
+{
+  "id": "window-003",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 4.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+### `rehostOpening`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "rehostOpening",
+    "entityId": "window-002",
+    "hostRef": "wall-004",
+    "centerDistance": 3.0
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 6.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-004/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-004",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/window-002.json`
+
+### `fitOpenings`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "fitOpenings",
+    "entityIds": ["window-002"]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 7.6,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-001/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 7.375,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `flipOpenings`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "flipOpenings",
+    "entityIds": ["door-001"],
+    "flip": "swing"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "left",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `resetToType`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "resetToType",
+    "entityId": "window-001",
+    "key": "frame.depth"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `takeIntoType`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "takeIntoType",
+    "entityId": "window-001",
+    "key": "frame.depth"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    }
+  ]
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.07
+        }
+      }
+    }
+  ]
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `saveAsType`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "saveAsType",
+    "entityId": "window-001",
+    "name": "Holz-Alu"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    }
+  ]
+}
+```
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    },
+    {
+      "id": "window-type-002",
+      "code": "F02",
+      "name": "Holz-Alu",
+      "values": {
+        "frame": {
+          "depth": 0.07
+        }
+      }
+    }
+  ]
+}
+```
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 2
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-002"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `changeOpeningTypes`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "changeOpeningTypes",
+    "edits": [
+      {
+        "action": "change",
+        "id": "window-type-001",
+        "settings": [{ "key": "frame.width", "value": 0.1 }]
+      }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    }
+  ]
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08,
+          "width": 0.1
+        }
+      }
+    }
+  ]
+}
+```
+
 ## Begriffe
 
 **Project Entity**:
@@ -3259,7 +4309,7 @@ CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Ki
 _Avoid_: Composite, Mehrschichtaufbau
 
 **Window Type / Door Type (Fenstertyp, Türtyp)**:
-CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben.
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
 _Avoid_: Favorit, Vorlage
 
 **Layer Kind (Schichtart)**:

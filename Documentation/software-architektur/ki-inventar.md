@@ -19,7 +19,7 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 | Werkzeug | Was es tut |
 | --- | --- |
 | `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Storeys und Host-Baum, **ohne Parameter**. Dieselbe Übersicht steht schon im Systemtext. |
-| `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad). |
+| `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); bei Fenster und Tür mit Typ die mit dem Typ aufgelösten Werte und dazu `fromType` (Schlüssel der Werte aus dem Typ) und `overridden` (Schlüssel der überschriebenen Typwerte; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)). |
 | `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey`, `height`, `thickness`, `name`; Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
 | `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt). |
 
@@ -52,6 +52,16 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 | `adjustWalls` | Anpassen |
 | `changeStoreys` | Geschosse ändern |
 | `createWindow` | Fenster anlegen (Wand, Abstand mit Anker, Außenseite, Parameter inkl. `typeRef`; [#433](https://github.com/ghostcrawler24/Formwerk/issues/433)) |
+| `createDoor` | Tür anlegen (Wand, Abstand mit Anker, Bandseite, Aufschlagseite, Parameter inkl. `typeRef`; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `moveOpenings` | Öffnung verschieben (entlang der Wand; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `multiplyOpening` | Öffnung multiplizieren ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `rehostOpening` | Öffnung in andere Wand verschieben ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `fitOpenings` | In Wand einpassen ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `flipOpenings` | Links/rechts spiegeln, Aufschlag wechseln ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `resetToType` | Auf Typ zurücksetzen ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `takeIntoType` | In Typ übernehmen ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `saveAsType` | Als Typ speichern ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `changeOpeningTypes` | Attribute ändern, nur Fenster- und Türtypen; jede andere Attributart ist ungültig ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
 
 ### Kontext eines Auftrags
 
@@ -65,7 +75,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 - **Höchstens 10 Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, dann endet er als fehlgeschlagen.
 - **Ein AI Repair Attempt** je ungültigem Eintrag; ein Verstoß gegen AI Access oder einen gesperrten Layer geht nicht an die Reparatur, sondern an die Nachfrage beim Nutzer.
 - **Gesperrte Bauteile** (AI Access `locked`, gesperrter Layer) ändert die KI nicht, auch nicht indirekt; lesen darf sie sie.
-- **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* und die Projekt-Einstellungen.
+- **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* (außer für Fenster- und Türtypen, `changeOpeningTypes`) und die Projekt-Einstellungen.
 - **Kein Streaming:** Eine Antwort kommt ganz (Claude: höchstens 16 000 Tokens).
 
 ## Was fehlt

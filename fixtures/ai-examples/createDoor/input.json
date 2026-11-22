@@ -1,0 +1,14 @@
+{
+  "change": {
+    "type": "createDoor",
+    "hostRef": "wall-004",
+    "distance": 3.0,
+    "anchor": "center",
+    "hingeSide": "left",
+    "swingSide": "left",
+    "parameters": [
+      { "key": "width", "value": 1.01 },
+      { "key": "height", "value": 2.135 }
+    ]
+  }
+}

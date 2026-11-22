@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::ai_access::{AiAccess, change_ai_access};
-use crate::cad_attribute_change::change_cad_attributes;
+use crate::cad_attribute_change::{change_cad_attributes, change_opening_types};
 use crate::cad_attributes::complete_cad_attributes;
 use crate::clipboard::paste;
 use crate::comment_thread::{
@@ -519,6 +519,11 @@ impl ProjectChange {
                 "Aus Branch übernehmen",
                 "Die Bauteile wurden nicht übernommen",
                 move |snapshot| take_over_from_branch(snapshot, take_over),
+            ),
+            Self::ChangeOpeningTypes(edits) => ChangeDescription::new(
+                "Attribute ändern",
+                "Die Attribute wurden nicht geändert",
+                move |snapshot| change_opening_types(snapshot, edits),
             ),
         }
     }
