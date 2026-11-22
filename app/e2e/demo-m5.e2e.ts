@@ -379,7 +379,10 @@ function petPalette(): ChainablePromiseElement {
 
 /**
  * Selects the component `entityId` at `offset` with „Auswahl“, unless it is, and opens the
- * Pet Palette on its body with a second click there.
+ * Pet Palette on its body with a second click there. The pointer then leaves the plan at once:
+ * resting 500 ms on the grid point there would keep it for the track, and its track lines
+ * would catch the next clicks of the action, e.g. an end of the slope divider 0.12 m beyond
+ * the edge of the slab (#451).
  */
 async function openPetPalette(
   plan: WebdriverIO.Element,
@@ -390,6 +393,7 @@ async function openPetPalette(
     await selectAt(plan, offset, entityId);
   }
   await plan.click(offset);
+  await browser().$(".statusbar-hint").moveTo();
   await petPalette().waitForDisplayed();
 }
 

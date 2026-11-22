@@ -137,6 +137,20 @@ test("under 500 ms on a wall end, no point is kept and no track line snaps", asy
   expect(markers(plan)).toEqual([]);
 });
 
+test("the pointer that leaves the plan does not rest on its snap point: away for 500 ms, it keeps no point (#451)", async () => {
+  const plan = await openPlan();
+
+  // Under 500 ms on the end, then away from the plan, e.g. over the Pet Palette, for longer.
+  dwell(plan, NEAR_END, 400);
+  fireEvent.pointerLeave(plan, { pointerId: 1 });
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  move(plan, { x: 5, y: 0.1 });
+  expect(guides(plan)).toEqual([]);
+  expect(markers(plan)).toEqual([]);
+});
+
 test("near the crossing of the track lines of two kept points, the point snaps into the crossing", async () => {
   const plan = await openPlan();
 

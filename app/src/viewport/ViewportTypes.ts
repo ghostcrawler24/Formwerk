@@ -620,6 +620,11 @@ export interface ViewportOptions {
    * to step through the components under the pointer.
    */
   readonly onHover?: (entityIds: readonly string[]) => void;
+  /**
+   * The pointer left the view, also for something over it, e.g. the Pet Palette (#451): it
+   * rests on no point of the view any longer.
+   */
+  readonly onLeave?: () => void;
   /** A drag with the primary button, each move after `onPointer`. */
   readonly onDrag?: (drag: ViewportDrag) => void;
   /**
