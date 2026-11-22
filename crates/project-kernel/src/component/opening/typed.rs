@@ -5,12 +5,14 @@
 //! follows them. Since #333 they hold the installation of the opening in the depth of its
 //! wall and the parts of a window, frame, glazing and sills, which the geometry builds its
 //! body from ([`WindowParts`]); since #341 the division of a window by mullions and transoms
-//! with its fields ([`WindowDivision`]).
+//! with its fields ([`WindowDivision`]); since #440 the corner of a corner window with its
+//! second leg in the partner wall ([`OpeningCorner`], `corner.rs`).
 
 use serde_json::Value;
 
 use super::OpeningPlacement;
 use super::Protrusion;
+use super::corner::{self, Corner, OpeningCorner, legs_in};
 use super::fields::{installation_gap, installation_position};
 use super::height::bottom_above_floor;
 use super::protrusion::protrudes;
@@ -99,6 +101,52 @@ pub(crate) fn opening_parameters_of(
     // The values of its type where the window or door has none of its own (#344).
     let resolved = resolved(snapshot, own);
     let json = resolved.as_ref();
+    let corner = match kind {
+        OpeningKind::Window => Corner::of(snapshot, json),
+        OpeningKind::Door => None,
+    };
+    let Some(corner) = corner else {
+        return parameters_in_wall(snapshot, object, kind, own, json, None);
+    };
+    // A corner window (#440): its own leg in its wall, the second leg in the partner wall,
+    // each with its frame ending at the corner.
+    let mut opening = parameters_in_wall(
+        snapshot,
+        object,
+        kind,
+        own,
+        json,
+        Some((corner.own_at(), corner.post())),
+    )?;
+    let leg = corner.leg_json(snapshot, json).and_then(|leg| {
+        parameters_in_wall(
+            snapshot,
+            object,
+            kind,
+            own,
+            &leg,
+            Some((corner.leg_at(), corner.post())),
+        )
+    });
+    if let Some(leg) = leg {
+        opening.corner = Some(corner.openings(&opening, leg));
+    }
+    Some(opening)
+}
+
+/// The typed opening parameters of the 3D Object `object` of the kind `kind`, from its record
+/// `own` and its values `json` resolved with its type (for a corner window one of its legs);
+/// `corner` gives which end of the leg lies at the corner and the width of the corner post,
+/// so that its frame ends there ([`corner::parts_json`]).
+fn parameters_in_wall(
+    snapshot: &ProjectSnapshot,
+    object: &Object3d,
+    kind: OpeningKind,
+    own: &Value,
+    json: &Value,
+    corner: Option<(usize, Option<f64>)>,
+) -> Option<OpeningParameters> {
+    let record = snapshot.record(object.record_path())?;
     if string_field(json, "role") != Some("subblock") {
         return None;
     }
@@ -121,9 +169,13 @@ pub(crate) fn opening_parameters_of(
         OpeningKind::Window => Some(exterior_side(json)),
         OpeningKind::Door => None,
     };
-    let window = match kind {
-        OpeningKind::Window => Some(WindowParts::of(snapshot, json)),
-        OpeningKind::Door => None,
+    let window = match (kind, corner) {
+        (OpeningKind::Window, Some((at, post))) => Some(WindowParts::of(
+            snapshot,
+            &corner::parts_json(json, at, post),
+        )),
+        (OpeningKind::Window, None) => Some(WindowParts::of(snapshot, json)),
+        (OpeningKind::Door, _) => None,
     };
     let mut door = match kind {
         OpeningKind::Window => None,
@@ -195,6 +247,7 @@ pub(crate) fn opening_parameters_of(
             ),
         ),
         reveal: OpeningReveal::of(json),
+        corner: None,
     })
 }
 
@@ -273,6 +326,7 @@ pub struct OpeningParameters {
     protrudes: Vec<Protrusion>,
     metadata: DerivedOutputMetadata,
     reveal: OpeningReveal,
+    corner: Option<OpeningCorner>,
 }
 
 impl OpeningParameters {
@@ -393,13 +447,25 @@ impl OpeningParameters {
     pub fn reveal(&self) -> &OpeningReveal {
         &self.reveal
     }
+
+    /// The corner of a corner window (#440): on its own leg, in its wall, with the second leg
+    /// in the partner wall, and on that leg; `None` for any other window and a door, and for a
+    /// corner window without its L corner (a Validation Error).
+    pub fn corner(&self) -> Option<&OpeningCorner> {
+        self.corner.as_ref()
+    }
+
+    pub(super) fn set_corner(&mut self, corner: OpeningCorner) {
+        self.corner = Some(corner);
+    }
 }
 
 /// The derivation input of the openings the wall `wall_id` hosts, in the order of the
 /// snapshot's 3D Objects: the text of each Project Record of a window or door whose
 /// `references.hostRef` names the wall, readable or not, with its type (#344) and the slab
-/// below one measured from its top (#348). Empty for a wall without openings, so that its
-/// cache key stays as it was.
+/// below one measured from its top (#348); then the same of each corner window whose second
+/// leg the wall cuts out of itself, being its partner wall (#440). Empty for a wall without
+/// openings, so that its cache key stays as it was.
 pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str) -> String {
     let wall_json = snapshot
         .first_object(wall_id)
@@ -426,6 +492,22 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
                 )
             })
         })
+        .chain(
+            legs_in(snapshot, wall_id)
+                .into_iter()
+                .filter_map(|(object, _)| {
+                    // The corner windows whose second leg the wall cuts out of itself (#440).
+                    let record = snapshot.record(object.record_path())?;
+                    Some(format!(
+                        "
+# leg of {}
+{}{}",
+                        object.id(),
+                        record.text(),
+                        type_derivation_input(snapshot, record.json()?)
+                    ))
+                }),
+        )
         .collect()
 }
 

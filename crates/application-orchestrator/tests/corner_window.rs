@@ -1,0 +1,148 @@
+//! Eckfenster (#440) at Seam B (ADR 0001): a corner window through the orchestrator stands in
+//! the scene with its corner and an area of each leg in the floor plan, and both walls are
+//! built again with a hole, the partner wall although the window is not in its folder; the
+//! cache key of the partner wall follows the corner window, so that it is built again when the
+//! window changes.
+
+use application_orchestrator::{
+    NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, ParameterValue, ProjectState,
+    SceneOpening, StoreyScene, WallEnd, WallSide,
+};
+use geometry::Solid;
+
+mod support;
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+};
+
+fn ground(state: &ProjectState) -> &StoreyScene {
+    state
+        .scenes
+        .iter()
+        .find(|scene| scene.storey_id == "storey-ground")
+        .expect("the ground Storey has a scene")
+}
+
+fn window_001(state: &ProjectState) -> &SceneOpening {
+    ground(state)
+        .openings
+        .iter()
+        .flatten()
+        .find(|opening| opening.entity_id == "window-001")
+        .expect("the window stands in the scene")
+}
+
+fn number(key: &str, value: f64) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Number(value)),
+    }
+}
+
+fn switch(key: &str, on: bool) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Switch(on)),
+    }
+}
+
+/// A new project with `wall-001` from (0, 0) to (4, 0) and `wall-002` from (4, 0) to (4, 3),
+/// joined at their corner, and in it the corner window `window-001` at the end of `wall-001`,
+/// its own leg 1.0 m, its second leg 0.8 m wide.
+fn corner_window(
+    engine: &FakeEngine,
+    user_data: &UserDataFolder,
+) -> (Orchestrator, ProjectFixture) {
+    let folder = ProjectFixture::empty_folder("Eckfenster");
+    let mut orchestrator = orchestrator_with(engine.clone(), user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+        .unwrap();
+    orchestrator
+        .create_wall(&wall_from([4.0, 0.0], [4.0, 3.0]))
+        .unwrap();
+    assert_accepted(
+        &orchestrator
+            .join_corners(&["wall-001".to_string(), "wall-002".to_string()])
+            .unwrap(),
+    );
+    let result = orchestrator
+        .create_window(&NewWindow {
+            host_ref: "wall-001".to_string(),
+            distance: 3.5,
+            anchor: OpeningAnchor::Center,
+            exterior_side: WallSide::Right,
+            parameters: vec![
+                number("width", 1.0),
+                number("height", 1.25),
+                number("sillHeight", 0.9),
+                switch("corner", true),
+                number("corner.legWidth", 0.8),
+            ],
+        })
+        .unwrap();
+    assert_accepted(&result);
+    (orchestrator, folder)
+}
+
+#[test]
+fn a_corner_window_stands_in_the_scene_with_its_corner_and_cuts_both_walls() {
+    let user_data = UserDataFolder::new();
+    let engine = FakeEngine::new();
+    let (orchestrator, _folder) = corner_window(&engine, &user_data);
+    let state = orchestrator.project_state().unwrap();
+
+    let window = window_001(&state);
+    let corner = window
+        .corner
+        .as_ref()
+        .expect("the window is a corner window");
+    assert_eq!(corner.partner_id, "wall-002");
+    assert_eq!(corner.end, WallEnd::End);
+    assert_eq!(corner.leg_width, 0.8);
+    assert_eq!(corner.leg_ends, [[4.0, 0.0], [4.0, 0.8]]);
+    assert_eq!(corner.post_width, Some(0.1));
+    // An area of each leg in the floor plan, which a click hits.
+    let areas: Vec<_> = ground(&state)
+        .outlines
+        .iter()
+        .filter(|outline| outline.entity_id == "window-001")
+        .collect();
+    assert_eq!(areas.len(), 2);
+    // Both walls were built again with a hole.
+    for wall in ["wall-001", "wall-002"] {
+        let solids = engine.built_solids(wall);
+        assert!(
+            matches!(solids.last(), Some(Solid::Difference(..))),
+            "{wall}: {solids:?}"
+        );
+    }
+}
+
+#[test]
+fn the_partner_wall_is_built_again_when_the_corner_window_changes() {
+    let user_data = UserDataFolder::new();
+    let engine = FakeEngine::new();
+    let (mut orchestrator, _folder) = corner_window(&engine, &user_data);
+    let built = engine.built_solids("wall-002").len();
+
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &["window-001".to_string()],
+                &[number("corner.legWidth", 0.9)],
+            )
+            .unwrap(),
+    );
+
+    assert!(engine.built_solids("wall-002").len() > built);
+    assert_eq!(
+        window_001(&orchestrator.project_state().unwrap())
+            .corner
+            .as_ref()
+            .unwrap()
+            .leg_ends,
+        [[4.0, 0.0], [4.0, 0.9]]
+    );
+}

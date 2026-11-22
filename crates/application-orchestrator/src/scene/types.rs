@@ -153,6 +153,32 @@ pub struct SceneOpening {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub reveal: Option<SceneReveal>,
+    /// The corner of a corner window (#440): its partner wall and its second leg there. Left
+    /// out (`None`) for any other window and a door, and for a corner window without its L
+    /// corner (a Validation Error).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub corner: Option<SceneCorner>,
+}
+
+/// The corner of a corner window of the scene (#440), for its tool and its settings: the
+/// partner wall, computed from the L corner at `end`, and the second leg in it.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneCorner {
+    /// ID of the partner wall.
+    pub partner_id: String,
+    /// The end of the axis of the window's wall at which the corner lies (`corner.end`).
+    pub end: WallEnd,
+    /// Width of the second leg along the axis of the partner wall (metres).
+    pub leg_width: f64,
+    /// The two ends of the second leg on the axis of the partner wall in plan, `[x, y]`, the
+    /// one nearer its start first; one of them is the crossing of the axes.
+    pub leg_ends: [[f64; 2]; 2],
+    /// Width of the corner post (Eckpfosten); left out for a corner all of glass.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub post_width: Option<f64>,
 }
 
 /// The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.

@@ -4,18 +4,23 @@
 //! frame is divided by mullions and transoms into fields, each with its glass and, if it
 //! opens, its sash, where the Project Kernel's typed opening parameters put them. The window
 //! stays flat: in an arc wall it stands on the chord between its ends on the arc. The hole
-//! it sits in is the wall's ([`crate::WallOpening`]).
+//! it sits in is the wall's ([`crate::WallOpening`]). A corner window (#440) is one body of
+//! its two legs, each in its wall; what reaches the corner meets the other leg on the mitre.
 
 use project_kernel::{OpeningParameters, WallSide};
 
 use crate::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Profile,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Plane, Profile,
     Segment, Solid,
 };
 
 /// Parts thinner than this in any direction (metres) are left out: a frame of no width, a
 /// sill of no thickness.
 const SMALLEST_PART: f64 = 1e-6;
+
+/// How far a part of a leg of a corner window reaches beyond the mitre before it is cut there
+/// (metres), so that no face of it lies on the mitre before the cut.
+const BEYOND_MITRE: f64 = 0.01;
 
 /// A window from the Project Kernel's typed opening parameters, in neutral types: where its
 /// rough opening lies in its wall and the sizes of its parts.
@@ -52,6 +57,22 @@ pub struct WindowBody {
     pub division: Option<DivisionBody>,
     /// The sill inside and the sill outside, while they are switched on.
     pub sills: [Option<SillBody>; 2],
+    /// The corner of a leg of a corner window (#440): its frame runs up to the end at the
+    /// corner without installation gap, and what reaches that end meets the other leg on the
+    /// mitre; `None` for any other window.
+    pub corner: Option<CornerBody>,
+    /// The second leg of a corner window, in the partner wall, a body built with this one;
+    /// `None` for any other window and for the second leg itself.
+    pub leg: Option<Box<WindowBody>>,
+}
+
+/// The corner of a leg of a corner window (#440).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CornerBody {
+    /// Which of the ends lies at the corner: 0 or 1.
+    pub at: usize,
+    /// Two points in plan on the vertical plane where the legs meet (the mitre).
+    pub mitre: [[f64; 2]; 2],
 }
 
 /// A sill of a [`WindowBody`]: from the frame across the face of the wall, on the bottom of
@@ -137,19 +158,28 @@ impl From<&OpeningParameters> for WindowBody {
                 sill(parts.and_then(|parts| parts.sill_interior())),
                 sill(parts.and_then(|parts| parts.sill_exterior())),
             ],
+            corner: opening.corner().map(|corner| CornerBody {
+                at: corner.at(),
+                mitre: corner.mitre(),
+            }),
+            leg: opening
+                .corner()
+                .and_then(|corner| corner.leg())
+                .map(|leg| Box::new(Self::from(leg))),
         }
     }
 }
 
 /// One part of the window: a box along the chord from and to `along` (metres from its first
 /// end), across the axis from and to `across`, up from and to `up` (absolute z), whose faces
-/// all carry `name`.
+/// all carry `name`; cut at the mitre of a corner window if `mitred` (#440).
 #[derive(Debug, Clone, PartialEq)]
 struct Part {
     name: &'static str,
     along: [f64; 2],
     across: [f64; 2],
     up: [f64; 2],
+    mitred: bool,
 }
 
 impl WindowBody {
@@ -170,6 +200,13 @@ impl WindowBody {
         let frame_across = [outer.min(inner), outer.max(inner)];
         let mut parts = Vec::new();
         let [mut along_from, mut along_to] = [gap, length - gap];
+        // The frame of a leg of a corner window runs up to the corner (#440).
+        match self.corner.map(|corner| corner.at) {
+            Some(0) => along_from = 0.0,
+            Some(_) => along_to = length,
+            None => {}
+        }
+        let [frame_from, frame_to] = [along_from, along_to];
         let [mut up_from, mut up_to] = [floor + bottom + gap, floor + top - gap];
         if let Some([width_top, width_bottom, left, right]) = self.frame {
             // Seen from outside on the left face the end of the chord lies to the left.
@@ -182,6 +219,7 @@ impl WindowBody {
                 along,
                 across: frame_across,
                 up,
+                mitred: false,
             };
             parts.extend([
                 frame([along_from, along_from + at_start], [up_from, up_to]),
@@ -206,13 +244,12 @@ impl WindowBody {
             along,
             across: [middle - thickness / 2.0, middle + thickness / 2.0],
             up,
+            mitred: false,
         };
         match (&self.division, self.glass) {
             (Some(division), glass_thickness) => {
                 // From the frame size, across from its left seen from outside and up from its
                 // bottom, into the chord and up the wall.
-                let frame_from = gap;
-                let frame_to = length - gap;
                 let along = |[from, to]: [f64; 2]| match self.exterior_side {
                     WallSide::Left => [frame_to - to, frame_to - from],
                     WallSide::Right => [frame_from + from, frame_from + to],
@@ -224,6 +261,7 @@ impl WindowBody {
                     along,
                     across: frame_across,
                     up,
+                    mitred: false,
                 };
                 for &mullion in &division.mullions {
                     parts.push(member("mullion", along(mullion), [up_from, up_to]));
@@ -288,6 +326,7 @@ impl WindowBody {
                 along: [-sill.side_overhang, length + sill.side_overhang],
                 across: [from.min(to), from.max(to)],
                 up: [floor + bottom, floor + bottom + sill.thickness],
+                mitred: false,
             });
         }
         parts.retain(|part| {
@@ -295,7 +334,72 @@ impl WindowBody {
                 .iter()
                 .all(|[from, to]| to - from >= SMALLEST_PART)
         });
+        if let Some(corner) = self.corner {
+            self.reach_mitre(&mut parts, corner);
+        }
         parts
+    }
+
+    /// Lengthens each part of a leg of a corner window that reaches the end at the corner
+    /// (the frame at the head and the bottom, the half corner post, the glass of a corner all
+    /// of glass, the transoms, the sills) on beyond the mitre, where [`Self::extrusion`] cuts
+    /// it, so that it meets the same part of the other leg there (#440).
+    fn reach_mitre(&self, parts: &mut [Part], corner: CornerBody) {
+        let length = self.chord_length();
+        let [m0, m1] = corner.mitre.map(|point| self.local(point));
+        if (m1[1] - m0[1]).abs() < 1e-12 {
+            // A mitre along the chord meets no corner.
+            return;
+        }
+        // Where along the chord the mitre lies at `across`.
+        let mitre_at = |across: f64| m0[0] + (across - m0[1]) * (m1[0] - m0[0]) / (m1[1] - m0[1]);
+        for part in parts.iter_mut() {
+            let [a, b] = part.across.map(mitre_at);
+            if corner.at == 0 && part.along[0] <= 1e-9 {
+                part.along[0] = part.along[0].min(a).min(b) - BEYOND_MITRE;
+                part.mitred = true;
+            } else if corner.at != 0 && part.along[1] >= length - 1e-9 {
+                part.along[1] = part.along[1].max(a).max(b) + BEYOND_MITRE;
+                part.mitred = true;
+            }
+        }
+    }
+
+    /// The point `point` in plan as along the chord from its first end and across it towards
+    /// its left, the inverse of [`Self::point`].
+    fn local(&self, point: [f64; 2]) -> [f64; 2] {
+        let [from, to] = self.ends;
+        let length = self.chord_length();
+        let direction = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+        let offset = [point[0] - from[0], point[1] - from[1]];
+        [
+            offset[0] * direction[0] + offset[1] * direction[1],
+            -offset[0] * direction[1] + offset[1] * direction[0],
+        ]
+    }
+
+    /// The mitre of a leg of a corner window as a vertical plane whose front, which a
+    /// [`Solid::Trim`] cuts away, lies beyond the corner; `None` for any other window.
+    fn mitre_plane(&self) -> Option<Plane> {
+        let corner = self.corner?;
+        let [m0, m1] = corner.mitre;
+        let normal = [-(m1[1] - m0[1]), m1[0] - m0[0]];
+        let length = self.chord_length();
+        let [outer, inner] = self.inset_faces;
+        let beyond = self.point(
+            if corner.at == 0 {
+                -100.0
+            } else {
+                length + 100.0
+            },
+            (outer + inner) / 2.0,
+        );
+        let side = normal[0] * (beyond[0] - m0[0]) + normal[1] * (beyond[1] - m0[1]);
+        let sign = if side < 0.0 { -1.0 } else { 1.0 };
+        Some(Plane {
+            point: [m0[0], m0[1], self.floor],
+            normal: [normal[0] * sign, normal[1] * sign, 0.0],
+        })
     }
 
     /// The solid of the window: the union of its parts, each an extrusion whose faces carry
@@ -305,6 +409,7 @@ impl WindowBody {
         self.parts()
             .iter()
             .map(|part| self.extrusion(part))
+            .chain(self.leg.as_ref().and_then(|leg| leg.solid()))
             .reduce(|first, second| Solid::Union(Box::new(first), Box::new(second)))
     }
 
@@ -324,6 +429,7 @@ impl WindowBody {
     /// as view line, seen from above; nothing of the parts above it. Each outline is closed,
     /// its first point repeated at the end.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        let mitre = self.mitre_plane();
         self.parts()
             .iter()
             .filter_map(|part| {
@@ -334,10 +440,22 @@ impl WindowBody {
                 } else {
                     return None;
                 };
-                let mut points = self.outline(part);
+                let mut points = match (part.mitred, mitre) {
+                    (true, Some(mitre)) => behind(&self.outline(part), &mitre),
+                    _ => self.outline(part),
+                };
+                if points.len() < 3 {
+                    return None;
+                }
                 points.push(points[0]);
                 Some(PlanLine { kind, points })
             })
+            .chain(
+                self.leg
+                    .as_ref()
+                    .map(|leg| leg.plan_lines(cut_z))
+                    .unwrap_or_default(),
+            )
             .collect()
     }
 
@@ -369,10 +487,11 @@ impl WindowBody {
         ]
     }
 
-    /// The extrusion of `part`: its outline in plan extruded up from its bottom to its top.
+    /// The extrusion of `part`: its outline in plan extruded up from its bottom to its top;
+    /// cut at the mitre of a corner window where it reaches it (#440).
     fn extrusion(&self, part: &Part) -> Solid {
         let corners = self.outline(part);
-        Solid::Extrude {
+        let extrusion = Solid::Extrude {
             profile: Profile {
                 z: part.up[0],
                 start: corners[0],
@@ -388,6 +507,39 @@ impl WindowBody {
                 bottom: part.name.to_string(),
                 top: part.name.to_string(),
             },
+        };
+        match (part.mitred, self.mitre_plane()) {
+            (true, Some(plane)) => Solid::Trim {
+                solid: Box::new(extrusion),
+                plane,
+                name: part.name.to_string(),
+            },
+            _ => extrusion,
         }
     }
+}
+
+/// The polygon `points` in plan cut at the vertical plane `plane`: what lies behind it
+/// (Sutherland-Hodgman for one plane).
+fn behind(points: &[[f64; 2]], plane: &Plane) -> Vec<[f64; 2]> {
+    let distance = |point: [f64; 2]| {
+        (point[0] - plane.point[0]) * plane.normal[0]
+            + (point[1] - plane.point[1]) * plane.normal[1]
+    };
+    let mut kept = Vec::new();
+    for (index, &point) in points.iter().enumerate() {
+        let next = points[(index + 1) % points.len()];
+        let [here, there] = [distance(point), distance(next)];
+        if here <= 0.0 {
+            kept.push(point);
+        }
+        if (here < 0.0 && there > 0.0) || (here > 0.0 && there < 0.0) {
+            let share = here / (here - there);
+            kept.push([
+                point[0] + (next[0] - point[0]) * share,
+                point[1] + (next[1] - point[1]) * share,
+            ]);
+        }
+    }
+    kept
 }

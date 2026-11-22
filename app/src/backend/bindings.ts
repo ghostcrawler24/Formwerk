@@ -4531,6 +4531,32 @@ export type RenovationFilter =
  */
 "demolitionAndExisting"
 /**
+ * The corner of a corner window of the scene (#440), for its tool and its settings: the
+ * partner wall, computed from the L corner at `end`, and the second leg in it.
+ */
+export type SceneCorner = { 
+/**
+ * ID of the partner wall.
+ */
+partnerId: string; 
+/**
+ * The end of the axis of the window's wall at which the corner lies (`corner.end`).
+ */
+end: WallEnd; 
+/**
+ * Width of the second leg along the axis of the partner wall (metres).
+ */
+legWidth: number; 
+/**
+ * The two ends of the second leg on the axis of the partner wall in plan, `[x, y]`, the
+ * one nearer its start first; one of them is the crossing of the axes.
+ */
+legEnds: [([number, number]), ([number, number])]; 
+/**
+ * Width of the corner post (Eckpfosten); left out for a corner all of glass.
+ */
+postWidth?: number | null }
+/**
  * A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
  * of the same Building Material, which show without a line between them.
  */
@@ -4848,7 +4874,13 @@ aiAccess: AiAccess;
  * Its reveal (#343); left out (`None`) for a straight one without rebate and wrapped
  * layer, so that an opening without it has a straight reveal.
  */
-reveal?: SceneReveal | null }
+reveal?: SceneReveal | null; 
+/**
+ * The corner of a corner window (#440): its partner wall and its second leg there. Left
+ * out (`None`) for any other window and a door, and for a corner window without its L
+ * corner (a Validation Error).
+ */
+corner?: SceneCorner | null }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */

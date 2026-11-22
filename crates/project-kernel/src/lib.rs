@@ -105,6 +105,7 @@ pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
 pub use component::opening::Protrusion;
+pub use component::opening::corner::OpeningCorner;
 pub use component::opening::reveal::OpeningReveal;
 pub use component::opening::typed::{
     DivisionBar, DivisionField, DoorFrame, DoorFrameKind, DoorKind, DoorLeaf, DoorParts,

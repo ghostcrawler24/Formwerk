@@ -23,7 +23,8 @@ pub struct WallOpening {
     /// ID of the window's or door's 3D Object.
     pub entity_id: String,
     /// The two ends of the opening on the axis of the wall in plan, the one nearer the start
-    /// first; the reveals at its sides run through them square to their chord.
+    /// first; the reveals at its sides run through them square to their chord. Of a leg of a
+    /// corner window (#440) the end at the corner lies beyond both walls.
     pub ends: [[f64; 2]; 2],
     /// Height of the bottom of the opening above the axis of the wall (metres).
     pub bottom: f64,
@@ -78,10 +79,27 @@ impl From<&OpeningReveal> for Reveal {
 }
 
 impl From<&OpeningParameters> for WallOpening {
+    /// The hole of the window or door `opening`; of a leg of a corner window (#440) with its
+    /// end at the corner moved on along the chord by `beyond`, so that the hole cuts through
+    /// the corner of both walls (each wall cuts only its own leg out of itself).
     fn from(opening: &OpeningParameters) -> Self {
+        let mut ends = opening.ends();
+        if let Some(corner) = opening.corner() {
+            let [from, to] = ends;
+            let length = (to[0] - from[0]).hypot(to[1] - from[1]);
+            if length > 0.0 {
+                let outward = if corner.at() == 1 { 1.0 } else { -1.0 };
+                let step = outward * corner.beyond() / length;
+                let at = corner.at().min(1);
+                ends[at] = [
+                    ends[at][0] + (to[0] - from[0]) * step,
+                    ends[at][1] + (to[1] - from[1]) * step,
+                ];
+            }
+        }
         Self {
             entity_id: opening.entity_id().to_string(),
-            ends: opening.ends(),
+            ends,
             bottom: opening.bottom(),
             top: opening.top(),
             exterior_side: opening.exterior_side(),

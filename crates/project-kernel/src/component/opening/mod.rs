@@ -6,6 +6,7 @@
 //! `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal and its check in
 //! `reveal.rs` (#343), the Window and Door Types with their values in `types.rs` (#344).
 
+pub(crate) mod corner;
 pub(in crate::component) mod fields;
 pub(crate) mod height;
 mod protrusion;
@@ -240,7 +241,11 @@ pub(super) fn validate(
     };
     // An opening without a size greater than zero has an error of its own.
     let sized = width > 0.0 && height > 0.0;
-    if sized && area.is_some_and(|area| !area.touches(&coverage)) {
+    // A corner window touches as a whole, by either leg (#440).
+    if sized
+        && area.is_some_and(|area| !area.touches(&coverage))
+        && !corner::leg_touches(snapshot, json)
+    {
         diagnostics.push(
             error(format!(
                 "{object_type} opening {id} does not touch its host wall {host_ref}"
@@ -287,7 +292,8 @@ impl Coverage {
 /// „Öffnungen überschneiden sich“ for `record`, an opening of the wall `host_ref`: one
 /// Validation Error for each other opening of the wall that covers a common area with it and
 /// whose ID is smaller, so that a pair is reported once, on the opening with the larger ID;
-/// the message names both.
+/// the message names both. A corner window (#440) is checked by each leg in its wall, and
+/// the second legs of the corner windows whose partner a wall is count among its openings.
 fn overlap_errors(
     snapshot: &ProjectSnapshot,
     record: &ProjectRecord,
@@ -295,52 +301,66 @@ fn overlap_errors(
     host_ref: &str,
 ) -> Vec<ValidationDiagnostic> {
     let id = string_field(json, "id").unwrap_or("<unknown>");
-    let Some(host_json) = snapshot
-        .last_object(host_ref)
-        .and_then(|host| snapshot.record(host.record_path()))
-        .and_then(ProjectRecord::json)
-    else {
-        return Vec::new();
-    };
-    let Some(coverage) = Coverage::of(snapshot, host_json, json) else {
-        return Vec::new();
-    };
     let object_type = string_field(json, "type").unwrap_or("opening");
     let mut diagnostics = Vec::new();
-    // Only the 3D Objects of the same wall, told by their index, so that the records and the
-    // coverage of the openings of the other walls are not read for each opening (#302).
-    let others = snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.host_reference() == Some(host_ref))
-        .filter_map(|object| snapshot.record(object.record_path()));
-    for other_record in others {
-        let Some(other) = other_record.json() else {
+    let leg = corner::leg_of(snapshot, json);
+    let parts = std::iter::once((host_ref, json))
+        .chain(leg.as_ref().map(|(wall, leg)| (wall.as_str(), leg)));
+    for (wall_id, part) in parts {
+        let Some(host_json) = snapshot
+            .last_object(wall_id)
+            .and_then(|host| snapshot.record(host.record_path()))
+            .and_then(ProjectRecord::json)
+        else {
             continue;
         };
-        let other_kind = ComponentKind::of_record(other);
-        let other_id = string_field(other, "id").unwrap_or("<unknown>");
-        if !other_kind.is_hosted_opening()
-            || string_field(other, "role") != Some("subblock")
-            || object_host_reference(other) != Some(host_ref)
-            || other_record.relative_path() == record.relative_path()
-            || other_id >= id
-        {
+        let Some(coverage) = Coverage::of(snapshot, host_json, part) else {
             continue;
-        }
-        if Coverage::of(snapshot, host_json, other)
-            .is_some_and(|other_coverage| coverage.overlaps(&other_coverage))
-        {
-            diagnostics.push(
-                ValidationDiagnostic::error(
-                    Some(record.relative_path().to_path_buf()),
-                    format!(
-                        "{object_type} opening {id} overlaps {} opening {other_id}",
-                        other_kind.record_text()
-                    ),
-                )
-                .with_code(OPENINGS_OVERLAP),
+        };
+        let mut overlaps = |other_kind: &ComponentKind, other_id: &str, other: &Value| {
+            if other_id < id
+                && Coverage::of(snapshot, host_json, other)
+                    .is_some_and(|other_coverage| coverage.overlaps(&other_coverage))
+            {
+                diagnostics.push(
+                    ValidationDiagnostic::error(
+                        Some(record.relative_path().to_path_buf()),
+                        format!(
+                            "{object_type} opening {id} overlaps {} opening {other_id}",
+                            other_kind.record_text()
+                        ),
+                    )
+                    .with_code(OPENINGS_OVERLAP),
+                );
+            }
+        };
+        // Only the 3D Objects of the same wall, told by their index, so that the records and
+        // the coverage of the openings of the other walls are not read for each opening (#302).
+        let others = snapshot
+            .objects()
+            .iter()
+            .filter(|object| object.host_reference() == Some(wall_id))
+            .filter_map(|object| snapshot.record(object.record_path()));
+        for other_record in others {
+            let Some(other) = other_record.json() else {
+                continue;
+            };
+            let other_kind = ComponentKind::of_record(other);
+            if !other_kind.is_hosted_opening()
+                || string_field(other, "role") != Some("subblock")
+                || object_host_reference(other) != Some(wall_id)
+                || other_record.relative_path() == record.relative_path()
+            {
+                continue;
+            }
+            overlaps(
+                &other_kind,
+                string_field(other, "id").unwrap_or("<unknown>"),
+                other,
             );
+        }
+        for (object, other) in corner::legs_in(snapshot, wall_id) {
+            overlaps(object.kind(), object.id(), &other);
         }
     }
     diagnostics

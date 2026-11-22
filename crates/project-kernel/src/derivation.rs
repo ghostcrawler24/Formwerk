@@ -85,9 +85,17 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                         hosted_derivation_input(snapshot, object.id()),
                     ),
                 ),
+                // Its windows and doors, then the second legs of the corner windows whose
+                // partner it is (#440).
                 openings: openings
                     .iter()
                     .filter(|opening| opening.host_id() == object.id())
+                    .chain(
+                        openings
+                            .iter()
+                            .filter_map(|opening| opening.corner()?.leg())
+                            .filter(|leg| leg.host_id() == object.id()),
+                    )
                     .cloned()
                     .collect(),
                 connections,

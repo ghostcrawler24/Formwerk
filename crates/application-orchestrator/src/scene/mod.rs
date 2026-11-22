@@ -35,7 +35,7 @@ pub(crate) use source::ComponentSources;
 pub use source::{ComponentSource, PlanPieces};
 pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
-    OpeningKind, OutlineKind, Protrusion, SceneCutPolygon, SceneDash, SceneEmission,
+    OpeningKind, OutlineKind, Protrusion, SceneCorner, SceneCutPolygon, SceneDash, SceneEmission,
     SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern, SceneLine,
     SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, SceneRenovationColor,
     SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,

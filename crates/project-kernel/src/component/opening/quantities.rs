@@ -1,7 +1,9 @@
 //! Die Mengen von Fenster und Tür (#349), Derived Outputs, nie gespeichert. Flache Schlüssel in
 //! Metern und Quadratmetern, auf 1e-6 gerundet, aus den typisierten Öffnungsparametern:
 //!
-//! - `roughWidth`, `roughHeight`, `roughArea`: das Rohbaumaß, das Loch in der Wand.
+//! - `roughWidth`, `roughHeight`, `roughArea`: das Rohbaumaß, das Loch in der Wand; beim
+//!   Eckfenster (#440) beider Schenkel, die Breite als Summe entlang der Achsen. Glas- und
+//!   Laibungsflächen zählen ebenso beide Schenkel, die Laibung je nur am fernen Ende.
 //! - `frameWidth`, `frameHeight`: das Rahmenmaß, das Rohbaumaß abzüglich der Einbaufuge ringsum.
 //! - `glassArea`: bei einem Fenster die Summe seiner Felder (Glas ohne Flügelrahmen), bei einer
 //!   Tür die der Glasausschnitte aller Blätter bzw. der Blätter bei Ganzglas; leeres Fenster und
@@ -24,7 +26,7 @@ use super::typed::{DoorParts, LeafKind, OpeningParameters, opening_parameters_of
 use crate::ProjectSnapshot;
 use crate::component::shape::round_quantity;
 use crate::numerical_interpretation::resolved_wall_height;
-use crate::representation::{object_host_reference, string_field};
+use crate::representation::string_field;
 
 /// Adds the quantities of the opening `json` that need its typed parameters to `quantities`;
 /// none if they are not readable.
@@ -43,19 +45,30 @@ pub(super) fn add_typed(
     else {
         return;
     };
-    let host_height = object_host_reference(json)
-        .and_then(|host| snapshot.first_object(host))
-        .and_then(|host| snapshot.record(host.record_path())?.json())
-        .and_then(|host_json| resolved_wall_height(snapshot, host_json));
-    let rough_area = opening.width() * opening.height();
-    let glass = glass_area(&opening);
+    let host_height = |host: &str| {
+        snapshot
+            .first_object(host)
+            .and_then(|host| snapshot.record(host.record_path())?.json())
+            .and_then(|host_json| resolved_wall_height(snapshot, host_json))
+    };
+    // Both legs of a corner window (#440), each with a reveal at its far end only.
+    let legs: Vec<&OpeningParameters> = std::iter::once(&opening)
+        .chain(opening.corner().and_then(|corner| corner.leg()))
+        .collect();
+    let sides = if legs.len() > 1 { 1.0 } else { 2.0 };
+    let rough_width: f64 = legs.iter().map(|leg| leg.width()).sum();
+    let rough_area = rough_width * opening.height();
+    let glass: f64 = legs.iter().map(|leg| glass_area(leg)).sum();
     let [frame_width, frame_height] = opening.frame_size();
     let has_frame = opening
         .window()
         .is_none_or(|window| window.frame().is_some());
-    let [interior, exterior] = reveal_areas(&opening, host_height);
+    let [interior, exterior] = legs
+        .iter()
+        .map(|leg| reveal_areas(leg, host_height(leg.host_id()), sides))
+        .fold([0.0, 0.0], |[a, b], [c, d]| [a + c, b + d]);
     let mut put = |key: &str, value: f64| quantities.insert(key.to_string(), round_quantity(value));
-    put("roughWidth", opening.width());
+    put("roughWidth", rough_width);
     put("roughHeight", opening.height());
     put("roughArea", rough_area);
     put("frameWidth", frame_width);
@@ -110,8 +123,10 @@ fn door_glass(door: &DoorParts) -> f64 {
 /// The areas of the reveal `[interior, exterior]`, from the middle of the frame to the face of
 /// the wall on that side. A side splays by its angle: the face runs `depth / cos(angle)` long
 /// and its far edge lies `depth · tan(angle)` away; the head rises and the sill falls towards
-/// the interior face only. `host_height` is the height of the wall, unknown if unreadable.
-fn reveal_areas(opening: &OpeningParameters, host_height: Option<f64>) -> [f64; 2] {
+/// the interior face only. `host_height` is the height of the wall, unknown if unreadable;
+/// `sides` how many sides have a reveal, 2, or 1 for a leg of a corner window, whose end at
+/// the corner has none.
+fn reveal_areas(opening: &OpeningParameters, host_height: Option<f64>, sides: f64) -> [f64; 2] {
     let reveal = opening.reveal();
     let [exterior_face, interior_face] = opening.wall_faces();
     let [frame_exterior, frame_interior] = opening.inset_faces();
@@ -126,7 +141,7 @@ fn reveal_areas(opening: &OpeningParameters, host_height: Option<f64>) -> [f64; 
         let rise_sill = if has_sill { depth * tan(sill) } else { 0.0 };
         let wide = width + 2.0 * depth * tan(angle);
         // The sides: trapezoids from the height at the frame to the one at the face.
-        let mut area = slant(angle) * (2.0 * height + rise_head + rise_sill);
+        let mut area = slant(angle) * sides * (height + (rise_head + rise_sill) / 2.0);
         if has_head {
             area += slant(head) * (width + wide) / 2.0;
         }

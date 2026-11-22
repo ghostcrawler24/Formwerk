@@ -11,21 +11,23 @@
 //! has its own since #335 (`geometry::DoorBody`): one mesh with its ID, its groups
 //! `door-frame`, `leaf`, and since #336 `leaf-glass` (the Surface of the glazing of its cutout,
 //! or of the leaf all of glass) and `handle`, and in the floor plan its cut frame and its
-//! symbol, each opened leaf and its swing arc.
+//! symbol, each opened leaf and its swing arc. A corner window (#440) is one component with
+//! the body of both legs, an area in the floor plan for each and its corner in
+//! `SceneOpening::corner`; the partner wall cuts the second leg out of itself.
 
 use geometry::{
     DoorBody, GeometryEngine, PlanLine, PlanLineKind, WallBody, WallOpening, WindowBody,
 };
 use project_kernel::{
-    OpeningParameters, OpeningReveal, ProjectSnapshot, derive_opening_parameters,
+    OpeningParameters, OpeningReveal, ProjectSnapshot, WallParameters, derive_opening_parameters,
     derive_wall_parameters,
 };
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
-    GeometryHint, LineKind, OpeningKind, OutlineKind, SceneFaceGroup, SceneLine, SceneMesh,
-    SceneOpening, SceneOutline, SceneReveal,
+    GeometryHint, LineKind, OpeningKind, OutlineKind, SceneCorner, SceneFaceGroup, SceneLine,
+    SceneMesh, SceneOpening, SceneOutline, SceneReveal, WallEnd,
 };
 use crate::AiAccess;
 
@@ -39,8 +41,19 @@ pub(super) fn opening_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn Compone
             let wall = walls
                 .iter()
                 .find(|wall| wall.entity_id() == opening.host_id())?;
+            // The area of each leg of a corner window in its wall (#440).
+            let leg = opening.corner().and_then(|corner| {
+                let leg = corner.leg()?;
+                let partner = walls
+                    .iter()
+                    .find(|wall| wall.entity_id() == leg.host_id())?;
+                Some(plan_outline(leg, partner))
+            });
             Some(Box::new(OpeningSource {
-                outline: WallOpening::from(&opening).plan_outline(&WallBody::from(wall)),
+                outlines: std::iter::once(plan_outline(&opening, wall))
+                    .chain(leg)
+                    .filter(|outline| !outline.is_empty())
+                    .collect(),
                 pen: wall.cut_contour_pen(),
                 base_storey: wall.base_storey().to_string(),
                 opening,
@@ -49,12 +62,23 @@ pub(super) fn opening_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn Compone
         .collect()
 }
 
-/// A window or door of the scene, on the Base Storey `base_storey` of its wall, with the area
-/// `outline` of its hole in the floor plan, drawn with the pen `pen` of the wall's contour.
+/// The area of the hole of `opening` in the floor plan of `wall` between its ends, of a leg of
+/// a corner window up to the corner and not beyond it like its hole (#440).
+fn plan_outline(opening: &OpeningParameters, wall: &WallParameters) -> Vec<[f64; 2]> {
+    let hole = WallOpening {
+        ends: opening.ends(),
+        ..WallOpening::from(opening)
+    };
+    hole.plan_outline(&WallBody::from(wall))
+}
+
+/// A window or door of the scene, on the Base Storey `base_storey` of its wall, with the areas
+/// `outlines` of its hole in the floor plan (one, or one per leg of a corner window), drawn
+/// with the pen `pen` of the wall's contour.
 struct OpeningSource {
     opening: OpeningParameters,
     base_storey: String,
-    outline: Vec<[f64; 2]>,
+    outlines: Vec<Vec<[f64; 2]>>,
     pen: u32,
 }
 
@@ -133,14 +157,15 @@ impl ComponentSource for OpeningSource {
             .collect();
         PlanPieces {
             lines,
-            outlines: (!self.outline.is_empty())
-                .then(|| SceneOutline {
+            outlines: self
+                .outlines
+                .iter()
+                .map(|outline| SceneOutline {
                     entity_id: self.opening.entity_id().to_string(),
-                    points: self.outline.clone(),
+                    points: outline.clone(),
                     pen: self.pen,
                     kind: OutlineKind::Cut,
                 })
-                .into_iter()
                 .collect(),
             ..PlanPieces::default()
         }
@@ -173,8 +198,27 @@ impl ComponentSource for OpeningSource {
             locked: false,
             ai_access: AiAccess::Free,
             reveal: scene_reveal(opening.reveal()),
+            corner: scene_corner(opening),
         })
     }
+}
+
+/// The corner of the corner window `opening` in the scene (#440); `None` for any other
+/// opening.
+fn scene_corner(opening: &OpeningParameters) -> Option<SceneCorner> {
+    let corner = opening.corner()?;
+    let leg = corner.leg()?;
+    Some(SceneCorner {
+        partner_id: corner.partner_id().to_string(),
+        end: if corner.at() == 0 {
+            WallEnd::Start
+        } else {
+            WallEnd::End
+        },
+        leg_width: leg.width(),
+        leg_ends: leg.ends(),
+        post_width: corner.post(),
+    })
 }
 
 /// The reveal `reveal` in the scene (#343); `None` for a straight one without rebate and

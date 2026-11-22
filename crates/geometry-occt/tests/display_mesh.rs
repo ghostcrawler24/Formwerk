@@ -1457,6 +1457,133 @@ fn a_double_door_of_glass_in_a_wraparound_frame_as_deep_as_the_wall() {
     );
 }
 
+/// A project of two walls 2.8 m high at an L corner (#440): `wall-001` from (0, 0) to (4, 0),
+/// 0.24 m thick, its end connected to the start of `wall-002` from (4, 0) to (4, 3),
+/// `thickness_002` thick; with `corner`, the JSON of `parameters.corner`, `window-001` a
+/// corner window at the end of `wall-001`: its own leg from 3.0 to 4.0, 1.25 m high from a
+/// sill of 0.9 m, outside to the right.
+fn corner_project(thickness_002: f64, corner: Option<&str>) -> ProjectFixture {
+    let fixture = ProjectFixture::new();
+    let wall = |id: &str, start: [f64; 2], end: [f64; 2], thickness: f64, connections: &str| {
+        format!(
+            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground","connections":{connections}}},"placement":{{"coordinateFrame":"project","axis":[[{},{},0.0],[{},{},0.0]]}},"parameters":{{"height":2.8,"thickness":{thickness}}}}}"#,
+            start[0], start[1], end[0], end[1]
+        )
+    };
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall(
+            "wall-001",
+            [0.0, 0.0],
+            [4.0, 0.0],
+            0.24,
+            r#"{"end":[{"wallRef":"wall-002","end":"start"}]}"#,
+        ),
+    );
+    fixture.write(
+        "objects/wall-002/object.json",
+        wall(
+            "wall-002",
+            [4.0, 0.0],
+            [4.0, 3.0],
+            thickness_002,
+            r#"{"start":[{"wallRef":"wall-001","end":"end"}]}"#,
+        ),
+    );
+    if let Some(corner) = corner {
+        fixture.write(
+            "objects/wall-001/window-001.json",
+            format!(
+                r#"{{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":3.5,"width":1.0,"height":1.25}},"sillHeight":0.9,"exteriorSide":"right","sillInterior":{{}},"sillExterior":{{}},"corner":{corner}}}}}"#
+            ),
+        );
+    }
+    fixture
+}
+
+/// The volume of all the layers of all the walls of the project of `fixture`.
+fn walls_volume(fixture: &ProjectFixture) -> f64 {
+    let snapshot = load_project(fixture.path()).unwrap();
+    wall_meshes(&OpenCascadeEngine, &snapshot)
+        .iter()
+        .map(|mesh| {
+            let mesh = mesh
+                .as_ref()
+                .expect("every wall should become display meshes");
+            assert_valid_buffers(mesh);
+            assert_closed_and_outward(mesh);
+            signed_volume(mesh)
+        })
+        .sum()
+}
+
+#[test]
+fn a_corner_window_cuts_its_legs_out_of_both_walls_also_after_one_gets_thicker() {
+    // #440: the holes of both legs, 1.25 m high, take from the footprint the own leg up to
+    // the partner wall, the corner and the second leg from the own wall on: t1 · 1.0 m +
+    // t2 · 0.8 m, whatever the cut at the corner.
+    let corner = r#"{"end":"end","legWidth":0.8,"post":{"width":0.1}}"#;
+    for thickness in [0.24, 0.36] {
+        let removed = walls_volume(&corner_project(thickness, None))
+            - walls_volume(&corner_project(thickness, Some(corner)));
+
+        let expected = 1.25 * (0.24 * 1.0 + thickness * 0.8);
+        assert!(
+            (removed - expected).abs() <= VOLUME_TOLERANCE * expected * 10.0,
+            "the holes in walls {thickness} thick should take {expected}, took {removed}"
+        );
+    }
+}
+
+/// The display mesh of the corner window of [`corner_project`] with `corner`, valid, closed
+/// and facing outwards.
+fn corner_window_mesh(thickness_002: f64, corner: &str) -> DisplayMesh {
+    let fixture = corner_project(thickness_002, Some(corner));
+    let snapshot = load_project(fixture.path()).unwrap();
+    let opening = derive_opening_parameters(&snapshot)
+        .into_iter()
+        .find(|opening| opening.entity_id() == "window-001")
+        .unwrap();
+    assert!(opening.corner().is_some(), "the window is a corner window");
+    let mesh = WindowBody::from(&opening)
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the corner window should become a display mesh")
+        .expect("the corner window has parts");
+    assert_eq!(mesh.entity_id, "window-001");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    mesh
+}
+
+#[test]
+fn a_corner_window_with_a_corner_post_is_one_closed_body_of_both_legs() {
+    let corner = r#"{"end":"end","legWidth":0.8,"post":{"width":0.1}}"#;
+
+    let mesh = corner_window_mesh(0.24, corner);
+
+    assert_eq!(
+        group_names(&mesh),
+        ["frame", "glass", "sill-interior", "sill-exterior"]
+    );
+    // Frame, glass and sills of both legs: the glass alone, 2.4 cm thick, of 0.87 × 1.09 m and
+    // 0.67 × 1.09 m (#440, the kernel's quantities), so more than that.
+    assert!(signed_volume(&mesh) > (0.87 + 0.67) * 1.09 * 0.024);
+    // Both legs: the body reaches along wall-001 and up wall-002.
+    let ys = mesh.positions.chunks(3).map(|point| f64::from(point[1]));
+    assert!(ys.fold(f64::MIN, f64::max) > 0.7);
+}
+
+#[test]
+fn an_all_glass_corner_is_one_closed_body_also_at_a_thicker_partner_wall() {
+    let corner = r#"{"end":"end","legWidth":0.8,"post":null}"#;
+
+    for thickness in [0.24, 0.36] {
+        let mesh = corner_window_mesh(thickness, corner);
+
+        assert!(group_names(&mesh).contains(&"glass"));
+    }
+}
+
 #[test]
 fn a_panelled_leaf_is_one_closed_body_with_its_panels_sunk_into_either_face() {
     // #444: the leaf 0.78 × 2.04 m, 4 cm thick, with 2 × 2 panels between stiles of 10 cm:

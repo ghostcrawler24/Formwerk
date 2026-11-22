@@ -94,6 +94,7 @@ fn a_door_created_through_the_orchestrator_stands_in_the_scene_with_its_body_and
             locked: false,
             ai_access: Default::default(),
             reveal: None,
+            corner: None,
         }]
     );
     // One mesh of its own, its frame, its leaf and the handle of a new door (#336).

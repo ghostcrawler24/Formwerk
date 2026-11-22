@@ -93,6 +93,7 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
             locked: false,
             ai_access: Default::default(),
             reveal: None,
+            corner: None,
         }]
     );
     // The wall is built again, with the hole of its window.
@@ -211,6 +212,12 @@ fn the_presets_of_the_window_start_with_the_standard_values_and_live_in_the_user
             set("sillAngle", None),
             set("rebateDepth", None),
             set("wrapLayer", None),
+            // The corner of a corner window (#440): a new window has none.
+            set("corner", Some(ParameterValue::Switch(false))),
+            set("corner.end", None),
+            set("corner.legWidth", None),
+            set("corner.post", None),
+            set("corner.post.width", None),
             set("layerRef", text("layer-001")),
             // The Window Type (#344), none.
             set("typeRef", None),
