@@ -1,0 +1,11 @@
+{
+  "change": {
+    "type": "editSlabSlope",
+    "slabId": "slab-001",
+    "operation": {
+      "kind": "set",
+      "index": null,
+      "slope": { "start": [0.12, 0.12], "direction": [0, 1], "slope": 0.02, "layer": null }
+    }
+  }
+}

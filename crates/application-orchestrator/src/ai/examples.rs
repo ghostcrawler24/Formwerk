@@ -196,6 +196,21 @@ const EXAMPLES: &[Example] = &[
         after: ["id-counters.json", "objects/slab-001/object.json"],
         changed: ["id-counters.json"]
     ),
+    example!(
+        "createSlabCutout",
+        after: ["objects/slab-001/object.json"],
+        changed: ["objects/slab-001/object.json"]
+    ),
+    example!(
+        "editSlabOutline",
+        after: ["objects/slab-001/object.json"],
+        changed: ["objects/slab-001/object.json"]
+    ),
+    example!(
+        "editSlabSlope",
+        after: ["objects/slab-001/object.json"],
+        changed: ["objects/slab-001/object.json"]
+    ),
 ];
 
 /// All examples, one per command.

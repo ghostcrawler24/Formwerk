@@ -1,0 +1,35 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "surface-plaster",
+      "name": "Putz",
+      "color": "#f5f5f0",
+      "texture": null,
+      "textureSize": [1.0, 1.0],
+      "roughness": 0.8,
+      "metalness": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "id": "surface-masonry",
+      "name": "Mauerwerk",
+      "color": "#d9d4c7",
+      "texture": null,
+      "textureSize": [1.0, 1.0],
+      "roughness": 0.9,
+      "metalness": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "id": "surface-wood",
+      "name": "Holz",
+      "color": "#a8784a",
+      "texture": null,
+      "textureSize": [1.0, 1.0],
+      "roughness": 0.7,
+      "metalness": 0.0,
+      "transparency": 0.0
+    }
+  ]
+}

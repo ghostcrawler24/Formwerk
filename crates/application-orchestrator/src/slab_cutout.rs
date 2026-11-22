@@ -31,11 +31,6 @@ impl Orchestrator {
         &mut self,
         cutout: &NewSlabCutout,
     ) -> Result<ChangeResult, OrchestratorError> {
-        self.apply(&ProjectChange::CreateSlabCutout(
-            project_kernel::NewSlabCutout {
-                slab_id: cutout.slab_id.clone(),
-                ring: cutout.ring.iter().map(Into::into).collect(),
-            },
-        ))
+        self.apply(&ProjectChange::CreateSlabCutout(cutout.for_kernel()))
     }
 }

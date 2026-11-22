@@ -8,8 +8,9 @@ use project_kernel::ProjectSnapshot;
 
 use crate::tool_presets::{new_parameters, new_slab_parameters, new_wall_parameters};
 use crate::{
-    CadAttributeEdit, CornerMove, NewSlab, NewWall, NewWindow, ObjectTransform, SlabFromWalls,
-    StoreyEntry, WallAdjust, WallCurve, WallSplit, WallTrim,
+    CadAttributeEdit, CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform,
+    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust, WallCurve, WallSplit,
+    WallTrim,
 };
 
 impl NewWall {
@@ -86,6 +87,37 @@ impl SlabFromWalls {
             parameters: parameters.into_iter().map(Into::into).collect(),
         };
         (wand, notice)
+    }
+}
+
+impl NewSlabCutout {
+    /// This cut-out for the kernel.
+    pub(crate) fn for_kernel(&self) -> project_kernel::NewSlabCutout {
+        project_kernel::NewSlabCutout {
+            slab_id: self.slab_id.clone(),
+            ring: self.ring.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl SlabOutlineEdit {
+    /// This edit of an outline for the kernel.
+    pub(crate) fn for_kernel(&self) -> project_kernel::SlabOutlineEdit {
+        project_kernel::SlabOutlineEdit {
+            slab_id: self.slab_id.clone(),
+            ring: self.ring.into(),
+            operation: self.operation.clone().into(),
+        }
+    }
+}
+
+impl SlabSlopeEdit {
+    /// This edit of the slopes for the kernel.
+    pub(crate) fn for_kernel(&self) -> project_kernel::SlabSlopeEdit {
+        project_kernel::SlabSlopeEdit {
+            slab_id: self.slab_id.clone(),
+            operation: self.operation.into(),
+        }
     }
 }
 

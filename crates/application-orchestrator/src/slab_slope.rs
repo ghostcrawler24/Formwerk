@@ -145,11 +145,6 @@ impl Orchestrator {
         &mut self,
         edit: &SlabSlopeEdit,
     ) -> Result<ChangeResult, OrchestratorError> {
-        self.apply(&ProjectChange::EditSlabSlope(
-            project_kernel::SlabSlopeEdit {
-                slab_id: edit.slab_id.clone(),
-                operation: edit.operation.into(),
-            },
-        ))
+        self.apply(&ProjectChange::EditSlabSlope(edit.for_kernel()))
     }
 }

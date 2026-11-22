@@ -346,3 +346,174 @@ fn describe_type_slab_says_on_which_storey_the_slab_over_a_room_lies() {
         assert!(rule.contains(part), "the rule should say {part}: {rule}");
     }
 }
+
+// --- #436: the AI edits a slab like the UI --------------------------------------------------
+
+/// A slope divider of the slab `slab-001` of the room, from `from` to `to`.
+fn divider(from: [f64; 2], to: [f64; 2]) -> String {
+    format!(
+        r#"{{ "type": "editSlabSlope", "slabId": "slab-001",
+            "operation": {{ "kind": "setDivider", "index": null,
+                "from": [{}, {}], "to": [{}, {}] }} }}"#,
+        from[0], from[1], to[0], to[1]
+    )
+}
+
+/// A slope arrow on the slab `slab-001` of the room.
+fn arrow(start: [f64; 2], direction: [f64; 2], slope: f64) -> String {
+    format!(
+        r#"{{ "type": "editSlabSlope", "slabId": "slab-001",
+            "operation": {{ "kind": "set", "index": null,
+                "slope": {{ "start": [{}, {}], "direction": [{}, {}], "slope": {slope},
+                    "layer": null }} }} }}"#,
+        start[0], start[1], direction[0], direction[1]
+    )
+}
+
+#[test]
+fn a_cutout_the_ai_proposes_is_previewed_by_its_title_and_accepted() {
+    let user_data = UserDataFolder::new();
+    let cutout = r#"{ "type": "createSlabCutout", "slabId": "slab-001",
+        "ring": [ { "point": [2.0, 1.5], "bulge": 0 }, { "point": [4.0, 1.5], "bulge": 0 },
+                  { "point": [4.0, 3.0], "bulge": 0 }, { "point": [2.0, 3.0], "bulge": 0 } ] }"#;
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        "ai-example-projects/raum-mit-decke",
+        scripted(&proposing(&[cutout])),
+    );
+
+    order(&orchestrator, "Spare ein Loch aus", AiMode::Approval);
+
+    let set = open_set(&orchestrator).expect("an open AI Change Set");
+    assert_eq!(set.entries.len(), 1, "{:?}", set.entries);
+    assert_eq!(set.entries[0].title, "Aussparung anlegen");
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+    assert_eq!(
+        accepted.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        accepted.message
+    );
+    assert_eq!(accepted.state.undo_steps, ["KI: Spare ein Loch aus"]);
+}
+
+#[test]
+fn a_cutout_the_ai_proposes_outside_the_slab_is_blocked() {
+    let user_data = UserDataFolder::new();
+    let cutout = r#"{ "type": "createSlabCutout", "slabId": "slab-001",
+        "ring": [ { "point": [20.0, 20.0], "bulge": 0 }, { "point": [21.0, 20.0], "bulge": 0 },
+                  { "point": [21.0, 21.0], "bulge": 0 } ] }"#;
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        "ai-example-projects/raum-mit-decke",
+        scripted(&proposing(&[cutout])),
+    );
+
+    let end = order(&orchestrator, "Spare aus", AiMode::Approval);
+
+    let entries = summary(&end);
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].status, AiEntryStatus::Blocked, "{entries:?}");
+    assert_eq!(open_set(&orchestrator), None, "nothing to decide");
+}
+
+#[test]
+fn an_edge_the_ai_offsets_moves_the_outline_like_the_ui() {
+    let user_data = UserDataFolder::new();
+    let offset = r#"{ "type": "editSlabOutline", "slabId": "slab-001",
+        "ring": { "kind": "outline" },
+        "operation": { "kind": "offsetEdge", "edge": 1, "distance": 0.5 } }"#;
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        "ai-example-projects/raum-mit-decke",
+        scripted(&proposing(&[offset])),
+    );
+
+    order(&orchestrator, "Verlängere die Decke", AiMode::Approval);
+
+    let set = open_set(&orchestrator).expect("an open AI Change Set");
+    assert_eq!(set.entries[0].title, "Kante versetzen");
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+    assert_eq!(
+        accepted.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        accepted.message
+    );
+    let mut points = outline(&accepted.state, "slab-001");
+    points.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(
+        points,
+        [[0.12, 0.12], [0.12, 5.88], [8.38, 0.12], [8.38, 5.88]]
+    );
+}
+
+#[test]
+fn two_slope_areas_the_ai_sets_with_a_divider_show_as_slopes_in_the_overview() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing_then_answering(&[
+        &divider([4.0, 0.12], [4.0, 5.88]),
+        &arrow([0.12, 3.0], [1.0, 0.0], 0.02),
+        &arrow([7.88, 3.0], [-1.0, 0.0], 0.02),
+    ]));
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        "ai-example-projects/raum-mit-decke",
+        provider.clone(),
+    );
+
+    let end = order(&orchestrator, "Gib der Decke ein Tal", AiMode::FullAccess);
+
+    let entries = summary(&end);
+    assert_eq!(entries.len(), 3, "{entries:?}");
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry.status == AiEntryStatus::Accepted),
+        "{entries:?}"
+    );
+    assert_eq!(entries[0].title, "Teilungslinie setzen");
+    assert_eq!(entries[1].title, "Gefälle setzen");
+    order(&orchestrator, "Wie fällt die Decke?", AiMode::Ask);
+    let slopes = in_overview(&provider, "slab-001")["keyValues"]["slopes"].clone();
+    assert_eq!(slopes.as_array().map(Vec::len), Some(2), "{slopes}");
+    assert_eq!(slopes[0]["slope"], 0.02, "{slopes}");
+}
+
+#[test]
+fn slope_areas_that_do_not_meet_are_blocked_and_the_ai_does_not_repair_the_warning() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        "ai-example-projects/raum-mit-decke",
+        scripted(&proposing(&[
+            &divider([4.0, 0.12], [4.0, 5.88]),
+            &arrow([0.12, 3.0], [1.0, 0.0], 0.02),
+            &arrow([7.88, 3.0], [-1.0, 0.0], 0.03),
+        ])),
+    );
+
+    let end = order(&orchestrator, "Gib der Decke ein Tal", AiMode::FullAccess);
+
+    let entries = summary(&end);
+    assert_eq!(entries.len(), 3, "{entries:?}");
+    assert_eq!(entries[0].status, AiEntryStatus::Accepted, "{entries:?}");
+    assert_eq!(entries[1].status, AiEntryStatus::Accepted, "{entries:?}");
+    assert_eq!(entries[2].status, AiEntryStatus::Blocked, "{entries:?}");
+    assert!(
+        entries[2]
+            .message
+            .as_deref()
+            .is_some_and(|message| message.contains("do not meet")),
+        "the kernel's message: {:?}",
+        entries[2].message
+    );
+}

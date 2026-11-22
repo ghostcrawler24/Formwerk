@@ -62,6 +62,9 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::CreateWindow(_) => "createWindow",
         ProposedChange::CreateSlab(_) => "createSlab",
         ProposedChange::CreateSlabFromWalls(_) => "createSlabFromWalls",
+        ProposedChange::CreateSlabCutout(_) => "createSlabCutout",
+        ProposedChange::EditSlabOutline(_) => "editSlabOutline",
+        ProposedChange::EditSlabSlope(_) => "editSlabSlope",
     }
 }
 
@@ -72,12 +75,15 @@ const COMMANDS: &[&str] = &[
     "changeObjectParameters",
     "changeStoreys",
     "createSlab",
+    "createSlabCutout",
     "createSlabFromWalls",
     "createWall",
     "createWalls",
     "createWindow",
     "curveWall",
     "deleteObjects",
+    "editSlabOutline",
+    "editSlabSlope",
     "joinCorners",
     "moveCorner",
     "moveObjects",

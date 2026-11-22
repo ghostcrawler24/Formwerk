@@ -2735,6 +2735,367 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `createSlabCutout`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createSlabCutout",
+    "slabId": "slab-001",
+    "ring": [
+      { "point": [2.0, 1.5], "bulge": 0 },
+      { "point": [4.0, 1.5], "bulge": 0 },
+      { "point": [4.0, 3.0], "bulge": 0 },
+      { "point": [2.0, 3.0], "bulge": 0 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      { "point": [0.12, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 5.88], "bulge": 0.0 },
+      { "point": [0.12, 5.88], "bulge": 0.0 }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ],
+    "cutouts": [
+      [
+        {
+          "point": [
+            2.0,
+            1.5
+          ],
+          "bulge": 0.0
+        },
+        {
+          "point": [
+            4.0,
+            1.5
+          ],
+          "bulge": 0.0
+        },
+        {
+          "point": [
+            4.0,
+            3.0
+          ],
+          "bulge": 0.0
+        },
+        {
+          "point": [
+            2.0,
+            3.0
+          ],
+          "bulge": 0.0
+        }
+      ]
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+### `editSlabOutline`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "editSlabOutline",
+    "slabId": "slab-001",
+    "ring": { "kind": "outline" },
+    "operation": { "kind": "offsetEdge", "edge": 1, "distance": 0.5 }
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      { "point": [0.12, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 5.88], "bulge": 0.0 },
+      { "point": [0.12, 5.88], "bulge": 0.0 }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.38,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.38,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+### `editSlabSlope`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "editSlabSlope",
+    "slabId": "slab-001",
+    "operation": {
+      "kind": "set",
+      "index": null,
+      "slope": { "start": [0.12, 0.12], "direction": [0, 1], "slope": 0.02, "layer": null }
+    }
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      { "point": [0.12, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 5.88], "bulge": 0.0 },
+      { "point": [0.12, 5.88], "bulge": 0.0 }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0,
+    "slopes": [
+      {
+        "start": [
+          0.12,
+          0.12
+        ],
+        "direction": [
+          0.0,
+          1.0
+        ],
+        "slope": 0.02
+      }
+    ]
+  }
+}
+```
+
 ## Begriffe
 
 **Project Entity**:

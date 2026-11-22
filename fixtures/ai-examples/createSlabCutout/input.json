@@ -1,0 +1,12 @@
+{
+  "change": {
+    "type": "createSlabCutout",
+    "slabId": "slab-001",
+    "ring": [
+      { "point": [2.0, 1.5], "bulge": 0 },
+      { "point": [4.0, 1.5], "bulge": 0 },
+      { "point": [4.0, 3.0], "bulge": 0 },
+      { "point": [2.0, 3.0], "bulge": 0 }
+    ]
+  }
+}

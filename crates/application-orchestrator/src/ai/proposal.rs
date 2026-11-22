@@ -12,8 +12,9 @@ use serde_json::Value;
 
 use super::schema::json_schema;
 use crate::{
-    CornerMove, NewSlab, NewWall, NewWindow, ObjectTransform, ParameterSetting, SlabFromWalls,
-    StoreyEntry, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    CornerMove, NewSlab, NewSlabCutout, NewWall, NewWindow, ObjectTransform, ParameterSetting,
+    SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust, WallChain, WallCurve,
+    WallSplit, WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -148,6 +149,28 @@ pub enum ProposedChange {
     /// unknown, the point lies in a wall or in no area the walls enclose, or the slab breaks
     /// a rule of the slab.
     CreateSlabFromWalls(SlabFromWalls),
+    /// „Aussparung anlegen“: the ring of `ring` ([x, y] and bulge per point, in the format of
+    /// the outline) is cut out of the slab `slabId`; a ring that overlaps or touches other
+    /// cut-outs is merged with them, one that touches the outline becomes an indentation of
+    /// it. Blocked when the slab is unknown, the ring lies outside the slab or reaches beyond
+    /// its outline, or is no ring the slab may have, e.g. one that crosses itself.
+    CreateSlabCutout(NewSlabCutout),
+    /// „Umriss bearbeiten“: one operation on the outline or a cut-out of the slab `slabId`
+    /// (`ring`: kind outline, or cutout with its `index` from 0), by the `kind` of the
+    /// `operation`: insertPoint, movePoint, deletePoint (named after them „Punkt einfügen“,
+    /// „Punkt verschieben“, „Punkt löschen“), addPolygon, subtractPolygon, offsetEdge, offsetAll,
+    /// curveEdge, setEdgeAngle, setEdgeAngles. Points and edges are counted from 0. Blocked
+    /// when the slab lacks the ring, point or edge, the ring would cross itself or lose one of
+    /// its last three points.
+    EditSlabOutline(SlabOutlineEdit),
+    /// „Gefälle setzen“ and its kin: one operation on the slope arrows or the slope dividers
+    /// of the slab `slabId`, by the `kind` of the `operation`: set, move, turn, delete (arrows,
+    /// `index` counts `slopes` from 0), setDivider, moveDivider, turnDivider, deleteDivider
+    /// (Teilungslinien). A slope is a ratio (0.02 is 2 %). Blocked when the slab is unknown,
+    /// the index names nothing, the direction has no length, the slope is negative, or the
+    /// slopes break a rule of the slab, e.g. slope areas that do not meet. A small slope is a
+    /// warning, not a reason to repair.
+    EditSlabSlope(SlabSlopeEdit),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -249,6 +272,9 @@ impl ProposedChange {
             Self::CreateSlabFromWalls(wand) => {
                 ProjectChange::CreateSlabFromWalls(wand.for_kernel(snapshot).0)
             }
+            Self::CreateSlabCutout(cutout) => ProjectChange::CreateSlabCutout(cutout.for_kernel()),
+            Self::EditSlabOutline(edit) => ProjectChange::EditSlabOutline(edit.for_kernel()),
+            Self::EditSlabSlope(edit) => ProjectChange::EditSlabSlope(edit.for_kernel()),
         }
     }
 }
