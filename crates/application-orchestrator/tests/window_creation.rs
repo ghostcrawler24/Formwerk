@@ -223,6 +223,16 @@ fn the_presets_of_the_window_start_with_the_standard_values_and_live_in_the_user
             set("corner.legWidth", None),
             set("corner.post", None),
             set("corner.post.width", None),
+            // The division of the second leg (#441): off like the window's.
+            set("corner.division", Some(ParameterValue::Switch(false))),
+            set(
+                "corner.division.mullions",
+                Some(ParameterValue::Rows(Vec::new()))
+            ),
+            set(
+                "corner.division.transoms",
+                Some(ParameterValue::Rows(Vec::new()))
+            ),
             set("layerRef", text("layer-001")),
             // The Window Type (#344), none.
             set("typeRef", None),
