@@ -132,12 +132,13 @@ flowchart TB
     M5 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & P2["P2 Prototyp Merge"] & M19["M19 Zone und Raum"] & M51["M5.1 Fenster- und Türformen"]
     P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"] --> M91["M9.1 Anmeldung im Browser"] --> M17
     M91 --> M92["M9.2 Nachbesserungen"]
+    M4L --> M17
     M5 & M11 --> M12["M12 Dach und Objekt"]
     M33 & M34 & M11 --> M18["M18 Arbeiten im 3D"]
     M7 & M33 --> M22["M22 Gruppen und Module"]
     M7 & M12 --> M16["M16 Import"]
     M12 --> M20["M20 Verschneidung und Öffnung"]
-    M13 & M8 --> M14["M14 Pläne"]
+    M3 & M13 & M8 --> M14["M14 Pläne"]
     M12 & M14 --> M15["M15 Export"]
     M14 & M19 --> M21["M21 BIM-Daten und Listen"]
     M4["M4 UI-Grundanordnung<br/>Partner, unabhängig"]
