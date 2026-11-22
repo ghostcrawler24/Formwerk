@@ -3,7 +3,8 @@
 //! interface alone depends on `geometry` and does not build OpenCascade.
 //!
 //! Per solid: check → OpenCascade shape (extrusions of faces bounded by line and true
-//! circular-arc edges, fused or cut, trimmed by subtracting a box in front of a plane) →
+//! circular-arc edges, fused or cut, trimmed by subtracting a box in front of a plane, a
+//! placed solid built with its points and directions moved into place) →
 //! triangulation → conversion into flat sequences (ADR 0006), its triangles grouped by the
 //! names of the solid's faces they lie on (ADR 0007, `names`).
 //! [`OpenCascadeEngine::tessellate_timed`] reports how long each of these steps took.
@@ -29,11 +30,13 @@ mod names;
 use std::ops::{AddAssign, Div};
 use std::time::{Duration, Instant};
 
-use glam::{DVec2, DVec3};
+use glam::DVec3;
 use opencascade::mesh::{Mesh, Mesher};
 use opencascade::primitives::{Edge, Face, Shape, Wire};
 
-use geometry::{DisplayMesh, GeometryEngine, GeometryError, Plane, Profile, Segment, Solid};
+use geometry::{
+    DisplayMesh, GeometryEngine, GeometryError, Placement, Plane, Profile, Segment, Solid,
+};
 
 /// [`GeometryEngine`] on OpenCascade 7.8 (opencascade-rs, feature `builtin`).
 #[derive(Debug, Clone, Copy, Default)]
@@ -76,7 +79,7 @@ impl OpenCascadeEngine {
             entity_id: entity_id.to_string(),
             defect,
         })?;
-        let shape = build(solid);
+        let shape = build(solid, &UNPLACED);
         let solid_built = Instant::now();
         let mesher = Mesher::try_new(&shape, Self::LINEAR_DEFLECTION).map_err(engine_error)?;
         let triangulated = Instant::now();
@@ -143,44 +146,67 @@ impl Div<u32> for StepTimings {
     }
 }
 
-/// The OpenCascade shape of a solid that passed [`check::check_solid`].
-fn build(solid: &Solid) -> Shape {
+/// The placement of project coordinates in themselves.
+pub(crate) const UNPLACED: Placement = Placement {
+    origin: [0.0; 3],
+    x_axis: [1.0, 0.0, 0.0],
+    y_axis: [0.0, 1.0, 0.0],
+};
+
+/// The OpenCascade shape of a solid that passed [`check::check_solid`], its coordinates in
+/// `placement`.
+fn build(solid: &Solid, placement: &Placement) -> Shape {
     match solid {
         Solid::Extrude {
             profile, vector, ..
-        } => Face::from_wire(&wire(profile))
-            .extrude(DVec3::from(*vector))
+        } => Face::from_wire(&wire(profile, placement))
+            .extrude(DVec3::from(placement.vector(*vector)))
             .into(),
-        Solid::Union(first, second) => build(first).union(&build(second)).into(),
-        Solid::Difference(kept, subtracted) => build(kept).subtract(&build(subtracted)).into(),
+        Solid::Union(first, second) => build(first, placement)
+            .union(&build(second, placement))
+            .into(),
+        Solid::Difference(kept, subtracted) => build(kept, placement)
+            .subtract(&build(subtracted, placement))
+            .into(),
         Solid::Trim { solid, plane, .. } => {
-            let shape = build(solid);
-            match front(solid, plane) {
+            let shape = build(solid, placement);
+            let plane = Plane {
+                point: placement.point(plane.point),
+                normal: placement.vector(plane.normal),
+            };
+            let reach = |direction: DVec3| {
+                let local = DVec3::from(placement.local_vector(direction.to_array()));
+                check::reach(solid, local) + DVec3::from(placement.origin).dot(direction)
+            };
+            match front(&reach, &plane) {
                 Some(front) => shape.subtract(&front).into(),
                 None => shape,
             }
         }
+        Solid::Placed {
+            solid,
+            placement: inner,
+        } => build(solid, &placement.then(inner)),
     }
 }
 
-/// The part of space in front of `plane` that the trimmed `solid` reaches into, as a box
-/// to subtract: one face on the plane, large enough to cover the solid, extruded along the
-/// normal beyond it. `None` if the solid reaches less than
+/// The part of space in front of `plane` that a trimmed solid reaches into, as a box to
+/// subtract: one face on the plane, large enough to cover the solid, extruded along the
+/// normal beyond it. `reach` gives how far the solid reaches in a direction
+/// ([`check::reach`]). `None` if the solid reaches less than
 /// [`OpenCascadeEngine::MIN_DIMENSION`] in front of the plane: then the trim keeps all of
 /// it. Expects a solid and plane that passed [`check::check_solid`].
-fn front(solid: &Solid, plane: &Plane) -> Option<Shape> {
+fn front(reach: &dyn Fn(DVec3) -> f64, plane: &Plane) -> Option<Shape> {
     let normal = DVec3::from(plane.normal).normalize();
     let point = DVec3::from(plane.point);
-    if check::reach(solid, normal) - point.dot(normal) < OpenCascadeEngine::MIN_DIMENSION {
+    if reach(normal) - point.dot(normal) < OpenCascadeEngine::MIN_DIMENSION {
         return None;
     }
     // Bounding box of the solid; where the plane cuts the solid, the foot of the box's
     // centre on the plane lies within the box, so a square of the box's diagonal plus a
     // margin around it covers everything of the solid on the plane and in front of it.
-    let max =
-        DVec3::from_array([DVec3::X, DVec3::Y, DVec3::Z].map(|axis| check::reach(solid, axis)));
-    let min =
-        DVec3::from_array([DVec3::X, DVec3::Y, DVec3::Z].map(|axis| -check::reach(solid, -axis)));
+    let max = DVec3::from_array([DVec3::X, DVec3::Y, DVec3::Z].map(reach));
+    let min = DVec3::from_array([DVec3::X, DVec3::Y, DVec3::Z].map(|axis| -reach(-axis)));
     let centre = (min + max) / 2.0;
     let foot = centre - normal * (centre - point).dot(normal);
     let size = min.distance(max) + 1.0;
@@ -199,9 +225,10 @@ fn front(solid: &Solid, plane: &Plane) -> Option<Shape> {
     )
 }
 
-/// The profile as a wire of line and true circular-arc edges, always counter-clockwise
-/// seen from above, so the face's normal points up and the extrusion faces outwards.
-fn wire(profile: &Profile) -> Wire {
+/// The profile as a wire of line and true circular-arc edges, its coordinates in
+/// `placement`, always counter-clockwise seen from above in them, so the face's normal points
+/// along their z axis and the extrusion faces outwards.
+fn wire(profile: &Profile, placement: &Placement) -> Wire {
     let counter_clockwise;
     let profile = if profile.area() < 0.0 {
         counter_clockwise = profile.reversed();
@@ -209,7 +236,7 @@ fn wire(profile: &Profile) -> Wire {
     } else {
         profile
     };
-    let at_height = |point: [f64; 2]| DVec2::from(point).extend(profile.z);
+    let at_height = |[x, y]: [f64; 2]| DVec3::from(placement.point([x, y, profile.z]));
     let edges: Vec<Edge> = profile
         .edges()
         .map(|(from, segment)| match segment {

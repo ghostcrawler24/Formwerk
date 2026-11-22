@@ -94,6 +94,8 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
             ai_access: Default::default(),
             reveal: None,
             corner: None,
+            shape: None,
+            arch_rise: None,
         }]
     );
     // The wall is built again, with the hole of its window.
@@ -172,6 +174,9 @@ fn the_presets_of_the_window_start_with_the_standard_values_and_live_in_the_user
             set("width", number(1.0)),
             set("height", number(1.25)),
             set("installationGap", number(0.01)),
+            // The shape (#439): none, a rectangle.
+            set("shape", None),
+            set("archRise", None),
             set("heightReference", None),
             set("heightAnchor", None),
             set("sillHeight", number(0.9)),

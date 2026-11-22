@@ -21,7 +21,8 @@ const CORNER_TOLERANCE: f64 = 1e-9;
 /// keeps both meshes, and a difference whose subtracted solid lies inside the other adds
 /// the subtracted mesh turned inside out, as the faces of a cavity. A trim clips every face
 /// at the plane and closes the cut with the cut face, for planes through no corner of the
-/// solid that leave every face in one piece and cut it without a hole.
+/// solid that leave every face in one piece and cut it without a hole. A placed solid moves
+/// the corners of its faces into place.
 pub struct PrismEngine;
 
 impl GeometryEngine for PrismEngine {
@@ -167,6 +168,20 @@ fn add_solid(faces: &mut Vec<Face>, solid: &Solid, inverted: bool, chord_toleran
         Solid::Difference(kept, subtracted) => {
             add_solid(faces, kept, inverted, chord_tolerance);
             add_solid(faces, subtracted, !inverted, chord_tolerance);
+        }
+        Solid::Placed { solid, placement } => {
+            let mut placed = Vec::new();
+            add_solid(&mut placed, solid, inverted, chord_tolerance);
+            faces.extend(placed.into_iter().map(|face| {
+                Face {
+                    corners: face
+                        .corners
+                        .iter()
+                        .map(|&corner| placement.point(corner))
+                        .collect(),
+                    ..face
+                }
+            }));
         }
         Solid::Trim { solid, plane, name } => {
             let mut trimmed = Vec::new();

@@ -19,8 +19,8 @@ use geometry::{
     DoorBody, GeometryEngine, PlanLine, PlanLineKind, WallBody, WallOpening, WindowBody,
 };
 use project_kernel::{
-    OpeningParameters, OpeningReveal, ProjectSnapshot, WallParameters, derive_opening_parameters,
-    derive_wall_parameters,
+    OpeningParameters, OpeningReveal, OpeningShape, ProjectSnapshot, WallParameters,
+    derive_opening_parameters, derive_wall_parameters,
 };
 
 use super::plan::PlanAttributes;
@@ -199,6 +199,13 @@ impl ComponentSource for OpeningSource {
             ai_access: AiAccess::Free,
             reveal: scene_reveal(opening.reveal()),
             corner: scene_corner(opening),
+            shape: (opening.shape() != OpeningShape::Rectangle)
+                .then(|| opening.shape().value().to_string()),
+            arch_rise: matches!(
+                opening.shape(),
+                OpeningShape::SegmentalArch | OpeningShape::RoundArch
+            )
+            .then(|| opening.arch_rise()),
         })
     }
 }

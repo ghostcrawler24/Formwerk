@@ -4,7 +4,8 @@
 //! [`OpeningPlacement`]; the two kinds differ only in the field of the height above the floor
 //! of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds share stand in
 //! `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal and its check in
-//! `reveal.rs` (#343), the Window and Door Types with their values in `types.rs` (#344).
+//! `reveal.rs` (#343), the Window and Door Types with their values in `types.rs` (#344), the
+//! shape of a window, arched or round, with its checks in `shape.rs` (#439).
 
 pub(crate) mod corner;
 pub(in crate::component) mod fields;
@@ -12,6 +13,7 @@ pub(crate) mod height;
 mod protrusion;
 mod quantities;
 pub(crate) mod reveal;
+pub(crate) mod shape;
 mod slab_below;
 pub(crate) mod standard_types;
 pub(crate) mod typed;

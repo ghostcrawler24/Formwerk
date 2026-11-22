@@ -3,9 +3,12 @@
 //!
 //! - `roughWidth`, `roughHeight`, `roughArea`: das Rohbaumaß, das Loch in der Wand; beim
 //!   Eckfenster (#440) beider Schenkel, die Breite als Summe entlang der Achsen. Glas- und
-//!   Laibungsflächen zählen ebenso beide Schenkel, die Laibung je nur am fernen Ende.
+//!   Laibungsflächen zählen ebenso beide Schenkel, die Laibung je nur am fernen Ende. Die
+//!   Fläche beim Bogen- und Rundfenster die echte unter dem Bogen bzw. im Kreis (#439), ebenso
+//!   `openingArea`.
 //! - `frameWidth`, `frameHeight`: das Rahmenmaß, das Rohbaumaß abzüglich der Einbaufuge ringsum.
-//! - `glassArea`: bei einem Fenster die Summe seiner Felder (Glas ohne Flügelrahmen), bei einer
+//! - `glassArea`: bei einem Fenster die Summe seiner Felder (Glas ohne Flügelrahmen), soweit sie
+//!   unter dem Bogen bzw. im Kreis liegen (#439), bei einer
 //!   Tür die der Glasausschnitte aller Blätter bzw. der Blätter bei Ganzglas; leeres Fenster und
 //!   glattes Blatt 0.
 //! - `frameShare`: der Rest der Rohbaufläche ohne Glas, `1 - glassArea / roughArea`; 0 für ein
@@ -22,6 +25,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use super::shape::OpeningShape;
 use super::typed::{DoorParts, LeafKind, OpeningParameters, opening_parameters_of};
 use crate::ProjectSnapshot;
 use crate::component::shape::round_quantity;
@@ -57,7 +61,8 @@ pub(super) fn add_typed(
         .collect();
     let sides = if legs.len() > 1 { 1.0 } else { 2.0 };
     let rough_width: f64 = legs.iter().map(|leg| leg.width()).sum();
-    let rough_area = rough_width * opening.height();
+    // The true area under an arch or of a circle (#439).
+    let rough_area: f64 = legs.iter().map(|leg| leg.outline().area()).sum();
     let glass: f64 = legs.iter().map(|leg| glass_area(leg)).sum();
     let [frame_width, frame_height] = opening.frame_size();
     let has_frame = opening
@@ -71,6 +76,7 @@ pub(super) fn add_typed(
     put("roughWidth", rough_width);
     put("roughHeight", opening.height());
     put("roughArea", rough_area);
+    put("openingArea", rough_area);
     put("frameWidth", frame_width);
     put("frameHeight", frame_height);
     put("glassArea", glass);
@@ -94,14 +100,22 @@ pub(super) fn add_typed(
 /// The glass of the opening: the fields of a window, the cutouts or the leaves of a door.
 fn glass_area(opening: &OpeningParameters) -> f64 {
     if let Some(window) = opening.window() {
+        // Each field as far as it lies under the arch or in the circle (#439); a rectangle,
+        // also a leg of a corner window (#440) whose frame runs up to the corner, whole.
+        let outline = opening
+            .glass_outline()
+            .filter(|_| opening.shape() != OpeningShape::Rectangle);
         return window.division().map_or(0.0, |division| {
             division
                 .fields()
                 .iter()
                 .flatten()
                 .map(|field| {
-                    let [[left, right], [bottom, top]] = field.glass();
-                    (right - left) * (top - bottom)
+                    let [across, up] = field.glass();
+                    match outline {
+                        Some(outline) => outline.area_within(across, up),
+                        None => (across[1] - across[0]) * (up[1] - up[0]),
+                    }
                 })
                 .sum()
         });

@@ -159,6 +159,16 @@ pub struct SceneOpening {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub corner: Option<SceneCorner>,
+    /// The shape of an arched or round window (#439): `segmentalArch`, `roundArch` or
+    /// `round`. Left out (`None`) for a rectangle; `top` is the crown of its arch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub shape: Option<String>,
+    /// How far the arch of an arched window rises above its springline (metres): `archRise`
+    /// of a segmental arch, half the width of a round arch. Left out for any other shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub arch_rise: Option<f64>,
 }
 
 /// The corner of a corner window of the scene (#440), for its tool and its settings: the

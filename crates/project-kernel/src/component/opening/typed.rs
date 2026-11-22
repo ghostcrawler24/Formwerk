@@ -5,8 +5,9 @@
 //! follows them. Since #333 they hold the installation of the opening in the depth of its
 //! wall and the parts of a window, frame, glazing and sills, which the geometry builds its
 //! body from ([`WindowParts`]); since #341 the division of a window by mullions and transoms
-//! with its fields ([`WindowDivision`]); since #440 the corner of a corner window with its
-//! second leg in the partner wall ([`OpeningCorner`], `corner.rs`).
+//! with its fields ([`WindowDivision`]); since #439 the shape of a window and its outline in
+//! the wall (`shape.rs`); since #440 the corner of a corner window with its second leg in the
+//! partner wall ([`OpeningCorner`], `corner.rs`).
 
 use serde_json::Value;
 
@@ -17,6 +18,7 @@ use super::fields::{installation_gap, installation_position};
 use super::height::bottom_above_floor;
 use super::protrusion::protrudes;
 use super::reveal::OpeningReveal;
+use super::shape::{OpeningShape, ShapeOutline, arch_rise};
 use super::slab_below::slab_below_derivation_input;
 use super::types::{resolved, type_derivation_input};
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
@@ -211,6 +213,18 @@ fn parameters_in_wall(
         )?,
     };
     let gap = installation_gap(json);
+    // Only a window has a shape (#439).
+    let shape = match kind {
+        OpeningKind::Window => OpeningShape::of(json),
+        OpeningKind::Door => OpeningShape::Rectangle,
+    };
+    let arch_rise = arch_rise(json, shape, width, height);
+    let outline = ShapeOutline::new(
+        shape,
+        arch_rise,
+        [0.0, width],
+        [bottom, round_coordinate(bottom + height)],
+    );
     let materials = window
         .as_ref()
         .map(WindowParts::materials)
@@ -248,6 +262,9 @@ fn parameters_in_wall(
         ),
         reveal: OpeningReveal::of(json),
         corner: None,
+        shape,
+        arch_rise,
+        outline,
     })
 }
 
@@ -327,6 +344,9 @@ pub struct OpeningParameters {
     metadata: DerivedOutputMetadata,
     reveal: OpeningReveal,
     corner: Option<OpeningCorner>,
+    shape: OpeningShape,
+    arch_rise: f64,
+    outline: ShapeOutline,
 }
 
 impl OpeningParameters {
@@ -457,6 +477,41 @@ impl OpeningParameters {
 
     pub(super) fn set_corner(&mut self, corner: OpeningCorner) {
         self.corner = Some(corner);
+    }
+
+    /// The shape of a window (`parameters.shape`, #439); a door is a rectangle.
+    pub fn shape(&self) -> OpeningShape {
+        self.shape
+    }
+
+    /// How far the arch of an arched window rises above its springline (metres, #439):
+    /// `archRise` of a segmental arch, half the width of a round arch; 0 for a rectangle, half
+    /// the height for a circle.
+    pub fn arch_rise(&self) -> f64 {
+        self.arch_rise
+    }
+
+    /// The outline of the rough opening in its wall (#439): along the chord from the end
+    /// nearer the start of the axis, from 0 to the width, up from the floor of the wall, from
+    /// the bottom of the opening to its top, the crown of an arch.
+    pub fn outline(&self) -> ShapeOutline {
+        self.outline
+    }
+
+    /// The outline of the glass of a window inside its frame (#439), in the frame size like
+    /// the fields of its division: across from the left of the frame seen from outside, up
+    /// from its bottom; the frame size itself for an empty window. `None` for a door.
+    pub fn glass_outline(&self) -> Option<ShapeOutline> {
+        let window = self.window.as_ref()?;
+        let gap = self.installation_gap;
+        let frame = self
+            .outline
+            .inset([gap; 4])
+            .moved(-gap, -(self.bottom + gap));
+        Some(match window.frame() {
+            Some(widths) => frame.inset(widths.widths()),
+            None => frame,
+        })
     }
 }
 

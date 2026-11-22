@@ -19,6 +19,7 @@ use super::super::opening::fields::{
     installation_fields, installation_gap, reveal_fields, rough_opening_fields, type_field,
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
+use super::super::opening::shape::shape_fields;
 use super::super::opening::types::TYPE_REF;
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
@@ -262,6 +263,8 @@ fn fields() -> Vec<WindowField> {
             frame_size(json).map(|[_, height]| number(height))
         }),
     ]);
+    // The shape (#439): rectangle, arches or round, with the rise of a segmental arch.
+    fields.extend(shape_fields().into_iter().map(WindowField::new));
     fields.extend([
         // The height: reference and anchor, the sill height (anchor at the bottom) and the
         // head height (anchor at the top), see `opening/height.rs`.
@@ -1259,15 +1262,18 @@ fn text(text: &str) -> ParameterValue {
 /// What the record `json` of a window holds outside the bounds of its fields, as the end of a
 /// message after the window, e.g. `frame.width must be greater than zero`: each number that
 /// stands in the record at the path of a field with bounds, in the order of the fields (the
-/// rough opening has its own messages), then each width of the frame of a standard window
-/// that is not less than half the frame size across it, the widths of the left and the right
-/// side against the frame width, those of the top and the bottom against its height.
+/// rough opening and the rise of an arch have their own messages), then each width of the
+/// frame of a standard window that is not less than half the frame size across it, the widths
+/// of the left and the right side against the frame width, those of the top and the bottom
+/// against its height.
 pub(in crate::component) fn bound_errors(json: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     for field in fields() {
         let definition = &field.field.definition;
         if !field.in_record
-            || ["width", "height"].contains(&definition.key.as_str())
+            // The rough opening and the rise of the arch (#439, `opening/shape.rs`) have
+            // their own messages.
+            || ["width", "height", "archRise"].contains(&definition.key.as_str())
             || (definition.min.is_none() && definition.max.is_none())
         {
             continue;

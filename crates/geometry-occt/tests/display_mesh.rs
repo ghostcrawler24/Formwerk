@@ -12,15 +12,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
-    Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody,
+    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, Placement, Plane,
+    Profile, Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody,
     contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
-    DerivedProjectOutputs, ProjectSnapshot, WallSide, derive_opening_parameters,
-    derive_project_outputs, derive_wall_parameters, load_project,
+    DerivedProjectOutputs, OpeningShape, ProjectSnapshot, ShapeOutline, WallSide,
+    derive_opening_parameters, derive_project_outputs, derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
 
@@ -947,6 +947,7 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
             top: 2.1,
             exterior_side: Some(WallSide::Left),
             reveal: Reveal::default(),
+            outline: None,
         }],
         ..second_wall("wall-window")
     };
@@ -989,6 +990,7 @@ fn a_window_that_reaches_beyond_its_wall_cuts_only_the_part_in_the_wall() {
             top: 3.2,
             exterior_side: Some(WallSide::Left),
             reveal: Reveal::default(),
+            outline: None,
         }],
         ..second_wall("wall-window")
     };
@@ -1009,6 +1011,117 @@ fn a_window_that_reaches_beyond_its_wall_cuts_only_the_part_in_the_wall() {
     );
 }
 
+#[test]
+fn an_arched_and_a_round_window_cut_holes_of_their_outline_out_of_every_layer() {
+    // #439: the wall of 0.1 + 0.14 m with a window 1.2 m wide from 0.9 to 2.1 m above its
+    // axis, with a segmental arch rising 0.3 m (radius 0.75 m) or round.
+    let pi = std::f64::consts::PI;
+    for (shape, rise, area, reveals) in [
+        (
+            OpeningShape::SegmentalArch,
+            0.3,
+            // 1.2 × 0.9 m and the segment: r² acos((r − h) / r) − (r − h) · c.
+            1.2 * 0.9 + 0.5625 * 0.6f64.acos() - 0.45 * 0.6,
+            vec!["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"],
+        ),
+        (
+            OpeningShape::Round,
+            0.6,
+            pi * 0.36,
+            vec!["reveal-bottom", "reveal-top"],
+        ),
+    ] {
+        let wall = WallBody {
+            layer_thicknesses: vec![0.1, 0.14],
+            layer_materials: vec![None, None],
+            layer_priorities: vec![0, 0],
+            layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+            openings: vec![WallOpening {
+                outline: Some(ShapeOutline::new(shape, rise, [0.0, 1.2], [0.9, 2.1])),
+                ..window_with(WallSide::Left, Reveal::default())
+            }],
+            ..second_wall("wall-window")
+        };
+
+        let layers = layer_volumes(&wall);
+
+        assert_eq!(layers.len(), 2, "one mesh per layer");
+        for ((mesh, volume), thickness) in layers.iter().zip([0.1, 0.14]) {
+            let expected = (4.0 * 2.8 - area) * thickness;
+            assert!(
+                (volume - expected).abs() <= 1e-3 * expected,
+                "{shape:?}: volume {volume} should be the layer's without the hole, {expected}"
+            );
+            let names = group_names(mesh);
+            for reveal in &reveals {
+                assert!(names.contains(reveal), "{shape:?}: {reveal} in {names:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_arched_and_a_round_window_are_closed_meshes_whose_frame_and_glass_follow_the_outline() {
+    // #439: windows 1.2 m wide with a gap of 1 cm, a frame 7 cm wide and deep, glass 2.4 cm
+    // thick. A round arch 1.4 m high springs 0.8 m above its bottom: the frame lies between
+    // the half circles of 0.59 and 0.52 m above 0.79 and 0.72 m of straight sides, its
+    // glass fills it. Divided by a mullion 8 cm wide in its middle, the mullion runs up to
+    // the arch and the glass of the two fields ends there. A round window 1.2 m high has a
+    // frame between the circles of 0.59 and 0.52 m.
+    let pi = std::f64::consts::PI;
+    let quarter = |t: f64, r: f64| (t * (r * r - t * t).sqrt() + r * r * (t / r).asin()) / 2.0;
+    let arch_outer = 1.18 * 0.79 + pi * 0.59 * 0.59 / 2.0;
+    let arch_inner = 1.04 * 0.72 + pi * 0.52 * 0.52 / 2.0;
+    // The mullion from 0.07 m up to the arch round 0.79 m in the frame size.
+    let mullion = 0.08 * 0.72 + quarter(0.04, 0.52) - quarter(-0.04, 0.52);
+    let round_outer = pi * 0.59 * 0.59;
+    let round_inner = pi * 0.52 * 0.52;
+    for (name, parameters, names, expected) in [
+        (
+            "round arch",
+            r#""shape":"roundArch""#,
+            vec!["frame", "glass"],
+            (arch_outer - arch_inner) * 0.07 + arch_inner * 0.024,
+        ),
+        (
+            "divided round arch",
+            r#""shape":"roundArch","division":{"mullions":[{"position":0.59,"width":0.08}]}"#,
+            vec!["frame", "mullion", "glass"],
+            (arch_outer - arch_inner + mullion) * 0.07 + (arch_inner - mullion) * 0.024,
+        ),
+        (
+            "round",
+            r#""shape":"round","opening":{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.2}"#,
+            vec!["frame", "glass"],
+            (round_outer - round_inner) * 0.07 + round_inner * 0.024,
+        ),
+    ] {
+        let fixture = ProjectFixture::new();
+        fixture.write(
+            "objects/wall-001/window-001.json",
+            format!(
+                r#"{{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.4}},"sillHeight":0.8,"exteriorSide":"left",{parameters}}}}}"#
+            ),
+        );
+        let snapshot = load_project(fixture.path()).unwrap();
+        let body = WindowBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+        let mesh = body
+            .display_mesh(&OpenCascadeEngine)
+            .unwrap_or_else(|error| panic!("{name} should become a display mesh: {error}"))
+            .expect("the window has parts");
+
+        assert_valid_buffers(&mesh);
+        assert_closed_and_outward(&mesh);
+        assert_eq!(group_names(&mesh), names, "{name}");
+        let volume = signed_volume(&mesh);
+        assert!(
+            (volume - expected).abs() <= 1e-3 * expected,
+            "{name}: volume {volume} should be that of the parts, {expected}"
+        );
+    }
+}
+
 /// The window of 1.2 × 1.2 m from 0.9 m above the axis of [`second_wall`], round 2 m along
 /// it, outside on `side`, with the reveal `reveal` (#343).
 fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {
@@ -1019,6 +1132,7 @@ fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {
         top: 2.1,
         exterior_side: Some(side),
         reveal,
+        outline: None,
     }
 }
 
@@ -1305,6 +1419,7 @@ fn a_door_cuts_its_rough_opening_from_the_bottom_of_every_layer() {
             top: 2.1,
             exterior_side: None,
             reveal: Reveal::default(),
+            outline: None,
         }],
         ..second_wall("wall-door")
     };
@@ -1981,6 +2096,61 @@ fn invalid_operand_of_a_boolean_is_reported_before_open_cascade() {
         assert_eq!(
             OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
             Err(invalid(SolidDefect::NotClosed))
+        );
+    }
+}
+
+#[test]
+fn placed_solid_with_skewed_axes_or_an_arch_too_flat_is_reported_before_open_cascade() {
+    // An arched profile upright in a wall along x (#439): 1 m wide, springing at 1 m.
+    let arch = |rise: f64| Profile {
+        z: 0.0,
+        start: [0.0, 0.0],
+        segments: vec![
+            Segment::Line { end: [1.0, 0.0] },
+            Segment::Line { end: [1.0, 1.0] },
+            Segment::Arc {
+                through: [0.5, 1.0 + rise],
+                end: [0.0, 1.0],
+            },
+            Segment::Line { end: [0.0, 0.0] },
+        ],
+    };
+    let placed = |profile: Profile, y_axis: [f64; 3]| Solid::Placed {
+        solid: Box::new(extrusion(profile)),
+        placement: Placement {
+            origin: [0.0, 0.12, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis,
+        },
+    };
+
+    assert!(
+        OpenCascadeEngine
+            .tessellate(&placed(arch(0.5), [0.0, 0.0, 1.0]), "window-arch")
+            .is_ok()
+    );
+    for (name, solid, defect) in [
+        (
+            "skewed",
+            placed(arch(0.5), [0.6, 0.0, 0.8]),
+            SolidDefect::Skewed,
+        ),
+        (
+            "not unit",
+            placed(arch(0.5), [0.0, 0.0, 2.0]),
+            SolidDefect::Skewed,
+        ),
+        (
+            "flat arch",
+            placed(arch(1e-7), [0.0, 0.0, 1.0]),
+            SolidDefect::Degenerate,
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(defect)),
+            "{name}"
         );
     }
 }

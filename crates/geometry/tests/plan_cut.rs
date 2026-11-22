@@ -4,7 +4,7 @@
 //! one above it nothing.
 
 use geometry::{CUT_PLANE_HEIGHT, CutArea, GeometryError, PlanCut, Reveal, WallBody, WallOpening};
-use project_kernel::WallSide;
+use project_kernel::{OpeningShape, ShapeOutline, WallSide};
 
 /// A wall along x from 0 to 4 on z = 0.5, 2.8 high, its axis its left face (the layers lie
 /// below y = 0): plaster 0.25, concrete 0.5, plaster 0.125.
@@ -142,6 +142,7 @@ fn window(bottom: f64, top: f64) -> WallOpening {
         top,
         exterior_side: None,
         reveal: Default::default(),
+        outline: None,
     }
 }
 
@@ -346,4 +347,50 @@ fn a_window_above_or_below_the_plane_leaves_the_cut_of_the_wall_as_it_is() {
             "{opening:?}"
         );
     }
+}
+
+#[test]
+fn a_round_or_arched_window_cuts_a_notch_as_wide_as_its_outline_at_the_plane() {
+    // #439: the window from 0.9 to 2.1 above the axis, 1.2 m wide, round or with a
+    // segmental arch rising 0.3 m from 1.8 m.
+    let shaped = |shape: OpeningShape, rise: f64| WallBody {
+        openings: vec![WallOpening {
+            outline: Some(ShapeOutline::new(shape, rise, [0.0, 1.2], [0.9, 2.1])),
+            ..window(0.9, 2.1)
+        }],
+        ..wall()
+    };
+    let notched = |from: f64, to: f64| {
+        let mut areas = Vec::new();
+        for (layer, material, right, left) in [
+            (0, "material-plaster", -0.25, 0.0),
+            (1, "material-concrete", -0.75, -0.25),
+            (2, "material-plaster", -0.875, -0.75),
+        ] {
+            areas.push(area(
+                &[layer],
+                Some(material),
+                piece(0.0, from, right, left),
+            ));
+            areas.push(area(&[layer], Some(material), piece(to, 4.0, right, left)));
+        }
+        areas
+    };
+
+    // The circle of 0.6 m round 1.5 m, 0.4 m below its centre: half the chord √0.2.
+    let half = 0.2f64.sqrt();
+    assert_areas_near(
+        shaped(OpeningShape::Round, 0.6).plan_cut(0.5 + 1.1),
+        notched(2.0 - half, 2.0 + half),
+    );
+    // The arch of 0.75 m radius round 1.35 m, 0.6 m above its centre: half the chord 0.45.
+    assert_areas_near(
+        shaped(OpeningShape::SegmentalArch, 0.3).plan_cut(0.5 + 1.95),
+        notched(1.55, 2.45),
+    );
+    // Below the springline the arched window is as wide as its rectangle.
+    assert_areas_near(
+        shaped(OpeningShape::SegmentalArch, 0.3).plan_cut(0.5 + 1.1),
+        notched(1.4, 2.6),
+    );
 }

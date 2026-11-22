@@ -4880,7 +4880,17 @@ reveal?: SceneReveal | null;
  * out (`None`) for any other window and a door, and for a corner window without its L
  * corner (a Validation Error).
  */
-corner?: SceneCorner | null }
+corner?: SceneCorner | null; 
+/**
+ * The shape of an arched or round window (#439): `segmentalArch`, `roundArch` or
+ * `round`. Left out (`None`) for a rectangle; `top` is the crown of its arch.
+ */
+shape?: string | null; 
+/**
+ * How far the arch of an arched window rises above its springline (metres): `archRise`
+ * of a segmental arch, half the width of a round arch. Left out for any other shape.
+ */
+archRise?: number | null }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */

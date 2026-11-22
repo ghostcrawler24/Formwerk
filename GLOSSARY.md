@@ -115,6 +115,10 @@ _Avoid_: Face, Mesh-Fläche
 3D Object, das einen Raum beschreibt: Name, Nummer, Kategorie und Flächen.
 _Avoid_: Space, Room-Objekt
 
+**Arch (Stichbogen, Rundbogen)**:
+Oberer Abschluss eines Fensters als Kreisbogen über seinem Bogenansatz: der Stichbogen (`segmentalArch`) mit eigener Stichhöhe (`archRise`), höchstens der halben Breite, der Rundbogen (`roundArch`) als Halbkreis mit der halben Breite als Stich. Die Höhe des Fensters misst bis zum Scheitel. Daneben das Rundfenster (`round`), ein Kreis so breit wie hoch.
+_Avoid_: Segmentbogen, Bogenhöhe (für die Stichhöhe)
+
 **Opening (Öffnung)**:
 Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
 _Avoid_: Hole, Aussparung

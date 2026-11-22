@@ -6,8 +6,8 @@
 use std::f64::consts::TAU;
 
 /// A solid as a tree of operations. Each face an extrusion makes carries a name, and so
-/// does the cut face of a trim; the faces of a union, difference or trim keep the names of
-/// the faces they lie on.
+/// does the cut face of a trim; the faces of a union, difference, trim or placed solid keep the
+/// names of the faces they lie on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Solid {
     /// A closed horizontal [`Profile`] swept along `vector` (metres): straight up for an
@@ -32,6 +32,65 @@ pub enum Solid {
         plane: Plane,
         name: String,
     },
+    /// `solid` built in the coordinates of `placement` and placed with it (#439): what lies at
+    /// x, y, z in them lies at the origin plus x times the x axis, y times the y axis and z
+    /// times the z axis. So a profile upright in a wall, such as the arch of a window, is a
+    /// horizontal profile of an extrusion in them. Its faces keep their names.
+    Placed {
+        solid: Box<Solid>,
+        placement: Placement,
+    },
+}
+
+/// Where the coordinates of a [`Solid::Placed`] lie in project coordinates (metres): an origin
+/// and two axes, unit vectors at right angles; the z axis is their cross product, so the
+/// coordinates are right-handed like the project's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placement {
+    pub origin: [f64; 3],
+    pub x_axis: [f64; 3],
+    pub y_axis: [f64; 3],
+}
+
+impl Placement {
+    /// The z axis: the cross product of the x axis and the y axis.
+    pub fn z_axis(&self) -> [f64; 3] {
+        let ([ax, ay, az], [bx, by, bz]) = (self.x_axis, self.y_axis);
+        [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]
+    }
+
+    /// The direction `vector` in the placed coordinates in project coordinates.
+    pub fn vector(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let z_axis = self.z_axis();
+        [0, 1, 2].map(|axis| x * self.x_axis[axis] + y * self.y_axis[axis] + z * z_axis[axis])
+    }
+
+    /// The point `point` in the placed coordinates in project coordinates.
+    pub fn point(&self, point: [f64; 3]) -> [f64; 3] {
+        let offset = self.vector(point);
+        [0, 1, 2].map(|axis| self.origin[axis] + offset[axis])
+    }
+
+    /// The direction `vector` in project coordinates in the placed coordinates.
+    pub fn local_vector(&self, vector: [f64; 3]) -> [f64; 3] {
+        let dot = |axis: [f64; 3]| vector[0] * axis[0] + vector[1] * axis[1] + vector[2] * axis[2];
+        [dot(self.x_axis), dot(self.y_axis), dot(self.z_axis())]
+    }
+
+    /// The point `point` in project coordinates in the placed coordinates.
+    pub fn local_point(&self, point: [f64; 3]) -> [f64; 3] {
+        self.local_vector([0, 1, 2].map(|axis| point[axis] - self.origin[axis]))
+    }
+
+    /// The placement `inner`, given in these placed coordinates, in project coordinates: of a
+    /// placed solid inside a placed solid.
+    pub fn then(&self, inner: &Placement) -> Placement {
+        Placement {
+            origin: self.point(inner.origin),
+            x_axis: self.vector(inner.x_axis),
+            y_axis: self.vector(inner.y_axis),
+        }
+    }
 }
 
 /// A plane through `point` with the normal `normal` in project coordinates (metres). The
@@ -107,6 +166,7 @@ impl Solid {
                     names.push(name);
                 }
             }
+            Self::Placed { solid, .. } => solid.collect_face_names(names),
         }
     }
 }

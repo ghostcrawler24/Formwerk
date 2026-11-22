@@ -192,12 +192,12 @@ impl GeometryEngine for FakeEngine {
 }
 
 /// The extrusion `solid` starts with: itself, or the first one of the first solid of a union
-/// or difference, or of the trimmed solid.
+/// or difference, or of the trimmed or placed solid.
 fn first_extrusion(solid: &Solid) -> &Solid {
     match solid {
         Solid::Extrude { .. } => solid,
         Solid::Union(first, _) | Solid::Difference(first, _) => first_extrusion(first),
-        Solid::Trim { solid, .. } => first_extrusion(solid),
+        Solid::Trim { solid, .. } | Solid::Placed { solid, .. } => first_extrusion(solid),
     }
 }
 

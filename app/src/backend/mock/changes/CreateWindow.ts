@@ -22,6 +22,7 @@ import {
 } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
 import { sceneReveal } from "../Reveal";
+import { sceneShape } from "../WindowShape";
 import { openingCentre, openingHost, openingParameterError } from "./CreateOpening";
 
 /**
@@ -85,6 +86,7 @@ export function createWindow(window: NewWindow): MockChange {
       locked: false,
       aiAccess: "free",
       ...(reveal === undefined ? {} : { reveal }),
+      ...sceneShape(resolved),
     };
     const missingType = typeRefError(
       state.attributes,

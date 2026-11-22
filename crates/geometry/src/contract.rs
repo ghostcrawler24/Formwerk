@@ -5,8 +5,8 @@
 //!
 //! The contract tessellates a few [`Solid`]s, one per operation and kind of profile:
 //! extrusions upwards and oblique, a profile with arcs, a profile running clockwise, a
-//! union, a difference and two trims (a box cut by a slope across its top and by a plane
-//! cutting off a corner). It checks every display mesh: it carries the given entity ID,
+//! union, a difference, two trims (a box cut by a slope across its top and by a plane
+//! cutting off a corner) and a placed extrusion (an arched profile upright in a wall, #439). It checks every display mesh: it carries the given entity ID,
 //! every index points at a vertex, every normal has unit length, and its bounding box and
 //! enclosed volume are the solid's. Its triangles are grouped by the names of the faces
 //! they lie on: exactly one group per name in the order of [`Solid::face_names`], every
@@ -15,7 +15,7 @@
 //! keeps and the name of its cut face, whose normals are the plane's. The expected values
 //! are worked out by hand for each solid, those of plane faces from their corners.
 
-use crate::{DisplayMesh, FaceNames, GeometryEngine, Plane, Profile, Segment, Solid};
+use crate::{DisplayMesh, FaceNames, GeometryEngine, Placement, Plane, Profile, Segment, Solid};
 
 /// Allowed deviation of the `f32` vertices from a bounding box with plane faces only
 /// (metres).
@@ -431,6 +431,58 @@ fn contract_solids() -> Vec<ContractSolid> {
         ),
     ];
 
+    // A round-arched window 1 m wide, its springline 1 m high, upright in a wall 0.24 m
+    // thick along x: a profile in the placed x (along x) and y (up), extruded along the
+    // placed z, which points to -y, from y = 0.24 to 0.
+    let (arch_radius, depth) = (0.5, 0.24);
+    let arch = Solid::Placed {
+        solid: Box::new(Solid::Extrude {
+            profile: Profile {
+                z: 0.0,
+                start: [0.0, 0.0],
+                segments: vec![
+                    Segment::Line { end: [1.0, 0.0] },
+                    Segment::Line { end: [1.0, 1.0] },
+                    Segment::Arc {
+                        through: [0.5, 1.5],
+                        end: [0.0, 1.0],
+                    },
+                    Segment::Line { end: [0.0, 0.0] },
+                ],
+            },
+            vector: [0.0, 0.0, depth],
+            names: names(&["sill", "jamb-end", "arch", "jamb-start"], "back", "front"),
+        }),
+        placement: Placement {
+            origin: [0.0, depth, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, 0.0, 1.0],
+        },
+    };
+    let half_disc = pi * arch_radius * arch_radius / 2.0;
+    let arch_face = 1.0 + half_disc;
+    // The half disc has its centroid 4r / 3π above the springline.
+    let arch_face_centroid = (0.5 + half_disc * (1.0 + 4.0 * arch_radius / (3.0 * pi))) / arch_face;
+    let arch_curved = |name: &str, area: f64, centroid: [f64; 3]| ExpectedGroup {
+        name: name.to_string(),
+        area,
+        centroid,
+        area_tolerance: CHORD_TOLERANCE * pi * arch_radius * 2.0 * (1.0 + depth),
+        normal: None,
+    };
+    let arch_groups = vec![
+        ExpectedGroup::plane("sill", depth, [0.5, depth / 2.0, 0.0]),
+        ExpectedGroup::plane("jamb-end", depth, [1.0, depth / 2.0, 0.5]),
+        arch_curved(
+            "arch",
+            pi * arch_radius * depth,
+            [0.5, depth / 2.0, 1.0 + 2.0 * arch_radius / pi],
+        ),
+        ExpectedGroup::plane("jamb-start", depth, [0.0, depth / 2.0, 0.5]),
+        arch_curved("back", arch_face, [0.5, depth, arch_face_centroid]),
+        arch_curved("front", arch_face, [0.5, 0.0, arch_face_centroid]),
+    ];
+
     vec![
         ContractSolid::plane(
             "extrude-upwards",
@@ -499,6 +551,16 @@ fn contract_solids() -> Vec<ContractSolid> {
             4.0 * 2.0 * 3.0 - 1.0 / 6.0,
             chamfer_groups,
         ),
+        ContractSolid {
+            entity_id: "placed-arch",
+            solid: arch,
+            min: [0.0, 0.0, 0.0],
+            max: [1.0, depth, 1.0 + arch_radius],
+            coordinate_tolerance: CHORD_TOLERANCE + COORDINATE_TOLERANCE,
+            volume: arch_face * depth,
+            volume_tolerance: CHORD_TOLERANCE * pi * arch_radius * depth,
+            groups: arch_groups,
+        },
     ]
 }
 

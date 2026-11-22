@@ -107,6 +107,7 @@ pub use component::description::{
 pub use component::opening::Protrusion;
 pub use component::opening::corner::OpeningCorner;
 pub use component::opening::reveal::OpeningReveal;
+pub use component::opening::shape::{OpeningShape, OutlineKind, ShapeOutline};
 pub use component::opening::typed::{
     DivisionBar, DivisionField, DoorFrame, DoorFrameKind, DoorKind, DoorLeaf, DoorParts,
     FieldHinge, FieldOperation, LeafCutout, LeafKind, LeafPanels, OpeningKind, OpeningParameters,

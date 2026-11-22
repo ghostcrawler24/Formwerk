@@ -32,6 +32,7 @@ import {
 import { typeKeys, typeKindOf, typeRefError, typeValues, TYPE_REF } from "./OpeningTypes";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 import { revealErrors, revealValues, sceneReveal } from "./Reveal";
+import { sceneShape } from "./WindowShape";
 import { referenceAboveFloor } from "./SlabBelow";
 import {
   doorBoundErrors,
@@ -385,6 +386,8 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       );
       const opening: SceneOpening = { ...found.opening };
       delete opening.reveal;
+      delete opening.shape;
+      delete opening.archRise;
       const reveal = sceneReveal(next);
       moved.set(id, {
         ...opening,
@@ -393,7 +396,7 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
         top: roundCoordinate(bottom + Number(next.height)),
         ...(isDoor
           ? { hingeSide: side(next.hingeSide), swingSide: side(next.swingSide) }
-          : { exteriorSide: side(next.exteriorSide) }),
+          : { exteriorSide: side(next.exteriorSide), ...sceneShape(next) }),
         ...(reveal === undefined ? {} : { reveal }),
       });
     }

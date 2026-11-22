@@ -24,6 +24,7 @@ import { MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 import { MOCK_REVEAL_PARAMETERS } from "./Reveal";
+import { MOCK_SHAPE_PARAMETERS, shapeErrors, shapeValues } from "./WindowShape";
 
 /** The code of the error „Öffnung berührt ihre Wand nicht“, as the kernel gives it. */
 export const SUBBLOCK_DETACHED = "subblockDetached";
@@ -145,6 +146,7 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("installationGap", "Einbaufuge", "dimensions", "length", fromZero),
     parameter("frameWidth", "Rahmenmaß Breite", "dimensions", "length", { readOnly: true }),
     parameter("frameHeight", "Rahmenmaß Höhe", "dimensions", "length", { readOnly: true }),
+    ...MOCK_SHAPE_PARAMETERS,
     parameter("heightReference", "Bezug der Höhe", "height", "choice", {
       options: [
         { value: "wallBase", label: "Wandunterkante" },
@@ -269,6 +271,8 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
   width: 1,
   height: 1.25,
   installationGap: 0.01,
+  shape: null,
+  archRise: null,
   heightReference: null,
   heightAnchor: null,
   sillHeight: 0.9,
@@ -316,6 +320,7 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
 export function windowValues(values: MockWindowParameters): MockWindowParameters {
   const read: MockWindowParameters = {
     ...values,
+    ...shapeValues(values),
     heightReference: values.heightReference ?? "wallBase",
     heightAnchor: values.heightAnchor ?? "bottom",
   };
@@ -575,9 +580,10 @@ function boundsText({ min, max }: ParameterDefinition): string {
 
 /**
  * The kernel's Validation Errors of the window `opening` with the values `values` (#333): each
- * value outside the bounds of its field (not the rough opening, which has its own), then each
- * width of the frame of a standard window that is not less than half the frame size across it,
- * then what its division holds that does not fit the frame (#341).
+ * value outside the bounds of its field (not the rough opening and the rise of an arch, which
+ * have their own), then each width of the frame of a standard window that is not less than
+ * half the frame size across it, then what its division holds that does not fit the frame
+ * (#341), then what its shape does not allow (#439, with their codes).
  */
 export function windowBoundErrors(
   opening: SceneOpening,
@@ -596,7 +602,8 @@ export function windowBoundErrors(
     const value = values[parameter.key];
     if (
       !inRecord(parameter.key) ||
-      ["width", "height"].includes(parameter.key) ||
+      // The rise of an arch has its own messages (#439).
+      ["width", "height", "archRise"].includes(parameter.key) ||
       parameter.readOnly === true ||
       (parameter.min === null && parameter.max === null) ||
       typeof value !== "number"
@@ -634,12 +641,17 @@ export function windowBoundErrors(
     }
   }
   messages.push(...divisionErrors(values));
-  return messages.map((message) => ({
-    severity: "error",
-    entityId: opening.entityId,
-    recordPath: openingRecordPath(opening),
-    message: `window opening ${opening.entityId} ${message}`,
-  }));
+  return [
+    ...messages.map(
+      (message): ProjectDiagnostic => ({
+        severity: "error",
+        entityId: opening.entityId,
+        recordPath: openingRecordPath(opening),
+        message: `window opening ${opening.entityId} ${message}`,
+      }),
+    ),
+    ...shapeErrors(opening, values, openingRecordPath(opening)),
+  ];
 }
 
 /** The openings of `scene`; none where it has none. */

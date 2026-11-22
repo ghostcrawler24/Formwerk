@@ -35,6 +35,7 @@ import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
+import { atPlane } from "./WindowShape";
 import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
@@ -257,7 +258,8 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
  * the walls; each of its cut-outs is one more line (#307), and its slope arrows (#314) and
  * slope dividers (#315) are lines of it after all the outlines. A window or door the cut
- * plane passes through cuts its wall apart (#332), also one hidden, among `holes` (by default
+ * plane passes through cuts its wall apart (#332), an arched or round one as wide as its
+ * outline at the plane (#439), also one hidden, among `holes` (by default
  * the openings of `scene`); after the slabs each opening of `scene` is the area of
  * its hole across its wall (see {@link openingOutline}), an outline without a line, which a
  * click hits. The cut plane lies 1.10 m above the Storey, so above the floor of a wall less
@@ -281,10 +283,13 @@ export function withMockPlan(
       .flatMap((mesh) =>
         cutByOpenings(
           convexHull(mesh.positions),
-          holes.filter(({ hostId, bottom, top }) => {
-            const plane = MOCK_CUT_PLANE - floorOf(hostId);
-            return hostId === mesh.entityId && bottom <= plane && plane < top;
-          }),
+          holes
+            .filter(({ hostId, bottom, top }) => {
+              const plane = MOCK_CUT_PLANE - floorOf(hostId);
+              return hostId === mesh.entityId && bottom <= plane && plane < top;
+            })
+            // An arched or round window as narrow as it is at the plane (#439).
+            .map((opening) => atPlane(opening, MOCK_CUT_PLANE - floorOf(opening.hostId))),
           scene.walls.find(({ entityId }) => entityId === mesh.entityId),
         ).map((points) => ({
           entityId: mesh.entityId,

@@ -149,6 +149,8 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `installationGap` (Einbaufuge), im Record `parameters.installationGap`: Länge in m; Grenzen: ≥ 0
 - `frameWidth` (Rahmenmaß Breite), kein Feld des Records (folgt aus anderen Feldern): Länge in m
 - `frameHeight` (Rahmenmaß Höhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `shape` (Form), im Record `parameters.shape`: eins von `rectangle` (Rechteck), `segmentalArch` (Stichbogen), `roundArch` (Rundbogen), `round` (Rund)
+- `archRise` (Stichhöhe), im Record `parameters.archRise`: Länge in m; Grenzen: > 0; nur mit shape = segmentalArch
 - `heightReference` (Bezug der Höhe), im Record `parameters.heightReference`: eins von `wallBase` (Wandunterkante), `storey` (Geschoss), `projectZero` (Projektnull), `slabTop` (Oberkante der Decke)
 - `heightAnchor` (Anker der Höhe), im Record `parameters.heightAnchor`: eins von `bottom` (Unterkante fest), `top` (Oberkante fest)
 - `sillHeight` (Brüstungshöhe), im Record `parameters.sillHeight`: Länge in m; nur mit heightAnchor ≠ top
@@ -214,6 +216,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.
 - Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.
 - Die Teilung (division, nur beim Fenster standard) teilt den Rahmen mit Pfosten (division.mullions, Lage der Mitte von links von außen gesehen) und Kämpfern (division.transoms, Lage der Mitte von unten), je mit Breite größer als 0, im Rahmenmaß gemessen und ganz in der lichten Rahmenöffnung; jedes Feld dazwischen ist breiter als 0. Die Felder (division.fields) sind ein Raster: die Reihen zwischen den Kämpfern von unten, in jeder ein Feld je Platz zwischen den Pfosten von links, je mit Öffnungsart (operation fixed, turn, tiltTurn, tilt) und Anschlag (hinge left oder right); ohne Raster ist jedes Feld fest.
+- Die Form (shape) ist rectangle (Standard, ohne Angabe ein Rechteck), segmentalArch (Stichbogen, Stichhöhe archRise größer als 0 und höchstens die halbe Breite), roundArch (Rundbogen, Stich die halbe Breite) oder round (Kreis, so breit wie hoch). Die Höhe misst bis zum Scheitel; Herausragen, Berühren und Überschneidung prüfen das umschreibende Rechteck. Der Bogen ist höchstens so hoch wie das Fenster und steigt beim Fenster mit Rahmen höher als Einbaufuge und Ansichtsbreite oben; sonst Fehler (Code shapeInvalid), ebenso ein Kämpfer über dem Bogenansatz (Pfosten enden am Bogen). Ein Rundfenster hat keine Teilung (Fehler, Code shapeWithoutDivision). Bogen und Kreis nur mit gerader Laibung oder Anschlag (Fehler, Code revealNotForShape). shape und archRise sind Werte des Fenstertyps.
 - Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.
 - Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.
 - Ein Eckfenster (parameters.corner, Gruppe Eckfenster, eigene Werte des Fensters und nicht des Typs) läuft über die L-Ecke am Ende corner.end (start oder end) seiner Wandachse in die Partnerwand, die nicht gespeichert, sondern aus der Verknüpfung berechnet wird. Beide Schenkel messen entlang ihrer Achse ab dem Schnittpunkt der Achsen: der eigene (opening.width) endet dort, der zweite (corner.legWidth) beginnt dort. Höhe, Brüstung, Rahmen, Verglasung, Fensterbänke, Laibung, Außenseite und Typ gelten für beide; corner.post ist ein Eckpfosten mit width oder null für die Ganzglasecke, corner.division die Teilung des zweiten Schenkels. Fehler: cornerWithoutConnection (keine L-Verknüpfung mit genau einer geraden Wand an diesem Ende, oder ein T), cornerWindowNotAtCorner (der eigene Schenkel endet nicht am Schnittpunkt), openingsOverlap auch mit den Öffnungen der Partnerwand; nur ein Fenster standard in Rechteckform. Ein Schenkel darf herausragen, das Fenster als Ganzes muss berühren.
@@ -503,6 +506,8 @@ Die Einträge stehen in `cad/window-types.json`, unter `entries`, mit IDs wie `w
 
 - `code` (Kürzel): Text
 - `name` (Name): Text
+- `shape` (Form): eins von `rectangle` (Rechteck), `segmentalArch` (Stichbogen), `roundArch` (Rundbogen), `round` (Rund); darf leer sein
+- `archRise` (Stichhöhe): Länge in m; darf leer sein; Grenzen: > 0; nur mit shape = segmentalArch
 - `windowKind` (Art): eins von `standard` (Fenster), `empty` (Leeres Fenster); darf leer sein
 - `frame.sides` (Ansichtsbreiten): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); darf leer sein; nur mit windowKind = standard
 - `frame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = coupled
@@ -4278,6 +4283,10 @@ _Avoid_: Face, Mesh-Fläche
 **Zone**:
 3D Object, das einen Raum beschreibt: Name, Nummer, Kategorie und Flächen.
 _Avoid_: Space, Room-Objekt
+
+**Arch (Stichbogen, Rundbogen)**:
+Oberer Abschluss eines Fensters als Kreisbogen über seinem Bogenansatz: der Stichbogen (`segmentalArch`) mit eigener Stichhöhe (`archRise`), höchstens der halben Breite, der Rundbogen (`roundArch`) als Halbkreis mit der halben Breite als Stich. Die Höhe des Fensters misst bis zum Scheitel. Daneben das Rundfenster (`round`), ein Kreis so breit wie hoch.
+_Avoid_: Segmentbogen, Bogenhöhe (für die Stichhöhe)
 
 **Opening (Öffnung)**:
 Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).

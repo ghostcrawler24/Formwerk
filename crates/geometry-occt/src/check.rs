@@ -3,7 +3,9 @@
 //! vector not upwards, degenerate segments, open profile, profile touching itself, names
 //! not one per segment. A union or difference is as valid as its operands. A trim fails
 //! with the first defect of the solid it trims, then of its plane: coordinates out of
-//! range, normal without length, nothing of the solid behind the plane.
+//! range, normal without length, nothing of the solid behind the plane. A placed solid fails
+//! with the first defect of its placement, coordinates out of range or axes that are no unit
+//! vectors at right angles, then of the solid it places.
 //!
 //! Self-intersection is exact for lines and arcs: two segments that do not meet at a
 //! corner must stay [`OpenCascadeEngine::MIN_DIMENSION`] apart, and two that meet at a
@@ -11,7 +13,7 @@
 
 use std::f64::consts::TAU;
 
-use geometry::{Plane, Profile, Segment, Solid, SolidDefect, circle_through};
+use geometry::{Placement, Plane, Profile, Segment, Solid, SolidDefect, circle_through};
 use glam::{DVec2, DVec3};
 
 use crate::OpenCascadeEngine;
@@ -43,7 +45,33 @@ pub(crate) fn check_solid(solid: &Solid) -> Result<(), SolidDefect> {
             check_solid(solid)?;
             check_trim(solid, plane)
         }
+        Solid::Placed { solid, placement } => {
+            check_placement(placement)?;
+            check_solid(solid)
+        }
     }
+}
+
+/// Largest deviation of the length of an axis of a placement from 1, and of the cosine of
+/// the angle between its axes from 0.
+const AXIS_TOLERANCE: f64 = 1e-9;
+
+fn check_placement(placement: &Placement) -> Result<(), SolidDefect> {
+    let in_range = |value: f64| value.is_finite() && value.abs() <= MAX;
+    let coordinates = placement
+        .origin
+        .into_iter()
+        .chain(placement.x_axis)
+        .chain(placement.y_axis);
+    if !coordinates.into_iter().all(in_range) {
+        return Err(SolidDefect::OutOfRange);
+    }
+    let [x_axis, y_axis] = [placement.x_axis, placement.y_axis].map(DVec3::from);
+    let unit = |axis: DVec3| (axis.length() - 1.0).abs() <= AXIS_TOLERANCE;
+    if !unit(x_axis) || !unit(y_axis) || x_axis.dot(y_axis).abs() > AXIS_TOLERANCE {
+        return Err(SolidDefect::Skewed);
+    }
+    Ok(())
 }
 
 fn check_trim(solid: &Solid, plane: &Plane) -> Result<(), SolidDefect> {
@@ -63,8 +91,8 @@ fn check_trim(solid: &Solid, plane: &Plane) -> Result<(), SolidDefect> {
 }
 
 /// How far the solid reaches in `direction` (a unit vector): the largest dot product of
-/// one of its points with it, or an upper bound of it. Exact for extrusions and unions; a
-/// difference counts as its first solid and a trim as the solid it trims. Expects a solid
+/// one of its points with it, or an upper bound of it. Exact for extrusions, unions and placed
+/// solids; a difference counts as its first solid and a trim as the solid it trims. Expects a solid
 /// that passed [`check_solid`].
 pub(crate) fn reach(solid: &Solid, direction: DVec3) -> f64 {
     match solid {
@@ -85,6 +113,10 @@ pub(crate) fn reach(solid: &Solid, direction: DVec3) -> f64 {
         Solid::Union(first, second) => reach(first, direction).max(reach(second, direction)),
         Solid::Difference(kept, _) => reach(kept, direction),
         Solid::Trim { solid, .. } => reach(solid, direction),
+        Solid::Placed { solid, placement } => {
+            let local = DVec3::from(placement.local_vector(direction.to_array()));
+            reach(solid, local) + DVec3::from(placement.origin).dot(direction)
+        }
     }
 }
 

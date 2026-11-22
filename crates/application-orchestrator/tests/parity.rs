@@ -1367,6 +1367,109 @@ fn fenster_teilung() {
     );
 }
 
+/// A window in `wall` with its centre `distance` along it, 1.0 m wide, 1.25 m high,
+/// `sill` above the floor of the wall, the exterior on the left, with `parameters` in place of
+/// these or after them.
+fn window_at(
+    wall: &str,
+    distance: f64,
+    sill: f64,
+    parameters: serde_json::Value,
+) -> serde_json::Value {
+    let mut window = window(wall, distance, "center", "left");
+    let list = window["parameters"].as_array_mut().unwrap();
+    let given = parameters.as_array().unwrap().iter().cloned();
+    for setting in std::iter::once(json!({ "key": "sillHeight", "value": sill })).chain(given) {
+        match list.iter_mut().find(|other| other["key"] == setting["key"]) {
+            Some(other) => *other = setting,
+            None => list.push(setting),
+        }
+    }
+    window
+}
+
+#[test]
+fn bogenfenster() {
+    check_parity(
+        "bogenfenster",
+        "Bogenfenster (#439): ein Stichbogenfenster (Stichhöhe 0,3 m) und ein Rundbogenfenster          0,2 m über dem Boden, dessen Bogen die Schnittebene trifft (schmalere Kerbe im          Grundriss); eine Stichhöhe über der halben Breite, ein Kämpfer über dem Bogenansatz und          eine schräge Laibung (blockiert), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_at(
+                    "wall-001",
+                    1.5,
+                    0.9,
+                    json!([
+                        { "key": "shape", "value": "segmentalArch" },
+                        { "key": "archRise", "value": 0.3 }
+                    ])
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([window_at(
+                    "wall-001",
+                    4.0,
+                    0.2,
+                    json!([{ "key": "shape", "value": "roundArch" }])
+                )]),
+            ),
+            change_window("window-001", json!([{ "key": "archRise", "value": 0.6 }])),
+            change_window(
+                "window-002",
+                json!([
+                    { "key": "division", "value": true },
+                    bars("division.transoms", &[[0.9, 0.06]])
+                ]),
+            ),
+            change_window(
+                "window-002",
+                json!([{ "key": "interiorAngle", "value": 10.0 }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn rundfenster() {
+    check_parity(
+        "rundfenster",
+        "Rundfenster (#439): ein Rundfenster 1,0 × 1,0 m, 0,4 m über dem Boden, das die          Schnittebene unter seiner Mitte trifft (schmalere Kerbe im Grundriss); nicht so breit          wie hoch, mit Teilung und als Stichbogen mit zu kleiner Stichhöhe (blockiert), dann          ein Rechteck, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window_at(
+                    "wall-001",
+                    2.0,
+                    0.4,
+                    json!([
+                        { "key": "shape", "value": "round" },
+                        { "key": "height", "value": 1.0 }
+                    ])
+                )]),
+            ),
+            change_window("window-001", json!([{ "key": "height", "value": 1.25 }])),
+            change_window("window-001", json!([{ "key": "division", "value": true }])),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "shape", "value": "segmentalArch" },
+                    { "key": "archRise", "value": 0.04 }
+                ]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "shape", "value": "rectangle" }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn fenster_oberlicht() {
     check_parity(

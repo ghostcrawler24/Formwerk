@@ -431,7 +431,12 @@ impl WallBody {
             .collect();
         if !cut.is_empty() {
             let mut notches = std::mem::take(&mut footprint.notches);
-            notches.extend(corner::opening_notches(self, &footprint.body, &cut));
+            notches.extend(corner::opening_notches(
+                self,
+                &footprint.body,
+                &cut,
+                cut_z - bottom,
+            ));
             footprint.notches = corner::merged_notches(notches);
         }
         Ok(Section::Cut(Box::new(footprint)))

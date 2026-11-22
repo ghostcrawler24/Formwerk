@@ -85,6 +85,8 @@ test("the settings of a window have the groups Rahmen, Verglasung and Fensterban
     "Aufbau",
     "Lage",
     "Maße",
+    // The shape (#439).
+    "Form",
     "Höhe",
     "Rahmen",
     "Teilung",
@@ -136,6 +138,8 @@ test("an empty window has neither frame nor glazing in its settings, but its sil
     "Aufbau",
     "Lage",
     "Maße",
+    // The shape (#439).
+    "Form",
     "Höhe",
     "Rahmen",
     "Fensterbank",
