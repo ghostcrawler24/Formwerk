@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 5 -->
+<!-- Version der Agent-Doku: 6 -->
 
 # Formwerk-Projekt für Agents
 
@@ -227,6 +227,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.
 - Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.
 - Ein Eckfenster (parameters.corner, Gruppe Eckfenster, eigene Werte des Fensters und nicht des Typs) läuft über die L-Ecke am Ende corner.end (start oder end) seiner Wandachse in die Partnerwand, die nicht gespeichert, sondern aus der Verknüpfung berechnet wird. Beide Schenkel messen entlang ihrer Achse ab dem Schnittpunkt der Achsen: der eigene (opening.width) endet dort, der zweite (corner.legWidth) beginnt dort. Höhe, Brüstung, Rahmen, Verglasung, Fensterbänke, Laibung, Außenseite und Typ gelten für beide; corner.post ist ein Eckpfosten mit width oder null für die Ganzglasecke, corner.division die Teilung des zweiten Schenkels. Fehler: cornerWithoutConnection (keine L-Verknüpfung mit genau einer geraden Wand an diesem Ende, oder ein T), cornerWindowNotAtCorner (der eigene Schenkel endet nicht am Schnittpunkt), openingsOverlap auch mit den Öffnungen der Partnerwand; nur ein Fenster standard in Rechteckform. Ein Schenkel darf herausragen, das Fenster als Ganzes muss berühren.
+- Die Übersicht nennt beim Fenster shape, wenn es kein Rechteck ist (wie sie mit dem Typ gilt), und beim Eckfenster cornerPartner, die ID der Partnerwand (fehlt ohne L-Ecke), und cornerLegWidth, die Breite des zweiten Schenkels.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `door` (Tür)
@@ -302,7 +303,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.
 - Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
-- Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, hingeSide, die Drehrichtung nach DIN (handing) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.
+- Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.
 
 ## Bauteilart `genericObject`
 

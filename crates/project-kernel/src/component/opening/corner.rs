@@ -438,7 +438,6 @@ pub(super) fn parts_json(json: &Value, at: usize, post: Option<f64>) -> Value {
 
 /// The other wall of the corner of the corner window `json`; `None` for a window without
 /// corner or without an L corner at the end it names. For the tool (#441) and the AI (#445).
-#[allow(dead_code)]
 pub(crate) fn corner_partner(snapshot: &ProjectSnapshot, json: &Value) -> Option<String> {
     Corner::of(snapshot, json).map(|corner| corner.partner_id)
 }

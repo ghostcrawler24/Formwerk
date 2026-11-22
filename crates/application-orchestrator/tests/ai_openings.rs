@@ -17,6 +17,11 @@
 //! and doors; the overview names a door with its wall, place, swing and DIN handing;
 //! `read_component` names the values of the type and those overridden; a window created with
 //! a type takes every value of the type.
+//!
+//! KI kennt die neuen Formen (#445), on `ai-example-projects/raum`: in Approval the AI creates
+//! a corner window at the south-east corner, a round-arched window, a pocket door and a door
+//! with a panelled leaf, through `createWindow` and `createDoor`; the overview names their key
+//! values and `describe_type` their fields, rules and terms.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -956,4 +961,207 @@ fn describe_type_names_the_new_commands_the_door_and_the_types_with_fields_rules
         change_parameters.contains("`baseStorey`"),
         "{change_parameters}"
     );
+}
+
+/// „Änderung vorschlagen“ of „Tür anlegen“: a door 1.0 m wide and 2.1 m high, its centre
+/// `distance` metres along the wall `host_ref`, its hinge (for a sliding door the direction it
+/// runs to) and its swing on the right, outside in a room counter-clockwise, with the further
+/// `parameters`; as JSON for the script.
+fn propose_door(host_ref: &str, distance: f64, parameters: &[(&str, Value)]) -> String {
+    let mut settings = vec![
+        json!({ "key": "width", "value": 1.0 }),
+        json!({ "key": "height", "value": 2.1 }),
+    ];
+    settings.extend(
+        parameters
+            .iter()
+            .map(|(key, value)| json!({ "key": key, "value": value })),
+    );
+    json!({
+        "name": "propose_change",
+        "arguments": { "change": {
+            "type": "createDoor",
+            "hostRef": host_ref,
+            "distance": distance,
+            "anchor": "center",
+            "hingeSide": "right",
+            "swingSide": "right",
+            "parameters": settings,
+        } }
+    })
+    .to_string()
+}
+
+#[test]
+fn the_ai_creates_the_new_shapes_in_approval_and_the_overview_names_their_key_values() {
+    let user_data = UserDataFolder::new();
+    let shapes = [
+        // At the end of the south wall, its leg of 1 m ending at the corner with the east wall.
+        propose_window(
+            "wall-001",
+            7.5,
+            &[
+                ("width", json!(1.0)),
+                ("corner", json!(true)),
+                ("corner.legWidth", json!(1.2)),
+            ],
+        ),
+        propose_window(
+            "wall-002",
+            3.5,
+            &[
+                ("width", json!(1.0)),
+                ("height", json!(1.5)),
+                ("shape", json!("roundArch")),
+            ],
+        ),
+        propose_door(
+            "wall-003",
+            4.0,
+            &[
+                ("doorKind", json!("sliding")),
+                ("slidingKind", json!("pocket")),
+            ],
+        ),
+        propose_door("wall-004", 3.0, &[("leaf.kind", json!("panelled"))]),
+    ];
+    let script = format!(
+        r#"[ {{ "toolCalls": [{}] }}, {{ "text": "Vorschlag fertig." }},
+            {{ "toolCalls": [{{ "name": "read_component", "arguments": {{ "id": "door-001" }} }}] }},
+            {{ "text": "Gelesen." }} ]"#,
+        shapes.join(", ")
+    );
+    let provider = scripted(&script);
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    let end = run(
+        &orchestrator,
+        &order(
+            "Setz ein Eckfenster, ein Rundbogenfenster, eine Taschentür und eine Kassettentür",
+            AiMode::Approval,
+        ),
+    );
+    let set = open_set(&orchestrator).expect("an open AI Change Set");
+    assert_eq!(
+        set.entries
+            .iter()
+            .map(|entry| entry.title.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Fenster anlegen",
+            "Fenster anlegen",
+            "Tür anlegen",
+            "Tür anlegen"
+        ],
+        "{:?}",
+        end.lines
+    );
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1, 2, 3, 4], AiDecision::Accept)
+        .unwrap();
+    assert_eq!(
+        accepted.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        accepted.message
+    );
+    run(&orchestrator, &order("Was steht im Haus?", AiMode::Ask));
+
+    let request = &provider.requests()[2];
+    let corner = key_values_in_overview(request, "wall-001", "window-001");
+    assert_eq!(corner["cornerPartner"], "wall-002", "{corner}");
+    assert_eq!(corner["cornerLegWidth"], 1.2, "{corner}");
+    let arched = key_values_in_overview(request, "wall-002", "window-002");
+    assert_eq!(arched["shape"], "roundArch", "{arched}");
+    assert!(arched.get("cornerPartner").is_none(), "{arched}");
+    let pocket = key_values_in_overview(request, "wall-003", "door-001");
+    assert_eq!(pocket["doorKind"], "sliding", "{pocket}");
+    assert_eq!(pocket["slidingKind"], "pocket", "{pocket}");
+    assert_eq!(pocket["slideTo"], "right", "{pocket}");
+    // A sliding door has neither hinge nor DIN handing.
+    assert!(pocket.get("hingeSide").is_none(), "{pocket}");
+    assert!(pocket.get("handing").is_none(), "{pocket}");
+    let panelled = key_values_in_overview(request, "wall-004", "door-002");
+    assert_eq!(panelled["leafKind"], "panelled", "{panelled}");
+    // Hinge and swing on the same side: DIN rechts.
+    assert_eq!(panelled["handing"], "dinRight", "{panelled}");
+    assert!(panelled.get("slideTo").is_none(), "{panelled}");
+    // `read_component` names the fields of the shape.
+    let door: Value = serde_json::from_str(&tool_results(&provider.requests()[3])).unwrap();
+    assert_eq!(door["parameters"]["slidingKind"], "pocket", "{door}");
+    assert_eq!(door["parameters"]["slideTo"], "right", "{door}");
+}
+
+#[test]
+fn describe_type_names_the_fields_rules_and_terms_of_the_new_shapes() {
+    let terms = [
+        ("Eckfenster", "**Corner Window (Eckfenster)**"),
+        ("Arch", "**Arch (Stichbogen, Rundbogen)**"),
+        ("Schiebetür", "**Sliding Door (Schiebetür)**"),
+        ("Wandtasche", "**Wall Pocket (Wandtasche)**"),
+        ("Kassettentürblatt", "**Panelled Leaf (Kassettentürblatt)**"),
+    ];
+    let mut names = vec!["window", "door", "createWindow", "createDoor"];
+    names.extend(terms.iter().map(|(name, _)| *name));
+    let results = describe(&names);
+    let [window, door, create_window, create_door] = &results[..4] else {
+        panic!("four results: {results:?}");
+    };
+
+    for field in [
+        "shape",
+        "archRise",
+        "corner",
+        "corner.end",
+        "corner.legWidth",
+    ] {
+        assert!(window.contains(&format!("`{field}`")), "{field}:\n{window}");
+    }
+    for code in [
+        "shapeInvalid",
+        "cornerWithoutConnection",
+        "cornerWindowNotAtCorner",
+    ] {
+        assert!(window.contains(code), "{code}:\n{window}");
+    }
+    for key_value in ["cornerPartner", "cornerLegWidth"] {
+        assert!(window.contains(key_value), "{key_value}:\n{window}");
+    }
+    for field in [
+        "slidingKind",
+        "slideTo",
+        "overlap",
+        "leaf.panels.rows",
+        "leaf.panels.stileWidth",
+    ] {
+        assert!(door.contains(&format!("`{field}`")), "{field}:\n{door}");
+    }
+    for code in [
+        "slideBeyondWall",
+        "pocketOverlap",
+        "wallTooThinForPocket",
+        "panelsDoNotFit",
+    ] {
+        assert!(door.contains(code), "{code}:\n{door}");
+    }
+    let (_, overview_rule) = door
+        .split_once("Die Übersicht nennt bei der Tür")
+        .expect("the rule of the overview");
+    for key_value in ["slideTo", "slidingKind", "leafKind"] {
+        assert!(
+            overview_rule.contains(key_value),
+            "{key_value} in the rule of the overview:\n{door}"
+        );
+    }
+    for word in ["corner", "roundArch"] {
+        assert!(create_window.contains(word), "{word}:\n{create_window}");
+    }
+    for word in ["sliding", "slideTo", "panelled"] {
+        assert!(create_door.contains(word), "{word}:\n{create_door}");
+    }
+    for ((name, heading), text) in terms.iter().zip(&results[4..]) {
+        assert!(text.starts_with(heading), "{name}:\n{text}");
+    }
 }

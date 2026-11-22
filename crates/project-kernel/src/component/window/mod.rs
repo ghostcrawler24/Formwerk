@@ -9,10 +9,11 @@ pub(crate) mod fields;
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::ComponentModule;
-use super::opening::{self, typed, types};
+use super::opening::{self, corner, typed, types};
+use super::shape::round_length;
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
@@ -48,6 +49,7 @@ impl ComponentModule for Window {
             "Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.",
             "Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.",
             "Ein Eckfenster (parameters.corner, Gruppe Eckfenster, eigene Werte des Fensters und nicht des Typs) läuft über die L-Ecke am Ende corner.end (start oder end) seiner Wandachse in die Partnerwand, die nicht gespeichert, sondern aus der Verknüpfung berechnet wird. Beide Schenkel messen entlang ihrer Achse ab dem Schnittpunkt der Achsen: der eigene (opening.width) endet dort, der zweite (corner.legWidth) beginnt dort. Höhe, Brüstung, Rahmen, Verglasung, Fensterbänke, Laibung, Außenseite und Typ gelten für beide; corner.post ist ein Eckpfosten mit width oder null für die Ganzglasecke, corner.division die Teilung des zweiten Schenkels. Fehler: cornerWithoutConnection (keine L-Verknüpfung mit genau einer geraden Wand an diesem Ende, oder ein T), cornerWindowNotAtCorner (der eigene Schenkel endet nicht am Schnittpunkt), openingsOverlap auch mit den Öffnungen der Partnerwand; nur ein Fenster standard in Rechteckform. Ein Schenkel darf herausragen, das Fenster als Ganzes muss berühren.",
+            "Die Übersicht nennt beim Fenster shape, wenn es kein Rechteck ist (wie sie mit dem Typ gilt), und beim Eckfenster cornerPartner, die ID der Partnerwand (fehlt ohne L-Ecke), und cornerLegWidth, die Breite des zweiten Schenkels.",
             "Das Fenster liegt auf einem Layer des Projekts (layerRef).",
         ]
     }
@@ -106,12 +108,21 @@ impl ComponentModule for Window {
     }
 
     /// The Kennwerte of an opening and `exteriorDirection`, the direction of its exterior
-    /// side (#433).
+    /// side (#433); of a corner window `cornerPartner`, the ID of its partner wall if it has
+    /// its L corner, and `cornerLegWidth`, the width of its second leg (#445).
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         let mut values = opening::key_values(snapshot, json);
         let side = typed::exterior_side(json);
         if let Some(direction) = opening::exterior_direction(snapshot, json, side) {
             values.push(("exteriorDirection", direction));
+        }
+        if let Some(ParameterValue::Switch(true)) = fields::value_of(fields::CORNER, json) {
+            if let Some(partner) = corner::corner_partner(snapshot, json) {
+                values.push(("cornerPartner", json!(partner)));
+            }
+            if let Some(ParameterValue::Number(width)) = fields::value_of("corner.legWidth", json) {
+                values.push(("cornerLegWidth", json!(round_length(width))));
+            }
         }
         values
     }

@@ -138,10 +138,13 @@ pub enum ProposedChange {
     /// (describe_type window), e.g. width, height, sillHeight, layerRef and typeRef, a Window
     /// Type of the project; a type the project lacks gives none, a Layer it lacks the first
     /// Layer. With `typeRef` every value of the type comes from the type, also one given
-    /// beside it; to override one, change it afterwards (changeObjectParameters). Blocked
-    /// when the host is no wall, a parameter is unknown, of the wrong kind or outside its
-    /// bounds, or the window overlaps another opening of the wall or breaks another rule of
-    /// the window.
+    /// beside it; to override one, change it afterwards (changeObjectParameters). The shapes
+    /// come by the same parameters: shape segmentalArch with archRise, roundArch or round for
+    /// an arched or round window; a corner window with corner true, corner.end (start or end
+    /// of the axis, at an L corner) and corner.legWidth, its own leg ending at the crossing of
+    /// the axes. Blocked when the host is no wall, a parameter is unknown, of the wrong kind
+    /// or outside its bounds, or the window overlaps another opening of the wall or breaks
+    /// another rule of the window.
     CreateWindow(NewWindow),
     /// „Decke anlegen“: a new slab on `baseStorey` with the outline `outline`. Parameters by
     /// the keys of the slab's parameter list (read_component shows them), e.g. thickness or
@@ -188,10 +191,12 @@ pub enum ProposedChange {
     /// the keys of the door's parameter list (describe_type door), e.g. width, height,
     /// doorKind, leaf.kind, layerRef and typeRef, a Door Type of the project, from which then
     /// every value of the type comes; a type the project lacks gives none, a Layer it lacks
-    /// the first Layer. Blocked when the host is no wall, a parameter is unknown, of the
-    /// wrong kind or outside its bounds, or the door does not touch the wall, overlaps
-    /// another opening of it or breaks another rule of the door; reaching beyond the wall is
-    /// allowed (ADR 0018).
+    /// the first Layer. A sliding door has doorKind sliding with slidingKind surface (in front
+    /// of the wall, on the side swingSide) or pocket (into the wall), and no hinge: its
+    /// `hingeSide` is the direction it slides to (slideTo). A leaf with panels has leaf.kind
+    /// panelled. Blocked when the host is no wall, a parameter is unknown, of the wrong kind
+    /// or outside its bounds, or the door does not touch the wall, overlaps another opening of
+    /// it or breaks another rule of the door; reaching beyond the wall is allowed (ADR 0018).
     CreateDoor(NewDoor),
     /// „Öffnung verschieben“: each window or door of `moves` gets a new centre along its
     /// wall, `centerDistance` metres from the start of the axis; nothing else changes.

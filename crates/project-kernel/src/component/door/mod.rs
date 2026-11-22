@@ -69,7 +69,7 @@ impl ComponentModule for Door {
             "Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.",
             "Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.",
             "Die Tür liegt auf einem Layer des Projekts (layerRef).",
-            "Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, hingeSide, die Drehrichtung nach DIN (handing) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.",
+            "Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.",
         ]
     }
 
@@ -129,7 +129,8 @@ impl ComponentModule for Door {
     /// The Kennwerte of an opening and those of the door (#434): `thresholdHeight`,
     /// `doorKind`, `swingSide` and `hingeSide` as they resolve with its type, `handing` of a
     /// door with hinges (single or double) and `exteriorDirection`, the direction of its
-    /// swing side.
+    /// swing side. A sliding door has `slidingKind` and `slideTo` instead of the hinge, and
+    /// every door `leafKind`, the kind of its leaf (#445).
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         let mut values = opening::key_values(snapshot, json);
         let resolved = types::resolved(snapshot, json);
@@ -146,12 +147,29 @@ impl ComponentModule for Door {
         }
         let swing_side = fields::side_of(fields::SWING_SIDE, &resolved);
         values.push(("swingSide", json!(swing_side)));
-        values.push((
-            "hingeSide",
-            json!(fields::side_of(fields::HINGE_SIDE, &resolved)),
-        ));
+        if kind.as_deref() == Some(fields::SLIDING) {
+            if let Some(ParameterValue::Text(sliding_kind)) =
+                fields::value_of(fields::SLIDING_KIND, &resolved)
+            {
+                values.push(("slidingKind", json!(sliding_kind)));
+            }
+            values.push((
+                "slideTo",
+                json!(fields::side_of(fields::SLIDE_TO, &resolved)),
+            ));
+        } else {
+            values.push((
+                "hingeSide",
+                json!(fields::side_of(fields::HINGE_SIDE, &resolved)),
+            ));
+        }
         if matches!(kind.as_deref(), Some("single" | "double")) {
             values.push(("handing", json!(fields::handing(&resolved))));
+        }
+        if let Some(ParameterValue::Text(leaf_kind)) =
+            fields::value_of(fields::LEAF_KIND, &resolved)
+        {
+            values.push(("leafKind", json!(leaf_kind)));
         }
         if let Some(side) = typed::WallSide::from_value(swing_side)
             && let Some(direction) = opening::exterior_direction(snapshot, json, side)

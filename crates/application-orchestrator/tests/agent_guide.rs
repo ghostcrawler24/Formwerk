@@ -309,3 +309,58 @@ fn the_version_of_the_golden_file_is_the_version_in_the_code() {
          raise it together with the content"
     );
 }
+
+/// The new shapes of windows and doors (#445) raised the version to 6; the guide the AI reads
+/// names it and the new terms, and stays the same when the project is opened a second time
+/// without a new version.
+#[test]
+fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_change_it() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    orchestrator.model_commit("Erster Stand", "").unwrap();
+    let read = r#"{ "toolCalls": [{ "name": "read_project_file", "arguments": { "path": "AGENTS.md" } }] }, { "text": "Gelesen." }"#;
+    let provider = Arc::new(ScriptedProvider::from_json(&format!("[{read}, {read}]")).unwrap());
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let orchestrator = Mutex::new(orchestrator);
+    let order = AiOrder {
+        text: "Lies die Agent-Doku.".to_string(),
+        mode: AiMode::Ask,
+        provider: None,
+        model: None,
+    };
+    let read_guide = |request: usize| match provider.requests()[request].messages.last() {
+        Some(AiMessage::ToolResults { results }) => results[0].content.clone(),
+        other => panic!("the last message should hold tool results, is {other:?}"),
+    };
+
+    let first = run_ai_order(&orchestrator, &order, &AiCancel::new());
+    {
+        let mut orchestrator = orchestrator.lock().unwrap();
+        orchestrator.close_project();
+        orchestrator.open_project(folder.path()).unwrap();
+    }
+    let second = run_ai_order(&orchestrator, &order, &AiCancel::new());
+
+    assert_eq!(first.status, AiOrderStatus::Answered, "{:?}", first.lines);
+    assert_eq!(second.status, AiOrderStatus::Answered, "{:?}", second.lines);
+    let guide = read_guide(1);
+    assert!(
+        guide.contains("<!-- Version der Agent-Doku: 6 -->"),
+        "{:?}",
+        guide.lines().take(3).collect::<Vec<_>>()
+    );
+    for term in [
+        "**Corner Window (Eckfenster)**",
+        "**Arch (Stichbogen, Rundbogen)**",
+        "**Sliding Door (Schiebetür)**",
+        "**Wall Pocket (Wandtasche)**",
+        "**Panelled Leaf (Kassettentürblatt)**",
+    ] {
+        assert!(guide.contains(term), "{term}");
+    }
+    assert_eq!(read_guide(3), guide, "the second opening changed the guide");
+}
