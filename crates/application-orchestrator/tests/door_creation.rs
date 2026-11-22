@@ -183,7 +183,7 @@ fn the_presets_of_the_door_start_with_the_standard_values_and_live_in_the_user_f
             set("height", number(2.1)),
             set("installationGap", number(0.01)),
             set("heightReference", text("slabTop")),
-            set("heightAnchor", None),
+            set("heightAnchor", text("bottom")),
             set("thresholdHeight", number(0.0)),
             set("headHeight", None),
             set("doorKind", text("single")),
@@ -217,11 +217,13 @@ fn the_presets_of_the_door_start_with_the_standard_values_and_live_in_the_user_f
             set("swingSymbol.angle", number(90.0)),
             set("swingSymbol.arc", text("solid")),
             set("swingSymbol.pen", None),
-            set("interiorAngle", None),
-            set("exteriorAngle", None),
-            set("headAngle", None),
-            set("sillAngle", None),
-            set("rebateDepth", None),
+            // The straight reveal a new door reads without one, so that the dialog has a value
+            // for every required field (#446).
+            set("interiorAngle", number(0.0)),
+            set("exteriorAngle", number(0.0)),
+            set("headAngle", number(0.0)),
+            set("sillAngle", number(0.0)),
+            set("rebateDepth", number(0.0)),
             set("wrapLayer", None),
             set("layerRef", text("layer-001")),
             // The Door Type (#344), none.

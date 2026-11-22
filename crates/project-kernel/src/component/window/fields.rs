@@ -157,7 +157,7 @@ pub(super) fn record_path(key: &str) -> Option<String> {
 /// The standard value of each parameter of the window in `snapshot`, in the order of its
 /// list: on the Layer „Wand“ of the project, else its first.
 pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
-    window_fields().initial_values(snapshot)
+    window_fields().preset_values(snapshot)
 }
 
 /// The value of the window parameter `key` in the record `json`, `None` for none and for a

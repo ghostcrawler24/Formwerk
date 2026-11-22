@@ -239,7 +239,13 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   installationGap: 0.01,
   // A new door measures its threshold from the top of the slab below it (#348).
   heightReference: "slabTop",
-  heightAnchor: null,
+  heightAnchor: "bottom",
+  // The straight reveal a new opening reads without one; the dialog needs a value (#446).
+  interiorAngle: 0,
+  exteriorAngle: 0,
+  headAngle: 0,
+  sillAngle: 0,
+  rebateDepth: 0,
   thresholdHeight: 0,
   headHeight: null,
   hingeSide: "left",
