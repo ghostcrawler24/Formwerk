@@ -3375,6 +3375,49 @@ fn tuer_oberkante_decke() {
     );
 }
 
+#[test]
+fn tuer_decke_darueber() {
+    let with_top = |points: &[[f64; 2]], top: f64| {
+        let mut slab = slab(points);
+        slab["parameters"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "key": "baseOffset", "value": top }));
+        slab
+    };
+    check_parity(
+        "tuer-decke-darueber",
+        "Decke unter der Tür (#448): zuerst je eine Decke über den beiden Wänden (Oberkante          3,00 m über Wänden von 2,80 m), dann eine Decke mit der Oberkante 0,10 m unter der          ersten Wand; die Tür in der ersten Wand steht auf der unteren Decke, die in der zweiten          ohne Decke darunter auf der Wandunterkante.",
+        &[
+            call(
+                "createSlab",
+                json!([with_top(
+                    &[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]],
+                    3.0
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([with_top(
+                    &[[5.5, 0.0], [9.5, 0.0], [9.5, 3.0], [5.5, 3.0]],
+                    3.0
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([with_top(
+                    &[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]],
+                    0.1
+                )]),
+            ),
+            call("createWall", json!([wall([0.5, 1.0], [3.5, 1.0])])),
+            call("createWall", json!([wall([6.0, 1.0], [9.0, 1.0])])),
+            call("createDoor", json!([door("wall-001", 1.5, "left", "left")])),
+            call("createDoor", json!([door("wall-002", 1.5, "left", "left")])),
+        ],
+    );
+}
+
 /// „Attribute ändern“ that creates the Window Type `name` with `settings` and no code.
 fn create_window_type(name: &str, settings: serde_json::Value) -> (String, serde_json::Value) {
     let mut list = vec![json!({ "key": "name", "value": name })];

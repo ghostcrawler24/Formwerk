@@ -193,6 +193,25 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       return { ...scene, outlines: scene.outlines.filter(({ entityId }) => !arcs.has(entityId)) };
     },
   },
+  {
+    name: "Decke über der Schnittebene",
+    why:
+      "Der Kern zeichnet eine Decke, die ganz über der Schnittebene des Grundrisses liegt, im " +
+      "Grundriss nicht; der Mock zeichnet jede Decke als Ansicht (Scene.ts). Der Fall " +
+      "tuer-decke-darueber (#448) braucht eine Decke über dem Raum; die Decken darunter " +
+      "vergleicht der Test.",
+    scene: (scene) => {
+      const above = new Set(
+        (scene.slabs ?? [])
+          .filter(({ top, thickness }) => top - thickness > CUT_PLANE)
+          .map(({ entityId }) => entityId),
+      );
+      return {
+        ...scene,
+        outlines: scene.outlines.filter(({ entityId }) => !above.has(entityId)),
+      };
+    },
+  },
   // Differences no Golden File plays (#302): named so that none is silent, without `scene`.
   {
     name: "Knick der Laibung im Grundriss",
@@ -245,7 +264,11 @@ interface SceneView {
   }[];
   outlines: { entityId: string }[];
   openings?: { hostId: string }[];
+  slabs?: { entityId: string; top: number; thickness: number }[];
 }
+
+/** The height of the cut plane of the plan above the Storey in core and mock (metres). */
+const CUT_PLANE = 1.1;
 
 /**
  * A difference of the mock to the core that the comparison leaves out of each scene; without

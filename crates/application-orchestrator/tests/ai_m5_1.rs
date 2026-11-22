@@ -267,3 +267,78 @@ fn the_ai_builds_slab_window_and_door_in_approval_and_the_overview_names_them_un
     assert_eq!(door["center"], json!([8.0, 4.0]), "{door}");
     assert_eq!(door["exteriorDirection"], json!([1.0, 0.0]), "{door}");
 }
+
+/// The run `lauf-1795369458` of the order `decke-fenster-tuer` (#448): the AI first lays a
+/// slab over the room, its top at 3.0 m above the walls of 2.8 m, then a door in the east
+/// wall. The door stands from the top of the slab below it (`slabTop`), and a slab over the
+/// room is none, so it stands on the foot of the wall and is valid without a repair.
+#[test]
+fn a_door_after_a_slab_over_the_room_stands_on_the_foot_of_the_wall_without_a_repair() {
+    let user_data = UserDataFolder::new();
+    let script = format!(
+        r#"[
+            {{ "toolCalls": [{}, {}] }},
+            {{ "text": "Vorschlag fertig." }}
+        ]"#,
+        propose(json!({
+            "type": "createSlab",
+            "baseStorey": "storey-ground",
+            "outline": [
+                { "point": [-0.12, -0.12], "bulge": 0 },
+                { "point": [8.12, -0.12], "bulge": 0 },
+                { "point": [8.12, 6.12], "bulge": 0 },
+                { "point": [-0.12, 6.12], "bulge": 0 }
+            ],
+            "parameters": [
+                { "key": "thickness", "value": 0.2 },
+                { "key": "baseOffset", "value": 3.0 }
+            ]
+        })),
+        propose(json!({
+            "type": "createDoor",
+            "hostRef": "wall-002",
+            "distance": 3.0,
+            "anchor": "center",
+            "hingeSide": "right",
+            "swingSide": "left",
+            "parameters": [
+                { "key": "width", "value": 1.0 },
+                { "key": "height", "value": 2.1 }
+            ],
+        })),
+    );
+    let provider = Arc::new(ScriptedProvider::from_json(&script).unwrap());
+    let (orchestrator, _project) = open_with(&user_data, provider.clone());
+
+    run(
+        &orchestrator,
+        &order(
+            "Leg eine Decke auf den Raum und setz eine Tür in die Ostwand",
+            AiMode::Approval,
+        ),
+    );
+
+    let report = tool_results(&provider.requests()[1]);
+    assert!(report.contains("Eintrag 1 gültig"), "{report}");
+    assert!(report.contains("Eintrag 2 gültig"), "{report}");
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1, 2], AiDecision::Accept)
+        .unwrap();
+    assert_eq!(
+        accepted.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        accepted.message
+    );
+    let door = accepted
+        .state
+        .scenes
+        .iter()
+        .flat_map(|scene| scene.openings.iter().flatten())
+        .find(|opening| opening.entity_id == "door-001")
+        .expect("the door in the scene");
+    assert_eq!(door.bottom, 0.0, "{door:?}");
+    assert!(door.protrudes.is_none(), "{door:?}");
+}
