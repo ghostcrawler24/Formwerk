@@ -190,11 +190,12 @@ pub enum ProposedChange {
     /// along the axis from its start, as with createWindow. `hingeSide` is the edge with the
     /// hinge, left the one nearer the start of the axis; `swingSide` the side of the wall the
     /// leaf opens to, left or right seen from the start of the axis to its end, in a closed
-    /// chain of walls counter-clockwise right to the outside. The door stands on the top of
-    /// the slab below it (heightReference slabTop, thresholdHeight 0) as with the tool; a
-    /// slab over the room, its top at or above the top of the wall, is none, and without one
-    /// the door stands on the foot of the wall. Parameters by
-    /// the keys of the door's parameter list (describe_type door), e.g. width, height,
+    /// chain of walls counter-clockwise right to the outside; the overview names it as
+    /// swingDirection and the outside of the wall as exteriorDirection. The door stands on
+    /// the top of the slab below it (heightReference slabTop, thresholdHeight 0) as with the
+    /// tool; a slab over the room, its top at or above the top of the wall, is none, and
+    /// without one the door stands on the foot of the wall. Parameters by the keys of the
+    /// door's parameter list (describe_type door), e.g. width, height,
     /// doorKind, leaf.kind, layerRef and typeRef, a Door Type of the project, from which then
     /// every value of the type comes; a type the project lacks gives none, a Layer it lacks
     /// the first Layer. A sliding door has doorKind sliding with slidingKind surface (in front

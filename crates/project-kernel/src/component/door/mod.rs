@@ -69,7 +69,7 @@ impl ComponentModule for Door {
             "Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.",
             "Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.",
             "Die Tür liegt auf einem Layer des Projekts (layerRef).",
-            "Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) und exteriorDirection: einen Einheitsvektor im Grundriss von der Wand zur Aufschlagseite (swingSide), bei der Bogenwand an der Mitte der Tür; bei der Schiebetür in die Wand (pocket) fehlen swingSide und exteriorDirection. Eine Tür, die nach innen aufgeht, zeigt also nach innen; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen auf.",
+            "Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) exteriorDirection und bei der Drehflügeltür swingDirection, beide Einheitsvektoren im Grundriss von der Wand weg, bei der Bogenwand an der Mitte der Tür. exteriorDirection ist wie beim Fenster die Außenseite der Wand: die Seite, die vom Bereich weg zeigt, den die Achsen der Wände des Geschosses umschließen; sie fehlt, wo beide Seiten oder keine in einem solchen Bereich liegen (Innenwand zwischen zwei Räumen, freistehende Wand). swingDirection zeigt zur Aufschlagseite (swingSide), in die das Blatt aufgeht; bei der Schiebetür fehlt sie, bei der Schiebetür in die Wand (pocket) auch swingSide. swingSide ist left oder right gesehen vom Anfang der Wandachse zum Ende, nicht von der Tür aus: Geht die Tür nach außen auf, ist swingDirection gleich exteriorDirection, geht sie nach innen auf, entgegengesetzt; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen und mit left nach innen auf.",
         ]
     }
 
@@ -128,10 +128,12 @@ impl ComponentModule for Door {
 
     /// The Kennwerte of an opening and those of the door (#434): `thresholdHeight`,
     /// `doorKind`, `swingSide` and `hingeSide` as they resolve with its type, `handing` of a
-    /// door with hinges (single or double) and `exteriorDirection`, the direction of its
-    /// swing side. A sliding door has `slidingKind` and `slideTo` instead of the hinge, and
-    /// every door `leafKind`, the kind of its leaf (#445). A door into the wall (`pocket`)
-    /// opens to neither side of it: no `swingSide`, no `exteriorDirection`.
+    /// door with hinges (single or double) and `swingDirection`, the direction of its swing
+    /// side (#449). A sliding door has `slidingKind` and `slideTo` instead of the hinge and no
+    /// `swingDirection`, and every door `leafKind`, the kind of its leaf (#445); a door into
+    /// the wall (`pocket`) opens to neither side of it: no `swingSide`. `exteriorDirection` is
+    /// the exterior side of its wall, as with a window, but found from the walls round it
+    /// (#449): a door has no exterior side of its own.
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         let mut values = opening::key_values(snapshot, json);
         let resolved = types::resolved(snapshot, json);
@@ -172,11 +174,16 @@ impl ComponentModule for Door {
         {
             values.push(("leafKind", json!(leaf_kind)));
         }
-        if !into_wall
+        if let Some(direction) = opening::wall_exterior_side(snapshot, json)
+            .and_then(|side| opening::exterior_direction(snapshot, json, side))
+        {
+            values.push(("exteriorDirection", direction));
+        }
+        if sliding_kind.is_none()
             && let Some(side) = typed::WallSide::from_value(swing_side)
             && let Some(direction) = opening::exterior_direction(snapshot, json, side)
         {
-            values.push(("exteriorDirection", direction));
+            values.push(("swingDirection", direction));
         }
         values
     }

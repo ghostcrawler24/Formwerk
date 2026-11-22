@@ -22,6 +22,9 @@
 //! a corner window at the south-east corner, a round-arched window, a pocket door and a door
 //! with a panelled leaf, through `createWindow` and `createDoor`; the overview names their key
 //! values and `describe_type` their fields, rules and terms.
+//!
+//! Außenseite und Aufschlag der Tür (#449): `exteriorDirection` of a door is the exterior side
+//! of its wall, as with a window, and `swingDirection` the side its leaf opens to.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -745,6 +748,41 @@ fn the_overview_names_a_door_with_its_wall_place_swing_hinge_and_din_handing() {
 }
 
 #[test]
+fn the_overview_names_the_exterior_of_the_wall_of_a_door_opening_inwards_and_its_swing_apart() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(r#"[{ "text": "Ok." }]"#);
+    let (orchestrator, _project) =
+        open_fixture_with(ROOM_WITH_OPENINGS, &user_data, provider.clone());
+    // The door in the east wall, from (8, 0) to (8, 6), now opens to the left: inwards.
+    let inwards = orchestrator
+        .lock()
+        .unwrap()
+        .change_object_parameters(
+            &["door-001".to_string()],
+            &[ParameterSetting {
+                key: "swingSide".to_string(),
+                value: Some(ParameterValue::Text("left".to_string())),
+            }],
+        )
+        .unwrap();
+    assert_eq!(
+        inwards.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        inwards.message
+    );
+
+    run(&orchestrator, &order("Wo ist außen?", AiMode::Ask));
+
+    let door = key_values_in_overview(&provider.requests()[0], "wall-002", "door-001");
+    assert_eq!(door["swingSide"], "left", "{door}");
+    // Outside of the room, as with a window in the east wall.
+    assert_eq!(door["exteriorDirection"], json!([1.0, 0.0]), "{door}");
+    // The leaf opens to the west, into the room.
+    assert_eq!(door["swingDirection"], json!([-1.0, 0.0]), "{door}");
+}
+
+#[test]
 fn proposals_that_edit_a_door_locked_for_the_ai_are_blocked() {
     let user_data = UserDataFolder::new();
     let provider = scripted(&proposing(&[
@@ -966,6 +1004,8 @@ fn describe_type_names_the_new_commands_the_door_and_the_types_with_fields_rules
     }
     assert!(door.contains("## Regeln"), "{door}");
     assert!(door.contains("exteriorDirection"), "{door}");
+    // The side the leaf opens to apart from the outside of the wall (#449).
+    assert!(door.contains("swingDirection"), "{door}");
     for (types, label, value) in [
         (window_type, "Window Type", "`frame.depth`"),
         (door_type, "Door Type", "`leaf.thickness`"),
@@ -1107,9 +1147,11 @@ fn the_ai_creates_the_new_shapes_in_approval_and_the_overview_names_their_key_va
     // A sliding door has neither hinge nor DIN handing.
     assert!(pocket.get("hingeSide").is_none(), "{pocket}");
     assert!(pocket.get("handing").is_none(), "{pocket}");
-    // A door into the wall opens to no side of it: no swing side, no exterior direction.
+    // A door into the wall opens to no side of it: no swing side and no swing direction, but
+    // its wall, the north wall, has its exterior to the north (#449).
     assert!(pocket.get("swingSide").is_none(), "{pocket}");
-    assert!(pocket.get("exteriorDirection").is_none(), "{pocket}");
+    assert!(pocket.get("swingDirection").is_none(), "{pocket}");
+    assert_eq!(pocket["exteriorDirection"], json!([0.0, 1.0]), "{pocket}");
     let panelled = key_values_in_overview(request, "wall-004", "door-002");
     assert_eq!(panelled["leafKind"], "panelled", "{panelled}");
     // Hinge and swing on the same side: DIN rechts.

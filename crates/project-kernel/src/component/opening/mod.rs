@@ -35,6 +35,7 @@ use crate::numerical_interpretation::{
     number_field, resolved_wall_height, wall_axis, wall_axis_arc, wall_axis_length,
 };
 use crate::representation::{EntityKind, object_host_reference, string_field};
+use crate::slab_from_walls::enclosed_by_axes;
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
 
@@ -510,18 +511,57 @@ pub(super) fn exterior_direction(
     let placement = OpeningPlacement::of(json)?;
     let host = snapshot.first_object(object_host_reference(json)?)?;
     let host_json = snapshot.record(host.record_path())?.json()?;
-    let left = match wall_axis_arc(host_json)? {
-        Some(arc) => arc.left_at(placement.center_distance),
+    let left = left_of_axis(host_json, placement.center_distance)?;
+    Some(plan_point(match side {
+        typed::WallSide::Left => left,
+        typed::WallSide::Right => left.map(|component| -component),
+    }))
+}
+
+/// How far beside the axis of its wall [`wall_exterior_side`] looks for an enclosed area.
+const EXTERIOR_PROBE: f64 = 0.01;
+
+/// The exterior side of the wall of the opening `json` at its centre (#449): the side, seen
+/// from the start of the axis to its end, that faces away from the area the axes of the walls
+/// of its Storey enclose, as the rule of the wall says. `None` where both sides or neither
+/// lie in such an area (an inner or a free-standing wall), or the opening or its host is
+/// unreadable.
+pub(super) fn wall_exterior_side(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Option<typed::WallSide> {
+    let placement = OpeningPlacement::of(json)?;
+    let host = snapshot.first_object(object_host_reference(json)?)?;
+    let host_json = snapshot.record(host.record_path())?.json()?;
+    let base_storey = host_json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"))?;
+    let centre = center(snapshot, json, placement.center_distance)?;
+    let left = left_of_axis(host_json, placement.center_distance)?;
+    let beside = |sign: f64| {
+        [
+            centre[0] + sign * EXTERIOR_PROBE * left[0],
+            centre[1] + sign * EXTERIOR_PROBE * left[1],
+        ]
+    };
+    match enclosed_by_axes(snapshot, base_storey, [beside(1.0), beside(-1.0)]) {
+        [true, false] => Some(typed::WallSide::Right),
+        [false, true] => Some(typed::WallSide::Left),
+        _ => None,
+    }
+}
+
+/// The unit vector in plan to the left of the axis of the wall `host_json`, seen from its
+/// start to its end, `center_distance` metres along it; on an arc wall square to the arc.
+fn left_of_axis(host_json: &Value, center_distance: f64) -> Option<[f64; 2]> {
+    Some(match wall_axis_arc(host_json)? {
+        Some(arc) => arc.left_at(center_distance),
         None => {
             let [start, end] = wall_axis(host_json)?;
             let direction = normalized_vector(start, end)?;
             [-direction[1], direction[0]]
         }
-    };
-    Some(plan_point(match side {
-        typed::WallSide::Left => left,
-        typed::WallSide::Right => left.map(|component| -component),
-    }))
+    })
 }
 
 /// The centre of the opening `json` in plan, `center_distance` metres along the axis of its

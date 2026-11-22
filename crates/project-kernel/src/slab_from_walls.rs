@@ -90,6 +90,22 @@ pub(crate) fn create_slab_from_walls(
     }
 }
 
+/// Whether the axes of the walls on the Storey `base_storey` enclose each of `points` in an
+/// area, as „Decke aus Wänden“ along the axes finds one (#449: the exterior side of a wall).
+pub(crate) fn enclosed_by_axes<const N: usize>(
+    snapshot: &ProjectSnapshot,
+    base_storey: &str,
+    points: [Point; N],
+) -> [bool; N] {
+    let axes: Vec<Piece> = derive_wall_parameters(snapshot)
+        .iter()
+        .filter(|wall| wall.base_storey() == base_storey)
+        .filter_map(PlanWall::of)
+        .map(|wall| wall.axis_piece())
+        .collect();
+    points.map(|point| enclosure(&axes, point).is_some())
+}
+
 /// The outline of the area round the point of `wand`, see [`create_slab_from_walls`].
 fn enclosed_area(
     snapshot: &ProjectSnapshot,

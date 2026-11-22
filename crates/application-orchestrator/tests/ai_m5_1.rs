@@ -266,6 +266,8 @@ fn the_ai_builds_slab_window_and_door_in_approval_and_the_overview_names_them_un
     assert_eq!(door["centerDistanceFromWallStart"], 4.0, "{door}");
     assert_eq!(door["center"], json!([8.0, 4.0]), "{door}");
     assert_eq!(door["exteriorDirection"], json!([1.0, 0.0]), "{door}");
+    // It opens outwards (swingSide right in the room counter-clockwise): to the east too (#449).
+    assert_eq!(door["swingDirection"], json!([1.0, 0.0]), "{door}");
 }
 
 /// The run `lauf-1795369458` of the order `decke-fenster-tuer` (#448): the AI first lays a
