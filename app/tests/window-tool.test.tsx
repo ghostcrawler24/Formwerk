@@ -184,3 +184,206 @@ test("over another window of the wall the tool sets nothing and names it", async
 
   expect(createWindow).toHaveBeenCalledOnce();
 });
+
+// Die Methode *Eckfenster* (#441): Klick nahe einer verknüpften Ecke wählt Ecke und Wand, der
+// zweite Klick die Außenseite; an einer unverknüpften Ecke geht kein Eckfenster.
+
+/**
+ * The mock with Musterhaus: wall-001 from (0, 0) to (4, 0) and wall-002 from (4, 0) to (4, 3),
+ * 0.24 m thick, their corner connected (an L) or, with `connected` false, not.
+ */
+function cornerBackend(connected = true): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    { entityId: "wall-002", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
+  ]);
+  if (connected) {
+    scene.walls[0].connections = { start: [], end: [{ wallId: "wall-002", end: "start" }] };
+    scene.walls[1].connections = { start: [{ wallId: "wall-001", end: "end" }], end: [] };
+  }
+  project.scenes = [scene];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-11-04T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+/** The middle of the view of the L: the middle of both walls. */
+const CORNER_CENTRE = { x: 2, y: 1.5 };
+
+function cornerMove(plan: HTMLElement, x: number, y: number): void {
+  fireEvent.pointerMove(plan, { ...clientPoint(plan, { x, y }, CORNER_CENTRE), pointerId: 1 });
+}
+
+function cornerClick(plan: HTMLElement, x: number, y: number): void {
+  cornerMove(plan, x, y);
+  fireEvent.click(plan, clientPoint(plan, { x, y }, CORNER_CENTRE));
+}
+
+/** The group „Methode“ of the infobox. */
+async function findMethodGroup(): Promise<HTMLElement> {
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  return within(infobox).findByRole("group", { name: "Methode" });
+}
+
+/** Chooses the method `label` in the infobox. */
+async function chooseMethod(label: "Fenster" | "Eckfenster"): Promise<void> {
+  fireEvent.click(within(await findMethodGroup()).getByRole("button", { name: label }));
+}
+
+test("the infobox has the field „Methode“ with Fenster and Eckfenster; with Eckfenster the anchor points give way to both leg widths and the corner post", async () => {
+  await openWindowTool(cornerBackend());
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+
+  const method = await findMethodGroup();
+  expect(
+    within(method)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Fenster", "Eckfenster"]);
+  expect(within(method).getByRole("button", { name: "Fenster" })).toHaveAttribute("aria-pressed", "true");
+  await findAnchorGroup();
+
+  await chooseMethod("Eckfenster");
+
+  await waitFor(() => expect(within(infobox).queryByRole("group", { name: "Ankerpunkt" })).toBeNull());
+  expect(within(infobox).getByRole("textbox", { name: "Breite Schenkel Wand" })).toHaveValue("1.00");
+  expect(within(infobox).getByRole("textbox", { name: "Breite Schenkel Partnerwand" })).toHaveValue("1.00");
+  expect(within(infobox).getByRole("combobox", { name: "Eckpfosten" })).toHaveValue("post");
+  expect(within(infobox).getByRole("combobox", { name: "Teilung zweiter Schenkel" })).toHaveValue("none");
+});
+
+test("with Eckfenster two clicks near a connected corner set a corner window: the corner and its wall, then the exterior side; one Undo Step „Fenster anlegen“", async () => {
+  const backend = cornerBackend();
+  const createWindow = vi.spyOn(backend, "createWindow");
+  const plan = await openWindowTool(backend);
+  await chooseMethod("Eckfenster");
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  const leg = await within(infobox).findByRole("textbox", { name: "Breite Schenkel Partnerwand" });
+  fireEvent.change(leg, { target: { value: "0.8" } });
+  fireEvent.keyDown(leg, { key: "Enter" });
+  await waitFor(() => expect(leg).toHaveValue("0.80"));
+
+  cornerMove(plan, 3.7, 0);
+  expect(await screen.findByText(/Eckfenster.*: an die Ecke klicken\./)).toBeInTheDocument();
+  cornerClick(plan, 3.7, 0);
+  expect(createWindow).not.toHaveBeenCalled();
+  expect(await screen.findByText(/auf die Außenseite der Wand klicken/)).toBeInTheDocument();
+  cornerClick(plan, 3.5, -0.6);
+
+  await waitFor(() => expect(createWindow).toHaveBeenCalledOnce());
+  expect(createWindow).toHaveBeenCalledWith({
+    hostRef: "wall-001",
+    distance: 3.5,
+    anchor: "center",
+    exteriorSide: "right",
+    parameters: expect.arrayContaining([
+      { key: "width", value: 1 },
+      { key: "corner", value: true },
+      { key: "corner.end", value: "end" },
+      { key: "corner.legWidth", value: 0.8 },
+      { key: "corner.post", value: true },
+    ]),
+  });
+  await waitFor(() =>
+    expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Fenster anlegen (Strg+Z)"),
+  );
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.scenes[0].openings?.[0].corner).toMatchObject({
+    partnerId: "wall-002",
+    end: "end",
+    legWidth: 0.8,
+    legEnds: [
+      [4, 0],
+      [4, 0.8],
+    ],
+    postWidth: 0.1,
+  });
+});
+
+test("the corner of the second wall is chosen by the wall nearer the pointer; the preview shows both legs", async () => {
+  const backend = cornerBackend();
+  const createWindow = vi.spyOn(backend, "createWindow");
+  const plan = await openWindowTool(backend);
+  await chooseMethod("Eckfenster");
+
+  cornerMove(plan, 4.05, 0.4);
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.preview).toContainEqual({
+      kind: "polygon",
+      points: [
+        { x: 4.12, y: 0 },
+        { x: 4.12, y: 1 },
+        { x: 3.88, y: 1 },
+        { x: 3.88, y: 0 },
+      ],
+    }),
+  );
+  expect(viewportContent(plan)?.preview).toContainEqual({
+    kind: "polygon",
+    points: [
+      { x: 3, y: -0.12 },
+      { x: 4, y: -0.12 },
+      { x: 4, y: 0.12 },
+      { x: 3, y: 0.12 },
+    ],
+  });
+  cornerClick(plan, 4.05, 0.4);
+  cornerClick(plan, 4.6, 0.4);
+  await waitFor(() => expect(createWindow).toHaveBeenCalledOnce());
+  expect(createWindow.mock.calls[0][0]).toMatchObject({
+    hostRef: "wall-002",
+    distance: 0.5,
+    exteriorSide: "right",
+    parameters: expect.arrayContaining([{ key: "corner.end", value: "start" }]),
+  });
+});
+
+test("at a corner that is not connected the tool sets no corner window and says so", async () => {
+  const backend = cornerBackend(false);
+  const createWindow = vi.spyOn(backend, "createWindow");
+  const plan = await openWindowTool(backend);
+  await chooseMethod("Eckfenster");
+
+  cornerMove(plan, 3.7, 0);
+  expect(await screen.findByText("Eckfenster nur an eine verknüpfte Ecke setzen")).toBeInTheDocument();
+  cornerClick(plan, 3.7, 0);
+  cornerClick(plan, 3.5, -0.6);
+
+  expect(createWindow).not.toHaveBeenCalled();
+});
+
+test("the corner post, all glass and the division of the second leg go into the corner window", async () => {
+  const backend = cornerBackend();
+  const createWindow = vi.spyOn(backend, "createWindow");
+  const plan = await openWindowTool(backend);
+  await chooseMethod("Eckfenster");
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  fireEvent.change(await within(infobox).findByRole("combobox", { name: "Eckpfosten" }), {
+    target: { value: "glass" },
+  });
+  fireEvent.change(within(infobox).getByRole("combobox", { name: "Teilung zweiter Schenkel" }), {
+    target: { value: "mullion" },
+  });
+
+  cornerClick(plan, 3.7, 0);
+  cornerClick(plan, 3.5, -0.6);
+
+  await waitFor(() => expect(createWindow).toHaveBeenCalledOnce());
+  const parameters = createWindow.mock.calls[0][0].parameters;
+  expect(parameters).toContainEqual({ key: "corner.post", value: false });
+  expect(parameters).toContainEqual({ key: "corner.division", value: true });
+  expect(parameters).toContainEqual({
+    key: "corner.division.mullions",
+    value: [
+      [
+        { key: "position", value: 0.49 },
+        { key: "width", value: 0.07 },
+      ],
+    ],
+  });
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.scenes[0].openings?.[0].corner?.postWidth).toBeUndefined();
+});

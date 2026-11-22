@@ -337,6 +337,15 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M9 2.5v13M3 8.5h12" />
     </>
   ),
+  // The method *Eckfenster* of the tool *Fenster* (#441): two windows in plan, one in each wall
+  // of an L corner.
+  "window-corner": (
+    <>
+      <path d="M2 4.5h10.5v10.5" />
+      <path d="M2 8.5h6.5V15" />
+      <path d="M6 4.5v4M12.5 11H8.5" strokeDasharray="1.6 1.4" />
+    </>
+  ),
   // The anchor points of the window in the infobox (#331): a window in plan in its wall, the
   // dot on its left edge, its centre or its right edge.
   "anchor-left": (

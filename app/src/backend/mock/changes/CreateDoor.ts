@@ -104,7 +104,7 @@ export function createDoor(door: NewDoor): MockChange {
       `objects/${wall.entityId}/${entityId}.json`,
     );
     const errors: ProjectDiagnostic[] = [
-      ...overlapErrors(added, openingsOf(scene)),
+      ...overlapErrors(added, openingsOf(scene), scene.walls),
       ...doorBoundErrors(added, resolved),
       ...(missingType === null ? [] : [missingType]),
     ];

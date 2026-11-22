@@ -163,6 +163,10 @@ Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes a
 CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
 
+**Corner Window (Eckfenster)**:
+Fenster, das über eine verknüpfte Wandecke (L) in die Partnerwand läuft: ein Schenkel in der eigenen Wand, der zweite in der Partnerwand, die aus der Verknüpfung berechnet wird. Beide Schenkel messen ab dem Schnittpunkt der Wandachsen. Die Schenkel treffen sich an einem Eckpfosten oder als Ganzglasecke; der zweite Schenkel kann eine eigene Teilung haben. Feld `corner` am Fenster, kein Wert des Fenstertyps.
+_Avoid_: Winkelfenster
+
 **Window Type / Door Type (Fenstertyp, Türtyp)**:
 CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
 _Avoid_: Favorit, Vorlage

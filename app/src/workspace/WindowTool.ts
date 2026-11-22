@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   BackendClient,
@@ -9,7 +9,8 @@ import type {
   WallSide,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useOpenDialog } from "../layout/contract";
+import { useOpenDialog, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { cornerNear, type CornerSpot } from "../plan/CornerWindow";
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import { roundToMillimetres } from "./Millimetres";
@@ -28,12 +29,33 @@ import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import type { ComponentToolPresets, ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { wallUnder } from "./Track";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
+import { infoboxLengthFormat } from "./WallInfobox";
 
 /** The anchor point of the window tool, for every tab and the session; not stored. */
 export const WINDOW_ANCHOR = sessionSetting<OpeningAnchor>("center");
 
+/** The method of the window tool: a window or a corner window (#441); not stored. */
+export type WindowMethod = "window" | "corner";
+
+export const WINDOW_METHOD = sessionSetting<WindowMethod>("window");
+
+/** The width of the second leg of the next corner window in its partner wall (metres, #441). */
+export const CORNER_LEG_WIDTH = sessionSetting<number>(1);
+
+/** Whether the next corner window has a corner post or is all of glass (#441). */
+export const CORNER_POST = sessionSetting<"post" | "glass">("post");
+
+/** Whether the second leg of the next corner window has a mullion in the middle (#441). */
+export const CORNER_DIVISION = sessionSetting<"none" | "mullion">("none");
+
+/** The corner window goes to a corner within this many metres of the pointer (#441). */
+const CORNER_RADIUS = 0.6;
+
 /** What the tool tells over no wall. */
 export const ONLY_IN_A_WALL = "Fenster nur in eine Wand setzen";
+
+/** What the method Eckfenster tells away from a connected corner. */
+export const ONLY_AT_A_CORNER = "Eckfenster nur an eine verknüpfte Ecke setzen";
 
 /** Width, height and sill height of a window while the presets are not loaded (metres). */
 const STANDARD_WINDOW = { width: 1, height: 1.25, sillHeight: 0.9 } as const;
@@ -52,6 +74,13 @@ const STANDARD_WINDOW = { width: 1, height: 1.25, sillHeight: 0.9 } as const;
  * sets nothing and the hint says „Fenster nur in eine Wand setzen“; over another opening of the
  * wall it sets nothing and names it, as the kernel would refuse the overlap. Escape takes
  * back the place, then switches the tool off.
+ *
+ * With the method *Eckfenster* of the Infobox (#441) the first click near a connected L corner
+ * (see `cornerNear`) chooses the corner and the wall the pointer is nearer to, the second the
+ * exterior side; the window goes into that wall with its own leg ending at the corner and the
+ * second leg of the width of the Infobox in the partner wall, with a corner post or all of
+ * glass and with or without a mullion in the second leg. Away from such a corner it sets
+ * nothing and says so.
  */
 export const WINDOW_TOOL = {
   id: "window",
@@ -81,6 +110,11 @@ function useWindowInstance({
   const backend = useBackend();
   const units = useUnits();
   const [anchor, setAnchor] = useSessionSetting(WINDOW_ANCHOR);
+  const [method, setMethod] = useSessionSetting(WINDOW_METHOD);
+  const [legWidth, setLegWidth] = useSessionSetting(CORNER_LEG_WIDTH);
+  const [post, setPost] = useSessionSetting(CORNER_POST);
+  const [division, setDivision] = useSessionSetting(CORNER_DIVISION);
+  const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
   const [reloads, setReloads] = useState(0);
   const openPresetsDialog = useOpenDialog<SettingsTarget>(TOOL_PRESETS_DIALOG);
@@ -89,6 +123,9 @@ function useWindowInstance({
   const [over, setOver] = useState<WindowPlace | null>(null);
   const [placed, setPlaced] = useState<WindowPlace | null>(null);
   const [overWall, setOverWall] = useState(false);
+  // The corner under the pointer and the corner of the first click, with the method Eckfenster.
+  const [overCorner, setOverCorner] = useState<CornerSpot | null>(null);
+  const [placedCorner, setPlacedCorner] = useState<CornerSpot | null>(null);
   const [typed, setTyped] = useState("");
 
   useEffect(() => {
@@ -121,6 +158,16 @@ function useWindowInstance({
     return typeof found === "number" ? found : STANDARD_WINDOW[key];
   };
   const width = value("width");
+  /** A number of the presets, else `standard`. */
+  const presetNumber = (key: string, standard: number) => {
+    const found = presets?.find((setting) => setting.key === key)?.value;
+    return typeof found === "number" ? found : standard;
+  };
+  /** The centre along its wall of the own leg of a corner window at `spot`, which ends at the corner. */
+  const cornerCentre = (spot: CornerSpot) =>
+    roundToMillimetres(
+      spot.end === "end" ? spot.geometry.along - width / 2 : spot.geometry.along + width / 2,
+    );
   /** The centre of the window whose anchor point lies `distance` along its wall. */
   const centreOf = (distance: number) =>
     anchor === "left" ? distance + width / 2 : anchor === "right" ? distance - width / 2 : distance;
@@ -186,6 +233,47 @@ function useWindowInstance({
     );
   };
 
+  /**
+   * „Fenster anlegen“ as a corner window at `spot` with its exterior on `side`: the settings of
+   * the corner after the presets, which carry none of their own.
+   */
+  const createCorner = async (spot: CornerSpot, side: WallSide) => {
+    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+    const gap = presetNumber("installationGap", 0.01);
+    const frame = presetNumber("frame.width", 0.07);
+    // A mullion in the middle of the frame of the second leg, from its left to its right edge.
+    const middle = Math.round(((legWidth - 2 * gap) / 2) * 1e4) / 1e4;
+    handleChange(
+      await backend.createWindow({
+        hostRef: spot.wall.entityId,
+        distance: cornerCentre(spot),
+        anchor: "center",
+        exteriorSide: side,
+        parameters: [
+          ...parameters.filter(({ key }) => key !== "corner" && !key.startsWith("corner.")),
+          { key: "corner", value: true },
+          { key: "corner.end", value: spot.end },
+          { key: "corner.legWidth", value: legWidth },
+          { key: "corner.post", value: post === "post" },
+          ...(division === "mullion"
+            ? [
+                { key: "corner.division", value: true },
+                {
+                  key: "corner.division.mullions",
+                  value: [
+                    [
+                      { key: "position", value: middle },
+                      { key: "width", value: frame },
+                    ],
+                  ],
+                },
+              ]
+            : []),
+        ],
+      }),
+    );
+  };
+
   /** The first click, or Enter in the tracker: the place, unless it overlaps an opening. */
   const place = (at: WindowPlace) => {
     if (overlapped(at) === null) {
@@ -195,6 +283,22 @@ function useWindowInstance({
   };
 
   const onPointer = (pointer: ViewportPointer) => {
+    if (method === "corner") {
+      if (placedCorner !== null) {
+        if (pointer.kind === "click") {
+          const { across } = alongAndAcross(placedCorner.wall, pointer.point);
+          setPlacedCorner(null);
+          void createCorner(placedCorner, across >= 0 ? "left" : "right");
+        }
+        return;
+      }
+      const spot = cornerNear(scene.walls, pointer.point, CORNER_RADIUS, legWidth);
+      setOverCorner(spot);
+      if (pointer.kind === "click" && spot !== null) {
+        setPlacedCorner(spot);
+      }
+      return;
+    }
     if (placed !== null) {
       if (pointer.kind === "click") {
         const { across } = alongAndAcross(placed.wall, pointer.point);
@@ -211,15 +315,26 @@ function useWindowInstance({
     }
   };
 
-  const shown = placed ?? over;
+  const shown = method === "corner" ? null : (placed ?? over);
+  const cornerShown = method === "corner" ? (placedCorner ?? overCorner) : null;
   const blocking = shown === null || placed !== null ? null : overlapped(shown);
   const startValues =
     presets === null
       ? "Fenster"
       : `Fenster ${lengthText(width, units)} × ${lengthText(value("height"), units)} ${lengthSymbol(units)}`;
+  const cornerValues =
+    presets === null
+      ? "Eckfenster"
+      : `Eckfenster ${lengthText(width, units)} + ${lengthText(legWidth, units)} × ${lengthText(value("height"), units)} ${lengthSymbol(units)}`;
   const hint = !active
     ? null
-    : placed !== null
+    : method === "corner"
+      ? placedCorner !== null
+        ? `${cornerValues}: auf die Außenseite der Wand klicken.`
+        : overCorner !== null
+          ? `${cornerValues}: an die Ecke klicken.`
+          : ONLY_AT_A_CORNER
+      : placed !== null
       ? `${startValues}: auf die Außenseite der Wand klicken.`
       : blocking !== null
         ? `Hier nicht: das Fenster würde die Öffnung ${blocking.entityId} überschneiden.`
@@ -241,7 +356,7 @@ function useWindowInstance({
       : null;
 
   const field: PointerField | null =
-    active && placed === null && over !== null
+    active && method === "window" && placed === null && over !== null
       ? {
           fields: ["length"] satisfies TrackerField[],
           texts: { ...EMPTY_TEXTS, length: typed },
@@ -274,16 +389,47 @@ function useWindowInstance({
   return {
     active,
     preview:
-      active && shown !== null
+      active && cornerShown !== null
         ? [
-            ...windowPreview(shown.wall, centreOf(shown.distance), width),
-            ...(shown.snap === undefined || placed !== null ? [] : [snapMarker(shown.wall, shown.snap)]),
+            ...windowPreview(cornerShown.wall, cornerCentre(cornerShown), width),
+            ...windowPreview(
+              cornerShown.geometry.partner,
+              cornerShown.geometry.legCentre,
+              legWidth,
+            ),
           ]
-        : [],
+        : active && shown !== null
+          ? [
+              ...windowPreview(shown.wall, centreOf(shown.distance), width),
+              ...(shown.snap === undefined || placed !== null
+                ? []
+                : [snapMarker(shown.wall, shown.snap)]),
+            ]
+          : [],
     hint,
     live,
     field,
-    infobox: active ? [anchorField("window-anchor", anchor, setAnchor)] : [],
+    infobox: active
+      ? [
+          methodField(method, (chosen) => {
+            setPlaced(null);
+            setPlacedCorner(null);
+            setMethod(chosen);
+          }),
+          ...(method === "window"
+            ? [anchorField("window-anchor", anchor, setAnchor)]
+            : cornerFields({
+                format,
+                width,
+                legWidth,
+                post,
+                division,
+                setLegWidth,
+                setPost,
+                setDivision,
+              })),
+        ]
+      : [],
     componentPresets: {
       tool: "window",
       parameters: presets,
@@ -298,19 +444,104 @@ function useWindowInstance({
     pointerTool: null,
     onPointer,
     escape: () => {
-      if (placed !== null) {
+      if (placed !== null || placedCorner !== null) {
         setPlaced(null);
+        setPlacedCorner(null);
         return true;
       }
       return false;
     },
     cancel: () => {
-      const had = placed !== null;
+      const had = placed !== null || placedCorner !== null;
       setPlaced(null);
+      setPlacedCorner(null);
       return had;
     },
     start: () => selection.clear(),
   };
+}
+
+/** The field „Methode“ of the tool: Fenster or Eckfenster, each a symbol button; a new one goes to `onChoose`. */
+function methodField(method: WindowMethod, onChoose: (method: WindowMethod) => void): InfoboxField {
+  return {
+    kind: "choice",
+    id: "window-method",
+    label: "Methode",
+    value: method,
+    options: [
+      { value: "window", label: "Fenster", icon: "window" },
+      { value: "corner", label: "Eckfenster", icon: "window-corner" },
+    ],
+    onChoose: (value) => onChoose(value === "corner" ? "corner" : "window"),
+  };
+}
+
+/**
+ * The fields of the method Eckfenster (#441): the width of the own leg (read only, from the
+ * presets of the window), the width of the second leg in the partner wall, the corner post or
+ * all of glass, and the division of the second leg.
+ */
+function cornerFields({
+  format,
+  width,
+  legWidth,
+  post,
+  division,
+  setLegWidth,
+  setPost,
+  setDivision,
+}: {
+  readonly format: LengthFormat;
+  readonly width: number;
+  readonly legWidth: number;
+  readonly post: "post" | "glass";
+  readonly division: "none" | "mullion";
+  readonly setLegWidth: (metres: number) => void;
+  readonly setPost: (post: "post" | "glass") => void;
+  readonly setDivision: (division: "none" | "mullion") => void;
+}): InfoboxField[] {
+  return [
+    {
+      kind: "length",
+      id: "corner-own-leg",
+      label: "Breite Schenkel Wand",
+      value: width,
+      format,
+      readOnly: true,
+      note: "Breite aus den Voreinstellungen des Fensters",
+      onCommit: () => undefined,
+    },
+    {
+      kind: "length",
+      id: "corner-leg-width",
+      label: "Breite Schenkel Partnerwand",
+      value: legWidth,
+      format,
+      onCommit: setLegWidth,
+    },
+    {
+      kind: "choice",
+      id: "corner-post",
+      label: "Eckpfosten",
+      value: post,
+      options: [
+        { value: "post", label: "Eckpfosten" },
+        { value: "glass", label: "Ganzglasecke" },
+      ],
+      onChoose: (value) => setPost(value === "glass" ? "glass" : "post"),
+    },
+    {
+      kind: "choice",
+      id: "corner-division",
+      label: "Teilung zweiter Schenkel",
+      value: division,
+      options: [
+        { value: "none", label: "Keine" },
+        { value: "mullion", label: "Ein Pfosten" },
+      ],
+      onChoose: (value) => setDivision(value === "mullion" ? "mullion" : "none"),
+    },
+  ];
 }
 
 /**

@@ -20,6 +20,14 @@ import type {
   StoreyScene,
 } from "../BackendClient";
 import { axisArc, pointBeside, roundCoordinate, wallLength } from "../../plan/WallPlan";
+import {
+  AT_CORNER_TOLERANCE,
+  CORNER_WINDOW_NOT_AT_CORNER,
+  CORNER_WITHOUT_CONNECTION,
+  cornerGeometry,
+  legOf,
+  withCorner,
+} from "./Corner";
 import { MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
@@ -62,6 +70,22 @@ const BARS = ["division.mullions", "division.transoms"] as const;
  * mullions, `null` for none (every field fixed).
  */
 const FIELDS = "division.fields";
+
+/** The fields of the division of the second leg, which the kernel names in its messages. */
+const CORNER_FIELDS = "corner.division.fields";
+
+/** Key of the corner of a corner window (#440), on while its record has it. */
+const CORNER = "corner";
+
+/** Key of the division of the second leg of a corner window (#441), `corner.division`. */
+const CORNER_DIVISION = "corner.division";
+
+/** The tables of the mullions and of the transoms of the division of the second leg. */
+const CORNER_BARS = ["corner.division.mullions", "corner.division.transoms"] as const;
+
+/** Width of the second leg and of the corner post of a corner window without one (metres). */
+const STANDARD_LEG_WIDTH = 1;
+const STANDARD_POST_WIDTH = 0.1;
 
 /** A field of a division that does not open. */
 const FIXED_FIELD: ParameterSetting[] = [{ key: "operation", value: "fixed" }];
@@ -125,6 +149,15 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
       material(`${key}.materialRef`, `Baustoff ${side}`, "sill", on),
     ];
   };
+  const cornerBars = (key: string, label: string, position: string) =>
+    parameter(key, label, "corner", "table", {
+      ...onlyWith(CORNER_DIVISION, true),
+      rowLabel: label,
+      columns: [
+        parameter("position", position, "corner", "length"),
+        parameter("width", "Breite", "corner", "length", greaterThanZero),
+      ],
+    });
   const divided = onlyWith(DIVISION, true);
   const bars = (key: string, label: string, position: string) =>
     parameter(key, label, "division", "table", {
@@ -242,6 +275,26 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
     ...sill("sillInterior", "innen"),
     ...sill("sillExterior", "außen"),
     ...MOCK_REVEAL_PARAMETERS,
+    parameter(CORNER, "Eckfenster", "corner", "switch"),
+    parameter("corner.end", "Ecke am Wandende", "corner", "choice", {
+      options: [
+        { value: "start", label: "Anfang" },
+        { value: "end", label: "Ende" },
+      ],
+      ...onlyWith(CORNER, true),
+    }),
+    parameter("corner.legWidth", "Breite Schenkel Partnerwand", "corner", "length", {
+      ...greaterThanZero,
+      ...onlyWith(CORNER, true),
+    }),
+    parameter("corner.post", "Eckpfosten", "corner", "switch", onlyWith(CORNER, true)),
+    parameter("corner.post.width", "Breite Eckpfosten", "corner", "length", {
+      ...greaterThanZero,
+      ...onlyWith("corner.post", true),
+    }),
+    parameter(CORNER_DIVISION, "Teilung zweiter Schenkel", "corner", "switch", onlyWith(CORNER, true)),
+    cornerBars(CORNER_BARS[0], "Pfosten zweiter Schenkel", "Lage von links"),
+    cornerBars(CORNER_BARS[1], "Kämpfer zweiter Schenkel", "Lage von unten"),
     parameter("layerRef", "Layer", "display", "cadAttribute", {
       attributeKind: "layer",
       options: MOCK_LAYERS,
@@ -306,6 +359,10 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
   "sillExterior.thickness": 0.03,
   "sillExterior.sideOverhang": 0.02,
   "sillExterior.materialRef": null,
+  [CORNER]: false,
+  [CORNER_DIVISION]: false,
+  [CORNER_BARS[0]]: [],
+  [CORNER_BARS[1]]: [],
   layerRef: MOCK_LAYERS[0].value,
   typeRef: null,
   [MOCK_RENOVATION_STATUS]: "new",
@@ -345,6 +402,22 @@ export function windowValues(values: MockWindowParameters): MockWindowParameters
   for (const key of BARS) {
     read[key] = withPositions(
       barsOf(values, key).map(([position, width]) => [
+        { key: "position", value: position },
+        { key: "width", value: width },
+      ]),
+    );
+  }
+  // The corner (#441): standard values where the record has none, read only while it has one.
+  const corner = values[CORNER] === true;
+  read[CORNER] = corner;
+  read["corner.end"] = values["corner.end"] ?? "end";
+  read["corner.legWidth"] = values["corner.legWidth"] ?? STANDARD_LEG_WIDTH;
+  read["corner.post"] = corner ? values["corner.post"] !== false : null;
+  read["corner.post.width"] = values["corner.post.width"] ?? STANDARD_POST_WIDTH;
+  read[CORNER_DIVISION] = corner && values[CORNER_DIVISION] === true;
+  for (const key of CORNER_BARS) {
+    read[key] = withPositions(
+      barsOf(values, key, CORNER_DIVISION).map(([position, width]) => [
         { key: "position", value: position },
         { key: "width", value: width },
       ]),
@@ -390,8 +463,12 @@ function withPositions(rows: ParameterSetting[][]): ParameterSetting[][] {
 }
 
 /** The rows `[position, width]` of the mullions or transoms `key` of `values`, none if off. */
-function barsOf(values: MockWindowParameters, key: string): [number, number][] {
-  const rows = values[DIVISION] === true ? values[key] : null;
+function barsOf(
+  values: MockWindowParameters,
+  key: string,
+  on: string = DIVISION,
+): [number, number][] {
+  const rows = values[on] === true && (on === DIVISION || values[CORNER] === true) ? values[key] : null;
   return (Array.isArray(rows) ? rows : []).map((row) =>
     (["position", "width"] as const).map((column) => {
       const value = row.find((cell) => cell.key === column)?.value;
@@ -464,21 +541,27 @@ function withDivisionTable(
  * (#341), after the window: mullions and transoms without width or outside the frame, fields
  * not wider (higher) than zero, a grid that does not fit them.
  */
-function divisionErrors(values: MockWindowParameters): string[] {
-  if (values[DIVISION] !== true || values[WINDOW_KIND] === "empty") {
+function divisionErrors(values: MockWindowParameters, secondLeg = false): string[] {
+  const on = secondLeg ? CORNER_DIVISION : DIVISION;
+  if (values[on] !== true || (secondLeg && values[CORNER] !== true) || values[WINDOW_KIND] === "empty") {
     return [];
   }
   const read = windowValues(values);
   const width = (side: string) => Number(read[`frame.widths.${side}`]);
+  // The second leg is as wide as its leg, not as the rough opening of the window.
+  const gap = Number(values.installationGap ?? 0.01);
+  const frameWidth = secondLeg
+    ? roundCoordinate(Number(read["corner.legWidth"]) - 2 * gap)
+    : Number(read.frameWidth);
   const clear: [number, number][] = [
-    [width("left"), Number(read.frameWidth) - width("right")],
+    [width("left"), frameWidth - width("right")],
     [width("bottom"), Number(read.frameHeight) - width("top")],
   ].map(([from, to]) => [roundCoordinate(from), roundCoordinate(to)]);
   const messages: string[] = [];
-  BARS.forEach((key, axis) => {
+  (secondLeg ? CORNER_BARS : BARS).forEach((key, axis) => {
     const [from, to] = clear[axis];
     const [place, wide] = axis === 0 ? ["column", "wider"] : ["row", "higher"];
-    const extents = barsOf(values, key).map(([position, barWidth]) => [
+    const extents = barsOf(values, key, on).map(([position, barWidth]) => [
       roundCoordinate(position - barWidth / 2),
       roundCoordinate(position + barWidth / 2),
       barWidth,
@@ -499,11 +582,16 @@ function divisionErrors(values: MockWindowParameters): string[] {
     let edge = from;
     [...extents, [to, to]].forEach(([start, end], index) => {
       if (roundCoordinate(start - edge) <= 0) {
-        messages.push(`${FIELDS} ${place} ${index + 1} must be ${wide} than zero`);
+        messages.push(
+          `${secondLeg ? CORNER_FIELDS : FIELDS} ${place} ${index + 1} must be ${wide} than zero`,
+        );
       }
       edge = end;
     });
   });
+  if (secondLeg) {
+    return messages;
+  }
   const fields = storedFields(values);
   const [rows, perRow] = gridSize(values);
   if (fields !== null && fields.length !== rows * perRow) {
@@ -536,21 +624,38 @@ export function withWindowValue(
         delete next[`frame.widths.${side}`];
       }
     }
-  } else if (["sillInterior", "sillExterior", DIVISION].includes(key) && value !== true) {
+  } else if (
+    ["sillInterior", "sillExterior", DIVISION, CORNER, CORNER_DIVISION, "corner.post"].includes(
+      key,
+    ) &&
+    value !== true
+  ) {
+    // The corner and its division take their values with them; a corner post that is off has
+    // no width (the record has `null` for it, #441).
     for (const field of Object.keys(next).filter((other) => other.startsWith(`${key}.`))) {
       delete next[field];
     }
   } else if (([...BARS, FIELDS] as string[]).includes(key)) {
     return withDivisionTable(next, key, Array.isArray(value) ? value : []);
+  } else if ((CORNER_BARS as readonly string[]).includes(key)) {
+    // Only while the division of the second leg is on, without a grid of fields: they are fixed.
+    if (next[CORNER] === true && next[CORNER_DIVISION] === true) {
+      next[key] = cellsOf(Array.isArray(value) ? value : [], ["position", "width"]);
+    }
+    return next;
   }
   // A width of a side only while they are per side, a value of a sill only while it is on.
   const [owner] = key.split(".");
   const intoExisting =
     key.startsWith("frame.widths.")
       ? next[FRAME_SIDES] === "perSide"
-      : ["sillInterior", "sillExterior", DIVISION].includes(owner) && key !== owner
-        ? next[owner] === true
-        : true;
+      : key === "corner.post.width"
+        ? next[CORNER] === true && next["corner.post"] !== false
+        : key === CORNER_DIVISION
+          ? next[CORNER] === true
+          : ["sillInterior", "sillExterior", DIVISION, CORNER].includes(owner) && key !== owner
+            ? next[owner] === true
+            : true;
   if (key === "frameWidth" || key === "frameHeight" || !intoExisting) {
     return next;
   }
@@ -597,7 +702,9 @@ export function windowBoundErrors(
       ? values[FRAME_SIDES] === "perSide"
       : /^sill(Interior|Exterior)\./.test(key)
         ? values[key.split(".")[0]] === true
-        : true;
+        : key.startsWith("corner.")
+          ? values[CORNER] === true && (key !== "corner.post.width" || values["corner.post"] !== false)
+          : true;
   for (const parameter of MOCK_WINDOW_PARAMETERS) {
     const value = values[parameter.key];
     if (
@@ -652,6 +759,58 @@ export function windowBoundErrors(
     ),
     ...shapeErrors(opening, values, openingRecordPath(opening)),
   ];
+}
+
+/**
+ * The kernel's Validation Errors of the corner of the window `opening` with the values `values`
+ * in the walls `walls` (#441), after those of its fields: a corner on a window that is no
+ * standard window, no L corner with a straight wall at the end it names
+ * (`cornerWithoutConnection`), the own leg not ending at the crossing of the axes
+ * (`cornerWindowNotAtCorner`), and what the division of the second leg holds that does not fit
+ * its frame. None for a window without a corner.
+ */
+export function cornerErrors(
+  opening: SceneOpening,
+  values: MockWindowParameters,
+  walls: readonly SceneWall[],
+): ProjectDiagnostic[] {
+  if (values[CORNER] !== true) {
+    return [];
+  }
+  const read = windowValues(values);
+  const id = opening.entityId;
+  const end = read["corner.end"] === "start" ? "start" : "end";
+  const found: { message: string; code?: string }[] = [];
+  if (values[WINDOW_KIND] === "empty") {
+    found.push({ message: `with a corner must be a window of the kind standard` });
+  }
+  const wall = walls.find(({ entityId }) => entityId === opening.hostId);
+  const geometry =
+    wall === undefined
+      ? null
+      : cornerGeometry(wall, walls, end, Number(read["corner.legWidth"]));
+  if (geometry === null) {
+    found.push({
+      message: `has no L corner with a straight wall at the ${end} of its wall ${opening.hostId}`,
+      code: CORNER_WITHOUT_CONNECTION,
+    });
+  } else {
+    const [from, to] = alongWall(opening);
+    if (Math.abs((end === "start" ? from : to) - geometry.along) > AT_CORNER_TOLERANCE) {
+      found.push({
+        message: `does not end at the corner of its wall ${opening.hostId} with ${geometry.partner.entityId} at ${roundCoordinate(geometry.along)}`,
+        code: CORNER_WINDOW_NOT_AT_CORNER,
+      });
+    }
+    found.push(...divisionErrors(values, true).map((message) => ({ message })));
+  }
+  return found.map(({ message, code }) => ({
+    severity: "error",
+    entityId: id,
+    recordPath: openingRecordPath(opening),
+    message: `window opening ${id} ${message}`,
+    ...(code === undefined ? {} : { code }),
+  }));
 }
 
 /** The openings of `scene`; none where it has none. */
@@ -775,11 +934,22 @@ function protrusions(
  * rough opening has no point in common with the wall, touching at an edge or a corner is
  * enough; none for one that touches it.
  */
-function detachedMessages(opening: SceneOpening, wall: SceneWall): string[] {
-  const [from, to] = alongWall(opening);
+function detachedMessages(
+  opening: SceneOpening,
+  wall: SceneWall,
+  walls: readonly SceneWall[] = [],
+): string[] {
   const common = (a: number, b: number, extent: number) =>
     a <= extent + FIT_TOLERANCE && b >= -FIT_TOLERANCE;
-  return common(from, to, wallLength(wall)) && common(opening.bottom, opening.top, wall.height)
+  const touches = (part: SceneOpening, host: SceneWall) => {
+    const [from, to] = alongWall(part);
+    return common(from, to, wallLength(host)) && common(part.bottom, part.top, host.height);
+  };
+  // A corner window touches as a whole, by either leg (#440).
+  const leg = legOf(opening, walls);
+  const legWall =
+    leg === null ? undefined : walls.find(({ entityId }) => entityId === leg.hostId);
+  return touches(opening, wall) || (leg !== null && legWall !== undefined && touches(leg, legWall))
     ? []
     : [
         `${typeOf(opening)} opening ${opening.entityId} does not touch its host wall ${wall.entityId}`,
@@ -794,11 +964,11 @@ export function openingRecordPath(opening: Pick<SceneOpening, "entityId" | "host
 /** Every opening of the project of `state` with its wall, in the order of the scenes. */
 function openingsWithWalls(
   state: MockProjectState,
-): { opening: SceneOpening; wall: SceneWall }[] {
+): { opening: SceneOpening; wall: SceneWall; walls: readonly SceneWall[] }[] {
   return state.project.scenes.flatMap((scene) =>
     openingsOf(scene).flatMap((opening) => {
       const wall = scene.walls.find((candidate) => candidate.entityId === opening.hostId);
-      return wall === undefined ? [] : [{ opening, wall }];
+      return wall === undefined ? [] : [{ opening, wall, walls: scene.walls }];
     }),
   );
 }
@@ -808,8 +978,8 @@ function openingsWithWalls(
  * (ADR 0018), as it validates the project anew after every change.
  */
 export function detachedErrors(state: MockProjectState): ProjectDiagnostic[] {
-  return openingsWithWalls(state).flatMap(({ opening, wall }) =>
-    detachedMessages(opening, wall).map(
+  return openingsWithWalls(state).flatMap(({ opening, wall, walls }) =>
+    detachedMessages(opening, wall, walls).map(
       (message): ProjectDiagnostic => ({
         severity: "error",
         entityId: opening.entityId,
@@ -830,28 +1000,42 @@ export function detachedErrors(state: MockProjectState): ProjectDiagnostic[] {
 export function overlapErrors(
   added: SceneOpening,
   openings: readonly SceneOpening[],
+  walls: readonly SceneWall[] = [],
 ): ProjectDiagnostic[] {
   const overlap = (a: [number, number], b: [number, number]) =>
     a[0] < b[1] - 1e-9 && b[0] < a[1] - 1e-9;
   const along = alongWall;
-  return openings
-    .filter(
-      (other) =>
-        other.hostId === added.hostId &&
-        other.entityId !== added.entityId &&
-        overlap(along(added), along(other)) &&
-        overlap([added.bottom, added.top], [other.bottom, other.top]),
-    )
-    .map((other) => {
-      const [larger, smaller] = added.entityId > other.entityId ? [added, other] : [other, added];
-      return {
-        severity: "error",
-        entityId: larger.entityId,
-        recordPath: openingRecordPath(larger),
-        message: `${typeOf(larger)} opening ${larger.entityId} overlaps ${typeOf(smaller)} opening ${smaller.entityId}`,
-        code: OPENINGS_OVERLAP,
-      };
-    });
+  // A corner window is checked by each leg in its wall, and the second legs of the corner
+  // windows of the walls it is connected to count among the openings of a wall (#440).
+  const errors: ProjectDiagnostic[] = [];
+  const parts = [added, legOf(added, walls)].filter((part) => part !== null);
+  for (const part of parts) {
+    const others = openings.filter((other) => other.entityId !== added.entityId);
+    const candidates = [
+      ...others.map((other) => ({ real: other, area: other })),
+      ...others.flatMap((other) => {
+        const leg = legOf(other, walls);
+        return leg === null ? [] : [{ real: other, area: leg }];
+      }),
+    ];
+    for (const { real, area } of candidates) {
+      if (
+        area.hostId === part.hostId &&
+        overlap(along(part), along(area)) &&
+        overlap([part.bottom, part.top], [area.bottom, area.top])
+      ) {
+        const [larger, smaller] = added.entityId > real.entityId ? [added, real] : [real, added];
+        errors.push({
+          severity: "error",
+          entityId: larger.entityId,
+          recordPath: openingRecordPath(larger),
+          message: `${typeOf(larger)} opening ${larger.entityId} overlaps ${typeOf(smaller)} opening ${smaller.entityId}`,
+          code: OPENINGS_OVERLAP,
+        });
+      }
+    }
+  }
+  return errors;
 }
 
 /**
@@ -877,11 +1061,14 @@ export function withOpenings(
       }
       const { protrudes: _, ...rest } = opening;
       const directions = protrusions(opening, wall, pocketOf(opening));
-      return {
-        ...rest,
-        ends: openingEnds(wall, opening.centerDistance, opening.width),
-        ...(directions.length > 0 ? { protrudes: directions } : {}),
-      };
+      return withCorner(
+        {
+          ...rest,
+          ends: openingEnds(wall, opening.centerDistance, opening.width),
+          ...(directions.length > 0 ? { protrudes: directions } : {}),
+        },
+        scene.walls,
+      );
     }),
   };
 }

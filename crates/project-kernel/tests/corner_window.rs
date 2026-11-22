@@ -526,3 +526,74 @@ fn the_corner_stays_with_the_window_and_is_no_value_of_its_type() {
         );
     }
 }
+
+/// A table `key` with a row `{position, width}` for each of `bars`.
+fn bars(key: &str, bars: &[[f64; 2]]) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Rows(
+            bars.iter()
+                .map(|[position, width]| {
+                    vec![
+                        ParameterSetting::number("position", *position),
+                        ParameterSetting::number("width", *width),
+                    ]
+                })
+                .collect(),
+        )),
+    }
+}
+
+#[test]
+fn the_second_leg_has_a_division_of_its_own_in_the_corner_of_the_record() {
+    let fixture = corner();
+    let mut settings = corner_settings();
+    settings.push(switch("corner.division", true));
+    settings.push(bars("corner.division.mullions", &[[0.4, 0.06]]));
+
+    accept(&fixture, &create_window(3.5, settings));
+
+    assert_eq!(
+        record(&fixture, WINDOW_001)["parameters"]["corner"]["division"],
+        json!({"mullions": [{"position": 0.4, "width": 0.06}], "transoms": []})
+    );
+    assert_eq!(validate_project(&snapshot(&fixture)).diagnostics().len(), 0);
+}
+
+#[test]
+fn a_mullion_of_the_second_leg_outside_its_frame_is_blocked_with_the_corner_named() {
+    let fixture = corner();
+    let mut settings = corner_settings();
+    settings.push(switch("corner.division", true));
+    settings.push(bars("corner.division.mullions", &[[5.0, 0.06]]));
+
+    let outcome = apply_change(fixture.path(), &create_window(3.5, settings)).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
+    assert!(
+        outcome
+            .report()
+            .diagnostics_of(ValidationSeverity::Error)
+            .any(|error| error.message().starts_with(
+                "window opening window-001 corner.division.mullions 1 must lie inside the frame"
+            )),
+        "{:?}",
+        outcome.report()
+    );
+}
+
+#[test]
+fn the_division_of_the_second_leg_is_no_value_of_the_type_and_comes_with_the_corner_only() {
+    let type_keys: Vec<String> =
+        project_kernel::cad_attribute_parameter_list(project_kernel::CadAttributeKind::WindowType)
+            .into_iter()
+            .map(|parameter| parameter.key)
+            .collect();
+    for key in [
+        "corner.division",
+        "corner.division.mullions",
+        "corner.division.transoms",
+    ] {
+        assert!(!type_keys.iter().any(|field| field == key), "{key}");
+    }
+}

@@ -590,6 +590,10 @@ fn division_fields(standard_window: &Option<ParameterCondition>) -> Vec<WindowFi
 /// record has its object, with `end`, `legWidth`, `post` and `division` in it.
 pub(in crate::component) const CORNER: &str = "corner";
 
+/// Key of the division of the second leg of a corner window (#441), `parameters.corner.division`:
+/// on while the corner has its object, with the tables `mullions` and `transoms` in it.
+const CORNER_DIVISION: &str = "corner.division";
+
 /// Width of the second leg of a corner window without one (metres).
 pub(in crate::component) const STANDARD_LEG_WIDTH: f64 = 1.0;
 
@@ -601,7 +605,8 @@ pub(in crate::component) const STANDARD_POST_WIDTH: f64 = 0.1;
 /// (`corner.end`, `start` or `end`), the width of the second leg in the partner wall
 /// (`corner.legWidth`), and whether the legs meet at a corner post (`corner.post`, an object
 /// with its width, standard) or all of glass (`null`). The division of the second leg
-/// (`corner.division`, like `division`) has no field yet: the dialog of #441 brings it.
+/// (`corner.division` with its tables `corner.division.mullions` and `.transoms`, like
+/// `division`, all its fields fixed) is a switch of its own (#441).
 fn corner_fields() -> Vec<WindowField> {
     let parameter = ParameterDefinition::new;
     let group = ParameterGroup::Corner;
@@ -698,7 +703,102 @@ fn corner_fields() -> Vec<WindowField> {
             .standard(number(STANDARD_POST_WIDTH)),
         )
         .written_by(write_post_width),
+        // On while the object of the division of the second leg is in the corner.
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with(CORNER),
+                ..parameter(
+                    CORNER_DIVISION,
+                    "Teilung zweiter Schenkel",
+                    group,
+                    ParameterKind::Switch,
+                )
+            })
+            .at("parameters.corner.division")
+            .standard(ParameterValue::Switch(false))
+            .initial(InitialValue::Value(ParameterValue::Switch(false))),
+        )
+        // Off without a corner, like the division: the presets of the window name it off.
+        .read_by(|field, json| {
+            Some(ParameterValue::Switch(
+                field_at(json, &field.path).is_some_and(Value::is_object),
+            ))
+        })
+        .written_by(write_corner_division_switch),
+        corner_bar(
+            "corner.division.mullions",
+            "Pfosten zweiter Schenkel",
+            "Lage von links",
+        ),
+        corner_bar(
+            "corner.division.transoms",
+            "Kämpfer zweiter Schenkel",
+            "Lage von unten",
+        ),
     ]
+}
+
+/// The table of the mullions or transoms of the division of the second leg of a corner window,
+/// rows `{position, width}` like those of `division`, while its division is on. The fields of
+/// the second leg are all fixed, it has no grid.
+fn corner_bar(key: &str, label: &str, position: &str) -> WindowField {
+    let parameter = ParameterDefinition::new;
+    let group = ParameterGroup::Corner;
+    WindowField::new(
+        SchemaField::new(ParameterDefinition {
+            condition: Some(ParameterCondition {
+                key: CORNER_DIVISION.to_string(),
+                values: vec![Some(ParameterValue::Switch(true))],
+                negated: false,
+            }),
+            row_label: Some(label.to_string()),
+            ..parameter(
+                key,
+                label,
+                group,
+                ParameterKind::Table(vec![
+                    parameter("position", position, group, ParameterKind::Length),
+                    ParameterDefinition {
+                        min: Some(ParameterBound {
+                            value: 0.0,
+                            inclusive: false,
+                        }),
+                        ..parameter("width", "Breite", group, ParameterKind::Length)
+                    },
+                ]),
+            )
+        })
+        .at(&format!("parameters.{key}"))
+        .standard(ParameterValue::Rows(Vec::new()))
+        .initial(InitialValue::Value(ParameterValue::Rows(Vec::new()))),
+    )
+    .written_by(write_into_existing)
+}
+
+/// On adds the object of the division of the second leg, with no bars, off removes it with
+/// them; only into the corner of a corner window.
+fn write_corner_division_switch(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let Some(corner) = json
+        .pointer_mut("/parameters/corner")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    match value {
+        Some(ParameterValue::Switch(true)) => {
+            if !field_at(reads, &field.path).is_some_and(Value::is_object) {
+                corner.insert("division".to_string(), Value::Object(Map::new()));
+            }
+        }
+        _ => {
+            corner.shift_remove("division");
+        }
+    }
 }
 
 /// On adds the object of the corner, with no values of its own, which read as the standard

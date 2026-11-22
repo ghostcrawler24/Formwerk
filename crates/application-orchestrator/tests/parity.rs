@@ -4588,3 +4588,87 @@ fn taschenschiebetuer() {
         ],
     );
 }
+
+/// A window of the window tool in `wall` with its exterior on the right and `parameters` after
+/// the standard ones, as the UI sends a corner window (#441).
+fn corner_window(wall: &str, distance: f64, parameters: serde_json::Value) -> serde_json::Value {
+    let mut window = window(wall, distance, "center", "right");
+    let list = window["parameters"].as_array_mut().unwrap();
+    list.extend(parameters.as_array().unwrap().iter().cloned());
+    window
+}
+
+#[test]
+fn eckfenster() {
+    check_parity(
+        "eckfenster",
+        "Eckfenster (#441): ein Fenster an der verknüpften Ecke zweier Wände (zweiter Schenkel \
+         0,8 m, Eckpfosten), dasselbe als Ganzglasecke, die Teilung des zweiten Schenkels mit \
+         einem Pfosten und ein Pfosten außerhalb des Rahmens (blockiert), ein Schenkel ohne \
+         Breite (blockiert), das Fenster nicht mehr an der Ecke (blockiert), ein Eckfenster am \
+         unverknüpften Wandende und ein Fenster in der Partnerwand über dem zweiten Schenkel \
+         (blockiert), Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([4.0, 0.0], [4.0, 3.0]),
+                    json!({ "start": [{ "wallId": "wall-001", "end": "end" }], "end": [] }),
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([corner_window(
+                    "wall-001",
+                    3.5,
+                    json!([
+                        { "key": "corner", "value": true },
+                        { "key": "corner.end", "value": "end" },
+                        { "key": "corner.legWidth", "value": 0.8 }
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "corner.post", "value": false }]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "corner.post", "value": true }]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "corner.division", "value": true },
+                    bars("corner.division.mullions", &[[0.4, 0.06]])
+                ]),
+            ),
+            change_window(
+                "window-001",
+                json!([bars("corner.division.mullions", &[[5.0, 0.06]])]),
+            ),
+            change_window(
+                "window-001",
+                json!([{ "key": "corner.legWidth", "value": 0.0 }]),
+            ),
+            change_window("window-001", json!([{ "key": "width", "value": 0.8 }])),
+            call(
+                "createWindow",
+                json!([corner_window(
+                    "wall-002",
+                    2.5,
+                    json!([
+                        { "key": "corner", "value": true },
+                        { "key": "corner.end", "value": "end" }
+                    ])
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-002", 0.5, "center", "left")]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}

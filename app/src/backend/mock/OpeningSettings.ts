@@ -16,10 +16,12 @@ import type {
 import { facesAcrossAxis, roundCoordinate, wallLength } from "../../plan/WallPlan";
 import type { MockAttributeEntry } from "./Attributes";
 import { blockedBy, changedTo, invalid, noChange, type MockChange, type MockProjectState } from "./MockProject";
+import { sceneCorner } from "./Corner";
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
   MOCK_WINDOW_PRESETS,
+  cornerErrors,
   openingRecordPath,
   openingsOf,
   overlapErrors,
@@ -394,7 +396,17 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       delete opening.reveal;
       delete opening.shape;
       delete opening.archRise;
+      delete opening.corner;
       const reveal = sceneReveal(next);
+      // The corner of a corner window as its values now are (#441).
+      const corner =
+        isDoor || edges.corner !== true
+          ? undefined
+          : sceneCorner(opening, found.scene.walls, {
+              end: edges["corner.end"] === "start" ? "start" : "end",
+              legWidth: Number(edges["corner.legWidth"]),
+              post: edges["corner.post"] === false ? null : Number(edges["corner.post.width"]),
+            });
       moved.set(id, {
         ...opening,
         width: Number(next.width),
@@ -404,6 +416,7 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
           ? { hingeSide: side(next.hingeSide), swingSide: side(next.swingSide) }
           : { exteriorSide: side(next.exteriorSide), ...sceneShape(next) }),
         ...(reveal === undefined ? {} : { reveal }),
+        ...(corner === undefined ? {} : { corner }),
       });
     }
     const errors = lockErrors(
@@ -433,7 +446,11 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
     // Each pair once, also of two windows that both change.
     for (const opening of moved.values()) {
       const scene = scenes.find((candidate) => openingsOf(candidate).includes(opening));
-      for (const error of overlapErrors(opening, scene === undefined ? [] : openingsOf(scene))) {
+      for (const error of overlapErrors(
+        opening,
+        scene === undefined ? [] : openingsOf(scene),
+        scene?.walls,
+      )) {
         if (!errors.some(({ message }) => message === error.message)) {
           errors.push(error);
         }
@@ -442,6 +459,10 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
     for (const [id, opening] of moved) {
       const values = resolvedById.get(id) ?? {};
       errors.push(...rulesOf(opening.kind).boundErrors(opening, values));
+      if (opening.kind === "window") {
+        const walls = scenes.flatMap((scene) => scene.walls);
+        errors.push(...cornerErrors(opening, values, walls));
+      }
       const missingType = typeRefError(
         state.attributes,
         opening,

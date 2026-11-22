@@ -357,6 +357,7 @@ export type ActionIcon =
   | "slope-divider"
   // The tool *Fenster* and the anchor points of its infobox (#331).
   | "window"
+  | "window-corner"
   | "anchor-left"
   | "anchor-center"
   | "anchor-right"

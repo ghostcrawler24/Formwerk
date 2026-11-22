@@ -23,6 +23,7 @@ import { footprint, roundCoordinate } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
+import { withLegs } from "./Corner";
 import { detachedErrors, openingsOf, withOpenings } from "./Openings";
 import { pocketErrors, pocketOf } from "./Pockets";
 import {
@@ -273,6 +274,8 @@ export function withMockPlan(
 ): StoreyScene {
   const slabs = scene.slabs ?? [];
   const openings = openingsOf(scene);
+  // The second leg of a corner window cuts its partner wall and has its area there (#441).
+  const allHoles = withLegs(holes, scene.walls);
   // The windows have their own lines in the core (#333), which the mock does not draw.
   const notWalls = new Set([
     ...slabs.map((slab) => slab.entityId),
@@ -284,7 +287,7 @@ export function withMockPlan(
       .flatMap((mesh) =>
         cutByOpenings(
           convexHull(mesh.positions),
-          holes
+          allHoles
             .filter(({ hostId, bottom, top }) => {
               const plane = MOCK_CUT_PLANE - floorOf(hostId);
               return hostId === mesh.entityId && bottom <= plane && plane < top;
@@ -306,7 +309,7 @@ export function withMockPlan(
       kind: "view" as const,
     })),
   ];
-  const openingOutlines = openings.flatMap((opening) => {
+  const openingOutlines = withLegs(openings, scene.walls).flatMap((opening) => {
     const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
     const points = wall === undefined ? [] : openingOutline(opening, wall);
     return points.length === 0

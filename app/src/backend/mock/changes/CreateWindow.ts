@@ -9,14 +9,17 @@ import {
   numberedId,
   type MockChange,
 } from "../MockProject";
+import { sceneCorner } from "../Corner";
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESETS,
+  cornerErrors,
   inFieldOrder,
   openingEnds,
   openingsOf,
   overlapErrors,
   windowBoundErrors,
+  windowValues,
   withWindowValue,
   type MockWindowParameters,
 } from "../Openings";
@@ -73,6 +76,16 @@ export function createWindow(window: NewWindow): MockChange {
     const width = Number(values.width);
     const bottom = Number(values.sillHeight);
     const centre = openingCentre(window.anchor, window.distance, width);
+    // The corner of a corner window (#441), with the partner wall as far as it has one.
+    const read = windowValues(resolved);
+    const corner =
+      resolved.corner === true
+        ? sceneCorner({ hostId: wall.entityId }, scene.walls, {
+            end: read["corner.end"] === "start" ? "start" : "end",
+            legWidth: Number(read["corner.legWidth"]),
+            post: read["corner.post"] === false ? null : Number(read["corner.post.width"]),
+          })
+        : undefined;
     const added: SceneOpening = {
       entityId,
       hostId: wall.entityId,
@@ -87,6 +100,7 @@ export function createWindow(window: NewWindow): MockChange {
       aiAccess: "free",
       ...(reveal === undefined ? {} : { reveal }),
       ...sceneShape(resolved),
+      ...(corner === undefined ? {} : { corner }),
     };
     const missingType = typeRefError(
       state.attributes,
@@ -95,8 +109,9 @@ export function createWindow(window: NewWindow): MockChange {
       `objects/${wall.entityId}/${entityId}.json`,
     );
     const errors: ProjectDiagnostic[] = [
-      ...overlapErrors(added, openingsOf(scene)),
+      ...overlapErrors(added, openingsOf(scene), scene.walls),
       ...windowBoundErrors(added, resolved),
+      ...cornerErrors(added, resolved, scene.walls),
       ...(missingType === null ? [] : [missingType]),
     ];
     if (errors.length > 0) {

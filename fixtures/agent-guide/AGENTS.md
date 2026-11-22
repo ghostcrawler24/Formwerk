@@ -201,6 +201,13 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `corner.legWidth` (Breite Schenkel Partnerwand), im Record `parameters.corner.legWidth`: Länge in m; Grenzen: > 0; nur mit corner = true
 - `corner.post` (Eckpfosten), im Record `parameters.corner.post`: true oder false; nur mit corner = true
 - `corner.post.width` (Breite Eckpfosten), im Record `parameters.corner.post.width`: Länge in m; Grenzen: > 0; nur mit corner.post = true
+- `corner.division` (Teilung zweiter Schenkel), im Record `parameters.corner.division`: true oder false; nur mit corner = true
+- `corner.division.mullions` (Pfosten zweiter Schenkel), im Record `parameters.corner.division.mullions`: Tabelle, eine Zeile je Pfosten zweiter Schenkel mit diesen Spalten; nur mit corner.division = true
+  - `position` (Lage von links): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `corner.division.transoms` (Kämpfer zweiter Schenkel), im Record `parameters.corner.division.transoms`: Tabelle, eine Zeile je Kämpfer zweiter Schenkel mit diesen Spalten; nur mit corner.division = true
+  - `position` (Lage von unten): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
 - `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
 - `typeRef` (Typ), im Record `references.typeRef`: ID eines Eintrags Window Type; darf leer sein
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
@@ -4332,6 +4339,10 @@ Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes a
 **Assembly (Aufbau)**:
 CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
+
+**Corner Window (Eckfenster)**:
+Fenster, das über eine verknüpfte Wandecke (L) in die Partnerwand läuft: ein Schenkel in der eigenen Wand, der zweite in der Partnerwand, die aus der Verknüpfung berechnet wird. Beide Schenkel messen ab dem Schnittpunkt der Wandachsen. Die Schenkel treffen sich an einem Eckpfosten oder als Ganzglasecke; der zweite Schenkel kann eine eigene Teilung haben. Feld `corner` am Fenster, kein Wert des Fenstertyps.
+_Avoid_: Winkelfenster
 
 **Window Type / Door Type (Fenstertyp, Türtyp)**:
 CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.

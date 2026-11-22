@@ -53,6 +53,7 @@ export type {
   Protrusion,
   RecentProject,
   Result,
+  SceneCorner,
   SceneMesh,
   SceneOpening,
   SceneReveal,

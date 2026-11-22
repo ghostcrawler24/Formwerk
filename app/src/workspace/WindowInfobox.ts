@@ -75,6 +75,20 @@ export function windowFields(
           },
         ];
       }
+      const corner = CORNER_SWITCHES[key];
+      if (kind === "switch" && corner !== undefined && typeof current === "boolean") {
+        return [
+          {
+            kind: "choice",
+            id: `window-${key}`,
+            label,
+            value: current ? corner.on.value : corner.off.value,
+            options: [corner.on, corner.off],
+            onChoose: (next) => parameter(key, next === corner.on.value),
+            ...overridden(key),
+          },
+        ];
+      }
       if (kind === "cadAttribute" && hasPreviews(definition)) {
         const none = definition.optional ? [{ value: "", label: "Kein Typ", preview: null }] : [];
         return [
@@ -108,6 +122,29 @@ export function windowFields(
       return [];
     });
 }
+
+/**
+ * The switches of a corner window (#441) the infobox shows as a choice of two, like the tool:
+ * the corner post or all of glass, and whether the second leg has a division.
+ */
+const CORNER_SWITCHES: Partial<
+  Record<
+    string,
+    {
+      readonly on: { readonly value: string; readonly label: string };
+      readonly off: { readonly value: string; readonly label: string };
+    }
+  >
+> = {
+  "corner.post": {
+    on: { value: "post", label: "Eckpfosten" },
+    off: { value: "glass", label: "Ganzglasecke" },
+  },
+  "corner.division": {
+    on: { value: "divided", label: "Geteilt" },
+    off: { value: "none", label: "Keine" },
+  },
+};
 
 /** „In Typ übernehmen“ and „Auf Typ zurücksetzen“ of a value `key` of the window (#345). */
 export interface InfoboxTypeValues {

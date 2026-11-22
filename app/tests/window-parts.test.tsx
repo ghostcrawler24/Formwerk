@@ -84,6 +84,8 @@ test("the settings of a window have the groups Rahmen, Verglasung and Fensterban
     // The type (#344).
     "Aufbau",
     "Lage",
+    // The corner window (#441).
+    "Eckfenster",
     "Maße",
     // The shape (#439).
     "Form",
@@ -137,6 +139,8 @@ test("an empty window has neither frame nor glazing in its settings, but its sil
     // The type (#344).
     "Aufbau",
     "Lage",
+    // The corner window (#441).
+    "Eckfenster",
     "Maße",
     // The shape (#439).
     "Form",
