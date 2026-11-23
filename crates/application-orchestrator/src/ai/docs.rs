@@ -38,10 +38,39 @@ const BLOCKED_COMMAND: &str = "Formwerk blockiert jeden Befehl, nach dem das Pro
      Validation Error hat oder der ein Bauteil ändert, das für die KI gesperrt ist (AI Access) \
      oder auf einem gesperrten Layer liegt.";
 
+/// The names under which [`describe`] gives [`IDS`], in any case.
+const IDS_NAMES: [&str; 2] = ["ids", "branchId"];
+
+/// The two forms of an ID (#462, ADR 0019), for `describe_type` and as the section „IDs“ of
+/// `AGENTS.md`.
+pub(crate) const IDS: &str = "# IDs
+
+Jede Project Entity hat eine stabile ID in einer von zwei Formen:
+
+- **Main ID** `<Präfix>-NNN`, z. B. `wall-015`: auf `main`, fortlaufend je Präfix über
+  `id-counters.json`, nie wiederverwendet.
+- **Branch ID** `<Präfix>~<Branch Code>-<Zufall>`, z. B. `wall~DV-7f3k9q`: was in einem Branch
+  außer `main` neu entsteht. Der **Branch Code** (z. B. `DV`) steht je Branch in
+  `branch-codes.json`; der Zufall sind sechs Zeichen aus `0–9` und `a–z` ohne `i`, `l`, `o`, `u`.
+  `id-counters.json` bleibt dabei unberührt.
+
+Kommt ein Objekt mit Branch ID zum ersten Mal nach `main` (Merge, *Auswahl in main übernehmen*),
+bekommt es die nächste Main ID: Ordner, `id` und alle Verweise wechseln einmal, die Branch ID
+bleibt im Feld `branchId` direkt nach `id` stehen, und die Zuordnung Branch ID → Main ID steht in
+den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nie mehr. Texte
+(Kommentare, Notizen, Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
+
+Die KI in Formwerk nimmt in Befehlen, `read_component` und `select_by_criteria` die Main ID oder
+eine frühere Branch ID und antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
+Regeln des aktuellen Branch: Die KI gibt keine ID vor. Erfinde keine ID und schreibe keine um,
+weder `id` noch `branchId` noch einen Verweis.
+";
+
 /// The description of the type `name` as Markdown: a Component Kind (`wall` …), a kind of
 /// CAD Attribute (`layer` …), `project`, `storeys`, a command of `propose_change`
-/// (`createWall` …) or a term of the glossary, in English or German, in any case. The
-/// standard values come from `snapshot` where there is one, e.g. the Layer of a new wall.
+/// (`createWall` …), the two forms of an ID ([`IDS`], as `ids` or `branchId`) or a term of
+/// the glossary, in English or German, in any case. The standard values come from
+/// `snapshot` where there is one, e.g. the Layer of a new wall.
 /// An unknown name is an error with the list of the known ones.
 pub(crate) fn describe(name: &str, snapshot: Option<&ProjectSnapshot>) -> Result<String, String> {
     if let Some(kind) = ComponentKind::KNOWN
@@ -65,6 +94,12 @@ pub(crate) fn describe(name: &str, snapshot: Option<&ProjectSnapshot>) -> Result
     let commands = json_schema::<ProposedChange>();
     if let Some(variant) = variants(&commands).find(|(command, _)| *command == name) {
         return Ok(command(variant.0, variant.1, &commands));
+    }
+    if IDS_NAMES
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(name.trim()))
+    {
+        return Ok(IDS.to_string());
     }
     term(name).map(str::to_string).ok_or_else(|| unknown(name))
 }

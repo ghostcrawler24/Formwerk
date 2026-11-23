@@ -201,6 +201,28 @@ fn describe_type_looks_up_a_term_of_the_glossary_in_english_and_german() {
     );
 }
 
+/// The two forms of an ID (#462, ADR 0019): `branchId` and `ids` explain Main ID, Branch
+/// ID, Branch Code, the field `branchId`, the mapping and that the AI gives no ID.
+#[test]
+fn describe_type_explains_main_id_branch_id_branch_code_and_the_mapping() {
+    let (results, _) = describe(&["branchId", "IDs"]);
+
+    assert_eq!(results[0], results[1]);
+    for text in [
+        "Main ID",
+        "`wall-015`",
+        "Branch ID",
+        "`wall~DV-7f3k9q`",
+        "Branch Code",
+        "`branch-codes.json`",
+        "`branchId`",
+        "`mainIds`",
+        "keine ID vor",
+    ] {
+        assert!(results[0].contains(text), "{text}: {}", results[0]);
+    }
+}
+
 #[test]
 fn describe_type_gives_the_coordinate_system_in_english_and_german() {
     let (results, _) = describe(&["Coordinate System", "koordinatensystem"]);

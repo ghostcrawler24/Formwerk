@@ -56,6 +56,19 @@ impl Orchestrator {
         change: &ProjectChange,
         source: &ChangeSource,
     ) -> Result<ChangeOutcome, ProjectKernelError> {
+        self.apply_kernel_change_replaying(folder, change, source, &[])
+    }
+
+    /// Applies `change` as [`Self::apply_kernel_change`] does, but its Branch IDs take the
+    /// random parts `parts` first, in their order: those its check drew, so an entry of an AI
+    /// Change Set creates the IDs its check told the AI and the user (#462).
+    pub(crate) fn apply_kernel_change_replaying(
+        &self,
+        folder: &Path,
+        change: &ProjectChange,
+        source: &ChangeSource,
+        parts: &[String],
+    ) -> Result<ChangeOutcome, ProjectKernelError> {
         let scheme = match &self.open_project {
             Some(project) if project.snapshot.root() == folder => {
                 self.id_scheme_of(&project.snapshot)
@@ -63,8 +76,33 @@ impl Orchestrator {
             _ => self.id_scheme_of(&load_project(folder)?),
         };
         match scheme {
-            Some(scheme) => apply_change_with_scheme(folder, change, source, &scheme),
+            Some(scheme) => {
+                let scheme = match replaying(&scheme) {
+                    Some((scheme, random)) => {
+                        random.replay(parts);
+                        scheme
+                    }
+                    None => scheme,
+                };
+                apply_change_with_scheme(folder, change, source, &scheme)
+            }
             None => apply_change_from(folder, change, source),
         }
+    }
+}
+
+/// *Branch mit Code* `scheme` with a source that gives its random parts again when told
+/// ([`IdRandom::replaying`]), and that source; `None` for *Main*, which draws none.
+pub(crate) fn replaying(scheme: &IdScheme) -> Option<(IdScheme, IdRandom)> {
+    match scheme {
+        IdScheme::Branch { code, random } => {
+            let replaying = IdRandom::replaying(random.clone());
+            let scheme = IdScheme::Branch {
+                code: code.clone(),
+                random: replaying.clone(),
+            };
+            Some((scheme, replaying))
+        }
+        IdScheme::Main => None,
     }
 }

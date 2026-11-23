@@ -1011,6 +1011,62 @@
         },
         { "text": "Das Fenster ist jetzt 2,00 m breit, die Tür liegt mit ihrer Mitte 4,50 m vom Anfang der Ostwand." }
       ]
+    },
+    {
+      "id": "wand-im-branch-hoeher",
+      "milestone": "M9.3",
+      "category": "bearbeiten",
+      "text": "Mach die Wand #wall~WG-7f3k9q 3,00 m hoch.",
+      "mode": "fullAccess",
+      "branch": { "name": "wintergarten", "code": "WG" },
+      "records": {
+        "objects/wall~WG-7f3k9q/object.json": {
+          "id": "wall~WG-7f3k9q",
+          "recordSchemaVersion": 1,
+          "type": "wall",
+          "role": "block",
+          "name": "Wand Wintergarten",
+          "description": "Wand des Wintergartens, nur im Branch wintergarten.",
+          "layerRef": "layer-001",
+          "references": { "baseStorey": "storey-ground" },
+          "placement": {
+            "coordinateFrame": "project",
+            "axis": [
+              [0.0, 13.0, 0.0],
+              [4.0, 13.0, 0.0]
+            ]
+          },
+          "parameters": { "height": 2.5, "thickness": 0.24 }
+        }
+      },
+      "expect": [
+        { "heightOf": "wall~WG-7f3k9q", "bottom": 0.0, "top": 3.0 },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "height", "operator": "is", "value": 3.0 }
+          ],
+          "count": 1
+        },
+        { "criteria": [{ "field": "type", "operator": "is", "value": "wall" }], "count": 8 }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["wall~WG-7f3k9q"],
+                  "settings": [{ "key": "height", "value": 3.0 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Wand wall~WG-7f3k9q ist jetzt 3,00 m hoch." }
+      ]
     }
   ]
 }

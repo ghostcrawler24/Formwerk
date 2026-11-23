@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 7 -->
+<!-- Version der Agent-Doku: 8 -->
 
 # Formwerk-Projekt für Agents
 
@@ -13,6 +13,7 @@ besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien
 - `storeys.json`: die Geschosse (Storeys) mit Höhenlage und Geschosshöhe.
 - `id-counters.json`: die höchste je vergebene Nummer je ID-Präfix. Eine neue ID zählt von dort
   weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
+- `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
   als weitere Dateien in dessen Ordner.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
@@ -28,6 +29,28 @@ müssen den Schemas entsprechen, jede Referenz (`layerRef`, `baseStorey`, `wallR
 etwas zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Ein Projekt mit einem Validation
 Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AGENTS.md` und
 `schema/`: Formwerk schreibt beides neu, wenn sich die Version der Agent-Doku ändert.
+
+## IDs
+
+Jede Project Entity hat eine stabile ID in einer von zwei Formen:
+
+- **Main ID** `<Präfix>-NNN`, z. B. `wall-015`: auf `main`, fortlaufend je Präfix über
+  `id-counters.json`, nie wiederverwendet.
+- **Branch ID** `<Präfix>~<Branch Code>-<Zufall>`, z. B. `wall~DV-7f3k9q`: was in einem Branch
+  außer `main` neu entsteht. Der **Branch Code** (z. B. `DV`) steht je Branch in
+  `branch-codes.json`; der Zufall sind sechs Zeichen aus `0–9` und `a–z` ohne `i`, `l`, `o`, `u`.
+  `id-counters.json` bleibt dabei unberührt.
+
+Kommt ein Objekt mit Branch ID zum ersten Mal nach `main` (Merge, *Auswahl in main übernehmen*),
+bekommt es die nächste Main ID: Ordner, `id` und alle Verweise wechseln einmal, die Branch ID
+bleibt im Feld `branchId` direkt nach `id` stehen, und die Zuordnung Branch ID → Main ID steht in
+den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nie mehr. Texte
+(Kommentare, Notizen, Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
+
+Die KI in Formwerk nimmt in Befehlen, `read_component` und `select_by_criteria` die Main ID oder
+eine frühere Branch ID und antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
+Regeln des aktuellen Branch: Die KI gibt keine ID vor. Erfinde keine ID und schreibe keine um,
+weder `id` noch `branchId` noch einen Verweis.
 
 ## Bauteilarten
 

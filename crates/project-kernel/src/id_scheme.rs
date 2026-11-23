@@ -4,6 +4,7 @@
 //! caller passes in: real in the app, a fixed sequence in tests, so Branch IDs and Golden
 //! Files stay the same from run to run.
 
+use std::collections::VecDeque;
 use std::collections::hash_map::RandomState;
 use std::fmt;
 use std::hash::{BuildHasher, Hasher};
@@ -53,6 +54,13 @@ enum Source {
     /// The fixed sequence of mulberry32 from this state on, for tests; the mock
     /// (`app/src/backend/mock/Ids.ts`) draws the same.
     Seeded(u32),
+    /// The parts `parts` first, then those of `then`; `given` are the parts it gave since
+    /// `parts` were set ([`IdRandom::replaying`]).
+    Replay {
+        parts: VecDeque<String>,
+        given: Vec<String>,
+        then: IdRandom,
+    },
 }
 
 impl IdRandom {
@@ -67,49 +75,83 @@ impl IdRandom {
         Self(Arc::new(Mutex::new(Source::Seeded(seed))))
     }
 
+    /// A source that gives the random parts of `then`, but first those it is told to give
+    /// again with [`Self::replay`], and that remembers what it gave ([`Self::given`]): so a
+    /// change checked first and applied later creates the same Branch IDs both times, as the
+    /// entries of an AI Change Set (#462).
+    pub fn replaying(then: IdRandom) -> Self {
+        Self(Arc::new(Mutex::new(Source::Replay {
+            parts: VecDeque::new(),
+            given: Vec::new(),
+            then,
+        })))
+    }
+
+    /// From now on gives `parts` first, in their order, then draws on; forgets what it gave
+    /// before. Only a source made with [`Self::replaying`] does so; others ignore it.
+    pub fn replay(&self, parts: &[String]) {
+        if let Source::Replay {
+            parts: queued,
+            given,
+            ..
+        } = &mut *self.source()
+        {
+            *queued = parts.iter().cloned().collect();
+            given.clear();
+        }
+    }
+
+    /// The random parts a source made with [`Self::replaying`] gave since the last
+    /// [`Self::replay`], in their order; none for other sources.
+    pub fn given(&self) -> Vec<String> {
+        match &*self.source() {
+            Source::Replay { given, .. } => given.clone(),
+            Source::System | Source::Seeded(_) => Vec::new(),
+        }
+    }
+
     /// The next random part of a Branch ID: six characters of [`BRANCH_ID_ALPHABET`] from
     /// the upper 30 bits of one 32-bit draw, the highest bits first.
     pub fn next_random_part(&self) -> String {
-        let draw = {
-            let mut source = self
-                .0
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            source.next_u32()
+        let draw = match &mut *self.source() {
+            Source::Replay { parts, given, then } => {
+                let part = parts.pop_front().unwrap_or_else(|| then.next_random_part());
+                given.push(part.clone());
+                return part;
+            }
+            // Every `RandomState` gets fresh keys, from the operating system's random
+            // numbers per thread; the hash of nothing with them is a random number.
+            Source::System => RandomState::new().build_hasher().finish() as u32,
+            Source::Seeded(state) => mulberry32(state),
         };
         let alphabet = BRANCH_ID_ALPHABET.as_bytes();
         (0..BRANCH_ID_RANDOM_LENGTH)
             .map(|position| char::from(alphabet[((draw >> (27 - 5 * position)) & 31) as usize]))
             .collect()
     }
+
+    fn source(&self) -> std::sync::MutexGuard<'_, Source> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
-impl Source {
-    fn next_u32(&mut self) -> u32 {
-        match self {
-            // Every `RandomState` gets fresh keys, from the operating system's random
-            // numbers per thread; the hash of nothing with them is a random number.
-            Source::System => RandomState::new().build_hasher().finish() as u32,
-            Source::Seeded(state) => {
-                *state = state.wrapping_add(0x6D2B_79F5);
-                let mut t = *state;
-                t = (t ^ (t >> 15)).wrapping_mul(t | 1);
-                t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
-                t ^ (t >> 14)
-            }
-        }
-    }
+/// The next draw of mulberry32 from `state`, which goes on.
+fn mulberry32(state: &mut u32) -> u32 {
+    *state = state.wrapping_add(0x6D2B_79F5);
+    let mut t = *state;
+    t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+    t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+    t ^ (t >> 14)
 }
 
 impl fmt::Debug for IdRandom {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let source = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match *source {
+        match &*self.source() {
             Source::System => formatter.write_str("IdRandom::System"),
             Source::Seeded(state) => write!(formatter, "IdRandom::Seeded({state})"),
+            Source::Replay { then, .. } => write!(formatter, "IdRandom::Replaying({then:?})"),
         }
     }
 }

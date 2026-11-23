@@ -9,6 +9,7 @@
 
 use serde_json::{Map, Value, json};
 
+use super::ids::current;
 use crate::Orchestrator;
 
 /// A reference in the text of an order: the ID of a Storey or a component, and perhaps one
@@ -100,11 +101,9 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
     let mut components = Vec::<Value>::new();
     let mut unknown = Vec::<String>::new();
     for reference in &references {
-        if let Some(storey) = snapshot
-            .storeys()
-            .iter()
-            .find(|storey| storey.id() == reference.id)
-        {
+        // An earlier Branch ID names the Storey or component by its Main ID now (#462).
+        let id = current(snapshot, &reference.id);
+        if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
             if reference.key.is_some() {
                 unknown.push(reference.text());
             } else {
@@ -127,11 +126,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
                     "components": on_storey,
                 }));
             }
-        } else if let Some(object) = snapshot
-            .objects()
-            .iter()
-            .find(|object| object.id() == reference.id)
-        {
+        } else if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
             let has_key = |key: &str| {
                 orchestrator
                     .parameter_list(object.object_type())

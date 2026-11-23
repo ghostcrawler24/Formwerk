@@ -30,7 +30,7 @@ use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 7;
+pub const AGENT_GUIDE_VERSION: u32 = 8;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.
@@ -136,6 +136,8 @@ pub(crate) fn guide_text() -> String {
          {VERSION_PREFIX}{AGENT_GUIDE_VERSION} -->\n\n"
     );
     text.push_str(INTRODUCTION);
+    text.push('\n');
+    text.push_str(&demote(docs::IDS));
     let names = docs::known_names();
     for (group, heading) in [
         (NameGroup::ComponentKinds, "Bauteilarten"),
@@ -177,6 +179,7 @@ besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien
 - `storeys.json`: die Geschosse (Storeys) mit Höhenlage und Geschosshöhe.
 - `id-counters.json`: die höchste je vergebene Nummer je ID-Präfix. Eine neue ID zählt von dort
   weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
+- `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
   als weitere Dateien in dessen Ordner.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
@@ -264,7 +267,16 @@ fn schema_text(schema: &Value) -> String {
 fn object_schema(kind: &ComponentKind) -> Value {
     let name = kind.record_text();
     let mut properties = json!({
-        "id": { "type": "string", "description": "Stabile ID, gleich dem Ordnernamen." },
+        "id": {
+            "type": "string",
+            "description": "Stabile ID, gleich dem Ordnernamen: Main ID wie wall-015 oder in \
+                            einem Branch Branch ID wie wall~DV-7f3k9q.",
+        },
+        "branchId": {
+            "type": "string",
+            "description": "Die Branch ID, die das Objekt vor seiner Main ID hatte; steht \
+                            direkt nach id und ändert sich nie.",
+        },
         "recordSchemaVersion": { "const": 1 },
         "type": { "const": name },
         "role": { "enum": ["block", "subblock"] },

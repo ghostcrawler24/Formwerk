@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::context::overview;
 use super::docs::describe;
+use super::ids::with_current_ids;
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
 use super::{AiChatLine, AiMode};
 use crate::{Criterion, Orchestrator, ValueOrigin};
@@ -95,9 +96,10 @@ fn reading_tools() -> Vec<AiTool> {
             description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
                           Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
                           eine Attributart (z. B. layer, assembly), project, storeys oder einen \
-                          Befehl von propose_change (z. B. createWall); oder schlägt einen \
-                          Begriff nach (z. B. Subblock, Bezugsseite). Ein unbekannter Name \
-                          liefert die Liste der bekannten."
+                          Befehl von propose_change (z. B. createWall), ids (Main ID, \
+                          Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
+                          Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
+                          bekannten."
                 .to_string(),
             input_schema: json!({
                 "type": "object",
@@ -215,6 +217,11 @@ pub(crate) struct ToolRun {
 /// `is_error` for the AI to read, never an error of the order.
 pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
     let mut select = None;
+    // A component may be named by an earlier Branch ID; the tools see today's ID (#462).
+    let current = || match orchestrator.current_project() {
+        Ok(project) => with_current_ids(&project.snapshot, &call.arguments),
+        Err(_) => call.arguments.clone(),
+    };
     let outcome = match call.name.as_str() {
         OVERVIEW => orchestrator
             .current_project()
@@ -225,9 +232,9 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
                 )
             })
             .map_err(|error| error.to_string()),
-        READ_COMPONENT => read_component(orchestrator, &call.arguments),
+        READ_COMPONENT => read_component(orchestrator, &current()),
         SELECT_BY_CRITERIA => {
-            select_by_criteria(orchestrator, &call.arguments).map(|(content, done, ids)| {
+            select_by_criteria(orchestrator, &current()).map(|(content, done, ids)| {
                 select = Some(ids);
                 (content, done)
             })

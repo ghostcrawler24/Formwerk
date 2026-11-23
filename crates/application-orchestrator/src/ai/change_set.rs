@@ -5,14 +5,17 @@
 //! invalid one goes back to the AI with the kernel's message, which may replace it exactly
 //! once (AI Repair Attempt). Full Access applies the valid entries at the end of the order
 //! (`full_access.rs`); Approval (#223) keeps the set and lets the user decide per entry.
+//! In a branch an entry keeps the random parts of the Branch IDs it created when first
+//! checked: every later check and applying it give them again, so the IDs the AI and the
+//! user saw are the ones the project gets, and a later entry may name them (#462).
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
-    ChangeOutcome, ChangeSource, LockedForAi, ProjectChange, ProjectSnapshot, ValidationReport,
-    ValidationSeverity, check_change, validate_project,
+    ChangeOutcome, ChangeSource, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
+    ValidationReport, ValidationSeverity, check_change, validate_project,
 };
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +78,9 @@ pub(crate) struct ChangeSet {
     /// The components locked for the AI that the user allowed once for this order (#226),
     /// by ID; every check of the set and applying it lift their locks.
     allowed_once: Vec<String>,
+    /// In a branch: the source of the random parts of the checks, which gives each entry the
+    /// parts it drew before again (see [`SetEntry::random_parts`]).
+    random: Option<IdRandom>,
 }
 
 /// An entry of an [`ChangeSet`].
@@ -88,6 +94,9 @@ pub(crate) struct SetEntry {
     /// The earlier entries it depends on, by index: entries that create a component it
     /// changes or puts something into (host before Subblock).
     pub(crate) depends_on: Vec<usize>,
+    /// The random parts of the Branch IDs it created when checked, in their order; every
+    /// later check and applying it take them again.
+    pub(crate) random_parts: Vec<String>,
 }
 
 /// The check result of an entry.
@@ -146,17 +155,17 @@ impl ChangeSet {
     /// now); the other entries keep their check. Their dependencies stay as the AI proposed
     /// them; an entry valid only now (e.g. allowed once, #226) gets its dependencies then.
     pub(crate) fn recheck_on(&mut self, base: ProjectSnapshot, which: &[usize]) {
-        self.base = Some(base);
+        self.set_base(base);
         self.state = None;
         let allowed = self.allowed_once.clone();
         let was_valid: Vec<bool> = self.entries.iter().map(SetEntry::is_valid).collect();
         for &index in which {
             let proposal = self.entries[index].proposal.clone();
-            let state = self.state();
-            let checked = check(&state.snapshot, &state.report, &proposal, &allowed);
+            let checked = self.check_entry(&proposal, index, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.check = checked.check;
+            entry.random_parts = checked.random_parts;
             if let Some(after) = checked.after {
                 self.state = Some(after);
             }
@@ -190,21 +199,25 @@ impl ChangeSet {
             content,
             is_error,
         };
-        let input = match proposal::read(&call.arguments) {
+        // An earlier Branch ID names the component by its Main ID now (#462).
+        let arguments = match orchestrator.current_project() {
+            Ok(project) => super::ids::with_current_ids(&project.snapshot, &call.arguments),
+            Err(_) => call.arguments.clone(),
+        };
+        let input = match proposal::read(&arguments) {
             Ok(input) => input,
             Err(message) => return result(message, true),
         };
         if self.base.is_none() {
             match orchestrator.current_project() {
-                Ok(project) => self.base = Some(project.snapshot.clone()),
+                Ok(project) => self.set_base(project.snapshot.clone()),
                 Err(error) => return result(error.to_string(), true),
             }
         }
         let (index, notice) = match input.replaces {
             None => {
                 let allowed = self.allowed_once.clone();
-                let state = self.state();
-                let checked = check(&state.snapshot, &state.report, &input.change, &allowed);
+                let checked = self.check_entry(&input.change, self.entries.len(), &allowed);
                 let notice = checked.notice;
                 self.entries.push(SetEntry {
                     proposal: input.change,
@@ -212,6 +225,7 @@ impl ChangeSet {
                     check: checked.check,
                     repaired: false,
                     depends_on: Vec::new(),
+                    random_parts: checked.random_parts,
                 });
                 if let Some(after) = checked.after {
                     self.state = Some(after);
@@ -344,6 +358,44 @@ impl ChangeSet {
             .collect()
     }
 
+    /// Makes `base` the project the set is checked on; in a branch its new IDs come from a
+    /// source that gives each entry its random parts again.
+    fn set_base(&mut self, base: ProjectSnapshot) {
+        match crate::id_scheme::replaying(base.id_scheme()) {
+            Some((scheme, random)) => {
+                self.base = Some(base.with_id_scheme(scheme));
+                self.random = Some(random);
+            }
+            None => {
+                self.base = Some(base);
+                self.random = None;
+            }
+        }
+    }
+
+    /// Checks `proposal` as the entry `index` (the next one for a new entry) on the state
+    /// after the valid entries, with the random parts the entry drew before.
+    fn check_entry(
+        &mut self,
+        proposal: &ProposedChange,
+        index: usize,
+        allowed: &[String],
+    ) -> Checked {
+        let parts = self
+            .entries
+            .get(index)
+            .map(|entry| entry.random_parts.clone())
+            .unwrap_or_default();
+        let random = self.random.clone();
+        if let Some(random) = &random {
+            random.replay(&parts);
+        }
+        let state = self.state();
+        let mut checked = check(&state.snapshot, &state.report, proposal, allowed);
+        checked.random_parts = random.map(|random| random.given()).unwrap_or_default();
+        checked
+    }
+
     /// The state after the valid entries, the base before the first.
     fn state(&mut self) -> &CheckedState {
         if self.state.is_none() {
@@ -365,11 +417,11 @@ impl ChangeSet {
         let mut notices = Vec::new();
         for index in 0..self.entries.len() {
             let proposal = self.entries[index].proposal.clone();
-            let state = self.state();
-            let checked = check(&state.snapshot, &state.report, &proposal, &allowed);
+            let checked = self.check_entry(&proposal, index, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.check = checked.check;
+            entry.random_parts = checked.random_parts;
             notices.push(checked.notice);
             if let Some(after) = checked.after {
                 self.state = Some(after);
@@ -501,6 +553,8 @@ struct Checked {
     notice: Option<String>,
     /// The state after it, when it is valid.
     after: Option<CheckedState>,
+    /// The random parts of the Branch IDs it created, see [`SetEntry::random_parts`].
+    random_parts: Vec<String>,
 }
 
 /// Checks `proposal` with the Herkunft KI, the components `allowed` allowed once, on the
@@ -526,6 +580,7 @@ fn check(
                 },
                 notice,
                 after: None,
+                random_parts: Vec::new(),
             };
         }
     };
@@ -536,6 +591,7 @@ fn check(
             check: blocked(&outcome),
             notice,
             after: None,
+            random_parts: Vec::new(),
         };
     };
     let warnings = new_warnings(report, outcome.report());
@@ -556,6 +612,7 @@ fn check(
             snapshot: after,
             report: outcome.report().clone(),
         }),
+        random_parts: Vec::new(),
     }
 }
 

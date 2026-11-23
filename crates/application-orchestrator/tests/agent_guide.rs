@@ -281,6 +281,48 @@ fn the_schema_of_the_wall_has_each_field_where_the_record_has_it() {
     }
 }
 
+/// The two forms of an ID (#462, ADR 0019): the guide explains them as `describe_type`
+/// does, and the schema of every object names `branchId`.
+#[test]
+fn the_guide_explains_both_forms_of_an_id_and_the_schema_names_branch_id() {
+    let guide = generated("AGENTS.md");
+    let schema: serde_json::Value =
+        serde_json::from_str(&generated("schema/object.wall.schema.json")).unwrap();
+
+    let (_, ids) = guide
+        .split_once(
+            "
+## IDs
+",
+        )
+        .expect("a section IDs");
+    let ids = ids
+        .split(
+            "
+## ",
+        )
+        .next()
+        .unwrap();
+    for text in [
+        "Main ID",
+        "Branch ID",
+        "Branch Code",
+        "`branchId`",
+        "`mainIds`",
+    ] {
+        assert!(ids.contains(text), "{text}: {ids}");
+    }
+    let properties = &schema["properties"];
+    assert_eq!(properties["branchId"]["type"], "string", "{schema:#}");
+    assert!(
+        properties["id"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("wall~DV-7f3k9q"),
+        "{schema:#}"
+    );
+}
+
 #[test]
 fn the_guide_equals_the_golden_file() {
     let guide = generated("AGENTS.md");
@@ -312,7 +354,7 @@ fn the_version_of_the_golden_file_is_the_version_in_the_code() {
 }
 
 /// The new shapes of windows and doors (#445) raised the version to 6 (the glossary of the
-/// review of 23.11.2026 to 7); the guide the AI reads
+/// review of 23.11.2026 to 7, the two forms of an ID of #462 to 8); the guide the AI reads
 /// names it and the new terms, and stays the same when the project is opened a second time
 /// without a new version.
 #[test]
@@ -352,7 +394,7 @@ fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_cha
     assert_eq!(second.status, AiOrderStatus::Answered, "{:?}", second.lines);
     let guide = read_guide(1);
     assert!(
-        guide.contains("<!-- Version der Agent-Doku: 7 -->"),
+        guide.contains("<!-- Version der Agent-Doku: 8 -->"),
         "{:?}",
         guide.lines().take(3).collect::<Vec<_>>()
     );
