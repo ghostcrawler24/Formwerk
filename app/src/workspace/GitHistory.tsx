@@ -172,10 +172,11 @@ export function GitHistory({
    */
   async function tryCreateAt(
     name: string,
+    code: string,
     commitId: string,
     choice: SwitchChoice | null,
   ): Promise<string | null> {
-    const result = await backend.createBranchAt(name, commitId, choice);
+    const result = await backend.createBranchAt(name, code, commitId, choice);
     if (result.status === "ok") {
       onChanged(result.data);
       return null;
@@ -184,7 +185,7 @@ export function GitHistory({
       // The core's message is the same for every reason; Working Changes are asked for.
       const changes = await backend.workingChanges();
       if (changes.status === "ok" && changes.data.entries.length > 0) {
-        askAboutChanges({ name, commitId });
+        askAboutChanges({ name, code, commitId });
         return null;
       }
     }
@@ -198,13 +199,13 @@ export function GitHistory({
     component: (commit: HistoryCommit | undefined) => (
       <NewBranchDialog
         dialog={NEW_BRANCH_AT_DIALOG}
-        createAt={(name) =>
-          commit === undefined ? Promise.resolve(null) : tryCreateAt(name, commit.id, null)
+        createAt={(name, code) =>
+          commit === undefined ? Promise.resolve(null) : tryCreateAt(name, code, commit.id, null)
         }
       />
     ),
   });
-  const askAboutChanges = useDialogFor<{ name: string; commitId: string } | undefined>({
+  const askAboutChanges = useDialogFor<{ name: string; code: string; commitId: string } | undefined>({
     id: NEW_BRANCH_AT_CHANGES_DIALOG,
     title: "Du hast Änderungen, die nicht committet sind",
     component: (target) =>
@@ -215,9 +216,9 @@ export function GitHistory({
           dialog={NEW_BRANCH_AT_CHANGES_DIALOG}
           branch={target.name}
           onCommit={() =>
-            openModelCommit(() => void tryCreateAt(target.name, target.commitId, null))
+            openModelCommit(() => void tryCreateAt(target.name, target.code, target.commitId, null))
           }
-          onDiscard={() => tryCreateAt(target.name, target.commitId, { kind: "discard" })}
+          onDiscard={() => tryCreateAt(target.name, target.code, target.commitId, { kind: "discard" })}
         />
       ),
   });

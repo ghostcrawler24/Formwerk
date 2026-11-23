@@ -106,7 +106,44 @@ impl VersionControl for GitVersionControl {
     }
 
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError> {
-        commit_folder(project_folder, message, None)
+        commit_folder(project_folder, message, None, None)
+    }
+
+    fn commit_file(
+        &self,
+        project_folder: &Path,
+        message: &str,
+        path: &str,
+    ) -> Result<String, VersionControlError> {
+        commit_folder(project_folder, message, None, Some(path))
+    }
+
+    fn file_at_commit(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        path: &str,
+    ) -> Result<Option<String>, VersionControlError> {
+        let failed = |message: String| VersionControlError::CommitState {
+            commit_id: commit_id.to_string(),
+            message,
+        };
+        let git_failed = |error: git2::Error| failed(error.message().to_string());
+        let repository = open_repository(project_folder)?;
+        let tree = repository
+            .find_commit(Oid::from_str(commit_id).map_err(git_failed)?)
+            .and_then(|commit| commit.tree())
+            .map_err(git_failed)?;
+        let entry = match tree.get_path(Path::new(path)) {
+            Ok(entry) => entry,
+            Err(error) if error.code() == ErrorCode::NotFound => return Ok(None),
+            Err(error) => return Err(git_failed(error)),
+        };
+        let blob = entry
+            .to_object(&repository)
+            .and_then(|object| object.peel_to_blob())
+            .map_err(git_failed)?;
+        Ok(Some(String::from_utf8_lossy(blob.content()).into_owned()))
     }
 
     fn author_name(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
@@ -496,7 +533,7 @@ impl VersionControl for GitVersionControl {
         message: &str,
         other_parent: &str,
     ) -> Result<String, VersionControlError> {
-        commit_folder(project_folder, message, Some(other_parent))
+        commit_folder(project_folder, message, Some(other_parent), None)
     }
 
     fn remote_address(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
@@ -847,11 +884,13 @@ fn remote_failed(error: git2::Error) -> VersionControlError {
 
 /// Records everything in the project folder that `.gitignore` does not exclude as a new
 /// commit after the last one of the current branch, with `other_parent` as its second
-/// parent for a merge commit.
+/// parent for a merge commit. With `only_path`, the commit takes only that file on top of the
+/// last commit; the other changes stay Working Changes.
 fn commit_folder(
     project_folder: &Path,
     message: &str,
     other_parent: Option<&str>,
+    only_path: Option<&str>,
 ) -> Result<String, VersionControlError> {
     let failed = commit_failed(project_folder);
     let repository = open_repository(project_folder)?;
@@ -865,11 +904,26 @@ fn commit_folder(
         })
         .transpose()?;
     let mut index = repository.index().map_err(failed)?;
-    // No pathspec: every path. Like `git add --all`, this also drops deleted files and
-    // skips what `.gitignore` excludes.
-    index
-        .add_all(std::iter::empty::<&str>(), IndexAddOption::DEFAULT, None)
-        .map_err(failed)?;
+    match only_path {
+        Some(path) => {
+            // The index starts from the last commit, so that nothing staged before comes along.
+            if let Some(head) = head_commit(&repository).map_err(failed)? {
+                index
+                    .read_tree(&head.tree().map_err(failed)?)
+                    .map_err(failed)?;
+            }
+            if folder_has_file(project_folder, path) {
+                index.add_path(Path::new(path)).map_err(failed)?;
+            } else {
+                index.remove_path(Path::new(path)).map_err(failed)?;
+            }
+        }
+        // No pathspec: every path. Like `git add --all`, this also drops deleted files and
+        // skips what `.gitignore` excludes.
+        None => index
+            .add_all(std::iter::empty::<&str>(), IndexAddOption::DEFAULT, None)
+            .map_err(failed)?,
+    }
     index.write().map_err(failed)?;
     let tree = repository
         .find_tree(index.write_tree().map_err(failed)?)
@@ -885,6 +939,11 @@ fn commit_folder(
         .commit(Some("HEAD"), &author, &author, message, &tree, &parents)
         .map_err(failed)?;
     Ok(id.to_string())
+}
+
+/// Whether `path` is a file in `folder`.
+fn folder_has_file(folder: &Path, path: &str) -> bool {
+    folder.join(path).is_file()
 }
 
 /// The last commit of the current branch; `None` before its first commit.

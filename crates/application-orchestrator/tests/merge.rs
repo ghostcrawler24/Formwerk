@@ -233,20 +233,21 @@ fn a_branch_without_a_commit_that_the_current_one_lacks_has_nothing_to_merge() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
-    orchestrator.switch_branch("main", None).unwrap();
-    set_wall_parameter(&mut orchestrator, "height", 3.0);
-    orchestrator.model_commit("Höher", "").unwrap();
+    // The new branch has the commit of its Branch Code (#455), `main` none that it lacks.
+    orchestrator.create_branch("variante", None).unwrap();
 
-    let error = orchestrator.merge_start("variante").unwrap_err();
+    let error = orchestrator.merge_start("main").unwrap_err();
 
     assert_eq!(
         error.to_string(),
-        "Es gibt nichts zu mergen: „variante“ hat keinen Commit, der nicht schon in „main“ ist."
+        "Es gibt nichts zu mergen: „main“ hat keinen Commit, der nicht schon in „variante“ ist."
     );
     assert_eq!(
-        orchestrator.merge_start("main").unwrap_err().to_string(),
-        "Es gibt nichts zu mergen: „main“ hat keinen Commit, der nicht schon in „main“ ist."
+        orchestrator
+            .merge_start("variante")
+            .unwrap_err()
+            .to_string(),
+        "Es gibt nichts zu mergen: „variante“ hat keinen Commit, der nicht schon in „variante“ ist."
     );
     assert_eq!(orchestrator.merge_state().unwrap(), None);
 }
@@ -287,7 +288,10 @@ fn while_a_merge_runs_switching_and_a_second_merge_are_blocked_and_closing_abort
         "Während eines Merge lässt sich der Branch nicht wechseln."
     );
     assert_eq!(
-        orchestrator.create_branch("neu").unwrap_err().to_string(),
+        orchestrator
+            .create_branch("neu", None)
+            .unwrap_err()
+            .to_string(),
         "Während eines Merge lässt sich der Branch nicht wechseln."
     );
     assert_eq!(
@@ -408,7 +412,7 @@ fn a_contradiction_answered_like_the_incoming_branch_writes_the_value_of_the_oth
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     set_wall_parameter(&mut orchestrator, "height", 3.2);
     set_wall_parameter(&mut orchestrator, "thickness", 0.3);
     orchestrator.model_commit("Höher und dicker", "").unwrap();
@@ -495,7 +499,7 @@ fn restoring_a_wall_the_target_deleted_writes_the_wall_and_its_windows_as_incomi
     );
     add_window(&mut orchestrator, 2.0);
     orchestrator.model_commit("Wand mit Fenster", "").unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .move_openings(&[OpeningMove {
@@ -572,7 +576,7 @@ fn comment_threads_of_both_branches_come_into_the_merge_commit() {
             .unwrap(),
     );
     orchestrator.model_commit("Kommentar", "").unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .reply_to_comment("comment-001", "In variante geprüft")
@@ -718,7 +722,7 @@ fn variante_thicker_main_higher(
     folder: &ProjectFixture,
 ) -> (Orchestrator, String, String) {
     let mut orchestrator = committed_project_with_a_wall(user_data, folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     set_wall_parameter(&mut orchestrator, "thickness", 0.3);
     orchestrator.model_commit("Dicker", "").unwrap();
     let on_variante = head(folder.path());

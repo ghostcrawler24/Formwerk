@@ -18,6 +18,9 @@
 //! - The files under **`provenance/`** are united without an entry: a file only the incoming
 //!   branch added comes along. Two branches never write the same one; if they did with
 //!   different texts, it is a file like any other.
+//! - `branch-codes.json` is united without an entry (#455): per branch name, the side that
+//!   changed an entry wins, the target if both did. A branch brings its entry along into
+//!   `main`, so `main` collects every code ever used.
 //! - `id-counters.json` follows the 3D Objects; `AGENTS.md` and `schema/` stay as the target
 //!   has them.
 //!
@@ -44,6 +47,7 @@ use super::{
     MergeItemKind, MergeResultEntry, MergeResultOperation, MergeState, Record, Records,
     Renumbering, Side, kind_of,
 };
+use crate::branch_codes::{BRANCH_CODES_RECORD, merged_branch_codes};
 use crate::cad_attributes::{CadAttributeKind, cad_record_text};
 use crate::id_counters::numbered_id;
 use crate::record_diff::parameter_changes;
@@ -98,6 +102,8 @@ pub(super) struct Parts {
     files: [OtherFiles; 3],
     /// The Provenance files only the incoming branch added, with their text.
     provenance: Vec<(PathBuf, String)>,
+    /// `branch-codes.json` as the merge writes it, if that differs from the target's.
+    branch_codes: Option<String>,
     /// The new IDs of the incoming branch both branches gave out, renumbered: old, new.
     renumbered: Vec<(String, String)>,
     /// The kind of each Project Record without host of the three states by its ID, a
@@ -181,6 +187,7 @@ impl Parts {
             incoming: with_pens(incoming_parts),
             files: Default::default(),
             provenance,
+            branch_codes: merged_branch_codes([base, target, incoming]),
             renumbered,
             records_without_host,
         }
@@ -367,6 +374,13 @@ impl Parts {
                 Some(text.clone()),
             ));
         }
+        if let Some(text) = &self.branch_codes {
+            records.push(ChangedRecord::new(
+                target_snapshot,
+                BRANCH_CODES_RECORD,
+                Some(text.clone()),
+            ));
+        }
         PartsResult {
             entries,
             records,
@@ -535,6 +549,7 @@ fn parts_of(
             || path == Path::new(PROJECT_SETTINGS)
             || path == Path::new(STOREYS_RECORD)
             || path == Path::new(crate::id_counters::ID_COUNTERS_RECORD)
+            || path == Path::new(BRANCH_CODES_RECORD)
             || path.starts_with("objects")
             || path.starts_with(PROVENANCE_FOLDER)
             || cad_kind(path).is_some();

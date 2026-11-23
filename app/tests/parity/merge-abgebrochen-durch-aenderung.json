@@ -187,7 +187,8 @@
           {
             "name": "variante",
             "hasCommit": true,
-            "current": true
+            "current": true,
+            "branchCode": "VA"
           }
         ]
       }

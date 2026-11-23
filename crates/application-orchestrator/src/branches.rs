@@ -12,6 +12,7 @@ use version_control::{
 
 use crate::agent_guide::{GUIDE_FILE, SCHEMA_FOLDER};
 use crate::ai::Lapse;
+use crate::branch_codes::branch_code_at;
 use crate::model_commit::version_control_error;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
@@ -73,6 +74,12 @@ pub struct ModelBranch {
     // `default` last, as with `remote_branches`: it makes the field optional for specta.
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub remote_only: bool,
+    /// Its Branch Code (#455), e.g. `DV`, from `branch-codes.json` at its last commit; the list
+    /// of the branch button shows it grey behind the name. Left out for `main` and for a
+    /// branch without an entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub branch_code: Option<String>,
 }
 
 /// The Upstream of a Model Branch (#405), as of the last Fetch or Push.
@@ -114,42 +121,67 @@ impl Orchestrator {
     }
 
     /// „Neuer Branch“: creates the branch `name` at the last commit of the current branch
-    /// and makes it the current one. The project folder stays as it is, so the Working
-    /// Changes and the Undo Steps come along. Returns the Model Branches after it. Nothing
-    /// is created if the name breaks a rule of Git or a branch of that name exists (the
-    /// error says which), or before the first Model Commit.
-    pub fn create_branch(&mut self, name: &str) -> Result<Vec<ModelBranch>, OrchestratorError> {
-        let folder = self.current_project()?.snapshot.root();
+    /// and makes it the current one, with the Branch Code `code` (the suggestion for `name`
+    /// without one, #455). The project folder stays as it is, so the Working Changes and the
+    /// Undo Steps come along. The branch gets a first commit „Branch <Name> angelegt (Kürzel
+    /// <Code>)“ that adds its entry to `branch-codes.json` and nothing else. Returns the Model
+    /// Branches after it. Nothing is created if the name breaks a rule of Git or a branch of
+    /// that name exists, or the code is of the wrong form or another branch has it (the error
+    /// says which), or before the first Model Commit.
+    pub fn create_branch(
+        &mut self,
+        name: &str,
+        code: Option<&str>,
+    ) -> Result<Vec<ModelBranch>, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
         self.refuse_switch_while_merging()?;
-        self.version_control
-            .create_branch(folder, name, None)
+        let code = self.code_for_new_branch(name, code)?;
+        let previous = self
+            .version_control
+            .current_branch(&folder)
             .map_err(version_control_error)?;
         self.version_control
-            .switch_branch(folder, name)
+            .create_branch(&folder, name, None)
             .map_err(version_control_error)?;
+        self.version_control
+            .switch_branch(&folder, name)
+            .map_err(version_control_error)?;
+        self.commit_branch_code(&folder, name, &code, &created_title(name, &code))
+            .inspect_err(|_| self.withdraw_new_branch(&folder, previous.as_deref(), name))?;
         self.branches()
     }
 
     /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commit_id` of
     /// the history and makes it the current one, like „Neuer Branch“ (#354): the project loads
     /// from that commit as with [`Orchestrator::switch_branch`], whose rules for Working
-    /// Changes and `choice` apply (#361). Nothing is created if the name breaks a rule of Git
-    /// or exists already (the error says which), and nothing stays created if the switch does
-    /// not take place.
+    /// Changes and `choice` apply (#361). The branch has the Branch Code `code` (the suggestion
+    /// without one) in a first commit of its own, as with [`Orchestrator::create_branch`].
+    /// Nothing is created if the name breaks a rule of Git or exists already or the code does
+    /// not fit (the error says which), and nothing stays created if the switch does not take
+    /// place.
     pub fn create_branch_at(
         &mut self,
         name: &str,
+        code: Option<&str>,
         commit_id: &str,
         choice: Option<SwitchChoice>,
     ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         self.refuse_switch_while_merging()?;
+        let code = self.code_for_new_branch(name, code)?;
+        let previous = self
+            .version_control
+            .current_branch(&folder)
+            .map_err(version_control_error)?;
         self.version_control
             .create_branch(&folder, name, Some(commit_id))
             .map_err(version_control_error)?;
         self.switch_branch(name, choice).inspect_err(|_| {
             let _ = self.version_control.delete_branch(&folder, name);
-        })
+        })?;
+        self.commit_branch_code(&folder, name, &code, &created_title(name, &code))
+            .inspect_err(|_| self.withdraw_new_branch(&folder, previous.as_deref(), name))?;
+        self.project_state()
     }
 
     /// The history of the open project: the Model Commits of every branch in topological
@@ -364,6 +396,11 @@ impl Orchestrator {
     }
 }
 
+/// The title of the first commit of a new branch.
+fn created_title(name: &str, code: &str) -> String {
+    format!("Branch {name} angelegt (Kürzel {code})")
+}
+
 fn keep_error(folder: &Path, error: &std::io::Error) -> OrchestratorError {
     OrchestratorError::ProjectFile {
         message: format!(
@@ -407,19 +444,34 @@ pub(crate) fn model_branches(
             let upstream = version_control
                 .upstream(folder, &branch.name)
                 .map_err(version_control_error)?;
-            Ok(ModelBranch::from((branch, upstream)))
+            let branch_code = branch_code_at(
+                version_control,
+                folder,
+                branch.commit_id.as_deref(),
+                &branch.name,
+            )?;
+            Ok(ModelBranch {
+                branch_code,
+                ..ModelBranch::from((branch, upstream))
+            })
         })
         .collect::<Result<Vec<_>, OrchestratorError>>()?;
-    branches.extend(
-        version_control
-            .remote_only_branches(folder)
-            .map_err(version_control_error)?
-            .into_iter()
-            .map(|branch| ModelBranch {
-                remote_only: true,
-                ..ModelBranch::from((branch, None))
-            }),
-    );
+    for branch in version_control
+        .remote_only_branches(folder)
+        .map_err(version_control_error)?
+    {
+        let branch_code = branch_code_at(
+            version_control,
+            folder,
+            branch.commit_id.as_deref(),
+            &branch.name,
+        )?;
+        branches.push(ModelBranch {
+            remote_only: true,
+            branch_code,
+            ..ModelBranch::from((branch, None))
+        });
+    }
     branches.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(branches)
 }
@@ -437,6 +489,7 @@ impl From<(BranchInfo, Option<Upstream>)> for ModelBranch {
                 behind: count(upstream.behind),
             }),
             remote_only: false,
+            branch_code: None,
         }
     }
 }

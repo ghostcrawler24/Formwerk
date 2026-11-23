@@ -240,10 +240,20 @@ fn play(
     }
     // The Model Branches (#360) answer without the IDs of their commits, which differ from
     // run to run; switching answers with the state of the project on the other branch.
-    if method == "branches" || method == "createBranch" || method == "deleteBranch" {
+    if method == "branches"
+        || method == "createBranch"
+        || method == "deleteBranch"
+        || method == "setBranchCode"
+    {
         let branches = match method {
             "branches" => orchestrator.branches(),
-            "createBranch" => orchestrator.create_branch(&arg::<String>(args, 0)),
+            "setBranchCode" => {
+                orchestrator.set_branch_code(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            }
+            "createBranch" => orchestrator.create_branch(
+                &arg::<String>(args, 0),
+                arg::<Option<String>>(args, 1).as_deref(),
+            ),
             _ => orchestrator.delete_branch(&arg::<String>(args, 0)),
         };
         return branches
@@ -292,6 +302,23 @@ fn play(
         return orchestrator
             .switch_branch(&arg::<String>(args, 0), arg(args, 1))
             .map(|state| state_view(&state))
+            .map_err(ErrorMessage::from);
+    }
+    // The Branch Code (#455): the suggestion with its message and the check as a message or
+    // `null`.
+    if method == "suggestBranchCode" {
+        return orchestrator
+            .suggest_branch_code(&arg::<String>(args, 0))
+            .map(|suggestion| serde_json::to_value(suggestion).expect("a suggestion is JSON"))
+            .map_err(ErrorMessage::from);
+    }
+    if method == "checkBranchCode" {
+        return orchestrator
+            .check_branch_code(
+                &arg::<String>(args, 0),
+                arg::<Option<String>>(args, 1).as_deref(),
+            )
+            .map(Value::from)
             .map_err(ErrorMessage::from);
     }
     // The commits of a branch that stand in no other one (#361) answer as a number.
@@ -539,6 +566,10 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
                 "hasCommit": branch.commit_id.is_some(),
                 "current": branch.current,
             });
+            // The Branch Code (#455) only where there is one, as TypeScript leaves it out.
+            if let Some(code) = &branch.branch_code {
+                view["branchCode"] = Value::from(code.as_str());
+            }
             // The Upstream (#405) only where there is one, as TypeScript leaves it out.
             if let Some(upstream) = &branch.upstream {
                 view["upstream"] = serde_json::to_value(upstream).expect("an Upstream is JSON");

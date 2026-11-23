@@ -56,6 +56,7 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod branch_codes;
 mod branch_view;
 mod branches;
 mod cad_attributes;
@@ -112,6 +113,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
+pub use branch_codes::BranchCodeSuggestion;
 pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,

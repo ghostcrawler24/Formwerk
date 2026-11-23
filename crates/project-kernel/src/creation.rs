@@ -1,5 +1,5 @@
 //! Project creation: the kernel turns an empty folder into a new project of
-//! `project.json`, `storeys.json`, the standard set of CAD Attributes under `cad/` and
+//! `project.json`, `storeys.json`, `branch-codes.json` without codes, the standard set of CAD Attributes under `cad/` and
 //! `id-counters.json` with the counters of their IDs. Git is not part of the kernel.
 
 use std::fs;
@@ -61,6 +61,10 @@ pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, Proje
                     height: DEFAULT_STOREY_HEIGHT,
                 }],
             }),
+        ),
+        (
+            "branch-codes.json",
+            crate::branch_codes::new_record_text(&Default::default()),
         ),
     ];
     for (relative_path, text) in &records {

@@ -91,7 +91,7 @@ test("Pull ist ohne Remote und ohne Upstream ausgegraut, mit dem Grund im Toolti
   });
   fireEvent.click(within(section).getByRole("button", { name: "Verbinden" }));
   await waitFor(() => expect(historyAction("Pull")).not.toHaveAttribute("aria-disabled"));
-  expect((await backend.createBranch("variante")).status).toBe("ok");
+  expect((await backend.createBranch("variante", null)).status).toBe("ok");
   fireEvent.click(historyAction("Aktualisieren"));
 
   await waitFor(() =>

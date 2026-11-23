@@ -33,7 +33,7 @@ async function backendWithRemote(): Promise<MockBackendClient> {
   });
   await backend.openProject(FOLDER);
   expect((await backend.connectRemote(ADDRESS)).status).toBe("ok");
-  expect((await backend.createBranch("variante")).status).toBe("ok");
+  expect((await backend.createBranch("variante", null)).status).toBe("ok");
   expect((await backend.pushRemote()).status).toBe("ok");
   await backend.closeProject();
   return backend;

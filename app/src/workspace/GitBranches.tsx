@@ -31,6 +31,9 @@ export const SWITCH_CHANGES_DIALOG = "switch-with-changes";
 /** The id of the dialog „Branch löschen“ (#361). */
 export const DELETE_BRANCH_DIALOG = "delete-branch";
 
+/** The id of the dialog „Kürzel ändern“ (#455). */
+export const CHANGE_BRANCH_CODE_DIALOG = "change-branch-code";
+
 /** The branch that is never deleted, as in the core. */
 const MAIN_BRANCH = "main";
 
@@ -163,6 +166,18 @@ export function GitBranches({
     id: NEW_BRANCH_DIALOG,
     title: "Neuer Branch",
     component: <NewBranchDialog onCreated={created} />,
+  });
+
+  // „Kürzel ändern…“ of the current branch (#455); before the first opening there is no branch.
+  const askForCode = useDialogFor<ModelBranch | undefined>({
+    id: CHANGE_BRANCH_CODE_DIALOG,
+    title: "Kürzel ändern",
+    component: (branch) =>
+      branch === undefined ? (
+        <></>
+      ) : (
+        <ChangeBranchCodeDialog branch={branch} onChanged={created} />
+      ),
   });
 
   const openModelCommit = useOpenModelCommit();
@@ -398,6 +413,16 @@ export function GitBranches({
                 void tryDelete(menu.branch.name);
               },
             },
+            {
+              id: "code",
+              label: "Kürzel ändern…",
+              // Only the current branch changes its code, and `main` has none (#455).
+              disabled: !menu.branch.current || menu.branch.name === MAIN_BRANCH,
+              run: () => {
+                setOpen(false);
+                askForCode(menu.branch);
+              },
+            },
           ]}
           onClose={() => setMenu(null)}
         />
@@ -520,6 +545,18 @@ function BranchList({
           }}
         >
           {branch.name}
+          {branch.branchCode === undefined || branch.branchCode === null ? null : (
+            <>
+              {" "}
+              <span
+                className="git-branch-code"
+                title={`Kürzel ${branch.branchCode}`}
+                aria-hidden="true"
+              >
+                {branch.branchCode}
+              </span>
+            </>
+          )}
           {branch.remoteOnly === true ? (
             <>
               {" "}
@@ -676,16 +713,142 @@ function DeleteBranchDialog({
 }
 
 /**
- * The dialog „Neuer Branch“, registered as {@link NEW_BRANCH_DIALOG}: a field for the name,
- * „Anlegen“ (greyed out without a name) and „Abbrechen“. „Anlegen“ creates the branch from the
- * current state through the backend; it becomes the current one, with the Working Changes.
- * Once it is created, the dialog closes and hands the branches to `onCreated`. When the core
- * creates none (a name against the rules of Git, one that exists, no Model Commit yet), the
- * dialog stays open and shows the core's message.
+ * The Branch Code of a branch in a dialog (#455): the text of the field and why the core does
+ * not take it. `follow` makes the code follow the suggestion for `name` until the field is
+ * changed by hand; the check asks the core for every code (`ownBranch` may keep its own).
+ * `ready` says whether the code is checked and fits.
+ */
+function useBranchCode({
+  initial,
+  follow,
+  name,
+  ownBranch,
+}: {
+  initial: string;
+  follow: boolean;
+  name: string;
+  ownBranch: string | null;
+}) {
+  const backend = useBackend();
+  const [code, setCode] = useState(initial);
+  const [edited, setEdited] = useState(!follow);
+  // What the core said about the code in `checked`: `null` fits.
+  const [verdict, setVerdict] = useState<{ code: string; problem: string | null } | null>(null);
+  // Whether the Fetch at the opening is over: with a Remote, its branches have codes, too.
+  const [fetched, setFetched] = useState(false);
+
+  useEffect(() => {
+    if (!follow) {
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      const remote = await backend.remote();
+      if (remote.status === "ok" && remote.data !== null) {
+        // Without a network only what is known locally counts.
+        await backend.fetchRemote().catch(() => undefined);
+      }
+      if (alive) {
+        setFetched(true);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [backend, follow]);
+
+  useEffect(() => {
+    if (edited || !fetched) {
+      return;
+    }
+    if (name === "") {
+      setCode("");
+      return;
+    }
+    let alive = true;
+    void backend.suggestBranchCode(name).then((result) => {
+      if (alive && result.status === "ok") {
+        setCode(result.data.code);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [backend, name, edited, fetched]);
+
+  useEffect(() => {
+    if (code === "" && !edited) {
+      return;
+    }
+    let alive = true;
+    void backend.checkBranchCode(code, ownBranch).then((result) => {
+      if (alive && result.status === "ok") {
+        setVerdict({ code, problem: result.data });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [backend, code, edited, ownBranch, fetched]);
+
+  const checked = verdict !== null && verdict.code === code;
+  return {
+    code,
+    change: (value: string) => {
+      setEdited(true);
+      setCode(value);
+    },
+    problem: checked ? verdict.problem : null,
+    ready: checked && verdict.problem === null && code !== "",
+  };
+}
+
+/** The field „Kürzel“ with the core's message under it (#455). */
+function BranchCodeField({
+  code,
+  onChange,
+  problem,
+}: {
+  code: string;
+  onChange: (code: string) => void;
+  problem: string | null;
+}) {
+  return (
+    <>
+      <label className="field">
+        <span className="field-label">Kürzel</span>
+        <input
+          className="field-input"
+          type="text"
+          value={code}
+          aria-invalid={problem === null ? undefined : "true"}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      {problem === null ? null : (
+        <p className="dialog-refusal" role="status">
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * The dialog „Neuer Branch“, registered as {@link NEW_BRANCH_DIALOG}: a field for the name, a
+ * field „Kürzel“ (#455) with the Branch Code the core suggests for the name, which follows the
+ * name until the field is changed by hand, „Anlegen“ (greyed out without a name and while the
+ * code does not fit, with the core's message under the field) and „Abbrechen“. With a Remote
+ * the dialog fetches when it opens, so the codes of the branches there count. „Anlegen“
+ * creates the branch from the current state through the backend; it becomes the current one,
+ * with the Working Changes. Once it is created, the dialog closes and hands the branches to
+ * `onCreated`. When the core creates none (a name against the rules of Git, one that exists, no
+ * Model Commit yet), the dialog stays open and shows the core's message.
  *
  * With `createAt` it is the dialog „Branch hier anlegen“ (#362) under the id `dialog`:
- * `createAt` makes the branch with the name and answers with the core's message if it did not,
- * `null` once it is done (#354: the branch at a commit of the history becomes the current one).
+ * `createAt` makes the branch with the name and the code and answers with the core's message
+ * if it did not, `null` once it is done (#354: the branch at a commit of the history becomes
+ * the current one).
  */
 export function NewBranchDialog({
   onCreated,
@@ -694,16 +857,17 @@ export function NewBranchDialog({
 }: {
   onCreated?: (branches: readonly ModelBranch[]) => void;
   dialog?: string;
-  createAt?: (name: string) => Promise<string | null>;
+  createAt?: (name: string, code: string) => Promise<string | null>;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
   const [name, setName] = useState("");
+  const branchCode = useBranchCode({ initial: "", follow: true, name, ownBranch: null });
   // Why the core created no branch, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   // While the core creates it.
   const [busy, setBusy] = useState(false);
-  const canCreate = name !== "" && !busy;
+  const canCreate = name !== "" && branchCode.ready && !busy;
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -714,7 +878,7 @@ export function NewBranchDialog({
     setRefusal(null);
     try {
       if (createAt !== undefined) {
-        const message = await createAt(name);
+        const message = await createAt(name, branchCode.code);
         if (message === null) {
           contract.closeDialog(dialog);
         } else {
@@ -722,7 +886,7 @@ export function NewBranchDialog({
         }
         return;
       }
-      const result = await backend.createBranch(name);
+      const result = await backend.createBranch(name, branchCode.code);
       if (result.status === "ok") {
         onCreated?.(result.data);
         contract.closeDialog(dialog);
@@ -746,6 +910,11 @@ export function NewBranchDialog({
           onChange={(event) => setName(event.target.value)}
         />
       </label>
+      <BranchCodeField
+        code={branchCode.code}
+        onChange={branchCode.change}
+        problem={branchCode.problem}
+      />
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
           {refusal}
@@ -759,6 +928,80 @@ export function NewBranchDialog({
           type="button"
           className="btn"
           onClick={() => contract.closeDialog(dialog)}
+        >
+          Abbrechen
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The dialog {@link CHANGE_BRANCH_CODE_DIALOG} „Kürzel ändern“ of the current branch (#455): the
+ * field with its code, „Ändern“ (greyed out while the code is unchanged or does not fit) and
+ * „Abbrechen“. The core makes a commit of it; the Branch IDs that exist stay. Its answer, the
+ * branches, goes to `onChanged`.
+ */
+function ChangeBranchCodeDialog({
+  branch,
+  onChanged,
+}: {
+  branch: ModelBranch;
+  onChanged: (branches: readonly ModelBranch[]) => void;
+}) {
+  const backend = useBackend();
+  const contract = useLayoutContract();
+  const branchCode = useBranchCode({
+    initial: branch.branchCode ?? "",
+    follow: false,
+    name: branch.name,
+    ownBranch: branch.name,
+  });
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canChange = branchCode.ready && branchCode.code !== branch.branchCode && !busy;
+
+  async function change(event: FormEvent) {
+    event.preventDefault();
+    if (!canChange) {
+      return;
+    }
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const result = await backend.setBranchCode(branch.name, branchCode.code);
+      if (result.status === "ok") {
+        onChanged(result.data);
+        contract.closeDialog(CHANGE_BRANCH_CODE_DIALOG);
+        return;
+      }
+      setRefusal(result.error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="dialog-form" onSubmit={(event) => void change(event)}>
+      <p>{`Kürzel von ${branch.name}`}</p>
+      <BranchCodeField
+        code={branchCode.code}
+        onChange={branchCode.change}
+        problem={branchCode.problem}
+      />
+      {refusal === null ? null : (
+        <p className="dialog-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+      <div className="dialog-buttons">
+        <button type="submit" className="btn primary" disabled={!canChange}>
+          Ändern
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => contract.closeDialog(CHANGE_BRANCH_CODE_DIALOG)}
         >
           Abbrechen
         </button>

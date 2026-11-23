@@ -70,6 +70,9 @@ async function deletedAgainstChanged(backend: MockBackendClient): Promise<void> 
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
   });
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: "Anlegen" })).toBeEnabled(),
+  );
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(

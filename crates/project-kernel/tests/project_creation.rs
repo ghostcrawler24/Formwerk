@@ -36,12 +36,17 @@ fn creating_a_project_in_an_empty_folder_writes_project_and_storeys_byte_for_byt
 
     create_project(fixture.path()).expect("project should be created in an empty folder");
 
-    // The standard set under cad/ and id-counters.json: see cad_attributes.rs.
+    // The standard set under cad/ and id-counters.json: see cad_attributes.rs; branch-codes.json:
+    // see branch_codes.rs.
     assert_eq!(
         fixture
             .files()
             .into_iter()
-            .filter(|(path, _)| !path.starts_with("cad/") && path != "id-counters.json")
+            .filter(|(path, _)| {
+                !path.starts_with("cad/")
+                    && path != "id-counters.json"
+                    && path != "branch-codes.json"
+            })
             .collect::<Vec<_>>(),
         [
             ("project.json", MUSTERHAUS_PROJECT_RECORD),

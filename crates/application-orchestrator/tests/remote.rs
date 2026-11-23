@@ -491,7 +491,7 @@ fn a_branch_without_upstream_or_a_project_without_remote_has_nothing_to_pull_fro
     orchestrator
         .lock()
         .unwrap()
-        .create_branch("variante")
+        .create_branch("variante", None)
         .unwrap();
 
     assert_eq!(
@@ -654,6 +654,7 @@ fn branch_with_upstream(
         current: true,
         upstream: Some(upstream(upstream_name, ahead, behind)),
         remote_only: false,
+        branch_code: None,
     }
 }
 

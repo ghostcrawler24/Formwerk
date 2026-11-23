@@ -139,7 +139,7 @@ fn window_off_the_shortened_wall(
     );
     orchestrator.model_commit("Wand mit Fenster", "").unwrap();
 
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .move_corner(&CornerMove {

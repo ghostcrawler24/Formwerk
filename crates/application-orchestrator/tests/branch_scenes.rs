@@ -214,7 +214,7 @@ fn variante_higher_without_wall_002(
         assert_accepted(&orchestrator.create_wall(&wall_from(start, end)).unwrap());
     }
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .change_object_parameters(

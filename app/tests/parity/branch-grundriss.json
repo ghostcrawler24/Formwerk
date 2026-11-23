@@ -354,7 +354,8 @@
           {
             "name": "variante",
             "hasCommit": true,
-            "current": true
+            "current": true,
+            "branchCode": "VA"
           }
         ]
       }
@@ -1155,7 +1156,8 @@
           {
             "name": "variante",
             "hasCommit": true,
-            "current": false
+            "current": false,
+            "branchCode": "VA"
           }
         ]
       }

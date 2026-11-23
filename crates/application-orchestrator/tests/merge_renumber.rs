@@ -27,7 +27,7 @@ fn the_merge_writes_the_renumbered_wall_into_its_new_folder_and_keeps_the_renumb
     create_wall(&mut orchestrator, [0.0, 0.0], [6.0, 0.0]);
     orchestrator.model_commit("Erste Wand", "").unwrap();
     // Both branches create a wall-002, the one of `variante` with a window.
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     create_wall(&mut orchestrator, [0.0, 4.0], [6.0, 4.0]);
     assert_accepted(
         &orchestrator

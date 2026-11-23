@@ -34,7 +34,7 @@ use application_orchestrator::{
 };
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{
-    HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
+    BranchCodeSuggestion, HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
     ModelBranch, ProjectRemote, SwitchChoice,
 };
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
@@ -349,18 +349,42 @@ backend_commands! {
 
     /// „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
     /// branch and makes it the current one; the Working Changes and Undo Steps come along.
-    /// Answers with the Model Branches after it. Nothing is created if the name breaks a rule
-    /// of Git or exists already (the message says which), or before the first Model Commit.
-    fn create_branch(name: String) -> Result<Vec<ModelBranch>, ErrorMessage>
-        => create_branch(&name);
+    /// The branch has the Branch Code `code` (#455), the suggestion for `name` without one, in
+    /// a first commit „Branch <Name> angelegt (Kürzel <Code>)“ that adds its entry to
+    /// `branch-codes.json`. Answers with the Model Branches after it. Nothing is created if the
+    /// name breaks a rule of Git or exists already, or the code is of the wrong form or taken
+    /// (the message says which), or before the first Model Commit.
+    fn create_branch(name: String, code: Option<String>) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => create_branch(&name, code.as_deref());
+
+    /// The Branch Code the dialog „Neuer Branch“ suggests for the branch `name` (#455): the
+    /// initials of its words, a digit from 2 to 9 added if the code is taken by the current
+    /// state, `main`, a local branch or a branch of the Remote as of the last Fetch (the dialog
+    /// fetches when it opens). `message` says why the code cannot be used, if it cannot.
+    fn suggest_branch_code(name: String) -> Result<BranchCodeSuggestion, ErrorMessage>
+        => suggest_branch_code(&name);
+
+    /// Why `code` cannot be a Branch Code (#455): of the wrong form, or taken by another
+    /// branch, as a sentence for the dialog; `null` if it can. `ownBranch` is the branch whose
+    /// code is changed, which may keep its own.
+    fn check_branch_code(code: String, own_branch: Option<String>) -> Result<Option<String>, ErrorMessage>
+        => check_branch_code(&code, own_branch.as_deref());
+
+    /// „Kürzel ändern…“ (#455): gives the current branch `name` the Branch Code `code` in a
+    /// commit „Kürzel von <Name> geändert (<alt> → <neu>)“; its Branch IDs stay. Only the
+    /// current branch can change it, and `main` has none. Answers with the Model Branches
+    /// after it.
+    fn set_branch_code(name: String, code: String) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => set_branch_code(&name, &code);
 
     /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
     /// history and makes it the current one, loading the project from that commit as
     /// `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
     /// created if the name breaks a rule of Git or exists already (the message says which), and
-    /// nothing stays created if the switch does not take place.
-    fn create_branch_at(name: String, commit_id: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
-        => create_branch_at(&name, &commit_id, choice);
+    /// nothing stays created if the switch does not take place. The branch has the Branch Code
+    /// `code` (#455) in a first commit of its own, as with `create_branch`.
+    fn create_branch_at(name: String, code: Option<String>, commit_id: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => create_branch_at(&name, code.as_deref(), &commit_id, choice);
 
     /// The history of the open project (#362): the Model Commits of every branch in
     /// topological order, newer ones first, with parents, title, description, Validation

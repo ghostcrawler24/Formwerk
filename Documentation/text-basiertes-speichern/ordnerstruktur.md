@@ -6,6 +6,7 @@ projekt/                                = Git-Repository
 │                                       Projekt-Einstellungen (settings)
 ├── storeys.json                        Geschosse mit Höhenlage und Geschosshöhe     Gebaut
 ├── id-counters.json                    höchste je vergebene Nummer pro ID-Präfix    Gebaut
+├── branch-codes.json                   Branch Code je Model Branch (außer main)     Gebaut
 ├── objects/
 │   ├── wall-001/                       Ordnername = stabile ID (Main-ID)
 │   │   ├── object.json                 Wand (Block)                                 Gebaut
@@ -95,13 +96,14 @@ Aus dem Ordner `Haus Müller` wird so:
 }
 ```
 
-Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Zu `id-counters.json` siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden). Ein Projekt aus M1 oder M2 ohne `cad/` ergänzt der Application Orchestrator beim Öffnen (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md#standardsatz)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
+Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Zu `id-counters.json` siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden). Seit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455) schreibt der Kernel dazu `branch-codes.json` mit leerem `codes` (siehe [Branch Codes](#branch-codes)). Ein Projekt aus M1 oder M2 ohne `cad/` ergänzt der Application Orchestrator beim Öffnen (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md#standardsatz)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
 
 Wo die einzelnen Teile beschrieben sind:
 
 | Ordner / Datei | Details |
 | --- | --- |
 | `id-counters.json` | [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden) |
+| `branch-codes.json` | [Branch Codes](#branch-codes) |
 | `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md), [Freier Node-Workflow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |
@@ -222,3 +224,23 @@ Storeys ändern sich nur über die Änderung „Geschosse ändern“ des Project
 - Eine **ID, die keinen Storey nennt**, ist eine ungültige Änderung; geschrieben wird nichts. Alles andere, auch die Regeln oben, entscheidet die Prüfung, etwa eine Geschosshöhe, die nicht zum Abstand passt. Welche Storeys rücken, wenn sich eine Geschosshöhe ändert, rechnet das Popup aus; der Kernel bekommt die fertigen Höhenlagen. Eine Liste ohne Unterschied ändert keine Datei; in einem Projekt ohne `height` schreibt dieselbe Liste die Geschosshöhen und ändert damit `storeys.json`.
 
 Quellen: [`dokumentation/cadagent/git/ordnerstruktur.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/ordnerstruktur.md), [`verbindungen.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/verbindungen.md) · Alle Beispiele: [`fixtures/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/) · Konventionen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md)
+
+## Branch Codes
+
+Gebaut mit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455) ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)). `branch-codes.json` ist ein Project Record im Projektordner und hält den **Branch Code** jedes Model Branch außer `main`, das Kürzel, das seine Branch IDs tragen (`wall~DV-7f3k9q`). Die Datei ist optional (ältere Projekte haben sie nicht); ein neues Projekt bekommt sie mit leerem `codes`:
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "branchCodes",
+  "codes": {
+    "dachvariante": "DV",
+    "keller": "KE"
+  }
+}
+```
+
+- Schlüssel ist der Name des Branch, alphabetisch sortiert; der Wert ein Code aus 1 bis 4 Zeichen `A–Z` und `0–9`, der mit einem Buchstaben beginnt. Eine falsche Form ist ein Validation Error (`branch-codes.json code "dv" of branch dachvariante must be 1 to 4 characters of A-Z and 0-9, starting with a letter`), derselbe Code für zwei Branches nur eine Warnung (`branch-codes.json: Branch Code DV is used by the branches dach-variante, dachvariante`, [ADR 0014](../../docs/adr/0014-warnung-statt-sperre.md)).
+- *Neuer Branch* (auch *Branch hier anlegen*) macht auf dem neuen Branch sofort einen Commit „Branch <Name> angelegt (Kürzel <Code>)“, der nur diesen Eintrag ergänzt; Working Changes bleiben Working Changes. *Kürzel ändern…* macht einen Commit „Kürzel von <Name> geändert (<alt> → <neu>)“.
+- Im Merge wird die Datei ohne Eintrag vereinigt: pro Branch-Name gewinnt die Seite, die den Eintrag geändert hat, bei beiden das Ziel. So sammelt `main` alle je benutzten Kürzel; das Kürzel eines gelöschten Branch bleibt reserviert.
+- Eindeutig prüft der Dialog gegen die Datei im aktuellen Stand, die Spitzen aller lokalen Branches (auch `main`) und, mit Remote, aller Remote-Branches nach einem Fetch, den der Dialog beim Öffnen anstößt.

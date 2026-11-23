@@ -1,0 +1,554 @@
+{
+  "about": "Branch Code (#455): Vorschlag aus dem Namen, ein Branch mit Kürzel und seinem eigenen Commit, ein falsches und ein vergebenes Kürzel, der Vorschlag mit Ziffer auf main, ein Branch mit dem Vorschlag, Kürzel ändern (nicht auf main) und der Verlauf.",
+  "folder": "branch-kuerzel",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "branch-kuerzel",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "branch-kuerzel",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Erste Wand",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "suggestBranchCode",
+      "args": [
+        "dach-variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "code": "DV"
+        }
+      }
+    },
+    {
+      "call": "suggestBranchCode",
+      "args": [
+        "dachvariante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "code": "DA"
+        }
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "dach-variante",
+        "dv"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Kürzel „dv“ ist ungültig: erlaubt sind 1 bis 4 Zeichen, Großbuchstaben und Ziffern, mit einem Buchstaben am Anfang."
+        }
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "dach-variante",
+        "DV"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "dach-variante",
+            "hasCommit": true,
+            "current": true,
+            "branchCode": "DV"
+          },
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "checkBranchCode",
+      "args": [
+        "DV",
+        null
+      ],
+      "answer": {
+        "status": "ok",
+        "data": "Das Kürzel „DV“ hat schon der Branch „dach-variante“."
+      }
+    },
+    {
+      "call": "checkBranchCode",
+      "args": [
+        "DV",
+        "dach-variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "checkBranchCode",
+      "args": [
+        "1A",
+        null
+      ],
+      "answer": {
+        "status": "ok",
+        "data": "Das Kürzel „1A“ ist ungültig: erlaubt sind 1 bis 4 Zeichen, Großbuchstaben und Ziffern, mit einem Buchstaben am Anfang."
+      }
+    },
+    {
+      "call": "switchBranch",
+      "args": [
+        "main"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "branch-kuerzel",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "suggestBranchCode",
+      "args": [
+        "dach-variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "code": "DV2"
+        }
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "keller",
+        "DV"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Kürzel „DV“ hat schon der Branch „dach-variante“."
+        }
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "keller",
+        null
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "dach-variante",
+            "hasCommit": true,
+            "current": false,
+            "branchCode": "DV"
+          },
+          {
+            "name": "keller",
+            "hasCommit": true,
+            "current": true,
+            "branchCode": "KE"
+          },
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "setBranchCode",
+      "args": [
+        "keller",
+        "KX"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "dach-variante",
+            "hasCommit": true,
+            "current": false,
+            "branchCode": "DV"
+          },
+          {
+            "name": "keller",
+            "hasCommit": true,
+            "current": true,
+            "branchCode": "KX"
+          },
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "setBranchCode",
+      "args": [
+        "keller",
+        "DV"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Kürzel „DV“ hat schon der Branch „dach-variante“."
+        }
+      }
+    },
+    {
+      "call": "setBranchCode",
+      "args": [
+        "main",
+        "MA"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Der Branch „main“ hat kein Kürzel."
+        }
+      }
+    },
+    {
+      "call": "setBranchCode",
+      "args": [
+        "dach-variante",
+        "DX"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Kürzel lässt sich nur für den aktuellen Branch ändern."
+        }
+      }
+    },
+    {
+      "call": "branches",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "dach-variante",
+            "hasCommit": true,
+            "current": false,
+            "branchCode": "DV"
+          },
+          {
+            "name": "keller",
+            "hasCommit": true,
+            "current": true,
+            "branchCode": "KX"
+          },
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "history",
+      "args": [
+        0,
+        10
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "title": "Kürzel von keller geändert (KE → KX)",
+            "description": "",
+            "warnings": [],
+            "author": "Erika Mustermann",
+            "parents": 1,
+            "branches": [
+              "keller"
+            ]
+          },
+          {
+            "title": "Branch keller angelegt (Kürzel KE)",
+            "description": "",
+            "warnings": [],
+            "author": "Erika Mustermann",
+            "parents": 1,
+            "branches": []
+          },
+          {
+            "title": "Branch dach-variante angelegt (Kürzel DV)",
+            "description": "",
+            "warnings": [],
+            "author": "Erika Mustermann",
+            "parents": 1,
+            "branches": [
+              "dach-variante"
+            ]
+          },
+          {
+            "title": "Erste Wand",
+            "description": "",
+            "warnings": [],
+            "author": "Erika Mustermann",
+            "parents": 0,
+            "branches": [
+              "main"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -124,7 +124,11 @@ fn a_branch_only_on_the_remote_is_listed_marked_and_switching_makes_it_local_wit
     let remote = bare_repository();
     let (first, _first_folder) = project_on_the_remote(&user_data, &remote);
     let main_commit = head(&first);
-    first.lock().unwrap().create_branch("variante").unwrap();
+    first
+        .lock()
+        .unwrap()
+        .create_branch("variante", None)
+        .unwrap();
     add_wall(&first, [0.0, 4.0], [4.0, 4.0]);
     first.lock().unwrap().model_commit("Variante", "").unwrap();
     let variant_commit = head(&first);
@@ -180,7 +184,7 @@ fn fetch_lists_a_branch_the_first_computer_pushed_afterwards() {
     let folder = ProjectFixture::empty_folder("Zweiter Rechner");
     let second = Mutex::new(support::orchestrator(&user_data));
     clone_project(&second, &address(&remote), folder.path()).unwrap();
-    first.lock().unwrap().create_branch("neu").unwrap();
+    first.lock().unwrap().create_branch("neu", None).unwrap();
     push_remote(&first).unwrap();
 
     let branches = fetch_remote(&second).unwrap();

@@ -48,6 +48,7 @@ import {
   storeyMissingOnBranch,
 } from "./Branches";
 import { commentRecordPath, commentThreads } from "./Comments";
+import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
 import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
@@ -259,6 +260,11 @@ export interface MockCommit {
    * (#367): a branch counts on from its own commit.
    */
   readonly numbers?: MockIdNumbers;
+  /**
+   * The Branch Codes of the `branch-codes.json` it holds by branch name (#455); none while the
+   * record has no entry.
+   */
+  readonly codes?: Readonly<Record<string, string>>;
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
@@ -468,7 +474,13 @@ export class MockProject {
   committed(commitId: string, title: string, description: string): void {
     const parent = this.#branches.get(this.#currentBranch) ?? null;
     this.#record(
-      { id: commitId, state: this.#state, parents: parent === null ? [] : [parent.id] },
+      {
+        id: commitId,
+        state: this.#state,
+        parents: parent === null ? [] : [parent.id],
+        // The record `branch-codes.json` stays as the last commit has it (#455).
+        codes: parent?.codes,
+      },
       title,
       description,
     );
@@ -532,9 +544,13 @@ export class MockProject {
    * „Branch hier anlegen“ (#362): the branch `name` at the commit `commitId`; the current
    * branch and the state stay. The core's message for an invalid or existing name.
    */
-  createBranchAt(name: string, commitId: string): ModelBranch[] | string {
+  createBranchAt(name: string, code: string | null, commitId: string): ModelBranch[] | string {
     if (this.#merge !== null) {
       return SWITCH_WHILE_MERGING;
+    }
+    const codeError = this.#newBranchCodeError(code);
+    if (codeError !== null) {
+      return codeError;
     }
     const nameError = branchNameError(name);
     if (nameError !== null) {
@@ -638,18 +654,29 @@ export class MockProject {
                 ahead: this.#onlyIn(commit.id, tracked),
                 behind: this.#onlyIn(tracked, commit.id),
               };
+        const branchCode = commit?.codes?.[name];
         return {
           name,
           commitId: commit?.id ?? null,
           current: name === this.#currentBranch,
           // As in the core, left out without one.
           ...(upstream === null ? {} : { upstream }),
+          ...(branchCode === undefined ? {} : { branchCode }),
         };
     });
     // The branches only in the Remote (#407), as of the last Fetch, without an Upstream.
     const remoteOnly = [...this.#tracking]
       .filter(([name]) => !this.#branches.has(name))
-      .map(([name, commitId]): ModelBranch => ({ name, commitId, current: false, remoteOnly: true }));
+      .map(([name, commitId]): ModelBranch => {
+        const branchCode = this.#commits.get(commitId)?.codes?.[name];
+        return {
+          name,
+          commitId,
+          current: false,
+          remoteOnly: true,
+          ...(branchCode === undefined ? {} : { branchCode }),
+        };
+      });
     return [...local, ...remoteOnly].sort((left, right) =>
       left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
     );
@@ -832,9 +859,13 @@ export class MockProject {
    * current one; the state, its Working Changes and the Undo Steps stay. The core's message
    * for an invalid or existing name or before the first commit.
    */
-  createBranch(name: string): ModelBranch[] | string {
+  createBranch(name: string, code: string | null): ModelBranch[] | string {
     if (this.#merge !== null) {
       return SWITCH_WHILE_MERGING;
+    }
+    const codeError = this.#newBranchCodeError(code);
+    if (codeError !== null) {
+      return codeError;
     }
     const nameError = branchNameError(name);
     if (nameError !== null) {
@@ -850,6 +881,104 @@ export class MockProject {
     this.#branches.set(name, commit);
     this.#currentBranch = name;
     return this.branches();
+  }
+
+  /**
+   * The first commit of a new branch (#455): "Branch <Name> angelegt (Kürzel <Code>)" adds its
+   * entry to `branch-codes.json` on top of the last commit of the current branch `name` and
+   * nothing else, so the Working Changes stay. `code` is the one given or, without one, the
+   * suggestion.
+   */
+  recordBranchCode(commitId: string, name: string, code: string | null): void {
+    const resolved = code ?? this.suggestBranchCode(name).code;
+    this.#commitBranchCode(commitId, name, resolved, `Branch ${name} angelegt (Kürzel ${resolved})`);
+  }
+
+  /** "Kürzel ändern" (#455): the commit of the current branch with its new code. */
+  changeBranchCode(commitId: string, name: string, code: string): ModelBranch[] | string {
+    if (name === "main") {
+      return `Der Branch „${name}“ hat kein Kürzel.`;
+    }
+    if (name !== this.#currentBranch) {
+      return "Das Kürzel lässt sich nur für den aktuellen Branch ändern.";
+    }
+    const problem = this.checkBranchCode(code, name);
+    if (problem !== null) {
+      return problem;
+    }
+    const before = this.#branches.get(name)?.codes?.[name];
+    if (before === code) {
+      return this.branches();
+    }
+    this.#commitBranchCode(
+      commitId,
+      name,
+      code,
+      `Kürzel von ${name} geändert (${before ?? "–"} → ${code})`,
+    );
+    return this.branches();
+  }
+
+  #commitBranchCode(commitId: string, name: string, code: string, title: string): void {
+    const parent = this.#branches.get(this.#currentBranch);
+    if (parent === null || parent === undefined) {
+      return;
+    }
+    // The state of its parent: only the record changes, the Working Changes stay.
+    this.#record(
+      {
+        id: commitId,
+        state: parent.state,
+        parents: [parent.id],
+        numbers: parent.numbers,
+        codes: { ...parent.codes, [name]: code },
+      },
+      title,
+      "",
+    );
+  }
+
+  /** The Branch Code of the current branch (#455); `null` for `main` and without an entry. */
+  currentBranchCode(): string | null {
+    return this.#branches.get(this.#currentBranch)?.codes?.[this.#currentBranch] ?? null;
+  }
+
+  /**
+   * Every known Branch Code with its branch, without the entry of `ownBranch`: those of the
+   * last commit of every local branch and of every branch of the Remote as of the last Fetch.
+   */
+  #knownCodes(ownBranch: string | null): Map<string, string> {
+    const taken = new Map<string, string>();
+    const tips = [
+      ...this.#branches.values(),
+      ...[...this.#tracking.values()].map((id) => this.#commits.get(id) ?? null),
+    ];
+    for (const tip of tips) {
+      for (const [branch, code] of Object.entries(tip?.codes ?? {})) {
+        if (branch !== ownBranch && !taken.has(code)) {
+          taken.set(code, branch);
+        }
+      }
+    }
+    return taken;
+  }
+
+  /** The code suggested for the new branch `name`, see `Orchestrator::suggest_branch_code`. */
+  suggestBranchCode(name: string): { code: string; message?: string } {
+    const taken = this.#knownCodes(null);
+    const code = suggestBranchCode(name, (candidate) => taken.has(candidate));
+    const message = branchCodeProblem(code, taken);
+    return message === null ? { code } : { code, message };
+  }
+
+  /** Why `code` cannot be a Branch Code, see `Orchestrator::check_branch_code`. */
+  checkBranchCode(code: string, ownBranch: string | null): string | null {
+    return branchCodeProblem(code, this.#knownCodes(ownBranch));
+  }
+
+  /** The core's message if `code` (the suggestion without one) cannot be the code of a new branch. */
+  #newBranchCodeError(code: string | null): string | null {
+    return code === null ? null : this.checkBranchCode(code, null);
   }
 
   /**
@@ -1163,7 +1292,16 @@ export class MockProject {
       ),
     });
     this.#record(
-      { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },
+      {
+        id: commitId,
+        state: result,
+        parents: [merge.targetCommit, merge.sourceCommit],
+        // The record is united: the target's code stays where both have one (#455).
+        codes: {
+          ...this.#commits.get(merge.sourceCommit)?.codes,
+          ...this.#commits.get(merge.targetCommit)?.codes,
+        },
+      },
       // The merge of the Upstream is a Pull (#406).
       merge.source === `${REMOTE_NAME}/${merge.target}` && this.#upstreams.has(merge.target)
         ? `Pull von ${merge.source}`

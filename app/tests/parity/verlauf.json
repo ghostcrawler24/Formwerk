@@ -198,7 +198,8 @@
           {
             "name": "variante",
             "hasCommit": true,
-            "current": true
+            "current": true,
+            "branchCode": "VA"
           }
         ]
       }
@@ -401,6 +402,14 @@
             ]
           },
           {
+            "title": "Branch variante angelegt (Kürzel VA)",
+            "description": "",
+            "warnings": [],
+            "author": "Erika Mustermann",
+            "parents": 1,
+            "branches": []
+          },
+          {
             "title": "Erste Wand",
             "description": "Außenwand Süd.",
             "warnings": [],
@@ -445,14 +454,12 @@
         "status": "ok",
         "data": [
           {
-            "title": "Erste Wand",
-            "description": "Außenwand Süd.",
+            "title": "Branch variante angelegt (Kürzel VA)",
+            "description": "",
             "warnings": [],
             "author": "Erika Mustermann",
-            "parents": 0,
-            "branches": [
-              "main"
-            ]
+            "parents": 1,
+            "branches": []
           }
         ]
       }
@@ -465,7 +472,18 @@
       ],
       "answer": {
         "status": "ok",
-        "data": []
+        "data": [
+          {
+            "title": "Erste Wand",
+            "description": "Außenwand Süd.",
+            "warnings": [],
+            "author": "Erika Mustermann",
+            "parents": 0,
+            "branches": [
+              "main"
+            ]
+          }
+        ]
       }
     }
   ]

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::branch_codes::{BRANCH_CODES_RECORD, is_valid_branch_code};
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
@@ -46,6 +47,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
     validate_id_counters_record(snapshot, &mut diagnostics);
+    validate_branch_codes_record(snapshot, &mut diagnostics);
     validate_cad_records(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
     validate_object_records(snapshot, &mut diagnostics);
@@ -1187,6 +1189,70 @@ fn validate_id_counters_record(
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
                 format!("id-counters.json counter {prefix} must be an integer of at least 0"),
+            ));
+        }
+    }
+}
+
+/// `branch-codes.json` is optional. If it is there, it has `recordSchemaVersion` 1, `type`
+/// `branchCodes` and a `codes` object whose values are Branch Codes of the right form (an
+/// error). The same code for two branches is only a Warning: their Branch IDs differ in the
+/// random part anyway (ADR 0019).
+fn validate_branch_codes_record(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(record) = snapshot.record(BRANCH_CODES_RECORD) else {
+        return;
+    };
+    let Some(json) = record.json() else {
+        return;
+    };
+
+    require_schema_version(record, json, diagnostics);
+    require_string_value(
+        record,
+        json,
+        "type",
+        "branchCodes",
+        "branch-codes.json must identify the record as branchCodes",
+        diagnostics,
+    );
+
+    let Some(codes) = json.get("codes").and_then(Value::as_object) else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "branch-codes.json must contain a codes object",
+        ));
+        return;
+    };
+    let mut branches_by_code = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+    for (branch, code) in codes {
+        match code.as_str() {
+            None => diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("branch-codes.json code of branch {branch} must be a string"),
+            )),
+            Some(code) if !is_valid_branch_code(code) => {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!(
+                        "branch-codes.json code {code:?} of branch {branch} must be 1 to 4 characters of A-Z and 0-9, starting with a letter"
+                    ),
+                ));
+            }
+            Some(code) => branches_by_code.entry(code).or_default().push(branch),
+        }
+    }
+    for (code, mut branches) in branches_by_code {
+        if branches.len() > 1 {
+            branches.sort_unstable();
+            diagnostics.push(ValidationDiagnostic::warning(
+                Some(record.relative_path().to_path_buf()),
+                format!(
+                    "branch-codes.json: Branch Code {code} is used by the branches {}",
+                    branches.join(", ")
+                ),
             ));
         }
     }

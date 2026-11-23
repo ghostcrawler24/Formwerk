@@ -7,6 +7,7 @@ import type {
   AiKeyCheck,
   AiLockAnswer,
   AllStoreysScene,
+  BranchCodeSuggestion,
   AiOpenSet,
   AiOrder,
   AiOrderAttachments,
@@ -760,8 +761,7 @@ export class MockBackendClient implements BackendClient {
       workingChanges: false,
       components: project.components === undefined ? undefined : [...project.components],
     });
-    this.#commitCount += 1;
-    const commitId = this.#commitCount.toString(16).padStart(40, "0");
+    const commitId = this.#nextCommitId();
     project.committed(commitId, title, description);
     return { commitId };
   }
@@ -793,12 +793,51 @@ export class MockBackendClient implements BackendClient {
     return this.#query((project) => project.branches());
   }
 
-  /** „Neuer Branch“ (#360), see {@link MockProject.createBranch}. */
-  createBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+  /**
+   * „Neuer Branch“ (#360), see {@link MockProject.createBranch}: like the core, the branch gets
+   * a first commit of its own for its Branch Code (#455).
+   */
+  createBranch(
+    name: string,
+    code: string | null,
+  ): Promise<Result<ModelBranch[], ErrorMessage>> {
+    // A caller without a code (the Golden Files of the other scenarios) takes the suggestion.
+    const given = code ?? null;
     return this.#query((project) => {
-      const branches = project.createBranch(name);
+      const branches = project.createBranch(name, given);
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      project.recordBranchCode(this.#nextCommitId(), name, given);
+      return project.branches();
+    });
+  }
+
+  /** The code the dialog „Neuer Branch“ suggests (#455), see {@link MockProject.suggestBranchCode}. */
+  suggestBranchCode(name: string): Promise<Result<BranchCodeSuggestion, ErrorMessage>> {
+    return this.#query((project) => project.suggestBranchCode(name));
+  }
+
+  /** Why a code cannot be used (#455), see {@link MockProject.checkBranchCode}. */
+  checkBranchCode(
+    code: string,
+    ownBranch: string | null,
+  ): Promise<Result<string | null, ErrorMessage>> {
+    return this.#query((project) => project.checkBranchCode(code, ownBranch));
+  }
+
+  /** „Kürzel ändern…“ (#455), see {@link MockProject.changeBranchCode}. */
+  setBranchCode(name: string, code: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.changeBranchCode(this.#nextCommitId(), name, code);
       return typeof branches === "string" ? failure(branches) : branches;
     });
+  }
+
+  /** The ID of the next commit the mock makes. */
+  #nextCommitId(): string {
+    this.#commitCount += 1;
+    return this.#commitCount.toString(16).padStart(40, "0");
   }
 
   /**
@@ -808,18 +847,22 @@ export class MockBackendClient implements BackendClient {
    */
   createBranchAt(
     name: string,
+    code: string | null,
     commitId: string,
     choice: SwitchChoice | null = null,
   ): Promise<Result<ProjectState, ErrorMessage>> {
+    const given = code ?? null;
     return this.#query((project) => {
-      const branches = project.createBranchAt(name, commitId);
+      const branches = project.createBranchAt(name, given, commitId);
       if (typeof branches === "string") {
         return failure(branches);
       }
       const state = this.#switch(project, name, choice);
       if (state instanceof Failure) {
         project.deleteBranch(name);
+        return state;
       }
+      project.recordBranchCode(this.#nextCommitId(), name, given);
       return state;
     });
   }

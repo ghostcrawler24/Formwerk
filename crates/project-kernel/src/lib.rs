@@ -4,6 +4,7 @@ use std::path::Path;
 
 mod ai_access;
 mod axis_arc;
+mod branch_codes;
 mod cad_attribute_change;
 mod cad_attribute_table;
 mod cad_attributes;
@@ -82,6 +83,10 @@ mod writing;
 
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
+pub use branch_codes::{
+    BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with,
+    is_valid_branch_code, parse_branch_codes, suggest_branch_code,
+};
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
     new_cad_attribute_values, objects_on_hidden_layers, objects_on_layers_hidden_in,

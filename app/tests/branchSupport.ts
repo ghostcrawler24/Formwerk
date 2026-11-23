@@ -50,11 +50,16 @@ export async function listedBranches(): Promise<string[]> {
   const list = await openBranchList();
   return within(list)
     .getAllByRole("option")
-    .map((option) =>
-      option.getAttribute("aria-current") === "true"
-        ? `${option.textContent} (aktuell)`
-        : (option.textContent ?? ""),
-    );
+    .map((option) => {
+      // The Branch Code stands grey behind the name (#455).
+      const label = [...option.childNodes]
+        .filter((node) => !(node instanceof HTMLElement && node.classList.contains("git-branch-code")))
+        .map((node) => node.textContent ?? "")
+        .join("")
+        .replace(/\s+/g, " ")
+        .trim();
+      return option.getAttribute("aria-current") === "true" ? `${label} (aktuell)` : label;
+    });
 }
 
 /** A click on the branch `name` in the list: the switch to it. */
@@ -83,7 +88,10 @@ export async function createBranch(name: string): Promise<HTMLElement> {
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: name },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  // The code follows the name; the button is enabled once the core has checked it (#455).
+  const create = within(dialog).getByRole("button", { name: "Anlegen" });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
   return dialog;
 }
 

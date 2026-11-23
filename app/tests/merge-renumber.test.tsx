@@ -77,6 +77,9 @@ test("the row of a renumbered wall in step 2 names the ID it had in the incoming
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
   });
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: "Anlegen" })).toBeEnabled(),
+  );
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   await switchToBranch("main");

@@ -3740,6 +3740,37 @@ fn branch_anlegen_wechseln() {
 }
 
 #[test]
+fn branch_kuerzel() {
+    check_parity(
+        "branch-kuerzel",
+        "Branch Code (#455): Vorschlag aus dem Namen, ein Branch mit Kürzel und seinem eigenen \
+         Commit, ein falsches und ein vergebenes Kürzel, der Vorschlag mit Ziffer auf main, ein \
+         Branch mit dem Vorschlag, Kürzel ändern (nicht auf main) und der Verlauf.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("suggestBranchCode", json!(["dach-variante"])),
+            call("suggestBranchCode", json!(["dachvariante"])),
+            call("createBranch", json!(["dach-variante", "dv"])),
+            call("createBranch", json!(["dach-variante", "DV"])),
+            call("checkBranchCode", json!(["DV", null])),
+            call("checkBranchCode", json!(["DV", "dach-variante"])),
+            call("checkBranchCode", json!(["1A", null])),
+            call("switchBranch", json!(["main"])),
+            call("suggestBranchCode", json!(["dach-variante"])),
+            call("createBranch", json!(["keller", "DV"])),
+            call("createBranch", json!(["keller", null])),
+            call("setBranchCode", json!(["keller", "KX"])),
+            call("setBranchCode", json!(["keller", "DV"])),
+            call("setBranchCode", json!(["main", "MA"])),
+            call("setBranchCode", json!(["dach-variante", "DX"])),
+            call("branches", json!([])),
+            call("history", json!([0, 10])),
+        ],
+    );
+}
+
+#[test]
 fn verlauf() {
     check_parity(
         "verlauf",

@@ -205,6 +205,7 @@ test("the context menu of a branch in the list offers „View auf Branch öffnen
     "View auf Branch öffnen",
     "In variante mergen",
     "Löschen",
+    "Kürzel ändern…",
   ]);
 });
 
@@ -217,7 +218,7 @@ test("„Neuer Branch…“ in the head of the history creates a branch from the
   const dialog = await createBranch("variante");
 
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  expect(create).toHaveBeenCalledExactlyOnceWith("variante");
+  expect(create).toHaveBeenCalledExactlyOnceWith("variante", "VA");
   await waitFor(async () =>
     expect(await listedBranches()).toEqual(["main", "variante (aktuell)"]),
   );
@@ -406,7 +407,7 @@ test("„Löschen“ is grey for the current branch and for main", async () => {
   expect(await openDeleteItem("main")).toHaveAttribute("aria-disabled", "true");
 });
 
-test("a branch without commits of its own is deleted at once", async () => {
+test("a branch whose commits stand in `main` as well is deleted at once", async () => {
   const backend = musterhausBackend();
   const deleteBranch = vi.spyOn(backend, "deleteBranch");
   await openPlan(backend);
@@ -416,6 +417,11 @@ test("a branch without commits of its own is deleted at once", async () => {
   );
   await switchTo("main");
   await waitFor(async () => expect(await listedBranches()).toEqual(["main (aktuell)", "variante"]));
+  // Its one commit, the one of its Branch Code (#455), goes into `main` by a merge.
+  expect((await backend.mergeStart("variante")).status).toBe("ok");
+  expect((await backend.mergeKeepAll()).status).toBe("ok");
+  expect((await backend.mergeTakeAllWithoutConflict()).status).toBe("ok");
+  expect((await backend.mergeFinish()).status).toBe("ok");
 
   fireEvent.click(await openDeleteItem("variante"));
 
@@ -438,7 +444,7 @@ test("a branch with commits that stand nowhere else is deleted only after the qu
 
   const dialog = await screen.findByRole("dialog", { name: "Branch löschen" });
   expect(dialog).toHaveTextContent(
-    "variante hat 1 Commit, der sonst nirgends steht. Trotzdem löschen?",
+    "variante hat 2 Commits, die sonst nirgends stehen. Trotzdem löschen?",
   );
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -493,7 +499,7 @@ test("the mock lets an open AI Change Set lapse only once the switch is made, as
     },
   });
   expect(await backend.openProject(FOLDER)).toMatchObject({ status: "ok" });
-  expect(await backend.createBranch("variante")).toMatchObject({ status: "ok" });
+  expect(await backend.createBranch("variante", null)).toMatchObject({ status: "ok" });
   expect(
     await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 3 }]),
   ).toMatchObject({ status: "ok" });

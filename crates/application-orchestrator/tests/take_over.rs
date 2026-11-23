@@ -151,7 +151,7 @@ fn variante_with_a_new_wall_and_window(
         assert_accepted(&orchestrator.create_wall(&wall_from(start, end)).unwrap());
     }
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .change_object_parameters(

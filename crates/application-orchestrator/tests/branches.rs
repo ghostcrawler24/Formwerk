@@ -35,9 +35,10 @@ fn a_new_project_is_on_main_without_a_commit_and_a_branch_needs_a_first_model_co
             current: true,
             upstream: None,
             remote_only: false,
+            branch_code: None,
         }]
     );
-    let error = orchestrator.create_branch("variante").unwrap_err();
+    let error = orchestrator.create_branch("variante", None).unwrap_err();
     assert_eq!(
         error.to_string(),
         "Ein neuer Branch braucht einen ersten Model Commit."
@@ -52,13 +53,19 @@ fn a_new_branch_becomes_the_current_one_and_the_working_changes_and_undo_steps_c
     let commit = head(&orchestrator);
     raise_wall_to_3_m(&mut orchestrator);
 
-    let branches = orchestrator.create_branch("variante").unwrap();
+    let branches = orchestrator.create_branch("variante", None).unwrap();
 
+    // The branch has a first commit of its own for its Branch Code (#455).
+    let entry = head(&orchestrator);
+    assert_ne!(entry, commit);
     assert_eq!(
         branches,
         [
             branch("main", &commit, false),
-            branch("variante", &commit, true)
+            ModelBranch {
+                branch_code: Some("VA".to_string()),
+                ..branch("variante", &entry, true)
+            }
         ]
     );
     assert_eq!(orchestrator.branches().unwrap(), branches);
@@ -75,8 +82,10 @@ fn an_invalid_or_existing_name_creates_no_branch_and_says_why() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
 
-    let invalid = orchestrator.create_branch("neue variante").unwrap_err();
-    let existing = orchestrator.create_branch("main").unwrap_err();
+    let invalid = orchestrator
+        .create_branch("neue variante", None)
+        .unwrap_err();
+    let existing = orchestrator.create_branch("main", None).unwrap_err();
 
     assert_eq!(
         invalid.to_string(),
@@ -100,7 +109,7 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
     let on_main = project_files(folder.path());
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .create_wall(&wall_from([0.0, 3.0], [4.0, 3.0]))
@@ -154,7 +163,7 @@ fn working_changes_block_the_switch_and_nothing_changes() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     raise_wall_to_3_m(&mut orchestrator);
     let before = project_files(folder.path());
 
@@ -194,7 +203,7 @@ fn an_open_ai_change_set_lapses_with_branch_gewechselt_and_its_log_comes_along()
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     let mut orchestrator = with_an_open_ai_change_set(orchestrator);
 
     orchestrator.switch_branch("main", None).unwrap();
@@ -222,8 +231,8 @@ fn files_formwerk_writes_itself_alone_block_no_switch() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
     let committed = project_files(folder.path());
+    orchestrator.create_branch("variante", None).unwrap();
     write_files_formwerk_writes_itself(folder.path());
     assert_eq!(orchestrator.working_changes().unwrap().entries, []);
 
@@ -240,7 +249,7 @@ fn beside_a_changed_wall_files_formwerk_writes_itself_still_block_the_switch() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     raise_wall_to_3_m(&mut orchestrator);
     write_files_formwerk_writes_itself(folder.path());
     let before = project_files(folder.path());
@@ -262,7 +271,7 @@ fn switching_to_a_branch_with_the_agent_guide_removes_it_and_the_switch_back_nee
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("alt").unwrap();
+    orchestrator.create_branch("alt", None).unwrap();
     write_agent_guide_of_an_earlier_formwerk(folder.path());
     commit_everything(folder.path(), "Agent-Doku");
     orchestrator.switch_branch("main", None).unwrap();
@@ -292,7 +301,7 @@ fn files_formwerk_writes_itself_alone_block_no_merge() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     raise_wall_to_3_m(&mut orchestrator);
     orchestrator.model_commit("Höher", "").unwrap();
     orchestrator.switch_branch("main", None).unwrap();
@@ -309,7 +318,7 @@ fn the_log_of_a_lapsed_ai_change_set_alone_blocks_no_further_switch() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     let mut orchestrator = with_an_open_ai_change_set(orchestrator);
     orchestrator.switch_branch("main", None).unwrap();
     let logs = provenance_files(folder.path());
@@ -334,7 +343,7 @@ fn the_log_of_a_lapsed_ai_change_set_beside_other_working_changes_is_one_of_them
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     let mut orchestrator = with_an_open_ai_change_set(orchestrator);
     orchestrator.switch_branch("main", None).unwrap();
     let logs = provenance_files(folder.path());
@@ -371,7 +380,7 @@ fn a_switch_refused_for_working_changes_keeps_the_open_ai_change_set() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     raise_wall_to_3_m(&mut orchestrator);
     let mut orchestrator = with_an_open_ai_change_set(orchestrator);
 
@@ -399,7 +408,7 @@ fn switching_with_commit_commits_the_working_changes_on_the_old_branch_first() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
     let on_main = project_files(folder.path());
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     raise_wall_to_3_m(&mut orchestrator);
     let on_variante = project_files(folder.path());
     let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
@@ -432,7 +441,7 @@ fn a_commit_that_fails_cancels_the_switch_and_keeps_the_working_changes() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     raise_wall_to_3_m(&mut orchestrator);
     let before = project_files(folder.path());
 
@@ -465,7 +474,8 @@ fn switching_with_discard_drops_the_working_changes_including_new_files() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
     let on_main = project_files(folder.path());
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
+    let on_variante = project_files(folder.path());
     raise_wall_to_3_m(&mut orchestrator);
     let mut orchestrator = with_an_open_ai_change_set(orchestrator);
     std::fs::create_dir_all(folder.path().join(".cache")).unwrap();
@@ -503,7 +513,7 @@ fn switching_with_discard_drops_the_working_changes_including_new_files() {
             .into_iter()
             .filter(|(path, _)| !path.starts_with("provenance/"))
             .collect::<Vec<_>>(),
-        on_main
+        on_variante
     );
     assert_eq!(provenance_files(folder.path()).len(), 1);
     assert_eq!(changed_entities(&orchestrator), Vec::<String>::new());
@@ -516,11 +526,11 @@ fn discarding_leaves_the_log_of_a_lapsed_ai_change_set_in_the_folder() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    let on_main = project_files(folder.path())
+    orchestrator.create_branch("variante", None).unwrap();
+    let on_variante = project_files(folder.path())
         .into_iter()
         .filter(|(path, _)| !path.starts_with("provenance/"))
         .collect::<Vec<_>>();
-    orchestrator.create_branch("variante").unwrap();
     let mut orchestrator = with_an_open_ai_change_set(orchestrator);
     orchestrator.switch_branch("main", None).unwrap();
     let logs = provenance_files(folder.path());
@@ -538,7 +548,7 @@ fn discarding_leaves_the_log_of_a_lapsed_ai_change_set_in_the_folder() {
             .into_iter()
             .filter(|(path, _)| !path.starts_with("provenance/"))
             .collect::<Vec<_>>(),
-        on_main
+        on_variante
     );
 }
 
@@ -562,8 +572,8 @@ fn a_choice_without_working_changes_commits_and_discards_nothing() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
     let commit = head(&orchestrator);
+    orchestrator.create_branch("variante", None).unwrap();
 
     orchestrator
         .switch_branch(
@@ -585,7 +595,7 @@ fn a_branch_is_deleted_and_the_list_shows_the_others() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
     let commit = head(&orchestrator);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     orchestrator.switch_branch("main", None).unwrap();
 
     let branches = orchestrator.delete_branch("variante").unwrap();
@@ -599,7 +609,7 @@ fn the_current_branch_and_main_are_not_deleted() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
 
     let current = orchestrator.delete_branch("variante").unwrap_err();
     assert_eq!(
@@ -631,8 +641,9 @@ fn the_commits_that_stand_in_no_other_branch_are_counted_before_deleting() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
-    assert_eq!(orchestrator.unmerged_commits("variante").unwrap(), 0);
+    orchestrator.create_branch("variante", None).unwrap();
+    // The commit of its Branch Code (#455) stands in no other branch.
+    assert_eq!(orchestrator.unmerged_commits("variante").unwrap(), 1);
     raise_wall_to_3_m(&mut orchestrator);
     orchestrator.model_commit("Höher", "").unwrap();
     assert_accepted(
@@ -643,7 +654,7 @@ fn the_commits_that_stand_in_no_other_branch_are_counted_before_deleting() {
     orchestrator.model_commit("Zweite Wand", "").unwrap();
     orchestrator.switch_branch("main", None).unwrap();
 
-    assert_eq!(orchestrator.unmerged_commits("variante").unwrap(), 2);
+    assert_eq!(orchestrator.unmerged_commits("variante").unwrap(), 3);
     assert_eq!(orchestrator.unmerged_commits("main").unwrap(), 0);
 
     orchestrator.delete_branch("variante").unwrap();
@@ -736,6 +747,7 @@ fn branch(name: &str, commit_id: &str, current: bool) -> ModelBranch {
         current,
         upstream: None,
         remote_only: false,
+        branch_code: None,
     }
 }
 

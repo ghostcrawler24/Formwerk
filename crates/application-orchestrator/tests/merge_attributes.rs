@@ -27,7 +27,7 @@ fn a_merge_writes_a_changed_layer_a_new_provenance_file_of_the_ai_and_a_new_file
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .change_cad_attributes(&[CadAttributeEdit::Change {

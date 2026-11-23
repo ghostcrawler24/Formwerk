@@ -443,12 +443,56 @@ async branches() : Promise<Result<ModelBranch[], ErrorMessage>> {
 /**
  * „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
  * branch and makes it the current one; the Working Changes and Undo Steps come along.
- * Answers with the Model Branches after it. Nothing is created if the name breaks a rule
- * of Git or exists already (the message says which), or before the first Model Commit.
+ * The branch has the Branch Code `code` (#455), the suggestion for `name` without one, in
+ * a first commit „Branch <Name> angelegt (Kürzel <Code>)“ that adds its entry to
+ * `branch-codes.json`. Answers with the Model Branches after it. Nothing is created if the
+ * name breaks a rule of Git or exists already, or the code is of the wrong form or taken
+ * (the message says which), or before the first Model Commit.
  */
-async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+async createBranch(name: string, code: string | null) : Promise<Result<ModelBranch[], ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_branch", { name }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_branch", { name, code }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Branch Code the dialog „Neuer Branch“ suggests for the branch `name` (#455): the
+ * initials of its words, a digit from 2 to 9 added if the code is taken by the current
+ * state, `main`, a local branch or a branch of the Remote as of the last Fetch (the dialog
+ * fetches when it opens). `message` says why the code cannot be used, if it cannot.
+ */
+async suggestBranchCode(name: string) : Promise<Result<BranchCodeSuggestion, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("suggest_branch_code", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Why `code` cannot be a Branch Code (#455): of the wrong form, or taken by another
+ * branch, as a sentence for the dialog; `null` if it can. `ownBranch` is the branch whose
+ * code is changed, which may keep its own.
+ */
+async checkBranchCode(code: string, ownBranch: string | null) : Promise<Result<string | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_branch_code", { code, ownBranch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Kürzel ändern…“ (#455): gives the current branch `name` the Branch Code `code` in a
+ * commit „Kürzel von <Name> geändert (<alt> → <neu>)“; its Branch IDs stay. Only the
+ * current branch can change it, and `main` has none. Answers with the Model Branches
+ * after it.
+ */
+async setBranchCode(name: string, code: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_branch_code", { name, code }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -459,11 +503,12 @@ async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> 
  * history and makes it the current one, loading the project from that commit as
  * `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
  * created if the name breaks a rule of Git or exists already (the message says which), and
- * nothing stays created if the switch does not take place.
+ * nothing stays created if the switch does not take place. The branch has the Branch Code
+ * `code` (#455) in a first commit of its own, as with `create_branch`.
  */
-async createBranchAt(name: string, commitId: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
+async createBranchAt(name: string, code: string | null, commitId: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, commitId, choice }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, code, commitId, choice }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2823,6 +2868,20 @@ export type AngleUnit = "deg"
  */
 export type AreaUnit = "m2"
 /**
+ * The code suggested for a new branch (#455).
+ */
+export type BranchCodeSuggestion = { 
+/**
+ * The suggested code: the initials of the words of the name, or the first two letters of
+ * a single word, with a digit from 2 to 9 if the code is taken.
+ */
+code: string; 
+/**
+ * Why the code cannot be used, as [`Orchestrator::check_branch_code`] says; left out if
+ * it can.
+ */
+message?: string | null }
+/**
  * The Upstream of a Model Branch (#405), as of the last Fetch or Push.
  */
 export type BranchUpstream = { 
@@ -3798,7 +3857,13 @@ upstream?: BranchUpstream | null;
  * list of the branch button marks it; „Wechseln“ makes it a local branch with its
  * Upstream. Left out for a local branch.
  */
-remoteOnly?: boolean }
+remoteOnly?: boolean; 
+/**
+ * Its Branch Code (#455), e.g. `DV`, from `branch-codes.json` at its last commit; the list
+ * of the branch button shows it grey behind the name. Left out for `main` and for a
+ * branch without an entry.
+ */
+branchCode?: string | null }
 /**
  * A Model Commit that was made.
  */

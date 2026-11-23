@@ -39,6 +39,26 @@ pub trait VersionControl {
     /// error names the missing settings. Returns the ID of the new commit.
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError>;
 
+    /// Like [`VersionControl::commit`], but the new commit takes only the file `path`
+    /// (relative to the project folder, joined with `/`) on top of the last commit of the
+    /// current branch; every other change stays a Working Change. Returns the ID of the new
+    /// commit. A file that does not exist in the folder is left out of the commit (deleted).
+    fn commit_file(
+        &self,
+        project_folder: &Path,
+        message: &str,
+        path: &str,
+    ) -> Result<String, VersionControlError>;
+
+    /// The text of the file `path` in the commit `commit_id`, without a checkout; `None` if
+    /// the commit has no such file.
+    fn file_at_commit(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        path: &str,
+    ) -> Result<Option<String>, VersionControlError>;
+
     /// The name of the author from the configuration of version control (for Git
     /// `user.name`), as [`VersionControl::commit`] would record it, e.g. for an entry of a
     /// Comment Thread (#383); `None` if it is missing or empty.

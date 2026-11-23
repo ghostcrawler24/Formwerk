@@ -3,6 +3,7 @@ import type { commands } from "./bindings";
 
 export type {
   AllStoreysScene,
+  BranchCodeSuggestion,
   CadAttributeEdit,
   CadAttributeEntry,
   CadAttributeKind,

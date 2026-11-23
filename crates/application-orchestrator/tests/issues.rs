@@ -447,7 +447,7 @@ fn renumbering_merge(orchestrator: &Mutex<Orchestrator>) {
     let mut orchestrator = orchestrator.lock().unwrap();
     create_wall(&mut orchestrator, [0.0, 2.0], [4.0, 2.0]);
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     create_wall(&mut orchestrator, [0.0, 4.0], [4.0, 4.0]);
     orchestrator.model_commit("Nordwand", "").unwrap();
     orchestrator.switch_branch("main", None).unwrap();
