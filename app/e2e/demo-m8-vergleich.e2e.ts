@@ -8,7 +8,8 @@
  * the window as changed, and the core marks them so (the viewport draws added blue, changed
  * old and new) → the new wall is selected in the view and „Auswahl in main übernehmen“ takes it
  * over → a comment on the wall from the context menu of its floor plan, a note with `#wall-002`
- * in the panel „Notizblock“ → a Model Commit.
+ * in the panel „Notizblock“ → a Model Commit. On `variante` the new wall has a Branch ID
+ * (`wall~VA-…`, M9.3); taken over into `main` it gets the Main ID `wall-002`.
  *
  * What it reads outside the window it reads from the project folder: `git show --stat` of the
  * last commit with the files under `objects/`, `comments/` and `notes/`, and the records of
@@ -20,7 +21,7 @@
  * As in the other demos, everything lives in a temporary folder.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -80,7 +81,12 @@ const WINDOW = { at: px(-0.5, -2), exterior: px(-0.5, -2.6), inHole: px(-0.5, -2
 const WINDOW_TARGET = px(1.5, -2.04);
 const DRAWN_CENTRE = 1.5;
 const MOVED_CENTRE = 3.5;
+/**
+ * The new wall has a Branch ID in `variante` (`wall~VA-…`, ADR 0019, read from its folder) and
+ * gets the next Main ID when it is taken over into `main` (#460).
+ */
 const NEW_WALL_ID = "wall-002";
+const NEW_WALL_BRANCH_PREFIX = "wall~VA-";
 const NEW_WALL = { start: px(-2, 1), end: px(4, 1) };
 const ON_NEW_WALL = px(1, 1);
 
@@ -102,6 +108,8 @@ let temporary = "";
 let projectFolder = "";
 let app: DesktopApp | undefined;
 let passed = false;
+/** The Branch ID of the new wall in `variante`. */
+let newWallBranchId = "";
 
 bindDemo({ app: () => app, projectFolder: () => projectFolder, temporary: () => temporary });
 
@@ -162,8 +170,11 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     await newBranchButton().click();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
-    await dialog.$("input").setValue(VARIANT);
-    await dialog.$("button=Anlegen").click();
+    // The field „Name“; „Kürzel“ under it takes the Branch Code the core suggests (#455).
+    await dialog.$$("input")[0].setValue(VARIANT);
+    const create = dialog.$("button=Anlegen");
+    await expect.poll(() => create.isEnabled(), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+    await create.click();
     await dialog.waitForExist({ reverse: true });
     await expectCurrentBranch(VARIANT);
 
@@ -181,7 +192,10 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     await plan.click(NEW_WALL.start);
     await plan.click(NEW_WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    expect(axisOf(NEW_WALL_ID)).toEqual([
+    // Drawn in `variante`, the wall has a Branch ID with the Branch Code of `variante`.
+    await expect.poll(newWallFolders, { timeout: WAIT_TIMEOUT_MS }).toHaveLength(1);
+    [newWallBranchId] = newWallFolders();
+    expect(axisOf(newWallBranchId)).toEqual([
       [-2, 1],
       [4, 1],
     ]);
@@ -193,7 +207,7 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     await openBranchList();
     await branchOption(MAIN).click();
     await expectCurrentBranch(MAIN);
-    await expect.poll(() => existsSync(recordPath(NEW_WALL_ID)), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
+    await expect.poll(() => existsSync(recordPath(newWallBranchId)), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
     expectNear(centreOfWindow(), DRAWN_CENTRE);
   });
 
@@ -235,14 +249,14 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
       ).sort();
     await expect.poll(rows, { timeout: WAIT_TIMEOUT_MS }).toEqual([
       [`Fenster ${WINDOW_ID} in ${WALL_ID}`, "geändert"],
-      [`Wand ${NEW_WALL_ID}`, "neu"],
+      [`Wand ${newWallBranchId}`, "neu"],
     ]);
 
     // What the viewport colours: the new wall blue (added), the window old and new (changed).
     const comparison = await compareScene();
     expect(comparison.marks).toEqual(
       expect.arrayContaining([
-        { entityId: NEW_WALL_ID, change: "added" },
+        { entityId: newWallBranchId, change: "added" },
         { entityId: WINDOW_ID, change: "changed" },
       ]),
     );
@@ -260,14 +274,19 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
   await step(`the new wall is selected in the view; „Auswahl in ${MAIN} übernehmen“ takes it over: it is a Working Change of ${MAIN}, the window stays`, async () => {
     const takeOver = view().$(`button=Auswahl in ${MAIN} übernehmen`);
     expect(await takeOver.isEnabled()).toBe(false);
-    await selectAt(await viewPlan(), ON_NEW_WALL, NEW_WALL_ID);
+    await selectAt(await viewPlan(), ON_NEW_WALL, newWallBranchId);
     await expect.poll(() => takeOver.isEnabled(), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
     await takeOver.click();
+    // Arrived in `main`, it has the next Main ID and keeps its Branch ID as `branchId` (#460).
     await expect.poll(() => existsSync(recordPath(NEW_WALL_ID)), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
     expect(axisOf(NEW_WALL_ID)).toEqual([
       [-2, 1],
       [4, 1],
     ]);
+    expect(readRecord<{ branchId?: string }>(path.join("objects", NEW_WALL_ID, "object.json")).branchId).toBe(
+      newWallBranchId,
+    );
+    expect(newWallFolders()).toEqual([]);
     expectNear(centreOfWindow(), DRAWN_CENTRE);
     expect(git("status", "--porcelain")).toContain(`objects/${NEW_WALL_ID}/`);
     const changes = gitPanel().$('ul[aria-label="Working Changes"]');
@@ -401,7 +420,7 @@ function newBranchButton(): ChainablePromiseElement {
 
 /** The entry `name` of the {@link branchList}: a branch. */
 function branchOption(name: string): ChainablePromiseElement {
-  return branchList().$(`li.git-branch-option=${name}`);
+  return branchList().$(`li.git-branch-option*=${name}`);
 }
 
 /** Folds out the list of the branch button, unless it is. */
@@ -472,6 +491,14 @@ async function compareScene(): Promise<{ marks: { entityId: string; change: stri
     { kind: "branch", name: MAIN },
     VARIANT,
   ) as Promise<{ marks: { entityId: string; change: string }[] }>;
+}
+
+/** The folders under `objects/` of walls with a Branch ID of `variante`. */
+function newWallFolders(): string[] {
+  const objects = path.join(projectFolder, "objects");
+  return existsSync(objects)
+    ? readdirSync(objects).filter((name) => name.startsWith(NEW_WALL_BRANCH_PREFIX))
+    : [];
 }
 
 /** The path of the record of the wall `entityId` in the project folder. */

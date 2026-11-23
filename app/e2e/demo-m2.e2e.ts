@@ -362,8 +362,13 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
       [UPPER_WALL, upperAxis!],
       [SPLIT_WALL, splitAxis!],
     ] as const) {
-      await clickAt(plan, view, axisMiddle(axis));
+      // The infobox of a selection moves the plan (#430): where it shows the project now.
+      await clickAt(plan, await planView(plan), axisMiddle(axis));
       await expectHint(entityId);
+      await browser()
+        .$('[role="group"][aria-label="Infobox"]')
+        .waitForDisplayed({ timeout: 1_000 })
+        .catch(() => undefined);
     }
   });
 

@@ -3,8 +3,9 @@
  * tauri-driver speaks WebDriver and starts the native driver (on Windows msedgedriver),
  * which starts the app and controls its WebView2. The app inherits tauri-driver's
  * environment, so the variables that replace the folder dialog and the user-local data
- * folder, the one with the script of the fake AI provider and the one with the repository of
- * the fake GitHub, reach it; only a debug build reads them (app/src-tauri/src/test_overrides.rs).
+ * folder, the one with the script of the fake AI provider, the one with the repository of the
+ * fake GitHub and the one that refuses the first Push of „In main mergen“, reach it; only a
+ * debug build reads them (app/src-tauri/src/test_overrides.rs).
  *
  * Prerequisites and the call are described in app/README.md, „End-to-End-Test“.
  */
@@ -50,6 +51,12 @@ export interface DesktopAppOptions {
    * „#wall-001 zu dünn“; without it the app has the real GitHub.
    */
   readonly githubRepository?: string;
+  /**
+   * With {@link githubRepository}: right before the first Push of „In main mergen“ someone else
+   * pushes a commit to `main` of that repository, so GitHub refuses the Push and the app merges
+   * again (#464, #466); without it every Push goes through.
+   */
+  readonly rejectMergePush?: boolean;
 }
 
 /** The running app: its window through WebdriverIO, and how to end it. */
@@ -144,6 +151,8 @@ function startTauriDriver(options: DesktopAppOptions): Driver {
       FORMWERK_E2E_AI_PATCH: "",
       // Only for a demo with a repository on the fake GitHub, the others get the real one.
       FORMWERK_E2E_GITHUB: options.githubRepository ?? "",
+      // Only for the demo of M9.3, which shows the refused Push of „In main mergen“.
+      FORMWERK_E2E_REJECT_MERGE_PUSH: options.rejectMergePush === true ? "1" : "",
     },
     stdio: ["ignore", "inherit", "inherit"],
   });
