@@ -391,7 +391,9 @@ export type ActionIcon =
   // The Auswahlmethode in the topbar (#430): a dashed rectangle across a component (berührt), a
   // solid one around it (vollständig enthalten).
   | "selection-touched"
-  | "selection-contained";
+  | "selection-contained"
+  // Closing a notice, e.g. the band after a Pull in which own objects moved up (#463).
+  | "close";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

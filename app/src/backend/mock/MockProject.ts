@@ -55,6 +55,7 @@ import {
   MockMerge,
   NOT_DONE,
   RECORDS_WITHOUT_HOST_KINDS,
+  moveOwnNewIds,
   sameNewId,
   sameNewIdMessage,
   switchToMainIds,
@@ -873,7 +874,12 @@ export class MockProject {
       return { kind: "fastForwarded", project: this.answer() };
     }
     const merge = this.#startMerge(upstream.name, theirs);
-    return typeof merge === "string" ? merge : { kind: "merging", merge };
+    if (typeof merge === "string") {
+      return merge;
+    }
+    // On `main` the own new objects whose Main IDs the Upstream gave out moved up (#463).
+    const moved = (this.#merge?.moved ?? []).map(([from, to]) => ({ from, to }));
+    return { kind: "merging", merge, moved };
   }
 
   /**
@@ -1094,13 +1100,26 @@ export class MockProject {
     if (base.id === incoming.id) {
       return nothingToMerge;
     }
-    const sides = { base: base.state, target: this.#state, incoming: incoming.state };
-    // The same new ID on both sides stops the merge (ADR 0019, no renumbering).
+    let sides = { base: base.state, target: this.#state, incoming: incoming.state };
+    // Into `main` the own new Main IDs the source gave out meanwhile move up (#463).
+    let moved: [string, string][] = [];
+    if (target === MAIN_BRANCH) {
+      const numbers = new Map<string, number>(
+        FOLDER_NUMBERS.map((prefix) => [
+          prefix,
+          Math.max(
+            ...[this.numbers, base.numbers, incoming.numbers].map((side) => side?.[prefix] ?? 0),
+          ),
+        ]),
+      );
+      ({ sides, moved } = moveOwnNewIds(sides, numbers));
+    }
+    // The same new ID on both sides stops the merge otherwise (ADR 0019, no renumbering).
     const same = sameNewId(sides);
     if (same !== null) {
       return sameNewIdMessage(same);
     }
-    this.#merge = new MockMerge(source, target, incoming.id, current.id, sides);
+    this.#merge = new MockMerge(source, target, incoming.id, current.id, sides, moved);
     return this.#merge.state();
   }
 
@@ -1290,8 +1309,16 @@ export class MockProject {
         Math.max(this.numbers[prefix] ?? 0, incoming?.[prefix] ?? 0),
       ]),
     );
+    // The own Main IDs that moved up on the start count (#463).
+    for (const [, to] of merge.moved) {
+      const form = idForm(to);
+      if (form?.kind === "main") {
+        counters.set(form.prefix, Math.max(counters.get(form.prefix) ?? 0, form.number));
+      }
+    }
     // Into `main` every object with a Branch ID gets its Main ID (#458), in the order of the
-    // commits of the source that created them; the merge commit names each.
+    // commits of the source that created them; the merge commit names each, then each own Main
+    // ID that moved up.
     let description = "";
     if (merge.target === MAIN_BRANCH) {
       const created = this.#creationOrder(merge.targetCommit, merge.sourceCommit);
@@ -1300,8 +1327,8 @@ export class MockProject {
       for (const [prefix, number] of switched.numbers) {
         counters.set(prefix, number);
       }
-      description = switched.mainIds
-        .map(([branchId, mainId]) => `- ${branchId} heißt jetzt ${mainId}`)
+      description = [...switched.mainIds, ...merge.moved]
+        .map(([before, after]) => `- ${before} heißt jetzt ${after}`)
         .join("\n");
     }
     const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) => counters.get(prefix) ?? 0;

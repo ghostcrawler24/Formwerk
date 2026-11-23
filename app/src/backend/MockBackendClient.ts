@@ -111,6 +111,7 @@ import {
   type MockCommit,
   type MockFolder,
   type MockIdCounters,
+  type MockIdNumbers,
   type MockProjectState,
 } from "./mock/MockProject";
 import { branchMissing } from "./mock/Branches";
@@ -1071,20 +1072,42 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * For tests (#405): a second computer pushes a Model Commit `title` by `author` to the branch
-   * `branch` of the repository at `address`, with the state of the commit before it; a Fetch
-   * of a project connected with it brings it. Returns the ID of the commit.
+   * `branch` of the repository at `address`, with the state of the commit before it and the
+   * `walls` it drew on top, each as „Wand anlegen“ does with the numbers of that commit (#463);
+   * a Fetch of a project connected with it brings it. Returns the ID of the commit.
    */
-  commitOnRemote(address: string, branch: string, title: string, author: string): string {
+  commitOnRemote(
+    address: string,
+    branch: string,
+    title: string,
+    author: string,
+    walls: NewWall[] = [],
+  ): string {
     const repository = this.#remotes.get(address);
     const tip = repository?.branches.get(branch);
     const before = tip === undefined ? undefined : repository?.commits.get(tip);
     if (repository === undefined || before === undefined) {
       throw new Error(`„${address}“ has no branch „${branch}“ in the mock.`);
     }
+    let { state } = before.commit;
+    let numbers: MockIdNumbers = before.commit.numbers ?? {
+      wall: 0,
+      slab: 0,
+      storey: 0,
+      attributes: new Map(),
+    };
+    for (const wall of walls) {
+      const outcome = createWall(wall)(state, numbers);
+      if (outcome.status !== "changed") {
+        throw new Error(`The wall of „${title}“ is not drawn in the mock.`);
+      }
+      state = outcome.state;
+      numbers = { ...numbers, ...outcome.numbers, attributes: numbers.attributes };
+    }
     this.#commitCount += 1;
     const id = this.#commitCount.toString(16).padStart(40, "0");
     repository.commits.set(id, {
-      commit: { ...before.commit, id, parents: [before.commit.id] },
+      commit: { ...before.commit, id, parents: [before.commit.id], state, numbers },
       entry: {
         ...before.entry,
         id,

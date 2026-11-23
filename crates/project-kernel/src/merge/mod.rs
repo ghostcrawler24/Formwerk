@@ -25,7 +25,10 @@
 //! entry is taken once every contradiction is answered, and until then it keeps step 2 from
 //! being done. When both branches created an entity with the same ID and different records,
 //! the merge does not start ([`MergeError::SameNewId`]): a branch gives out Branch IDs, so
-//! two branches never create the same new ID (ADR 0019). Finishing a merge into `main`
+//! two branches never create the same new ID (ADR 0019). Only a merge into `main`
+//! ([`MergeSession::start_into_main`], a Pull) moves the target's own new Main IDs that the
+//! incoming branch gave out for other entities up to the next free numbers instead (#463).
+//! Finishing a merge into `main`
 //! ([`MergeSession::finish_into_main`]) gives each entity of the result with a Branch ID its
 //! Main ID; the kernel reads the Main IDs back from the Provenance files
 //! ([`read_merge_logs`], [`current_id`]).
@@ -41,6 +44,7 @@
 //! Provenance files united, every other file as a whole.
 
 mod items;
+mod moved;
 mod outcome;
 mod parts;
 mod preview;
@@ -107,6 +111,11 @@ pub struct MergeSession {
     /// Everything beside the 3D Objects: CAD Attributes, Storeys, the Project Settings and
     /// the other files (#370).
     parts: parts::Parts,
+    /// The own new Main IDs of the target that moved up to the next free number (#463).
+    moved: Vec<IdMove>,
+    /// The target as loaded before its IDs moved up, against which the finish gives the
+    /// records to write; `None` when none moved (then it is `target_snapshot`).
+    loaded_target: Option<ProjectSnapshot>,
 }
 
 /// An answer to an entry of step 1 (keep, revert) or step 2 (take, skip), or to a
@@ -625,7 +634,41 @@ impl MergeSession {
             fixes: Vec::new(),
             notes: Vec::new(),
             parts,
+            moved: Vec::new(),
+            loaded_target: None,
         })
+    }
+
+    /// Starts the merge into `main` like [`MergeSession::start`], where the target's own new
+    /// Main IDs move up (the exception of rule 4, ADR 0019): a Main ID both the target and the
+    /// incoming branch created since the common state for different entities, as when the
+    /// local `main` has commits of its own that are not pushed and `origin/main` gave the ID
+    /// out meanwhile (a Pull). The target's entity gets the next free number of its prefix,
+    /// with its folder or entry and every reference to it ([`crate::rename_ids`]); the incoming
+    /// one keeps its number. The merge then shows the new numbers, [`MergeSession::moved`]
+    /// lists them, and the finish writes them with the Provenance file (`moved`) and one line
+    /// each in the merge commit.
+    pub fn start_into_main(
+        base: ProjectSnapshot,
+        target: ProjectSnapshot,
+        incoming: ProjectSnapshot,
+        info: MergeInfo,
+    ) -> Result<Self, MergeError> {
+        let (moved, changes) = moved::move_own_new_ids([&base, &target, &incoming]);
+        if moved.is_empty() {
+            return Self::start(base, target, incoming, info);
+        }
+        let moved_target = target.with_changes(&changes);
+        let mut session = Self::start(base, moved_target, incoming, info)?;
+        session.moved = moved;
+        session.loaded_target = Some(target);
+        Ok(session)
+    }
+
+    /// The own new Main IDs of the target that moved up when the merge started, in the order
+    /// of their old IDs; empty unless [`MergeSession::start_into_main`] moved some.
+    pub fn moved(&self) -> &[IdMove] {
+        &self.moved
     }
 
     /// The merge with the files of the three states that are no Project Records (e.g. a
@@ -771,14 +814,15 @@ impl MergeSession {
     /// Branch ID of its origin (ADR 0019).
     pub fn finish(&self, time: &str, short_id: &str) -> Result<MergeOutcome, MergeError> {
         let state = self.finished_state()?;
-        Ok(outcome::finish(
+        Ok(self.against_loaded_target(outcome::finish(
             &self.target_snapshot,
             &self.info,
             &state,
             None,
+            &self.moved,
             time,
             short_id,
-        ))
+        )))
     }
 
     /// Finishes the merge into `main` like [`MergeSession::finish`], where every entity of the
@@ -797,14 +841,39 @@ impl MergeSession {
         creation_times: &BTreeMap<String, i64>,
     ) -> Result<MergeOutcome, MergeError> {
         let state = self.finished_state()?;
-        Ok(outcome::finish(
+        Ok(self.against_loaded_target(outcome::finish(
             &self.target_snapshot,
             &self.info,
             &state,
             Some(creation_times),
+            &self.moved,
             time,
             short_id,
-        ))
+        )))
+    }
+
+    /// `outcome` with its records against the target as loaded, once own IDs moved up: the
+    /// moved records are deleted at their old paths and written at their new ones.
+    fn against_loaded_target(&self, mut outcome: MergeOutcome) -> MergeOutcome {
+        let Some(loaded) = &self.loaded_target else {
+            return outcome;
+        };
+        let merged = self.target_snapshot.with_changes(&outcome.records);
+        let paths: std::collections::BTreeSet<PathBuf> = loaded
+            .records()
+            .iter()
+            .chain(merged.records())
+            .map(|record| record.relative_path().to_path_buf())
+            .collect();
+        outcome.records = paths
+            .into_iter()
+            .filter_map(|path| {
+                let after = merged.record(&path).map(|record| record.text().to_string());
+                let before = loaded.record(&path).map(|record| record.text());
+                (before != after.as_deref()).then(|| ChangedRecord::new(loaded, path, after))
+            })
+            .collect();
+        outcome
     }
 
     /// The entities of the result with a Branch ID, which [`MergeSession::finish_into_main`]

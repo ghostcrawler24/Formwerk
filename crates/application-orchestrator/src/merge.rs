@@ -284,21 +284,23 @@ impl Orchestrator {
             other_files(folder)?,
             other_files(incoming.root())?,
         ];
+        let info = MergeInfo {
+            target,
+            source: source.to_string(),
+            base_commit,
+            target_commit,
+            source_commit,
+        };
+        // Into `main` the own new Main IDs the source gave out meanwhile move up (#463).
+        let session = if info.target == MAIN {
+            MergeSession::start_into_main(base, target_state, incoming, info)
+        } else {
+            MergeSession::start(base, target_state, incoming, info)
+        };
         self.merge = Some(
-            MergeSession::start(
-                base,
-                target_state,
-                incoming,
-                MergeInfo {
-                    target,
-                    source: source.to_string(),
-                    base_commit,
-                    target_commit,
-                    source_commit,
-                },
-            )
-            .map_err(|error| merge_error(&error.to_string()))?
-            .with_other_files(files),
+            session
+                .map_err(|error| merge_error(&error.to_string()))?
+                .with_other_files(files),
         );
         self.merge_view()
     }

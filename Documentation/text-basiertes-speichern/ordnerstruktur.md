@@ -256,4 +256,4 @@ Jeder Merge schreibt eine eigene Datei `provenance/merge/<Zeit>-<Kurz-ID>.json` 
 ]
 ```
 
-Alle Dateien zusammen sind die **Zuordnungstabelle** Branch ID → Main ID; eine eigene Datei dafür gibt es nicht. Dateien aus M8 haben statt `mainIds` das Feld `renumbered` (`{"from": "wall-003", "to": "wall-004", "branch": "variante"}`) und bleiben lesbar; `moved` (`{"from": "wall-016", "to": "wall-017"}`) ist für das Nachrücken beim Pull auf `main` reserviert. Jedes dieser Felder darf fehlen.
+Alle Dateien zusammen sind die **Zuordnungstabelle** Branch ID → Main ID; eine eigene Datei dafür gibt es nicht. Dateien aus M8 haben statt `mainIds` das Feld `renumbered` (`{"from": "wall-003", "to": "wall-004", "branch": "variante"}`) und bleiben lesbar. Seit [#463](https://github.com/ghostcrawler24/Formwerk/issues/463) nennt `moved` (`[{"from": "wall-016", "to": "wall-017"}]`) die eigenen Objekte des lokalen `main`, die beim Pull auf die nächste freie Nummer nachgerückt sind; ohne Nachrücken fehlt das Feld. Jedes dieser Felder darf fehlen.

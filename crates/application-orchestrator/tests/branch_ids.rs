@@ -268,7 +268,7 @@ fn two_computers_on_one_branch_give_different_branch_ids_and_pull_merges_them_wi
     assert_branch_id(&theirs, "wall");
     assert_eq!(mine, "wall~DV-m23ynw");
     assert_ne!(mine, theirs);
-    let PullOutcome::Merging { merge } = pulled else {
+    let PullOutcome::Merging { merge, .. } = pulled else {
         panic!("no merge: {pulled:?}");
     };
     let entries = merge.step1.iter().chain(&merge.step2).collect::<Vec<_>>();

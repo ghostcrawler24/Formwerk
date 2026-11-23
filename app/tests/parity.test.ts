@@ -425,7 +425,12 @@ function pullView(pulled: PullOutcome): unknown {
     case "fastForwarded":
       return { kind: pulled.kind, project: stateView(pulled.project) };
     case "merging":
-      return { kind: pulled.kind, merge: withoutEntryKeys(pulled.merge) };
+      // The own objects that moved up on a Pull on `main` only where there are some (#463).
+      return {
+        kind: pulled.kind,
+        merge: withoutEntryKeys(pulled.merge),
+        ...(pulled.moved.length === 0 ? {} : { moved: pulled.moved }),
+      };
   }
 }
 

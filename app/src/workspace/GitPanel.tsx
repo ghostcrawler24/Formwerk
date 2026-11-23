@@ -4,6 +4,7 @@ import type {
   ErrorMessage,
   MergeState,
   ModelBranch,
+  MovedId,
   ProjectRemote,
   ProjectState,
   Result,
@@ -26,6 +27,7 @@ import {
 } from "./GithubAccount";
 import { GitWorkingChanges } from "./GitWorkingChanges";
 import { useOpenModelCommit } from "./ModelCommitDialog";
+import { MovedBand } from "./MovedBand";
 import type { SelectionTargets } from "./SelectionTarget";
 import "./GitPanel.css";
 
@@ -96,7 +98,9 @@ type Exchange = keyof typeof EXCHANGES;
  * as after a switch; otherwise the merge of `origin/<Branch>` starts and goes to
  * `onMergeStarted`. Working Changes block it as they block a merge: the dialog
  * {@link PULL_CHANGES_DIALOG} asks „Erst committen…“ or „Verwerfen und pullen“. Without a
- * Remote or an Upstream of the current branch it is greyed out with the reason.
+ * Remote or an Upstream of the current branch it is greyed out with the reason. A Pull on `main`
+ * in which the own, not pushed objects moved up to the next free numbers (#463) shows the band
+ * {@link MovedBand} at the top of the panel until it is closed.
  *
  * `project` is the state of the open project; a new one after every change, Rückgängig and
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
@@ -136,6 +140,8 @@ export function GitPanel({
   // The call to the Remote that runs, and why the last one was refused.
   const [running, setRunning] = useState<Exchange | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The own objects the last Pull moved up (#463), until the band is closed.
+  const [moved, setMoved] = useState<MovedId[]>([]);
 
   // A new state of the project makes every part load anew, as after a new branch.
   async function refresh() {
@@ -226,6 +232,7 @@ export function GitPanel({
         onChanged(pulled.project);
       } else {
         if (pulled.kind === "merging") {
+          setMoved(pulled.moved);
           onMergeStarted(pulled.merge);
         }
         await refresh();
@@ -257,6 +264,7 @@ export function GitPanel({
 
   return (
     <div ref={panel} className="git-panel">
+      {moved.length === 0 ? null : <MovedBand moved={moved} onClose={() => setMoved([])} />}
       <GitRemote
         remote={remote}
         busy={running !== null}

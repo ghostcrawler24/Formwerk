@@ -229,8 +229,22 @@ pub enum PullOutcome {
     /// was loaded again from there as after a switch of branch.
     FastForwarded { project: ProjectState },
     /// Both the branch and its Upstream have commits of their own: the merge of the Upstream
-    /// into the branch runs, as one started from the branches.
-    Merging { merge: MergeState },
+    /// into the branch runs, as one started from the branches. On `main`, `moved` lists the
+    /// own new objects that moved up to the next free number because the Upstream gave their
+    /// Main ID out meanwhile (#463, ADR 0019), for the notice of the App; empty when none
+    /// did.
+    Merging {
+        merge: MergeState,
+        moved: Vec<MovedId>,
+    },
+}
+
+/// An own new object of the local `main` that moved up from its Main ID to the next free
+/// number on a Pull, e.g. from `wall-016` to `wall-017` (#463).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct MovedId {
+    pub from: String,
+    pub to: String,
 }
 
 /// Pull: fetches the commits of the Remote and brings those of the Upstream into the current
@@ -335,15 +349,28 @@ impl Orchestrator {
             });
         }
         let head = vc.head_commit(folder).map_err(version_control_error)?;
-        Ok(PullOutcome::Merging {
-            merge: self.start_merge(
-                folder,
-                &upstream.name,
-                Some(upstream_commit),
-                branch.to_string(),
-                head,
-            )?,
-        })
+        let merge = self.start_merge(
+            folder,
+            &upstream.name,
+            Some(upstream_commit),
+            branch.to_string(),
+            head,
+        )?;
+        let moved = self
+            .merge
+            .as_ref()
+            .map(|session| {
+                session
+                    .moved()
+                    .iter()
+                    .map(|moved| MovedId {
+                        from: moved.from().to_string(),
+                        to: moved.to().to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(PullOutcome::Merging { merge, moved })
     }
 }
 

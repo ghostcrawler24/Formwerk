@@ -13,8 +13,9 @@
  * derivation, like `outcome.rs`.
  *
  * A new component both branches created with the same ID and different records stops the merge
- * at the start ({@link sameNewId}, ADR 0019); finishing a merge into `main` gives every object of
- * the result with a Branch ID its Main ID ({@link switchToMainIds}, #458).
+ * at the start ({@link sameNewId}, ADR 0019); into `main` the target's own new Main IDs move up
+ * instead ({@link moveOwnNewIds}, a Pull, #463). Finishing a merge into `main` gives every object
+ * of the result with a Branch ID its Main ID ({@link switchToMainIds}, #458).
  *
  * A Comment Thread (#395) and a Note (#384) are an entry without host after the 3D Objects,
  * merged per field like their record (`entries` by key).
@@ -177,13 +178,17 @@ export class MockMerge {
   /** What the last answer or repair dropped. */
   #notes: string[] = [];
 
-  /** The merge of `sides`; see {@link sameNewId} for the check before it starts. */
+  /**
+   * The merge of `sides`; see {@link sameNewId} for the check before it starts. `moved` are the
+   * own Main IDs of the target that moved up on the start, old and new (#463).
+   */
   constructor(
     readonly source: string,
     readonly target: string,
     readonly sourceCommit: string,
     readonly targetCommit: string,
     sides: MockMergeSides,
+    readonly moved: readonly (readonly [string, string])[] = [],
   ) {
     this.#sides = sides;
     this.#records = {
@@ -1182,6 +1187,41 @@ export function sameNewId(sides: MockMergeSides): string | null {
 /** The core's message when both branches created another entity `id` (ADR 0019). */
 export function sameNewIdMessage(id: string): string {
   return `Der Merge bricht ab: ${id} ist auf beiden Seiten neu angelegt, aber nicht dasselbe Objekt.`;
+}
+
+/**
+ * The merge of `sides` into `main` with the target's own new Main IDs moved up (#463, the
+ * exception of rule 4 of ADR 0019), like `MergeSession::start_into_main` of the kernel: an ID
+ * both the target and the incoming branch created since the common state with different
+ * records gets, in the target, the next number of its prefix, in the order of the IDs; one more
+ * than the highest of `numbers` (the counters of the three states) and every Main ID of the
+ * target and the incoming branch. The sides with the target renamed, and the IDs old and new.
+ */
+export function moveOwnNewIds(
+  sides: MockMergeSides,
+  numbers: ReadonlyMap<string, number>,
+): { sides: MockMergeSides; moved: [string, string][] } {
+  const base = objects(sides.base, "base");
+  const target = objects(sides.target, "target");
+  const incoming = objects(sides.incoming, "incoming");
+  const highest = new Map(numbers);
+  for (const id of [...target.keys(), ...incoming.keys()]) {
+    const form = idForm(id);
+    if (form?.kind === "main") {
+      highest.set(form.prefix, Math.max(highest.get(form.prefix) ?? 0, form.number));
+    }
+  }
+  const moved: [string, string][] = [];
+  for (const id of [...incoming.keys()].sort(order)) {
+    const form = idForm(id);
+    if (form?.kind !== "main" || base.has(id) || !target.has(id) || same(target.get(id), incoming.get(id))) {
+      continue;
+    }
+    const number = (highest.get(form.prefix) ?? 0) + 1;
+    highest.set(form.prefix, number);
+    moved.push([id, `${form.prefix}-${String(number).padStart(3, "0")}`]);
+  }
+  return { sides: { ...sides, target: renamedState(sides.target, new Map(moved)) }, moved };
 }
 
 /**

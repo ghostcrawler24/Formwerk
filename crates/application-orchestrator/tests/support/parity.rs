@@ -138,10 +138,14 @@ fn play_remote(
                         PullOutcome::FastForwarded { project } => {
                             json!({ "kind": "fastForwarded", "project": state_view(&project) })
                         }
-                        PullOutcome::Merging { merge } => {
+                        PullOutcome::Merging { merge, moved } => {
                             let mut merge = serde_json::to_value(merge).expect("a merge is JSON");
                             without_entry_keys(&mut merge);
-                            json!({ "kind": "merging", "merge": merge })
+                            let mut pulled = json!({ "kind": "merging", "merge": merge });
+                            if !moved.is_empty() {
+                                pulled["moved"] = json!(moved);
+                            }
+                            pulled
                         }
                     })
                     .map_err(ErrorMessage::from),

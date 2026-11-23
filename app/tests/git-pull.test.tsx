@@ -166,3 +166,66 @@ test("Working Changes sperren den Pull; „Verwerfen und pullen“ verwirft sie 
   const theirs = await findCommit("Wand von Max");
   await waitFor(() => expect(within(theirs).getByText("main")).toBeInTheDocument());
 });
+
+/** A wall on the ground floor from `start` to `end`, as both computers draw them. */
+function wallFrom(start: [number, number], end: [number, number]) {
+  return { baseStorey: "storey-ground", start, end, parameters: [] };
+}
+
+test("Pull auf main: die eigene neue Wand rückt nach, das Hinweisband nennt es bis zum Schließen", async () => {
+  const backend = musterhausBackend();
+  await openConnected(backend);
+  backend.commitOnRemote(ADDRESS, "main", "Wand von Max", "Max Muster", [wallFrom([10, 0], [14, 0])]);
+  await drawSecondWall(backend);
+  expect((await backend.modelCommit("Meine Wand", "")).status).toBe("ok");
+
+  fireEvent.click(historyAction("Pull"));
+
+  const band = await within(gitPanel()).findByRole("note", { name: "Neue Nummern" });
+  expect(band).toHaveTextContent(
+    "Auf main wurde gleichzeitig gearbeitet. Deine noch nicht gepushten Objekte haben neue Nummern: wall-002 → wall-003.",
+  );
+  const merge = await backend.mergeState();
+  const step1 = merge.status === "ok" ? merge.data?.step1.map((entry) => entry.entityId) : [];
+  const step2 = merge.status === "ok" ? merge.data?.step2.map((entry) => entry.entityId) : [];
+  expect([step1, step2]).toEqual([["wall-003"], ["wall-002"]]);
+  expect((await backend.mergeKeepAll()).status).toBe("ok");
+  expect((await backend.mergeTakeAllWithoutConflict()).status).toBe("ok");
+  expect((await backend.mergeFinish()).status).toBe("ok");
+  const history = await backend.history(0, 1);
+  expect(history.status === "ok" && history.data[0].description).toBe("- wall-002 heißt jetzt wall-003");
+  // The tab „Merge“ came to the front; back in „Git“ the band is still there.
+  const left = screen.getByRole("complementary", { name: "Linkes Panel" });
+  fireEvent.click(within(left).getByRole("tab", { name: "Git" }));
+  const still = within(gitPanel()).getByRole("note", { name: "Neue Nummern" });
+  expect(still).toHaveTextContent("wall-002 → wall-003");
+
+  fireEvent.click(within(still).getByRole("button", { name: "Hinweis schließen" }));
+
+  expect(within(gitPanel()).queryByRole("note", { name: "Neue Nummern" })).toBeNull();
+});
+
+test("Das Hinweisband nennt fünf Objekte und kürzt den Rest mit „und N weitere“", async () => {
+  const backend = musterhausBackend();
+  await openConnected(backend);
+  const walls = [3, 6, 9, 12, 15, 18].map((y) => wallFrom([0, y], [4, y]));
+  backend.commitOnRemote(
+    ADDRESS,
+    "main",
+    "Wände von Max",
+    "Max Muster",
+    walls.map((wall) => ({ ...wall, start: [20, wall.start[1]], end: [24, wall.end[1]] })),
+  );
+  for (const wall of walls) {
+    expect((await backend.createWall(wall)).status).toBe("ok");
+  }
+  expect((await backend.modelCommit("Meine Wände", "")).status).toBe("ok");
+
+  fireEvent.click(historyAction("Pull"));
+
+  expect(await within(gitPanel()).findByRole("note", { name: "Neue Nummern" })).toHaveTextContent(
+    "Auf main wurde gleichzeitig gearbeitet. Deine noch nicht gepushten Objekte haben neue Nummern: " +
+      "wall-002 → wall-008, wall-003 → wall-009, wall-004 → wall-010, wall-005 → wall-011, " +
+      "wall-006 → wall-012 und 1 weitere.",
+  );
+});

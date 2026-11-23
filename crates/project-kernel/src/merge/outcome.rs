@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::items::descendants;
 use super::parts::PartsResult;
-use super::provenance::MainId;
+use super::provenance::{IdMove, MainId};
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
@@ -336,12 +336,15 @@ pub(super) fn counters_text(
 
 /// The finish of a merge whose result has no error: its records, the Provenance file and
 /// the text of the merge commit. Into `main` (`creation_times`, by Branch ID) every entity of
-/// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`].
+/// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`]. The own Main IDs
+/// of the target that `moved` up when the merge started go into the Provenance file and the
+/// merge commit.
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
     state: &MergeState,
     creation_times: Option<&BTreeMap<String, i64>>,
+    moved: &[IdMove],
     time: &str,
     short_id: &str,
 ) -> MergeOutcome {
@@ -407,6 +410,7 @@ pub(super) fn finish(
         target_commit: &info.target_commit,
         source_commit: &info.source_commit,
         main_ids: &main_ids,
+        moved,
         answers: ProvenanceAnswers {
             step1: answers(&state.step1),
             step2: answers(&state.step2),
@@ -435,7 +439,7 @@ pub(super) fn finish(
     records.sort_by(|left, right| left.path().cmp(right.path()));
     MergeOutcome {
         records,
-        commit_message: commit_message(info, &main_ids, state),
+        commit_message: commit_message(info, &main_ids, moved, state),
         files: result.files.clone(),
     }
 }
@@ -443,9 +447,15 @@ pub(super) fn finish(
 /// „Merge <source> in <target>“; after an empty line one line per answer that was not
 /// „behalten“ or „übernehmen“, one per contradiction („- wall-001 parameters.height: wie
 /// variante“), per repair of the result and per Main ID given out („- wall~DV-7f3k9q heißt
-/// jetzt wall-015“); after another the Validation Warnings of the result under `Warnungen:`,
-/// as the Model Commit lists them.
-fn commit_message(info: &MergeInfo, main_ids: &[MainId], state: &MergeState) -> String {
+/// jetzt wall-015“) and per own Main ID moved up („- wall-016 heißt jetzt wall-017“); after
+/// another the Validation Warnings of the result under `Warnungen:`, as the Model Commit lists
+/// them.
+fn commit_message(
+    info: &MergeInfo,
+    main_ids: &[MainId],
+    moved: &[IdMove],
+    state: &MergeState,
+) -> String {
     let mut message = format!("Merge {} in {}\n", info.source, info.target);
     let mut listed: String = state
         .step1
@@ -483,6 +493,9 @@ fn commit_message(info: &MergeInfo, main_ids: &[MainId], state: &MergeState) -> 
             main_id.main_id()
         ));
     }
+    for moved in moved {
+        listed.push_str(&format!("- {} heißt jetzt {}\n", moved.from(), moved.to()));
+    }
     if !listed.is_empty() {
         message.push('\n');
         message.push_str(&listed);
@@ -519,6 +532,10 @@ struct MergeProvenance<'a> {
     source_commit: &'a str,
     /// The Branch IDs that got their Main ID, into `main`; empty into another branch.
     main_ids: &'a [MainId],
+    /// The own Main IDs of the target that moved up to the next free number (Pull on `main`,
+    /// #463); left out when none did.
+    #[serde(skip_serializing_if = "<[IdMove]>::is_empty")]
+    moved: &'a [IdMove],
     answers: ProvenanceAnswers,
 }
 

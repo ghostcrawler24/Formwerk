@@ -85,10 +85,16 @@ pub struct IdMove {
 }
 
 impl IdMove {
+    pub(super) fn new(from: String, to: String) -> Self {
+        Self { from, to }
+    }
+
+    /// The Main ID the entity had on the local `main`, e.g. `wall-016`.
     pub fn from(&self) -> &str {
         &self.from
     }
 
+    /// The next free number it has since, e.g. `wall-017`.
     pub fn to(&self) -> &str {
         &self.to
     }

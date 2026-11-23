@@ -461,4 +461,6 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <rect x="6.5" y="6.5" width="5" height="5" />
     </>
   ),
+  // Schließen: a cross, like the close of a notice in VS Code (#463).
+  close: <path d="M4.5 4.5l9 9M13.5 4.5l-9 9" />,
 };

@@ -3869,6 +3869,11 @@ export type ModelCommit = {
  */
 commitId: string }
 /**
+ * An own new object of the local `main` that moved up from its Main ID to the next free
+ * number on a Pull, e.g. from `wall-016` to `wall-017` (#463).
+ */
+export type MovedId = { from: string; to: string }
+/**
  * A row of copies of a window or door, as the UI sends it; the distance in metres.
  */
 export type MultiplyOpening = { 
@@ -4567,9 +4572,12 @@ export type PullOutcome =
 { kind: "fastForwarded"; project: ProjectState } | 
 /**
  * Both the branch and its Upstream have commits of their own: the merge of the Upstream
- * into the branch runs, as one started from the branches.
+ * into the branch runs, as one started from the branches. On `main`, `moved` lists the
+ * own new objects that moved up to the next free number because the Upstream gave their
+ * Main ID out meanwhile (#463, ADR 0019), for the notice of the App; empty when none
+ * did.
  */
-{ kind: "merging"; merge: MergeState }
+{ kind: "merging"; merge: MergeState; moved: MovedId[] }
 /**
  * A recently used project.
  */
