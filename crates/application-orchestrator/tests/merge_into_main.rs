@@ -276,6 +276,68 @@ fn a_remote_out_of_reach_leaves_main_as_before_the_merge_and_says_why() {
     assert_main_as_before_the_merge(&a, folder.path());
 }
 
+/// ADR 0008: the Push of the finish runs outside the lock of the orchestrator, so the user goes
+/// on meanwhile. A change made during a Push that is refused stops the finish: `main` is not
+/// put back (that would take the change with it), the merge commit stays in `main`, not pushed,
+/// and the message says so.
+#[test]
+fn the_push_runs_outside_the_lock_and_a_change_meanwhile_stops_the_finish_without_putting_main_back()
+ {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let a = Arc::new(Mutex::new(branch_with_a_wall(&user_data, &folder)));
+    connect_main_and_go_back(&a, &remote);
+    let (_b_folder, b) = second_computer(&user_data, &remote);
+    let unlocked = Arc::new(AtomicUsize::new(0));
+    a.lock().unwrap().set_before_merge_push(Arc::new({
+        let a = Arc::downgrade(&a);
+        let unlocked = Arc::clone(&unlocked);
+        move || {
+            add_wall(&b, [10.0, 0.0], [14.0, 0.0]);
+            model_commit(&b, "Wand von Max");
+            push_remote(&b).unwrap();
+            // The orchestrator is free: reading and drawing go on during the Push.
+            let a = a.upgrade().unwrap();
+            if let Ok(mut orchestrator) = a.try_lock() {
+                orchestrator.branches().unwrap();
+                assert_accepted(
+                    &orchestrator
+                        .create_wall(&wall_from([0.0, 20.0], [4.0, 20.0]))
+                        .unwrap(),
+                );
+                unlocked.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    }));
+    merge_into_main_start(&a, "dachvariante").unwrap();
+    take_everything(&a);
+
+    let stopped = merge_into_main_finish(&a).unwrap_err();
+
+    assert_eq!(
+        unlocked.load(Ordering::SeqCst),
+        1,
+        "not locked during the Push"
+    );
+    assert!(
+        stopped.to_string().starts_with(
+            "Der Merge-Commit steht in main, ist aber nicht gepusht, weil sich das Projekt während des Push geändert hat:"
+        ),
+        "{stopped}"
+    );
+    let repository = Repository::open(folder.path()).unwrap();
+    let head = repository.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(head.parent_count(), 2, "the merge commit stays");
+    assert_ne!(head_commit(folder.path()), remote_commit(&remote, "main"));
+    let orchestrator = a.lock().unwrap();
+    assert_eq!(orchestrator.merge_state().unwrap(), None);
+    assert!(
+        !orchestrator.working_changes().unwrap().entries.is_empty(),
+        "the wall drawn during the Push is still there"
+    );
+}
+
 /// With commits of its own on `main` that are not pushed and `origin/main` ahead, the Pull
 /// with moving up runs first; after it, „In main mergen“ starts the merge of the branch.
 #[test]
