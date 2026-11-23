@@ -161,8 +161,8 @@ pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
     MergeLog, MergeLogKind, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeSession, MergeSide, MergeState, ParameterConflict, Renumbering,
-    TakeOver, current_id, read_merge_logs, resolve_old_id, revert_merge_outcome,
-    write_merge_outcome,
+    TakeOver, base_with_take_overs, current_id, read_merge_logs, resolve_old_id,
+    revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
 pub use note::{NewNote, Note, NoteEdit};

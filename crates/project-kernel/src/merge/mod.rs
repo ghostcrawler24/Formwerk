@@ -25,7 +25,10 @@
 //! entry is taken once every contradiction is answered, and until then it keeps step 2 from
 //! being done. When both branches created an entity with the same ID and different records,
 //! the merge does not start ([`MergeError::SameNewId`]): a branch gives out Branch IDs, so
-//! two branches never create the same new ID (ADR 0019). An entity one state has under its
+//! two branches never create the same new ID (ADR 0019). A 3D Object both have with the same
+//! `branchId`, taken over into `main` before (#453), is one component instead: its
+//! differences are contradictions; [`base_with_take_overs`] gives the common state its state
+//! at the take-over, so that only real contradictions remain. An entity one state has under its
 //! Main ID with a `branchId` is recognised by it on the states that still have the Branch ID
 //! (#459): before the three-way comparison they get the Main ID too, so it is one component
 //! and no pair of „gelöscht“ and „angelegt“. Only a merge into `main`
@@ -60,8 +63,8 @@ pub use provenance::{
     resolve_old_id,
 };
 pub(crate) use provenance::{is_merge_log_path, merge_log_warnings};
-pub use take_over::TakeOver;
 pub(crate) use take_over::take_over_from_branch;
+pub use take_over::{TakeOver, base_with_take_overs};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -606,7 +609,7 @@ impl MergeSession {
     /// the Main ID, with its folder or entry and every reference ([`crate::rename_ids`]).
     /// Refused with [`MergeError::SameNewId`] when both created an entity with the same ID and
     /// different records: a 3D Object, a CAD Attribute, a Storey or a Project Record without
-    /// host.
+    /// host; not a 3D Object both have with the same `branchId` (#453).
     pub fn start(
         base: ProjectSnapshot,
         target: ProjectSnapshot,
@@ -675,11 +678,14 @@ impl MergeSession {
                 &incoming_side.records,
             ],
             |_| true,
+            other_entities,
         )
         .or_else(|| {
-            same_new_id([&parts.base, &parts.target, &parts.incoming], |record| {
-                parts::has_entity_id(record)
-            })
+            same_new_id(
+                [&parts.base, &parts.target, &parts.incoming],
+                parts::has_entity_id,
+                |_, _| true,
+            )
         }) {
             return Err(MergeError::SameNewId { entity_id });
         }
@@ -1135,21 +1141,33 @@ impl MergeSession {
 
 /// The first ID by which both the target and the incoming branch (of `[base, target,
 /// incoming]`) have a record the common state lacks, with different contents, among the
-/// records that are entities (`is_entity`).
+/// records that are entities (`is_entity`) and, by `distinct`, not the same entity.
 fn same_new_id(
     [base, target, incoming]: [&Records; 3],
     is_entity: impl Fn(&Record) -> bool,
+    distinct: impl Fn(&Record, &Record) -> bool,
 ) -> Option<String> {
     incoming
         .iter()
         .find(|(id, record)| {
             !base.contains_key(*id)
                 && is_entity(record)
-                && target
-                    .get(*id)
-                    .is_some_and(|other| !three_way::same(Some(&other.json), Some(&record.json)))
+                && target.get(*id).is_some_and(|other| {
+                    !three_way::same(Some(&other.json), Some(&record.json))
+                        && distinct(other, record)
+                })
         })
         .map(|(id, _)| id.clone())
+}
+
+/// Whether two 3D Objects with the same ID are different entities: unless both have the same
+/// `branchId`, as a component taken over into `main` (#460) and its branch have it after
+/// recognising. A take-over makes no merge commit, so a later merge has it new on both sides,
+/// with different records once one side changed it (#453): it is one component, whose
+/// differences are contradictions, no reason to stop.
+pub(super) fn other_entities(left: &Record, right: &Record) -> bool {
+    let left = left.json.get("branchId").and_then(Value::as_str);
+    left.is_none() || left != right.json.get("branchId").and_then(Value::as_str)
 }
 
 /// The component kind of a record, `GenericObject`-like for an unknown type.

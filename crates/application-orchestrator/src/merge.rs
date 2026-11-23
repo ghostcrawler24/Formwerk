@@ -279,6 +279,12 @@ impl Orchestrator {
         let incoming = self.commit_state(folder, &source_commit)?;
         let target_state =
             project_kernel::load_project(folder).map_err(|error| kernel_error(folder, error))?;
+        // A take-over into `main` makes no merge commit: what it brought gets its state at the
+        // take-over as common state, from the source commit of its Provenance file (#453).
+        let base =
+            project_kernel::base_with_take_overs(base, [&target_state, &incoming], |commit| {
+                self.commit_state(folder, commit)
+            })?;
         // The files that are no Project Records go per file (#370).
         let other_files = |root: &std::path::Path| {
             load_other_files(root).map_err(|error| kernel_error(root, error))

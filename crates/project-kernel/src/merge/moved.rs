@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use super::outcome::counters_text;
 use super::provenance::IdMove;
-use super::{Records, Side, parts, three_way};
+use super::{Record, Records, Side, other_entities, parts, three_way};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_rewrite::{OldId, rename_ids};
 use crate::{ChangedRecord, IdForm, ProjectSnapshot};
@@ -48,10 +48,12 @@ pub(super) fn move_own_new_ids(
     let mut colliding = same_new_main_ids(
         [&sides[0].records, &sides[1].records, &sides[2].records],
         |_| true,
+        other_entities,
     );
     colliding.extend(same_new_main_ids(
         [&parts.base, &parts.target, &parts.incoming],
         parts::has_entity_id,
+        |_, _| true,
     ));
     colliding.sort();
     colliding.dedup();
@@ -90,10 +92,11 @@ pub(super) fn move_own_new_ids(
 
 /// The Main IDs by which both the target and the incoming branch (of `[base, target,
 /// incoming]`) have a record the common state lacks, with different contents, among the
-/// records that are entities (`is_entity`).
+/// records that are entities (`is_entity`) and, by `distinct`, not the same entity.
 fn same_new_main_ids(
     [base, target, incoming]: [&Records; 3],
-    is_entity: impl Fn(&super::Record) -> bool,
+    is_entity: impl Fn(&Record) -> bool,
+    distinct: impl Fn(&Record, &Record) -> bool,
 ) -> Vec<String> {
     incoming
         .iter()
@@ -101,9 +104,10 @@ fn same_new_main_ids(
             matches!(IdForm::of(id), Some(IdForm::Main { .. }))
                 && !base.contains_key(*id)
                 && is_entity(record)
-                && target
-                    .get(*id)
-                    .is_some_and(|other| !three_way::same(Some(&other.json), Some(&record.json)))
+                && target.get(*id).is_some_and(|other| {
+                    !three_way::same(Some(&other.json), Some(&record.json))
+                        && distinct(other, record)
+                })
         })
         .map(|(id, _)| id.clone())
         .collect()

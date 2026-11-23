@@ -6,9 +6,10 @@
 //! each repository.
 
 use std::path::Path;
+use std::sync::Mutex;
 
 use application_orchestrator::{
-    ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, WallSide,
+    ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, WallSide, update_branch,
 };
 use serde_json::{Value, json};
 
@@ -233,6 +234,140 @@ fn a_wall_taken_over_is_not_doubled_when_the_whole_branch_merges_later() {
         ],
         "the wall taken over once, the copy after it"
     );
+}
+
+/// #453, Stories 27 and 42: the wall taken over into `main` is changed in `variante`
+/// afterwards; the whole branch merges into `main` later. A take-over makes no merge commit,
+/// so the merge takes the state of the wall at the take-over as its common state: one
+/// component, the change of the branch comes in, no abort.
+#[test]
+fn a_wall_changed_in_its_branch_after_the_take_over_merges_into_main() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
+    take_over_and_commit(&mut orchestrator);
+    orchestrator.switch_branch("variante", None).unwrap();
+    set_height(&mut orchestrator, "wall~VA-m23ynw", 3.5);
+    orchestrator.model_commit("Neue Wand höher", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+
+    let state = orchestrator.merge_start("variante").unwrap();
+
+    assert!(
+        state
+            .step2
+            .iter()
+            .any(|item| item.key == "chg:wall-004" && item.conflicts.is_empty()),
+        "{:?}",
+        state.step2.iter().map(|item| &item.key).collect::<Vec<_>>()
+    );
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    orchestrator.merge_finish().unwrap();
+    assert_eq!(
+        object_folders(folder.path()),
+        ["wall-001", "wall-002", "wall-003", "wall-004"]
+    );
+    assert_eq!(
+        record(folder.path(), "objects/wall-004/object.json")["parameters"]["height"],
+        3.5
+    );
+}
+
+/// #453, Story 42: `main` changes the wall it took over; „Branch aktualisieren“ in `variante`
+/// recognises it by `branchId` and brings the change of `main`, no abort.
+#[test]
+fn a_wall_changed_in_main_after_the_take_over_comes_into_the_updated_branch() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
+    take_over_and_commit(&mut orchestrator);
+    set_height(&mut orchestrator, "wall-004", 3.2);
+    orchestrator
+        .model_commit("Übernommene Wand höher", "")
+        .unwrap();
+    orchestrator.switch_branch("variante", None).unwrap();
+    let orchestrator = Mutex::new(orchestrator);
+
+    let state = update_branch(&orchestrator).unwrap();
+
+    assert!(
+        state
+            .step2
+            .iter()
+            .any(|item| item.key == "chg:wall-004" && item.conflicts.is_empty()),
+        "{:?}",
+        state.step2.iter().map(|item| &item.key).collect::<Vec<_>>()
+    );
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    orchestrator.merge_finish().unwrap();
+    let wall = record(folder.path(), "objects/wall-004/object.json");
+    assert_eq!(
+        (&wall["branchId"], &wall["parameters"]["height"]),
+        (&json!("wall~VA-m23ynw"), &json!(3.2))
+    );
+    assert!(!folder.path().join("objects/wall~VA-m23ynw").exists());
+}
+
+/// #453: the wall taken over before and changed in `variante` since is taken over again: the
+/// same component, its record replaced, nothing refused.
+#[test]
+fn a_wall_changed_in_its_branch_is_taken_over_again() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
+    take_over_and_commit(&mut orchestrator);
+    orchestrator.switch_branch("variante", None).unwrap();
+    set_height(&mut orchestrator, "wall~VA-m23ynw", 3.5);
+    orchestrator.model_commit("Neue Wand höher", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+
+    let result = orchestrator
+        .take_over_from_branch("variante", &["wall~VA-m23ynw".to_string()])
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(
+        walls_on(&result.state, "storey-ground"),
+        ["wall-001", "wall-002", "wall-003", "wall-004"]
+    );
+    assert_eq!(
+        record(folder.path(), "objects/wall-004/object.json")["parameters"]["height"],
+        3.5
+    );
+}
+
+/// Takes `wall~VA-m23ynw` with its window from `variante` into `main` (`wall-004`) and commits.
+fn take_over_and_commit(orchestrator: &mut Orchestrator) {
+    assert_accepted(
+        &orchestrator
+            .take_over_from_branch("variante", &["wall~VA-m23ynw".to_string()])
+            .unwrap(),
+    );
+    orchestrator.model_commit("Wand übernommen", "").unwrap();
+}
+
+fn set_height(orchestrator: &mut Orchestrator, wall: &str, height: f64) {
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &[wall.to_string()],
+                &[ParameterSetting::number("height", height)],
+            )
+            .unwrap(),
+    );
+}
+
+/// The folders under `objects/` of the project in `folder`, sorted.
+fn object_folders(folder: &Path) -> Vec<String> {
+    let mut folders: Vec<String> = std::fs::read_dir(folder.join("objects"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    folders.sort();
+    folders
 }
 
 /// The newest Provenance file below `provenance/merge/` of the project in `folder`.

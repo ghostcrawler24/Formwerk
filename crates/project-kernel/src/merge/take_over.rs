@@ -8,7 +8,8 @@
 //! - A component with an ID of the common state is the same component: its record is
 //!   replaced. One whose ID the current branch lacks comes with its ID.
 //! - One whose ID the current branch has, but not the common state, is another component: it
-//!   is refused, as a merge does not start with it (ADR 0019, no renumbering).
+//!   is refused, as a merge does not start with it (ADR 0019, no renumbering); unless both
+//!   have the same `branchId`: one taken over before is the same component (#453).
 //! - A component the other branch has with a Branch ID, which `main` has since under its Main
 //!   ID (its `branchId`), is that component: the other branch is read with the Main IDs
 //!   first, like a merge does (`id_rewrite`).
@@ -34,9 +35,9 @@ use super::items::descendants;
 use super::outcome::{
     MERGE_PROVENANCE_FOLDER, counters_text, object_records, records_between, switch_to_main_ids,
 };
-use super::provenance::MainId;
+use super::provenance::{MainId, MergeLog, MergeLogKind, read_merge_logs};
 use super::three_way::same;
-use super::{MergeInfo, Record, Records, Side, kind_of};
+use super::{MergeInfo, Record, Records, Side, kind_of, other_entities};
 use crate::change_description::ChangeWork;
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallEnd, WallEndRef, set_wall_connections, wall_connections};
@@ -186,13 +187,14 @@ pub(crate) fn take_over_from_branch(
     }
 
     // Another component of the current branch with the same new ID (ADR 0019: none, as a
-    // branch gives out Branch IDs).
+    // branch gives out Branch IDs). One taken over before has its `branchId`: the same
+    // component, whose record is replaced (#453).
     if let Some(id) = taken.iter().find(|id| {
         !common.records.contains_key(*id)
-            && current
-                .records
-                .get(*id)
-                .is_some_and(|record| !same(Some(&record.json), Some(&other.records[*id].json)))
+            && current.records.get(*id).is_some_and(|record| {
+                !same(Some(&record.json), Some(&other.records[*id].json))
+                    && other_entities(record, &other.records[*id])
+            })
     }) {
         return Err(ProjectKernelError::Refused {
             message: format!("{id} gibt es in {} schon als anderes Bauteil.", info.target),
@@ -270,6 +272,59 @@ pub(crate) fn take_over_from_branch(
         new_entity_ids,
         changed_records,
     })
+}
+
+/// The common state `base` of a merge with what take-overs into `main` brought since (#453):
+/// a take-over makes no merge commit, so the common state of a later merge lacks the
+/// components it gave a Main ID, and once one side changed such a component both would have it
+/// as new with different records. For each Provenance file `takeOver` with `mainIds` that one
+/// of the `sides` (target and incoming branch) has and `base` lacks, `state_of` gives the
+/// state of its source commit, and each component it gave a Main ID comes into `base` as it was
+/// taken over, under its Branch ID: the merge recognises it by `branchId`
+/// ([`super::MergeSession::start`]) and compares both sides with it.
+pub fn base_with_take_overs<E>(
+    base: ProjectSnapshot,
+    sides: [&ProjectSnapshot; 2],
+    mut state_of: impl FnMut(&str) -> Result<ProjectSnapshot, E>,
+) -> Result<ProjectSnapshot, E> {
+    let known = read_merge_logs(&base);
+    let mut take_overs: Vec<MergeLog> = sides
+        .into_iter()
+        .flat_map(read_merge_logs)
+        .filter(|log| log.kind() == MergeLogKind::TakeOver && !log.main_ids().is_empty())
+        .filter(|log| {
+            !known
+                .iter()
+                .any(|other| other.record_path() == log.record_path())
+        })
+        .collect();
+    take_overs.sort_by(|left, right| left.record_path().cmp(right.record_path()));
+    take_overs.dedup_by(|left, right| left.record_path() == right.record_path());
+    let mut changes = Vec::new();
+    for log in &take_overs {
+        let source = state_of(log.source_commit())?;
+        for main_id in log.main_ids() {
+            let index = base.index();
+            if index.entity(main_id.branch_id()).is_some()
+                || index.entity(main_id.main_id()).is_some()
+            {
+                continue;
+            }
+            let Some(record) = source
+                .index()
+                .entity(main_id.branch_id())
+                .and_then(|entry| source.record(entry.record_path()))
+            else {
+                continue;
+            };
+            changes.push(ChangedRecord::new(
+                &base,
+                record.relative_path(),
+                Some(record.text().to_string()),
+            ));
+        }
+    }
+    Ok(base.with_changes(&changes))
 }
 
 /// Makes the joins (`references.connections`) of the walls `taken` those of the other branch

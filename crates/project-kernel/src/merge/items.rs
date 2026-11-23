@@ -309,9 +309,19 @@ pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Record
                     &mut raw.item.conflicts,
                 );
             }
-            // The same new ID on both sides with different records stops the merge at the
-            // start.
-            MergeItemKind::Created => {}
+            // The same entity new on both sides with different records (#453, recognised by
+            // `branchId`): each parameter they have differently is a contradiction. Other
+            // entities with the same new ID stop the merge at the start.
+            MergeItemKind::Created => {
+                if target.contains_key(&id) {
+                    merge(
+                        None,
+                        target.get(&id).map(|record| &record.json),
+                        incoming.get(&id).map(|record| &record.json),
+                        &mut raw.item.conflicts,
+                    );
+                }
+            }
             MergeItemKind::Restore => {}
         }
         items.push(raw);
@@ -394,17 +404,9 @@ pub(super) fn result_records(
             merge_record(follower, base, target, incoming, &mut records, &|_| false);
         }
         match item.kind {
-            MergeItemKind::Created => {
-                // The same new ID with a different record „wie Ziel“ keeps the target's.
-                if item
-                    .conflicts
-                    .iter()
-                    .all(|conflict| conflict.takes_incoming())
-                {
-                    records.insert(id.clone(), incoming[id].clone());
-                }
-            }
-            MergeItemKind::Updated => {
+            // A new one comes as the incoming branch has it; the same entity new on both sides
+            // (#453) per parameter as answered.
+            MergeItemKind::Created | MergeItemKind::Updated => {
                 merge_record(id, base, target, incoming, &mut records, &|path| {
                     item.conflicts
                         .iter()
