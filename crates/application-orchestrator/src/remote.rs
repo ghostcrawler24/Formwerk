@@ -18,9 +18,9 @@ use serde::Serialize;
 use version_control::{RemoteAccess, VersionControl, VersionControlError};
 
 use crate::ai::Lapse;
-use crate::branches::model_branches;
+use crate::branches::{MAIN, branch_tip, model_branches};
 use crate::github::{forgetting_an_expired_account, lock, remote_access};
-use crate::merge::{MAIN, MERGE_RUNS, merge_error};
+use crate::merge::{MERGE_RUNS, merge_error};
 use crate::model_commit::version_control_error;
 use crate::{MergeState, ModelBranch, Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
 
@@ -454,14 +454,7 @@ impl Orchestrator {
                     vc.upstream_commit(folder, MAIN)
                         .map_err(version_control_error)?,
                 ),
-                None => (
-                    MAIN.to_string(),
-                    vc.branches(folder)
-                        .map_err(version_control_error)?
-                        .into_iter()
-                        .find(|candidate| candidate.name == MAIN)
-                        .and_then(|main| main.commit_id),
-                ),
+                None => (MAIN.to_string(), branch_tip(vc.as_ref(), folder, MAIN)?),
             };
         let head = vc.head_commit(folder).map_err(version_control_error)?;
         self.start_merge(folder, &source, source_commit, branch.to_string(), head)

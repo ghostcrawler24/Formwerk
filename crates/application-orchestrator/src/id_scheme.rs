@@ -13,9 +13,7 @@ use project_kernel::{
 };
 
 use crate::Orchestrator;
-
-/// The branch whose state has Main IDs.
-const MAIN: &str = "main";
+use crate::branches::MAIN;
 
 impl Orchestrator {
     /// Gives the random parts of the Branch IDs from `random` from now on: a fixed sequence in

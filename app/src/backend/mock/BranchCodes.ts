@@ -3,10 +3,7 @@
  * messages the mock repeats word for word.
  */
 
-/** Whether `code` is a Branch Code: 1 to 4 characters of A–Z and 0–9, a letter first. */
-export function isBranchCode(code: string): boolean {
-  return /^[A-Z][A-Z0-9]{0,3}$/.test(code);
-}
+import { isBranchCode } from "./Ids";
 
 /**
  * The code suggested for a branch `name`: the initials of its words, at most three, or the

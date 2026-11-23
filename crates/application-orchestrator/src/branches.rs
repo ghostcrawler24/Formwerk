@@ -50,8 +50,32 @@ pub struct HistoryCommit {
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub remote_branches: Vec<String>,
 }
-/// The branch of a new project, which is never deleted.
-const DEFAULT_BRANCH: &str = "main";
+/// The branch of a new project, which is never deleted and has no Branch Code: the one into
+/// which an object arrives with its Main ID (ADR 0019).
+pub(crate) const MAIN: &str = "main";
+
+/// The local branch `name` in `folder`; `None` if there is none.
+pub(crate) fn local_branch(
+    version_control: &dyn VersionControl,
+    folder: &Path,
+    name: &str,
+) -> Result<Option<BranchInfo>, OrchestratorError> {
+    Ok(version_control
+        .branches(folder)
+        .map_err(version_control_error)?
+        .into_iter()
+        .find(|branch| branch.name == name))
+}
+
+/// The last commit of the local branch `name` in `folder`; `None` without the branch or
+/// without a commit.
+pub(crate) fn branch_tip(
+    version_control: &dyn VersionControl,
+    folder: &Path,
+    name: &str,
+) -> Result<Option<String>, OrchestratorError> {
+    Ok(local_branch(version_control, folder, name)?.and_then(|branch| branch.commit_id))
+}
 
 /// One Model Branch of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -289,7 +313,7 @@ impl Orchestrator {
     /// Model Branches after it.
     pub fn delete_branch(&mut self, name: &str) -> Result<Vec<ModelBranch>, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root();
-        if name == DEFAULT_BRANCH {
+        if name == MAIN {
             return Err(OrchestratorError::VersionControl {
                 message: format!("Der Branch „{name}“ lässt sich nicht löschen."),
             });

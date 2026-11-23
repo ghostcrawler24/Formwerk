@@ -1165,7 +1165,7 @@ fn same_new_id(
 /// recognising. A take-over makes no merge commit, so a later merge has it new on both sides,
 /// with different records once one side changed it (#453): it is one component, whose
 /// differences are contradictions, no reason to stop.
-pub(super) fn other_entities(left: &Record, right: &Record) -> bool {
+fn other_entities(left: &Record, right: &Record) -> bool {
     let left = left.json.get("branchId").and_then(Value::as_str);
     left.is_none() || left != right.json.get("branchId").and_then(Value::as_str)
 }

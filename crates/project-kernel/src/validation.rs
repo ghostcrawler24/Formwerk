@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::branch_codes::{BRANCH_CODES_RECORD, is_valid_branch_code};
+use crate::branch_codes::BRANCH_CODES_RECORD;
 use crate::cad_attributes::CadAttributeKind;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::ID_COUNTERS_RECORD;
-use crate::id_scheme::{IdForm, has_id_prefix};
+use crate::id_scheme::{has_id_prefix, is_branch_code, is_branch_id, marks_branch_id};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
 use crate::note::validate_notes;
 use crate::numerical_interpretation::round_coordinate;
@@ -576,8 +576,8 @@ fn validate_id_form(
     let path = || Some(record.relative_path().to_path_buf());
     let id = string_field(json, "id");
     if let Some(id) = id {
-        let is_branch_form = matches!(IdForm::of(id), Some(IdForm::Branch { .. }));
-        let well_formed = if id.contains('~') {
+        let is_branch_form = is_branch_id(id);
+        let well_formed = if marks_branch_id(id) {
             is_branch_form
         } else {
             id.split_once('-')
@@ -606,14 +606,12 @@ fn validate_id_form(
     if let Some(branch_id) = json.get("branchId") {
         let id = id.unwrap_or_default();
         let shown = branch_id.as_str().unwrap_or("(not a string)");
-        let branch_form = branch_id
-            .as_str()
-            .is_some_and(|text| matches!(IdForm::of(text), Some(IdForm::Branch { .. })));
+        let branch_form = branch_id.as_str().is_some_and(is_branch_id);
         let message = if !branch_form {
             Some(format!(
                 "branchId {shown} of {label} {id} is not a Branch ID like wall~DV-7f3k9q"
             ))
-        } else if id.contains('~') {
+        } else if marks_branch_id(id) {
             Some(format!(
                 "{label} {id} has a Branch ID as its id and must not have a branchId"
             ))
@@ -1271,7 +1269,7 @@ fn validate_branch_codes_record(
                 Some(record.relative_path().to_path_buf()),
                 format!("branch-codes.json code of branch {branch} must be a string"),
             )),
-            Some(code) if !is_valid_branch_code(code) => {
+            Some(code) if !is_branch_code(code) => {
                 diagnostics.push(ValidationDiagnostic::error(
                     Some(record.relative_path().to_path_buf()),
                     format!(

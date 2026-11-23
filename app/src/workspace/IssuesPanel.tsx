@@ -11,7 +11,7 @@ import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { SignInAgain, useOnGithubAccountChange, useStartGithubSignIn } from "./GithubAccount";
 import { useOpenIssueDialog } from "./IssueDialog";
-import { shownId } from "./IdAliases";
+import { earlierTooltip, shownId } from "./IdAliases";
 import { useIssuesInfobox } from "./IssuesInfobox";
 import { ReferenceLink } from "./References";
 import {
@@ -402,7 +402,9 @@ function IssueComponentLink({
     <ReferenceLink
       id={current}
       text={`#${shown}`}
-      tooltip={tooltip ?? (shown === written ? null : `früher ${written}`)}
+      tooltip={
+        tooltip ?? (shown === written ? null : earlierTooltip({ earlier: written, pending: false }))
+      }
       target={target}
     />
   );

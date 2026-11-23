@@ -15,6 +15,7 @@ use project_kernel::{
 use serde::{Deserialize, Serialize};
 
 use crate::ai::Lapse;
+use crate::branches::MAIN;
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::parameter_names::{ParameterOwner, parameter_name};
@@ -224,9 +225,7 @@ impl Orchestrator {
             .map_err(version_control_error)?
             .ok_or_else(|| merge_error("Ein Merge braucht einen aktuellen Branch."))?;
         if self.has_blocking_working_changes(&folder)? {
-            return Err(merge_error(
-                "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.",
-            ));
+            return Err(merge_error(MERGE_BLOCKED));
         }
         let branches = vc.branches(&folder).map_err(version_control_error)?;
         let commit_of = |name: &str| {
@@ -717,8 +716,9 @@ fn part_name(part: &MergePart) -> String {
 /// Why a merge or a Pull (#406) does not start while one runs.
 pub(crate) const MERGE_RUNS: &str = "Es läuft schon ein Merge.";
 
-/// The branch into which an object arrives with its Main ID (ADR 0019).
-pub(crate) const MAIN: &str = "main";
+/// Why a merge, also of „In main mergen“ (#464), does not start with Working Changes.
+pub(crate) const MERGE_BLOCKED: &str =
+    "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 pub(crate) fn merge_error(message: &str) -> OrchestratorError {
     OrchestratorError::Merge {

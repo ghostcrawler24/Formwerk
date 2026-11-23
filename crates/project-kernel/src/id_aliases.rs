@@ -8,7 +8,7 @@
 use serde_json::Value;
 
 use crate::merge::{MergeLog, current_id};
-use crate::{IdForm, ProjectSnapshot};
+use crate::{ProjectSnapshot, is_branch_id};
 
 /// An ID the open state also knows under another ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub fn id_aliases(snapshot: &ProjectSnapshot, main_logs: &[MergeLog]) -> Vec<IdA
             let json: Value = serde_json::from_str(record.text()).ok()?;
             let id = json.get("id")?.as_str()?;
             let branch_id = json.get("branchId")?.as_str()?;
-            matches!(IdForm::of(branch_id), Some(IdForm::Branch { .. })).then(|| IdAlias {
+            is_branch_id(branch_id).then(|| IdAlias {
                 earlier: branch_id.to_string(),
                 current: id.to_string(),
                 pending: false,
@@ -74,7 +74,7 @@ pub fn id_aliases(snapshot: &ProjectSnapshot, main_logs: &[MergeLog]) -> Vec<IdA
         })
         .collect();
     for entry in snapshot.index().entities() {
-        if !matches!(IdForm::of(entry.id()), Some(IdForm::Branch { .. })) {
+        if !is_branch_id(entry.id()) {
             continue;
         }
         let main_id = current_id(main_logs, entry.id());

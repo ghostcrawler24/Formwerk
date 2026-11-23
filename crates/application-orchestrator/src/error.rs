@@ -77,6 +77,9 @@ pub enum OrchestratorError {
     Merge { message: String },
     /// A call to GitHub, e.g. on the account (#409), did not take place; `message` says why.
     Github { message: String },
+    /// A Branch Code (#455) was refused: of the wrong form, another branch has it, or the
+    /// branch cannot have or change one; `message` says why. Nothing was written.
+    BranchCode { message: String },
     /// GitHub no longer takes the token of the account (HTTP 401): expired or withdrawn, for a
     /// call to GitHub or to a Remote on it (Push, Fetch, Pull, cloning); `message` says so. The
     /// account read last is forgotten, so that *Konten* offers the sign-in again.
@@ -154,6 +157,7 @@ impl fmt::Display for OrchestratorError {
             Self::Ai { message }
             | Self::Merge { message }
             | Self::Github { message }
+            | Self::BranchCode { message }
             | Self::GithubAccessExpired { message } => formatter.write_str(message),
         }
     }

@@ -8,18 +8,16 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use project_kernel::{
-    BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with,
-    is_valid_branch_code, load_project, parse_branch_codes, suggest_branch_code,
+    BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, is_branch_code,
+    load_project, parse_branch_codes, suggest_branch_code,
 };
 use serde::Serialize;
 use version_control::VersionControl;
 
+use crate::branches::MAIN;
 use crate::model_commit::version_control_error;
 use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError};
-
-/// The branch of a new project, which has no Branch Code.
-const MAIN: &str = "main";
 
 /// The code suggested for a new branch (#455).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -84,19 +82,21 @@ impl Orchestrator {
     ) -> Result<Vec<crate::ModelBranch>, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         if name == MAIN {
-            return Err(message(format!("Der Branch „{name}“ hat kein Kürzel.")));
+            return Err(branch_code_error(format!(
+                "Der Branch „{name}“ hat kein Kürzel."
+            )));
         }
         let current = self
             .version_control
             .current_branch(&folder)
             .map_err(version_control_error)?;
         if current.as_deref() != Some(name) {
-            return Err(message(
+            return Err(branch_code_error(
                 "Das Kürzel lässt sich nur für den aktuellen Branch ändern.".to_string(),
             ));
         }
         if let Some(problem) = self.check_branch_code(code, Some(name))? {
-            return Err(message(problem));
+            return Err(branch_code_error(problem));
         }
         let before = branch_code_of(&self.current_project()?.snapshot, name);
         if before.as_deref() == Some(code) {
@@ -119,7 +119,7 @@ impl Orchestrator {
     ) -> Result<String, OrchestratorError> {
         match code {
             Some(code) => match self.check_branch_code(code, None)? {
-                Some(problem) => Err(message(problem)),
+                Some(problem) => Err(branch_code_error(problem)),
                 None => Ok(code.to_string()),
             },
             None => Ok(self.suggest_branch_code(name)?.code),
@@ -139,13 +139,7 @@ impl Orchestrator {
     ) -> Result<(), OrchestratorError> {
         let path = folder.join(BRANCH_CODES_RECORD);
         let before = std::fs::read_to_string(&path).ok();
-        let text = branch_codes_text_with(before.as_deref(), name, code).ok_or_else(|| {
-            OrchestratorError::ProjectFile {
-                message: format!(
-                    "{BRANCH_CODES_RECORD} lässt sich nicht ergänzen: Die Datei ist kein Record der Kürzel."
-                ),
-            }
-        })?;
+        let text = codes_text_with(before.as_deref(), name, code)?;
         std::fs::write(&path, text).map_err(|error| file_error(&path, &error))?;
         let committed = self
             .version_control
@@ -173,8 +167,7 @@ impl Orchestrator {
     }
 
     /// The Branch Codes that are known, each with the branch that has it, without the entry
-    /// of `own_branch`: those of the state that is open, then of the last commit of every local
-    /// branch (`main` among them) and of every branch of the Remote as of the last Fetch.
+    /// of `own_branch`: those of the state that is open, then those of [`codes_of_branches`].
     fn known_codes(
         &self,
         own_branch: Option<&str>,
@@ -190,37 +183,47 @@ impl Orchestrator {
             }
         };
         note(branch_codes(&project.snapshot));
-        let version_control = self.version_control.as_ref();
-        let mut tips = Vec::new();
-        for branch in version_control
-            .branches(folder)
-            .map_err(version_control_error)?
-        {
-            let upstream = version_control
-                .upstream_commit(folder, &branch.name)
-                .map_err(version_control_error)?;
-            tips.extend(branch.commit_id.into_iter().chain(upstream));
-        }
-        tips.extend(
-            version_control
-                .remote_only_branches(folder)
-                .map_err(version_control_error)?
-                .into_iter()
-                .filter_map(|branch| branch.commit_id),
-        );
-        for tip in tips {
-            note(codes_at(version_control, folder, &tip)?);
+        for codes in codes_of_branches(self.version_control.as_ref(), folder)? {
+            note(codes);
         }
         Ok(taken)
     }
 }
 
+/// The Branch Codes of the last commit of every local branch (`main` among them) and of its
+/// Upstream, and of every branch of the Remote as of the last Fetch, one map by branch name
+/// per commit: the codes a new code must not take (#455), also when the migration gives
+/// codes (#465).
+pub(crate) fn codes_of_branches(
+    version_control: &dyn VersionControl,
+    folder: &Path,
+) -> Result<Vec<BTreeMap<String, String>>, OrchestratorError> {
+    let mut tips = Vec::new();
+    for branch in version_control
+        .branches(folder)
+        .map_err(version_control_error)?
+    {
+        let upstream = version_control
+            .upstream_commit(folder, &branch.name)
+            .map_err(version_control_error)?;
+        tips.extend(branch.commit_id.into_iter().chain(upstream));
+    }
+    tips.extend(
+        version_control
+            .remote_only_branches(folder)
+            .map_err(version_control_error)?
+            .into_iter()
+            .filter_map(|branch| branch.commit_id),
+    );
+    tips.iter()
+        .map(|tip| codes_at(version_control, folder, tip))
+        .collect()
+}
+
 /// Why `code` cannot be a Branch Code given the `taken` ones; `None` if it can.
 fn check(code: &str, taken: &BTreeMap<String, String>) -> Option<String> {
-    if !is_valid_branch_code(code) {
-        return Some(format!(
-            "Das Kürzel „{code}“ ist ungültig: erlaubt sind 1 bis 4 Zeichen, Großbuchstaben und Ziffern, mit einem Buchstaben am Anfang."
-        ));
+    if !is_branch_code(code) {
+        return Some(invalid_code(code));
     }
     taken
         .get(code)
@@ -254,8 +257,30 @@ pub(crate) fn branch_code_at(
     Ok(codes_at(version_control, folder, commit_id)?.remove(name))
 }
 
-fn message(text: String) -> OrchestratorError {
-    OrchestratorError::VersionControl { message: text }
+/// Why `code` is of the wrong form for a Branch Code.
+pub(crate) fn invalid_code(code: &str) -> String {
+    format!(
+        "Das Kürzel „{code}“ ist ungültig: erlaubt sind 1 bis 4 Zeichen, Großbuchstaben und Ziffern, mit einem Buchstaben am Anfang."
+    )
+}
+
+/// `branch-codes.json` (`existing`) with `code` for `name`; an error if the record cannot take
+/// the entry.
+pub(crate) fn codes_text_with(
+    existing: Option<&str>,
+    name: &str,
+    code: &str,
+) -> Result<String, OrchestratorError> {
+    branch_codes_text_with(existing, name, code).ok_or_else(|| OrchestratorError::ProjectFile {
+        message: format!(
+            "{BRANCH_CODES_RECORD} lässt sich nicht ergänzen: Die Datei ist kein Record der Kürzel."
+        ),
+    })
+}
+
+/// A Branch Code refused, `text` says why.
+pub(crate) fn branch_code_error(text: String) -> OrchestratorError {
+    OrchestratorError::BranchCode { message: text }
 }
 
 fn file_error(path: &Path, error: &std::io::Error) -> OrchestratorError {

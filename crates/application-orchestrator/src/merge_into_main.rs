@@ -23,17 +23,15 @@ use serde::Serialize;
 use version_control::VersionControlError;
 
 use crate::ai::Lapse;
+use crate::branches::{MAIN, local_branch};
 use crate::github::{forgetting_an_expired_account, lock};
-use crate::merge::{MERGE_RUNS, merge_error};
+use crate::merge::{MERGE_BLOCKED, MERGE_RUNS, merge_error};
 use crate::model_commit::version_control_error;
 use crate::remote::{MovedId, current_branch, start_of};
 use crate::{
     MergeAnswer, MergeEntryStatus, MergeFix, MergeState, Orchestrator, OrchestratorError,
     ProjectState,
 };
-
-/// The branch whose objects get their Main IDs in a merge (ADR 0019).
-const MAIN: &str = "main";
 
 /// How many Pushes of the finish may be refused in a row before it gives up.
 const MAX_REFUSED_PUSHES: u32 = 3;
@@ -43,8 +41,6 @@ const NOT_FINISHED: &str = "Der Merge wurde nicht abgeschlossen, main steht wie 
 const REFUSED_THRICE: &str = "Der Merge wurde nicht abgeschlossen: GitHub hat den Push dreimal abgelehnt, weil inzwischen jemand anderes main gepusht hat. main steht wie vor dem Merge.";
 const START_INTERRUPTED: &str =
     "Der Merge wurde nicht gestartet: Projekt oder Branch haben sich währenddessen geändert.";
-const MERGE_BLOCKED: &str =
-    "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 /// Where „In main mergen“ stands (#464).
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -184,11 +180,7 @@ impl Orchestrator {
             self.leave_ai_state(Lapse::BranchSwitched);
             self.reload_after_checkout()?;
         }
-        let source_commit = vc
-            .branches(folder)
-            .map_err(version_control_error)?
-            .into_iter()
-            .find(|branch| branch.name == source)
+        let source_commit = local_branch(vc.as_ref(), folder, source)?
             .ok_or_else(|| {
                 version_control_error(VersionControlError::BranchMissing {
                     name: source.to_string(),

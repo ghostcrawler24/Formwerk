@@ -43,7 +43,7 @@ use crate::component_kind::ComponentKind;
 use crate::connection::{WallEnd, WallEndRef, set_wall_connections, wall_connections};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_rewrite::{OldId, main_ids_by_branch_id, with_renamed_ids};
-use crate::id_scheme::IdForm;
+use crate::id_scheme::is_branch_id;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -79,7 +79,7 @@ impl TakeOver {
         let count = index.entities().count();
         index
             .entities()
-            .filter(|entry| matches!(IdForm::of(entry.id()), Some(IdForm::Branch { .. })))
+            .filter(|entry| is_branch_id(entry.id()))
             .filter(|entry| {
                 let mut depth = 0;
                 let mut id = Some(entry.id());

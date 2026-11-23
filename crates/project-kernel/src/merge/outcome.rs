@@ -17,7 +17,7 @@ use super::{
     MergeResultOperation, MergeState, Records, Side, kind_of,
 };
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
-use crate::id_rewrite::{OldId, rename_ids};
+use crate::id_rewrite::{OldId, rename_ids, renamed_id_line};
 use crate::opening_fit::fit_openings;
 use crate::opening_move::{OpeningMove, move_openings};
 use crate::record_diff::parameter_changes;
@@ -25,6 +25,7 @@ use crate::validation::{RECORD_SCHEMA_VERSION, validate_project};
 use crate::writing::format_project_record;
 use crate::{
     ChangedRecord, IdForm, IdScheme, ProjectKernelError, ProjectSnapshot, ValidationSeverity,
+    is_branch_id,
 };
 
 /// Folder of the Provenance files of the merges, one file per merge.
@@ -496,14 +497,10 @@ fn commit_message(
         }))
         .collect();
     for main_id in main_ids {
-        listed.push_str(&format!(
-            "- {} heißt jetzt {}\n",
-            main_id.branch_id(),
-            main_id.main_id()
-        ));
+        listed.push_str(&renamed_id_line(main_id.branch_id(), main_id.main_id()));
     }
     for moved in moved {
-        listed.push_str(&format!("- {} heißt jetzt {}\n", moved.from(), moved.to()));
+        listed.push_str(&renamed_id_line(moved.from(), moved.to()));
     }
     if !listed.is_empty() {
         message.push('\n');
@@ -586,7 +583,7 @@ fn branch_id_entities(snapshot: &ProjectSnapshot) -> Vec<(String, PathBuf, usize
     let count = index.entities().count();
     index
         .entities()
-        .filter(|entry| matches!(IdForm::of(entry.id()), Some(IdForm::Branch { .. })))
+        .filter(|entry| is_branch_id(entry.id()))
         .map(|entry| {
             let mut depth = 0;
             let mut host = entry.host_reference();

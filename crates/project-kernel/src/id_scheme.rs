@@ -174,7 +174,7 @@ impl<'a> IdForm<'a> {
     /// The form of `id`; `None` for an ID of neither form, such as `storey-ground`,
     /// `wall~dv-7f3k9q` or `wall~DV-7f3k`.
     pub fn of(id: &'a str) -> Option<Self> {
-        match id.split_once('~') {
+        match id.split_once(BRANCH_MARK) {
             None => {
                 let (prefix, digits) = id.rsplit_once('-')?;
                 if prefix.is_empty()
@@ -211,6 +211,19 @@ impl<'a> IdForm<'a> {
             Self::Main { prefix, .. } | Self::Branch { prefix, .. } => prefix,
         }
     }
+}
+
+/// The character between the prefix and the Branch Code of a Branch ID, `wall~DV-7f3k9q`.
+const BRANCH_MARK: char = '~';
+
+/// Whether `id` is a Branch ID like `wall~DV-7f3k9q`.
+pub fn is_branch_id(id: &str) -> bool {
+    matches!(IdForm::of(id), Some(IdForm::Branch { .. }))
+}
+
+/// Whether `id` is written as a Branch ID, with its `~`, valid or not.
+pub(crate) fn marks_branch_id(id: &str) -> bool {
+    id.contains(BRANCH_MARK)
 }
 
 /// Whether `id` begins with the ID prefix `prefix` of its kind (`idPrefixMismatch`, #356):

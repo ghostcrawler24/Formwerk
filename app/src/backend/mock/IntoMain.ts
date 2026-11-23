@@ -16,10 +16,6 @@ export const NOT_FINISHED = "Der Merge wurde nicht abgeschlossen, main steht wie
 export const REFUSED_THRICE =
   "Der Merge wurde nicht abgeschlossen: GitHub hat den Push dreimal abgelehnt, weil inzwischen jemand anderes main gepusht hat. main steht wie vor dem Merge.";
 
-/** The core's message when Working Changes block the start. */
-export const MERGE_BLOCKED =
-  "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
-
 /** The answers of a merge: per entry and per contradiction of each step, and the repairs. */
 export interface MockAnswers {
   readonly step1: readonly (readonly [string, MergeAnswer])[];

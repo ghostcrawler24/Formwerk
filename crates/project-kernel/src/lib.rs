@@ -87,8 +87,8 @@ mod writing;
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
 pub use branch_codes::{
-    BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with,
-    is_valid_branch_code, parse_branch_codes, suggest_branch_code,
+    BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, parse_branch_codes,
+    suggest_branch_code,
 };
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
@@ -151,9 +151,10 @@ pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use id_aliases::{IdAlias, id_aliases};
 pub use id_migration::migrate_to_branch_ids;
-pub use id_rewrite::{OldId, rename_ids, with_renamed_ids};
+pub use id_rewrite::{OldId, rename_ids, renamed_id_line, with_renamed_ids};
 pub use id_scheme::{
     BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, IdRandom, IdScheme, is_branch_code,
+    is_branch_id,
 };
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{IdMove, MainId};

@@ -311,6 +311,10 @@ export const NO_MERGE = "Es läuft kein Merge.";
 
 /** The core's message for a merge or a Pull (#406) while a merge runs. */
 export const MERGE_RUNS = "Es läuft schon ein Merge.";
+
+/** The core's message when Working Changes block the start of a merge, also of „In main mergen“. */
+export const MERGE_BLOCKED =
+  "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 /** The core's messages of „Branch aktualisieren“ (#459). */
 const UPDATE_ON_MAIN =
   "Branch aktualisieren holt main in einen anderen Branch; main selbst ist schon aktuell.";
@@ -1164,7 +1168,7 @@ export class MockProject {
       return MERGE_RUNS;
     }
     if (this.#state !== this.#committed) {
-      return "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
+      return MERGE_BLOCKED;
     }
     if (!this.#branches.has(source)) {
       return branchMissing(source);

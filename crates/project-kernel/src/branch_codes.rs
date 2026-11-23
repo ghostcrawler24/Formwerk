@@ -17,20 +17,8 @@ use crate::writing::format_project_record;
 /// Path of the record, relative to the project folder.
 pub const BRANCH_CODES_RECORD: &str = "branch-codes.json";
 
-/// The most characters of a Branch Code.
-const MAX_CODE_LENGTH: usize = 4;
-
 /// The most words of a branch name whose initials make a suggested code.
 const MAX_SUGGESTED_INITIALS: usize = 3;
-
-/// Whether `code` is a Branch Code: 1 to 4 characters of `A–Z` and `0–9`, a letter first.
-pub fn is_valid_branch_code(code: &str) -> bool {
-    code.len() <= MAX_CODE_LENGTH
-        && code.starts_with(|first: char| first.is_ascii_uppercase())
-        && code
-            .chars()
-            .all(|character| character.is_ascii_uppercase() || character.is_ascii_digit())
-}
 
 /// The Branch Codes of `snapshot` by branch name; empty without `branch-codes.json` or with a
 /// record that cannot be read. Codes of the wrong form are kept (validation reports them).

@@ -8,12 +8,12 @@
 
 use std::collections::BTreeMap;
 
-use project_kernel::{IdAlias, IdForm, MergeLog, ProjectSnapshot, id_aliases, read_merge_logs};
+use project_kernel::{
+    IdAlias, MergeLog, ProjectSnapshot, id_aliases, is_branch_id, read_merge_logs,
+};
 
+use crate::branches::{MAIN, branch_tip};
 use crate::{Orchestrator, OrchestratorError};
-
-/// The branch whose Provenance files give the Main IDs.
-const MAIN: &str = "main";
 
 /// What an ID the open state shows or is told resolves to: the one to show, where it was
 /// earlier, and the one the records of the open state have. Also for the KI tools (#462).
@@ -54,7 +54,7 @@ impl Orchestrator {
         let has_branch_ids = snapshot
             .index()
             .entities()
-            .any(|entry| matches!(IdForm::of(entry.id()), Some(IdForm::Branch { .. })));
+            .any(|entry| is_branch_id(entry.id()));
         let main_logs = if has_branch_ids {
             self.main_logs(snapshot)
         } else {
@@ -72,12 +72,7 @@ impl Orchestrator {
             return Vec::new();
         }
         let tips = [
-            vc.branches(&folder).ok().and_then(|branches| {
-                branches
-                    .into_iter()
-                    .find(|branch| branch.name == MAIN)
-                    .and_then(|branch| branch.commit_id)
-            }),
+            branch_tip(vc.as_ref(), &folder, MAIN).ok().flatten(),
             vc.upstream_commit(&folder, MAIN).ok().flatten(),
         ];
         let mut logs = Vec::new();

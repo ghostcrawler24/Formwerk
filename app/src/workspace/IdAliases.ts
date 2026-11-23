@@ -13,8 +13,11 @@ export interface ShownId {
   readonly tooltip: string | null;
 }
 
-/** The tooltip of an ID that changed. */
-export function earlierTooltip(alias: ProjectIdAlias): string {
+/**
+ * The tooltip of an ID that changed from `earlier`, „früher …“, or „im Branch noch …“ while
+ * the branch is not updated yet (`pending`).
+ */
+export function earlierTooltip(alias: Pick<ProjectIdAlias, "earlier" | "pending">): string {
   return alias.pending ? `im Branch noch ${alias.earlier}` : `früher ${alias.earlier}`;
 }
 

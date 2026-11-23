@@ -10,8 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use project_kernel::{MergeInfo, ProjectChange, TakeOver, format_project_record_path};
 
+use crate::branches::MAIN;
 use crate::calendar::rfc3339_utc;
-use crate::merge::MAIN;
 use crate::model_commit::version_control_error;
 use crate::{ChangeResult, Orchestrator, OrchestratorError};
 

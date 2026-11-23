@@ -21,17 +21,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use project_kernel::{
-    BRANCH_CODES_RECORD, IdScheme, branch_codes_text_with, format_project_record_path,
-    is_valid_branch_code, migrate_to_branch_ids, parse_branch_codes, suggest_branch_code,
+    BRANCH_CODES_RECORD, IdScheme, format_project_record_path, is_branch_code,
+    migrate_to_branch_ids, parse_branch_codes, renamed_id_line, suggest_branch_code,
 };
 
 use crate::ai::Lapse;
-use crate::branch_codes::{branch_code_at, codes_at};
+use crate::branch_codes::{
+    branch_code_at, branch_code_error, codes_of_branches, codes_text_with, invalid_code,
+};
+use crate::branches::{MAIN, branch_tip};
 use crate::model_commit::version_control_error;
 use crate::{Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
-
-/// The branch that keeps its Main IDs.
-const MAIN: &str = "main";
 
 /// Title of the commits of the migration.
 const MIGRATED: &str = "ID-System umgestellt";
@@ -142,7 +142,7 @@ impl Orchestrator {
             return Ok(());
         }
         let version_control = self.version_control.as_ref();
-        let Some(main_tip) = self.tip_of(folder, MAIN)? else {
+        let Some(main_tip) = branch_tip(version_control, folder, MAIN)? else {
             return Ok(());
         };
         let main_text = version_control
@@ -185,24 +185,13 @@ impl Orchestrator {
     ) -> Result<BTreeMap<String, String>, OrchestratorError> {
         let listed = main_text.map(parse_branch_codes).unwrap_or_default();
         let mut taken: BTreeSet<String> = listed.values().cloned().collect();
-        let version_control = self.version_control.as_ref();
-        let tips = version_control
-            .branches(folder)
-            .map_err(version_control_error)?
-            .into_iter()
-            .chain(
-                version_control
-                    .remote_only_branches(folder)
-                    .map_err(version_control_error)?,
-            )
-            .filter_map(|branch| branch.commit_id);
-        for tip in tips {
-            taken.extend(codes_at(version_control, folder, &tip)?.into_values());
+        for codes in codes_of_branches(self.version_control.as_ref(), folder)? {
+            taken.extend(codes.into_values());
         }
         let mut codes = BTreeMap::new();
         for name in names {
             let code = match listed.get(name) {
-                Some(code) if is_valid_branch_code(code) => code.clone(),
+                Some(code) if is_branch_code(code) => code.clone(),
                 _ => suggest_branch_code(name, |code| taken.contains(code)),
             };
             taken.insert(code.clone());
@@ -220,7 +209,7 @@ impl Orchestrator {
         code: &str,
         main_tip: &str,
     ) -> Result<(), OrchestratorError> {
-        let Some(tip) = self.tip_of(folder, name)? else {
+        let Some(tip) = branch_tip(self.version_control.as_ref(), folder, name)? else {
             return Ok(());
         };
         let common = self
@@ -231,11 +220,8 @@ impl Orchestrator {
             .transpose()?;
         let branch = self.commit_state(folder, &tip)?;
         let main = self.commit_state(folder, main_tip)?;
-        let scheme = IdScheme::branch(code, self.id_random.clone()).ok_or_else(|| {
-            OrchestratorError::VersionControl {
-                message: format!("Das Kürzel „{code}“ ist ungültig."),
-            }
-        })?;
+        let scheme = IdScheme::branch(code, self.id_random.clone())
+            .ok_or_else(|| branch_code_error(invalid_code(code)))?;
         let (renamed, records) = migrate_to_branch_ids(&branch, common.as_ref(), &main, scheme);
         let mut files: Vec<(String, Option<String>)> = records
             .iter()
@@ -257,7 +243,7 @@ impl Orchestrator {
         if !renamed.is_empty() {
             message.push('\n');
             for (old, new) in &renamed {
-                message.push_str(&format!("- {old} heißt jetzt {new}\n"));
+                message.push_str(&renamed_id_line(old, new));
             }
         }
         self.version_control
@@ -265,29 +251,4 @@ impl Orchestrator {
             .map_err(version_control_error)?;
         Ok(())
     }
-
-    /// The last commit of the local branch `name`; `None` without one.
-    fn tip_of(&self, folder: &Path, name: &str) -> Result<Option<String>, OrchestratorError> {
-        Ok(self
-            .version_control
-            .branches(folder)
-            .map_err(version_control_error)?
-            .into_iter()
-            .find(|branch| branch.name == name)
-            .and_then(|branch| branch.commit_id))
-    }
-}
-
-/// `branch-codes.json` (`existing`) with `code` for `name`; an error if the record cannot take
-/// the entry.
-fn codes_text_with(
-    existing: Option<&str>,
-    name: &str,
-    code: &str,
-) -> Result<String, OrchestratorError> {
-    branch_codes_text_with(existing, name, code).ok_or_else(|| OrchestratorError::ProjectFile {
-        message: format!(
-            "{BRANCH_CODES_RECORD} lässt sich nicht ergänzen: Die Datei ist kein Record der Kürzel."
-        ),
-    })
 }

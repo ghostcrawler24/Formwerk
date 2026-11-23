@@ -79,6 +79,12 @@ pub fn rename_ids(
     changes
 }
 
+/// The line of a commit message that names an ID renamed in it, „- wall~DV-7f3k9q heißt jetzt
+/// wall-015“: the switch to the Main ID, moving up (#463) and the migration (#465).
+pub fn renamed_id_line(old: &str, new: &str) -> String {
+    format!("- {old} heißt jetzt {new}\n")
+}
+
 /// `snapshot` after [`rename_ids`].
 pub fn with_renamed_ids(
     snapshot: &ProjectSnapshot,
