@@ -26,8 +26,9 @@ fn the_merge_writes_the_renumbered_wall_into_its_new_folder_and_keeps_the_renumb
     set_test_author(folder.path());
     create_wall(&mut orchestrator, [0.0, 0.0], [6.0, 0.0]);
     orchestrator.model_commit("Erste Wand", "").unwrap();
-    // Both branches create a wall-002, the one of `variante` with a window.
-    orchestrator.create_branch("variante", None).unwrap();
+    // Both branches create a wall-002, the one of `variante` with a window: without a Branch
+    // Code it gives out Main IDs (#456).
+    support::create_branch_without_code(&mut orchestrator, "variante");
     create_wall(&mut orchestrator, [0.0, 4.0], [6.0, 4.0]);
     assert_accepted(
         &orchestrator

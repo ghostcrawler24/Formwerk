@@ -1,5 +1,5 @@
 {
-  "about": "Kommentare im Merge (#395): eine Wand mit Kommentar, Model Commit; in variante eine Antwort, Erledigt und eine zweite Wand mit Kommentar, in main eine andere Antwort und eine andere zweite Wand mit Kommentar, je committet. Der Thread ist ein Eintrag ohne Host, die Antworten beider Branches kommen ohne Widerspruch zusammen, Erledigt kommt aus variante; die hereinkommende Wand wird wall-003, ihr Kommentar comment-003 und zeigt auf wall-003. Nach dem Abschluss gibt es drei Threads und keine Working Changes.",
+  "about": "Kommentare im Merge (#395): eine Wand mit Kommentar, Model Commit; in variante eine Antwort, Erledigt und eine zweite Wand mit Kommentar, in main eine andere Antwort und eine andere zweite Wand mit Kommentar, je committet. Der Thread ist ein Eintrag ohne Host, die Antworten beider Branches kommen ohne Widerspruch zusammen, Erledigt kommt aus variante; die hereinkommende Wand wird wall-003, ihr Kommentar comment-003 und zeigt auf wall-003. Nach dem Abschluss gibt es drei Threads und keine Working Changes. Seit #456 haben Wand und Kommentar aus variante Branch IDs und werden nicht umnummeriert.",
   "folder": "merge-kommentare",
   "start": {
     "status": "ok",
@@ -543,9 +543,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "wall-002",
+              "entityId": "wall~VA-m23ynw",
               "operation": "created",
-              "recordPath": "objects/wall-002/object.json"
+              "recordPath": "objects/wall~VA-m23ynw/object.json"
             }
           ],
           "state": {
@@ -605,7 +605,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -651,7 +651,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -684,7 +684,7 @@
       "call": "createComment",
       "args": [
         [
-          "wall-002"
+          "wall~VA-m23ynw"
         ],
         "Dämmung?"
       ],
@@ -696,9 +696,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "comment-002",
+              "entityId": "comment~VA-02smkj",
               "operation": "created",
-              "recordPath": "comments/comment-002.json"
+              "recordPath": "comments/comment~VA-02smkj.json"
             }
           ],
           "state": {
@@ -759,7 +759,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -805,7 +805,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -1441,18 +1441,17 @@
           ],
           "step2": [
             {
-              "key": "new:wall-003",
+              "key": "new:wall~VA-m23ynw",
               "kind": "created",
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "name": "Wand",
               "hostId": null,
               "shown": [
-                "wall-003"
+                "wall~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "wall-002",
               "status": {
                 "status": "open"
               }
@@ -1499,18 +1498,17 @@
               }
             },
             {
-              "key": "new:comment-003",
+              "key": "new:comment~VA-02smkj",
               "kind": "created",
-              "entityId": "comment-003",
+              "entityId": "comment~VA-02smkj",
               "name": "Kommentar",
               "hostId": null,
               "shown": [
-                "comment-003"
+                "comment~VA-02smkj"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "comment-002",
               "status": {
                 "status": "open"
               }
@@ -1600,18 +1598,17 @@
           ],
           "step2": [
             {
-              "key": "new:wall-003",
+              "key": "new:wall~VA-m23ynw",
               "kind": "created",
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "name": "Wand",
               "hostId": null,
               "shown": [
-                "wall-003"
+                "wall~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "wall-002",
               "status": {
                 "status": "open"
               }
@@ -1658,18 +1655,17 @@
               }
             },
             {
-              "key": "new:comment-003",
+              "key": "new:comment~VA-02smkj",
               "kind": "created",
-              "entityId": "comment-003",
+              "entityId": "comment~VA-02smkj",
               "name": "Kommentar",
               "hostId": null,
               "shown": [
-                "comment-003"
+                "comment~VA-02smkj"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "comment-002",
               "status": {
                 "status": "open"
               }
@@ -1759,18 +1755,17 @@
           ],
           "step2": [
             {
-              "key": "new:wall-003",
+              "key": "new:wall~VA-m23ynw",
               "kind": "created",
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "name": "Wand",
               "hostId": null,
               "shown": [
-                "wall-003"
+                "wall~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "wall-002",
               "status": {
                 "status": "decided",
                 "answer": "take"
@@ -1819,18 +1814,17 @@
               }
             },
             {
-              "key": "new:comment-003",
+              "key": "new:comment~VA-02smkj",
               "kind": "created",
-              "entityId": "comment-003",
+              "entityId": "comment~VA-02smkj",
               "name": "Kommentar",
               "hostId": null,
               "shown": [
-                "comment-003"
+                "comment~VA-02smkj"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "comment-002",
               "status": {
                 "status": "decided",
                 "answer": "take"
@@ -1848,7 +1842,7 @@
                 "parameters": []
               },
               {
-                "entityId": "wall-003",
+                "entityId": "wall~VA-m23ynw",
                 "name": "Wand",
                 "operation": "created",
                 "parameters": []
@@ -1904,7 +1898,7 @@
                 "parameters": []
               },
               {
-                "entityId": "comment-003",
+                "entityId": "comment~VA-02smkj",
                 "name": "Kommentar",
                 "operation": "created",
                 "parameters": []
@@ -1944,7 +1938,15 @@
               "height": 3.0
             }
           ],
-          "diagnostics": [],
+          "diagnostics": [
+            {
+              "severity": "error",
+              "entityId": "wall~VA-m23ynw",
+              "recordPath": "objects/wall~VA-m23ynw/object.json",
+              "message": "3D Object id wall~VA-m23ynw is a Branch ID, but this is main",
+              "code": "branchIdOnMain"
+            }
+          ],
           "geometryHints": [],
           "undo": null,
           "undoSteps": [],
@@ -1996,7 +1998,7 @@
                   }
                 },
                 {
-                  "entityId": "wall-003",
+                  "entityId": "wall~VA-m23ynw",
                   "axis": [
                     [
                       0.0,
@@ -2065,7 +2067,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "wall-003",
+                  "entityId": "wall~VA-m23ynw",
                   "points": [
                     [
                       0.0,
@@ -2134,9 +2136,9 @@
             ]
           },
           {
-            "id": "comment-003",
+            "id": "comment~VA-02smkj",
             "objectRefs": [
-              "wall-003"
+              "wall~VA-m23ynw"
             ],
             "resolved": false,
             "entries": [

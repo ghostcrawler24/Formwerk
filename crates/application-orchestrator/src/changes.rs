@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    ChangeOutcome, ProjectChange, ProjectKernelError, ValidationSeverity,
+    ChangeOutcome, ChangeSource, ProjectChange, ProjectKernelError, ValidationSeverity,
     format_project_record_path, load_project,
 };
 use serde::{Deserialize, Serialize};
@@ -400,7 +400,8 @@ impl Orchestrator {
         not_done: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;
-        let outcome = project_kernel::apply_change(&folder, change)
+        let outcome = self
+            .apply_kernel_change(&folder, change, &ChangeSource::User)
             .map_err(|error| kernel_error(&folder, error))?;
         if let (Some(undo), Some(redo)) = (outcome.undo(), outcome.redo())
             && !outcome.changed_records().is_empty()
@@ -422,7 +423,8 @@ impl Orchestrator {
             OrchestratorError::NothingToRedo,
         );
         let step = self.history.next(direction).ok_or(nothing)?;
-        let outcome = match project_kernel::apply_change(&folder, step.change(direction)) {
+        let change = step.change(direction);
+        let outcome = match self.apply_kernel_change(&folder, change, &ChangeSource::User) {
             Ok(outcome) => outcome,
             Err(ProjectKernelError::RestoreConflict { path }) => {
                 // Changed outside Formwerk: no step is sure to fit the files any more.

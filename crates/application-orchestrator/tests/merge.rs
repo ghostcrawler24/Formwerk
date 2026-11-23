@@ -537,12 +537,13 @@ fn restoring_a_wall_the_target_deleted_writes_the_wall_and_its_windows_as_incomi
         [(
             "res:wall-001",
             MergeEntryKind::Restore,
+            // The second window came in `variante`, with a Branch ID (#456).
             vec![
                 "wall-001".to_string(),
                 "window-001".to_string(),
-                "window-002".to_string()
+                "window~VA-m23ynw".to_string()
             ],
-            vec!["window-001".to_string(), "window-002".to_string()]
+            vec!["window-001".to_string(), "window~VA-m23ynw".to_string()]
         )],
         "one question at the wall, not one per window"
     );
@@ -576,7 +577,8 @@ fn comment_threads_of_both_branches_come_into_the_merge_commit() {
             .unwrap(),
     );
     orchestrator.model_commit("Kommentar", "").unwrap();
-    orchestrator.create_branch("variante", None).unwrap();
+    // Without a Branch Code `variante` gives out Main IDs, so both start a comment-002 (#456).
+    support::create_branch_without_code(&mut orchestrator, "variante");
     assert_accepted(
         &orchestrator
             .reply_to_comment("comment-001", "In variante geprüft")

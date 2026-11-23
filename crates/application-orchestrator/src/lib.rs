@@ -45,7 +45,7 @@ use std::sync::Arc;
 
 use geometry::GeometryEngine;
 use project_kernel::{
-    Clipboard, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
+    Clipboard, IdRandom, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
 };
 use version_control::VersionControl;
 
@@ -71,6 +71,7 @@ mod door_creation;
 mod error;
 mod github;
 mod history;
+mod id_scheme;
 mod issues;
 mod merge;
 mod merge_scene;
@@ -230,6 +231,8 @@ pub struct Orchestrator {
     kept_states: state_scene::KeptStates,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
     github: github::GithubState,
+    /// Where the random parts of Branch IDs come from (#456, `id_scheme.rs`).
+    id_random: IdRandom,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -267,6 +270,7 @@ impl Orchestrator {
             merge: None,
             kept_states: Default::default(),
             github: Default::default(),
+            id_random: IdRandom::system(),
         }
     }
 
@@ -289,10 +293,11 @@ impl Orchestrator {
             .ok_or(OrchestratorError::NoOpenProject)
     }
 
-    /// The project the kernel loaded, validated by the kernel and with the scene of each
-    /// Storey, its floor plan with the Pen Set chosen for it; only components with a new
-    /// cache key go to the engine.
+    /// The project the kernel loaded, with the ID-Schema of its branch (`id_scheme.rs`),
+    /// validated by the kernel and with the scene of each Storey, its floor plan with the Pen
+    /// Set chosen for it; only components with a new cache key go to the engine.
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+        let snapshot = self.with_id_scheme(snapshot);
         // A reload after a change keeps the failure of the project that is open.
         let agent_guide_failure = self
             .open_project

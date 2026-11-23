@@ -1,5 +1,5 @@
 {
-  "about": "Merge mit gleicher neuer ID (#367): eine Wand, Model Commit; in variante eine zweite Wand mit Fenster, in main eine andere zweite Wand, je committet, beide heißen wall-002. Der Merge von variante nummeriert die hereinkommende Wand ohne Frage auf wall-003 um (Schritt 2 nennt den alten Namen), ihr Fenster kommt nach ihr; nach dem Abschluss stehen beide Wände im Projekt, und eine neue Wand zählt danach weiter (wall-004).",
+  "about": "Merge mit gleicher neuer ID (#367): eine Wand, Model Commit; in variante eine zweite Wand mit Fenster, in main eine andere zweite Wand, je committet, beide heißen wall-002. Der Merge von variante nummeriert die hereinkommende Wand ohne Frage auf wall-003 um (Schritt 2 nennt den alten Namen), ihr Fenster kommt nach ihr; nach dem Abschluss stehen beide Wände im Projekt, und eine neue Wand zählt danach weiter (wall-004). Seit #456 hat die Wand aus variante eine Branch ID, und nichts wird umnummeriert, bis #458 dieses Golden ersetzt.",
   "folder": "merge-umnummerieren",
   "start": {
     "status": "ok",
@@ -226,9 +226,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "wall-002",
+              "entityId": "wall~VA-m23ynw",
               "operation": "created",
-              "recordPath": "objects/wall-002/object.json"
+              "recordPath": "objects/wall~VA-m23ynw/object.json"
             }
           ],
           "state": {
@@ -285,7 +285,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -331,7 +331,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -364,7 +364,7 @@
       "call": "createWindow",
       "args": [
         {
-          "hostRef": "wall-002",
+          "hostRef": "wall~VA-m23ynw",
           "distance": 2.0,
           "anchor": "center",
           "exteriorSide": "left",
@@ -396,9 +396,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "window-001",
+              "entityId": "window~VA-02smkj",
               "operation": "created",
-              "recordPath": "objects/wall-002/window-001.json"
+              "recordPath": "objects/wall~VA-m23ynw/window~VA-02smkj.json"
             }
           ],
           "state": {
@@ -456,7 +456,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -502,7 +502,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -525,7 +525,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         2.5,
@@ -548,7 +548,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "window-001",
+                    "entityId": "window~VA-02smkj",
                     "points": [
                       [
                         1.5,
@@ -573,8 +573,8 @@
                 ],
                 "openings": [
                   {
-                    "entityId": "window-001",
-                    "hostId": "wall-002",
+                    "entityId": "window~VA-02smkj",
+                    "hostId": "wall~VA-m23ynw",
                     "kind": "window",
                     "centerDistance": 2.0,
                     "width": 1.0,
@@ -905,37 +905,36 @@
           ],
           "step2": [
             {
-              "key": "new:wall-003",
+              "key": "new:wall~VA-m23ynw",
               "kind": "created",
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "name": "Wand",
               "hostId": null,
               "shown": [
-                "wall-003"
+                "wall~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "wall-002",
               "status": {
                 "status": "open"
               }
             },
             {
-              "key": "new:window-001",
+              "key": "new:window~VA-02smkj",
               "kind": "created",
-              "entityId": "window-001",
+              "entityId": "window~VA-02smkj",
               "name": "Fenster",
-              "hostId": "wall-003",
+              "hostId": "wall~VA-m23ynw",
               "shown": [
-                "window-001"
+                "window~VA-02smkj"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
               "status": {
                 "status": "locked",
-                "blocker": "wall-003"
+                "blocker": "wall~VA-m23ynw"
               }
             }
           ],
@@ -975,37 +974,36 @@
           ],
           "step2": [
             {
-              "key": "new:wall-003",
+              "key": "new:wall~VA-m23ynw",
               "kind": "created",
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "name": "Wand",
               "hostId": null,
               "shown": [
-                "wall-003"
+                "wall~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "wall-002",
               "status": {
                 "status": "open"
               }
             },
             {
-              "key": "new:window-001",
+              "key": "new:window~VA-02smkj",
               "kind": "created",
-              "entityId": "window-001",
+              "entityId": "window~VA-02smkj",
               "name": "Fenster",
-              "hostId": "wall-003",
+              "hostId": "wall~VA-m23ynw",
               "shown": [
-                "window-001"
+                "window~VA-02smkj"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
               "status": {
                 "status": "locked",
-                "blocker": "wall-003"
+                "blocker": "wall~VA-m23ynw"
               }
             }
           ],
@@ -1045,31 +1043,30 @@
           ],
           "step2": [
             {
-              "key": "new:wall-003",
+              "key": "new:wall~VA-m23ynw",
               "kind": "created",
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "name": "Wand",
               "hostId": null,
               "shown": [
-                "wall-003"
+                "wall~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "wall-002",
               "status": {
                 "status": "decided",
                 "answer": "take"
               }
             },
             {
-              "key": "new:window-001",
+              "key": "new:window~VA-02smkj",
               "kind": "created",
-              "entityId": "window-001",
+              "entityId": "window~VA-02smkj",
               "name": "Fenster",
-              "hostId": "wall-003",
+              "hostId": "wall~VA-m23ynw",
               "shown": [
-                "window-001"
+                "window~VA-02smkj"
               ],
               "parameters": [],
               "conflicts": [],
@@ -1091,13 +1088,13 @@
                 "parameters": []
               },
               {
-                "entityId": "wall-003",
+                "entityId": "wall~VA-m23ynw",
                 "name": "Wand",
                 "operation": "created",
                 "parameters": []
               },
               {
-                "entityId": "window-001",
+                "entityId": "window~VA-02smkj",
                 "name": "Fenster",
                 "operation": "created",
                 "parameters": []
@@ -1141,31 +1138,30 @@
           ],
           "step2": [
             {
-              "key": "new:wall-003",
+              "key": "new:wall~VA-m23ynw",
               "kind": "created",
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "name": "Wand",
               "hostId": null,
               "shown": [
-                "wall-003"
+                "wall~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [],
-              "renamedFrom": "wall-002",
               "status": {
                 "status": "decided",
                 "answer": "take"
               }
             },
             {
-              "key": "new:window-001",
+              "key": "new:window~VA-02smkj",
               "kind": "created",
-              "entityId": "window-001",
+              "entityId": "window~VA-02smkj",
               "name": "Fenster",
-              "hostId": "wall-003",
+              "hostId": "wall~VA-m23ynw",
               "shown": [
-                "window-001"
+                "window~VA-02smkj"
               ],
               "parameters": [],
               "conflicts": [],
@@ -1187,13 +1183,13 @@
                 "parameters": []
               },
               {
-                "entityId": "wall-003",
+                "entityId": "wall~VA-m23ynw",
                 "name": "Wand",
                 "operation": "created",
                 "parameters": []
               },
               {
-                "entityId": "window-001",
+                "entityId": "window~VA-02smkj",
                 "name": "Fenster",
                 "operation": "created",
                 "parameters": []
@@ -1233,7 +1229,22 @@
               "height": 3.0
             }
           ],
-          "diagnostics": [],
+          "diagnostics": [
+            {
+              "severity": "error",
+              "entityId": "wall~VA-m23ynw",
+              "recordPath": "objects/wall~VA-m23ynw/object.json",
+              "message": "3D Object id wall~VA-m23ynw is a Branch ID, but this is main",
+              "code": "branchIdOnMain"
+            },
+            {
+              "severity": "error",
+              "entityId": "window~VA-02smkj",
+              "recordPath": "objects/wall~VA-m23ynw/window~VA-02smkj.json",
+              "message": "3D Object id window~VA-02smkj is a Branch ID, but this is main",
+              "code": "branchIdOnMain"
+            }
+          ],
           "geometryHints": [],
           "undo": null,
           "undoSteps": [],
@@ -1285,7 +1296,7 @@
                   }
                 },
                 {
-                  "entityId": "wall-003",
+                  "entityId": "wall~VA-m23ynw",
                   "axis": [
                     [
                       0.0,
@@ -1354,7 +1365,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "wall-003",
+                  "entityId": "wall~VA-m23ynw",
                   "points": [
                     [
                       0.0,
@@ -1377,7 +1388,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "wall-003",
+                  "entityId": "wall~VA-m23ynw",
                   "points": [
                     [
                       2.5,
@@ -1400,7 +1411,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "window-001",
+                  "entityId": "window~VA-02smkj",
                   "points": [
                     [
                       1.5,
@@ -1425,8 +1436,8 @@
               ],
               "openings": [
                 {
-                  "entityId": "window-001",
-                  "hostId": "wall-003",
+                  "entityId": "window~VA-02smkj",
+                  "hostId": "wall~VA-m23ynw",
                   "kind": "window",
                   "centerDistance": 2.0,
                   "width": 1.0,
@@ -1488,16 +1499,25 @@
       "answer": {
         "status": "ok",
         "data": {
-          "status": "accepted",
-          "report": [],
-          "message": null,
-          "entries": [
+          "status": "blocked",
+          "report": [
             {
-              "entityId": "wall-004",
-              "operation": "created",
-              "recordPath": "objects/wall-004/object.json"
+              "severity": "error",
+              "entityId": "wall~VA-m23ynw",
+              "recordPath": "objects/wall~VA-m23ynw/object.json",
+              "message": "3D Object id wall~VA-m23ynw is a Branch ID, but this is main",
+              "code": "branchIdOnMain"
+            },
+            {
+              "severity": "error",
+              "entityId": "window~VA-02smkj",
+              "recordPath": "objects/wall~VA-m23ynw/window~VA-02smkj.json",
+              "message": "3D Object id window~VA-02smkj is a Branch ID, but this is main",
+              "code": "branchIdOnMain"
             }
           ],
+          "message": "Die Wand wurde nicht angelegt: 3D Object id wall~VA-m23ynw is a Branch ID, but this is main; 3D Object id window~VA-02smkj is a Branch ID, but this is main.",
+          "entries": [],
           "state": {
             "name": "merge-umnummerieren",
             "units": {
@@ -1518,12 +1538,25 @@
                 "height": 3.0
               }
             ],
-            "diagnostics": [],
-            "geometryHints": [],
-            "undo": "Wand anlegen",
-            "undoSteps": [
-              "Wand anlegen"
+            "diagnostics": [
+              {
+                "severity": "error",
+                "entityId": "wall~VA-m23ynw",
+                "recordPath": "objects/wall~VA-m23ynw/object.json",
+                "message": "3D Object id wall~VA-m23ynw is a Branch ID, but this is main",
+                "code": "branchIdOnMain"
+              },
+              {
+                "severity": "error",
+                "entityId": "window~VA-02smkj",
+                "recordPath": "objects/wall~VA-m23ynw/window~VA-02smkj.json",
+                "message": "3D Object id window~VA-02smkj is a Branch ID, but this is main",
+                "code": "branchIdOnMain"
+              }
             ],
+            "geometryHints": [],
+            "undo": null,
+            "undoSteps": [],
             "redo": null,
             "scenes": [
               {
@@ -1572,7 +1605,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-003",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -1581,27 +1614,6 @@
                       [
                         4.0,
                         3.0
-                      ]
-                    ],
-                    "arcAngle": 0.0,
-                    "thickness": 0.24,
-                    "height": 2.8,
-                    "referenceOffset": 0.12,
-                    "connections": {
-                      "start": [],
-                      "end": []
-                    }
-                  },
-                  {
-                    "entityId": "wall-004",
-                    "axis": [
-                      [
-                        0.0,
-                        9.0
-                      ],
-                      [
-                        4.0,
-                        9.0
                       ]
                     ],
                     "arcAngle": 0.0,
@@ -1662,7 +1674,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-003",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -1685,7 +1697,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-003",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         2.5,
@@ -1708,30 +1720,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-004",
-                    "points": [
-                      [
-                        0.0,
-                        8.88
-                      ],
-                      [
-                        4.0,
-                        8.88
-                      ],
-                      [
-                        4.0,
-                        9.12
-                      ],
-                      [
-                        0.0,
-                        9.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "window-001",
+                    "entityId": "window~VA-02smkj",
                     "points": [
                       [
                         1.5,
@@ -1756,8 +1745,8 @@
                 ],
                 "openings": [
                   {
-                    "entityId": "window-001",
-                    "hostId": "wall-003",
+                    "entityId": "window~VA-02smkj",
+                    "hostId": "wall~VA-m23ynw",
                     "kind": "window",
                     "centerDistance": 2.0,
                     "width": 1.0,

@@ -603,18 +603,32 @@ pub fn apply_change_from(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
-    apply_change_with_scheme(project, change, source, &IdScheme::Main)
+    apply_change_to(load_project(project)?, change, source)
 }
 
 /// [`apply_change_from`] in a state with the ID-Schema `scheme` (ADR 0019): with
-/// [`IdScheme::Main`] it is the same, in a branch the change gives out Branch IDs.
+/// [`IdScheme::Main`] it gives out Main IDs as without a scheme and checks for Branch IDs on
+/// `main` (`branchIdOnMain`), in a branch the change gives out Branch IDs.
 pub fn apply_change_with_scheme(
     project: impl AsRef<Path>,
     change: &ProjectChange,
     source: &ChangeSource,
     scheme: &IdScheme,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
-    let snapshot = load_project(project)?.with_id_scheme(scheme.clone());
+    apply_change_to(
+        load_project(project)?.with_id_scheme(scheme.clone()),
+        change,
+        source,
+    )
+}
+
+/// Checks `change` on `snapshot`, the state on disk, and writes the state after it when it is
+/// accepted.
+fn apply_change_to(
+    snapshot: ProjectSnapshot,
+    change: &ProjectChange,
+    source: &ChangeSource,
+) -> Result<ChangeOutcome, ProjectKernelError> {
     let (outcome, _) = check_change(&snapshot, change, source)?.into_parts();
     if outcome.status == ChangeStatus::Accepted {
         write_changed_records(snapshot.root(), &outcome.changed_records)?;

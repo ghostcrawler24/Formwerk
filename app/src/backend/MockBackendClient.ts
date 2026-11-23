@@ -114,6 +114,7 @@ import {
   type MockProjectState,
 } from "./mock/MockProject";
 import { branchMissing } from "./mock/Branches";
+import { MockIdRandom } from "./mock/Ids";
 import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
 import { MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
@@ -362,6 +363,11 @@ export class MockBackendClient implements BackendClient {
     notes: new Map(),
     attributes: new Map(),
   };
+  /**
+   * Where the random parts of Branch IDs come from (#456): the fixed sequence with seed 1,
+   * like the orchestrator in the tests, so the parity seam sees the same Branch IDs.
+   */
+  readonly #idRandom = MockIdRandom.seeded(1);
   /** The CAD Attributes an opened project starts with (see `MockBackendState.attributes`). */
   readonly #startAttributes: MockAttributes;
   /** The AI of the mock (#217). */
@@ -2082,6 +2088,7 @@ export class MockBackendClient implements BackendClient {
     this.#project = new MockProject(project.folder, this.#folders, {
       attributes,
       counters: this.#counters,
+      idRandom: this.#idRandom,
     });
     const entry: RecentProject = {
       folder: project.folder,

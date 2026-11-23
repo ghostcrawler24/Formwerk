@@ -600,9 +600,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "window-002",
+              "entityId": "window~VA-m23ynw",
               "operation": "created",
-              "recordPath": "objects/wall-001/window-002.json"
+              "recordPath": "objects/wall-001/window~VA-m23ynw.json"
             }
           ],
           "state": {
@@ -755,7 +755,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "window-002",
+                    "entityId": "window~VA-m23ynw",
                     "points": [
                       [
                         4.3,
@@ -800,7 +800,7 @@
                     "exteriorSide": "left"
                   },
                   {
-                    "entityId": "window-002",
+                    "entityId": "window~VA-m23ynw",
                     "hostId": "wall-001",
                     "kind": "window",
                     "centerDistance": 4.8,
@@ -1106,13 +1106,13 @@
               "shown": [
                 "wall-001",
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "status": {
                 "status": "open"
@@ -1164,13 +1164,13 @@
               "shown": [
                 "wall-001",
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "status": {
                 "status": "open"
@@ -1222,13 +1222,13 @@
               "shown": [
                 "wall-001",
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "status": {
                 "status": "open"
@@ -1278,7 +1278,7 @@
                 "confirmed": false
               },
               {
-                "entityId": "window-002",
+                "entityId": "window~VA-m23ynw",
                 "change": "created",
                 "confirmed": false
               }
@@ -1288,7 +1288,7 @@
             ],
             "openings": [
               "window-001",
-              "window-002"
+              "window~VA-m23ynw"
             ],
             "deleted": []
           },
@@ -1337,13 +1337,13 @@
               "shown": [
                 "wall-001",
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "status": {
                 "status": "decided",
@@ -1479,13 +1479,13 @@
               "shown": [
                 "wall-001",
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "parameters": [],
               "conflicts": [],
               "against": [
                 "window-001",
-                "window-002"
+                "window~VA-m23ynw"
               ],
               "status": {
                 "status": "decided",
@@ -1522,7 +1522,7 @@
                 ]
               },
               {
-                "entityId": "window-002",
+                "entityId": "window~VA-m23ynw",
                 "name": "Fenster",
                 "operation": "created",
                 "parameters": []
@@ -1573,7 +1573,7 @@
                 "confirmed": true
               },
               {
-                "entityId": "window-002",
+                "entityId": "window~VA-m23ynw",
                 "change": "created",
                 "confirmed": true
               }
@@ -1583,7 +1583,7 @@
             ],
             "openings": [
               "window-001",
-              "window-002"
+              "window~VA-m23ynw"
             ],
             "deleted": []
           },
@@ -1595,7 +1595,7 @@
                 "confirmed": false
               },
               {
-                "entityId": "window-002",
+                "entityId": "window~VA-m23ynw",
                 "change": "created",
                 "confirmed": false
               }
@@ -1605,7 +1605,7 @@
             ],
             "openings": [
               "window-001",
-              "window-002"
+              "window~VA-m23ynw"
             ],
             "deleted": []
           }
@@ -1637,7 +1637,15 @@
               "height": 3.0
             }
           ],
-          "diagnostics": [],
+          "diagnostics": [
+            {
+              "severity": "error",
+              "entityId": "window~VA-m23ynw",
+              "recordPath": "objects/wall-001/window~VA-m23ynw.json",
+              "message": "3D Object id window~VA-m23ynw is a Branch ID, but this is main",
+              "code": "branchIdOnMain"
+            }
+          ],
           "geometryHints": [],
           "undo": null,
           "undoSteps": [],
@@ -1762,7 +1770,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "window-002",
+                  "entityId": "window~VA-m23ynw",
                   "points": [
                     [
                       4.3,
@@ -1807,7 +1815,7 @@
                   "exteriorSide": "left"
                 },
                 {
-                  "entityId": "window-002",
+                  "entityId": "window~VA-m23ynw",
                   "hostId": "wall-001",
                   "kind": "window",
                   "centerDistance": 4.8,

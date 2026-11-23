@@ -27,7 +27,8 @@ use std::slice;
 use std::sync::{Arc, Mutex};
 
 use project_kernel::{
-    ComponentKind, MergeLog, ProjectSnapshot, component_module, read_merge_logs, resolve_old_id,
+    ComponentKind, IdForm, MergeLog, ProjectSnapshot, component_module, read_merge_logs,
+    resolve_old_id,
 };
 use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
 use serde::Serialize;
@@ -487,7 +488,7 @@ fn github_comment(comment: &HostComment, model: &Model) -> GithubIssueComment {
 /// `text`, written at `written_at`, cut into plain text and references (see the module).
 fn parts(text: &str, written_at: &str, model: &Model) -> Vec<IssueTextPart> {
     let characters: Vec<char> = text.chars().collect();
-    let is_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let is_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_' || c == '~';
     let mut parts = Vec::new();
     let mut plain = String::new();
     let mut at = 0;
@@ -498,14 +499,14 @@ fn parts(text: &str, written_at: &str, model: &Model) -> Vec<IssueTextPart> {
             at += 1;
             continue;
         }
-        // The ID: letters, digits, `-` and `_`, beginning with a letter or digit, not ending
-        // in `-`.
+        // The ID: letters, digits, `-`, `_` and the `~` of a Branch ID (#456), beginning with a
+        // letter or digit, not ending in `-` or `~`.
         let start = at + 1;
         let mut end = start;
         while end < characters.len() && is_id(characters[end]) {
             end += 1;
         }
-        while end > start && characters[end - 1] == '-' {
+        while end > start && matches!(characters[end - 1], '-' | '~') {
             end -= 1;
         }
         let id: String = characters[start..end].iter().collect();
@@ -552,15 +553,13 @@ fn reference(id: &str, written_at: &str, model: &Model) -> Option<IssueTextPart>
     })
 }
 
-/// Whether `id` has the form of the ID of a component: the prefix of a Component Kind, a
-/// hyphen and digits, e.g. `wall-001`.
+/// Whether `id` has the form of the ID of a component: a Main ID or a Branch ID with the
+/// prefix of a Component Kind, e.g. `wall-001` or `wall~DV-7f3k9q` (#456).
 fn is_component_id(id: &str) -> bool {
-    id.rsplit_once('-').is_some_and(|(prefix, digits)| {
-        !digits.is_empty()
-            && digits.bytes().all(|byte| byte.is_ascii_digit())
-            && ComponentKind::KNOWN
-                .iter()
-                .filter_map(component_module)
-                .any(|module| module.id_prefix() == prefix)
+    IdForm::of(id).is_some_and(|form| {
+        ComponentKind::KNOWN
+            .iter()
+            .filter_map(component_module)
+            .any(|module| module.id_prefix() == form.prefix())
     })
 }

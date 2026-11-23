@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration, apply_change_from};
+use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration};
 
 use super::change_set::{ChangeSet, EntryCheck, blocked};
 use crate::{Orchestrator, OrchestratorError};
@@ -50,7 +50,7 @@ impl Orchestrator {
             if !entry.is_valid() {
                 continue;
             }
-            match apply_change_from(&folder, &entry.change, &source) {
+            match self.apply_kernel_change(&folder, &entry.change, &source) {
                 Ok(outcome) if outcome.status() == ChangeStatus::Accepted => {
                     if let (
                         Some(ProjectChange::RestoreRecords(undone)),

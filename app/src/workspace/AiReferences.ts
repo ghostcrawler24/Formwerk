@@ -26,12 +26,12 @@ export interface Reference {
 }
 
 /**
- * A `#` that no letter or digit precedes, the ID (letters, digits, `-` and `_`, not ending
- * in `-`) and the key of a parameter: a dot and a letter go on, so the full stop of a
- * sentence is no part of it.
+ * A `#` that no letter or digit precedes, the ID (letters, digits, `-`, `_` and the `~` of a
+ * Branch ID like `wall~DV-7f3k9q`, #456; not ending in `-` or `~`) and the key of a
+ * parameter: a dot and a letter go on, so the full stop of a sentence is no part of it.
  */
 const REFERENCE =
-  /(?<![\p{L}\p{N}])#([\p{L}\p{N}](?:[\p{L}\p{N}_-]*[\p{L}\p{N}_])?)((?:\.\p{L}[\p{L}\p{N}_]*)*)/gu;
+  /(?<![\p{L}\p{N}])#([\p{L}\p{N}](?:[\p{L}\p{N}_~-]*[\p{L}\p{N}_])?)((?:\.\p{L}[\p{L}\p{N}_]*)*)/gu;
 
 /** The references in `text` in the order they stand, a repeated one each time. */
 export function parseReferences(text: string): Reference[] {

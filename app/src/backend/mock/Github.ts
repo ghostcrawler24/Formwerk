@@ -21,6 +21,7 @@ import type {
   IssueTextPart,
   Result,
 } from "../BackendClient";
+import { idForm } from "./Ids";
 
 /** The core's message without a host, as in a build without the Client-ID. */
 export const GITHUB_NOT_SET_UP =
@@ -428,11 +429,11 @@ function commentsOf(issue: MockGithubIssue, ids: ReadonlySet<string>): GithubIss
 const COMPONENT_PREFIXES = ["wall", "slab", "column", "beam", "window", "door", "generic"];
 
 /**
- * A `#` that no letter or digit precedes and an ID (letters, digits, `-` and `_`, beginning
- * with a letter or digit), as the core reads it (`issues.rs`); a `-` at its end is no part of
- * it.
+ * A `#` that no letter or digit precedes and an ID (letters, digits, `-`, `_` and the `~` of a
+ * Branch ID, #456, beginning with a letter or digit), as the core reads it (`issues.rs`); a `-`
+ * or `~` at its end is no part of it.
  */
-const REFERENCE = /(?<![\p{L}\p{N}])#([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu;
+const REFERENCE = /(?<![\p{L}\p{N}])#([\p{L}\p{N}][\p{L}\p{N}_~-]*)/gu;
 
 /**
  * `text` cut into plain text and references like the core (`issues.rs`): `#12` is an issue,
@@ -443,7 +444,7 @@ export function issueTextParts(text: string, ids: ReadonlySet<string>): IssueTex
   const parts: IssueTextPart[] = [];
   let at = 0;
   for (const match of text.matchAll(REFERENCE)) {
-    const id = match[1].replace(/-+$/, "");
+    const id = match[1].replace(/[-~]+$/, "");
     const reference = issueReference(id, ids);
     if (reference === null) {
       continue;
@@ -467,10 +468,8 @@ function issueReference(id: string, ids: ReadonlySet<string>): IssueTextPart | n
     return number <= 0xffffffff ? { kind: "issue", number } : null;
   }
   const inModel = ids.has(id);
-  const separator = id.lastIndexOf("-");
-  const componentLike =
-    separator > 0 &&
-    /^[0-9]+$/.test(id.slice(separator + 1)) &&
-    COMPONENT_PREFIXES.includes(id.slice(0, separator));
+  // A Main ID like `wall-001` or a Branch ID like `wall~DV-7f3k9q` (#456).
+  const form = idForm(id);
+  const componentLike = form !== null && COMPONENT_PREFIXES.includes(form.prefix);
   return inModel || componentLike ? { kind: "component", id, current: inModel ? id : null } : null;
 }

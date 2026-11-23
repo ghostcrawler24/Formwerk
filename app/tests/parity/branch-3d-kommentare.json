@@ -482,9 +482,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "comment-001",
+              "entityId": "comment~VA-m23ynw",
               "operation": "created",
-              "recordPath": "comments/comment-001.json"
+              "recordPath": "comments/comment~VA-m23ynw.json"
             }
           ],
           "state": {
@@ -904,7 +904,7 @@
         "status": "ok",
         "data": [
           {
-            "id": "comment-001",
+            "id": "comment~VA-m23ynw",
             "objectRefs": [
               "wall-001"
             ],

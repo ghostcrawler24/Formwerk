@@ -149,6 +149,18 @@ fn an_unknown_reference_is_said_in_the_context_and_does_not_fail_the_order() {
 }
 
 #[test]
+fn a_reference_to_a_branch_id_is_read_whole() {
+    let user_data = UserDataFolder::new();
+    let provider = answering();
+    let (orchestrator, _project, _other) = open_with_two_walls(&user_data, provider.clone());
+
+    let context = context_of(&orchestrator, &provider, "Was ist #wall~DV-7f3k9q?");
+
+    // #456: the `~` of a Branch ID belongs to the reference.
+    assert!(context.contains("#wall~DV-7f3k9q"), "{context}");
+}
+
+#[test]
 fn a_parameter_key_with_parts_is_known_and_a_full_stop_after_the_reference_is_not_part_of_it() {
     let user_data = UserDataFolder::new();
     let provider = answering();

@@ -3,7 +3,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use project_kernel::{ProjectChange, ProjectKernelError, ProjectSnapshot};
+use project_kernel::{ChangeSource, ProjectChange, ProjectKernelError, ProjectSnapshot};
 
 use crate::{Orchestrator, OrchestratorError, ProjectState, RenovationFilter, agent_guide};
 
@@ -29,7 +29,7 @@ impl Orchestrator {
     /// repository, and the project becomes the open one and the first recently used
     /// project. A folder that no longer exists also leaves the recently used projects.
     /// A project from M1 or M2 gets its CAD Attributes and Layers first (see
-    /// [`complete_cad_attributes`]), and the Agent-Doku an earlier Formwerk wrote into the
+    /// [`Self::complete_cad_attributes`]), and the Agent-Doku an earlier Formwerk wrote into the
     /// folder goes (see [`agent_guide`]).
     pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let folder = absolute(folder);
@@ -51,7 +51,7 @@ impl Orchestrator {
         }
 
         self.ensure_repository(&folder)?;
-        complete_cad_attributes(&folder);
+        self.complete_cad_attributes(&folder);
         let failure = agent_guide::remove(&folder).err();
         let snapshot =
             project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
@@ -134,14 +134,21 @@ impl Orchestrator {
     }
 }
 
-/// Completes a project from M1 or M2 through the Project Kernel: without `cad/` it gets the
-/// standard set of CAD Attributes, and every 3D Object without `layerRef` the Layer „Wand“.
-/// This is no Undo Step; the written records show as Working Changes until the next Model
-/// Commit. A project that has both stays unchanged. Other Validation Errors of the project
-/// do not stop it; they stay and its state shows them. Only if the kernel cannot read or
-/// write the project, or the completion would add an error, the project opens as it is.
-fn complete_cad_attributes(folder: &Path) {
-    let _ = project_kernel::apply_change(folder, &ProjectChange::CompleteCadAttributes);
+impl Orchestrator {
+    /// Completes a project from M1 or M2 through the Project Kernel: without `cad/` it gets
+    /// the standard set of CAD Attributes, with IDs after the ID-Schema of its branch, and
+    /// every 3D Object without `layerRef` the Layer „Wand“. This is no Undo Step; the written
+    /// records show as Working Changes until the next Model Commit. A project that has both
+    /// stays unchanged. Other Validation Errors of the project do not stop it; they stay and
+    /// its state shows them. Only if the kernel cannot read or write the project, or the
+    /// completion would add an error, the project opens as it is.
+    fn complete_cad_attributes(&self, folder: &Path) {
+        let _ = self.apply_kernel_change(
+            folder,
+            &ProjectChange::CompleteCadAttributes,
+            &ChangeSource::User,
+        );
+    }
 }
 
 /// `folder` as an absolute path, so every project is listed under one path. The file

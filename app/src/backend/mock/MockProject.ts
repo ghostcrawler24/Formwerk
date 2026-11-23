@@ -66,6 +66,13 @@ import {
   type MockRemote,
 } from "./Remote";
 import { derivedState } from "./Scene";
+import {
+  branchIdScheme,
+  idForm,
+  MockIdRandom,
+  nextBranchId,
+  type MockBranchIdScheme,
+} from "./Ids";
 import type { MockWallParameters } from "./WallParameters";
 import { workingChanges } from "./WorkingChanges";
 
@@ -304,6 +311,8 @@ export class MockProject {
   readonly components: readonly ComponentEntry[] | undefined;
   readonly #folders: Map<string, MockFolder>;
   readonly #counters: MockIdCounters;
+  /** Where the random parts of Branch IDs come from (#456); the client shares it. */
+  readonly #idRandom: MockIdRandom;
   #state: MockProjectState;
   /**
    * The state of the last Model Commit, against which the Working Changes compare (#357);
@@ -344,7 +353,8 @@ export class MockProject {
     {
       attributes = MOCK_ATTRIBUTES,
       counters = { walls: new Map(), storeys: new Map(), attributes: new Map() },
-    }: { attributes?: MockAttributes; counters?: MockIdCounters } = {},
+      idRandom = MockIdRandom.seeded(1),
+    }: { attributes?: MockAttributes; counters?: MockIdCounters; idRandom?: MockIdRandom } = {},
   ) {
     const contents = folders.get(folder);
     if (contents === undefined || !("project" in contents)) {
@@ -354,6 +364,7 @@ export class MockProject {
     this.components = contents.components;
     this.#folders = folders;
     this.#counters = counters;
+    this.#idRandom = idRandom;
     this.#state = {
       project: contents.project,
       parameters: new Map(),
@@ -1370,7 +1381,8 @@ export class MockProject {
    */
   apply(change: MockChange, stepName: string, notDone: string): Result<ChangeResult, ErrorMessage> {
     const before = this.#state;
-    const outcome = change(before, this.numbers);
+    const scheme = this.#branchIdScheme();
+    const outcome = withBranchIds(scheme, before, () => change(before, this.numbers));
     switch (outcome.status) {
       case "invalid":
         return { status: "error", error: { message: outcome.message } };
@@ -1404,10 +1416,15 @@ export class MockProject {
       case "changed": {
         // An opening that does not touch its wall is a Validation Error (ADR 0018), which
         // blocks the change like any other. The changes that mend it only refuse a new one.
-        const known = new Set(detachedErrors(before).map(errorKey));
+        // On `main` a Branch ID is a Validation Error (#457), as the orchestrator sets *Main*
+        // there (#456): it blocks a change like the others until the merge gives Main IDs (#458).
+        const onMain = (state: MockProjectState) =>
+          this.#currentBranch === "main" ? branchIdsOnMain(state.project) : [];
+        const known = new Set([...detachedErrors(before), ...onMain(before)].map(errorKey));
         // The errors of the pockets of pocket doors (#443) and of the corners of corner
         // windows (#440) block every change after which they are.
         const detached = [
+          ...onMain(outcome.state),
           ...detachedErrors(outcome.state),
           ...pocketErrors(outcome.state),
           ...cornerWindowErrors(outcome.state),
@@ -1417,7 +1434,9 @@ export class MockProject {
         if (detached.length > 0) {
           return this.apply(() => blockedBy(detached, outcome.state), stepName, notDone);
         }
-        const { wall, slab, window, door, storey, comment, note, attributes } = outcome.numbers;
+        // In a branch the change gave out Branch IDs: `id-counters.json` stays (#456).
+        const { wall, slab, window, door, storey, comment, note, attributes } =
+          scheme === null ? outcome.numbers : {};
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -1459,6 +1478,15 @@ export class MockProject {
     }
   }
 
+  /**
+   * The ID-Schema *Branch mit Code* of the current branch, as the orchestrator sets it (#456):
+   * `null` on `main` and in a branch without a Branch Code, where changes give out Main IDs.
+   */
+  #branchIdScheme(): MockBranchIdScheme | null {
+    const code = this.#currentBranch === "main" ? null : this.currentBranchCode();
+    return code === null ? null : branchIdScheme(code, this.#idRandom);
+  }
+
   /** Rückgängig: the state before the latest Undo Step; nothing to undo is an error. */
   undo(): Result<ChangeResult, ErrorMessage> {
     return this.#step("undo");
@@ -1496,11 +1524,15 @@ export class MockProject {
    * the scenes derived from it (see `derivedState`).
    */
   answer(): ProjectState {
-    return derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
+    const state = derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
     });
+    if (this.#currentBranch === "main") {
+      state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
+    }
+    return state;
   }
 
   /**
@@ -1561,9 +1593,86 @@ export function highestNumber(ids: readonly string[], prefix: string, counter: n
   return Math.max(counter, ...ids.map((id) => Number(numbered.exec(id)?.[1] ?? 0)));
 }
 
-/** The ID `<prefix>-<number>` with three digits at least, e.g. `wall-007`. */
+/**
+ * The Validation Errors `branchIdOnMain` of the 3D Objects of `project` on `main` (#457), as the
+ * orchestrator sets *Main* there (#456): walls, slabs and their openings with a Branch ID, until
+ * the merge gives them Main IDs (#458).
+ */
+function branchIdsOnMain(project: ProjectState): ProjectDiagnostic[] {
+  const hosts = new Map(
+    project.scenes.flatMap((scene) =>
+      (scene.openings ?? []).map(({ entityId, hostId }) => [entityId, hostId] as const),
+    ),
+  );
+  return [...new Set(entityIdsOf(project))]
+    .filter((id) => idForm(id)?.kind === "branch")
+    .map((id) => {
+      const host = hosts.get(id);
+      return {
+        severity: "error",
+        entityId: id,
+        recordPath: host === undefined ? `objects/${id}/object.json` : `objects/${host}/${id}.json`,
+        message: `3D Object id ${id} is a Branch ID, but this is main`,
+        code: "branchIdOnMain",
+      };
+    });
+}
+
+/**
+ * The Branch IDs of the change that runs in a branch with a Branch Code (#456), by the Main
+ * ID the change numbered each new ID as, with the IDs taken; `null` on `main`.
+ */
+let branchIds: {
+  readonly scheme: MockBranchIdScheme;
+  readonly byMainId: Map<string, string>;
+  readonly taken: Set<string>;
+} | null = null;
+
+/**
+ * Runs the change `run` on `state` with the ID-Schema `scheme` (`null`: *Main*): in a branch,
+ * {@link numberedId} gives the Branch IDs for the Main IDs the change counts out.
+ */
+function withBranchIds<T>(
+  scheme: MockBranchIdScheme | null,
+  state: MockProjectState,
+  run: () => T,
+): T {
+  if (scheme === null) {
+    return run();
+  }
+  branchIds = {
+    scheme,
+    byMainId: new Map(),
+    taken: new Set([
+      ...entityIdsOf(state.project),
+      ...state.project.storeys.map(({ id }) => id),
+      ...commentThreads(state).map(({ id }) => id),
+      ...notes(state).map(({ id }) => id),
+    ]),
+  };
+  try {
+    return run();
+  } finally {
+    branchIds = null;
+  }
+}
+
+/**
+ * The new ID `<prefix>-<number>` with three digits at least, e.g. `wall-007`. In a change in a
+ * branch with a Branch Code (#456) it is a Branch ID instead, e.g. `wall~DV-m23ynw`, the same
+ * one each time the change asks for the same number.
+ */
 export function numberedId(prefix: string, number: number): string {
-  return `${prefix}-${String(number).padStart(3, "0")}`;
+  const id = `${prefix}-${String(number).padStart(3, "0")}`;
+  if (branchIds === null) {
+    return id;
+  }
+  let branchId = branchIds.byMainId.get(id);
+  if (branchId === undefined) {
+    branchId = nextBranchId(prefix, branchIds.scheme, branchIds.taken);
+    branchIds.byMainId.set(id, branchId);
+  }
+  return branchId;
 }
 
 /**

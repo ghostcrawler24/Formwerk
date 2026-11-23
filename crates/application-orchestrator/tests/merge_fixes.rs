@@ -65,12 +65,12 @@ fn an_error_in_the_result_blocks_the_finish_until_fitting_repairs_it() {
         message.starts_with("Merge variante in main\n\n- window-001: eingepasst\n"),
         "{message}"
     );
-    // The narrow door of `variante` is a Validation Warning: it does not block and stands in
-    // the message.
+    // The narrow door of `variante` (with its Branch ID, #456) is a Validation Warning: it
+    // does not block and stands in the message.
     assert!(
         message.contains(
-            "\nWarnungen:\n- door-001: door door-001 has a clear width of 0.78 m, below the \
-             minimum of 0.8 m\n"
+            "\nWarnungen:\n- door~VA-m23ynw: door door~VA-m23ynw has a clear width of 0.78 m, \
+             below the minimum of 0.8 m\n"
         ),
         "{message}"
     );
@@ -110,8 +110,8 @@ fn answered(orchestrator: &mut Orchestrator) -> application_orchestrator::MergeS
 }
 
 /// A project with wall-001 from (0, 0) to (6, 0) and the 1.2 m wide window-001 at 2 m in its
-/// first Model Commit. On `variante` the wall ends at (5, 0) and gets the 0.9 m wide door-001
-/// at 1 m, too narrow for the standard (a Validation Warning); on `main` the window moves to
+/// first Model Commit. On `variante` the wall ends at (5, 0) and gets the 0.9 m wide door
+/// door~VA-m23ynw at 1 m, too narrow for the standard (a Validation Warning); on `main` the window moves to
 /// 5.2 m. Each committed, `main` current, with the ID of its last commit.
 fn window_off_the_shortened_wall(
     user_data: &UserDataFolder,

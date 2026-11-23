@@ -120,7 +120,7 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
     orchestrator.model_commit("Wand höher", "").unwrap();
     let on_variante = project_files(folder.path());
     orchestrator
-        .copy_to_clipboard(&["wall-002".to_string()])
+        .copy_to_clipboard(&["wall~VA-m23ynw".to_string()])
         .unwrap();
     let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
 
@@ -144,7 +144,8 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
             .collect::<Vec<_>>(),
         [("main", true), ("variante", false)]
     );
-    // The Zwischenablage belongs to the session: wall-002 of `variante` goes into `main`.
+    // The Zwischenablage belongs to the session: the wall of `variante` (with its Branch ID,
+    // #456) goes into `main`.
     assert_accepted(&orchestrator.paste_from_clipboard(&storey).unwrap());
     assert_eq!(
         walls_on(&orchestrator.project_state().unwrap(), &storey).len(),
@@ -154,7 +155,7 @@ fn switching_loads_the_other_branch_with_empty_undo_steps_and_keeps_the_zwischen
     orchestrator.model_commit("Eingefügt", "").unwrap();
     let state = orchestrator.switch_branch("variante", None).unwrap();
 
-    assert_eq!(walls_on(&state, &storey), ["wall-001", "wall-002"]);
+    assert_eq!(walls_on(&state, &storey), ["wall-001", "wall~VA-m23ynw"]);
     assert_eq!(project_files(folder.path()), on_variante);
 }
 

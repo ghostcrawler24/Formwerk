@@ -442,12 +442,13 @@ fn project_with_a_wall(orchestrator: &Mutex<Orchestrator>, folder: &ProjectFixtu
 }
 
 /// Both branches create a wall-003; the merge of `variante` into `main` gives the one of
-/// `variante` the ID wall-004.
+/// `variante` the ID wall-004. `variante` is a branch without a Branch Code, which gives out
+/// Main IDs (#456).
 fn renumbering_merge(orchestrator: &Mutex<Orchestrator>) {
     let mut orchestrator = orchestrator.lock().unwrap();
     create_wall(&mut orchestrator, [0.0, 2.0], [4.0, 2.0]);
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    orchestrator.create_branch("variante", None).unwrap();
+    support::create_branch_without_code(&mut orchestrator, "variante");
     create_wall(&mut orchestrator, [0.0, 4.0], [4.0, 4.0]);
     orchestrator.model_commit("Nordwand", "").unwrap();
     orchestrator.switch_branch("main", None).unwrap();
