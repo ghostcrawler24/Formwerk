@@ -163,3 +163,59 @@ test("Strg+C in the view copies from variante, Strg+V pastes only in the view of
   );
   expect(await heightOnMain(backend)).toBe(2.8);
 });
+
+/** The height of the wall `id` in the current branch, as the core holds it. */
+async function heightOf(backend: MockBackendClient, id: string): Promise<unknown> {
+  const values = await backend.objectParameters([id]);
+  return values.status === "ok" ? values.data.find((value) => value.key === "height")?.value : null;
+}
+
+/**
+ * #453, Stories 27 und 42: Eine Übernahme macht keinen Merge-Commit. Die übernommene Wand wird
+ * danach in variante geändert; der spätere Merge des ganzen Branch erkennt sie als dasselbe
+ * Bauteil, mit ihrem Stand zur Zeit der Übernahme als gemeinsamem Stand: kein Abbruch, die
+ * Änderung kommt ohne Widerspruch an.
+ */
+test("a wall taken over into main and changed in its branch afterwards comes with the merge, no abort", async () => {
+  const backend = musterhausBackend();
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  await createBranch("variante");
+  await expectCurrentBranch("variante");
+  const created = await backend.createWall({
+    baseStorey: "storey-ground",
+    start: [0, 6],
+    end: [4, 6],
+    parameters: [],
+  });
+  const wall = created.status === "ok" ? created.data.entries[0].entityId : "";
+  expect(wall).toMatch(/^wall~/);
+  expect((await backend.modelCommit("Neue Wand", "")).status).toBe("ok");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+  const taken = await backend.takeOverFromBranch("variante", [wall]);
+  expect(taken.status).toBe("ok");
+  expect((await backend.modelCommit("Wand übernommen", "")).status).toBe("ok");
+  await switchToBranch("variante");
+  await expectCurrentBranch("variante");
+  const higher = await backend.changeObjectParameters([wall], [{ key: "height", value: 3.5 }]);
+  expect(higher.status).toBe("ok");
+  expect((await backend.modelCommit("Neue Wand höher", "")).status).toBe("ok");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+
+  await branchMenu("variante", "In main mergen");
+
+  const tab = await screen.findByRole("region", { name: "Merge variante → main" });
+  const merge = await backend.mergeState();
+  const step2 = merge.status === "ok" ? (merge.data?.step2 ?? []) : [];
+  expect(step2.map(({ key, conflicts }) => [key, conflicts.length])).toContainEqual(["chg:wall-003", 0]);
+  fireEvent.click(within(tab).getByRole("button", { name: /^Schritt 2/ }));
+  fireEvent.click(within(tab).getByRole("button", { name: "Alle ohne Widerspruch übernehmen" }));
+  await within(tab).findByRole("list", { name: "Ergebnis" });
+  fireEvent.click(within(tab).getByRole("button", { name: "Merge abschließen" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Merge variante → main" })).toBeNull());
+  expect(await heightOf(backend, "wall-003")).toBe(3.5);
+});

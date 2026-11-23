@@ -61,6 +61,7 @@ import {
   sameNewId,
   sameNewIdMessage,
   switchToMainIds,
+  withTakenOver,
   takeOver,
 } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
@@ -295,6 +296,18 @@ export interface MockCommit {
    * and take-overs; a later merge recognises the objects by it (#459).
    */
   readonly mainIds?: readonly (readonly [string, string])[];
+  /**
+   * The take-overs into `main` it holds or holds before it (#453), like the Provenance files
+   * `takeOver`: the commit taken from and the Branch IDs that got their Main ID. A later merge
+   * takes the objects as that commit has them as its common state.
+   */
+  readonly takeOvers?: readonly MockTakeOverLog[];
+}
+
+/** A take-over into `main` as {@link MockCommit.takeOvers} holds it. */
+interface MockTakeOverLog {
+  readonly source: string;
+  readonly branchIds: readonly string[];
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
@@ -386,6 +399,8 @@ export class MockProject {
    * objects by. One whose object is gone (Rückgängig) does not count, but the number stays used.
    */
   #takenOver: [string, string][] = [];
+  /** The take-overs of {@link #takenOver} with the commit taken from (#453). */
+  #takeOvers: MockTakeOverLog[] = [];
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
@@ -552,11 +567,21 @@ export class MockProject {
         // The Zuordnungstabelle of the last commit and the Main IDs a take-over gave out
         // since (#460).
         mainIds: [...(parent?.mainIds ?? []), ...this.#taken()],
+        takeOvers: [...(parent?.takeOvers ?? []), ...this.#takenSince()],
       },
       title,
       description,
     );
     this.#takenOver = [];
+    this.#takeOvers = [];
+  }
+
+  /** The take-overs of {@link #takeOvers} with the Branch IDs whose object the state has. */
+  #takenSince(): MockTakeOverLog[] {
+    const taken = new Set(this.#taken().map(([branchId]) => branchId));
+    return this.#takeOvers
+      .map(({ source, branchIds }) => ({ source, branchIds: branchIds.filter((id) => taken.has(id)) }))
+      .filter(({ branchIds }) => branchIds.length > 0);
   }
 
   /** The Main IDs of {@link #takenOver} whose object the state has. */
@@ -1239,8 +1264,27 @@ export class MockProject {
         (id) => this.#commits.get(id)?.mainIds ?? [],
       ),
     );
+    // A take-over into `main` since the common state gives it the objects as taken over (#453).
+    const before = new Set((base.takeOvers ?? []).map(takeOverKey));
+    let common = base.state;
+    const since = [...(current.takeOvers ?? []), ...(incoming.takeOvers ?? [])];
+    for (const log of since.filter((log, index) => {
+      const key = takeOverKey(log);
+      return !before.has(key) && since.findIndex((other) => takeOverKey(other) === key) === index;
+    })) {
+      const source = this.#commits.get(log.source)?.state;
+      if (source !== undefined) {
+        common = withTakenOver(common, source, log.branchIds);
+      }
+    }
+    // An object both sides have under the Main ID of the same Branch ID is one object (#453).
+    const fromBranch = (state: MockProjectState, tip: string) =>
+      branchIdsOf(state, [...this.#ancestors(tip)].flatMap((id) => this.#commits.get(id)?.mainIds ?? []), mainIds);
+    const ours = fromBranch(this.#state, current.id);
+    const theirs = fromBranch(incoming.state, incoming.id);
+    const sameEntity = (id: string) => ours.get(id) !== undefined && ours.get(id) === theirs.get(id);
     let sides = recognisedByBranchId(
-      { base: base.state, target: this.#state, incoming: incoming.state },
+      { base: common, target: this.#state, incoming: incoming.state },
       mainIds,
     );
     // Then into `main` the own new Main IDs the source gave out meanwhile move up (#463).
@@ -1254,10 +1298,10 @@ export class MockProject {
           ),
         ]),
       );
-      ({ sides, moved } = moveOwnNewIds(sides, numbers));
+      ({ sides, moved } = moveOwnNewIds(sides, numbers, sameEntity));
     }
     // The same new ID on both sides stops the merge otherwise (ADR 0019, no renumbering).
-    const same = sameNewId(sides);
+    const same = sameNewId(sides, sameEntity);
     if (same !== null) {
       return sameNewIdMessage(same);
     }
@@ -1372,11 +1416,14 @@ export class MockProject {
           { base: base.state, target: state, incoming: other.state },
           known,
         );
+        // What was taken over before is the same object: its record is replaced (#453).
+        const before = new Set(known.values());
         const taken = takeOver(
           sides,
           entityIds.map((id) => known.get(id) ?? id),
           name,
           target,
+          (id) => before.has(id),
         );
         if (typeof taken === "string") {
           return invalid(taken);
@@ -1388,6 +1435,12 @@ export class MockProject {
           const switched = switchToMainIds(result, counters, this.#creationOrder(current.id, other.id));
           result = switched.state;
           this.#takenOver.push(...switched.mainIds);
+          if (switched.mainIds.length > 0) {
+            this.#takeOvers.push({
+              source: other.id,
+              branchIds: switched.mainIds.map(([branchId]) => branchId),
+            });
+          }
           for (const [prefix, number] of switched.numbers) {
             counters.set(prefix, number);
           }
@@ -2135,4 +2188,35 @@ function accepted(
     state,
     entries,
   });
+}
+
+/** What identifies a take-over of {@link MockCommit.takeOvers}. */
+function takeOverKey({ source, branchIds }: MockTakeOverLog): string {
+  return `${source}:${branchIds.join(",")}`;
+}
+
+/**
+ * The Main IDs of `state` that came from a Branch ID, each with it, like the field `branchId` of
+ * the kernel's records (#453): those its history `given` gave out and those it still has under a
+ * Branch ID of `mainIds` (Branch ID → Main ID), which the merge renames.
+ */
+function branchIdsOf(
+  state: MockProjectState,
+  given: readonly (readonly [string, string])[],
+  mainIds: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const ids = mockRecords(state);
+  const out = new Map<string, string>();
+  for (const [branchId, mainId] of given) {
+    if (ids.has(mainId)) {
+      out.set(mainId, branchId);
+    }
+  }
+  for (const id of ids.keys()) {
+    const mainId = mainIds.get(id);
+    if (mainId !== undefined) {
+      out.set(mainId, id);
+    }
+  }
+  return out;
 }

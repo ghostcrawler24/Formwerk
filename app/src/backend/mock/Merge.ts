@@ -838,8 +838,16 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
         ...raw.entry,
         conflicts: conflicts.map((conflict) => namedParameter(record, conflict)),
       };
+    } else if (kind === "created" && target.has(id)) {
+      // The same object new on both sides (#453): each parameter they have differently is a
+      // contradiction; other objects with the same new ID stop the merge at the start.
+      const conflicts: ParameterConflict[] = [];
+      merged(undefined, target.get(id), incoming.get(id), conflicts);
+      raw.entry = {
+        ...raw.entry,
+        conflicts: conflicts.map((conflict) => namedParameter(incoming.get(id)!.record, conflict)),
+      };
     }
-    // The same new ID on both sides with different records stops the merge at the start.
     entries.push(raw);
   }
   return [...entries, ...restores].sort(entryOrder);
@@ -921,12 +929,10 @@ function resultRecords(
       continue;
     }
     const id = entry.entityId;
-    if (entry.kind === "created") {
-      // The same new ID with a different record „wie Ziel“ keeps the target's.
-      if (entry.conflicts.every((conflict) => conflict.answer === "incoming")) {
-        records.set(id, incoming.get(id)!);
-      }
-    } else if (entry.kind === "updated") {
+    if (entry.kind === "created" && !target.has(id)) {
+      records.set(id, incoming.get(id)!);
+    } else if (entry.kind === "created" || entry.kind === "updated") {
+      // Changed, or the same object new on both sides (#453), per parameter as answered.
       const now = target.get(id);
       const json = merged(base.get(id), now, incoming.get(id), [], takesIncoming(entry));
       if (json === undefined) {
@@ -1171,13 +1177,18 @@ function stateOf(value: JsonValue | undefined): ParameterState {
 /**
  * The first ID both the target and the incoming branch of `sides` created since the common state
  * with different records, like `MergeSession::start` of the kernel: the merge does not start
- * then, with the core's message; `null` if there is none.
+ * then, with the core's message; `null` if there is none. Not an ID `sameEntity` names, the same
+ * object on both sides (the kernel's same `branchId`, #453), whose differences are
+ * contradictions.
  */
-export function sameNewId(sides: MockMergeSides): string | null {
+export function sameNewId(
+  sides: MockMergeSides,
+  sameEntity: (id: string) => boolean = () => false,
+): string | null {
   const base = objects(sides.base, "base");
   const target = objects(sides.target, "target");
   for (const [id, mine] of objects(sides.incoming, "incoming")) {
-    if (!base.has(id) && target.has(id) && !same(target.get(id), mine)) {
+    if (!base.has(id) && target.has(id) && !same(target.get(id), mine) && !sameEntity(id)) {
       return id;
     }
   }
@@ -1200,6 +1211,7 @@ export function sameNewIdMessage(id: string): string {
 export function moveOwnNewIds(
   sides: MockMergeSides,
   numbers: ReadonlyMap<string, number>,
+  sameEntity: (id: string) => boolean = () => false,
 ): { sides: MockMergeSides; moved: [string, string][] } {
   const base = objects(sides.base, "base");
   const target = objects(sides.target, "target");
@@ -1214,7 +1226,13 @@ export function moveOwnNewIds(
   const moved: [string, string][] = [];
   for (const id of [...incoming.keys()].sort(order)) {
     const form = idForm(id);
-    if (form?.kind !== "main" || base.has(id) || !target.has(id) || same(target.get(id), incoming.get(id))) {
+    if (
+      form?.kind !== "main" ||
+      base.has(id) ||
+      !target.has(id) ||
+      same(target.get(id), incoming.get(id)) ||
+      sameEntity(id)
+    ) {
       continue;
     }
     const number = (highest.get(form.prefix) ?? 0) + 1;
@@ -1349,6 +1367,29 @@ function descendants(id: string, records: ReadonlyMap<string, SideRecord>): stri
   return found;
 }
 
+/**
+ * The common state `base` of a merge with the objects `branchIds` a take-over into `main` brought
+ * since, as `source` (the state of its source commit) has them, under their Branch IDs; like
+ * `base_with_take_overs` of the kernel (#453): a take-over makes no merge commit, so without it
+ * both sides would have the object as new once one of them changed it.
+ */
+export function withTakenOver(
+  base: MockProjectState,
+  source: MockProjectState,
+  branchIds: readonly string[],
+): MockProjectState {
+  const records = objects(base, "target");
+  const theirs = objects(source, "incoming");
+  const out = new Map<string, ResultRecord>(records);
+  for (const id of branchIds) {
+    const record = theirs.get(id);
+    if (record !== undefined && !records.has(id)) {
+      out.set(id, record);
+    }
+  }
+  return resultState({ base, target: base, incoming: source }, records, out);
+}
+
 /** What „Aus Branch übernehmen“ (#389) makes of the current state, see {@link takeOver}. */
 export interface MockTakeOver {
   readonly state: MockProjectState;
@@ -1370,6 +1411,7 @@ export function takeOver(
   entityIds: readonly string[],
   source: string,
   target: string,
+  sameEntity: (id: string) => boolean = () => false,
 ): MockTakeOver | string {
   if (entityIds.length === 0) {
     return "invalid change: taking over needs at least one 3D Object";
@@ -1395,7 +1437,10 @@ export function takeOver(
       return `${other.get(host)?.record.name ?? "Bauteil"} ${host} fehlt in ${target}; übernimm sie mit`;
     }
   }
-  const another = taken.find((id) => !base.has(id) && current.has(id) && !same(current.get(id), other.get(id)));
+  // One taken over before is the same object, whose record is replaced (#453).
+  const another = taken.find(
+    (id) => !base.has(id) && current.has(id) && !same(current.get(id), other.get(id)) && !sameEntity(id),
+  );
   if (another !== undefined) {
     return `${another} gibt es in ${target} schon als anderes Bauteil.`;
   }
